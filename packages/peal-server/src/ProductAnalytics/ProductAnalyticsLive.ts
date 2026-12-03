@@ -2,9 +2,9 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { ProductAnalyticsSettings } from "./ProductAnalyticsSettings.ts";
 import { PostHogProductAnalytics } from "./PostHogProductAnalytics.ts";
 import { ProductAnalytics } from "./ProductAnalytics.ts";
+import { ProductAnalyticsSettings } from "./ProductAnalyticsSettings.ts";
 
 /**
  * Product analytics as the server runs it: to PostHog when

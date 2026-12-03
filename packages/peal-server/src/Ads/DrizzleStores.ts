@@ -1,5 +1,12 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, notInArray, sql } from "drizzle-orm";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import { AccountIndex, AccountRow } from "peal-domain-ads/AdAccount/AccountIndex";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { BoostIndex, BoostRow, cursorOf } from "peal-domain-ads/Boost/BoostIndex";
@@ -11,13 +18,7 @@ import {
   operationsPerDay,
   operationsPerWorkspaceDay,
 } from "peal-domain-ads/Reads/ListingPace";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import type * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
+import { dateAt } from "../Dates.ts";
 import { accounts, boosts, campaigns, facts, insightDays, listings, sweeps } from "./schema.ts";
 
 /** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
@@ -43,7 +44,8 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
-      const decodeAll = (rows: ReadonlyArray<unknown>) => Effect.forEach(rows, (row) => decodeAccount(row).pipe(Effect.orDie));
+      const decodeAll = (rows: ReadonlyArray<unknown>) =>
+        Effect.forEach(rows, (row) => decodeAccount(row).pipe(Effect.orDie));
       return AccountIndex.of({
         put: (row) =>
           run(
@@ -72,7 +74,9 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
           };
           return Object.keys(set).length === 0
             ? Effect.void
-            : run(db.update(accounts).set(set).where(eq(accounts.adAccountId, adAccountId))).pipe(Effect.asVoid);
+            : run(db.update(accounts).set(set).where(eq(accounts.adAccountId, adAccountId))).pipe(
+                Effect.asVoid,
+              );
         },
         page: (workspaceId, page) =>
           Effect.gen(function* () {
@@ -91,7 +95,10 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
                 .limit(page.take + 1),
             );
             const entries = yield* decodeAll(rows.slice(0, page.take));
-            return { entries, cursor: rows.length > page.take ? (entries.at(-1)?.adAccountId ?? null) : null };
+            return {
+              entries,
+              cursor: rows.length > page.take ? (entries.at(-1)?.adAccountId ?? null) : null,
+            };
           }),
         reaching: (networkAccountId) =>
           Effect.flatMap(
@@ -99,15 +106,27 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
               db
                 .select()
                 .from(accounts)
-                .where(and(eq(accounts.networkAccountId, networkAccountId), eq(accounts.connected, true))),
+                .where(
+                  and(
+                    eq(accounts.networkAccountId, networkAccountId),
+                    eq(accounts.connected, true),
+                  ),
+                ),
             ),
             decodeAll,
           ),
         ofConnection: (connectionId) =>
-          Effect.flatMap(run(db.select().from(accounts).where(eq(accounts.connectionId, connectionId))), decodeAll),
+          Effect.flatMap(
+            run(db.select().from(accounts).where(eq(accounts.connectionId, connectionId))),
+            decodeAll,
+          ),
         ofWorkspace: (workspaceId) =>
-          Effect.flatMap(run(db.select().from(accounts).where(eq(accounts.workspaceId, workspaceId))), decodeAll),
-        removeWorkspace: (workspaceId) => run(db.delete(accounts).where(eq(accounts.workspaceId, workspaceId))).pipe(Effect.asVoid),
+          Effect.flatMap(
+            run(db.select().from(accounts).where(eq(accounts.workspaceId, workspaceId))),
+            decodeAll,
+          ),
+        removeWorkspace: (workspaceId) =>
+          run(db.delete(accounts).where(eq(accounts.workspaceId, workspaceId))).pipe(Effect.asVoid),
       });
     }),
   );
@@ -136,7 +155,10 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
           run(
             db
               .update(boosts)
-              .set({ status: change.status, ...(change.committed === undefined ? {} : { committed: change.committed }) })
+              .set({
+                status: change.status,
+                ...(change.committed === undefined ? {} : { committed: change.committed }),
+              })
               .where(eq(boosts.boostId, boostId)),
           ).pipe(Effect.asVoid),
         page: (workspaceId, adAccountId, page, postId = Option.none()) =>
@@ -148,8 +170,14 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
                 .where(
                   and(
                     eq(boosts.workspaceId, workspaceId),
-                    ...Option.match(adAccountId, { onNone: () => [], onSome: (id) => [eq(boosts.adAccountId, id)] }),
-                    ...Option.match(postId, { onNone: () => [], onSome: (id) => [eq(boosts.postId, id)] }),
+                    ...Option.match(adAccountId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(boosts.adAccountId, id)],
+                    }),
+                    ...Option.match(postId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(boosts.postId, id)],
+                    }),
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
@@ -170,7 +198,10 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
               }).pipe(Effect.orDie),
             );
             const last = entries.at(-1);
-            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+            return {
+              entries,
+              cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
+            };
           }),
       });
     }),
@@ -252,13 +283,22 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
               })
               .onConflictDoUpdate({
                 target: facts.adAccountId,
-                set: { spendCap: sql`excluded.spend_cap`, amountSpent: sql`excluded.amount_spent`, readAt: sql`excluded.read_at` },
+                set: {
+                  spendCap: sql`excluded.spend_cap`,
+                  amountSpent: sql`excluded.amount_spent`,
+                  readAt: sql`excluded.read_at`,
+                },
               }),
           ).pipe(Effect.asVoid),
         described: (adAccountIds) =>
           Effect.gen(function* () {
             if (adAccountIds.length === 0) return new Map();
-            const rows = yield* run(db.select().from(facts).where(inArray(facts.adAccountId, [...adAccountIds])));
+            const rows = yield* run(
+              db
+                .select()
+                .from(facts)
+                .where(inArray(facts.adAccountId, [...adAccountIds])),
+            );
             const found = new Map<AdAccountId, Described>();
             for (const row of rows) {
               const id = yield* decodeAdAccountId(row.adAccountId).pipe(Effect.orDie);
@@ -276,7 +316,10 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
             db
               .insert(sweeps)
               .values({ adAccountId, workspaceId, nextAt: at })
-              .onConflictDoUpdate({ target: sweeps.adAccountId, set: { nextAt: sql`least(${sweeps.nextAt}, excluded.next_at)` } }),
+              .onConflictDoUpdate({
+                target: sweeps.adAccountId,
+                set: { nextAt: sql`least(${sweeps.nextAt}, excluded.next_at)` },
+              }),
           ).pipe(Effect.asVoid),
         due: (now, take) =>
           Effect.gen(function* () {
@@ -288,13 +331,19 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
                 .orderBy(asc(sweeps.nextAt), asc(sweeps.adAccountId))
                 .limit(take),
             );
-            return yield* Effect.forEach(rows, (row) => decodeAdAccountId(row.adAccountId).pipe(Effect.orDie));
+            return yield* Effect.forEach(rows, (row) =>
+              decodeAdAccountId(row.adAccountId).pipe(Effect.orDie),
+            );
           }),
         campaigns: (adAccountId, page) =>
           Effect.gen(function* () {
             const rows = yield* run(
               db
-                .select({ campaignId: campaigns.campaignId, name: campaigns.name, status: campaigns.status })
+                .select({
+                  campaignId: campaigns.campaignId,
+                  name: campaigns.name,
+                  status: campaigns.status,
+                })
                 .from(campaigns)
                 .where(
                   and(
@@ -305,8 +354,13 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
                 .orderBy(asc(campaigns.campaignId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) => decodeCampaign(row).pipe(Effect.orDie));
-            return { entries, cursor: rows.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null };
+            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
+              decodeCampaign(row).pipe(Effect.orDie),
+            );
+            return {
+              entries,
+              cursor: rows.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null,
+            };
           }),
         days: (adAccountId, range, objects) =>
           Effect.gen(function* () {
@@ -332,7 +386,10 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
                     .from(insightDays)
                     .innerJoin(
                       campaigns,
-                      and(eq(campaigns.adAccountId, insightDays.adAccountId), eq(campaigns.campaignId, insightDays.objectId)),
+                      and(
+                        eq(campaigns.adAccountId, insightDays.adAccountId),
+                        eq(campaigns.campaignId, insightDays.objectId),
+                      ),
                     )
                     .where(inRange)
                     .orderBy(asc(insightDays.objectId), asc(insightDays.day))
@@ -356,7 +413,12 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
           ),
         purge: (day) =>
           Effect.map(
-            run(db.delete(insightDays).where(lt(insightDays.day, day)).returning({ day: insightDays.day })),
+            run(
+              db
+                .delete(insightDays)
+                .where(lt(insightDays.day, day))
+                .returning({ day: insightDays.day }),
+            ),
             (rows) => rows.length,
           ),
       });
@@ -383,8 +445,8 @@ export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
         take: (workspaceId, connectionId, network, now) =>
           Effect.gen(function* () {
             const at = now.getTime();
-            const hourAgo = new Date(at - hour);
-            const dayAgo = new Date(at - day);
+            const hourAgo = dateAt(at - hour);
+            const dayAgo = dateAt(at - day);
             yield* run(db.delete(listings).where(lt(listings.takenAt, dayAgo)));
             const counted = (where: ReturnType<typeof and>) =>
               Effect.map(
@@ -397,24 +459,48 @@ export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
                 (rows) => ({ taken: rows[0]?.taken ?? 0, first: rows[0]?.first ?? null }),
               );
             const limits = [
-              { applies: true, cap: listingsPerConnectionHour, window: hour, where: and(eq(listings.connectionId, connectionId), gte(listings.takenAt, hourAgo)) },
-              { applies: true, cap: listingsPerWorkspaceHour, window: hour, where: and(eq(listings.workspaceId, workspaceId), gte(listings.takenAt, hourAgo)) },
-              { applies: network === "google", cap: operationsPerDay, window: day, where: and(eq(listings.network, "google"), gte(listings.takenAt, dayAgo)) },
+              {
+                applies: true,
+                cap: listingsPerConnectionHour,
+                window: hour,
+                where: and(eq(listings.connectionId, connectionId), gte(listings.takenAt, hourAgo)),
+              },
+              {
+                applies: true,
+                cap: listingsPerWorkspaceHour,
+                window: hour,
+                where: and(eq(listings.workspaceId, workspaceId), gte(listings.takenAt, hourAgo)),
+              },
+              {
+                applies: network === "google",
+                cap: operationsPerDay,
+                window: day,
+                where: and(eq(listings.network, "google"), gte(listings.takenAt, dayAgo)),
+              },
               {
                 applies: network === "google",
                 cap: operationsPerWorkspaceDay,
                 window: day,
-                where: and(eq(listings.network, "google"), eq(listings.workspaceId, workspaceId), gte(listings.takenAt, dayAgo)),
+                where: and(
+                  eq(listings.network, "google"),
+                  eq(listings.workspaceId, workspaceId),
+                  gte(listings.takenAt, dayAgo),
+                ),
               },
             ];
             for (const limit of limits) {
               if (!limit.applies) continue;
               const { taken, first } = yield* counted(limit.where);
               if (taken >= limit.cap && first !== null) {
-                return { _tag: "Limited" as const, until: new Date(new Date(first).getTime() + limit.window) };
+                return {
+                  _tag: "Limited" as const,
+                  until: dateAt(dateAt(first).getTime() + limit.window),
+                };
               }
             }
-            yield* run(db.insert(listings).values({ workspaceId, connectionId, network, takenAt: now }));
+            yield* run(
+              db.insert(listings).values({ workspaceId, connectionId, network, takenAt: now }),
+            );
             return { _tag: "Taken" as const };
           }),
       });
@@ -423,4 +509,9 @@ export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
 
 /** Every ads store on Postgres. */
 export const DrizzleAdsStores = <E, R>(url: Url<E, R>) =>
-  Layer.mergeAll(DrizzleAccountIndex(url), DrizzleBoostIndex(url), DrizzleInsights(url), DrizzleListingPace(url));
+  Layer.mergeAll(
+    DrizzleAccountIndex(url),
+    DrizzleBoostIndex(url),
+    DrizzleInsights(url),
+    DrizzleListingPace(url),
+  );

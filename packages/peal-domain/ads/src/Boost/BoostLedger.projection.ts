@@ -5,10 +5,10 @@ import { Boost } from "./Boost.aggregate.ts";
 import { BoostFailed } from "./BoostFailed.event.ts";
 import { BoostIndex } from "./BoostIndex.ts";
 import { BoostCompleted } from "./CompleteBoost.command.ts";
-import { BoostRequested } from "./RequestBoost.command.ts";
-import { BoostStopped } from "./StopBoost.command.ts";
 import { BoostPaused } from "./PauseBoost.command.ts";
+import { BoostRequested } from "./RequestBoost.command.ts";
 import { BoostResumed } from "./ResumeBoost.command.ts";
+import { BoostStopped } from "./StopBoost.command.ts";
 
 /** Every workspace's boosts, one row each, in the index outside the model. */
 export class BoostLedger extends Domain.Projection(
@@ -16,9 +16,21 @@ export class BoostLedger extends Domain.Projection(
   {
     from: [Boost],
     key: Boost,
-    on: [BoostRequested, BoostStarted, BoostUnconfirmed, BoostFailed, BoostCompleted, BoostStopped, BoostPaused, BoostResumed],
+    on: [
+      BoostRequested,
+      BoostStarted,
+      BoostUnconfirmed,
+      BoostFailed,
+      BoostCompleted,
+      BoostStopped,
+      BoostPaused,
+      BoostResumed,
+    ],
   },
-  { description: "Every workspace's boosts and where each stands, for the list of a workspace's boosts." },
+  {
+    description:
+      "Every workspace's boosts and where each stands, for the list of a workspace's boosts.",
+  },
 ) {}
 
 /**

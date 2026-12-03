@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Gate, MemoryGate } from "peal-domain-social-accounts/Gate";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Sharding, TestRunner } from "effect/cluster";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { Gate, MemoryGate } from "peal-domain-social-accounts/Gate";
 import {
   type GateClient,
   gateOver,
@@ -55,7 +55,14 @@ for (const [where, layer] of [
         const third = yield* Effect.forkChild(gate.serial(a, noted(log, "3", 10)));
         const answers = yield* Fiber.joinAll([first, second, third]);
         assert.deepStrictEqual(answers, ["1", "2", "3"]);
-        assert.deepStrictEqual(yield* Ref.get(log), ["1:start", "1:end", "2:start", "2:end", "3:start", "3:end"]);
+        assert.deepStrictEqual(yield* Ref.get(log), [
+          "1:start",
+          "1:end",
+          "2:start",
+          "2:end",
+          "3:start",
+          "3:end",
+        ]);
       }).pipe(Effect.provide(layer)),
     );
 
@@ -88,7 +95,11 @@ describe("the gate's two failures", () => {
       const asked = yield* Ref.make(0);
       const ran = yield* Ref.make(false);
       const refusing: GateClient = () => ({
-        Hold: () => Stream.concat(Stream.fromEffect(Ref.update(asked, (n) => n + 1)).pipe(Stream.drain), Stream.fail("MailboxFull")),
+        Hold: () =>
+          Stream.concat(
+            Stream.fromEffect(Ref.update(asked, (n) => n + 1)).pipe(Stream.drain),
+            Stream.fail("MailboxFull"),
+          ),
       });
       const gate = gateOver(Effect.succeed(refusing));
       const error = yield* gate.serial(a, Ref.set(ran, true)).pipe(Effect.flip);
@@ -102,7 +113,11 @@ describe("the gate's two failures", () => {
     Effect.gen(function* () {
       const finished = yield* Ref.make(false);
       const dropping: GateClient = () => ({
-        Hold: () => Stream.concat(Stream.make("held" as const), Stream.fromEffect(Effect.sleep("40 millis")).pipe(Stream.drain)),
+        Hold: () =>
+          Stream.concat(
+            Stream.make("held" as const),
+            Stream.fromEffect(Effect.sleep("40 millis")).pipe(Stream.drain),
+          ),
       });
       const gate = gateOver(Effect.succeed(dropping));
       const error = yield* gate
@@ -118,7 +133,9 @@ describe("the gate's two failures", () => {
       const released = yield* Ref.make(false);
       const holding: GateClient = () => ({
         Hold: () =>
-          Stream.concat(Stream.make("held" as const), Stream.never).pipe(Stream.ensuring(Ref.set(released, true))),
+          Stream.concat(Stream.make("held" as const), Stream.never).pipe(
+            Stream.ensuring(Ref.set(released, true)),
+          ),
       });
       const gate = gateOver(Effect.succeed(holding));
       assert.strictEqual(yield* gate.serial(a, Effect.succeed("done")), "done");

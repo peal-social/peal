@@ -90,8 +90,10 @@ you change before you change it. The ones contributors meet first:
   checks on its branch and push the follow-ups it cannot make: a Bun or
   Node image moves `.bun-version` or CI's `node-version` with it, a compose
   image moves CI's service image of the same name, TypeScript moves with
-  `@effect/tsgo` (one group), and Effect or Better Auth may need code
-  changes. Upgrade by hand what it is told to leave: Drizzle until 1.0 is npm's
+  `@effect/tsgo` (one group), and Better Auth may need code changes.
+  Alchemy's, distilled's and Effect's packages move together, in one
+  group's pull request, whose follow-ups are pushed the same way; a
+  distilled package pinned to a pull request's build moves by hand. Upgrade by hand what it is told to leave: Drizzle until 1.0 is npm's
   `latest`, and the majors of Postgres (its data needs `pg_upgrade`) and
   Node (kept on LTS). And what it does not read: CI's service images, Betterleaks, actionlint and zizmor, the Dockerfiles'
   `# syntax=` and ffmpeg images, pgBackRest's apt pin, and the images the

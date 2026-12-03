@@ -18,7 +18,10 @@ export class AsPerson extends Context.Service<
 export const asPerson = (cookie: string) =>
   Layer.succeed(
     AsPerson,
-    AsPerson.of({ headers: (workspaceId) => (workspaceId === undefined ? { cookie } : { cookie, [workspaceHeader]: workspaceId }) }),
+    AsPerson.of({
+      headers: (workspaceId) =>
+        workspaceId === undefined ? { cookie } : { cookie, [workspaceHeader]: workspaceId },
+    }),
   );
 
 /**
@@ -28,11 +31,14 @@ export const asPerson = (cookie: string) =>
  */
 export const orNothing =
   (model: string) =>
-  <A, E, R>(read: Effect.Effect<ReadonlyArray<A>, E, R>): Effect.Effect<ReadonlyArray<A>, never, R> =>
+  <A, E, R>(
+    read: Effect.Effect<ReadonlyArray<A>, E, R>,
+  ): Effect.Effect<ReadonlyArray<A>, never, R> =>
     read.pipe(
       Effect.catchCause((cause) =>
-        Effect.logWarning(`A copy of a person's data left out part of ${model}: the read failed`, cause).pipe(
-          Effect.as<ReadonlyArray<A>>([]),
-        ),
+        Effect.logWarning(
+          `A copy of a person's data left out part of ${model}: the read failed`,
+          cause,
+        ).pipe(Effect.as<ReadonlyArray<A>>([])),
       ),
     );

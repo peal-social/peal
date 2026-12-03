@@ -29,8 +29,14 @@ export class UpdatePartner extends Domain.Command(
     input: {
       workspaceId: WorkspaceId,
       name: Schema.optionalKey(PartnerName),
-      logoUrl: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(maxLogoUrlLength)))),
-      accentColor: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))),
+      logoUrl: Schema.String.check(Schema.isMaxLength(maxLogoUrlLength)).pipe(
+        Schema.NullOr,
+        Schema.optionalKey,
+      ),
+      accentColor: Schema.String.check(Schema.isMaxLength(64)).pipe(
+        Schema.NullOr,
+        Schema.optionalKey,
+      ),
       returnOrigins: Schema.optionalKey(
         Schema.Array(Schema.String.check(Schema.isMaxLength(maxLogoUrlLength))).check(
           Schema.isMaxLength(maxReturnOrigins * 2),

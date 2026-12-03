@@ -45,7 +45,13 @@ const whilePresent = (v: DetailsState, f: (present: Present) => Present): Detail
 
 // The status once the flags changed: pending stays pending until connected.
 const restatus = (p: Present, disabled: boolean): Present["status"] =>
-  p.status === "pending" ? "pending" : disabled ? "disabled" : p.reconnectNeeded ? "reconnectNeeded" : "active";
+  p.status === "pending"
+    ? "pending"
+    : disabled
+      ? "disabled"
+      : p.reconnectNeeded
+        ? "reconnectNeeded"
+        : "active";
 
 /**
  * One account as its workspace's members see it: where it stands, what
@@ -80,11 +86,26 @@ export class Details extends Domain.View(
         connectedAt: null,
       }),
       ProfileReceived: (v, e) =>
-        whilePresent(v, (p) => ({ ...p, handle: e.handle, displayName: e.displayName, avatarUrl: e.avatarUrl })),
+        whilePresent(v, (p) => ({
+          ...p,
+          handle: e.handle,
+          displayName: e.displayName,
+          avatarUrl: e.avatarUrl,
+        })),
       TokenIssued: (v, e) =>
-        whilePresent(v, (p) => ({ ...p, scopes: e.scopes, tokenExpiresAt: expiryOf(e.lifetime), tokenRenews: e.lifetime._tag === "Renewable" })),
+        whilePresent(v, (p) => ({
+          ...p,
+          scopes: e.scopes,
+          tokenExpiresAt: expiryOf(e.lifetime),
+          tokenRenews: e.lifetime._tag === "Renewable",
+        })),
       TokenRenewed: (v, e) =>
-        whilePresent(v, (p) => ({ ...p, scopes: e.scopes, tokenExpiresAt: expiryOf(e.lifetime), tokenRenews: e.lifetime._tag === "Renewable" })),
+        whilePresent(v, (p) => ({
+          ...p,
+          scopes: e.scopes,
+          tokenExpiresAt: expiryOf(e.lifetime),
+          tokenRenews: e.lifetime._tag === "Renewable",
+        })),
       AccountMovedIn: (_, e, { at }) => ({
         _tag: "Present" as const,
         workspaceId: e.workspaceId,
@@ -94,7 +115,11 @@ export class Details extends Domain.View(
         displayName: e.displayName,
         avatarUrl: e.avatarUrl,
         label: e.label,
-        status: e.disabled ? ("disabled" as const) : e.reconnectNeeded ? ("reconnectNeeded" as const) : ("active" as const),
+        status: e.disabled
+          ? ("disabled" as const)
+          : e.reconnectNeeded
+            ? ("reconnectNeeded" as const)
+            : ("active" as const),
         reconnectNeeded: e.reconnectNeeded,
         scopes: e.scopes,
         tokenExpiresAt: expiryOf(e.lifetime),
@@ -121,8 +146,10 @@ export class Details extends Domain.View(
           const next = { ...p, reconnectNeeded: true };
           return { ...next, status: restatus(next, p.status === "disabled") };
         }),
-      AccountRefused: (v) => (v._tag === "Present" ? { _tag: "Gone" as const, workspaceId: v.workspaceId } : v),
-      AccountDisconnected: (v) => (v._tag === "Present" ? { _tag: "Gone" as const, workspaceId: v.workspaceId } : v),
+      AccountRefused: (v) =>
+        v._tag === "Present" ? { _tag: "Gone" as const, workspaceId: v.workspaceId } : v,
+      AccountDisconnected: (v) =>
+        v._tag === "Present" ? { _tag: "Gone" as const, workspaceId: v.workspaceId } : v,
     },
   },
   {
@@ -136,11 +163,14 @@ export const DetailsLive = Details.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, details) {
       const actor = yield* CurrentActor;
-      if (details?._tag !== "Present" || actor._tag !== "Member" || actor.workspaceId !== details.workspaceId) {
-        return yield* new AccountNotFound({ accountId: request.key.id });
+      if (
+        details?._tag !== "Present" ||
+        actor._tag !== "Member" ||
+        actor.workspaceId !== details.workspaceId
+      ) {
+        return yield* AccountNotFound.make({ accountId: request.key.id });
       }
       yield* memberWith(readSocialAccounts, details.workspaceId);
     }),
   ),
 );
-

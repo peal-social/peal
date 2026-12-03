@@ -5,7 +5,7 @@ describe("the MCP tools", () => {
   it("are what an agent needs of each domain, and nothing of the staff's, the server's, a person's own or the agent's", () => {
     const tools = listing();
     assert.deepStrictEqual(
-      tools.map((tool) => tool.name).sort(),
+      tools.map((tool) => tool.name).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       [
         "ads_AccountInsights_ask",
         "ads_Account_get",
@@ -114,8 +114,14 @@ describe("the MCP tools", () => {
 
   it("mark the command as a change and the reads as read-only", () => {
     const byName = new Map(listing().map((tool) => [tool.name, tool.annotations]));
-    assert.deepInclude(byName.get("short-links_ChooseDefault_send"), { readOnlyHint: false, destructiveHint: true });
-    assert.deepInclude(byName.get("audit-logs_List_ask"), { readOnlyHint: true, idempotentHint: true });
+    assert.deepInclude(byName.get("short-links_ChooseDefault_send"), {
+      readOnlyHint: false,
+      destructiveHint: true,
+    });
+    assert.deepInclude(byName.get("audit-logs_List_ask"), {
+      readOnlyHint: true,
+      idempotentHint: true,
+    });
   });
 
   it("describe each call in the model's own words", () => {

@@ -9,7 +9,25 @@ import type { Content } from "../src/Post/Content.ts";
 import { Files, FileUnavailable } from "../src/Post/Files.external.ts";
 import { PostScheduled, SchedulePost } from "../src/Post/SchedulePost.command.ts";
 import { PostUnscheduled, UnschedulePost } from "../src/Post/UnschedulePost.command.ts";
-import { at, as, author, created, granted, mastodon, november, paris, post, postId, scheduleAt, scheduler, standing, story, ws, known, file } from "./fixtures.ts";
+import {
+  at,
+  as,
+  author,
+  created,
+  granted,
+  mastodon,
+  november,
+  paris,
+  post,
+  postId,
+  scheduleAt,
+  scheduler,
+  standing,
+  story,
+  ws,
+  known,
+  file,
+} from "./fixtures.ts";
 
 // Synthetic ids and text only.
 
@@ -22,13 +40,14 @@ const withFiles: Content = {
   ],
 };
 const fingerprints = Fingerprints.ref(mastodon);
-const scheduling = new SchedulePost({
+const scheduling = SchedulePost.make({
   postId,
   workspaceId: ws,
   when: { _tag: "Instant", at: at("2026-11-20T10:00:00Z"), timeZone: paris },
   queueId: null,
 });
-const scheduledEvent = new PostScheduled({ scheduledBy: author,
+const scheduledEvent = PostScheduled.make({
+  scheduledBy: author,
   schedule: scheduleAt("2026-11-20T10:00:00Z"),
   revision: 1,
   slot: null,
@@ -37,22 +56,31 @@ const scheduledEvent = new PostScheduled({ scheduledBy: author,
 });
 
 describe("the files a post shows", () => {
-  it.effect("given a time, the post holds each file it shows once, under the event that asked", () =>
-    story(
-      Story.clock("2026-11-20T09:00:00Z"),
-      Story.given(post, created(withFiles)),
-      as(scheduler),
-      granted(),
-      known({ files: [file("asset-photo"), file("asset-clip")] }),
-      Story.when(scheduling),
-      Story.then(post, scheduledEvent),
-      standing("Scheduled", 1),
-      Story.then(fingerprints, new FingerprintKept({ postId, digest: digestOf(withFiles), at: at("2026-11-20T10:00:00Z") })),
-      Story.call(Files.hold, { assetId: photo, postId, workspaceId: ws }),
-      Story.succeed(Files.hold, undefined),
-      Story.call(Files.hold, { assetId: clip, postId, workspaceId: ws }),
-      Story.fail(Files.hold, new FileUnavailable({ assetId: clip })),
-    ),
+  it.effect(
+    "given a time, the post holds each file it shows once, under the event that asked",
+    () =>
+      story(
+        Story.clock("2026-11-20T09:00:00Z"),
+        Story.given(post, created(withFiles)),
+        as(scheduler),
+        granted(),
+        known({ files: [file("asset-photo"), file("asset-clip")] }),
+        Story.when(scheduling),
+        Story.then(post, scheduledEvent),
+        standing("Scheduled", 1),
+        Story.then(
+          fingerprints,
+          FingerprintKept.make({
+            postId,
+            digest: digestOf(withFiles),
+            at: at("2026-11-20T10:00:00Z"),
+          }),
+        ),
+        Story.call(Files.hold, { assetId: photo, postId, workspaceId: ws }),
+        Story.succeed(Files.hold, undefined),
+        Story.call(Files.hold, { assetId: clip, postId, workspaceId: ws }),
+        Story.fail(Files.hold, FileUnavailable.make({ assetId: clip })),
+      ),
   );
 
   it.effect("taken back to draft, the post lets its files go", () =>
@@ -60,8 +88,11 @@ describe("the files a post shows", () => {
       Story.clock("2026-11-20T09:00:00Z"),
       Story.given(post, created(withFiles), scheduledEvent),
       as(scheduler),
-      Story.when(new UnschedulePost({ postId })),
-      Story.then(post, new PostUnscheduled({ revision: 2, freed: { slot: null, month: november } })),
+      Story.when(UnschedulePost.make({ postId })),
+      Story.then(
+        post,
+        PostUnscheduled.make({ revision: 2, freed: { slot: null, month: november } }),
+      ),
       Story.call(Allowance.release, { claimId: "post-1@2026-11" }),
       Story.succeed(Allowance.release, undefined),
       Story.then(fingerprints),

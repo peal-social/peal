@@ -26,7 +26,12 @@ export class OccurrenceMade extends Domain.Event("OccurrenceMade", {
 export class RecordOccurrence extends Domain.Command(
   "RecordOccurrence",
   {
-    input: { ruleId: RecyclingRuleId, occurrence: Schema.Int, postId: PostId, at: Schema.DateTimeUtc },
+    input: {
+      ruleId: RecyclingRuleId,
+      occurrence: Schema.Int,
+      postId: PostId,
+      at: Schema.DateTimeUtc,
+    },
     events: [OccurrenceMade, RecyclingEnded],
   },
   { description: "Records the post a recycling rule's occurrence made, and when the next is due." },

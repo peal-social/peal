@@ -52,27 +52,52 @@ export class Workspace extends Domain.Aggregate(
     keyOf: (command) => command.workspaceId,
     decide: {
       EraseWorkspace: (s) =>
-        s.erased ? [] : [new WorkspaceErased({ socialAccounts: s.socialAccounts, automations: s.started })],
+        s.erased
+          ? []
+          : [WorkspaceErased.make({ socialAccounts: s.socialAccounts, automations: s.started })],
       AllowApplication: Effect.fn(function* (s, cmd) {
         yield* managing(cmd.workspaceId);
-        return s.erased || s.applications.includes(cmd.clientId) ? [] : [new ApplicationAllowed({ clientId: cmd.clientId })];
+        return s.erased || s.applications.includes(cmd.clientId)
+          ? []
+          : [ApplicationAllowed.make({ clientId: cmd.clientId })];
       }),
       DisallowApplication: Effect.fn(function* (s, cmd) {
         yield* managing(cmd.workspaceId);
-        return s.applications.includes(cmd.clientId) ? [new ApplicationDisallowed({ clientId: cmd.clientId })] : [];
+        return s.applications.includes(cmd.clientId)
+          ? [ApplicationDisallowed.make({ clientId: cmd.clientId })]
+          : [];
       }),
     },
     evolve: {
       SocialAccountAdded: (s, e) =>
-        s.socialAccounts.includes(e.socialAccountId) ? s : { ...s, socialAccounts: [...s.socialAccounts, e.socialAccountId] },
+        s.socialAccounts.includes(e.socialAccountId)
+          ? s
+          : { ...s, socialAccounts: [...s.socialAccounts, e.socialAccountId] },
       AutomationListed: (s, e) =>
         s.automations.includes(e.automationId)
           ? s
-          : { ...s, automations: [...s.automations, e.automationId], started: [...s.started, e.automationId] },
-      AutomationUnlisted: (s, e) => ({ ...s, automations: s.automations.filter((id) => id !== e.automationId) }),
+          : {
+              ...s,
+              automations: [...s.automations, e.automationId],
+              started: [...s.started, e.automationId],
+            },
+      AutomationUnlisted: (s, e) => ({
+        ...s,
+        automations: s.automations.filter((id) => id !== e.automationId),
+      }),
       ApplicationAllowed: (s, e) => ({ ...s, applications: [...s.applications, e.clientId] }),
-      ApplicationDisallowed: (s, e) => ({ ...s, applications: s.applications.filter((id) => id !== e.clientId) }),
-      WorkspaceErased: (s) => ({ ...s, erased: true, socialAccounts: [], automations: [], started: [], applications: [] }),
+      ApplicationDisallowed: (s, e) => ({
+        ...s,
+        applications: s.applications.filter((id) => id !== e.clientId),
+      }),
+      WorkspaceErased: (s) => ({
+        ...s,
+        erased: true,
+        socialAccounts: [],
+        automations: [],
+        started: [],
+        applications: [],
+      }),
     },
   },
   {

@@ -11,5 +11,8 @@ export class JournalDayExpired extends Domain.Event("JournalDayExpired", {}) {}
 export class ExpireJournalDay extends Domain.Command(
   "ExpireJournalDay",
   { input: { day: CalendarDay }, events: [JournalDayExpired] },
-  { description: "Marks a day of the connection journal as past its year, so its connections are removed." },
+  {
+    description:
+      "Marks a day of the connection journal as past its year, so its connections are removed.",
+  },
 ) {}

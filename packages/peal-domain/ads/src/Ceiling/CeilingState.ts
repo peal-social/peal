@@ -40,7 +40,10 @@ export const Spending = Schema.Union([
 export type Spending = typeof Spending.Type;
 
 /** A network account's ceiling, and everything committed against it. */
-export const CeilingState = Schema.Struct({ spending: Spending, commitments: Schema.Array(Commitment) });
+export const CeilingState = Schema.Struct({
+  spending: Spending,
+  commitments: Schema.Array(Commitment),
+});
 export type CeilingState = typeof CeilingState.Type;
 
 /** What the boosts other than `except` commit in `month`. */
@@ -54,7 +57,11 @@ export const committedIn = (s: CeilingState, month: Month, except: BoostId | nul
 };
 
 /** What the boosts other than `except` commit in the fullest of `months`. */
-export const fullestOf = (s: CeilingState, months: ReadonlyArray<Month>, except: BoostId | null): number => {
+export const fullestOf = (
+  s: CeilingState,
+  months: ReadonlyArray<Month>,
+  except: BoostId | null,
+): number => {
   let most = 0;
   for (const month of months) {
     const total = committedIn(s, month, except);
@@ -67,7 +74,8 @@ export const fullestOf = (s: CeilingState, months: ReadonlyArray<Month>, except:
 export const outstanding = (s: CeilingState, except: BoostId | null): number => {
   let total = 0;
   for (const commitment of s.commitments) {
-    if (commitment.boostId !== except && commitment.standing !== "closed") total += commitment.committed;
+    if (commitment.boostId !== except && commitment.standing !== "closed")
+      total += commitment.committed;
   }
   return total;
 };
@@ -77,7 +85,8 @@ export const heldBy = (s: CeilingState, workspaceId: WorkspaceId): boolean =>
   s.commitments.some((each) => each.workspaceId === workspaceId && each.standing !== "closed");
 
 /** Whether a boost on the account spends or may: what holds turning spending off. */
-export const isSpending = (s: CeilingState): boolean => s.commitments.some((each) => each.standing === "open");
+export const isSpending = (s: CeilingState): boolean =>
+  s.commitments.some((each) => each.standing === "open");
 
 /** The commitment of a boost, if it has one. */
 export const commitmentOf = (s: CeilingState, boostId: BoostId): Commitment | undefined =>
@@ -90,4 +99,7 @@ export const commitmentOf = (s: CeilingState, boostId: BoostId): Commitment | un
  */
 export const withinCeiling = (s: CeilingState, commitment: Commitment): boolean =>
   s.spending._tag === "On" &&
-  commitment.months.every((month) => committedIn(s, month, null) <= (s.spending._tag === "On" ? s.spending.ceiling.amount : 0));
+  commitment.months.every(
+    (month) =>
+      committedIn(s, month, null) <= (s.spending._tag === "On" ? s.spending.ceiling.amount : 0),
+  );

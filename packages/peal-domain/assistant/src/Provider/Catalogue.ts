@@ -6,7 +6,14 @@ import * as Schema from "effect/Schema";
  * videos, voice-overs (`speech`), transcripts and slideshows
  * (`composition`). Persisted names: add, never rename.
  */
-export const Use = Schema.Literals(["text", "image", "video", "speech", "transcription", "composition"]);
+export const Use = Schema.Literals([
+  "text",
+  "image",
+  "video",
+  "speech",
+  "transcription",
+  "composition",
+]);
 export type Use = typeof Use.Type;
 
 /**
@@ -60,7 +67,8 @@ export const offers: { readonly [U in Use]: ReadonlyArray<ProviderId> } = {
 };
 
 /** Whether a provider offers a use: the catalogue's, never a connection's. */
-export const offersUse = (provider: ProviderId, use: Use): boolean => offers[use].includes(provider);
+export const offersUse = (provider: ProviderId, use: Use): boolean =>
+  offers[use].includes(provider);
 
 /**
  * Each provider's own address: where a connection goes unless a proxy is

@@ -5,5 +5,8 @@ import { DeliveryId } from "./Delivery.id.ts";
 export class DeliveryNotFound extends Domain.Rejection(
   "DeliveryNotFound",
   { deliveryId: DeliveryId },
-  { httpApiStatus: 404, description: "No delivery of this endpoint has this id, or it left the log." },
+  {
+    httpApiStatus: 404,
+    description: "No delivery of this endpoint has this id, or it left the log.",
+  },
 ) {}

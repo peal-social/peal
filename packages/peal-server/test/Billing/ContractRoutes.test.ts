@@ -1,5 +1,5 @@
-import * as Domain from "@alchemy.run/domain";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -26,11 +26,20 @@ beforeAll(async () => {
 }, 60_000);
 
 const served = (settings: Record<string, string>) => {
-  const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outsideInMemory());
+  const host = hostPeal(
+    Domain.InMemory,
+    MemoryStores,
+    AuthLive(Memory(), { secret: inMemorySecret }),
+    outsideInMemory(),
+  );
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
-    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ INDEX_DATABASE_URL: "postgres://unused", ...settings }))),
+    Layer.provide(
+      ConfigProvider.layer(
+        ConfigProvider.fromUnknown({ INDEX_DATABASE_URL: "postgres://unused", ...settings }),
+      ),
+    ),
   );
 };
 
@@ -38,12 +47,17 @@ const Answer = Schema.Struct({ status: Schema.Number, body: Schema.Unknown });
 
 const call = (method: "GET" | "POST", path: string, body?: unknown) =>
   Effect.gen(function* () {
-    const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders({ "x-forwarded-for": "192.0.2.10" }));
-    const request = body === undefined ? base : HttpClientRequest.bodyText(base, JSON.stringify(body), "application/json");
+    const base = HttpClientRequest.make(method)(path).pipe(
+      HttpClientRequest.setHeaders({ "x-forwarded-for": "192.0.2.10" }),
+    );
+    const request =
+      body === undefined
+        ? base
+        : HttpClientRequest.bodyText(base, JSON.stringify(body), "application/json");
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
     const parsed: unknown = text === "" ? null : JSON.parse(text);
-    return Schema.decodeUnknownSync(Answer)({ status: response.status, body: parsed });
+    return Schema.decodeSync(Answer)({ status: response.status, body: parsed });
   }).pipe(Effect.orDie);
 
 const form = {
@@ -58,8 +72,14 @@ const form = {
 describe("the contract functions on a server that does not bill", () => {
   it.live("say so, and take no request", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* call("GET", "/api/contract-functions"), { status: 200, body: { enabled: false } });
-      assert.deepStrictEqual(yield* call("POST", "/api/contract-requests", form), { status: 409, body: { _tag: "BillingOff" } });
+      assert.deepStrictEqual(yield* call("GET", "/api/contract-functions"), {
+        status: 200,
+        body: { enabled: false },
+      });
+      assert.deepStrictEqual(yield* call("POST", "/api/contract-requests", form), {
+        status: 409,
+        body: { _tag: "BillingOff" },
+      });
     }).pipe(Effect.provide(served({}))),
   );
 });
@@ -67,31 +87,66 @@ describe("the contract functions on a server that does not bill", () => {
 describe.skipIf(mock.url === "")("the contract functions on a server that bills", () => {
   const billing = { STRIPE_SECRET_KEY: "sk_test_syntheticcontracts", STRIPE_API_URL: mock.url };
 
-  it.live("take a request, answer when it came and nothing else, and five an hour from one address", () =>
-    Effect.gen(function* () {
-      assert.deepStrictEqual(yield* call("GET", "/api/contract-functions"), { status: 200, body: { enabled: true } });
-      const sent = yield* call("POST", "/api/contract-requests", form);
-      assert.strictEqual(sent.status, 201);
-      assert.deepStrictEqual(Object.keys(Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown))(sent.body)), ["receivedAt"]);
-      assert.strictEqual((yield* call("POST", "/api/contract-requests", { ...form, email: "not an address" })).status, 400);
-      assert.strictEqual((yield* call("POST", "/api/contract-requests", { ...form, contract: "https://example.com" })).status, 400);
-      assert.deepStrictEqual(yield* call("POST", "/api/contract-requests", { ...form, desiredOn: "2099-01-01" }), {
-        status: 400,
-        body: { _tag: "DesiredDayTooFar", horizonDays: 400 },
-      });
-      assert.strictEqual((yield* call("POST", "/api/contract-requests", form)).status, 201);
-      // The sixth of the hour, the refused ones counted.
-      assert.deepStrictEqual(yield* call("POST", "/api/contract-requests", form), { status: 429, body: { _tag: "TooManyRequests" } });
-    }).pipe(Effect.provide(served(billing))),
+  it.live(
+    "take a request, answer when it came and nothing else, and five an hour from one address",
+    () =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* call("GET", "/api/contract-functions"), {
+          status: 200,
+          body: { enabled: true },
+        });
+        const sent = yield* call("POST", "/api/contract-requests", form);
+        assert.strictEqual(sent.status, 201);
+        assert.deepStrictEqual(
+          Object.keys(
+            Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown))(sent.body),
+          ),
+          ["receivedAt"],
+        );
+        assert.strictEqual(
+          (yield* call("POST", "/api/contract-requests", { ...form, email: "not an address" }))
+            .status,
+          400,
+        );
+        assert.strictEqual(
+          (yield* call("POST", "/api/contract-requests", {
+            ...form,
+            contract: "https://example.com",
+          })).status,
+          400,
+        );
+        assert.deepStrictEqual(
+          yield* call("POST", "/api/contract-requests", { ...form, desiredOn: "2099-01-01" }),
+          {
+            status: 400,
+            body: { _tag: "DesiredDayTooFar", horizonDays: 400 },
+          },
+        );
+        assert.strictEqual((yield* call("POST", "/api/contract-requests", form)).status, 201);
+        // The sixth of the hour, the refused ones counted.
+        assert.deepStrictEqual(yield* call("POST", "/api/contract-requests", form), {
+          status: 429,
+          body: { _tag: "TooManyRequests" },
+        });
+      }).pipe(Effect.provide(served(billing))),
   );
 
   it.live("a link that names no request opens nothing, without saying why", () =>
     Effect.gen(function* () {
       const notFound = { status: 404, body: { _tag: "ContractRequestNotFound" } };
-      assert.deepStrictEqual(yield* call("POST", "/api/contract-requests/preview", { token: "req.forged" }), notFound);
-      assert.deepStrictEqual(yield* call("POST", "/api/contract-requests/status", { token: "" }), notFound);
       assert.deepStrictEqual(
-        yield* call("POST", "/api/contract-requests/confirm", { token: "req.forged", workspaceId: "ws-synthetic" }),
+        yield* call("POST", "/api/contract-requests/preview", { token: "req.forged" }),
+        notFound,
+      );
+      assert.deepStrictEqual(
+        yield* call("POST", "/api/contract-requests/status", { token: "" }),
+        notFound,
+      );
+      assert.deepStrictEqual(
+        yield* call("POST", "/api/contract-requests/confirm", {
+          token: "req.forged",
+          workspaceId: "ws-synthetic",
+        }),
         notFound,
       );
     }).pipe(Effect.provide(served(billing))),

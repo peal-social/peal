@@ -34,12 +34,15 @@ export const entitlementOf = (customer: CustomerState): Entitlement => {
   let best: readonly [string, Subscription] | undefined;
   for (const entry of Object.entries(customer.subscriptions)) {
     if (!entitles(entry[1].status)) continue;
-    if (best === undefined || largerPlan(best[1].plan, entry[1].plan) !== best[1].plan) best = entry;
+    if (best === undefined || largerPlan(best[1].plan, entry[1].plan) !== best[1].plan)
+      best = entry;
   }
-  if (best === undefined) return { plan: "free", standing: "free", subscriptionId: undefined, billedAs: undefined };
+  if (best === undefined)
+    return { plan: "free", standing: "free", subscriptionId: undefined, billedAs: undefined };
   const [id, subscription] = best;
   const plan: PaidPlan = subscription.plan;
-  if (plan !== "payAsYouGo") return { plan, standing: "legacy", subscriptionId: id, billedAs: undefined };
+  if (plan !== "payAsYouGo")
+    return { plan, standing: "legacy", subscriptionId: id, billedAs: undefined };
   return {
     plan,
     standing: subscription.status === "past_due" ? "pastDue" : "payAsYouGo",
@@ -61,10 +64,12 @@ export const standingOf = (customer: CustomerState): Standing => entitlementOf(c
 export const planOf = (customer: CustomerState): Plan => entitlementOf(customer).plan;
 
 /** Whether per-social-account pricing bills the customer: its usage is reported. */
-export const billsUsage = (customer: CustomerState): boolean => entitlementOf(customer).billedAs !== undefined;
+export const billsUsage = (customer: CustomerState): boolean =>
+  entitlementOf(customer).billedAs !== undefined;
 
 /** The customer's id at the payment provider, for one that `billsUsage`; empty otherwise. */
-export const billedAsOf = (customer: CustomerState): string => entitlementOf(customer).billedAs ?? "";
+export const billedAsOf = (customer: CustomerState): string =>
+  entitlementOf(customer).billedAs ?? "";
 
 /**
  * Whether the customer was closed with its paying workspace: it had
@@ -72,4 +77,5 @@ export const billedAsOf = (customer: CustomerState): string => entitlementOf(cus
  * opened since. It grants no more usage to any workspace it still pays
  * for, which needs a payer of its own.
  */
-export const isClosed = (customer: CustomerState): boolean => !customer.opened && customer.workspaces.length > 0;
+export const isClosed = (customer: CustomerState): boolean =>
+  !customer.opened && customer.workspaces.length > 0;

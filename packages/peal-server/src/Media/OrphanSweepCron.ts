@@ -2,11 +2,11 @@ import * as Cluster from "@alchemy.run/effect-cluster";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { DrizzleAssetIndex } from "./DrizzleAssetIndex.ts";
-import { FolderRecordFromConfig, s3Ownership, s3Settings } from "./S3Bucket.ts";
-import { OrphanSweep, orphanSweep, s3FolderListing, sweepSettings } from "./OrphanSweep.ts";
 import { Pool } from "../Docker/Peal.ts";
 import { indexDatabaseUrl } from "../DrizzleStores.ts";
+import { DrizzleAssetIndex } from "./DrizzleAssetIndex.ts";
+import { OrphanSweep, orphanSweep, s3FolderListing, sweepSettings } from "./OrphanSweep.ts";
+import { FolderRecordFromConfig, s3Ownership, s3Settings } from "./S3Bucket.ts";
 
 /** The media folder's orphan sweep, hourly, on the cluster's runners: once per hour across the cluster. */
 export class MediaOrphanSweep extends Cluster.Cron<MediaOrphanSweep>()("MediaOrphanSweep") {}
@@ -23,11 +23,19 @@ export const OrphanSweepFromConfig = Layer.unwrap(
     const settings = yield* sweepSettings;
     return Option.match(s3, {
       onNone: () =>
-        Layer.succeed(OrphanSweep, OrphanSweep.of({ run: Effect.succeed({ swept: 0, bytes: 0, stopped: Option.none() }) })),
+        Layer.succeed(
+          OrphanSweep,
+          OrphanSweep.of({ run: Effect.succeed({ swept: 0, bytes: 0, stopped: Option.none() }) }),
+        ),
       onSome: (bucket) =>
         orphanSweep(settings).pipe(
           Layer.provide(
-            Layer.mergeAll(s3FolderListing(bucket), DrizzleAssetIndex(indexDatabaseUrl), s3Ownership(bucket), FolderRecordFromConfig),
+            Layer.mergeAll(
+              s3FolderListing(bucket),
+              DrizzleAssetIndex(indexDatabaseUrl),
+              s3Ownership(bucket),
+              FolderRecordFromConfig,
+            ),
           ),
         ),
     });
@@ -44,7 +52,11 @@ export default MediaOrphanSweep.make(
   Effect.gen(function* () {
     const sweep = yield* OrphanSweep;
     return sweep.run.pipe(
-      Effect.tap((report) => Effect.logInfo("The media folder's orphan sweep ran").pipe(Effect.annotateLogs({ ...report, stopped: Option.getOrNull(report.stopped) }))),
+      Effect.tap((report) =>
+        Effect.logInfo("The media folder's orphan sweep ran").pipe(
+          Effect.annotateLogs({ ...report, stopped: Option.getOrNull(report.stopped) }),
+        ),
+      ),
       Effect.asVoid,
     );
   }).pipe(Effect.provide(Layer.merge(OrphanSweepFromConfig, Pool))),

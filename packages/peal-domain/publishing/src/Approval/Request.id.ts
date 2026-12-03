@@ -9,4 +9,5 @@ import type { PostId } from "peal-domain-shared/Post.id";
 export const RequestId = Schema.String.pipe(Schema.brand("RequestId"));
 export type RequestId = typeof RequestId.Type;
 
-export const requestIdOf = (postId: PostId, n: number): RequestId => RequestId.make(`${postId}/approval/${n}`);
+export const requestIdOf = (postId: PostId, n: number): RequestId =>
+  RequestId.make(`${postId}/approval/${n}`);

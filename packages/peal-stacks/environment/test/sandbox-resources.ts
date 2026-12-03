@@ -419,8 +419,7 @@ export const sandboxResources: ReadonlyArray<Recorded> = [
             },
           ],
           resources: {
-            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-sandbox-media":
-              "*",
+            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-sandbox-media": "*",
           },
         },
       ],
@@ -441,8 +440,7 @@ export const sandboxResources: ReadonlyArray<Recorded> = [
             },
           ],
           resources: {
-            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-sandbox-backups":
-              "*",
+            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-sandbox-backups": "*",
           },
         },
       ],
@@ -463,8 +461,7 @@ export const sandboxResources: ReadonlyArray<Recorded> = [
             },
           ],
           resources: {
-            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-sandbox-blog":
-              "*",
+            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-sandbox-blog": "*",
           },
         },
       ],

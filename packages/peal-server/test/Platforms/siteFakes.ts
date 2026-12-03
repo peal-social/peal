@@ -1,4 +1,5 @@
 import type { Incoming, Reply } from "./fakeServers.ts";
+import { textOf } from "./fakeText.ts";
 
 // Stand-ins for the four blog sites, speaking their documented shapes
 // behind `fakeHttp`: a self-hosted WordPress site and WordPress.com
@@ -35,44 +36,100 @@ export const wordpressPassword = "synth etic appl icat ionp assw";
  */
 export const fakeWordPress = (origin: string, options: { readonly com?: boolean } = {}) => {
   const posts: Array<SitePost> = [];
-  const media: Array<{ readonly id: number; readonly fileName: string; readonly size: number }> = [];
-  const terms: Record<"tags" | "categories", Array<{ readonly id: number; readonly name: string }>> = { tags: [], categories: [{ id: 1, name: "Uncategorized" }] };
+  const media: Array<{ readonly id: number; readonly fileName: string; readonly size: number }> =
+    [];
+  const terms: Record<
+    "tags" | "categories",
+    Array<{ readonly id: number; readonly name: string }>
+  > = { tags: [], categories: [{ id: 1, name: "Uncategorized" }] };
   const requests: Array<Incoming> = [];
   let next = 10;
   let dropCover = false;
   const basic = `Basic ${Buffer.from(`${wordpressUser}:${wordpressPassword}`).toString("base64")}`;
-  const own = (code: string, status: number): Reply => ({ status, body: { code, message: "a synthetic refusal", data: { status } } });
+  const own = (code: string, status: number): Reply => ({
+    status,
+    body: { code, message: "a synthetic refusal", data: { status } },
+  });
   const signedIn = (request: Incoming) =>
-    options.com === true ? request.headers["authorization"] === "Bearer synthetic-com-token" : request.headers["authorization"] === basic;
-  const postBody = (post: SitePost) => ({ id: post.id, link: `${origin}/?p=${post.id}`, featured_media: post.featured });
-  const routeOf = (path: string) => (options.com === true ? path.replace(/^\/wp\/v2\/sites\/[^/]+\//u, "/wp-json/wp/v2/") : path);
+    options.com === true
+      ? request.headers["authorization"] === "Bearer synthetic-com-token"
+      : request.headers["authorization"] === basic;
+  const postBody = (post: SitePost) => ({
+    id: post.id,
+    link: `${origin}/?p=${post.id}`,
+    featured_media: post.featured,
+  });
+  const routeOf = (path: string) =>
+    options.com === true ? path.replace(/^\/wp\/v2\/sites\/[^/]+\//u, "/wp-json/wp/v2/") : path;
   const handler = (request: Incoming): Reply => {
     requests.push(request);
     const path = routeOf(request.path);
-    if (path === "/" && options.com !== true) return { status: 301, headers: { location: `${origin}/blog/` } };
-    if (path === "/blog/") return { status: 200, headers: { link: `<${origin}/wp-json/>; rel="https://api.w.org/"` } };
-    if (path === "/wp-json/") return { status: 200, body: { name: "A synthetic blog", home: `${origin}/blog`, namespaces: ["oembed/1.0", "wp/v2"] } };
+    if (path === "/" && options.com !== true)
+      return { status: 301, headers: { location: `${origin}/blog/` } };
+    if (path === "/blog/")
+      return { status: 200, headers: { link: `<${origin}/wp-json/>; rel="https://api.w.org/"` } };
+    if (path === "/wp-json/")
+      return {
+        status: 200,
+        body: {
+          name: "A synthetic blog",
+          home: `${origin}/blog`,
+          namespaces: ["oembed/1.0", "wp/v2"],
+        },
+      };
     if (!path.startsWith("/wp-json/wp/v2/")) return { status: 404, body: "<html>not found</html>" };
     if (!signedIn(request)) return own("rest_not_logged_in", 401);
     const route = path.slice("/wp-json/wp/v2".length);
     if (route === "/users/me") {
-      return { status: 200, body: { id: 7, capabilities: { publish_posts: true, upload_files: true, edit_posts: true, manage_categories: true } } };
+      return {
+        status: 200,
+        body: {
+          id: 7,
+          capabilities: {
+            publish_posts: true,
+            upload_files: true,
+            edit_posts: true,
+            manage_categories: true,
+          },
+        },
+      };
     }
     if (route === "/media" && request.method === "POST") {
       next += 1;
-      media.push({ id: next, fileName: request.headers["content-disposition"] ?? "", size: request.bytes.byteLength });
-      return { status: 201, body: { id: next, source_url: `${origin}/wp-content/uploads/${next}.png` } };
+      media.push({
+        id: next,
+        fileName: request.headers["content-disposition"] ?? "",
+        size: request.bytes.byteLength,
+      });
+      return {
+        status: 201,
+        body: { id: next, source_url: `${origin}/wp-content/uploads/${next}.png` },
+      };
     }
-    const taxonomy = /^\/(?<t>tags|categories)$/u.exec(route)?.groups?.["t"] as "tags" | "categories" | undefined;
+    const taxonomy = /^\/(?<t>tags|categories)$/u.exec(route)?.groups?.["t"] as
+      | "tags"
+      | "categories"
+      | undefined;
     if (taxonomy !== undefined) {
       // The search reads names as stored, `&` as `&amp;`: a name with one is not found, and making it again answers `term_exists`.
       if (request.method === "GET") {
         const search = (request.query.get("search") ?? "").toLowerCase();
-        return { status: 200, body: terms[taxonomy].filter((term) => term.name.toLowerCase().includes(search)) };
+        return {
+          status: 200,
+          body: terms[taxonomy].filter((term) => term.name.toLowerCase().includes(search)),
+        };
       }
       const name = (request.json as { readonly name: string }).name;
       const stored = terms[taxonomy].find((term) => term.name === name.replaceAll("&", "&amp;"));
-      if (stored !== undefined) return { status: 400, body: { code: "term_exists", message: "a synthetic refusal", data: { status: 400, term_id: stored.id } } };
+      if (stored !== undefined)
+        return {
+          status: 400,
+          body: {
+            code: "term_exists",
+            message: "a synthetic refusal",
+            data: { status: 400, term_id: stored.id },
+          },
+        };
       next += 1;
       terms[taxonomy].push({ id: next, name: name.replaceAll("&", "&amp;") });
       return { status: 201, body: { id: next, name } };
@@ -81,10 +138,22 @@ export const fakeWordPress = (origin: string, options: { readonly com?: boolean 
       const search = request.query.get("search") ?? "";
       const author = Number(request.query.get("author"));
       const after = request.query.get("modified_after") ?? "";
-      const found = posts.filter((post) => !post.trashed && post.author === author && post.title.includes(search) && `${post.modifiedGmt}Z` >= after.slice(0, 19));
+      const found = posts.filter(
+        (post) =>
+          !post.trashed &&
+          post.author === author &&
+          post.title.includes(search) &&
+          `${post.modifiedGmt}Z` >= after.slice(0, 19),
+      );
       return {
         status: 200,
-        body: found.map((post) => ({ id: post.id, date_gmt: post.dateGmt, modified_gmt: post.modifiedGmt, link: `${origin}/?p=${post.id}`, title: { raw: post.title } })),
+        body: found.map((post) => ({
+          id: post.id,
+          date_gmt: post.dateGmt,
+          modified_gmt: post.modifiedGmt,
+          link: `${origin}/?p=${post.id}`,
+          title: { raw: post.title },
+        })),
       };
     }
     if (route === "/posts" && request.method === "POST") {
@@ -95,7 +164,7 @@ export const fakeWordPress = (origin: string, options: { readonly com?: boolean 
         author: 7,
         title: String(body["title"]),
         content: String(body["content"]),
-        status: String(body["status"] ?? "draft"),
+        status: textOf(body["status"], "draft"),
         featured: dropCover ? 0 : Number(body["featured_media"] ?? 0),
         tags: (body["tags"] as ReadonlyArray<number> | undefined) ?? [],
         categories: (body["categories"] as ReadonlyArray<number> | undefined) ?? [1],
@@ -134,7 +203,19 @@ export const fakeWordPress = (origin: string, options: { readonly com?: boolean 
     /** A post someone made at the site, as `author`. */
     plant: (title: string, author: number) => {
       next += 1;
-      posts.push({ id: next, author, title, content: "<p>Made by someone else.</p>", status: "publish", featured: 0, tags: [], categories: [1], dateGmt: nowGmt(), modifiedGmt: nowGmt(), trashed: false });
+      posts.push({
+        id: next,
+        author,
+        title,
+        content: "<p>Made by someone else.</p>",
+        status: "publish",
+        featured: 0,
+        tags: [],
+        categories: [1],
+        dateGmt: nowGmt(),
+        modifiedGmt: nowGmt(),
+        trashed: false,
+      });
       return next;
     },
     /** The next post made drops its featured image, as a library that lost it. */
@@ -145,20 +226,35 @@ export const fakeWordPress = (origin: string, options: { readonly com?: boolean 
 };
 
 /** WordPress.com's own routes: the token exchange and the site's description, beside the core routes `fakeWordPress({ com: true })` serves. */
-export const fakeWordPressComAuth = (wordpress: ReturnType<typeof fakeWordPress>) => (request: Incoming): Reply => {
-  if (request.path === "/oauth2/token") {
-    const code = new URLSearchParams(request.text).get("code");
-    if (code !== "synthetic-code") return { status: 400, body: { error: "invalid_grant" } };
-    return { status: 200, body: { access_token: "synthetic-com-token", blog_id: 4242, blog_url: "https://synthetic.wordpress.test", token_type: "bearer" } };
-  }
-  if (request.path === "/rest/v1.1/sites/4242") {
-    return {
-      status: 200,
-      body: { ID: 4242, URL: "https://synthetic.wordpress.test", name: "A synthetic site", capabilities: { publish_posts: true, upload_files: true } },
-    };
-  }
-  return wordpress.handler(request);
-};
+export const fakeWordPressComAuth =
+  (wordpress: ReturnType<typeof fakeWordPress>) =>
+  (request: Incoming): Reply => {
+    if (request.path === "/oauth2/token") {
+      const code = new URLSearchParams(request.text).get("code");
+      if (code !== "synthetic-code") return { status: 400, body: { error: "invalid_grant" } };
+      return {
+        status: 200,
+        body: {
+          access_token: "synthetic-com-token",
+          blog_id: 4242,
+          blog_url: "https://synthetic.wordpress.test",
+          token_type: "bearer",
+        },
+      };
+    }
+    if (request.path === "/rest/v1.1/sites/4242") {
+      return {
+        status: 200,
+        body: {
+          ID: 4242,
+          URL: "https://synthetic.wordpress.test",
+          name: "A synthetic site",
+          capabilities: { publish_posts: true, upload_files: true },
+        },
+      };
+    }
+    return wordpress.handler(request);
+  };
 
 // --- DEV --------------------------------------------------------------------
 
@@ -181,7 +277,10 @@ export const fakeDevTo = () => {
   const images: Array<number> = [];
   const requests: Array<Incoming> = [];
   let next = 500;
-  const error = (status: number): Reply => ({ status, body: { error: "a synthetic refusal", status } });
+  const error = (status: number): Reply => ({
+    status,
+    body: { error: "a synthetic refusal", status },
+  });
   const listed = (article: DevArticle) => ({
     id: article.id,
     title: article.title,
@@ -194,7 +293,16 @@ export const fakeDevTo = () => {
     requests.push(request);
     if (request.headers["api-key"] !== devtoKey) return error(401);
     if (request.headers["accept"] !== "application/vnd.forem.api-v1+json") return error(406);
-    if (request.path === "/api/users/me") return { status: 200, body: { id: 31, username: "synthetic", name: "A synthetic writer", profile_image: "https://dev.test/p.png" } };
+    if (request.path === "/api/users/me")
+      return {
+        status: 200,
+        body: {
+          id: 31,
+          username: "synthetic",
+          name: "A synthetic writer",
+          profile_image: "https://dev.test/p.png",
+        },
+      };
     if (request.path === "/api/images" && request.method === "POST") {
       images.push(request.bytes.byteLength);
       return { status: 201, body: { url: `https://media.dev.test/${images.length}.png` } };
@@ -208,15 +316,23 @@ export const fakeDevTo = () => {
         title: String(article["title"]),
         body: String(article["body_markdown"]),
         published: article["published"] === true,
-        publishedAt: article["published"] === true ? String(article["published_at"] ?? new Date().toISOString()) : null,
+        publishedAt:
+          article["published"] === true
+            ? textOf(article["published_at"], new Date().toISOString())
+            : null,
         mainImage: (article["main_image"] as string | null | undefined) ?? null,
       };
       articles.push(made);
       return { status: 201, body: { id: made.id, url: `https://dev.to/synthetic/${made.id}` } };
     }
-    const listing = /^\/api\/articles\/me\/(?<which>published|unpublished|all)$/u.exec(request.path)?.groups?.["which"];
+    const listing = /^\/api\/articles\/me\/(?<which>published|unpublished|all)$/u.exec(request.path)
+      ?.groups?.["which"];
     if (listing !== undefined) {
-      const mine = articles.filter((article) => article.user === 31 && (listing === "all" || (listing === "published") === article.published));
+      const mine = articles.filter(
+        (article) =>
+          article.user === 31 &&
+          (listing === "all" || (listing === "published") === article.published),
+      );
       return { status: 200, body: mine.map(listed) };
     }
     const id = /^\/api\/articles\/(?<id>\d+)$/u.exec(request.path)?.groups?.["id"];
@@ -238,7 +354,15 @@ export const fakeDevTo = () => {
     requests: () => requests,
     plant: (title: string, body: string) => {
       next += 1;
-      articles.push({ id: next, user: 31, title, body, published: true, publishedAt: new Date().toISOString(), mainImage: null });
+      articles.push({
+        id: next,
+        user: 31,
+        title,
+        body,
+        published: true,
+        publishedAt: new Date().toISOString(),
+        mainImage: null,
+      });
     },
   };
 };
@@ -265,11 +389,15 @@ export interface HashnodePost {
 export const fakeHashnode = (cdn: string) => {
   const posts: Array<HashnodePost> = [];
   const uploads: Array<string> = [];
-  const requests: Array<{ readonly name: string; readonly variables: Record<string, unknown> }> = [];
+  const requests: Array<{ readonly name: string; readonly variables: Record<string, unknown> }> =
+    [];
   let next = 1;
   let noPlan = false;
   const data = (value: unknown): Reply => ({ status: 200, body: { data: value } });
-  const refused = (code: string, message = "a synthetic refusal"): Reply => ({ status: 200, body: { data: null, errors: [{ message, extensions: { code } }] } });
+  const refused = (code: string, message = "a synthetic refusal"): Reply => ({
+    status: 200,
+    body: { data: null, errors: [{ message, extensions: { code } }] },
+  });
   const node = (post: HashnodePost) => ({
     id: post.id,
     title: post.title,
@@ -279,7 +407,10 @@ export const fakeHashnode = (cdn: string) => {
     content: { markdown: post.markdown },
   });
   const api = (request: Incoming): Reply => {
-    const { operationName: name, variables = {} } = request.json as { readonly operationName: string; readonly variables?: Record<string, unknown> };
+    const { operationName: name, variables = {} } = request.json as {
+      readonly operationName: string;
+      readonly variables?: Record<string, unknown>;
+    };
     requests.push({ name, variables });
     if (request.headers["authorization"] !== hashnodeToken) return refused("UNAUTHENTICATED");
     if (noPlan) return refused("FORBIDDEN", "This API needs the Pro plan on the publication");
@@ -292,15 +423,34 @@ export const fakeHashnode = (cdn: string) => {
             username: "synthetic",
             name: "A synthetic writer",
             profilePicture: null,
-            publications: { edges: [{ node: { id: "pub-synthetic", title: "Synthetic notes", url: "https://synthetic.hashnode.test" } }] },
+            publications: {
+              edges: [
+                {
+                  node: {
+                    id: "pub-synthetic",
+                    title: "Synthetic notes",
+                    url: "https://synthetic.hashnode.test",
+                  },
+                },
+              ],
+            },
           },
         });
       case "PealImageUpload": {
         const key = `key-${next++}`;
-        return data({ createImageUploadURL: { presignedPut: { url: `${cdn}/put/${key}`, cdnUrl: `${cdn}/img/${key}`, key } } });
+        return data({
+          createImageUploadURL: {
+            presignedPut: { url: `${cdn}/put/${key}`, cdnUrl: `${cdn}/img/${key}`, key },
+          },
+        });
       }
       case "PealConfirmImage":
-        return data({ confirmImageUpload: { ok: uploads.includes(String(input["key"])), cdnUrl: `${cdn}/img/${String(input["key"])}` } });
+        return data({
+          confirmImageUpload: {
+            ok: uploads.includes(String(input["key"])),
+            cdnUrl: `${cdn}/img/${String(input["key"])}`,
+          },
+        });
       case "PealPublishPost":
       case "PealCreateDraft": {
         const draft = name === "PealCreateDraft";
@@ -309,16 +459,28 @@ export const fakeHashnode = (cdn: string) => {
           draft,
           title: String(input["title"]),
           markdown: String(input["contentMarkdown"]),
-          cover: (draft ? ((input["coverImageOptions"] as { readonly coverImageURL?: string } | undefined)?.coverImageURL ?? null) : (input["coverImage"] as string | null)) ?? null,
+          cover:
+            (draft
+              ? ((input["coverImageOptions"] as { readonly coverImageURL?: string } | undefined)
+                  ?.coverImageURL ?? null)
+              : (input["coverImage"] as string | null)) ?? null,
           removed: false,
         };
         posts.push(post);
-        return draft ? data({ createDraft: { draft: { id: post.id } } }) : data({ publishPost: { post: { id: post.id, url: `https://synthetic.hashnode.test/${post.id}` } } });
+        return draft
+          ? data({ createDraft: { draft: { id: post.id } } })
+          : data({
+              publishPost: {
+                post: { id: post.id, url: `https://synthetic.hashnode.test/${post.id}` },
+              },
+            });
       }
       case "PealRecentPosts":
       case "PealDrafts": {
         const draft = name === "PealDrafts";
-        const edges = posts.filter((post) => post.draft === draft && !post.removed).map((post) => ({ node: node(post) }));
+        const edges = posts
+          .filter((post) => post.draft === draft && !post.removed)
+          .map((post) => ({ node: node(post) }));
         return data({ publication: draft ? { drafts: { edges } } : { posts: { edges } } });
       }
       case "PealUpdatePost":

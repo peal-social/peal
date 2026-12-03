@@ -30,7 +30,11 @@ export class FollowUp extends Domain.Aggregate(
       ArmFollowUp: (s, cmd) => {
         const fresh = s._tag === "Absent";
         // One given up as its rule ended leaves its kind to the next rule.
-        const freed = s._tag === "Kept" && s.status._tag === "Cancelled" && s.status.reason === "ruleEnded" && s.ruleId !== cmd.ruleId;
+        const freed =
+          s._tag === "Kept" &&
+          s.status._tag === "Cancelled" &&
+          s.status.reason === "ruleEnded" &&
+          s.ruleId !== cmd.ruleId;
         // So does one still waiting for a rule that ended (the sender read it ended, which it stays): its call not begun.
         const left =
           s._tag === "Kept" &&
@@ -40,32 +44,43 @@ export class FollowUp extends Domain.Aggregate(
           s.ruleId !== cmd.ruleId;
         if (!fresh && !freed && !left) return [];
         const { followUpId: _, _tag: __, replaces: ___, ...facts } = cmd;
-        return [new FollowUpArmed(facts)];
+        return [FollowUpArmed.make(facts)];
       },
       CheckFollowUp: (s, cmd, { now }) => {
-        if (s._tag !== "Kept" || s.status._tag !== "Armed" || s.status.attempt !== cmd.attempt) return [];
+        if (s._tag !== "Kept" || s.status._tag !== "Armed" || s.status.attempt !== cmd.attempt)
+          return [];
         if (DateTime.isLessThan(now, s.status.dueAt)) return [];
-        if (DateTime.isGreaterThan(now, s.until)) return [new FollowUpExpired({ reason: s.status.hold ?? "belowThreshold" })];
-        return [new FollowUpDue({ attempt: cmd.attempt + 1, day: dayOf(now) })];
+        if (DateTime.isGreaterThan(now, s.until))
+          return [FollowUpExpired.make({ reason: s.status.hold ?? "belowThreshold" })];
+        return [FollowUpDue.make({ attempt: cmd.attempt + 1, day: dayOf(now) })];
       },
       PutOffFollowUp: (s, cmd, { now }) => {
-        if (s._tag !== "Kept" || s.status._tag !== "Due" || s.status.attempt !== cmd.attempt) return [];
-        const dueAt = cmd.hold === "dailyLimit" ? nextDay(now) : DateTime.addDuration(now, putOffAfter(cmd.attempt));
+        if (s._tag !== "Kept" || s.status._tag !== "Due" || s.status.attempt !== cmd.attempt)
+          return [];
+        const dueAt =
+          cmd.hold === "dailyLimit"
+            ? nextDay(now)
+            : DateTime.addDuration(now, putOffAfter(cmd.attempt));
         return DateTime.isGreaterThan(dueAt, s.until)
-          ? [new FollowUpExpired({ reason: cmd.hold })]
-          : [new FollowUpPutOff({ attempt: cmd.attempt, dueAt, hold: cmd.hold })];
+          ? [FollowUpExpired.make({ reason: cmd.hold })]
+          : [FollowUpPutOff.make({ attempt: cmd.attempt, dueAt, hold: cmd.hold })];
       },
       CancelFollowUp: (s, cmd) =>
         s._tag === "Kept" && s.status._tag === "Due" && s.status.attempt === cmd.attempt
-          ? [new FollowUpCancelled({ reason: cmd.reason })]
+          ? [FollowUpCancelled.make({ reason: cmd.reason })]
           : [],
       EndFollowUpCall: (s, cmd, { now }) => {
-        if (s._tag !== "Kept" || s.status._tag !== "Calling" || s.status.attempt !== cmd.attempt) return [];
+        if (s._tag !== "Kept" || s.status._tag !== "Calling" || s.status.attempt !== cmd.attempt)
+          return [];
         const outcome = cmd.outcome;
         const after = ((): AfterCall => {
           switch (outcome._tag) {
             case "Live":
-              return { _tag: "Sent", platformPostId: outcome.platformPostId, permalink: outcome.permalink };
+              return {
+                _tag: "Sent",
+                platformPostId: outcome.platformPostId,
+                permalink: outcome.permalink,
+              };
             case "Unknown":
               return { _tag: "Unconfirmed", reason: outcome.reason };
             case "Refused": {
@@ -73,13 +88,18 @@ export class FollowUp extends Domain.Aggregate(
               if (outcome.refusal !== "PlatformUnavailable" && outcome.refusal !== "RateLimited") {
                 return { _tag: "Failed", refusal: outcome.refusal, code: outcome.code };
               }
-              const wait = Duration.max(putOffAfter(cmd.attempt), Duration.millis(outcome.retryAfterMillis ?? 0));
+              const wait = Duration.max(
+                putOffAfter(cmd.attempt),
+                Duration.millis(outcome.retryAfterMillis ?? 0),
+              );
               const dueAt = DateTime.addDuration(now, wait);
-              return DateTime.isGreaterThan(dueAt, s.until) ? { _tag: "Expired" } : { _tag: "PutOff", dueAt };
+              return DateTime.isGreaterThan(dueAt, s.until)
+                ? { _tag: "Expired" }
+                : { _tag: "PutOff", dueAt };
             }
           }
         })();
-        return [new FollowUpCallEnded({ attempt: cmd.attempt, outcome, after })];
+        return [FollowUpCallEnded.make({ attempt: cmd.attempt, outcome, after })];
       },
     },
     evolve: {

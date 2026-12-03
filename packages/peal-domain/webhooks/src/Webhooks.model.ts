@@ -1,9 +1,8 @@
-import { Warning, WarningLive } from "./Endpoint/Warning.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { BulkResending } from "./Delivery/BulkResending.decision.ts";
-import { Deliveries, DeliveriesLive } from "./Delivery/Deliveries.query.ts";
 import { Deliver, DeliverLive } from "./Delivery/Deliver.saga.ts";
+import { Deliveries, DeliveriesLive } from "./Delivery/Deliveries.query.ts";
 import { Delivery } from "./Delivery/Delivery.aggregate.ts";
 import { DeliveryLog, DeliveryLogLive } from "./Delivery/DeliveryLog.projection.ts";
 import { DeliveryRemoval, DeliveryRemovalLive } from "./Delivery/DeliveryRemoval.policy.ts";
@@ -27,6 +26,7 @@ import { Removal } from "./Endpoint/Removal.decision.ts";
 import { Reporting } from "./Endpoint/Reporting.decision.ts";
 import { Roster } from "./Endpoint/Roster.aggregate.ts";
 import { Standing, StandingLive } from "./Endpoint/Standing.view.ts";
+import { Warning, WarningLive } from "./Endpoint/Warning.policy.ts";
 import { DropEvent } from "./Event/DropEvent.rewrite.ts";
 import { Event } from "./Event/Event.aggregate.ts";
 import { EventRemoval, EventRemovalLive } from "./Event/EventRemoval.policy.ts";
@@ -43,9 +43,28 @@ export class Webhooks extends Domain.Model(
   "Webhooks",
   {
     aggregates: [Endpoint, Roster, Event, Delivery],
-    decisions: [Registration, Change, Removal, Reporting, Publication, Trial, Resending, BulkResending],
+    decisions: [
+      Registration,
+      Change,
+      Removal,
+      Reporting,
+      Publication,
+      Trial,
+      Resending,
+      BulkResending,
+    ],
     views: [Endpoints, Oversight, Standing],
-    policies: [Fanout, Dispatch, Health, Retention, DeliveryRemoval, EventRemoval, Disposal, Erasure, Warning],
+    policies: [
+      Fanout,
+      Dispatch,
+      Health,
+      Retention,
+      DeliveryRemoval,
+      EventRemoval,
+      Disposal,
+      Erasure,
+      Warning,
+    ],
     projections: [DeliveryLog],
     queries: [List, Deliveries],
     sagas: [Deliver, Erase],

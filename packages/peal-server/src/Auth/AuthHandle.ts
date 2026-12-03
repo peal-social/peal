@@ -13,7 +13,10 @@ import type { Auth } from "./Auth.ts";
  */
 export class AuthHandle extends Context.Service<
   AuthHandle,
-  { readonly auth: Effect.Effect<Context.Service.Shape<typeof Auth>>; readonly complete: (auth: Context.Service.Shape<typeof Auth>) => Effect.Effect<void> }
+  {
+    readonly auth: Effect.Effect<Context.Service.Shape<typeof Auth>>;
+    readonly complete: (auth: Context.Service.Shape<typeof Auth>) => Effect.Effect<void>;
+  }
 >()("Peal/Auth/AuthHandle") {}
 
 export const AuthHandleLive = Layer.effect(

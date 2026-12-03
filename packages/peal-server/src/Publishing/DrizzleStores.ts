@@ -1,6 +1,18 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, arrayOverlaps, asc, count, desc, eq, gte, inArray, isNotNull, lt, type SQL, sql } from "drizzle-orm";
-import { cursorOf, type PageEnd, type PostFilter, PostIndex, PostRow } from "peal-domain-publishing/Post/PostIndex";
+import {
+  and,
+  arrayOverlaps,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,6 +20,13 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import {
+  cursorOf,
+  type PageEnd,
+  type PostFilter,
+  PostIndex,
+  PostRow,
+} from "peal-domain-publishing/Post/PostIndex";
 import { ClaimLedger } from "./ClaimLedger.ts";
 import { claims, posts } from "./schema.ts";
 
@@ -32,7 +51,10 @@ const rowOf = (row: typeof posts.$inferSelect) =>
 const conditionsOf = (filter: PostFilter): ReadonlyArray<SQL> => {
   const sort = filter.sort ?? "createdDesc";
   const byTime = sort === "scheduledAsc" || sort === "scheduledDesc";
-  const list = <A extends string>(ids: ReadonlyArray<A> | undefined, column: typeof posts.socialAccountIds) =>
+  const list = <A extends string>(
+    ids: ReadonlyArray<A> | undefined,
+    column: typeof posts.socialAccountIds,
+  ) =>
     ids === undefined ? [] : ids.length === 0 ? [sql`false`] : [arrayOverlaps(column, [...ids])];
   return [
     ...(filter.status === undefined ? [] : [eq(posts.status, filter.status)]),
@@ -44,7 +66,9 @@ const conditionsOf = (filter: PostFilter): ReadonlyArray<SQL> => {
       : filter.queueIds.length === 0
         ? [sql`false`]
         : [inArray(posts.queueId, [...filter.queueIds])]),
-    ...(byTime || filter.from !== undefined || filter.before !== undefined ? [isNotNull(posts.scheduledAt)] : []),
+    ...(byTime || filter.from !== undefined || filter.before !== undefined
+      ? [isNotNull(posts.scheduledAt)]
+      : []),
     ...(filter.from === undefined ? [] : [gte(posts.scheduledAt, toDate(filter.from))]),
     ...(filter.before === undefined ? [] : [lt(posts.scheduledAt, toDate(filter.before))]),
   ];
@@ -52,7 +76,10 @@ const conditionsOf = (filter: PostFilter): ReadonlyArray<SQL> => {
 
 /** Where the next page starts in its order: after (or before) the last post's instant, then its id. */
 const afterEnd = (end: PageEnd): SQL => {
-  const column = end.sort === "scheduledAsc" || end.sort === "scheduledDesc" ? posts.scheduledAt : posts.createdAt;
+  const column =
+    end.sort === "scheduledAsc" || end.sort === "scheduledDesc"
+      ? posts.scheduledAt
+      : posts.createdAt;
   const at = new Date(end.at).toISOString();
   return end.sort === "createdAsc" || end.sort === "scheduledAsc"
     ? sql`(${column}, ${posts.postId}) > (${at}::timestamptz, ${end.id})`
@@ -97,7 +124,10 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 result: row.result,
                 scheduledAt: row.scheduledAt === null ? null : toDate(row.scheduledAt),
                 createdAt: toDate(row.createdAt),
-                targets: targets.map(({ targetId, socialAccountId }) => ({ targetId, socialAccountId })),
+                targets: targets.map(({ targetId, socialAccountId }) => ({
+                  targetId,
+                  socialAccountId,
+                })),
                 socialAccountIds: targets.map((target) => target.socialAccountId),
                 tagIds: [...row.tagIds],
                 queueId: row.queueId,
@@ -116,7 +146,10 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             ...(change.targets === undefined
               ? {}
               : {
-                  targets: change.targets.map(({ targetId, socialAccountId }) => ({ targetId, socialAccountId })),
+                  targets: change.targets.map(({ targetId, socialAccountId }) => ({
+                    targetId,
+                    socialAccountId,
+                  })),
                   socialAccountIds: change.targets.map((target) => target.socialAccountId),
                 }),
           };
@@ -135,7 +168,8 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               })
               .where(eq(posts.postId, postId)),
           ).pipe(Effect.asVoid),
-        remove: (postId) => run(db.delete(posts).where(eq(posts.postId, postId))).pipe(Effect.asVoid),
+        remove: (postId) =>
+          run(db.delete(posts).where(eq(posts.postId, postId))).pipe(Effect.asVoid),
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const sort = filter.sort ?? "createdDesc";
@@ -147,7 +181,10 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                   and(
                     eq(posts.workspaceId, workspaceId),
                     ...conditionsOf(filter),
-                    ...Option.match(page.after, { onNone: () => [], onSome: (end) => [afterEnd(end)] }),
+                    ...Option.match(page.after, {
+                      onNone: () => [],
+                      onSome: (end) => [afterEnd(end)],
+                    }),
                   ),
                 )
                 .orderBy(...orderOf(sort))
@@ -155,18 +192,29 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             );
             const entries = yield* Effect.forEach(rows.slice(0, page.take), rowOf);
             const last = entries.at(-1);
-            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last, sort) : null };
+            return {
+              entries,
+              cursor: rows.length > page.take && last !== undefined ? cursorOf(last, sort) : null,
+            };
           }),
         waiting: (range, take) =>
           Effect.gen(function* () {
             const within = and(
               eq(posts.status, "scheduled"),
               lt(posts.scheduledAt, toDate(range.to)),
-              ...Option.match(range.from, { onNone: () => [], onSome: (from) => [gte(posts.scheduledAt, toDate(from))] }),
+              ...Option.match(range.from, {
+                onNone: () => [],
+                onSome: (from) => [gte(posts.scheduledAt, toDate(from))],
+              }),
             );
             const [counted] = yield* run(db.select({ total: count() }).from(posts).where(within));
             const rows = yield* run(
-              db.select().from(posts).where(within).orderBy(asc(posts.scheduledAt), asc(posts.postId)).limit(take),
+              db
+                .select()
+                .from(posts)
+                .where(within)
+                .orderBy(asc(posts.scheduledAt), asc(posts.postId))
+                .limit(take),
             );
             const entries = yield* Effect.forEach(rows, rowOf);
             return { total: counted?.total ?? 0, entries };
@@ -192,7 +240,10 @@ export const DrizzleClaimLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
             db
               .insert(claims)
               .values(row)
-              .onConflictDoUpdate({ target: claims.claimId, set: { round: row.round, held: row.held } }),
+              .onConflictDoUpdate({
+                target: claims.claimId,
+                set: { round: row.round, held: row.held },
+              }),
           ).pipe(Effect.asVoid),
       };
     }),

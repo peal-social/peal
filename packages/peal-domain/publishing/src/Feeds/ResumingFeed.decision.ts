@@ -17,14 +17,15 @@ export class ResumingFeed extends Domain.Decision(ResumeFeed, {
   keyOf: (cmd) => ({ feed: cmd.feedId, follows: cmd.workspaceId }),
   decide: Effect.fn(function* ({ feed, follows }, cmd, { now }) {
     const s = feed.state;
-    if (s._tag !== "Following" || s.workspaceId !== cmd.workspaceId) return yield* new FeedNotFound({ feedId: cmd.feedId });
+    if (s._tag !== "Following" || s.workspaceId !== cmd.workspaceId)
+      return yield* FeedNotFound.make({ feedId: cmd.feedId });
     const actor = yield* mayRun(cmd.workspaceId, s.mode);
     if (s.status._tag === "Active") return [];
     yield* checkReads(follows.state, now);
     const adopted = s.status._tag === "Stopped" && s.status.reason === "starterGone";
     return [
-      feed.record(new FeedResumed({ starter: adopted ? starterOf(actor) : null })),
-      follows.record(new ReadAsked({ hour: hourOf(now) })),
+      feed.record(FeedResumed.make({ starter: adopted ? starterOf(actor) : null })),
+      follows.record(ReadAsked.make({ hour: hourOf(now) })),
     ];
   }),
   reply: ({ feed }) => standingOf("_tag" in feed ? feed : (feed[0] ?? { _tag: "Absent" })),

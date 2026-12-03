@@ -1,6 +1,5 @@
 import * as Alchemy from "alchemy";
 import type * as Redacted from "effect/Redacted";
-
 import type { EnvironmentStage } from "./Settings.ts";
 
 /** A bucket's S3 key: an account token limited to reading and writing it. */
@@ -50,8 +49,6 @@ export interface EnvironmentOutputs {
 }
 
 /** The typed handle of the Environment stack (`yield* Environment.stage.sandbox`). */
-export class Environment extends Alchemy.Stack<
-  Environment,
-  EnvironmentOutputs,
-  EnvironmentStage
->()("Environment") {}
+export class Environment extends Alchemy.Stack<Environment, EnvironmentOutputs, EnvironmentStage>()(
+  "Environment",
+) {}

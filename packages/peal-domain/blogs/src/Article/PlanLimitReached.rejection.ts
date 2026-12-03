@@ -4,5 +4,8 @@ import * as Domain from "@alchemy.run/domain";
 export class PlanLimitReached extends Domain.Rejection(
   "PlanLimitReached",
   {},
-  { httpApiStatus: 402, description: "The workspace holds more social accounts or members than its plan allows." },
+  {
+    httpApiStatus: 402,
+    description: "The workspace holds more social accounts or members than its plan allows.",
+  },
 ) {}

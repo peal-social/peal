@@ -9,7 +9,9 @@ const keyWrap = Layer.unwrap(
   Effect.gen(function* () {
     const root = yield* secretOrStandIn("PEAL_ACCESS_ROOT_KEY");
     if (Option.isSome(root)) return Domain.RootKeyWrap(root.value);
-    yield* Effect.logWarning("PEAL_ACCESS_ROOT_KEY is not set: the access model's keys are stored unwrapped");
+    yield* Effect.logWarning(
+      "PEAL_ACCESS_ROOT_KEY is not set: the access model's keys are stored unwrapped",
+    );
     return Domain.NoKeyWrap;
   }),
 ).pipe(Layer.orDie);
@@ -24,4 +26,6 @@ const keyWrap = Layer.unwrap(
  * model and its `Addressing` alone: a model seals with whatever
  * `Domain.Vault` it finds.
  */
-export const AccessVault = Domain.VaultLive.pipe(Layer.provide(Layer.merge(Domain.HostKeyStore, keyWrap)));
+export const AccessVault = Domain.VaultLive.pipe(
+  Layer.provide(Layer.merge(Domain.HostKeyStore, keyWrap)),
+);

@@ -19,21 +19,22 @@ export const ListedPost = Schema.Struct({
   conversation_id: Schema.optional(Schema.String),
   created_at: Schema.optional(Schema.String),
   display_text_range: Schema.optional(Schema.Tuple([Schema.Number, Schema.Number])),
-  attachments: Schema.optional(Schema.Struct({ media_keys: Schema.optional(Schema.Array(Schema.String)) })),
+  attachments: Schema.optional(
+    Schema.Struct({ media_keys: Schema.String.pipe(Schema.Array, Schema.optional) }),
+  ),
   entities: Schema.optional(
     Schema.Struct({
-      urls: Schema.optional(
-        Schema.Array(
-          Schema.Struct({
-            url: Schema.String,
-            expanded_url: Schema.optional(Schema.String),
-            media_key: Schema.optional(Schema.String),
-          }),
-        ),
-      ),
+      urls: Schema.Struct({
+        url: Schema.String,
+        expanded_url: Schema.optional(Schema.String),
+        media_key: Schema.optional(Schema.String),
+      }).pipe(Schema.Array, Schema.optional),
     }),
   ),
-  referenced_tweets: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String }))),
+  referenced_tweets: Schema.Struct({ id: Schema.String, type: Schema.String }).pipe(
+    Schema.Array,
+    Schema.optional,
+  ),
   public_metrics: Schema.optional(
     Schema.Struct({
       like_count: Schema.optional(Schema.Number),
@@ -65,15 +66,20 @@ export const ListedUser = Schema.Struct({
 
 /** A list of posts: none in `data` when X found none, the authors in `includes`, the next page's token in `meta`. */
 export const PostList = Schema.Struct({
-  data: Schema.optional(Schema.Array(ListedPost)),
-  includes: Schema.optional(Schema.Struct({ users: Schema.optional(Schema.Array(ListedUser)) })),
+  data: ListedPost.pipe(Schema.Array, Schema.optional),
+  includes: Schema.optional(
+    Schema.Struct({ users: ListedUser.pipe(Schema.Array, Schema.optional) }),
+  ),
   meta: Schema.optional(Schema.Struct({ next_token: Schema.optional(Schema.String) })),
 });
 
 /** One post, or the problem X answered beside it (a post it no longer shows answers 200 with `errors`). */
 export const OnePost = Schema.Struct({
   data: Schema.optional(ListedPost),
-  errors: Schema.optional(Schema.Array(Schema.Struct({ type: Schema.optional(Schema.String) }))),
+  errors: Schema.Struct({ type: Schema.optional(Schema.String) }).pipe(
+    Schema.Array,
+    Schema.optional,
+  ),
 });
 
 export const OneUser = Schema.Struct({ data: ListedUser });
@@ -91,10 +97,19 @@ export const answeredOf = (answer: PlatformAnswer): Failed => ({
 
 /** Whether the body is X's own JSON problem, not a page from something on the way. */
 export const isXProblem = (answer: PlatformAnswer): boolean =>
-  Option.exists(bodyAs(XProblem)(answer), (problem) => problem.type !== undefined || problem.title !== undefined);
+  Option.exists(
+    bodyAs(XProblem)(answer),
+    (problem) => problem.type !== undefined || problem.title !== undefined,
+  );
 
 /** A GET on X's API with the account's token, answers cut at two megabytes. */
-export const getX = (http: PlatformHttp["Service"], api: URL, accessToken: string, path: string, query: Readonly<Record<string, string>>) => {
+export const getX = (
+  http: PlatformHttp["Service"],
+  api: URL,
+  accessToken: string,
+  path: string,
+  query: Readonly<Record<string, string>>,
+) => {
   const url = new URL(path, api);
   url.search = new URLSearchParams(query).toString();
   return http.send({
@@ -107,7 +122,8 @@ export const getX = (http: PlatformHttp["Service"], api: URL, accessToken: strin
 };
 
 /** X takes times in RFC 3339 without fractions of a second. */
-export const rfc3339 = (millis: number): string => new Date(millis).toISOString().replace(/\.\d+Z$/u, "Z");
+export const rfc3339 = (millis: number): string =>
+  new Date(millis).toISOString().replace(/\.\d+Z$/u, "Z");
 
 /** Where a listed post's links lead, in order, the media's left out. */
 export const linksOf = (post: ListedPost): ReadonlyArray<string> =>
@@ -125,4 +141,3 @@ export const shownText = (post: ListedPost): string => {
 /** The post a listed post replies to, if it replies to one. */
 export const repliedTo = (post: ListedPost): string | null =>
   post.referenced_tweets?.find(({ type }) => type === "replied_to")?.id ?? null;
-

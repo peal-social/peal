@@ -10,6 +10,10 @@ import { cronJob } from "../Peal.ts";
  * (`Crons.ts`).
  */
 export default AdsPurge.make(
-  { main: import.meta.url, cron: jobs.adsPurge.cron, skipIfOlderThan: jobs.adsPurge.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.adsPurge.cron,
+    skipIfOlderThan: jobs.adsPurge.skipIfOlderThan,
+  },
   cronJob("adsPurge", jobs.adsPurge).pipe(Effect.orDie),
 );

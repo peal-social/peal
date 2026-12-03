@@ -9,8 +9,14 @@ import { snapchatHosts, type SnapchatSettings } from "./SnapchatApi.ts";
  * Snap's Business Manager, whose client id Snap allowlisted for the Public
  * Profile API. Neither: not offered. One alone stops the server.
  */
-export const snapchatSettings: Effect.Effect<SnapchatSettings | null, Config.ConfigError> = Effect.gen(function* () {
-  const client = yield* oauthClientOf("SNAPCHAT");
-  if (client === null) return null;
-  return { clientId: client.clientId, clientSecret: client.clientSecret, accounts: snapchatHosts.accounts, api: snapchatHosts.api };
-});
+export const snapchatSettings: Effect.Effect<SnapchatSettings | null, Config.ConfigError> =
+  Effect.gen(function* () {
+    const client = yield* oauthClientOf("SNAPCHAT");
+    if (client === null) return null;
+    return {
+      clientId: client.clientId,
+      clientSecret: client.clientSecret,
+      accounts: snapchatHosts.accounts,
+      api: snapchatHosts.api,
+    };
+  });

@@ -24,11 +24,15 @@ export class PendingLinks extends Domain.View(
     state: Schema.Struct({ pending: Schema.Array(ConnectLinkId) }),
     initial: { pending: [] },
     evolve: {
-      LinkSlotTaken: (s, e) => (s.pending.includes(e.linkId) ? s : { pending: [...s.pending, e.linkId] }),
+      LinkSlotTaken: (s, e) =>
+        s.pending.includes(e.linkId) ? s : { pending: [...s.pending, e.linkId] },
       LinkSlotReleased: (s, e) => ({ pending: s.pending.filter((id) => id !== e.linkId) }),
     },
   },
-  { description: "A workspace's connect links waiting to be used, by id. Needs social-accounts:connect." },
+  {
+    description:
+      "A workspace's connect links waiting to be used, by id. Needs social-accounts:connect.",
+  },
 ) {}
 
 /** A member of that workspace with social-accounts:connect. */

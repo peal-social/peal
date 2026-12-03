@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ShortCode } from "./Link.id.ts";
 import { LinkClaimed } from "./CreateLink.command.ts";
+import { ShortCode } from "./Link.id.ts";
 import { PartLinksId } from "./PartLinks.id.ts";
 
 /**
@@ -20,5 +20,8 @@ export class PartLinks extends Domain.Aggregate(
       LinkClaimed: (s, e) => ({ codes: { ...s.codes, [e.destination]: e.code } }),
     },
   },
-  { description: "The short links of one part of a post on one social account, one per destination." },
+  {
+    description:
+      "The short links of one part of a post on one social account, one per destination.",
+  },
 ) {}

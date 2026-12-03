@@ -26,7 +26,10 @@ export class PermissionNotGrantable extends Domain.Rejection(
 export class InvalidExpiry extends Domain.Rejection(
   "InvalidExpiry",
   { maxDays: Schema.Int },
-  { httpApiStatus: 400, description: "An API key expires in the future, within the number of days given." },
+  {
+    httpApiStatus: 400,
+    description: "An API key expires in the future, within the number of days given.",
+  },
 ) {}
 
 /** Another key has this id, or this digest: draw again. */

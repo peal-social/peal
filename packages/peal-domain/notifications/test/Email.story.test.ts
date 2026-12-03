@@ -9,16 +9,30 @@ import { idempotencyKeyOf, SendEmail } from "../src/Email/SendEmail.saga.ts";
 import { Notice } from "../src/Notice/Notice.aggregate.ts";
 import { NoticeId } from "../src/Notice/Notice.id.ts";
 import { NoticeResolved, ResolveNotice } from "../src/Notice/ResolveNotice.command.ts";
-import { ChoosePreferences, PreferencesChosen } from "../src/Preferences/ChoosePreferences.command.ts";
+import {
+  ChoosePreferences,
+  PreferencesChosen,
+} from "../src/Preferences/ChoosePreferences.command.ts";
 import { defaultEmail } from "../src/Preferences/Email.ts";
 import { Preferences } from "../src/Preferences/Preferences.aggregate.ts";
 import { Deferred } from "../src/Systems/Deferred.rejection.ts";
 import { Mailer } from "../src/Systems/Mailer.external.ts";
-import { PartlySent } from "../src/Systems/PartlySent.rejection.ts";
 import { Members } from "../src/Systems/Members.external.ts";
+import { PartlySent } from "../src/Systems/PartlySent.rejection.ts";
 import { Readers } from "../src/Systems/Readers.external.ts";
 import { Refused } from "../src/Systems/Refused.rejection.ts";
-import { addressed, as, at, author, failed, holding, issue, issued, story, ws } from "./fixtures.ts";
+import {
+  addressed,
+  as,
+  at,
+  author,
+  failed,
+  holding,
+  issue,
+  issued,
+  story,
+  ws,
+} from "./fixtures.ts";
 
 const first = NoticeId.make("publishing:settled:target-1:1");
 const second = NoticeId.make("publishing:settled:target-2:1");
@@ -37,10 +51,13 @@ const tell = (id: NoticeId, iso: string) =>
   ] as const;
 
 const opens = (id: NoticeId, closesAt: string) =>
-  new NoticeQueued({ noticeId: id, emailId: email1, closesAt: at(closesAt), opened: true });
+  NoticeQueued.make({ noticeId: id, emailId: email1, closesAt: at(closesAt), opened: true });
 
 /** The first notice, told at 09:00, in an email whose window closes at 09:05. */
-const oneQueued = [...tell(first, "2026-11-30T09:00:00Z"), Story.then(outbox, opens(first, "2026-11-30T09:05:00Z"))] as const;
+const oneQueued = [
+  ...tell(first, "2026-11-30T09:00:00Z"),
+  Story.then(outbox, opens(first, "2026-11-30T09:05:00Z")),
+] as const;
 
 /** The send-time check of the author's membership, then the account system's answer. */
 const stillThere = [
@@ -53,25 +70,27 @@ const stillThere = [
 const toldInEmail = [{ noticeId: first, workspaceId: ws, kind: failed }];
 
 describe("a notice's email", () => {
-  it.effect("goes when its window closes, in the reader's language, to the address the mailer reads then", () =>
-    story(
-      ...oneQueued,
-      Story.clock("2026-11-30T09:04:59Z"),
-      Story.then(outbox),
-      Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first] })),
-      ...stillThere,
-      Story.call(Mailer.notices, {
-        emailId: email1,
-        userId: author,
-        locale: "fr",
-        notices: toldInEmail,
-        idempotencyKey: idempotencyKeyOf(email1, [first]),
-      }),
-      Story.succeed(Mailer.notices, {}),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first], skipped: [] })),
-      Story.saga(SendEmail, email1, { _tag: "Completed", result: undefined }),
-    ),
+  it.effect(
+    "goes when its window closes, in the reader's language, to the address the mailer reads then",
+    () =>
+      story(
+        ...oneQueued,
+        Story.clock("2026-11-30T09:04:59Z"),
+        Story.then(outbox),
+        Story.clock("2026-11-30T09:05:00Z"),
+        Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first] })),
+        ...stillThere,
+        Story.call(Mailer.notices, {
+          emailId: email1,
+          userId: author,
+          locale: "fr",
+          notices: toldInEmail,
+          idempotencyKey: idempotencyKeyOf(email1, [first]),
+        }),
+        Story.succeed(Mailer.notices, {}),
+        Story.then(outbox, EmailSent.make({ emailId: email1, sent: [first], skipped: [] })),
+        Story.saga(SendEmail, email1, { _tag: "Completed", result: undefined }),
+      ),
   );
 
   it.effect("gathers the notices told within its window into one email", () =>
@@ -80,16 +99,21 @@ describe("a notice's email", () => {
       ...tell(second, "2026-11-30T09:03:00Z"),
       Story.then(
         outbox,
-        new NoticeQueued({ noticeId: second, emailId: email1, closesAt: at("2026-11-30T09:05:00Z"), opened: false }),
+        NoticeQueued.make({
+          noticeId: second,
+          emailId: email1,
+          closesAt: at("2026-11-30T09:05:00Z"),
+          opened: false,
+        }),
       ),
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first, second] })),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first, second] })),
       ...stillThere,
       Story.call(Mailer.notices, {
         notices: [...toldInEmail, { noticeId: second, workspaceId: ws, kind: failed }],
       }),
       Story.succeed(Mailer.notices, {}),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first, second], skipped: [] })),
+      Story.then(outbox, EmailSent.make({ emailId: email1, sent: [first, second], skipped: [] })),
     ),
   );
 
@@ -97,15 +121,15 @@ describe("a notice's email", () => {
     story(
       ...oneQueued,
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first] })),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first] })),
       ...stillThere,
       Story.call(Mailer.notices, { emailId: email1 }),
       Story.succeed(Mailer.notices, {}),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first], skipped: [] })),
+      Story.then(outbox, EmailSent.make({ emailId: email1, sent: [first], skipped: [] })),
       ...tell(second, "2026-11-30T09:06:00Z"),
       Story.then(
         outbox,
-        new NoticeQueued({
+        NoticeQueued.make({
           noticeId: second,
           emailId: emailIdOf(author, 2),
           closesAt: at("2026-11-30T09:11:00Z"),
@@ -119,17 +143,17 @@ describe("a notice's email", () => {
     story(
       ...oneQueued,
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first] })),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first] })),
       ...stillThere,
       Story.call(Mailer.notices, { idempotencyKey: idempotencyKeyOf(email1, [first]) }),
-      Story.fail(Mailer.notices, new Deferred()),
+      Story.fail(Mailer.notices, Deferred.make()),
       Story.then(outbox),
       Story.saga(SendEmail, email1, { _tag: "Running" }),
       Story.clock("2026-11-30T09:06:00Z"),
       ...stillThere,
       Story.call(Mailer.notices, { idempotencyKey: idempotencyKeyOf(email1, [first]) }),
       Story.succeed(Mailer.notices, {}),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first], skipped: [] })),
+      Story.then(outbox, EmailSent.make({ emailId: email1, sent: [first], skipped: [] })),
     ),
   );
 
@@ -137,31 +161,34 @@ describe("a notice's email", () => {
     story(
       ...oneQueued,
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first] })),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first] })),
       ...stillThere,
       Story.call(Mailer.notices, {}),
-      Story.fail(Mailer.notices, new Deferred()),
+      Story.fail(Mailer.notices, Deferred.make()),
       Story.advance("1 minute"),
       ...stillThere,
       Story.call(Mailer.notices, {}),
-      Story.fail(Mailer.notices, new Deferred()),
+      Story.fail(Mailer.notices, Deferred.make()),
       Story.advance("5 minutes"),
       ...stillThere,
       Story.call(Mailer.notices, {}),
-      Story.fail(Mailer.notices, new Deferred()),
+      Story.fail(Mailer.notices, Deferred.make()),
       Story.advance("15 minutes"),
       ...stillThere,
       Story.call(Mailer.notices, {}),
-      Story.fail(Mailer.notices, new Deferred()),
+      Story.fail(Mailer.notices, Deferred.make()),
       Story.advance("1 hour"),
       ...stillThere,
       Story.call(Mailer.notices, {}),
-      Story.fail(Mailer.notices, new Deferred()),
+      Story.fail(Mailer.notices, Deferred.make()),
       Story.advance("4 hours"),
       ...stillThere,
       Story.call(Mailer.notices, {}),
-      Story.fail(Mailer.notices, new Deferred()),
-      Story.then(outbox, new EmailFailed({ emailId: email1, reason: "gaveUp", noticeIds: [first] })),
+      Story.fail(Mailer.notices, Deferred.make()),
+      Story.then(
+        outbox,
+        EmailFailed.make({ emailId: email1, reason: "gaveUp", noticeIds: [first] }),
+      ),
       Story.saga(SendEmail, email1, { _tag: "Completed", result: undefined }),
     ),
   );
@@ -170,11 +197,14 @@ describe("a notice's email", () => {
     story(
       ...oneQueued,
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first] })),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first] })),
       ...stillThere,
       Story.call(Mailer.notices, {}),
-      Story.fail(Mailer.notices, new Refused({ refusedFor: "recipient" })),
-      Story.then(outbox, new EmailFailed({ emailId: email1, reason: "refused", noticeIds: [first] })),
+      Story.fail(Mailer.notices, Refused.make({ refusedFor: "recipient" })),
+      Story.then(
+        outbox,
+        EmailFailed.make({ emailId: email1, reason: "refused", noticeIds: [first] }),
+      ),
     ),
   );
 });
@@ -183,12 +213,20 @@ describe("a notice's email", () => {
 const partlySent = [
   ...oneQueued,
   ...tell(second, "2026-11-30T09:01:00Z"),
-  Story.then(outbox, new NoticeQueued({ noticeId: second, emailId: email1, closesAt: at("2026-11-30T09:05:00Z"), opened: false })),
+  Story.then(
+    outbox,
+    NoticeQueued.make({
+      noticeId: second,
+      emailId: email1,
+      closesAt: at("2026-11-30T09:05:00Z"),
+      opened: false,
+    }),
+  ),
   Story.clock("2026-11-30T09:05:00Z"),
-  Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first, second] })),
+  Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first, second] })),
   ...stillThere,
   Story.call(Mailer.notices, { idempotencyKey: idempotencyKeyOf(email1, [first, second]) }),
-  Story.fail(Mailer.notices, new PartlySent({ sent: [first] })),
+  Story.fail(Mailer.notices, PartlySent.make({ sent: [first] })),
   Story.then(outbox),
 ] as const;
 
@@ -200,35 +238,47 @@ describe("an email the transport took in part", () => {
       ...partlySent,
       Story.advance("1 minute"),
       ...stillThere,
-      Story.call(Mailer.notices, { notices: secondAlone, idempotencyKey: idempotencyKeyOf(email1, [second]) }),
+      Story.call(Mailer.notices, {
+        notices: secondAlone,
+        idempotencyKey: idempotencyKeyOf(email1, [second]),
+      }),
       Story.succeed(Mailer.notices, {}),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first, second], skipped: [] })),
+      Story.then(outbox, EmailSent.make({ emailId: email1, sent: [first, second], skipped: [] })),
     ),
   );
 
   it.effect("never tells again a notice that went, even one resolved since", () =>
     story(
       ...partlySent,
-      Story.when(new ResolveNotice({ noticeId: first })),
-      Story.then(Notice.ref(first), new NoticeResolved({ resolvedAt: at("2026-11-30T09:05:00Z") })),
+      Story.when(ResolveNotice.make({ noticeId: first })),
+      Story.then(
+        Notice.ref(first),
+        NoticeResolved.make({ resolvedAt: at("2026-11-30T09:05:00Z") }),
+      ),
       Story.advance("1 minute"),
       ...stillThere,
-      Story.call(Mailer.notices, { notices: secondAlone, idempotencyKey: idempotencyKeyOf(email1, [second]) }),
+      Story.call(Mailer.notices, {
+        notices: secondAlone,
+        idempotencyKey: idempotencyKeyOf(email1, [second]),
+      }),
       Story.succeed(Mailer.notices, {}),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first, second], skipped: [] })),
+      Story.then(outbox, EmailSent.make({ emailId: email1, sent: [first, second], skipped: [] })),
     ),
   );
 
   it.effect("ends sent when the rest left the email between tries", () =>
     story(
       ...partlySent,
-      Story.when(new ResolveNotice({ noticeId: second })),
-      Story.then(Notice.ref(second), new NoticeResolved({ resolvedAt: at("2026-11-30T09:05:00Z") })),
+      Story.when(ResolveNotice.make({ noticeId: second })),
+      Story.then(
+        Notice.ref(second),
+        NoticeResolved.make({ resolvedAt: at("2026-11-30T09:05:00Z") }),
+      ),
       Story.advance("1 minute"),
       // Nothing is left to tell: the account system is not asked again.
       Story.call(Members.member, { workspaceId: ws, userId: author }),
       Story.succeed(Members.member, { permissions: ["post:read"] }),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first], skipped: [second] })),
+      Story.then(outbox, EmailSent.make({ emailId: email1, sent: [first], skipped: [second] })),
     ),
   );
 
@@ -238,8 +288,11 @@ describe("an email the transport took in part", () => {
       Story.advance("1 minute"),
       ...stillThere,
       Story.call(Mailer.notices, { notices: secondAlone }),
-      Story.fail(Mailer.notices, new Refused({ refusedFor: "recipient" })),
-      Story.then(outbox, new EmailFailed({ emailId: email1, reason: "refused", noticeIds: [second] })),
+      Story.fail(Mailer.notices, Refused.make({ refusedFor: "recipient" })),
+      Story.then(
+        outbox,
+        EmailFailed.make({ emailId: email1, reason: "refused", noticeIds: [second] }),
+      ),
     ),
   );
 });
@@ -249,15 +302,18 @@ describe("an email's notices are checked again when it goes", () => {
     story(
       ...oneQueued,
       as(author),
-      Story.when(new ChoosePreferences({ userId: author, email: { postFailed: false } })),
+      Story.when(ChoosePreferences.make({ userId: author, email: { postFailed: false } })),
       Story.then(
         Preferences.ref(author),
-        new PreferencesChosen({ email: { ...defaultEmail, postFailed: false }, everyPost: false }),
+        PreferencesChosen.make({ email: { ...defaultEmail, postFailed: false }, everyPost: false }),
       ),
       Story.replied({ email: { ...defaultEmail, postFailed: false }, everyPost: false }),
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first] })),
-      Story.then(outbox, new EmailSkipped({ emailId: email1, reason: "nothingWanted", skipped: [first] })),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first] })),
+      Story.then(
+        outbox,
+        EmailSkipped.make({ emailId: email1, reason: "nothingWanted", skipped: [first] }),
+      ),
     ),
   );
 
@@ -267,53 +323,76 @@ describe("an email's notices are checked again when it goes", () => {
       ...tell(second, "2026-11-30T09:01:00Z"),
       Story.then(
         outbox,
-        new NoticeQueued({ noticeId: second, emailId: email1, closesAt: at("2026-11-30T09:05:00Z"), opened: false }),
+        NoticeQueued.make({
+          noticeId: second,
+          emailId: email1,
+          closesAt: at("2026-11-30T09:05:00Z"),
+          opened: false,
+        }),
       ),
-      Story.when(new ResolveNotice({ noticeId: first })),
-      Story.then(Notice.ref(first), new NoticeResolved({ resolvedAt: at("2026-11-30T09:01:00Z") })),
-      Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first, second] })),
-      ...stillThere,
-      Story.call(Mailer.notices, { notices: [{ noticeId: second, workspaceId: ws, kind: failed }] }),
-      Story.succeed(Mailer.notices, {}),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [second], skipped: [first] })),
-    ),
-  );
-
-  it.effect("a notice resolved between two tries leaves the email, which goes under another key", () =>
-    story(
-      ...oneQueued,
-      ...tell(second, "2026-11-30T09:01:00Z"),
+      Story.when(ResolveNotice.make({ noticeId: first })),
       Story.then(
-        outbox,
-        new NoticeQueued({ noticeId: second, emailId: email1, closesAt: at("2026-11-30T09:05:00Z"), opened: false }),
+        Notice.ref(first),
+        NoticeResolved.make({ resolvedAt: at("2026-11-30T09:01:00Z") }),
       ),
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first, second] })),
-      ...stillThere,
-      Story.call(Mailer.notices, { idempotencyKey: idempotencyKeyOf(email1, [first, second]) }),
-      Story.fail(Mailer.notices, new Deferred()),
-      Story.when(new ResolveNotice({ noticeId: first })),
-      Story.then(Notice.ref(first), new NoticeResolved({ resolvedAt: at("2026-11-30T09:05:00Z") })),
-      Story.advance("1 minute"),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first, second] })),
       ...stillThere,
       Story.call(Mailer.notices, {
         notices: [{ noticeId: second, workspaceId: ws, kind: failed }],
-        idempotencyKey: idempotencyKeyOf(email1, [second]),
       }),
       Story.succeed(Mailer.notices, {}),
-      Story.then(outbox, new EmailSent({ emailId: email1, sent: [second], skipped: [first] })),
+      Story.then(outbox, EmailSent.make({ emailId: email1, sent: [second], skipped: [first] })),
     ),
+  );
+
+  it.effect(
+    "a notice resolved between two tries leaves the email, which goes under another key",
+    () =>
+      story(
+        ...oneQueued,
+        ...tell(second, "2026-11-30T09:01:00Z"),
+        Story.then(
+          outbox,
+          NoticeQueued.make({
+            noticeId: second,
+            emailId: email1,
+            closesAt: at("2026-11-30T09:05:00Z"),
+            opened: false,
+          }),
+        ),
+        Story.clock("2026-11-30T09:05:00Z"),
+        Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first, second] })),
+        ...stillThere,
+        Story.call(Mailer.notices, { idempotencyKey: idempotencyKeyOf(email1, [first, second]) }),
+        Story.fail(Mailer.notices, Deferred.make()),
+        Story.when(ResolveNotice.make({ noticeId: first })),
+        Story.then(
+          Notice.ref(first),
+          NoticeResolved.make({ resolvedAt: at("2026-11-30T09:05:00Z") }),
+        ),
+        Story.advance("1 minute"),
+        ...stillThere,
+        Story.call(Mailer.notices, {
+          notices: [{ noticeId: second, workspaceId: ws, kind: failed }],
+          idempotencyKey: idempotencyKeyOf(email1, [second]),
+        }),
+        Story.succeed(Mailer.notices, {}),
+        Story.then(outbox, EmailSent.make({ emailId: email1, sent: [second], skipped: [first] })),
+      ),
   );
 
   it.effect("a reader who left the workspace, or may no longer read its posts, gets none", () =>
     story(
       ...oneQueued,
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first] })),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first] })),
       Story.call(Members.member, { workspaceId: ws, userId: author }),
       Story.succeed(Members.member, { permissions: null }),
-      Story.then(outbox, new EmailSkipped({ emailId: email1, reason: "nothingWanted", skipped: [first] })),
+      Story.then(
+        outbox,
+        EmailSkipped.make({ emailId: email1, reason: "nothingWanted", skipped: [first] }),
+      ),
     ),
   );
 
@@ -321,12 +400,15 @@ describe("an email's notices are checked again when it goes", () => {
     story(
       ...oneQueued,
       Story.clock("2026-11-30T09:05:00Z"),
-      Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first] })),
+      Story.then(outbox, EmailClosed.make({ emailId: email1, noticeIds: [first] })),
       Story.call(Members.member, { workspaceId: ws, userId: author }),
       Story.succeed(Members.member, { permissions: ["post:read"] }),
       Story.call(Readers.find, { userId: author }),
       Story.succeed(Readers.find, { _tag: "Gone" }),
-      Story.then(outbox, new EmailSkipped({ emailId: email1, reason: "readerGone", skipped: [first] })),
+      Story.then(
+        outbox,
+        EmailSkipped.make({ emailId: email1, reason: "readerGone", skipped: [first] }),
+      ),
     ),
   );
 });

@@ -22,14 +22,18 @@ import {
 } from "./ListConversation.command.ts";
 import { later, Mailbox, mailboxIntervalOf, messagesPutOffFor } from "./Mailbox.ts";
 import { MessagesTurnedOff } from "./MessagesTurnedOff.event.ts";
-import { MessagesTurnedOn } from "./TurnOnMessages.command.ts";
 import { MessagesNudged, NudgeMessages } from "./NudgeMessages.command.ts";
-import { MessagesRead, MessagesReadPutOff, RecordMessagesRead } from "./RecordMessagesRead.command.ts";
+import {
+  MessagesRead,
+  MessagesReadPutOff,
+  RecordMessagesRead,
+} from "./RecordMessagesRead.command.ts";
 import { ReleaseThread, ThreadReleased } from "./ReleaseThread.command.ts";
 import { SocialAccountNotFound } from "./SocialAccountNotFound.rejection.ts";
 import { SocialAccountReplied } from "./SocialAccountReplied.event.ts";
 import { ThreadAdded } from "./ThreadAdded.event.ts";
 import { TurnOffMessages } from "./TurnOffMessages.command.ts";
+import { MessagesTurnedOn } from "./TurnOnMessages.command.ts";
 
 /**
  * A connected social account as the inbox follows it (the social accounts
@@ -57,7 +61,8 @@ export type SocialAccountState = typeof SocialAccountState.Type;
 export const maxSocialAccountRepliesPerDay = 100;
 
 /** Replies automations wrote on the social account on `day`. */
-export const repliesOn = (s: SocialAccountState, day: string): number => (s.day === day ? s.repliesToday : 0);
+export const repliesOn = (s: SocialAccountState, day: string): number =>
+  s.day === day ? s.repliesToday : 0;
 
 /** Whether the social account's messages are on in `workspaceId`. */
 export const messagesOnIn = (s: SocialAccountState, workspaceId: WorkspaceId): boolean =>
@@ -67,8 +72,12 @@ export const messagesOnIn = (s: SocialAccountState, workspaceId: WorkspaceId): b
 const ownAccount = Effect.fn(function* (socialAccountId: SocialAccountId) {
   const facts = yield* AccountFacts;
   const actor = yield* memberActing(manageMessages);
-  if (facts._tag !== "Known" || actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
-    return yield* new SocialAccountNotFound({ socialAccountId });
+  if (
+    facts._tag !== "Known" ||
+    actor._tag !== "Member" ||
+    actor.workspaceId !== facts.workspaceId
+  ) {
+    return yield* SocialAccountNotFound.make({ socialAccountId });
   }
   yield* memberInPerson(manageMessages, facts.workspaceId);
   return facts;
@@ -111,30 +120,44 @@ export class SocialAccount extends Domain.Aggregate(
       ForgetSocialAccount: (s) =>
         s.status === "gone"
           ? []
-          : [new SocialAccountGone({ platform: s.platform, threads: s.threads, automations: s.automations })],
-      ReleaseThread: (s, cmd) => (s.threads.includes(cmd.threadId) ? [new ThreadReleased({ threadId: cmd.threadId })] : []),
+          : [
+              SocialAccountGone.make({
+                platform: s.platform,
+                threads: s.threads,
+                automations: s.automations,
+              }),
+            ],
+      ReleaseThread: (s, cmd) =>
+        s.threads.includes(cmd.threadId) ? [ThreadReleased.make({ threadId: cmd.threadId })] : [],
       TurnOffMessages: Effect.fn(function* (s, cmd) {
         const facts = yield* ownAccount(cmd.socialAccountId);
-        return messagesOnIn(s, facts.workspaceId) ? [new MessagesTurnedOff({ reason: "member" })] : [];
+        return messagesOnIn(s, facts.workspaceId)
+          ? [MessagesTurnedOff.make({ reason: "member" })]
+          : [];
       }),
       RecordMessagesRead: (s, cmd, { now }) => {
         if (s.status === "gone" || s.messages._tag !== "On") return [];
         const result = cmd.result;
         switch (result._tag) {
           case "Ungranted":
-            return [new MessagesTurnedOff({ reason: "ungranted" })];
+            return [MessagesTurnedOff.make({ reason: "ungranted" })];
           case "PutOff": {
             const until = later(
               DateTime.addDuration(now, messagesPutOffFor),
               result.until ?? DateTime.addDuration(now, messagesPutOffFor),
             );
-            return [new MessagesReadPutOff({ nextReadAt: until, notBefore: until })];
+            return [MessagesReadPutOff.make({ nextReadAt: until, notBefore: until })];
           }
           case "Refused":
-            return [new MessagesReadPutOff({ nextReadAt: DateTime.addDuration(now, messagesPutOffFor), notBefore: now })];
+            return [
+              MessagesReadPutOff.make({
+                nextReadAt: DateTime.addDuration(now, messagesPutOffFor),
+                notBefore: now,
+              }),
+            ];
           case "Read":
             return [
-              new MessagesRead({
+              MessagesRead.make({
                 received: result.received,
                 lastMessageAt: result.lastMessageAt,
                 nextReadAt: DateTime.addDuration(now, mailboxIntervalOf(result.lastMessageAt, now)),
@@ -148,12 +171,16 @@ export class SocialAccount extends Domain.Aggregate(
         const at = hold === null ? now : later(now, hold);
         return DateTime.toEpochMillis(s.messages.nextReadAt) <= DateTime.toEpochMillis(at)
           ? []
-          : [new MessagesNudged({ nextReadAt: at })];
+          : [MessagesNudged.make({ nextReadAt: at })];
       },
       ListConversation: (s, cmd) =>
-        s.conversations.includes(cmd.conversationId) ? [] : [new ConversationListed({ conversationId: cmd.conversationId })],
+        s.conversations.includes(cmd.conversationId)
+          ? []
+          : [ConversationListed.make({ conversationId: cmd.conversationId })],
       ReleaseConversation: (s, cmd) =>
-        s.conversations.includes(cmd.conversationId) ? [new ConversationReleased({ conversationId: cmd.conversationId })] : [],
+        s.conversations.includes(cmd.conversationId)
+          ? [ConversationReleased.make({ conversationId: cmd.conversationId })]
+          : [],
     },
     evolve: {
       ThreadAdded: (s, e) =>
@@ -167,9 +194,15 @@ export class SocialAccount extends Domain.Aggregate(
               threads: [...s.threads, e.threadId],
             },
       AutomationAttached: (s, e) =>
-        s.automations.includes(e.automationId) ? s : { ...s, automations: [...s.automations, e.automationId] },
+        s.automations.includes(e.automationId)
+          ? s
+          : { ...s, automations: [...s.automations, e.automationId] },
       SocialAccountReplied: (s, e) => ({ ...s, day: e.day, repliesToday: e.repliesToday }),
-      SocialAccountGone: (s) => ({ ...s, status: "gone" as const, messages: { _tag: "Off" as const } }),
+      SocialAccountGone: (s) => ({
+        ...s,
+        status: "gone" as const,
+        messages: { _tag: "Off" as const },
+      }),
       ThreadReleased: (s, e) => ({ ...s, threads: s.threads.filter((id) => id !== e.threadId) }),
       MessagesTurnedOn: (s, e, { at }) =>
         s.status === "gone"
@@ -191,16 +224,32 @@ export class SocialAccount extends Domain.Aggregate(
       MessagesTurnedOff: (s) => ({ ...s, messages: { _tag: "Off" as const } }),
       MessagesRead: (s, e) =>
         s.messages._tag === "On"
-          ? { ...s, messages: { ...s.messages, nextReadAt: e.nextReadAt, notBefore: null, lastMessageAt: e.lastMessageAt } }
+          ? {
+              ...s,
+              messages: {
+                ...s.messages,
+                nextReadAt: e.nextReadAt,
+                notBefore: null,
+                lastMessageAt: e.lastMessageAt,
+              },
+            }
           : s,
       MessagesReadPutOff: (s, e) =>
         s.messages._tag === "On"
           ? { ...s, messages: { ...s.messages, nextReadAt: e.nextReadAt, notBefore: e.notBefore } }
           : s,
       MessagesNudged: (s, e) =>
-        s.messages._tag === "On" ? { ...s, messages: { ...s.messages, nextReadAt: e.nextReadAt } } : s,
-      ConversationListed: (s, e) => ({ ...s, conversations: [...s.conversations, e.conversationId] }),
-      ConversationReleased: (s, e) => ({ ...s, conversations: s.conversations.filter((id) => id !== e.conversationId) }),
+        s.messages._tag === "On"
+          ? { ...s, messages: { ...s.messages, nextReadAt: e.nextReadAt } }
+          : s,
+      ConversationListed: (s, e) => ({
+        ...s,
+        conversations: [...s.conversations, e.conversationId],
+      }),
+      ConversationReleased: (s, e) => ({
+        ...s,
+        conversations: s.conversations.filter((id) => id !== e.conversationId),
+      }),
     },
     reply: {
       RecordMessagesRead: (s) => ({ kept: s.status !== "gone" && s.messages._tag === "On" }),

@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -15,7 +16,6 @@ import * as Inbox from "peal-domain-inbox/PersonalData";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { soleWorkspaces } from "peal-domain-shared/DataSubject";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as DateTime from "effect/DateTime";
 import { AsPerson, orNothing } from "./AsPerson.ts";
 
 // The parts of a person's copy of their data that the inbox, the ads, the
@@ -37,20 +37,27 @@ export const InboxPersonalDataLive = Layer.effect(
           Effect.forEach(
             conversations,
             (conversation) =>
-              client.Messages.entries({ conversationId: conversation.conversationId }, { headers }).pipe(
+              client.Messages.entries(
+                { conversationId: conversation.conversationId },
+                { headers },
+              ).pipe(
                 Stream.runCollect,
                 Effect.map((messages): Inbox.ConversationCopy => ({ conversation, messages })),
               ),
             { concurrency: 4 },
           ),
         ),
-        Effect.map((conversations): ReadonlyArray<Inbox.WorkspaceMessages> => [{ workspaceId, conversations }]),
+        Effect.map((conversations): ReadonlyArray<Inbox.WorkspaceMessages> => [
+          { workspaceId, conversations },
+        ]),
         orNothing("inbox"),
       );
     };
     return Inbox.PersonalData.of({
       of: (subject) =>
-        Effect.forEach(soleWorkspaces(subject), of).pipe(Effect.map((found) => Inbox.sectionOf(subject, found.flat()))),
+        Effect.forEach(soleWorkspaces(subject), of).pipe(
+          Effect.map((found) => Inbox.sectionOf(subject, found.flat())),
+        ),
     });
   }),
 );
@@ -67,13 +74,17 @@ export const AdsPersonalDataLive = Layer.effect(
         accounts: Stream.runCollect(client.Accounts.entries({}, { headers })),
         boosts: Stream.runCollect(client.Boosts.entries({}, { headers })),
       }).pipe(
-        Effect.map(({ accounts, boosts }): ReadonlyArray<Ads.WorkspaceAds> => [{ workspaceId, accounts, boosts }]),
+        Effect.map(({ accounts, boosts }): ReadonlyArray<Ads.WorkspaceAds> => [
+          { workspaceId, accounts, boosts },
+        ]),
         orNothing("ads"),
       );
     };
     return Ads.PersonalData.of({
       of: (subject) =>
-        Effect.forEach(soleWorkspaces(subject), of).pipe(Effect.map((found) => Ads.sectionOf(subject, found.flat()))),
+        Effect.forEach(soleWorkspaces(subject), of).pipe(
+          Effect.map((found) => Ads.sectionOf(subject, found.flat())),
+        ),
     });
   }),
 );
@@ -87,8 +98,12 @@ export const AgentPersonalDataLive = Layer.effect(
     return Agent.PersonalData.of({
       of: (subject) =>
         Effect.forEach(subject.workspaces, ({ workspaceId }) =>
-          client.PersonalSkills.get(deskId(workspaceId, subject.userId), { headers: person.headers(workspaceId) }).pipe(
-            Effect.map((list): ReadonlyArray<Agent.WorkspaceSkills> => [{ workspaceId, skills: list?.skills ?? [] }]),
+          client.PersonalSkills.get(deskId(workspaceId, subject.userId), {
+            headers: person.headers(workspaceId),
+          }).pipe(
+            Effect.map((list): ReadonlyArray<Agent.WorkspaceSkills> => [
+              { workspaceId, skills: list?.skills ?? [] },
+            ]),
             orNothing("agent"),
           ),
         ).pipe(Effect.map((found) => Agent.sectionOf(subject, found.flat()))),
@@ -118,14 +133,12 @@ export const AssistantPersonalDataLive = Layer.effect(
           days,
           (day) =>
             assistant.Usage.get(dayId(pool, day), { atLeast: [] }).pipe(
-              Effect.map(
-                (usage): Assistant.DayUsage => ({
-                  day,
-                  daily: usage?.daily[workspaceId] ?? 0,
-                  metered: usage?.metered[workspaceId] ?? 0,
-                  own: usage?.own[workspaceId] ?? 0,
-                }),
-              ),
+              Effect.map((usage): Assistant.DayUsage => ({
+                day,
+                daily: usage?.daily[workspaceId] ?? 0,
+                metered: usage?.metered[workspaceId] ?? 0,
+                own: usage?.own[workspaceId] ?? 0,
+              })),
             ),
           { concurrency: 8 },
         );
@@ -133,7 +146,9 @@ export const AssistantPersonalDataLive = Layer.effect(
       }).pipe(orNothing("assistant"));
     return Assistant.PersonalData.of({
       of: (subject) =>
-        Effect.forEach(soleWorkspaces(subject), of).pipe(Effect.map((found) => Assistant.sectionOf(subject, found.flat()))),
+        Effect.forEach(soleWorkspaces(subject), of).pipe(
+          Effect.map((found) => Assistant.sectionOf(subject, found.flat())),
+        ),
     });
   }),
 );

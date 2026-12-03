@@ -13,15 +13,29 @@ import { fakeResend } from "./FakeResend.ts";
 const setup = Effect.gen(function* () {
   const resend = fakeResend();
   const api = yield* fakeApi(resend.handle);
-  const credentials = fromApiKey({ apiKey: Redacted.make("re_synthetic_deployer"), apiBaseUrl: api.url });
-  const stack = engine(providers().pipe(Layer.provide(credentials)), { stack: "Mail", stage: "test" });
+  const credentials = fromApiKey({
+    apiKey: Redacted.make("re_synthetic_deployer"),
+    apiBaseUrl: api.url,
+  });
+  const stack = engine(providers().pipe(Layer.provide(credentials)), {
+    stack: "Mail",
+    stage: "test",
+  });
   return { resend, api, stack };
 });
 
 const program = (domain: Partial<DomainProps> = {}, keyName = "peal-server test") =>
   Effect.gen(function* () {
-    const sending = yield* Domain("Sending", { name: "peal.example", region: "eu-west-1", ...domain });
-    const key = yield* ApiKey("Server", { name: keyName, permission: "sending_access", domainId: sending.domainId });
+    const sending = yield* Domain("Sending", {
+      name: "peal.example",
+      region: "eu-west-1",
+      ...domain,
+    });
+    const key = yield* ApiKey("Server", {
+      name: keyName,
+      permission: "sending_access",
+      domainId: sending.domainId,
+    });
     return { domainId: sending.domainId, records: sending.records, status: sending.status, key };
   });
 
@@ -70,8 +84,9 @@ describe("Resend", () => {
       if (domain !== undefined) domain.click_tracking = true;
       const second = yield* stack.deploy(program({ tls: "enforced" }, "peal-server renamed"));
       assert.deepInclude(
-        api.received.filter((request) => request.method === "PATCH" && request.path.startsWith("/domains/")).at(-1)
-          ?.body as object,
+        api.received
+          .filter((request) => request.method === "PATCH" && request.path.startsWith("/domains/"))
+          .at(-1)?.body as object,
         { click_tracking: false, tls: "enforced" },
       );
       assert.isFalse(resend.domains.get(first.domainId)?.click_tracking);
@@ -88,7 +103,10 @@ describe("Resend", () => {
       const second = yield* stack.deploy(program({ name: "mail.peal.example" }));
       assert.notStrictEqual(second.domainId, first.domainId);
       assert.notStrictEqual(second.key.apiKeyId, first.key.apiKeyId);
-      assert.deepStrictEqual([...resend.domains.values()].map((domain) => domain.name), ["mail.peal.example"]);
+      assert.deepStrictEqual(
+        [...resend.domains.values()].map((domain) => domain.name),
+        ["mail.peal.example"],
+      );
       assert.deepStrictEqual([...resend.keys.keys()], [second.key.apiKeyId]);
       yield* stack.destroy();
     }).pipe(Effect.scoped),

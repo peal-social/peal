@@ -5,11 +5,18 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { SocialAccountCounters, SocialAccountDay, type SocialAccountMetrics, Count, Given, PostMetrics } from "./Metrics.ts";
+import {
+  SocialAccountCounters,
+  SocialAccountDay,
+  type SocialAccountMetrics,
+  Count,
+  Given,
+  PostMetrics,
+} from "./Metrics.ts";
 import { Platform } from "./Platform.ts";
 import { UntrackReason } from "./Post/UntrackPost.command.ts";
 import { inRange, type Range } from "./Range.ts";
@@ -44,7 +51,10 @@ export type PostHistory = typeof PostHistory.Type;
  * last one of the day), and the views and reach its platform counted for
  * it. Null where nothing told it.
  */
-export const DayRow = Schema.Struct({ ...SocialAccountCounters.fields, ...SocialAccountDay.fields });
+export const DayRow = Schema.Struct({
+  ...SocialAccountCounters.fields,
+  ...SocialAccountDay.fields,
+});
 export type DayRow = typeof DayRow.Type;
 
 /** A tracked social account's metrics: its counters last read, and its days in the range asked, oldest first. */
@@ -85,7 +95,10 @@ export const SocialAccountLine = Schema.Struct({
 export type SocialAccountLine = typeof SocialAccountLine.Type;
 
 /** A workspace's summary over a range: each social account still in it, and the whole. */
-export const WorkspaceSummary = Schema.Struct({ socialAccounts: Schema.Array(SocialAccountLine), totals: Totals });
+export const WorkspaceSummary = Schema.Struct({
+  socialAccounts: Schema.Array(SocialAccountLine),
+  totals: Totals,
+});
 export type WorkspaceSummary = typeof WorkspaceSummary.Type;
 
 /** Where a page of posts ended: opaque to callers, given back to read the next. */
@@ -93,7 +106,10 @@ export const Cursor = Schema.String.check(Schema.isMaxLength(200));
 export type Cursor = typeof Cursor.Type;
 
 /** A page of posts published over a range, oldest first, and where the next starts (null at the end). */
-export const PostPage = Schema.Struct({ posts: Schema.Array(PostRow), cursor: Schema.NullOr(Cursor) });
+export const PostPage = Schema.Struct({
+  posts: Schema.Array(PostRow),
+  cursor: Schema.NullOr(Cursor),
+});
 export type PostPage = typeof PostPage.Type;
 
 /** One UTC day of one social account of a workspace, for a report across them. */
@@ -118,10 +134,14 @@ export const cursorOf = (row: Pick<PostRow, "publishedAt" | "targetId">): Cursor
   `${DateTime.toEpochMillis(row.publishedAt)}:${row.targetId}`;
 
 /** A cursor read back, or undefined for one this store never gave. */
-export const parseCursor = (cursor: Cursor): { readonly at: number; readonly targetId: string } | undefined => {
+export const parseCursor = (
+  cursor: Cursor,
+): { readonly at: number; readonly targetId: string } | undefined => {
   const at = cursor.indexOf(":");
   const millis = Number(cursor.slice(0, at));
-  return at < 1 || !Number.isSafeInteger(millis) ? undefined : { at: millis, targetId: cursor.slice(at + 1) };
+  return at < 1 || !Number.isSafeInteger(millis)
+    ? undefined
+    : { at: millis, targetId: cursor.slice(at + 1) };
 };
 
 const dayMillis = 24 * 60 * 60_000;
@@ -165,14 +185,23 @@ export const isExpired = (platform: Platform, at: DateTime.Utc, now: DateTime.Ut
 export class Snapshots extends Context.Service<
   Snapshots,
   {
-    readonly putPost: (row: Omit<PostRow, "untracked" | "refreshedAt" | "latest">) => Effect.Effect<void>;
+    readonly putPost: (
+      row: Omit<PostRow, "untracked" | "refreshedAt" | "latest">,
+    ) => Effect.Effect<void>;
     readonly untrackPost: (targetId: PostTargetId, reason: UntrackReason) => Effect.Effect<void>;
-    readonly movePost: (targetId: PostTargetId, socialAccountId: SocialAccountId) => Effect.Effect<void>;
+    readonly movePost: (
+      targetId: PostTargetId,
+      socialAccountId: SocialAccountId,
+    ) => Effect.Effect<void>;
     /** The post was dropped from the model: its row and snapshots stay until their retention ends. */
     readonly releasePost: (targetId: PostTargetId) => Effect.Effect<void>;
     /** The post's row and its snapshots, now. */
     readonly forgetPost: (targetId: PostTargetId) => Effect.Effect<void>;
-    readonly savePost: (targetId: PostTargetId, at: DateTime.Utc, metrics: PostMetrics) => Effect.Effect<void>;
+    readonly savePost: (
+      targetId: PostTargetId,
+      at: DateTime.Utc,
+      metrics: PostMetrics,
+    ) => Effect.Effect<void>;
     /** Keeps the post's last snapshot of each UTC day. */
     readonly thinPost: (targetId: PostTargetId) => Effect.Effect<void>;
     readonly putSocialAccount: (row: {
@@ -195,13 +224,23 @@ export class Snapshots extends Context.Service<
     /** Deletes what passed its retention at `now`. */
     readonly purge: (now: DateTime.Utc) => Effect.Effect<Purged>;
     /** The held posts of a social account. */
-    readonly postsOf: (socialAccountId: SocialAccountId) => Effect.Effect<ReadonlyArray<PostTargetId>>;
+    readonly postsOf: (
+      socialAccountId: SocialAccountId,
+    ) => Effect.Effect<ReadonlyArray<PostTargetId>>;
     /** The held posts of a workspace. */
     readonly postsIn: (workspaceId: WorkspaceId) => Effect.Effect<ReadonlyArray<PostTargetId>>;
-    readonly socialAccountsIn: (workspaceId: WorkspaceId) => Effect.Effect<ReadonlyArray<SocialAccountId>>;
-    readonly post: (workspaceId: WorkspaceId, targetId: PostTargetId) => Effect.Effect<Option.Option<PostHistory>>;
+    readonly socialAccountsIn: (
+      workspaceId: WorkspaceId,
+    ) => Effect.Effect<ReadonlyArray<SocialAccountId>>;
+    readonly post: (
+      workspaceId: WorkspaceId,
+      targetId: PostTargetId,
+    ) => Effect.Effect<Option.Option<PostHistory>>;
     /** The likes last counted of a post, found by its social account and its id on the platform. */
-    readonly likesOf: (socialAccountId: SocialAccountId, platformPostId: string) => Effect.Effect<Option.Option<number>>;
+    readonly likesOf: (
+      socialAccountId: SocialAccountId,
+      platformPostId: string,
+    ) => Effect.Effect<Option.Option<number>>;
     /**
      * The posts a workspace published over a range (UTC days), on one
      * social account or all, a page at a time.
@@ -212,7 +251,10 @@ export class Snapshots extends Context.Service<
       page: { readonly after: Cursor | null; readonly take: number },
     ) => Effect.Effect<PostPage>;
     /** Every day of the workspace's social accounts still in it, over a range, by account then day. */
-    readonly days: (workspaceId: WorkspaceId, range: Range) => Effect.Effect<ReadonlyArray<SocialAccountDayRow>>;
+    readonly days: (
+      workspaceId: WorkspaceId,
+      range: Range,
+    ) => Effect.Effect<ReadonlyArray<SocialAccountDayRow>>;
     readonly socialAccount: (
       workspaceId: WorkspaceId,
       socialAccountId: SocialAccountId,
@@ -235,7 +277,9 @@ interface SocialAccountEntry {
 const millis = DateTime.toEpochMillis;
 
 const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
-  values.some((value) => value !== null) ? values.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
+  values.some((value) => value !== null)
+    ? values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+    : null;
 
 /** Totals of these metrics: a sum no post gives stays null. */
 export const totalsOf = (all: ReadonlyArray<PostMetrics>): Totals => ({
@@ -252,7 +296,8 @@ export const totalsOf = (all: ReadonlyArray<PostMetrics>): Totals => ({
 
 /** The order pages follow: when a post went live, then its target. */
 export const byPublication = (a: PostRow, b: PostRow): number =>
-  millis(a.publishedAt) - millis(b.publishedAt) || (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0);
+  millis(a.publishedAt) - millis(b.publishedAt) ||
+  (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0);
 
 /** A store in memory, for stories and tests. */
 export const memorySnapshots = () => {
@@ -281,8 +326,13 @@ export const memorySnapshots = () => {
         held.add(row.targetId);
       }),
     untrackPost: (targetId, reason) =>
-      Effect.sync(() => editPost(targetId, (row) => (row.untracked === "removed" ? row : { ...row, untracked: reason }))),
-    movePost: (targetId, socialAccountId) => Effect.sync(() => editPost(targetId, (row) => ({ ...row, socialAccountId }))),
+      Effect.sync(() =>
+        editPost(targetId, (row) =>
+          row.untracked === "removed" ? row : { ...row, untracked: reason },
+        ),
+      ),
+    movePost: (targetId, socialAccountId) =>
+      Effect.sync(() => editPost(targetId, (row) => ({ ...row, socialAccountId }))),
     releasePost: (targetId) => Effect.sync(() => void held.delete(targetId)),
     forgetPost: (targetId) => Effect.sync(() => forgetPostNow(targetId)),
     savePost: (targetId, at, metrics) =>
@@ -305,12 +355,18 @@ export const memorySnapshots = () => {
           lastOfDay.set(day, Math.max(lastOfDay.get(day) ?? at, at));
         }
         const kept = new Set(lastOfDay.values());
-        for (const at of [...series.keys()]) if (!kept.has(at)) series.delete(at);
+        for (const at of series.keys()) if (!kept.has(at)) series.delete(at);
       }),
     putSocialAccount: (row) =>
       Effect.sync(() => {
         if (erased.has(row.workspaceId) || socialAccounts.has(row.socialAccountId)) return;
-        socialAccounts.set(row.socialAccountId, { ...row, left: false, refreshedAt: null, counters: null, days: new Map() });
+        socialAccounts.set(row.socialAccountId, {
+          ...row,
+          left: false,
+          refreshedAt: null,
+          counters: null,
+          days: new Map(),
+        });
       }),
     leaveSocialAccount: (socialAccountId) =>
       Effect.sync(() => {
@@ -341,7 +397,8 @@ export const memorySnapshots = () => {
     forgetSocialAccount: (socialAccountId) =>
       Effect.sync(() => {
         socialAccounts.delete(socialAccountId);
-        for (const [targetId, row] of posts) if (row.socialAccountId === socialAccountId) forgetPostNow(targetId);
+        for (const [targetId, row] of posts)
+          if (row.socialAccountId === socialAccountId) forgetPostNow(targetId);
       }),
     saveSocialAccount: (socialAccountId, at, metrics) =>
       Effect.sync(() => {
@@ -349,7 +406,14 @@ export const memorySnapshots = () => {
         if (entry === undefined || entry.left) return;
         // The counters read on a turn are that UTC day's; a day the platform dates itself revises the stored one.
         const today = calendarDayOf(at);
-        const blank = (day: DayRow["day"]): DayRow => ({ day, followers: null, following: null, posts: null, views: null, reach: null });
+        const blank = (day: DayRow["day"]): DayRow => ({
+          day,
+          followers: null,
+          following: null,
+          posts: null,
+          views: null,
+          reach: null,
+        });
         entry.days.set(today, { ...(entry.days.get(today) ?? blank(today)), ...metrics.counters });
         for (const counted of metrics.days) {
           entry.days.set(counted.day, {
@@ -358,12 +422,17 @@ export const memorySnapshots = () => {
             reach: counted.reach,
           });
         }
-        socialAccounts.set(socialAccountId, { ...entry, refreshedAt: at, counters: metrics.counters });
+        socialAccounts.set(socialAccountId, {
+          ...entry,
+          refreshedAt: at,
+          counters: metrics.counters,
+        });
       }),
     eraseWorkspace: (workspaceId) =>
       Effect.sync(() => {
         erased.add(workspaceId);
-        for (const [targetId, row] of posts) if (row.workspaceId === workspaceId) forgetPostNow(targetId);
+        for (const [targetId, row] of posts)
+          if (row.workspaceId === workspaceId) forgetPostNow(targetId);
         for (const [socialAccountId, entry] of socialAccounts) {
           if (entry.workspaceId === workspaceId) socialAccounts.delete(socialAccountId);
         }
@@ -379,7 +448,7 @@ export const memorySnapshots = () => {
           }
         }
         for (const entry of socialAccounts.values()) {
-          for (const day of [...entry.days.keys()]) {
+          for (const day of entry.days.keys()) {
             if (isExpired(entry.platform, DateTime.makeUnsafe(`${day}T00:00:00Z`), now)) {
               entry.days.delete(day);
               removedDays++;
@@ -396,25 +465,34 @@ export const memorySnapshots = () => {
       ),
     postsIn: (workspaceId) =>
       Effect.sync(() =>
-        [...posts.values()].filter((row) => row.workspaceId === workspaceId && held.has(row.targetId)).map((row) => row.targetId),
+        [...posts.values()]
+          .filter((row) => row.workspaceId === workspaceId && held.has(row.targetId))
+          .map((row) => row.targetId),
       ),
     socialAccountsIn: (workspaceId) =>
       Effect.sync(() =>
-        [...socialAccounts.values()].filter((entry) => entry.workspaceId === workspaceId).map((entry) => entry.socialAccountId),
+        [...socialAccounts.values()]
+          .filter((entry) => entry.workspaceId === workspaceId)
+          .map((entry) => entry.socialAccountId),
       ),
     post: (workspaceId, targetId) =>
       Effect.sync(() => {
         const row = posts.get(targetId);
         if (row === undefined || row.workspaceId !== workspaceId) return Option.none();
-        const series = [...(snapshots.get(targetId)?.values() ?? [])].sort((a, b) => millis(a.at) - millis(b.at));
+        const series = [...(snapshots.get(targetId)?.values() ?? [])].sort(
+          (a, b) => millis(a.at) - millis(b.at),
+        );
         return Option.some({ ...row, snapshots: series });
       }),
     likesOf: (socialAccountId, platformPostId) =>
       Effect.sync(() => {
         const row = [...posts.values()].find(
-          (each) => each.socialAccountId === socialAccountId && each.platformPostId === platformPostId,
+          (each) =>
+            each.socialAccountId === socialAccountId && each.platformPostId === platformPostId,
         );
-        return row?.latest === null || row === undefined ? Option.none() : Option.some(row.latest.likes);
+        return row?.latest === null || row === undefined
+          ? Option.none()
+          : Option.some(row.latest.likes);
       }),
     published: (workspaceId, { socialAccountId, range }, { after, take }) =>
       Effect.sync(() => {
@@ -433,7 +511,10 @@ export const memorySnapshots = () => {
         const size = Math.min(take, maxPage);
         const page = rows.slice(0, size);
         const last = page.at(-1);
-        return { posts: page, cursor: rows.length > size && last !== undefined ? cursorOf(last) : null };
+        return {
+          posts: page,
+          cursor: rows.length > size && last !== undefined ? cursorOf(last) : null,
+        };
       }),
     days: (workspaceId, range) =>
       Effect.sync(() =>
@@ -444,14 +525,21 @@ export const memorySnapshots = () => {
             [...entry.days.values()]
               .filter((day) => inRange(day.day, range))
               .sort((a, b) => (a.day < b.day ? -1 : 1))
-              .map((day) => ({ socialAccountId: entry.socialAccountId, platform: entry.platform, ...day })),
+              .map((day) => ({
+                socialAccountId: entry.socialAccountId,
+                platform: entry.platform,
+                ...day,
+              })),
           ),
       ),
     socialAccount: (workspaceId, socialAccountId, range) =>
       Effect.sync(() => {
         const entry = socialAccounts.get(socialAccountId);
-        if (entry === undefined || entry.workspaceId !== workspaceId || entry.left) return Option.none();
-        const days = [...entry.days.values()].filter((day) => inRange(day.day, range)).sort((a, b) => (a.day < b.day ? -1 : 1));
+        if (entry === undefined || entry.workspaceId !== workspaceId || entry.left)
+          return Option.none();
+        const days = [...entry.days.values()]
+          .filter((day) => inRange(day.day, range))
+          .sort((a, b) => (a.day < b.day ? -1 : 1));
         return Option.some({
           socialAccountId,
           workspaceId,
@@ -463,10 +551,15 @@ export const memorySnapshots = () => {
       }),
     summary: (workspaceId, range) =>
       Effect.sync(() => {
-        const present = [...socialAccounts.values()].filter((entry) => entry.workspaceId === workspaceId && !entry.left);
+        const present = [...socialAccounts.values()].filter(
+          (entry) => entry.workspaceId === workspaceId && !entry.left,
+        );
         const published = (socialAccountId: SocialAccountId) =>
           [...posts.values()].filter(
-            (row) => row.socialAccountId === socialAccountId && inRange(calendarDayOf(row.publishedAt), range) && row.latest !== null,
+            (row) =>
+              row.socialAccountId === socialAccountId &&
+              inRange(calendarDayOf(row.publishedAt), range) &&
+              row.latest !== null,
           );
         const lines = present.map((entry) => ({
           socialAccountId: entry.socialAccountId,

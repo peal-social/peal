@@ -5,20 +5,40 @@
  * `PEAL_API_KEY` to `<file>` (mode 600), never to the terminal. The key
  * holds what the short links and the audit logs read and change.
  */
-import { writeFileSync } from "node:fs";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Clock from "effect/Clock";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { issueKey, openWorkspace } from "./accounts.ts";
+import { ScriptFailed } from "./ScriptFailed.ts";
 
-declare const process: { readonly argv: ReadonlyArray<string>; exit(code: number): never };
+declare const process: { readonly argv: ReadonlyArray<string> };
 
 const url = process.argv[2];
 const file = process.argv[3];
-if (url === undefined || file === undefined) {
-  console.log("usage: bun scripts/key.ts <url> <file>");
-  process.exit(1);
-}
-const run = `key-${Date.now()}`;
-const workspaceId = `ws-${run}`;
-const owner = await openWorkspace(url, `owner-${run}`, workspaceId);
-const key = await issueKey(url, owner, "Scripts", ["post:read", "organization:update", "analytics:read", "audit-logs:read"]);
-writeFileSync(file, `PEAL_URL=${url}\nPEAL_WORKSPACE=${workspaceId}\nPEAL_API_KEY=${key}\n`, { mode: 0o600 });
-console.log(`wrote PEAL_URL, PEAL_WORKSPACE (${workspaceId}) and PEAL_API_KEY to ${file}`);
+
+Effect.gen(function* () {
+  if (url === undefined || file === undefined) {
+    return yield* ScriptFailed.make({ message: "usage: bun scripts/key.ts <url> <file>" });
+  }
+  const run = `key-${yield* Clock.currentTimeMillis}`;
+  const workspaceId = `ws-${run}`;
+  const key = yield* Effect.promise(async () => {
+    const owner = await openWorkspace(url, `owner-${run}`, workspaceId);
+    return issueKey(url, owner, "Scripts", [
+      "post:read",
+      "organization:update",
+      "analytics:read",
+      "audit-logs:read",
+    ]);
+  });
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.writeFileString(
+    file,
+    `PEAL_URL=${url}\nPEAL_WORKSPACE=${workspaceId}\nPEAL_API_KEY=${key}\n`,
+    { mode: 0o600 },
+  );
+  yield* Console.log(`wrote PEAL_URL, PEAL_WORKSPACE (${workspaceId}) and PEAL_API_KEY to ${file}`);
+}).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);

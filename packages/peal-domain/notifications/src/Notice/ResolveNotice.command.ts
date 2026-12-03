@@ -3,7 +3,9 @@ import * as Schema from "effect/Schema";
 import { NoticeId } from "./Notice.id.ts";
 
 /** Someone dealt with what the notice tells: it reads as read for everyone, and its emails not sent are dropped. */
-export class NoticeResolved extends Domain.Event("NoticeResolved", { resolvedAt: Schema.DateTimeUtc }) {}
+export class NoticeResolved extends Domain.Event("NoticeResolved", {
+  resolvedAt: Schema.DateTimeUtc,
+}) {}
 
 /**
  * Say the fact a notice tells was dealt with, as publishing does once a
@@ -14,5 +16,8 @@ export class NoticeResolved extends Domain.Event("NoticeResolved", { resolvedAt:
 export class ResolveNotice extends Domain.Command(
   "ResolveNotice",
   { input: { noticeId: NoticeId }, events: [NoticeResolved] },
-  { description: "Marks a notice read for everyone and drops its emails not sent: what it tells was dealt with." },
+  {
+    description:
+      "Marks a notice read for everyone and drops its emails not sent: what it tells was dealt with.",
+  },
 ) {}

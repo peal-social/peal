@@ -32,7 +32,9 @@ const Note = Schema.Struct({
 });
 const NoteJson = Schema.fromJsonString(Note);
 const decodeNote = Schema.decodeUnknownOption(NoteJson);
-const encodeNote = Schema.encodeSync(NoteJson);
+/** A note always encodes: a failure is a defect. */
+const encodeNote = (note: typeof Note.Type) =>
+  Schema.encodeEffect(NoteJson)(note).pipe(Effect.orDie);
 
 /** The session's address, from its id: on Google's upload host, as YouTube gave it. */
 export const sessionUrlOf = (uploadId: string) => {
@@ -51,9 +53,14 @@ export const sessionUrlOf = (uploadId: string) => {
 export class UploadJournal extends Context.Service<
   UploadJournal,
   {
-    readonly find: (idempotencyKey: string) => Effect.Effect<Option.Option<UploadSession>, Unavailable>;
+    readonly find: (
+      idempotencyKey: string,
+    ) => Effect.Effect<Option.Option<UploadSession>, Unavailable>;
     /** Records a session opened for the file. */
-    readonly open: (idempotencyKey: string, session: { readonly uploadId: string; readonly byteSize: number }) => Effect.Effect<void, Unavailable>;
+    readonly open: (
+      idempotencyKey: string,
+      session: { readonly uploadId: string; readonly byteSize: number },
+    ) => Effect.Effect<void, Unavailable>;
     /** Records, before it leaves, that the last part is about to go. */
     readonly finalPartSent: (idempotencyKey: string) => Effect.Effect<void, Unavailable>;
     /** Records the video made; its session is forgotten. */
@@ -68,13 +75,25 @@ export const UploadJournalLive = Layer.effect(
   Effect.gen(function* () {
     const notes = yield* CallNotes;
     const find = (key: string) =>
-      Effect.map(notes.read(key), (note) => Option.map(Option.flatMap(note, decodeNote), ({ youtubeUpload }) => youtubeUpload));
-    const write = (key: string, session: UploadSession) => notes.note(key, encodeNote({ youtubeUpload: session }));
+      Effect.map(notes.read(key), (note) =>
+        Option.map(Option.flatMap(note, decodeNote), ({ youtubeUpload }) => youtubeUpload),
+      );
+    const write = (key: string, session: UploadSession) =>
+      encodeNote({ youtubeUpload: session }).pipe(Effect.flatMap((text) => notes.note(key, text)));
     const update = (key: string, change: (session: UploadSession) => UploadSession) =>
-      Effect.flatMap(find(key), (found) => (Option.isSome(found) ? write(key, change(found.value)) : Effect.void));
+      Effect.flatMap(find(key), (found) =>
+        Option.isSome(found) ? write(key, change(found.value)) : Effect.void,
+      );
     return UploadJournal.of({
       find,
-      open: (key, { uploadId, byteSize }) => write(key, { uploadId, byteSize, finalPartSent: false, videoId: null, thumbnailSet: false }),
+      open: (key, { uploadId, byteSize }) =>
+        write(key, {
+          uploadId,
+          byteSize,
+          finalPartSent: false,
+          videoId: null,
+          thumbnailSet: false,
+        }),
       finalPartSent: (key) => update(key, (session) => ({ ...session, finalPartSent: true })),
       made: (key, videoId) => update(key, (session) => ({ ...session, videoId, uploadId: null })),
       thumbnailSet: (key) => update(key, (session) => ({ ...session, thumbnailSet: true })),

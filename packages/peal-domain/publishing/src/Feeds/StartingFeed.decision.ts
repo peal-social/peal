@@ -4,7 +4,14 @@ import { keptAddress } from "./Address.ts";
 import { CreateFeed, FeedExists, FeedStarted } from "./CreateFeed.command.ts";
 import { Feed, mayRun, templateRejection } from "./Feed.aggregate.ts";
 import { standingOf } from "./FeedState.ts";
-import { FeedFollowed, Follows, hourOf, maxFeeds, ReadAsked, TooManyFeeds } from "./Follows.aggregate.ts";
+import {
+  FeedFollowed,
+  Follows,
+  hourOf,
+  maxFeeds,
+  ReadAsked,
+  TooManyFeeds,
+} from "./Follows.aggregate.ts";
 import { checkAddress, checkReads, starterOf } from "./Reading.ts";
 import { keptTemplate } from "./Template.ts";
 
@@ -20,15 +27,16 @@ export class StartingFeed extends Domain.Decision(CreateFeed, {
   keyOf: (cmd) => ({ feed: cmd.feedId, follows: cmd.workspaceId }),
   decide: Effect.fn(function* ({ feed, follows }, cmd, { now }) {
     const actor = yield* mayRun(cmd.workspaceId, cmd.mode);
-    if (feed.state._tag !== "Absent") return yield* new FeedExists({ feedId: cmd.feedId });
+    if (feed.state._tag !== "Absent") return yield* FeedExists.make({ feedId: cmd.feedId });
     yield* checkAddress(cmd.address);
     const invalid = templateRejection(cmd.template);
     if (invalid !== undefined) return yield* invalid;
-    if (follows.state.feeds.length >= maxFeeds) return yield* new TooManyFeeds({ allowed: maxFeeds });
+    if (follows.state.feeds.length >= maxFeeds)
+      return yield* TooManyFeeds.make({ allowed: maxFeeds });
     yield* checkReads(follows.state, now);
     return [
       feed.record(
-        new FeedStarted({
+        FeedStarted.make({
           workspaceId: cmd.workspaceId,
           address: keptAddress(cmd.address),
           mode: cmd.mode,
@@ -37,8 +45,8 @@ export class StartingFeed extends Domain.Decision(CreateFeed, {
           starter: starterOf(actor),
         }),
       ),
-      follows.record(new FeedFollowed({ feedId: cmd.feedId })),
-      follows.record(new ReadAsked({ hour: hourOf(now) })),
+      follows.record(FeedFollowed.make({ feedId: cmd.feedId })),
+      follows.record(ReadAsked.make({ hour: hourOf(now) })),
     ];
   }),
   reply: ({ feed }) => standingOf("_tag" in feed ? feed : (feed[0] ?? { _tag: "Absent" })),

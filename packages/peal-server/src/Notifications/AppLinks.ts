@@ -25,7 +25,4 @@ export const appLinksAt = (publicUrl: string) =>
   });
 
 /** {@link AppLinks} at `PUBLIC_URL`, the local entry's address by default, as sign-in's emails. */
-export const AppLinksLive = Layer.effect(
-  AppLinks,
-  Effect.map(publicUrlConfig, appLinksAt),
-);
+export const AppLinksLive = Layer.effect(AppLinks, Effect.map(publicUrlConfig, appLinksAt));

@@ -10,4 +10,7 @@ type EnvironmentRead = Effect.Success<(typeof Environment.stage)["sandbox"]>;
  * its key, the docs' Turnstile keys. A local stage takes nothing: it has no
  * tunnel, and its storage is the development store.
  */
-export type AppInputs = Pick<EnvironmentRead, "tunnelToken" | "r2Endpoint" | "blog" | "docsTurnstile">;
+export type AppInputs = Pick<
+  EnvironmentRead,
+  "tunnelToken" | "r2Endpoint" | "blog" | "docsTurnstile"
+>;

@@ -14,5 +14,8 @@ export class WelcomeStarted extends Domain.Event("WelcomeStarted", {}) {}
 export class StartWelcome extends Domain.Command(
   "StartWelcome",
   { input: { userId: UserId }, events: [WelcomeStarted] },
-  { description: "Welcomes a new account once its address is confirmed: one email, checked on a fixed schedule." },
+  {
+    description:
+      "Welcomes a new account once its address is confirmed: one email, checked on a fixed schedule.",
+  },
 ) {}

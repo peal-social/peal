@@ -1,6 +1,6 @@
-import { Announcements } from "peal-domain-webhooks/Announcements";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Announcements } from "peal-domain-webhooks/Announcements";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 
 /** The endpoint's host, when the model gave one. */
@@ -24,8 +24,17 @@ export const AnnouncementsLive = Layer.effect(
           workspaceId: fact.workspaceId,
           kind:
             fact._tag === "Disabled"
-              ? { _tag: "WebhookEndpointDisabled", endpointId: fact.endpointId, ...hostOf(fact.host), reason: fact.reason }
-              : { _tag: "WebhookDeliveriesFailing", endpointId: fact.endpointId, ...hostOf(fact.host) },
+              ? {
+                  _tag: "WebhookEndpointDisabled",
+                  endpointId: fact.endpointId,
+                  ...hostOf(fact.host),
+                  reason: fact.reason,
+                }
+              : {
+                  _tag: "WebhookDeliveriesFailing",
+                  endpointId: fact.endpointId,
+                  ...hostOf(fact.host),
+                },
         }).pipe(Effect.provide(context)),
     });
   }),

@@ -16,14 +16,21 @@ export class TidyingRecycling extends Domain.Decision(TidyRecycling, {
   keyOf: (cmd) => ({ rule: cmd.ruleId, source: cmd.postId, rules: cmd.workspaceId }),
   decide: ({ rule, source, rules }, cmd) => {
     const s = rule.state;
-    if (s._tag !== "Kept" || s.status._tag !== "Ended" || s.sourcePostId !== cmd.postId || s.workspaceId !== cmd.workspaceId) {
+    if (
+      s._tag !== "Kept" ||
+      s.status._tag !== "Ended" ||
+      s.sourcePostId !== cmd.postId ||
+      s.workspaceId !== cmd.workspaceId
+    ) {
       return [];
     }
     return [
       ...(source.state._tag === "Repeated" && source.state.ruleId === cmd.ruleId
-        ? [source.record(new SourceFreed({ ruleId: cmd.ruleId }))]
+        ? [source.record(SourceFreed.make({ ruleId: cmd.ruleId }))]
         : []),
-      ...(rules.state.ruleIds.includes(cmd.ruleId) ? [rules.record(new RecyclingRuleUncounted({ ruleId: cmd.ruleId }))] : []),
+      ...(rules.state.ruleIds.includes(cmd.ruleId)
+        ? [rules.record(RecyclingRuleUncounted.make({ ruleId: cmd.ruleId }))]
+        : []),
     ];
   },
 }) {}

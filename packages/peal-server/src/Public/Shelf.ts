@@ -1,7 +1,7 @@
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { answer, atSurface } from "./Domain.ts";
 
 /** What a workspace saves, by the publishing model's word for each kind. */

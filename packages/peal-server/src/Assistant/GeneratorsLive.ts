@@ -12,7 +12,10 @@ import {
   jsonObjectOf,
   withOutputDefaults,
 } from "peal-domain-assistant/Generation/Edit";
-import { GenerationRefused, Generators } from "peal-domain-assistant/Generation/Generators.external";
+import {
+  GenerationRefused,
+  Generators,
+} from "peal-domain-assistant/Generation/Generators.external";
 import { maxByteSize } from "peal-domain-media/Asset/Format";
 import type { Actor } from "peal-domain-shared/Actor";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -22,11 +25,15 @@ import { type MakeFailed, Makers } from "./Makers.ts";
 import { ProviderKeys } from "./ProviderKeys.ts";
 import { slideTimelineOf } from "./Timeline.ts";
 
-const refused = (reason: FailureReason) => new GenerationRefused({ reason });
+const refused = (reason: FailureReason) => GenerationRefused.make({ reason });
 
 /** A provider's failure, as the generation's: a provider this server has no adapter for is `unavailable`. */
 const reasonOf = (failure: MakeFailed | FileFailure): FailureReason =>
-  typeof failure === "string" ? failure : failure.reason === "notOffered" ? "unavailable" : failure.reason;
+  typeof failure === "string"
+    ? failure
+    : failure.reason === "notOffered"
+      ? "unavailable"
+      : failure.reason;
 
 /**
  * The `Generators` external system over the real providers (`Makers`),
@@ -50,13 +57,22 @@ export const GeneratorsLive = Generators.toLayer(
     const readyOf = (actor: Actor, assetId: MediaAssetId, kinds: ReadonlySet<string>) =>
       files.ready(actor, assetId).pipe(
         Effect.mapError((failure) => refused(reasonOf(failure))),
-        Effect.flatMap((file) => (kinds.has(file.kind) ? Effect.succeed(file) : Effect.fail(refused("mediaNotSupported")))),
+        Effect.flatMap((file) =>
+          kinds.has(file.kind) ? Effect.succeed(file) : Effect.fail(refused("mediaNotSupported")),
+        ),
       );
 
     const linkOf = (actor: Actor, file: ReadyFile) =>
-      files.linkOf(actor, file.assetId).pipe(Effect.mapError((failure) => refused(reasonOf(failure))));
+      files
+        .linkOf(actor, file.assetId)
+        .pipe(Effect.mapError((failure) => refused(reasonOf(failure))));
 
-    const compose = (actor: Actor, endpoint: Endpoint, edit: Schema.JsonObject, aiGenerated: boolean) =>
+    const compose = (
+      actor: Actor,
+      endpoint: Endpoint,
+      edit: Schema.JsonObject,
+      aiGenerated: boolean,
+    ) =>
       makers.compose(endpoint, edit).pipe(
         Effect.flatMap((made) => files.keep(actor, made, "slideshow", aiGenerated)),
         Effect.mapError((failure) => refused(reasonOf(failure))),
@@ -65,9 +81,12 @@ export const GeneratorsLive = Generators.toLayer(
     return {
       generate: ({ workspaceId, requestedBy, brief, provider, model, address, keyGeneration }) =>
         Effect.gen(function* () {
-          const found = yield* memberNow({ _tag: "Member", userId: requestedBy, workspaceId, permissions: [] }).pipe(
-            Effect.provide(access),
-          );
+          const found = yield* memberNow({
+            _tag: "Member",
+            userId: requestedBy,
+            workspaceId,
+            permissions: [],
+          }).pipe(Effect.provide(access));
           if (Option.isNone(found)) return yield* refused("unavailable");
           const actor = found.value;
           const key = yield* keys.open(workspaceId, provider, address, keyGeneration);
@@ -75,20 +94,26 @@ export const GeneratorsLive = Generators.toLayer(
           const endpoint: Endpoint = { provider, address, model, key: key.value };
 
           if (brief._tag === "Video") {
-            const firstFrame =
-              brief.firstFrame === null
-                ? null
-                : yield* Effect.gen(function* () {
-                    const file = yield* readyOf(actor, brief.firstFrame as MediaAssetId, new Set(["image"]));
-                    const bytes = yield* files
-                      .read(actor, file, maxByteSize.image)
-                      .pipe(Effect.mapError((failure) => refused(reasonOf(failure))));
-                    return { bytes, contentType: file.contentType };
-                  });
+            const frameAsset = brief.firstFrame;
+            const firstFrameOf = Effect.gen(function* () {
+              const file = yield* readyOf(actor, frameAsset as MediaAssetId, new Set(["image"]));
+              const bytes = yield* files
+                .read(actor, file, maxByteSize.image)
+                .pipe(Effect.mapError((failure) => refused(reasonOf(failure))));
+              return { bytes, contentType: file.contentType };
+            });
+            const firstFrame = frameAsset === null ? null : yield* firstFrameOf;
             const made = yield* makers
-              .film(endpoint, { prompt: brief.prompt, aspect: brief.aspect, seconds: brief.seconds, firstFrame })
+              .film(endpoint, {
+                prompt: brief.prompt,
+                aspect: brief.aspect,
+                seconds: brief.seconds,
+                firstFrame,
+              })
+              .pipe(Effect.mapError((failure) => failure.pipe(reasonOf, refused)));
+            const assetId = yield* files
+              .keep(actor, made, "video")
               .pipe(Effect.mapError((failure) => refused(reasonOf(failure))));
-            const assetId = yield* files.keep(actor, made, "video").pipe(Effect.mapError((failure) => refused(reasonOf(failure))));
             return { assetId };
           }
 
@@ -98,13 +123,27 @@ export const GeneratorsLive = Generators.toLayer(
             const slides = yield* Effect.forEach(plan.slides, (slide) =>
               Effect.gen(function* () {
                 const file = yield* readyOf(actor, slide.assetId, images);
-                return { file, imageUrl: yield* linkOf(actor, file), caption: slide.caption, seconds: slide.seconds };
+                return {
+                  file,
+                  imageUrl: yield* linkOf(actor, file),
+                  caption: slide.caption,
+                  seconds: slide.seconds,
+                };
               }),
             );
-            const voice = plan.voiceOver === null ? null : yield* readyOf(actor, plan.voiceOver, new Set(["audio"]));
+            const voice =
+              plan.voiceOver === null
+                ? null
+                : yield* readyOf(actor, plan.voiceOver, new Set(["audio"]));
             const voiceUrl = voice === null ? null : yield* linkOf(actor, voice);
-            const generated = slides.some(({ file }) => file.aiGenerated) || voice?.aiGenerated === true;
-            const assetId = yield* compose(actor, endpoint, slideTimelineOf(brief.aspect, slides, voiceUrl), generated);
+            const generated =
+              slides.some(({ file }) => file.aiGenerated) || voice?.aiGenerated === true;
+            const assetId = yield* compose(
+              actor,
+              endpoint,
+              slideTimelineOf(brief.aspect, slides, voiceUrl),
+              generated,
+            );
             return { assetId };
           }
 
@@ -119,7 +158,12 @@ export const GeneratorsLive = Generators.toLayer(
             generated ||= file.aiGenerated;
             if (!links.has(assetId)) links.set(assetId, yield* linkOf(actor, file));
           }
-          const assetId = yield* compose(actor, endpoint, editRenderOf(editWithLinks(edit, links)), generated);
+          const assetId = yield* compose(
+            actor,
+            endpoint,
+            editRenderOf(editWithLinks(edit, links)),
+            generated,
+          );
           return { assetId };
         }),
     };

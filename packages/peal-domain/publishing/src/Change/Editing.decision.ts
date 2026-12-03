@@ -30,27 +30,38 @@ export class Editing extends Domain.Decision(EditTarget, {
   keyOf: (cmd) => ({ post: cmd.postId, settings: cmd.workspaceId }),
   decide: Effect.fn(function* ({ post, settings }, cmd) {
     const s = post.state;
-    if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId) return yield* new PostNotFound({ postId: cmd.postId });
+    if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId)
+      return yield* PostNotFound.make({ postId: cmd.postId });
     const actor = yield* memberWith(publishPosts, s.workspaceId);
-    if (isImpersonated(actor.via)) return yield* new MissingPermission({ permission: publishPosts });
+    if (isImpersonated(actor.via))
+      return yield* MissingPermission.make({ permission: publishPosts });
     const target = s.targets.find((each: Target) => each.targetId === cmd.targetId);
-    if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
+    if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
     const refusal = refusalOf(s, target);
-    if (refusal !== undefined) return yield* new NotChangeable({ reason: refusal });
+    if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
     const approvals = settings.state.approvals;
     const held =
       approvals === "always" ||
-      (approvals === "contributorsAndApplications" && (!actor.permissions.includes(schedulePosts) || isApplication(actor.via)));
-    if (held) return yield* new NotChangeable({ reason: "approvalRequired" });
+      (approvals === "contributorsAndApplications" &&
+        (!actor.permissions.includes(schedulePosts) || isApplication(actor.via)));
+    if (held) return yield* NotChangeable.make({ reason: "approvalRequired" });
     const part = partToEdit(target, cmd.part);
-    if (part === undefined) return yield* new NotChangeable({ reason: "noPlatformId" });
+    if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
     const known = yield* Known;
-    const violations = violationsOf(editedContent(s.content, target.socialAccountId, cmd.part, cmd.text), [target], known).filter(
-      (violation) => ("part" in violation ? violation.part : 0) === cmd.part && "platform" in violation,
+    const violations = violationsOf(
+      editedContent(s.content, target.socialAccountId, cmd.part, cmd.text),
+      [target],
+      known,
+    ).filter(
+      (violation) =>
+        ("part" in violation ? violation.part : 0) === cmd.part && "platform" in violation,
     );
-    if (violations.length > 0) return yield* new ContentRejected({ violations });
-    return [post.record(requested(target, { kind: "edit", part: cmd.part, text: cmd.text }, [part], actor.userId))];
+    if (violations.length > 0) return yield* ContentRejected.make({ violations });
+    return [
+      post.record(
+        requested(target, { kind: "edit", part: cmd.part, text: cmd.text }, [part], actor.userId),
+      ),
+    ];
   }),
   reply: ({ post }) => standingOf(post),
 }) {}
-

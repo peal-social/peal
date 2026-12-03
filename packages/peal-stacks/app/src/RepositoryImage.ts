@@ -1,9 +1,11 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Stream from "effect/Stream";
 import { ShippedImage } from "peal-server/Docker/ShippedImage";
 
 /** The repository's root: the images of `packages/peal-docker` build from it (`.dockerignore` there). */
@@ -41,18 +43,43 @@ export const copiedPaths = (dockerfile: string): ReadonlyArray<string> => {
 };
 
 /**
+ * What `git` writes on its standard output, run in `root` with `args`;
+ * its error stream goes to the operator's. A run that fails, or exits
+ * other than 0, stops the deploy.
+ */
+export const gitOutput = (args: ReadonlyArray<string>, root: string = repositoryRoot) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const child = yield* spawner.spawn(
+      ChildProcess.make("git", args, {
+        cwd: root,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "inherit",
+      }),
+    );
+    const [stdout, code] = yield* Effect.all(
+      [child.stdout.pipe(Stream.decodeText, Stream.mkString), child.exitCode],
+      { concurrency: "unbounded" },
+    );
+    if (code !== 0) return yield* Effect.die(new Error(`git ${args.join(" ")} exited ${code}`));
+    return stdout;
+  }).pipe(Effect.scoped, Effect.orDie);
+
+/**
  * The paths among `paths` that differ from `HEAD` in the working tree:
  * changed, staged or new, as `git status` lists them (files Git ignores
  * left out).
  */
-export const uncommittedPaths = (paths: ReadonlyArray<string>, root: string = repositoryRoot): ReadonlyArray<string> =>
-  execFileSync("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths], {
-    cwd: root,
-    encoding: "utf8",
-  })
-    .split("\0")
-    .filter((entry) => entry.length > 3)
-    .map((entry) => entry.slice(3));
+export const uncommittedPaths = (paths: ReadonlyArray<string>, root: string = repositoryRoot) =>
+  gitOutput(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths], root).pipe(
+    Effect.map((status): ReadonlyArray<string> =>
+      status
+        .split("\0")
+        .filter((entry) => entry.length > 3)
+        .map((entry) => entry.slice(3)),
+    ),
+  );
 
 /**
  * A tag for an image built from parts of the repository: a hash of the
@@ -60,21 +87,21 @@ export const uncommittedPaths = (paths: ReadonlyArray<string>, root: string = re
  * build arguments. A deploy of the same commit with the same settings
  * builds nothing; one that changes a file under `paths` builds again.
  */
-export const treeTag = (
+export const treeTag = Effect.fn("treeTag")(function* (
   paths: ReadonlyArray<string>,
   args: Readonly<Record<string, string>>,
   root: string = repositoryRoot,
-): string => {
+) {
   const hash = createHash("sha256");
   for (const path of paths) {
-    hash.update(execFileSync("git", ["rev-parse", `HEAD:${path}`], { cwd: root, encoding: "utf8" }).trim());
+    hash.update((yield* gitOutput(["rev-parse", `HEAD:${path}`], root)).trim());
     hash.update("\0");
   }
   for (const [key, value] of Object.entries(args).toSorted(([a], [b]) => a.localeCompare(b))) {
     hash.update(`${key}=${value}\0`);
   }
   return hash.digest("hex").slice(0, 16);
-};
+});
 
 /**
  * What an image of `packages/peal-docker/<name>.Dockerfile` is built from:
@@ -83,10 +110,16 @@ export const treeTag = (
  * `tsconfig.base.json` among them), read from its `COPY` lines so the tag
  * follows the Dockerfile.
  */
-export const imageSources = (name: string, root: string = repositoryRoot): ReadonlyArray<string> => {
+export const imageSources = Effect.fn("imageSources")(function* (
+  name: string,
+  root: string = repositoryRoot,
+) {
+  const fs = yield* FileSystem.FileSystem;
   const dockerfile = `packages/peal-docker/${name}.Dockerfile`;
-  return [dockerfile, ...contextFiles, ...copiedPaths(readFileSync(`${root}${dockerfile}`, "utf8"))];
-};
+  const text = yield* fs.readFileString(`${root}${dockerfile}`).pipe(Effect.orDie);
+  const sources: ReadonlyArray<string> = [dockerfile, ...contextFiles, ...copiedPaths(text)];
+  return sources;
+});
 
 /**
  * An image of `packages/peal-docker/<name>.Dockerfile`, built from the
@@ -112,8 +145,8 @@ export const RepositoryImage = (
   lateArgs: Readonly<Record<string, Output.Output<string>>> = {},
 ) =>
   Effect.gen(function* () {
-    const sources = imageSources(name);
-    const uncommitted = uncommittedPaths(sources);
+    const sources = yield* imageSources(name);
+    const uncommitted = yield* uncommittedPaths(sources);
     if (uncommitted.length > 0) {
       return yield* Effect.die(
         new Error(
@@ -122,7 +155,7 @@ export const RepositoryImage = (
       );
     }
     return yield* ShippedImage(id, {
-      tag: treeTag(sources, args),
+      tag: yield* treeTag(sources, args),
       build: {
         context: repositoryRoot,
         dockerfile: `${repositoryRoot}packages/peal-docker/${name}.Dockerfile`,

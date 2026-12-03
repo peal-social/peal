@@ -1,5 +1,12 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, asc, count, eq, isNotNull, sql, type SQL } from "drizzle-orm";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import type { SocialAccountMetrics, PostMetrics } from "peal-domain-analytics/Metrics";
 import { Platform } from "peal-domain-analytics/Platform";
 import { capDays, keptForDays } from "peal-domain-analytics/Retention";
@@ -19,22 +26,19 @@ import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import type * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
+import { dateAt } from "../Dates.ts";
 import { ReadClaims } from "./ReadClaims.ts";
 import { days, erasedWorkspaces, posts, reads, snapshots, socialAccounts } from "./schema.ts";
 
 const decodePost = Schema.decodeUnknownEffect(PostRow);
 const decodeDay = Schema.decodeUnknownEffect(DayRow);
 const decodeDayRow = Schema.decodeUnknownEffect(SocialAccountDayRow);
-const decodeAccountId = Schema.decodeUnknownSync(SocialAccountId);
-const decodeTargetId = Schema.decodeUnknownSync(PostTargetId);
-const decodePlatform = Schema.decodeUnknownSync(Platform);
+const decodeAccountId = (value: unknown) =>
+  Schema.decodeUnknownEffect(SocialAccountId)(value).pipe(Effect.orDie);
+const decodeTargetId = (value: unknown) =>
+  Schema.decodeUnknownEffect(PostTargetId)(value).pipe(Effect.orDie);
+const decodePlatform = (value: unknown) =>
+  Schema.decodeUnknownEffect(Platform)(value).pipe(Effect.orDie);
 
 const dayMillis = 24 * 60 * 60_000;
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
@@ -97,7 +101,9 @@ const postRowOf = (row: PostSelect) =>
   }).pipe(Effect.orDie);
 
 const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
-  values.some((value) => value !== null) ? values.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
+  values.some((value) => value !== null)
+    ? values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+    : null;
 
 /** Totals summed in SQL, per social account: a sum Postgres gives as text, or null when no post gives it. */
 interface SummedRow {
@@ -147,7 +153,10 @@ const addTotals = (all: ReadonlyArray<Totals>): Totals => ({
  * one, then every other platform at the default. Built from the model's
  * `capDays` and `keptForDays`, so the store never types a period.
  */
-const retentionGroups: ReadonlyArray<{ readonly where: (column: SQL | typeof posts.platform) => SQL; readonly days: number }> = [
+const retentionGroups: ReadonlyArray<{
+  readonly where: (column: SQL | typeof posts.platform) => SQL;
+  readonly days: number;
+}> = [
   ...Object.entries(capDays).map(([platform, days]) => ({
     where: (column: SQL | typeof posts.platform) => sql`${column} = ${platform}`,
     days: days ?? keptForDays,
@@ -173,7 +182,8 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
-      const execute = <T extends Record<string, unknown>>(query: SQL) => run(db.execute<T>(query, "objects"));
+      const execute = <T extends Record<string, unknown>>(query: SQL) =>
+        run(db.execute<T>(query, "objects"));
       const notErased = (workspaceId: string) =>
         sql`NOT EXISTS (SELECT 1 FROM ${erasedWorkspaces} WHERE ${erasedWorkspaces.workspaceId} = ${workspaceId})`;
 
@@ -202,13 +212,23 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             db
               .update(posts)
               .set({ untracked: reason })
-              .where(and(eq(posts.targetId, targetId), sql`${posts.untracked} IS DISTINCT FROM 'removed'`)),
+              .where(
+                and(
+                  eq(posts.targetId, targetId),
+                  sql`${posts.untracked} IS DISTINCT FROM 'removed'`,
+                ),
+              ),
           ).pipe(Effect.asVoid),
         movePost: (targetId, socialAccountId) =>
-          run(db.update(posts).set({ socialAccountId }).where(eq(posts.targetId, targetId))).pipe(Effect.asVoid),
+          run(db.update(posts).set({ socialAccountId }).where(eq(posts.targetId, targetId))).pipe(
+            Effect.asVoid,
+          ),
         releasePost: (targetId) =>
-          run(db.update(posts).set({ held: false }).where(eq(posts.targetId, targetId))).pipe(Effect.asVoid),
-        forgetPost: (targetId) => run(db.delete(posts).where(eq(posts.targetId, targetId))).pipe(Effect.asVoid),
+          run(db.update(posts).set({ held: false }).where(eq(posts.targetId, targetId))).pipe(
+            Effect.asVoid,
+          ),
+        forgetPost: (targetId) =>
+          run(db.delete(posts).where(eq(posts.targetId, targetId))).pipe(Effect.asVoid),
         // One statement: the post's latest metrics when this turn is its latest, and the turn's snapshot,
         // only where the post is still there and not removed.
         savePost: (targetId, at, metrics) => {
@@ -260,9 +280,12 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             WHERE ${notErased(row.workspaceId)}
             ON CONFLICT (social_account_id) DO NOTHING`).pipe(Effect.asVoid),
         leaveSocialAccount: (socialAccountId) =>
-          run(db.update(socialAccounts).set({ left: true }).where(eq(socialAccounts.socialAccountId, socialAccountId))).pipe(
-            Effect.asVoid,
-          ),
+          run(
+            db
+              .update(socialAccounts)
+              .set({ left: true })
+              .where(eq(socialAccounts.socialAccountId, socialAccountId)),
+          ).pipe(Effect.asVoid),
         // Each step may run again: `from` is deleted last, after its days and posts are `to`'s.
         moveSocialAccount: (from, to) =>
           Effect.gen(function* () {
@@ -280,13 +303,17 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               INSERT INTO ${days} (social_account_id, day, followers, following, posts, views, reach)
               SELECT ${to}, day, followers, following, posts, views, reach FROM ${days} WHERE social_account_id = ${from}
               ON CONFLICT (social_account_id, day) DO NOTHING`);
-            yield* run(db.update(posts).set({ socialAccountId: to }).where(eq(posts.socialAccountId, from)));
+            yield* run(
+              db.update(posts).set({ socialAccountId: to }).where(eq(posts.socialAccountId, from)),
+            );
             yield* run(db.delete(socialAccounts).where(eq(socialAccounts.socialAccountId, from)));
           }),
         forgetSocialAccount: (socialAccountId) =>
           Effect.gen(function* () {
             yield* run(db.delete(posts).where(eq(posts.socialAccountId, socialAccountId)));
-            yield* run(db.delete(socialAccounts).where(eq(socialAccounts.socialAccountId, socialAccountId)));
+            yield* run(
+              db.delete(socialAccounts).where(eq(socialAccounts.socialAccountId, socialAccountId)),
+            );
           }),
         saveSocialAccount: (socialAccountId, at, metrics: SocialAccountMetrics) =>
           Effect.gen(function* () {
@@ -306,7 +333,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 followers = excluded.followers, following = excluded.following, posts = excluded.posts`);
             if (metrics.days.length === 0) return;
             const dated = sql.join(
-              metrics.days.map((each) => sql`(${each.day}::text, ${int(each.views)}, ${int(each.reach)})`),
+              metrics.days.map(
+                (each) => sql`(${each.day}::text, ${int(each.views)}, ${int(each.reach)})`,
+              ),
               sql`, `,
             );
             yield* execute(sql`
@@ -319,7 +348,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           Effect.gen(function* () {
             yield* run(db.insert(erasedWorkspaces).values({ workspaceId }).onConflictDoNothing());
             yield* run(db.delete(posts).where(eq(posts.workspaceId, workspaceId)));
-            yield* run(db.delete(socialAccounts).where(eq(socialAccounts.workspaceId, workspaceId)));
+            yield* run(
+              db.delete(socialAccounts).where(eq(socialAccounts.workspaceId, workspaceId)),
+            );
           }),
         purge: (now) =>
           Effect.gen(function* () {
@@ -331,7 +362,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 WITH gone AS (
                   DELETE FROM ${posts} WHERE target_id IN (
                     SELECT target_id FROM ${posts}
-                    WHERE ${group.where(sql`platform`)} AND published_at <= ${new Date(cutoff)}::timestamptz
+                    WHERE ${group.where(sql`platform`)} AND published_at <= ${dateAt(cutoff)}::timestamptz
                     LIMIT ${purgeBatch}
                   ) RETURNING 1
                 ) SELECT count(*)::integer AS n FROM gone`);
@@ -352,21 +383,29 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .select({ targetId: posts.targetId })
               .from(posts)
               .where(and(eq(posts.socialAccountId, socialAccountId), eq(posts.held, true))),
-          ).pipe(Effect.map((rows) => rows.map((row) => decodeTargetId(row.targetId)))),
+          ).pipe(
+            Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeTargetId(row.targetId))),
+          ),
         postsIn: (workspaceId) =>
           run(
             db
               .select({ targetId: posts.targetId })
               .from(posts)
               .where(and(eq(posts.workspaceId, workspaceId), eq(posts.held, true))),
-          ).pipe(Effect.map((rows) => rows.map((row) => decodeTargetId(row.targetId)))),
+          ).pipe(
+            Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeTargetId(row.targetId))),
+          ),
         socialAccountsIn: (workspaceId) =>
           run(
             db
               .select({ socialAccountId: socialAccounts.socialAccountId })
               .from(socialAccounts)
               .where(eq(socialAccounts.workspaceId, workspaceId)),
-          ).pipe(Effect.map((rows) => rows.map((row) => decodeAccountId(row.socialAccountId)))),
+          ).pipe(
+            Effect.flatMap((rows) =>
+              Effect.forEach(rows, (row) => decodeAccountId(row.socialAccountId)),
+            ),
+          ),
         post: (workspaceId, targetId) =>
           Effect.gen(function* () {
             const rows = yield* run(
@@ -378,7 +417,11 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             const row = rows[0];
             if (row === undefined) return Option.none();
             const series = yield* run(
-              db.select().from(snapshots).where(eq(snapshots.targetId, targetId)).orderBy(asc(snapshots.at)),
+              db
+                .select()
+                .from(snapshots)
+                .where(eq(snapshots.targetId, targetId))
+                .orderBy(asc(snapshots.at)),
             );
             const kept = yield* postRowOf(row);
             const taken: Array<Snapshot> = [];
@@ -394,7 +437,11 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .select({ likes: posts.likes })
               .from(posts)
               .where(
-                and(eq(posts.socialAccountId, socialAccountId), eq(posts.platformPostId, platformPostId), isNotNull(posts.likes)),
+                and(
+                  eq(posts.socialAccountId, socialAccountId),
+                  eq(posts.platformPostId, platformPostId),
+                  isNotNull(posts.likes),
+                ),
               )
               .limit(1),
           ).pipe(Effect.map((rows) => Option.fromNullishOr(rows[0]?.likes))),
@@ -409,12 +456,16 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .where(
                   and(
                     eq(posts.workspaceId, workspaceId),
-                    ...(socialAccountId === null ? [] : [eq(posts.socialAccountId, socialAccountId)]),
+                    ...(socialAccountId === null
+                      ? []
+                      : [eq(posts.socialAccountId, socialAccountId)]),
                     sql`${posts.publishedAt} >= ${startOf(range.from)}::timestamptz`,
                     sql`${posts.publishedAt} < ${endOf(range.to)}::timestamptz`,
                     ...(from === undefined
                       ? []
-                      : [sql`(${posts.publishedAt}, ${posts.targetId}) > (${new Date(from.at)}::timestamptz, ${from.targetId})`]),
+                      : [
+                          sql`(${posts.publishedAt}, ${posts.targetId}) > (${dateAt(from.at)}::timestamptz, ${from.targetId})`,
+                        ]),
                   ),
                 )
                 .orderBy(asc(posts.publishedAt), asc(posts.targetId))
@@ -422,7 +473,10 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             );
             const page = yield* Effect.forEach(rows.slice(0, size), postRowOf);
             const last = page.at(-1);
-            return { posts: page, cursor: rows.length > size && last !== undefined ? cursorOf(last) : null };
+            return {
+              posts: page,
+              cursor: rows.length > size && last !== undefined ? cursorOf(last) : null,
+            };
           }),
         days: (workspaceId, range) =>
           Effect.gen(function* () {
@@ -484,7 +538,11 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .select()
                 .from(days)
                 .where(
-                  and(eq(days.socialAccountId, socialAccountId), sql`${days.day} >= ${range.from}`, sql`${days.day} <= ${range.to}`),
+                  and(
+                    eq(days.socialAccountId, socialAccountId),
+                    sql`${days.day} >= ${range.from}`,
+                    sql`${days.day} <= ${range.to}`,
+                  ),
                 )
                 .orderBy(asc(days.day)),
             );
@@ -501,10 +559,14 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             return Option.some({
               socialAccountId,
               workspaceId,
-              platform: decodePlatform(account.platform),
+              platform: yield* decodePlatform(account.platform),
               refreshedAt: account.refreshedAt === null ? null : utcOf(account.refreshedAt),
               counters: account.counted
-                ? { followers: account.followers, following: account.following, posts: account.posts }
+                ? {
+                    followers: account.followers,
+                    following: account.following,
+                    posts: account.posts,
+                  }
                 : null,
               days: kept,
             });
@@ -515,7 +577,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               db
                 .select()
                 .from(socialAccounts)
-                .where(and(eq(socialAccounts.workspaceId, workspaceId), eq(socialAccounts.left, false)))
+                .where(
+                  and(eq(socialAccounts.workspaceId, workspaceId), eq(socialAccounts.left, false)),
+                )
                 .orderBy(asc(socialAccounts.socialAccountId)),
             );
             const sums = yield* execute<SummedRow & Record<string, unknown>>(sql`
@@ -528,12 +592,19 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 AND published_at >= ${startOf(range.from)}::timestamptz AND published_at < ${endOf(range.to)}::timestamptz
               GROUP BY social_account_id`);
             const byAccount = new Map(sums.map((row) => [row.socialAccountId, row]));
-            const lines = present.map((account) => ({
-              socialAccountId: decodeAccountId(account.socialAccountId),
-              platform: decodePlatform(account.platform),
-              followers: account.counted ? account.followers : null,
-              totals: totalsFrom(byAccount.get(account.socialAccountId)),
-            }));
+            const lines = yield* Effect.forEach(present, (account) =>
+              Effect.all([
+                decodeAccountId(account.socialAccountId),
+                decodePlatform(account.platform),
+              ]).pipe(
+                Effect.map(([socialAccountId, platform]) => ({
+                  socialAccountId,
+                  platform,
+                  followers: account.counted ? account.followers : null,
+                  totals: totalsFrom(byAccount.get(account.socialAccountId)),
+                })),
+              ),
+            );
             return { socialAccounts: lines, totals: addTotals(lines.map((line) => line.totals)) };
           }),
       });
@@ -549,7 +620,9 @@ export const DrizzleReadClaims = <E, R>(url: Effect.Effect<Redacted.Redacted<str
       const run = yield* runner;
       return ReadClaims.of({
         get: (claim) =>
-          run(db.select().from(reads).where(eq(reads.claim, claim))).pipe(Effect.map((rows) => Option.fromUndefinedOr(rows[0]))),
+          run(db.select().from(reads).where(eq(reads.claim, claim))).pipe(
+            Effect.map((rows) => Option.fromUndefinedOr(rows[0])),
+          ),
         put: (row) =>
           run(
             db
@@ -565,12 +638,21 @@ export const DrizzleReadClaims = <E, R>(url: Effect.Effect<Redacted.Redacted<str
             db
               .select({ n: count() })
               .from(reads)
-              .where(and(eq(reads.workspaceId, workspaceId), eq(reads.day, day), eq(reads.metered, false))),
+              .where(
+                and(
+                  eq(reads.workspaceId, workspaceId),
+                  eq(reads.day, day),
+                  eq(reads.metered, false),
+                ),
+              ),
           ).pipe(Effect.map((rows) => rows[0]?.n ?? 0)),
         purgeBefore: (day) =>
-          run(db.delete(reads).where(sql`${reads.day} < ${day}`).returning({ claim: reads.claim })).pipe(
-            Effect.map((rows) => rows.length),
-          ),
+          run(
+            db
+              .delete(reads)
+              .where(sql`${reads.day} < ${day}`)
+              .returning({ claim: reads.claim }),
+          ).pipe(Effect.map((rows) => rows.length)),
       });
     }),
   );

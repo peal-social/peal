@@ -6,8 +6,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import { assetsShown, Content } from "peal-domain-blogs/Article/Content";
-import { Clearance } from "peal-domain-blogs/Clearance/Clearance.middleware";
 import { CurrentClearance, type HeldFile } from "peal-domain-blogs/Clearance/Clearance.context";
+import { Clearance } from "peal-domain-blogs/Clearance/Clearance.middleware";
 import { admissionOf } from "peal-domain-publishing/Approval/Admission";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { ArticleReader } from "./ArticleReader.ts";
@@ -51,11 +51,13 @@ export const ClearanceLive = Layer.effect(
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const asked = askedOf(payload);
-        if (Option.isNone(asked)) return yield* Effect.die(new Error("Clearance needs the article's id"));
+        if (Option.isNone(asked))
+          return yield* Effect.die(new Error("Clearance needs the article's id"));
         const { input } = asked.value;
         const commandId = asked.value.commandId ?? randomUUID();
         const article = yield* reader.read(input.articleId);
-        if (article._tag !== "Created") return yield* Effect.provideService(effect, CurrentClearance, nothing);
+        if (article._tag !== "Created")
+          return yield* Effect.provideService(effect, CurrentClearance, nothing);
         const { workspaceId } = article;
         const content = input.content ?? article.content;
 
@@ -70,7 +72,10 @@ export const ClearanceLive = Layer.effect(
         const approvalRequired = Option.isSome(admission) && admission.value.admission === "held";
         const overPlan = yield* plan.over(workspaceId);
 
-        const before = [...article.held, ...(article.change?._tag === "Update" ? article.change.held : [])];
+        const before = [
+          ...article.held,
+          ...(article.change?._tag === "Update" ? article.change.held : []),
+        ];
         const fresh: Array<HeldFile["assetId"]> = [];
         const files = yield* Effect.forEach(assetsShown(content), (assetId) =>
           Effect.map(
@@ -87,7 +92,11 @@ export const ClearanceLive = Layer.effect(
         );
         if (Exit.isFailure(exit)) {
           yield* Effect.forEach(fresh, (assetId) =>
-            holds.release({ assetId, articleId: input.articleId, occurrence: `refused:${commandId}` }),
+            holds.release({
+              assetId,
+              articleId: input.articleId,
+              occurrence: `refused:${commandId}`,
+            }),
           );
         }
         return yield* exit;

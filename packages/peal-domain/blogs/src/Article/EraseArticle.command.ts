@@ -19,5 +19,8 @@ export class EraseArticle extends Domain.Command(
     events: [ArticleDeleted],
     rejects: [CallInFlight],
   },
-  { description: "Deletes an article of a workspace being erased, unless a call to its site is under way." },
+  {
+    description:
+      "Deletes an article of a workspace being erased, unless a call to its site is under way.",
+  },
 ) {}

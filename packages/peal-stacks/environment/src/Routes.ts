@@ -1,6 +1,5 @@
 import type { Input } from "alchemy/Input";
 import { linkRoutePrefix } from "peal-stacks-account/LinkZone";
-
 import { type EnvironmentSettings, hostOf, hostSsh, type Origins } from "./Settings.ts";
 
 /**
@@ -43,8 +42,7 @@ export const publicCallbackRoutes: ReadonlyArray<Route> = [
   },
   {
     prefixes: ["api/data-deletion"],
-    pattern:
-      "^/+api/+data-deletion/+(facebook|instagram|threads)(/+deauthorize)?/*$",
+    pattern: "^/+api/+data-deletion/+(facebook|instagram|threads)(/+deauthorize)?/*$",
     to: "server",
   },
   {
@@ -147,7 +145,7 @@ export interface IngressRule {
  */
 export const ingressRules = (
   settings: EnvironmentSettings,
-  audiences: Audiences
+  audiences: Audiences,
 ): ReadonlyArray<IngressRule> => {
   const { hostnames, origins } = settings;
   const host = (label: string) => hostOf(settings, label);
@@ -155,9 +153,7 @@ export const ingressRules = (
   const site = host(hostnames.site);
   const docs = host(hostnames.docs);
 
-  const guarded = (
-    aud: Input<string> | undefined
-  ): Pick<IngressRule, "originRequest"> =>
+  const guarded = (aud: Input<string> | undefined): Pick<IngressRule, "originRequest"> =>
     aud === undefined
       ? {}
       : {
@@ -176,7 +172,7 @@ export const ingressRules = (
     hostname: string,
     path: string,
     service: string,
-    access: Pick<IngressRule, "originRequest"> = everything
+    access: Pick<IngressRule, "originRequest"> = everything,
   ): IngressRule => ({ hostname, path, service, ...access });
   const all = (hostname: string, service: string): IngressRule => ({
     hostname,
@@ -199,12 +195,10 @@ export const ingressRules = (
     // Behind Access throughout, what carries no credentials stays open; on
     // a public environment, the admin is for the team only.
     ...(settings.behindAccess
-      ? [...publicCallbackRoutes, clientErrorsRoute, emailAssetsRoute].map(
-          (r) => route(app, r.pattern, origins[r.to], {})
+      ? [...publicCallbackRoutes, clientErrorsRoute, emailAssetsRoute].map((r) =>
+          route(app, r.pattern, origins[r.to], {}),
         )
-      : adminRoutes.map((r) =>
-          route(app, r.pattern, origins[r.to], guarded(audiences.admin))
-        )),
+      : adminRoutes.map((r) => route(app, r.pattern, origins[r.to], guarded(audiences.admin)))),
     // The app: the server answers /api/* and the OAuth discovery documents,
     // the web app everything else.
     route(app, String.raw`^/+(api/|\.well-known/oauth-)`, origins.server),
@@ -212,10 +206,7 @@ export const ingressRules = (
     // What the site, the docs and the blog measure, through the web app's
     // relay. Nothing else of these host names reaches the web app.
     ...(settings.siteMeasurement
-      ? [
-          route(site, "^/+pulse/+site/", origins.web),
-          route(docs, "^/+pulse/+site/", origins.web),
-        ]
+      ? [route(site, "^/+pulse/+site/", origins.web), route(docs, "^/+pulse/+site/", origins.web)]
       : []),
     // The blog, on the site's host name: its pages under /blog, and
     // EmDash's admin and API at /_emdash. Never /blog/_emdash: EmDash would
@@ -228,7 +219,7 @@ export const ingressRules = (
             site,
             "(?i)^/+_emdash(/|$)",
             origins.blog,
-            settings.behindAccess ? everything : guarded(audiences.blog)
+            settings.behindAccess ? everything : guarded(audiences.blog),
           ),
           route(site, "^/+blog(/|$)", origins.blog),
         ]
@@ -252,7 +243,7 @@ export const ingressRules = (
  */
 export const sshIngressRules = (
   settings: EnvironmentSettings,
-  audiences: Pick<Audiences, "ssh">
+  audiences: Pick<Audiences, "ssh">,
 ): ReadonlyArray<IngressRule> => [
   {
     hostname: hostOf(settings, settings.hostnames.ssh),

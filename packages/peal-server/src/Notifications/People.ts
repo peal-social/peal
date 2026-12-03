@@ -1,10 +1,10 @@
 import { RuntimeContext } from "alchemy";
-import type { UserId } from "peal-domain-shared/User.id";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type { UserId } from "peal-domain-shared/User.id";
 import { AuthHandle } from "../Auth/AuthHandle.ts";
 
 /**
@@ -35,9 +35,9 @@ const UserRow = Schema.Struct({
   email: Schema.String,
   name: Schema.String,
   emailVerified: Schema.Boolean,
-  banned: Schema.optional(Schema.NullOr(Schema.Boolean)),
-  twoFactorEnabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
-  locale: Schema.optional(Schema.NullOr(Schema.String)),
+  banned: Schema.Boolean.pipe(Schema.NullOr, Schema.optional),
+  twoFactorEnabled: Schema.Boolean.pipe(Schema.NullOr, Schema.optional),
+  locale: Schema.String.pipe(Schema.NullOr, Schema.optional),
 });
 const decodeUser = Schema.decodeUnknownOption(UserRow);
 
@@ -61,18 +61,24 @@ export const PeopleLive = Layer.effect(
   Effect.gen(function* () {
     const handle = yield* AuthHandle;
     return People.of({
-      find: (userId) =>
-        Effect.gen(function* () {
+      find: Effect.fn("People.find")(
+        function* (userId) {
           const auth = yield* handle.auth;
           const instance = yield* auth.auth;
           const context = yield* Effect.promise(() => instance.$context);
           const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
           return user === null ? Option.none() : personOf(user);
-        }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped, Effect.withSpan("People.find")),
+        },
+        Effect.provide(RuntimeContext.phantom),
+        (_) => Effect.scoped(_),
+      ),
     });
   }),
 );
 
 /** {@link People} from a fixed list, for tests and the in-memory entry. */
 export const memoryPeople = (people: Readonly<Record<string, Person>>) =>
-  Layer.succeed(People, People.of({ find: (userId) => Effect.succeed(Option.fromUndefinedOr(people[userId])) }));
+  Layer.succeed(
+    People,
+    People.of({ find: (userId) => Effect.succeed(Option.fromUndefinedOr(people[userId])) }),
+  );

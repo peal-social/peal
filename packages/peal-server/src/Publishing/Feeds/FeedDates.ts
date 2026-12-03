@@ -45,7 +45,8 @@ const offsetOf = (zone: string | undefined): Option.Option<number> => {
 // A two-digit year, as RFC 5322 reads obsolete ones: from 50, 19xx.
 const twoDigitYear = (year: number) => (year < 50 ? 2000 + year : 1900 + year);
 
-const groupOf = (groups: Record<string, string | undefined>, name: string) => Number(groups[name] ?? "0");
+const groupOf = (groups: Record<string, string | undefined>, name: string) =>
+  Number(groups[name] ?? "0");
 
 /**
  * An RFC 822 date as RSS 2.0 writes one (`Sat, 07 Sep 2002 00:00:01 GMT`),
@@ -65,7 +66,14 @@ export const rfc822Date = (text: string): Option.Option<DateTime.Utc> => {
   return offsetOf(groups["zone"]).pipe(
     Option.filter(() => month !== -1 && hour < 24 && minute < 60 && second < 61 && day >= 1),
     Option.flatMap((offset) =>
-      DateTime.make({ day, hour, minute, month: month + 1, second: Math.min(second, 59), year }).pipe(
+      DateTime.make({
+        day,
+        hour,
+        minute,
+        month: month + 1,
+        second: Math.min(second, 59),
+        year,
+      }).pipe(
         // A day past its month's end rolls over: not a date.
         Option.filter((at) => DateTime.getPartUtc(at, "day") === day),
         Option.map((at) => DateTime.add(at, { minutes: -offset })),
@@ -75,10 +83,13 @@ export const rfc822Date = (text: string): Option.Option<DateTime.Utc> => {
 };
 
 // RFC 3339's date-time: a date, a time, and an offset or Z.
-const rfc3339Pattern = /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/u;
+const rfc3339Pattern =
+  /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/u;
 
 /** An RFC 3339 date-time as Atom and JSON Feed write one; none for anything else. */
 export const rfc3339Date = (text: string): Option.Option<DateTime.Utc> => {
   const trimmed = text.trim();
-  return rfc3339Pattern.test(trimmed) ? DateTime.make(trimmed).pipe(Option.map(DateTime.toUtc)) : Option.none();
+  return rfc3339Pattern.test(trimmed)
+    ? DateTime.make(trimmed).pipe(Option.map(DateTime.toUtc))
+    : Option.none();
 };

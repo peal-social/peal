@@ -29,7 +29,9 @@ const storedOf = Schema.decodeUnknownOption(Stored);
  * time. A person who left the workspace is `WorkspaceNotFound` from that
  * call on; a session started as anything else is `Unauthorized`.
  */
-export class AgentSession extends Context.Service<AgentSession, Session["Service"]>()("Peal/Agent/AgentSession") {}
+export class AgentSession extends Context.Service<AgentSession, Session["Service"]>()(
+  "Peal/Agent/AgentSession",
+) {}
 
 export const AgentSessionLive = Layer.effect(
   AgentSession,
@@ -38,11 +40,16 @@ export const AgentSessionLive = Layer.effect(
     return AgentSession.of((effect, { headers }) =>
       Effect.gen(function* () {
         const stored = storedOf(headers[actingHeader]);
-        if (Option.isNone(stored)) return yield* new Unauthorized();
+        if (Option.isNone(stored)) return yield* Unauthorized.make();
         const actor = stored.value["Peal/CurrentActor"];
-        if (actor._tag !== "Member" || actor.via?._tag !== "Agent") return yield* new Unauthorized();
-        const now = yield* agentMember(actor.workspaceId, actor.userId, actor.via.conversationId).pipe(Effect.provide(context));
-        if (Option.isNone(now)) return yield* new WorkspaceNotFound();
+        if (actor._tag !== "Member" || actor.via?._tag !== "Agent")
+          return yield* Unauthorized.make();
+        const now = yield* agentMember(
+          actor.workspaceId,
+          actor.userId,
+          actor.via.conversationId,
+        ).pipe(Effect.provide(context));
+        if (Option.isNone(now)) return yield* WorkspaceNotFound.make();
         return yield* Effect.provideService(effect, CurrentActor, now.value);
       }),
     );

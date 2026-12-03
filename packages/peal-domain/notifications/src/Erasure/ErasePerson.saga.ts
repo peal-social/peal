@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Effect from "effect/Effect";
 import { Activity } from "effect/workflow";
+import { UserId } from "peal-domain-shared/User.id";
 import { digestCommandId } from "../Digest/DigestTiming.policy.ts";
 import { Outbox } from "../Email/Outbox.aggregate.ts";
 import { Inbox } from "../Inbox/Inbox.aggregate.ts";
@@ -25,7 +25,10 @@ import { DropWelcome } from "./DropWelcome.rewrite.ts";
 export class ErasePerson extends Domain.Saga(
   "ErasePerson",
   { key: UserId, input: {} },
-  { description: "Forgets a closed account's choices, emails, welcome and reading, and calls off its deadlines." },
+  {
+    description:
+      "Forgets a closed account's choices, emails, welcome and reading, and calls off its deadlines.",
+  },
 ) {}
 
 export const ErasePersonLive = ErasePerson.toLayer(
@@ -41,27 +44,45 @@ export const ErasePersonLive = ErasePerson.toLayer(
         execute: Effect.andThen(
           preferences
             .unschedule(key, digestCommandId(key))
-            .pipe(Effect.catchTag(["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"], () => Effect.void)),
+            .pipe(
+              Effect.catchTag(
+                ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+                () => Effect.void,
+              ),
+            ),
           welcomes
             .unschedule(key, welcomeCommandId(key))
-            .pipe(Effect.catchTag(["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"], () => Effect.void)),
+            .pipe(
+              Effect.catchTag(
+                ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+                () => Effect.void,
+              ),
+            ),
         ),
       });
       yield* Activity.make({
         name: "preferences",
-        execute: preferences.rewrite(key, new DropPreferences()).pipe(Effect.flatMap(preferences.rewritten), Effect.orDie),
+        execute: preferences
+          .rewrite(key, DropPreferences.make())
+          .pipe(Effect.flatMap(preferences.rewritten), Effect.orDie),
       });
       yield* Activity.make({
         name: "outbox",
-        execute: outboxes.rewrite(key, new DropOutbox()).pipe(Effect.flatMap(outboxes.rewritten), Effect.orDie),
+        execute: outboxes
+          .rewrite(key, DropOutbox.make())
+          .pipe(Effect.flatMap(outboxes.rewritten), Effect.orDie),
       });
       yield* Activity.make({
         name: "welcome",
-        execute: welcomes.rewrite(key, new DropWelcome()).pipe(Effect.flatMap(welcomes.rewritten), Effect.orDie),
+        execute: welcomes
+          .rewrite(key, DropWelcome.make())
+          .pipe(Effect.flatMap(welcomes.rewritten), Effect.orDie),
       });
       yield* Activity.make({
         name: "inbox",
-        execute: inboxes.rewrite(key, new ClearInbox()).pipe(Effect.flatMap(inboxes.rewritten), Effect.orDie),
+        execute: inboxes
+          .rewrite(key, ClearInbox.make())
+          .pipe(Effect.flatMap(inboxes.rewritten), Effect.orDie),
       });
     });
   }),

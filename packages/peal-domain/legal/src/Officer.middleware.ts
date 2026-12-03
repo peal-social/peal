@@ -11,7 +11,7 @@ import { CurrentOfficer } from "./CurrentOfficer.context.ts";
  * never from a cached session; the operator gives the role (`legal`, beside
  * staff's own).
  */
-export class Officer extends RpcMiddleware.Service<Officer, { provides: CurrentOfficer; requires: CurrentActor }>()(
-  "Peal/Legal/Officer",
-  {},
-) {}
+export class Officer extends RpcMiddleware.Service<
+  Officer,
+  { provides: CurrentOfficer; requires: CurrentActor }
+>()("Peal/Legal/Officer", {}) {}

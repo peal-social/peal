@@ -20,7 +20,9 @@ const hidden = new Set<string>(Object.keys(imageSettings));
  * as unset here, it is never bound, and each process reads the image's.
  * At run time nothing is hidden.
  */
-export const withoutImageSettings = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+export const withoutImageSettings = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
   Effect.gen(function* () {
     if (globalThis.__ALCHEMY_RUNTIME__) return yield* effect;
     const sources = yield* ConfigProvider.ConfigProvider;

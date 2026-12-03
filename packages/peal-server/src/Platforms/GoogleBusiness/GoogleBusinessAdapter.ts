@@ -1,5 +1,3 @@
-import { listAccounts } from "@distilled.cloud/gcp/mybusinessaccountmanagement_v1";
-import { listAccountsLocations } from "@distilled.cloud/gcp/mybusinessbusinessinformation_v1";
 import {
   createAccountsLocationsLocalPosts,
   deleteAccountsLocationsLocalPosts,
@@ -8,14 +6,33 @@ import {
   patchAccountsLocationsLocalPosts,
 } from "@distilled.cloud/gcp/mybusiness_v4";
 import type { LocalPost } from "@distilled.cloud/gcp/mybusiness_v4";
+import { listAccounts } from "@distilled.cloud/gcp/mybusinessaccountmanagement_v1";
+import { listAccountsLocations } from "@distilled.cloud/gcp/mybusinessbusinessinformation_v1";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { type GoogleBusinessOptions, googleBusinessLocalTimePattern } from "peal-domain-publishing/Rules/TargetOptions";
+import {
+  type GoogleBusinessOptions,
+  googleBusinessLocalTimePattern,
+} from "peal-domain-publishing/Rules/TargetOptions";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import type { CallRefusal, ChangeCall, Grant, Outcome, PlatformAdapter, PublishCall, Reached } from "../Adapter.ts";
+import type {
+  CallRefusal,
+  ChangeCall,
+  Grant,
+  Outcome,
+  PlatformAdapter,
+  PublishCall,
+  Reached,
+} from "../Adapter.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
-import { authorization, type GoogleClient, googleOAuth, googleScope, type Issued } from "../Google/GoogleOAuth.ts";
+import {
+  authorization,
+  type GoogleClient,
+  googleOAuth,
+  googleScope,
+  type Issued,
+} from "../Google/GoogleOAuth.ts";
 import { MediaFiles } from "../MediaFiles.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
@@ -97,35 +114,55 @@ const operationCodes = within(1300, 1399);
  * gone; anything else what was sent, by Google's status and its field.
  */
 export const refusalOf = (failed: Extract<Failed, { readonly _tag: "Answered" }>): CallRefusal => {
-  if (failed.status >= 500) return new Unavailable({ code: `http${failed.status}` });
-  if ((failed.status === 401 || failed.status === 403) && failed.name === null) return new Unavailable({ code: `http${failed.status}` });
-  if (failed.status === 429 || failed.name === "RESOURCE_EXHAUSTED" || failed.reasons.includes("RATE_LIMIT_EXCEEDED")) {
-    return new RateLimited({ code: null, retryAfterMillis: failed.retryAfterMillis ?? 60_000 });
+  if (failed.status >= 500) return Unavailable.make({ code: `http${failed.status}` });
+  if ((failed.status === 401 || failed.status === 403) && failed.name === null)
+    return Unavailable.make({ code: `http${failed.status}` });
+  if (
+    failed.status === 429 ||
+    failed.name === "RESOURCE_EXHAUSTED" ||
+    failed.reasons.includes("RATE_LIMIT_EXCEEDED")
+  ) {
+    return RateLimited.make({ code: null, retryAfterMillis: failed.retryAfterMillis ?? 60000 });
   }
-  if (failed.status === 401 || failed.name === "UNAUTHENTICATED" || failed.reasons.includes("ACCESS_TOKEN_SCOPE_INSUFFICIENT")) {
-    return new TokenRefused();
+  if (
+    failed.status === 401 ||
+    failed.name === "UNAUTHENTICATED" ||
+    failed.reasons.includes("ACCESS_TOKEN_SCOPE_INSUFFICIENT")
+  ) {
+    return TokenRefused.make();
   }
-  if (failed.reasons.some((reason) => projectReasons.has(reason))) return new Unavailable({ code: "projectRefused" });
-  if (failed.codes.some(operationCodes)) return new ContentRefused({ code: googleBusinessRefusalCodes.locationCannotPost });
+  if (failed.reasons.some((reason) => projectReasons.has(reason)))
+    return Unavailable.make({ code: "projectRefused" });
+  if (failed.codes.some(operationCodes))
+    return ContentRefused.make({ code: googleBusinessRefusalCodes.locationCannotPost });
   const photo = failed.codes.find(photoCodes);
-  if (photo !== undefined) return new MediaRefused({ code: `photoError${photo}` });
-  if (failed.status === 403) return new ContentRefused({ code: googleBusinessRefusalCodes.permissionDenied });
-  if (failed.status === 404) return new ContentRefused({ code: googleBusinessRefusalCodes.locationNotFound });
+  if (photo !== undefined) return MediaRefused.make({ code: `photoError${photo}` });
+  if (failed.status === 403)
+    return ContentRefused.make({ code: googleBusinessRefusalCodes.permissionDenied });
+  if (failed.status === 404)
+    return ContentRefused.make({ code: googleBusinessRefusalCodes.locationNotFound });
   const field = failed.fields[0];
   const name = failed.name ?? `http${failed.status}`;
-  return new ContentRefused({ code: field === undefined ? name : `${name}:${field}` });
+  return ContentRefused.make({ code: field === undefined ? name : `${name}:${field}` });
 };
 
 /** A call that changes nothing (a read, a delete looked at again) refused: the outages and the token as they are, the rest by code. */
 const readRefusalOf = (failed: Failed): CallRefusal =>
   failed._tag === "NoAnswer"
-    ? new Unavailable({ code: failed.noAnswer.reason ?? "noAnswer" })
+    ? Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" })
     : failed._tag === "Unreadable"
-      ? new Unavailable({ code: "unreadableAnswer" })
+      ? Unavailable.make({ code: "unreadableAnswer" })
       : refusalOf(failed);
 
 const topicTypes = { standard: "STANDARD", event: "EVENT", offer: "OFFER" } as const;
-const actionTypes = { book: "BOOK", order: "ORDER", shop: "SHOP", learnMore: "LEARN_MORE", signUp: "SIGN_UP", call: "CALL" } as const;
+const actionTypes = {
+  book: "BOOK",
+  order: "ORDER",
+  shop: "SHOP",
+  learnMore: "LEARN_MORE",
+  signUp: "SIGN_UP",
+  call: "CALL",
+} as const;
 
 const optionsOf = (call: PublishCall): GoogleBusinessOptions =>
   call.options?.platform === "googleBusiness" ? call.options : { platform: "googleBusiness" };
@@ -136,8 +173,17 @@ const localTimeOf = (written: string | undefined) => {
   return groups === undefined
     ? undefined
     : {
-        date: { year: Number(groups["year"]), month: Number(groups["month"]), day: Number(groups["day"]) },
-        time: { hours: Number(groups["hours"]), minutes: Number(groups["minutes"]), seconds: 0, nanos: 0 },
+        date: {
+          year: Number(groups["year"]),
+          month: Number(groups["month"]),
+          day: Number(groups["day"]),
+        },
+        time: {
+          hours: Number(groups["hours"]),
+          minutes: Number(groups["minutes"]),
+          seconds: 0,
+          nanos: 0,
+        },
       };
 };
 
@@ -147,7 +193,11 @@ const localTimeOf = (written: string | undefined) => {
  * needs all four of its fields), the offer's own fields, the button of a
  * standard post or an event, and each photo by its address.
  */
-export const localPostOf = (text: string, options: GoogleBusinessOptions, photos: ReadonlyArray<string>): LocalPost => {
+export const localPostOf = (
+  text: string,
+  options: GoogleBusinessOptions,
+  photos: ReadonlyArray<string>,
+): LocalPost => {
   const type = options.postType ?? "standard";
   const post: LocalPost = { topicType: topicTypes[type] };
   if (text.trim() !== "") post.summary = text;
@@ -156,7 +206,12 @@ export const localPostOf = (text: string, options: GoogleBusinessOptions, photos
   if (type !== "standard" && start !== undefined && end !== undefined) {
     post.event = {
       title: options.title ?? "",
-      schedule: { startDate: start.date, startTime: start.time, endDate: end.date, endTime: end.time },
+      schedule: {
+        startDate: start.date,
+        startTime: start.time,
+        endDate: end.date,
+        endTime: end.time,
+      },
     };
   }
   if (type === "offer") {
@@ -171,7 +226,8 @@ export const localPostOf = (text: string, options: GoogleBusinessOptions, photos
         ? { actionType: actionTypes[options.callToAction] }
         : { actionType: actionTypes[options.callToAction], url: options.callToActionUrl };
   }
-  if (photos.length > 0) post.media = photos.map((sourceUrl) => ({ mediaFormat: "PHOTO", sourceUrl }));
+  if (photos.length > 0)
+    post.media = photos.map((sourceUrl) => ({ mediaFormat: "PHOTO", sourceUrl }));
   return post;
 };
 
@@ -190,7 +246,9 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
     const files = yield* MediaFiles;
-    const oauth = yield* googleOAuth(settings.client).pipe(Effect.provideService(PlatformHttp, http));
+    const oauth = yield* googleOAuth(settings.client).pipe(
+      Effect.provideService(PlatformHttp, http),
+    );
     const confirmDelays = settings.confirmDelays ?? ["2 seconds", "4 seconds", "8 seconds"];
     const sdk =
       (accessToken: string, headers: Readonly<Record<string, string>> = {}) =>
@@ -205,8 +263,15 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
         const names: Array<string> = [];
         let pageToken: string | undefined;
         do {
-          const page = yield* listAccounts({ pageSize: 20, ...(pageToken === undefined ? {} : { pageToken }) }).pipe(sdk(issued.accessToken));
-          names.push(...(page.accounts ?? []).flatMap((account) => (account.name !== undefined && accountName.test(account.name) ? [account.name] : [])));
+          const page = yield* listAccounts({
+            pageSize: 20,
+            ...(pageToken === undefined ? {} : { pageToken }),
+          }).pipe(sdk(issued.accessToken));
+          names.push(
+            ...(page.accounts ?? []).flatMap((account) =>
+              account.name !== undefined && accountName.test(account.name) ? [account.name] : [],
+            ),
+          );
           pageToken = nonBlank(page.nextPageToken) ?? undefined;
         } while (pageToken !== undefined && names.length < googleBusinessReach.accounts);
         return names.slice(0, googleBusinessReach.accounts);
@@ -225,9 +290,17 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
             ...(pageToken === undefined ? {} : { pageToken }),
           }).pipe(sdk(issued.accessToken));
           for (const location of page.locations ?? []) {
-            if (location.name === undefined || !locationName.test(location.name) || location.metadata?.hasVoiceOfMerchant !== true) continue;
+            if (
+              location.name === undefined ||
+              !locationName.test(location.name) ||
+              location.metadata?.hasVoiceOfMerchant !== true
+            )
+              continue;
             const path = `${account}/${location.name}`;
-            const address = [location.storefrontAddress?.addressLines?.[0], location.storefrontAddress?.locality].flatMap((part) => {
+            const address = [
+              location.storefrontAddress?.addressLines?.[0],
+              location.storefrontAddress?.locality,
+            ].flatMap((part) => {
               const kept = nonBlank(part);
               return kept === null ? [] : [kept];
             });
@@ -240,7 +313,10 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
             found.push({
               platformAccountId: path,
               // What tells a business's locations apart: the street and the town, its store code, or its id.
-              handle: address.length > 0 ? address.join(", ") : (nonBlank(location.storeCode) ?? location.name),
+              handle:
+                address.length > 0
+                  ? address.join(", ")
+                  : (nonBlank(location.storeCode) ?? location.name),
               displayName: nonBlank(location.title),
               avatarUrl: null,
               secret,
@@ -265,9 +341,13 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
       }).pipe(
         // Quota 0 (no access yet) or the APIs off: the operator's to fix; connecting is unavailable.
         Effect.catch((failed: Failed) =>
-          Effect.logWarning("Google did not list the Business Profile accounts: check the project's access to its APIs").pipe(
-            Effect.annotateLogs({ status: failed._tag === "Answered" ? failed.status : failed._tag }),
-            Effect.andThen(Effect.fail(new Unavailable({ code: "businessProfileUnavailable" }))),
+          Effect.logWarning(
+            "Google did not list the Business Profile accounts: check the project's access to its APIs",
+          ).pipe(
+            Effect.annotateLogs({
+              status: failed._tag === "Answered" ? failed.status : failed._tag,
+            }),
+            Effect.andThen(Effect.fail(Unavailable.make({ code: "businessProfileUnavailable" }))),
           ),
         ),
       );
@@ -275,12 +355,25 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
     const signIn: PlatformAdapter["signIn"] = {
       _tag: "Redirect",
       start: ({ state, redirectUri }) =>
-        Effect.succeed({ ...authorization({ client: settings.client, redirectUri, state, scopes: googleBusinessScopes }), server: null }),
+        Effect.succeed({
+          ...authorization({
+            client: settings.client,
+            redirectUri,
+            state,
+            scopes: googleBusinessScopes,
+          }),
+          server: null,
+        }),
       complete: ({ code, redirectUri, kept }) =>
         Effect.gen(function* () {
-          const issued = yield* oauth.exchange({ code, verifier: kept, redirectUri, needed: [[googleBusinessReviewScope]] });
+          const issued = yield* oauth.exchange({
+            code,
+            verifier: kept,
+            redirectUri,
+            needed: [[googleBusinessReviewScope]],
+          });
           const reached = yield* reachedOf(issued);
-          if (reached.length === 0) return yield* new SignInRefused({ reason: "denied" });
+          if (reached.length === 0) return yield* SignInRefused.make({ reason: "denied" });
           return reached;
         }),
     };
@@ -288,20 +381,27 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
     const renew = (grant: Grant) =>
       oauth.refresh(grant.secret.refreshToken, grant.secret.scopes ?? []).pipe(
         Effect.map((issued) => ({
-          secret: { ...grant.secret, accessToken: issued.accessToken, refreshToken: issued.refreshToken },
+          secret: {
+            ...grant.secret,
+            accessToken: issued.accessToken,
+            refreshToken: issued.refreshToken,
+          },
           lifetime: issued.lifetime,
           scopes: issued.scopes,
         })),
       );
 
     // A set whose Google identity Peal does not know is never revoked: its locations share one grant.
-    const revoke = (grant: Grant) => (grant.secret.grant === undefined ? Effect.void : oauth.revoke(grant.secret));
+    const revoke = (grant: Grant) =>
+      grant.secret.grant === undefined ? Effect.void : oauth.revoke(grant.secret);
 
     // --- Publishing -------------------------------------------------------
 
     const locationOf = (secret: Secret) => {
       const id = secret.account?.id ?? "";
-      return locationPath.test(id) ? Effect.succeed(id) : Effect.fail(new ContentRefused({ code: googleBusinessRefusalCodes.locationNotFound }));
+      return locationPath.test(id)
+        ? Effect.succeed(id)
+        : Effect.fail(ContentRefused.make({ code: googleBusinessRefusalCodes.locationNotFound }));
     };
 
     const liveOf = (post: LocalPost): Outcome =>
@@ -326,8 +426,13 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
             Effect.orElseSucceed(() => current),
           );
         }
-        if (current.state === "REJECTED") return yield* new ContentRefused({ code: googleBusinessRefusalCodes.postRejected });
-        return { _tag: "Live", platformPostId: created.name ?? "", permalink: nonBlank(current.searchUrl) } satisfies Outcome;
+        if (current.state === "REJECTED")
+          return yield* ContentRefused.make({ code: googleBusinessRefusalCodes.postRejected });
+        return {
+          _tag: "Live",
+          platformPostId: created.name ?? "",
+          permalink: nonBlank(current.searchUrl),
+        } satisfies Outcome;
       });
 
     const publish = (call: PublishCall) =>
@@ -335,16 +440,20 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
         const location = yield* locationOf(call.grant.secret);
         const photos: Array<string> = [];
         for (const attached of call.media) {
-          const file = yield* files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId });
-          if (!formats.has(file.contentType)) return yield* new MediaRefused({ code: "unsupportedType" });
+          const file = yield* files.deliver({
+            workspaceId: call.workspaceId,
+            assetId: attached.assetId,
+          });
+          if (!formats.has(file.contentType))
+            return yield* MediaRefused.make({ code: "unsupportedType" });
           // Google fetches the photo from the signed address while the create call waits.
           photos.push(file.download.url);
         }
         // The one call that makes the post live.
-        const created = yield* createAccountsLocationsLocalPosts({ parent: location, ...localPostOf(call.text, optionsOf(call), photos) }).pipe(
-          sdk(call.grant.secret.accessToken, detailedErrors),
-          Effect.result,
-        );
+        const created = yield* createAccountsLocationsLocalPosts({
+          parent: location,
+          ...localPostOf(call.text, optionsOf(call), photos),
+        }).pipe(sdk(call.grant.secret.accessToken, detailedErrors), Effect.result);
         if (created._tag === "Success") {
           if (created.success.name === undefined || !postPath.test(created.success.name)) {
             return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
@@ -354,12 +463,14 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
         const failed = created.failure;
         if (failed._tag === "NoAnswer") {
           return failed.noAnswer.sent === "unsent"
-            ? yield* new Unavailable({ code: failed.noAnswer.reason ?? "noAnswer" })
+            ? yield* Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" })
             : ({ _tag: "Unknown", reason: "noResponse" } satisfies Outcome);
         }
-        if (failed._tag === "Unreadable") return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
+        if (failed._tag === "Unreadable")
+          return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         // A server error says nothing of the post, which Google may have made before failing.
-        if (failed.status >= 500) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
+        if (failed.status >= 500)
+          return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
         return yield* refusalOf(failed);
       });
 
@@ -383,13 +494,15 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
             pageSize: 100,
             ...(pageToken === undefined ? {} : { pageToken }),
           }).pipe(sdk(call.grant.secret.accessToken, detailedErrors), Effect.option);
-          if (listed._tag === "None") return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
+          if (listed._tag === "None")
+            return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
           matches.push(
             ...(listed.value.localPosts ?? []).filter(
               (post) =>
                 post.topicType === type &&
                 (post.summary ?? "").trim() === call.text.trim() &&
-                (type === "STANDARD" || (post.event?.title ?? "").trim() === (options.title ?? "").trim()) &&
+                (type === "STANDARD" ||
+                  (post.event?.title ?? "").trim() === (options.title ?? "").trim()) &&
                 Date.parse(post.createTime ?? "") >= since,
             ),
           );
@@ -405,19 +518,24 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
     /** Only a post under the account's own location is asked for. */
     const ownPost = (call: ChangeCall) =>
       Effect.flatMap(locationOf(call.grant.secret), (location) =>
-        postPath.test(call.platformPostId) && call.platformPostId.startsWith(`${location}/localPosts/`)
+        postPath.test(call.platformPostId) &&
+        call.platformPostId.startsWith(`${location}/localPosts/`)
           ? Effect.succeed(call.platformPostId)
-          : Effect.fail(new ContentRefused({ code: "invalidPlatformId" })),
+          : Effect.fail(ContentRefused.make({ code: "invalidPlatformId" })),
       );
 
     /** Deletes a local post; one Google no longer has (`NOT_FOUND`) is already gone. */
     const remove = (call: ChangeCall) =>
       Effect.gen(function* () {
         const name = yield* ownPost(call);
-        const deleted = yield* deleteAccountsLocationsLocalPosts({ name }).pipe(sdk(call.grant.secret.accessToken, detailedErrors), Effect.result);
+        const deleted = yield* deleteAccountsLocationsLocalPosts({ name }).pipe(
+          sdk(call.grant.secret.accessToken, detailedErrors),
+          Effect.result,
+        );
         if (deleted._tag === "Success") return { alreadyGone: false };
         const failed = deleted.failure;
-        if (failed._tag === "Answered" && failed.status === 404 && failed.name === "NOT_FOUND") return { alreadyGone: true };
+        if (failed._tag === "Answered" && failed.status === 404 && failed.name === "NOT_FOUND")
+          return { alreadyGone: true };
         return yield* readRefusalOf(failed);
       });
 
@@ -425,10 +543,11 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
     const edit = (call: ChangeCall & { readonly text: string }) =>
       Effect.gen(function* () {
         const name = yield* ownPost(call);
-        yield* patchAccountsLocationsLocalPosts({ name, updateMask: "summary", summary: call.text }).pipe(
-          sdk(call.grant.secret.accessToken, detailedErrors),
-          Effect.mapError(readRefusalOf),
-        );
+        yield* patchAccountsLocationsLocalPosts({
+          name,
+          updateMask: "summary",
+          summary: call.text,
+        }).pipe(sdk(call.grant.secret.accessToken, detailedErrors), Effect.mapError(readRefusalOf));
       });
 
     const adapter: PlatformAdapter = {

@@ -1,11 +1,11 @@
 import { RuntimeContext } from "alchemy";
-import { CurrentOfficer } from "peal-domain-legal/CurrentOfficer.context";
-import { Officer } from "peal-domain-legal/Officer.middleware";
-import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { CurrentOfficer } from "peal-domain-legal/CurrentOfficer.context";
+import { Officer } from "peal-domain-legal/Officer.middleware";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { Auth } from "../Auth/Auth.ts";
 
 /** The role that makes an account staff: Better Auth's admin role. */
@@ -24,7 +24,7 @@ export const holdsLegalRole = (roles: string | null | undefined): boolean => {
   return names.has(staffRole) && names.has(legalRole);
 };
 
-const Account = Schema.Struct({ role: Schema.optional(Schema.NullOr(Schema.String)) });
+const Account = Schema.Struct({ role: Schema.String.pipe(Schema.NullOr, Schema.optional) });
 const decodeAccount = Schema.decodeUnknownOption(Account);
 
 /**
@@ -43,7 +43,9 @@ export const OfficerLive = Layer.effect(
         const instance = yield* auth.auth;
         const context = yield* Effect.promise(() => instance.$context);
         const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
-        return Option.getOrNull(Option.flatMap(decodeAccount(user), (account) => Option.fromNullishOr(account.role)));
+        return Option.getOrNull(
+          Option.flatMap(decodeAccount(user), (account) => Option.fromNullishOr(account.role)),
+        );
       }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
     return (effect) =>
       Effect.gen(function* () {

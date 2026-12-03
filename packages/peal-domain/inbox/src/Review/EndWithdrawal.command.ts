@@ -19,6 +19,11 @@ export type WithdrawalOutcome = typeof WithdrawalOutcome.Type;
 /** `Withdrawal` tells how Google answered. An answer when no withdrawal is on its way records nothing. */
 export class EndWithdrawal extends Domain.Command(
   "EndWithdrawal",
-  { input: { reviewId: ReviewId, outcome: WithdrawalOutcome }, events: [ReplyWithdrawn, WithdrawalFailed] },
-  { description: "Records how Google answered a request to take the location's reply off a review." },
+  {
+    input: { reviewId: ReviewId, outcome: WithdrawalOutcome },
+    events: [ReplyWithdrawn, WithdrawalFailed],
+  },
+  {
+    description: "Records how Google answered a request to take the location's reply off a review.",
+  },
 ) {}

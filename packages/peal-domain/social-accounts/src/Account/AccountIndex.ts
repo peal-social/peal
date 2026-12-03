@@ -45,7 +45,10 @@ export class AccountIndex extends Context.Service<
      * platform is (a Page connected in several workspaces): what a
      * platform's events, which name the account by its own id, reach.
      */
-    readonly holding: (platform: Platform, platformAccountId: string) => Effect.Effect<ReadonlyArray<SocialAccountId>>;
+    readonly holding: (
+      platform: Platform,
+      platformAccountId: string,
+    ) => Effect.Effect<ReadonlyArray<SocialAccountId>>;
   }
 >()("Peal/SocialAccounts/AccountIndex") {}
 
@@ -56,20 +59,33 @@ export const memoryAccountIndex = () => {
     put: (row) =>
       Effect.sync(() => {
         const kept = rows.get(row.accountId)?.platformAccountId;
-        rows.set(row.accountId, row.platformAccountId === undefined && kept !== undefined ? { ...row, platformAccountId: kept } : row);
+        rows.set(
+          row.accountId,
+          row.platformAccountId === undefined && kept !== undefined
+            ? { ...row, platformAccountId: kept }
+            : row,
+        );
       }),
     remove: (accountId) => Effect.sync(() => void rows.delete(accountId)),
     connected: (workspaces, except) =>
       Effect.sync(
         () =>
           [...rows.values()].filter(
-            (row) => row.held === "connected" && row.accountId !== except && workspaces.includes(row.workspaceId),
+            (row) =>
+              row.held === "connected" &&
+              row.accountId !== except &&
+              workspaces.includes(row.workspaceId),
           ).length,
       ),
     holding: (platform, platformAccountId) =>
       Effect.sync(() =>
         [...rows.values()]
-          .filter((row) => row.held === "connected" && row.platform === platform && row.platformAccountId === platformAccountId)
+          .filter(
+            (row) =>
+              row.held === "connected" &&
+              row.platform === platform &&
+              row.platformAccountId === platformAccountId,
+          )
           .map((row) => row.accountId),
       ),
   });

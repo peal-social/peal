@@ -35,7 +35,7 @@ export class Shelf extends Domain.Aggregate("Shelf", {
   commands: [EraseShelf],
   keyOf: (command) => command.deskId,
   decide: {
-    EraseShelf: () => [new ShelfErased()],
+    EraseShelf: () => [ShelfErased.make()],
   },
   evolve: { ...foldSkills, ShelfErased: (s: SkillList) => s },
 }) {}

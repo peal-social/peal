@@ -1,11 +1,14 @@
 import * as Schema from "effect/Schema";
 
 /** The mail transport did not take an email. */
-export class MailDeliveryFailed extends Schema.TaggedError<MailDeliveryFailed>()("MailDeliveryFailed", {
-  cause: Schema.Defect(),
-  /**
-   * Whether sending it again later may work: a refused connection, a rate
-   * limit or a spent quota may; a refused sender or address will not.
-   */
-  retryable: Schema.Boolean,
-}) {}
+export class MailDeliveryFailed extends Schema.TaggedError<MailDeliveryFailed>()(
+  "MailDeliveryFailed",
+  {
+    cause: Schema.Defect(),
+    /**
+     * Whether sending it again later may work: a refused connection, a rate
+     * limit or a spent quota may; a refused sender or address will not.
+     */
+    retryable: Schema.Boolean,
+  },
+) {}

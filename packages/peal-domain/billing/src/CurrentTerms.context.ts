@@ -7,4 +7,7 @@ import { Terms } from "./RateCard.ts";
  * read it, so the figures stay data the server gives, never constants of
  * the model.
  */
-export class CurrentTerms extends Domain.RequestContext<CurrentTerms>()("Peal/Billing/CurrentTerms", Terms) {}
+export class CurrentTerms extends Domain.RequestContext<CurrentTerms>()(
+  "Peal/Billing/CurrentTerms",
+  Terms,
+) {}

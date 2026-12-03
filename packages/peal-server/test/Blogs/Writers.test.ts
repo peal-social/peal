@@ -15,7 +15,7 @@ const decode = Schema.decodeUnknownOption(Body);
 const imageId = MediaAssetId.make("0199a000-0000-7000-8000-000000000a01");
 
 // A document as the editor writes it, before it is decoded.
-type Written = typeof Schema.Json.Type;
+type Written = Schema.Json;
 
 const doc = (...content: Array<Written>): Body => {
   const decoded = decode({ content, type: "doc" });
@@ -48,7 +48,7 @@ describe("the body's allow-list", () => {
 describe("an article's HTML", () => {
   it("is written from the document alone, every text and address escaped", () => {
     const html = articleHtml(
-      doc(...[
+      doc(
         {
           attrs: { level: 2 },
           content: [text("Tips & <tricks>")],
@@ -64,20 +64,20 @@ describe("an article's HTML", () => {
             },
           ]),
           { type: "hardBreak" },
-          text("<script>alert(1)</script>", [{ type: "code" }])
+          text("<script>alert(1)</script>", [{ type: "code" }]),
         ),
-      ]),
-      new Map()
+      ),
+      new Map(),
     );
 
     expect(html).toBe(
-      '<h2>Tips &amp; &lt;tricks&gt;</h2>\n<p>Read <a href="https://garden.example/?a=1&amp;b=&quot;2&quot;"><em>the &quot;guide&quot;</em></a><br><code>&lt;script&gt;alert(1)&lt;/script&gt;</code></p>'
+      '<h2>Tips &amp; &lt;tricks&gt;</h2>\n<p>Read <a href="https://garden.example/?a=1&amp;b=&quot;2&quot;"><em>the &quot;guide&quot;</em></a><br><code>&lt;script&gt;alert(1)&lt;/script&gt;</code></p>',
     );
   });
 
   it("writes lists, quotes, rules and code blocks", () => {
     const html = articleHtml(
-      doc(...[
+      doc(
         {
           content: [
             { content: [paragraph(text("Peas"))], type: "listItem" },
@@ -85,9 +85,7 @@ describe("an article's HTML", () => {
               content: [
                 paragraph(text("Beans")),
                 {
-                  content: [
-                    { content: [paragraph(text("Runner"))], type: "listItem" },
-                  ],
+                  content: [{ content: [paragraph(text("Runner"))], type: "listItem" }],
                   type: "bulletList",
                 },
               ],
@@ -104,8 +102,8 @@ describe("an article's HTML", () => {
         { content: [paragraph(text("Wait."))], type: "blockquote" },
         { type: "horizontalRule" },
         { content: [text("a < b")], type: "codeBlock" },
-      ]),
-      new Map()
+      ),
+      new Map(),
     );
 
     expect(html).toBe(
@@ -115,7 +113,7 @@ describe("an article's HTML", () => {
         "<blockquote><p>Wait.</p></blockquote>",
         "<hr>",
         "<pre><code>a &lt; b</code></pre>",
-      ].join("\n")
+      ].join("\n"),
     );
   });
 
@@ -127,17 +125,14 @@ describe("an article's HTML", () => {
 
     expect(
       articleHtml(
-        doc(...[image]),
-        new Map([
-          [imageId, "https://garden.example/wp-content/uploads/peas.jpg"],
-        ])
-      )
+        doc(image),
+        new Map([[imageId, "https://garden.example/wp-content/uploads/peas.jpg"]]),
+      ),
     ).toBe(
-      '<figure><img src="https://garden.example/wp-content/uploads/peas.jpg" alt="Peas &quot;in a row&quot;"></figure>'
+      '<figure><img src="https://garden.example/wp-content/uploads/peas.jpg" alt="Peas &quot;in a row&quot;"></figure>',
     );
-    expect(articleHtml(doc(...[image]), new Map())).toBe("");
+    expect(articleHtml(doc(image), new Map())).toBe("");
   });
-
 });
 
 const none = new Map();
@@ -162,9 +157,9 @@ describe("an article's body as Markdown", () => {
         },
         { content: [paragraph(text("quoted"))], type: "blockquote" },
         { content: [text("let a = `b`;")], type: "codeBlock" },
-        { type: "horizontalRule" }
+        { type: "horizontalRule" },
       ),
-      none
+      none,
     );
 
     expect(written).toBe(
@@ -176,7 +171,7 @@ describe("an article's body as Markdown", () => {
         "> quoted",
         "```\nlet a = `b`;\n```",
         "***",
-      ].join("\n\n")
+      ].join("\n\n"),
     );
   });
 
@@ -189,7 +184,7 @@ describe("an article's body as Markdown", () => {
         ],
         type: "orderedList",
       }),
-      none
+      none,
     );
 
     expect(written).toBe("1. a\n2. b");
@@ -209,14 +204,14 @@ describe("an article's body as Markdown", () => {
           text("site", [
             // The allow-list takes no address with a space: the model refuses it.
             { attrs: { href: "https://example.com/a(b)c" }, type: "link" },
-          ])
-        )
+          ]),
+        ),
       ),
-      none
+      none,
     );
 
     expect(written).toBe(
-      "plain **bold *both*** ~~gone~~ `x()` [site](https://example.com/a%28b%29c)"
+      "plain **bold *both*** ~~gone~~ `x()` [site](https://example.com/a%28b%29c)",
     );
   });
 
@@ -226,13 +221,13 @@ describe("an article's body as Markdown", () => {
         paragraph(text("# not a heading")),
         paragraph(
           text(
-            "<script>alert(1)</script> & {% embed x %} {{ y }} %[https://e.example] *a* _b_ [c](d) ![e](f) | ~g~"
-          )
+            "<script>alert(1)</script> & {% embed x %} {{ y }} %[https://e.example] *a* _b_ [c](d) ![e](f) | ~g~",
+          ),
         ),
         paragraph(text("1. not a list")),
-        paragraph(text("- not an item"))
+        paragraph(text("- not an item")),
       ),
-      none
+      none,
     );
 
     expect(written).toBe(
@@ -241,7 +236,7 @@ describe("an article's body as Markdown", () => {
         "&lt;script&gt;alert\\(1\\)&lt;/script&gt; &amp; &#123;% embed x %&#125; &#123;&#123; y &#125;&#125; %\\[https://e\\.example\\] \\*a\\* \\_b\\_ \\[c\\]\\(d\\) \\!\\[e\\]\\(f\\) \\| \\~g\\~",
         "1\\. not a list",
         "\\- not an item",
-      ].join("\n\n")
+      ].join("\n\n"),
     );
   });
 
@@ -249,9 +244,9 @@ describe("an article's body as Markdown", () => {
     const written = articleMarkdown(
       doc(
         { content: [text("```\nfenced")], type: "codeBlock" },
-        paragraph(text("a ``b`` c", [{ type: "code" }]))
+        paragraph(text("a ``b`` c", [{ type: "code" }])),
       ),
-      none
+      none,
     );
 
     expect(written).toBe("````\n```\nfenced\n````\n\n``` a ``b`` c ```");
@@ -267,14 +262,12 @@ describe("an article's body as Markdown", () => {
             assetId: MediaAssetId.make("0199a000-0000-7000-8000-000000000a02"),
           },
           type: "image",
-        }
+        },
       ),
-      new Map([[imageId, "https://media.example/peas (1).png"]])
+      new Map([[imageId, "https://media.example/peas (1).png"]]),
     );
 
-    expect(written).toBe(
-      "![A \\[row\\] of peas](https://media.example/peas%20%281%29.png)"
-    );
+    expect(written).toBe("![A \\[row\\] of peas](https://media.example/peas%20%281%29.png)");
   });
 
   it("breaks a line where the editor did, and nests lists under their item", () => {
@@ -285,9 +278,7 @@ describe("an article's body as Markdown", () => {
             content: [
               paragraph(text("outer")),
               {
-                content: [
-                  { content: [paragraph(text("inner"))], type: "listItem" },
-                ],
+                content: [{ content: [paragraph(text("inner"))], type: "listItem" }],
                 type: "bulletList",
               },
             ],
@@ -296,63 +287,51 @@ describe("an article's body as Markdown", () => {
         ],
         type: "bulletList",
       }),
-      none
+      none,
     );
 
     expect(written).toBe("one\\\ntwo\n\n- outer\n\n  - inner");
   });
 });
 
-const forem = (...content: Array<Written>) =>
-  articleMarkdown(doc(...content), none, "forem");
+const forem = (...content: Array<Written>) => articleMarkdown(doc(...content), none, "forem");
 
 describe("an article's body as DEV's Markdown", () => {
   it("writes each brace a member typed as Liquid's own text, never a tag", () => {
-    expect(
-      forem(paragraph(text("a {{ b }} {% embed https://e.example %} c")))
-    ).toBe(
-      "a {{ '{' }}{{ '{' }} b }} {{ '{' }}% embed https\\://e\\.example %} c"
+    expect(forem(paragraph(text("a {{ b }} {% embed https://e.example %} c")))).toBe(
+      "a {{ '{' }}{{ '{' }} b }} {{ '{' }}% embed https\\://e\\.example %} c",
     );
   });
 
   it("leaves a dollar alone, and breaks a line with two spaces", () => {
-    expect(
-      forem(paragraph(text("It costs $5"), { type: "hardBreak" }, text("then")))
-    ).toBe("It costs $5  \nthen");
+    expect(forem(paragraph(text("It costs $5"), { type: "hardBreak" }, text("then")))).toBe(
+      "It costs $5  \nthen",
+    );
   });
 
   it("links no address: its colon is escaped, before Redcarpet's autolink", () => {
     expect(forem(paragraph(text("see https://example.com/a_b")))).toBe(
-      "see https\\://example\\.com/a\\_b"
+      "see https\\://example\\.com/a\\_b",
     );
   });
 
   it("writes a member's backtick as an entity, which Forem's code pass skips", () => {
-    expect(forem(paragraph(text("a `{ b }` c")))).toBe(
-      "a &#96;{{ '{' }} b }&#96; c"
-    );
+    expect(forem(paragraph(text("a `{ b }` c")))).toBe("a &#96;{{ '{' }} b }&#96; c");
   });
 
   it("mentions nobody: an at sign is followed by a word joiner", () => {
-    expect(forem(paragraph(text("thanks @ben and a@b")))).toBe(
-      "thanks @\u2060ben and a&#64;b"
-    );
+    expect(forem(paragraph(text("thanks @ben and a@b")))).toBe("thanks @\u2060ben and a&#64;b");
   });
 });
 
 describe("Markdown that would show its syntax", () => {
   it("starts no code block from the spaces a paragraph begins with", () => {
-    expect(articleMarkdown(doc(paragraph(text("    indented"))), none)).toBe(
-      "indented"
-    );
+    expect(articleMarkdown(doc(paragraph(text("    indented"))), none)).toBe("indented");
   });
 
   it("closes a mark that ends in punctuation before a letter, as HTML", () => {
     expect(
-      articleMarkdown(
-        doc(paragraph(text("Note:", [{ type: "bold" }]), text("text"))),
-        none
-      )
+      articleMarkdown(doc(paragraph(text("Note:", [{ type: "bold" }]), text("text"))), none),
     ).toBe("<strong>Note:</strong>text");
   });
 
@@ -362,8 +341,6 @@ describe("Markdown that would show its syntax", () => {
       type: "bulletList",
     };
 
-    expect(articleMarkdown(doc(list, list), none)).toBe(
-      "- one\n\n<!-- -->\n\n- one"
-    );
+    expect(articleMarkdown(doc(list, list), none)).toBe("- one\n\n<!-- -->\n\n- one");
   });
 });

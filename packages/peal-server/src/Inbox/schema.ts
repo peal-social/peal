@@ -1,4 +1,13 @@
-import { boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 // The inbox's stores, in a Postgres schema of their own: what the
 // platforms gave (comments, reviews, conversations, messages), kept outside
@@ -25,7 +34,11 @@ export const threads = inboxSchema.table(
   },
   (table) => [
     index("threads_due").on(table.nextReadAt),
-    index("threads_workspace_newest").on(table.workspaceId, table.publishedAt.desc(), table.threadId.desc()),
+    index("threads_workspace_newest").on(
+      table.workspaceId,
+      table.publishedAt.desc(),
+      table.threadId.desc(),
+    ),
   ],
 );
 
@@ -39,7 +52,11 @@ export const comments = inboxSchema.table(
     socialAccountId: text("social_account_id").notNull(),
     platformCommentId: text("platform_comment_id").notNull(),
     parentId: text("parent_id"),
-    author: jsonb("author").$type<{ platformId: string; handle: string; displayName: string | null }>(),
+    author: jsonb("author").$type<{
+      platformId: string;
+      handle: string;
+      displayName: string | null;
+    }>(),
     authorKey: text("author_key"),
     fromSocialAccount: boolean("from_social_account").notNull(),
     text: text("text").notNull(),
@@ -50,7 +67,11 @@ export const comments = inboxSchema.table(
     expiredAt: at("expired_at"),
   },
   (table) => [
-    index("comments_thread_newest").on(table.threadId, table.writtenAt.desc(), table.commentId.desc()),
+    index("comments_thread_newest").on(
+      table.threadId,
+      table.writtenAt.desc(),
+      table.commentId.desc(),
+    ),
     index("comments_workspace").on(table.workspaceId),
     index("comments_social_account").on(table.socialAccountId),
   ],
@@ -78,7 +99,10 @@ export const reviews = inboxSchema.table(
     updatedAt: at("updated_at").notNull(),
     locationReply: text("location_reply"),
   },
-  (table) => [index("reviews_social_account").on(table.socialAccountId), index("reviews_updated").on(table.updatedAt)],
+  (table) => [
+    index("reviews_social_account").on(table.socialAccountId),
+    index("reviews_updated").on(table.updatedAt),
+  ],
 );
 
 /** The replies to reviews in doubt, with their text, as the `ReviewDoubts` projection writes them. */
@@ -125,7 +149,11 @@ export const conversations = inboxSchema.table(
     readAt: at("read_at"),
   },
   (table) => [
-    index("conversations_workspace_latest").on(table.workspaceId, table.lastMessageAt.desc(), table.conversationId.desc()),
+    index("conversations_workspace_latest").on(
+      table.workspaceId,
+      table.lastMessageAt.desc(),
+      table.conversationId.desc(),
+    ),
     index("conversations_social_account").on(table.socialAccountId),
   ],
 );
@@ -144,7 +172,11 @@ export const messages = inboxSchema.table(
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.platformMessageId] }),
-    index("messages_latest").on(table.conversationId, table.sentAt.desc(), table.platformMessageId.desc()),
+    index("messages_latest").on(
+      table.conversationId,
+      table.sentAt.desc(),
+      table.platformMessageId.desc(),
+    ),
     index("messages_sent").on(table.sentAt),
   ],
 );
@@ -168,7 +200,9 @@ export const matches = inboxSchema.table(
   {
     automationId: text("automation_id").notNull(),
     commentId: text("comment_id").notNull(),
-    outcome: jsonb("outcome").$type<{ _tag: "Replied"; replyId: string } | { _tag: "Skipped"; reason: string }>().notNull(),
+    outcome: jsonb("outcome")
+      .$type<{ _tag: "Replied"; replyId: string } | { _tag: "Skipped"; reason: string }>()
+      .notNull(),
     at: at("at").notNull(),
   },
   (table) => [

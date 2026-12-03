@@ -10,7 +10,11 @@ import { ConnectionId } from "./Connection.id.ts";
  * A person signed in to the network for the workspace, or signed in again:
  * the connection works, with a token the server's store keeps sealed.
  */
-export class SignedIn extends Domain.Event("SignedIn", { workspaceId: WorkspaceId, network: Network, userId: UserId }) {}
+export class SignedIn extends Domain.Event("SignedIn", {
+  workspaceId: WorkspaceId,
+  network: Network,
+  userId: UserId,
+}) {}
 
 /**
  * Record a sign-in to an ad network, once the server traded the network's
@@ -23,7 +27,12 @@ export class RecordSignIn extends Domain.Command(
   "RecordSignIn",
   {
     middleware: [Operator],
-    input: { connectionId: ConnectionId, workspaceId: WorkspaceId, network: Network, userId: UserId },
+    input: {
+      connectionId: ConnectionId,
+      workspaceId: WorkspaceId,
+      network: Network,
+      userId: UserId,
+    },
     events: [SignedIn],
     rejects: [AdsUnavailable],
   },

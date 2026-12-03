@@ -31,7 +31,10 @@ const dns = Layer.succeed(
   Dns.make({
     lookup: (host) => {
       const name = String(host);
-      if (name === "broken.example") return Effect.fail(new Dns.DnsError({ reason: "Timeout", method: "lookup", hostname: name }));
+      if (name === "broken.example")
+        return Effect.fail(
+          new Dns.DnsError({ reason: "Timeout", method: "lookup", hostname: name }),
+        );
       const addresses = zone[name as keyof typeof zone];
       return addresses === undefined
         ? Effect.fail(new Dns.DnsError({ reason: "NotFound", method: "lookup", hostname: name }))
@@ -40,11 +43,13 @@ const dns = Layer.succeed(
   }),
 );
 
-const guard = outboundGuard({ allowedHosts: new Set(["nas.home.example"]), ownOrigin: new URL("https://app.peal.test") }).pipe(
-  Layer.provide(dns),
-);
+const guard = outboundGuard({
+  allowedHosts: new Set(["nas.home.example"]),
+  ownOrigin: new URL("https://app.peal.test"),
+}).pipe(Layer.provide(dns));
 
-const check = (url: string) => Effect.flatMap(OutboundGuard, (g) => g.check(new URL(url))).pipe(Effect.provide(guard));
+const check = (url: string) =>
+  Effect.flatMap(OutboundGuard, (g) => g.check(new URL(url))).pipe(Effect.provide(guard));
 const reasonOf = (url: string) =>
   check(url).pipe(
     Effect.match({ onSuccess: () => "sent", onFailure: (refused) => refused.reason }),
@@ -80,8 +85,10 @@ describe("public addresses", () => {
       "fec0::1",
       "ff02::1",
     ];
-    for (const address of publicOnes) assert.isTrue(isPublicAddress(NetAddress.ipFromStringUnsafe(address)), address);
-    for (const address of reserved) assert.isFalse(isPublicAddress(NetAddress.ipFromStringUnsafe(address)), address);
+    for (const address of publicOnes)
+      assert.isTrue(isPublicAddress(NetAddress.ipFromStringUnsafe(address)), address);
+    for (const address of reserved)
+      assert.isFalse(isPublicAddress(NetAddress.ipFromStringUnsafe(address)), address);
   });
 });
 
@@ -102,16 +109,18 @@ describe("the outbound guard", () => {
     }),
   );
 
-  it.effect("refuses a host with any address that is not public, and literals inside the network", () =>
-    Effect.gen(function* () {
-      assert.strictEqual(yield* reasonOf("https://inside.example/"), "notPublic");
-      assert.strictEqual(yield* reasonOf("https://mixed.example/"), "notPublic");
-      assert.strictEqual(yield* reasonOf("https://mapped.example/"), "notPublic");
-      assert.strictEqual(yield* reasonOf("https://127.0.0.1/"), "notPublic");
-      assert.strictEqual(yield* reasonOf("https://[::ffff:7f00:1]/"), "notPublic");
-      assert.strictEqual(yield* reasonOf("https://[::1]/"), "notPublic");
-      assert.strictEqual(yield* reasonOf("https://169.254.169.254/latest"), "notPublic");
-    }),
+  it.effect(
+    "refuses a host with any address that is not public, and literals inside the network",
+    () =>
+      Effect.gen(function* () {
+        assert.strictEqual(yield* reasonOf("https://inside.example/"), "notPublic");
+        assert.strictEqual(yield* reasonOf("https://mixed.example/"), "notPublic");
+        assert.strictEqual(yield* reasonOf("https://mapped.example/"), "notPublic");
+        assert.strictEqual(yield* reasonOf("https://127.0.0.1/"), "notPublic");
+        assert.strictEqual(yield* reasonOf("https://[::ffff:7f00:1]/"), "notPublic");
+        assert.strictEqual(yield* reasonOf("https://[::1]/"), "notPublic");
+        assert.strictEqual(yield* reasonOf("https://169.254.169.254/latest"), "notPublic");
+      }),
   );
 
   it.effect("refuses Peal's own origin, with or without a trailing dot", () =>
@@ -146,15 +155,27 @@ interface Seen {
 }
 
 /** A local server that answers as `answer` says, and records what it was sent; closed with the scope. */
-const localServer = (answer: (request: http.IncomingMessage, response: http.ServerResponse) => void) =>
+const localServer = (
+  answer: (request: http.IncomingMessage, response: http.ServerResponse) => void,
+) =>
   Effect.acquireRelease(
-    Effect.callback<{ readonly server: http.Server; readonly port: number; readonly seen: Array<Seen> }>((resume) => {
+    Effect.callback<{
+      readonly server: http.Server;
+      readonly port: number;
+      readonly seen: Array<Seen>;
+    }>((resume) => {
       const seen: Array<Seen> = [];
       const server = http.createServer((request, response) => {
         const chunks: Array<Buffer> = [];
         request.on("data", (chunk: Buffer) => chunks.push(chunk));
         request.on("end", () => {
-          seen.push({ host: request.headers.host ?? "", method: request.method ?? "", path: request.url ?? "", headers: request.headers, body: Buffer.concat(chunks).toString() });
+          seen.push({
+            host: request.headers.host ?? "",
+            method: request.method ?? "",
+            path: request.url ?? "",
+            headers: request.headers,
+            body: Buffer.concat(chunks).toString(),
+          });
           answer(request, response);
         });
       });
@@ -172,9 +193,7 @@ const localServer = (answer: (request: http.IncomingMessage, response: http.Serv
 
 /** The transport, in plain HTTP to a local port, for these tests only. */
 const transportOn = (port: number) =>
-  Effect.gen(function* () {
-    return yield* Transport;
-  }).pipe(Effect.provide(nodeTransport({ secure: false, port })));
+  Transport.pipe(Effect.provide(nodeTransport({ secure: false, port })));
 
 describe("the transport", () => {
   it.effect("fails a header it cannot send as TransportFailed, sending nothing", () =>
@@ -186,7 +205,11 @@ describe("the transport", () => {
       const transport = yield* transportOn(local.port);
       const failed = yield* transport
         .exchange({
-          destination: { url: new URL("https://receiver.example/hooks"), address: "127.0.0.1", family: 4 },
+          destination: {
+            url: new URL("https://receiver.example/hooks"),
+            address: "127.0.0.1",
+            family: 4,
+          },
           method: "POST",
           headers: { "x-synthetic": "line\r\nInjected: yes" },
           body: null,
@@ -198,27 +221,33 @@ describe("the transport", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("connects to the address checked, with the name as the Host, and follows no redirect", () =>
-    Effect.gen(function* () {
-      const local = yield* localServer((_, response) => {
-        response.writeHead(302, { location: "https://elsewhere.example/" });
-        response.end();
-      });
-      const transport = yield* transportOn(local.port);
-      const answer = yield* transport.exchange({
-        destination: { url: new URL("https://receiver.example/hooks?token=synthetic"), address: "127.0.0.1", family: 4 },
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: new TextEncoder().encode('{"synthetic":true}'),
-        maxBytes: 1024,
-      });
-      assert.strictEqual(answer.status, 302);
-      assert.strictEqual(local.seen.length, 1);
-      assert.strictEqual(local.seen[0]?.host, "receiver.example");
-      assert.strictEqual(local.seen[0]?.path, "/hooks?token=synthetic");
-      assert.strictEqual(local.seen[0]?.body, '{"synthetic":true}');
-      assert.isUndefined(local.seen[0]?.headers["traceparent"]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "connects to the address checked, with the name as the Host, and follows no redirect",
+    () =>
+      Effect.gen(function* () {
+        const local = yield* localServer((_, response) => {
+          response.writeHead(302, { location: "https://elsewhere.example/" });
+          response.end();
+        });
+        const transport = yield* transportOn(local.port);
+        const answer = yield* transport.exchange({
+          destination: {
+            url: new URL("https://receiver.example/hooks?token=synthetic"),
+            address: "127.0.0.1",
+            family: 4,
+          },
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode('{"synthetic":true}'),
+          maxBytes: 1024,
+        });
+        assert.strictEqual(answer.status, 302);
+        assert.strictEqual(local.seen.length, 1);
+        assert.strictEqual(local.seen[0]?.host, "receiver.example");
+        assert.strictEqual(local.seen[0]?.path, "/hooks?token=synthetic");
+        assert.strictEqual(local.seen[0]?.body, '{"synthetic":true}');
+        assert.isUndefined(local.seen[0]?.headers["traceparent"]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("reads an answer up to the limit, and says it overflowed", () =>
@@ -228,12 +257,28 @@ describe("the transport", () => {
         response.end("x".repeat(5000));
       });
       const transport = yield* transportOn(local.port);
-      const destination = { url: new URL("https://receiver.example/"), address: "127.0.0.1", family: 4 as const };
-      const cut = yield* transport.exchange({ destination, method: "GET", headers: {}, body: null, maxBytes: 100 });
+      const destination = {
+        url: new URL("https://receiver.example/"),
+        address: "127.0.0.1",
+        family: 4 as const,
+      };
+      const cut = yield* transport.exchange({
+        destination,
+        method: "GET",
+        headers: {},
+        body: null,
+        maxBytes: 100,
+      });
       assert.strictEqual(cut.status, 500);
       assert.strictEqual(cut.body.byteLength, 100);
       assert.isTrue(cut.overflowed);
-      const whole = yield* transport.exchange({ destination, method: "GET", headers: {}, body: null, maxBytes: 5000 });
+      const whole = yield* transport.exchange({
+        destination,
+        method: "GET",
+        headers: {},
+        body: null,
+        maxBytes: 5000,
+      });
       assert.strictEqual(whole.body.byteLength, 5000);
       assert.isFalse(whole.overflowed);
     }).pipe(Effect.scoped),
@@ -243,7 +288,17 @@ describe("the transport", () => {
     Effect.gen(function* () {
       const transport = yield* transportOn(9);
       const exit = yield* transport
-        .exchange({ destination: { url: new URL("https://receiver.example/"), address: "127.0.0.1", family: 4 }, method: "GET", headers: {}, body: null, maxBytes: 10 })
+        .exchange({
+          destination: {
+            url: new URL("https://receiver.example/"),
+            address: "127.0.0.1",
+            family: 4,
+          },
+          method: "GET",
+          headers: {},
+          body: null,
+          maxBytes: 10,
+        })
         .pipe(Effect.exit);
       assert.isTrue(Exit.isFailure(exit));
     }),
@@ -263,8 +318,15 @@ describe("the public HTTP client", () => {
         Layer.provide(nodeTransport({ secure: false, port: local.port })),
       );
       const send = (url: string, timeout: Duration.Input = "200 millis") =>
-        Effect.flatMap(Effect.gen(function* () { return yield* PublicHttp; }), (h) =>
-          h.send({ url: new URL(url), method: "GET", headers: {}, body: null, maxBytes: 10, timeout }),
+        Effect.flatMap(PublicHttp, (h) =>
+          h.send({
+            url: new URL(url),
+            method: "GET",
+            headers: {},
+            body: null,
+            maxBytes: 10,
+            timeout,
+          }),
         ).pipe(
           Effect.provide(client),
           Effect.match({ onSuccess: () => "answered", onFailure: (failure) => failure._tag }),
@@ -279,70 +341,101 @@ describe("the public HTTP client", () => {
 });
 
 describe("the platforms' HTTP client", () => {
-  it.live("sends every method a platform's API takes, Mastodon's edit (PUT) and delete (DELETE) included", () =>
-    Effect.gen(function* () {
-      const local = yield* localServer((_, response) => {
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end("{}");
-      });
-      const client = PlatformHttpLive.pipe(
-        Layer.provide(PublicHttpOver),
-        Layer.provide(guard),
-        Layer.provide(nodeTransport({ secure: false, port: local.port })),
-      );
-      const statuses = yield* Effect.gen(function* () {
-        const platform = yield* PlatformHttp;
-        const body = new TextEncoder().encode('{"status":"synthetic"}');
-        return yield* Effect.forEach(["GET", "POST", "PUT", "PATCH", "DELETE"] as const, (method) =>
-          platform
-            .send({ url: new URL("https://nas.home.example/api/v1/statuses/1"), method, headers: {}, body: method === "GET" ? null : body })
-            .pipe(Effect.map((answer) => answer.status)),
+  it.live(
+    "sends every method a platform's API takes, Mastodon's edit (PUT) and delete (DELETE) included",
+    () =>
+      Effect.gen(function* () {
+        const local = yield* localServer((_, response) => {
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end("{}");
+        });
+        const client = PlatformHttpLive.pipe(
+          Layer.provide(PublicHttpOver),
+          Layer.provide(guard),
+          Layer.provide(nodeTransport({ secure: false, port: local.port })),
         );
-      }).pipe(Effect.provide(client));
-      assert.deepStrictEqual(statuses, [200, 200, 200, 200, 200]);
-      assert.deepStrictEqual(
-        local.seen.map((seen) => seen.method),
-        ["GET", "POST", "PUT", "PATCH", "DELETE"],
-      );
-      assert.strictEqual(local.seen[2]?.body, '{"status":"synthetic"}');
-    }).pipe(Effect.scoped),
+        const statuses = yield* Effect.gen(function* () {
+          const platform = yield* PlatformHttp;
+          const body = new TextEncoder().encode('{"status":"synthetic"}');
+          return yield* Effect.forEach(
+            ["GET", "POST", "PUT", "PATCH", "DELETE"] as const,
+            (method) =>
+              platform
+                .send({
+                  url: new URL("https://nas.home.example/api/v1/statuses/1"),
+                  method,
+                  headers: {},
+                  body: method === "GET" ? null : body,
+                })
+                .pipe(Effect.map((answer) => answer.status)),
+          );
+        }).pipe(Effect.provide(client));
+        assert.deepStrictEqual(statuses, [200, 200, 200, 200, 200]);
+        assert.deepStrictEqual(
+          local.seen.map((seen) => seen.method),
+          ["GET", "POST", "PUT", "PATCH", "DELETE"],
+        );
+        assert.strictEqual(local.seen[2]?.body, '{"status":"synthetic"}');
+      }).pipe(Effect.scoped),
   );
 
-  it.live("streams a large body a chunk at a time with its length, and a chunk that fails cuts the request, its error kept", () =>
-    Effect.gen(function* () {
-      const local = yield* localServer((_, response) => {
-        response.writeHead(204);
-        response.end();
-      });
-      const client = PlatformHttpLive.pipe(
-        Layer.provide(PublicHttpOver),
-        Layer.provide(guard),
-        Layer.provide(nodeTransport({ secure: false, port: local.port })),
-      );
-      const chunk = (fill: string) => new TextEncoder().encode(fill.repeat(64 * 1024));
-      let pulled = 0;
-      const chunks = Stream.fromIterable(["a", "b", "c"]).pipe(Stream.map((fill) => {
-        pulled += 1;
-        return chunk(fill);
-      }));
-      const url = new URL("https://nas.home.example/upload");
-      const [answer, cut] = yield* Effect.gen(function* () {
-        const platform = yield* PlatformHttp;
-        const answered = yield* platform.send({ url, method: "PUT", headers: {}, body: null, stream: { length: 3 * 64 * 1024, chunks } });
-        const failing = Stream.concat(Stream.make(chunk("d")), Stream.fail("synthetic store down" as const));
-        const failed = yield* platform
-          .send({ url, method: "PUT", headers: {}, body: null, stream: { length: 2 * 64 * 1024, chunks: failing } })
-          .pipe(Effect.flip);
-        return [answered, failed] as const;
-      }).pipe(Effect.provide(client));
-      assert.strictEqual(answer.status, 204);
-      assert.strictEqual(pulled, 3);
-      assert.strictEqual(local.seen.length, 1);
-      assert.strictEqual(local.seen[0]?.headers["content-length"], String(3 * 64 * 1024));
-      assert.strictEqual(local.seen[0]?.body, "a".repeat(64 * 1024) + "b".repeat(64 * 1024) + "c".repeat(64 * 1024));
-      // The stream's own failure, not a lost answer; the host never saw a whole request.
-      assert.strictEqual(cut, "synthetic store down");
-      assert.strictEqual(local.seen.length, 1);
-    }).pipe(Effect.scoped),
+  it.live(
+    "streams a large body a chunk at a time with its length, and a chunk that fails cuts the request, its error kept",
+    () =>
+      Effect.gen(function* () {
+        const local = yield* localServer((_, response) => {
+          response.writeHead(204);
+          response.end();
+        });
+        const client = PlatformHttpLive.pipe(
+          Layer.provide(PublicHttpOver),
+          Layer.provide(guard),
+          Layer.provide(nodeTransport({ secure: false, port: local.port })),
+        );
+        const chunk = (fill: string) => new TextEncoder().encode(fill.repeat(64 * 1024));
+        let pulled = 0;
+        const chunks = Stream.fromIterable(["a", "b", "c"]).pipe(
+          Stream.map((fill) => {
+            pulled += 1;
+            return chunk(fill);
+          }),
+        );
+        const url = new URL("https://nas.home.example/upload");
+        const [answer, cut] = yield* Effect.gen(function* () {
+          const platform = yield* PlatformHttp;
+          const answered = yield* platform.send({
+            url,
+            method: "PUT",
+            headers: {},
+            body: null,
+            stream: { length: 3 * 64 * 1024, chunks },
+          });
+          const failing = Stream.concat(
+            Stream.make(chunk("d")),
+            Stream.fail("synthetic store down" as const),
+          );
+          const failed = yield* platform
+            .send({
+              url,
+              method: "PUT",
+              headers: {},
+              body: null,
+              stream: { length: 2 * 64 * 1024, chunks: failing },
+            })
+            .pipe(Effect.flip);
+          return [answered, failed] as const;
+        }).pipe(Effect.provide(client));
+        assert.strictEqual(answer.status, 204);
+        assert.strictEqual(pulled, 3);
+        assert.strictEqual(local.seen.length, 1);
+        assert.strictEqual(local.seen[0]?.headers["content-length"], String(3 * 64 * 1024));
+        assert.strictEqual(
+          local.seen[0]?.body,
+          "a".repeat(64 * 1024) + "b".repeat(64 * 1024) + "c".repeat(64 * 1024),
+        );
+        // The stream's own failure, not a lost answer; the host never saw a whole request.
+        assert.strictEqual(cut, "synthetic store down");
+        assert.strictEqual(local.seen.length, 1);
+      }).pipe(Effect.scoped),
   );
 });

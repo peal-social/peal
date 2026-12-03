@@ -22,7 +22,8 @@ export const DrizzleQuotaLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const scope = yield* Effect.scope;
-      const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) => query.pipe(Scope.provide(scope), Effect.option);
+      const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
+        query.pipe(Scope.provide(scope), Effect.option);
       return QuotaLedger.of({
         spend: ({ bucket, day, units, allowance }) =>
           units > allowance
@@ -52,15 +53,25 @@ export const DrizzleQuotaLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           run(
             db
               .delete(quotaDays)
-              .where(and(like(quotaDays.bucket, `${bucketPrefix.replaceAll(/[\\%_]/gu, (c) => `\\${c}`)}%`), lt(quotaDays.day, before))),
+              .where(
+                and(
+                  like(
+                    quotaDays.bucket,
+                    `${bucketPrefix.replaceAll(/[\\%_]/gu, (c) => `\\${c}`)}%`,
+                  ),
+                  lt(quotaDays.day, before),
+                ),
+              ),
           ).pipe(Effect.asVoid),
       });
     }),
   );
 
 /** The ledger on the index's Postgres where the server has one, in memory otherwise (the local entry). */
-export const QuotaLedgerFromConfig = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
-    Option.isSome(url) ? DrizzleQuotaLedger(Effect.succeed(url.value)) : MemoryQuotaLedger,
+export const QuotaLedgerFromConfig = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
+    Option.isSome(url) ? url.value.pipe(Effect.succeed, DrizzleQuotaLedger) : MemoryQuotaLedger,
   ),
+  Layer.unwrap,
 );

@@ -1,3 +1,8 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import { Facts, type Standing } from "peal-domain-inbox/Comment/Facts.context";
@@ -6,23 +11,22 @@ import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { ConversationFacts } from "peal-domain-inbox/Conversation/ConversationFacts.context";
 import { ConversationLookup } from "peal-domain-inbox/Conversation/ConversationLookup.middleware";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
-import { messagesAllowed, Platform as InboxPlatform, privateRepliesAllowed } from "peal-domain-inbox/Platform";
+import {
+  messagesAllowed,
+  Platform as InboxPlatform,
+  privateRepliesAllowed,
+} from "peal-domain-inbox/Platform";
 import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import { ReviewFacts } from "peal-domain-inbox/Review/ReviewFacts.context";
 import { ReviewLookup } from "peal-domain-inbox/Review/ReviewLookup.middleware";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
 import { AccountFacts } from "peal-domain-inbox/SocialAccount/AccountFacts.context";
 import { AccountLookup } from "peal-domain-inbox/SocialAccount/AccountLookup.middleware";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
-import { InboxReader } from "./InboxReader.ts";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { InboxPlatforms } from "./InboxPlatforms.ts";
+import { InboxReader } from "./InboxReader.ts";
 import { InboxSettings } from "./InboxSettings.ts";
 
 const isInboxPlatform = Schema.is(InboxPlatform);
@@ -43,7 +47,12 @@ const replyLimits: Partial<Record<InboxPlatform, number>> = {
   youtube: 10_000,
   facebook: 8_000,
 };
-const messageLimits: Partial<Record<InboxPlatform, number>> = { mastodon: 500, bluesky: 1_000, facebook: 2_000, instagram: 1_000 };
+const messageLimits: Partial<Record<InboxPlatform, number>> = {
+  mastodon: 500,
+  bluesky: 1_000,
+  facebook: 2_000,
+  instagram: 1_000,
+};
 
 /** What the social accounts model says of one social account, for the inbox's standing. */
 interface AccountStanding {
@@ -71,7 +80,11 @@ interface AccountStanding {
  */
 export class Standings extends Context.Service<
   Standings,
-  { readonly of: (socialAccountId: SocialAccountId) => Effect.Effect<Option.Option<AccountStanding>> }
+  {
+    readonly of: (
+      socialAccountId: SocialAccountId,
+    ) => Effect.Effect<Option.Option<AccountStanding>>;
+  }
 >()("Peal/Inbox/Standings") {}
 
 export const StandingsLive = Layer.effect(
@@ -85,19 +98,31 @@ export const StandingsLive = Layer.effect(
         socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
           Effect.orDie,
           Effect.map((access) => {
-            if (access === null || access._tag !== "Connected" || !isInboxPlatform(access.platform)) return Option.none();
+            if (access === null || access._tag !== "Connected" || !isInboxPlatform(access.platform))
+              return Option.none();
             const platform = access.platform;
-            const usable: Standing = access.disabled ? "unsupported" : access.reconnectNeeded ? "reconnect" : "available";
+            const usable: Standing = access.disabled
+              ? "unsupported"
+              : access.reconnectNeeded
+                ? "reconnect"
+                : "available";
             const adapter = settings.platforms.has(platform) ? adapters.of(platform) : undefined;
             // Each kind where the platform's adapter has its calls, and only there: the inbox refuses the rest before any call.
-            const where = (has: boolean): Standing => (adapter !== undefined && has ? usable : "unsupported");
+            const where = (has: boolean): Standing =>
+              adapter !== undefined && has ? usable : "unsupported";
             const messagesOn = settings.messages.has(platform);
             return Option.some({
               workspaceId: access.workspaceId,
               platform,
               replying: where(adapter?.comments !== undefined),
-              messaging: where(messagesOn && messagesAllowed(platform) && adapter?.messages !== undefined),
-              privateReplying: where(messagesOn && privateRepliesAllowed(platform) && adapter?.privateReplies !== undefined),
+              messaging: where(
+                messagesOn && messagesAllowed(platform) && adapter?.messages !== undefined,
+              ),
+              privateReplying: where(
+                messagesOn &&
+                  privateRepliesAllowed(platform) &&
+                  adapter?.privateReplies !== undefined,
+              ),
               reviewing: where(adapter?.reviews !== undefined),
               moderating: where(adapter?.moderate !== undefined),
             });
@@ -107,10 +132,18 @@ export const StandingsLive = Layer.effect(
   }),
 );
 
-const commentOf = Schema.decodeUnknownOption(Schema.Struct({ input: Schema.Struct({ commentId: CommentId }) }));
-const reviewOf = Schema.decodeUnknownOption(Schema.Struct({ input: Schema.Struct({ reviewId: ReviewId }) }));
-const conversationOf = Schema.decodeUnknownOption(Schema.Struct({ input: Schema.Struct({ conversationId: ConversationId }) }));
-const accountOf = Schema.decodeUnknownOption(Schema.Struct({ input: Schema.Struct({ socialAccountId: SocialAccountId }) }));
+const commentOf = Schema.decodeUnknownOption(
+  Schema.Struct({ input: Schema.Struct({ commentId: CommentId }) }),
+);
+const reviewOf = Schema.decodeUnknownOption(
+  Schema.Struct({ input: Schema.Struct({ reviewId: ReviewId }) }),
+);
+const conversationOf = Schema.decodeUnknownOption(
+  Schema.Struct({ input: Schema.Struct({ conversationId: ConversationId }) }),
+);
+const accountOf = Schema.decodeUnknownOption(
+  Schema.Struct({ input: Schema.Struct({ socialAccountId: SocialAccountId }) }),
+);
 
 /** The `Lookup` middleware: the comment from the store, the social account's standing, the two switches. */
 export const LookupLive = Layer.effect(
@@ -124,8 +157,13 @@ export const LookupLive = Layer.effect(
         const call = commentOf(payload);
         if (Option.isNone(call)) return yield* Effect.die(new Error("Lookup needs a commentId"));
         const [fact] = yield* store.facts([call.value.input.commentId]);
-        const standing = fact === undefined ? Option.none() : yield* standings.of(fact.socialAccountId);
-        if (fact === undefined || Option.isNone(standing) || standing.value.workspaceId !== fact.workspaceId) {
+        const standing =
+          fact === undefined ? Option.none() : yield* standings.of(fact.socialAccountId);
+        if (
+          fact === undefined ||
+          Option.isNone(standing) ||
+          standing.value.workspaceId !== fact.workspaceId
+        ) {
           return yield* Effect.provideService(effect, Facts, { _tag: "Unknown" });
         }
         const { platform, replying, privateReplying, moderating } = standing.value;
@@ -159,10 +197,17 @@ export const ReviewLookupLive = Layer.effect(
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = reviewOf(payload);
-        if (Option.isNone(call)) return yield* Effect.die(new Error("ReviewLookup needs a reviewId"));
+        if (Option.isNone(call))
+          return yield* Effect.die(new Error("ReviewLookup needs a reviewId"));
         const fact = yield* store.facts(call.value.input.reviewId);
-        const standing = Option.isNone(fact) ? Option.none() : yield* standings.of(fact.value.socialAccountId);
-        if (Option.isNone(fact) || Option.isNone(standing) || standing.value.workspaceId !== fact.value.workspaceId) {
+        const standing = Option.isNone(fact)
+          ? Option.none()
+          : yield* standings.of(fact.value.socialAccountId);
+        if (
+          Option.isNone(fact) ||
+          Option.isNone(standing) ||
+          standing.value.workspaceId !== fact.value.workspaceId
+        ) {
           return yield* Effect.provideService(effect, ReviewFacts, { _tag: "Unknown" });
         }
         return yield* Effect.provideService(effect, ReviewFacts, {
@@ -188,10 +233,17 @@ export const ConversationLookupLive = Layer.effect(
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = conversationOf(payload);
-        if (Option.isNone(call)) return yield* Effect.die(new Error("ConversationLookup needs a conversationId"));
+        if (Option.isNone(call))
+          return yield* Effect.die(new Error("ConversationLookup needs a conversationId"));
         const fact = yield* store.facts(call.value.input.conversationId);
-        const standing = Option.isNone(fact) ? Option.none() : yield* standings.of(fact.value.socialAccountId);
-        if (Option.isNone(fact) || Option.isNone(standing) || standing.value.workspaceId !== fact.value.workspaceId) {
+        const standing = Option.isNone(fact)
+          ? Option.none()
+          : yield* standings.of(fact.value.socialAccountId);
+        if (
+          Option.isNone(fact) ||
+          Option.isNone(standing) ||
+          standing.value.workspaceId !== fact.value.workspaceId
+        ) {
           return yield* Effect.provideService(effect, ConversationFacts, { _tag: "Unknown" });
         }
         const on = yield* reader.messagesSwitch(fact.value.socialAccountId);
@@ -219,7 +271,8 @@ export const AccountLookupLive = Layer.effect(
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = accountOf(payload);
-        if (Option.isNone(call)) return yield* Effect.die(new Error("AccountLookup needs a socialAccountId"));
+        if (Option.isNone(call))
+          return yield* Effect.die(new Error("AccountLookup needs a socialAccountId"));
         const standing = yield* standings.of(call.value.input.socialAccountId);
         return yield* Effect.provideService(
           effect,

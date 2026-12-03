@@ -1,4 +1,12 @@
-import { boolean, index, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 // The analytics model's store, in a Postgres schema of its own: the posts
 // and social accounts it tracks, what each refresh found, and the reads a
@@ -92,7 +100,10 @@ export const days = analyticsSchema.table(
   {
     socialAccountId: text("social_account_id")
       .notNull()
-      .references(() => socialAccounts.socialAccountId, { onDelete: "cascade", onUpdate: "cascade" }),
+      .references(() => socialAccounts.socialAccountId, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
     day: text("day").notNull(),
     followers: integer("followers"),
     following: integer("following"),

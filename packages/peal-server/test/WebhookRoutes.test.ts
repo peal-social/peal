@@ -22,7 +22,12 @@ const served = () => {
   );
 };
 
-const call = (method: "POST" | "PATCH", path: string, headers: Record<string, string>, body: unknown) =>
+const call = (
+  method: "POST" | "PATCH",
+  path: string,
+  headers: Record<string, string>,
+  body: unknown,
+) =>
   HttpClientRequest.make(method)(path).pipe(
     HttpClientRequest.setHeaders(headers),
     HttpClientRequest.bodyJsonUnsafe(body),
@@ -47,42 +52,96 @@ describe("the webhook endpoint routes", () => {
       const reader = yield* keyOf(owner, workspace, ["webhooks:read"]);
 
       // No credential.
-      const anonymous = yield* call("POST", "/api/webhooks/endpoints", {}, creation("https://receiver.fake.invalid/hooks"));
+      const anonymous = yield* call(
+        "POST",
+        "/api/webhooks/endpoints",
+        {},
+        creation("https://receiver.fake.invalid/hooks"),
+      );
       assert.strictEqual(anonymous.status, 401);
-      assert.deepInclude(anonymous.body, { _tag: "Unauthenticated", code: "unauthenticated", requestId: anonymous.requestId });
+      assert.deepInclude(anonymous.body, {
+        _tag: "Unauthenticated",
+        code: "unauthenticated",
+        requestId: anonymous.requestId,
+      });
       assert.isString(anonymous.body["message"]);
 
       // A body the route cannot read: what was wrong, and where.
-      const unread = yield* call("POST", "/api/webhooks/endpoints", manager, { eventTypes: ["post.published"] });
+      const unread = yield* call("POST", "/api/webhooks/endpoints", manager, {
+        eventTypes: ["post.published"],
+      });
       assert.strictEqual(unread.status, 400);
-      assert.deepInclude(unread.body, { _tag: "InvalidRequest", code: "invalid_request", requestId: unread.requestId });
+      assert.deepInclude(unread.body, {
+        _tag: "InvalidRequest",
+        code: "invalid_request",
+        requestId: unread.requestId,
+      });
       assert.isAbove(unread.body["issues"].length, 0);
       assert.strictEqual(unread.body["issues"][0].path[0], "body");
 
       // A rejection of the model, with the key's own workspace: no Peal-Workspace needed.
-      const plain = yield* call("POST", "/api/webhooks/endpoints", manager, creation("http://receiver.fake.invalid/hooks"));
+      const plain = yield* call(
+        "POST",
+        "/api/webhooks/endpoints",
+        manager,
+        creation("http://receiver.fake.invalid/hooks"),
+      );
       assert.strictEqual(plain.status, 422);
-      assert.deepInclude(plain.body, { _tag: "InvalidUrl", code: "invalid_url", problem: "notHttps", requestId: plain.requestId });
+      assert.deepInclude(plain.body, {
+        _tag: "InvalidUrl",
+        code: "invalid_url",
+        problem: "notHttps",
+        requestId: plain.requestId,
+      });
       assert.include(plain.body["message"], "HTTPS");
 
       // A missing permission, as the API words it.
-      const refused = yield* call("POST", "/api/webhooks/endpoints", reader, creation("https://receiver.fake.invalid/hooks"));
+      const refused = yield* call(
+        "POST",
+        "/api/webhooks/endpoints",
+        reader,
+        creation("https://receiver.fake.invalid/hooks"),
+      );
       assert.strictEqual(refused.status, 403);
-      assert.deepInclude(refused.body, { _tag: "Forbidden", code: "forbidden", permission: "webhooks:manage", reason: "missingPermission" });
+      assert.deepInclude(refused.body, {
+        _tag: "Forbidden",
+        code: "forbidden",
+        permission: "webhooks:manage",
+        reason: "missingPermission",
+      });
 
       // An endpoint the workspace does not have.
-      const missing = yield* call("PATCH", "/api/webhooks/endpoints/ep-synthetic-missing", manager, { description: "synthetic" });
+      const missing = yield* call(
+        "PATCH",
+        "/api/webhooks/endpoints/ep-synthetic-missing",
+        manager,
+        { description: "synthetic" },
+      );
       assert.strictEqual(missing.status, 404);
       assert.deepInclude(missing.body, { _tag: "EndpointNotFound", code: "endpoint_not_found" });
 
       // As many endpoints as a workspace may have, then one more: a state, 409.
       for (let n = 0; n < maxEndpoints; n++) {
-        const made = yield* call("POST", "/api/webhooks/endpoints", manager, creation(`https://receiver.fake.invalid/hooks/${n}`));
+        const made = yield* call(
+          "POST",
+          "/api/webhooks/endpoints",
+          manager,
+          creation(`https://receiver.fake.invalid/hooks/${n}`),
+        );
         assert.strictEqual(made.status, 201, JSON.stringify(made.body));
       }
-      const tooMany = yield* call("POST", "/api/webhooks/endpoints", manager, creation("https://receiver.fake.invalid/hooks/more"));
+      const tooMany = yield* call(
+        "POST",
+        "/api/webhooks/endpoints",
+        manager,
+        creation("https://receiver.fake.invalid/hooks/more"),
+      );
       assert.strictEqual(tooMany.status, 409);
-      assert.deepInclude(tooMany.body, { _tag: "TooManyEndpoints", code: "too_many_endpoints", allowed: maxEndpoints });
+      assert.deepInclude(tooMany.body, {
+        _tag: "TooManyEndpoints",
+        code: "too_many_endpoints",
+        allowed: maxEndpoints,
+      });
     }).pipe(Effect.provide(served())),
   );
 });

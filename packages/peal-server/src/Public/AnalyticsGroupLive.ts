@@ -10,7 +10,9 @@ import { answer, atSurface, workspaceOf } from "./Domain.ts";
 import { PublicMiddlewareLive } from "./Middleware.ts";
 
 const invalidRange = ({ maxDays }: { readonly maxDays: number }) =>
-  new InvalidDateRange({ message: `The range of days must run forwards and cover ${maxDays} days at most.` });
+  InvalidDateRange.make({
+    message: `The range of days must run forwards and cover ${maxDays} days at most.`,
+  });
 
 /**
  * The analytics group: `GET /api/v1/analytics/export`, a workspace's
@@ -26,9 +28,9 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
       Effect.fn(function* ({ headers, query, request }) {
         yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const { kind, format, from, to } = query;
-        const read = yield* Stream.runCollect(exportLines(kind, format, { from, to }, atSurface("api", request.headers))).pipe(
-          answer({ InvalidRange: invalidRange }),
-        );
+        const read = yield* Stream.runCollect(
+          exportLines(kind, format, { from, to }, atSurface("api", request.headers)),
+        ).pipe(answer({ InvalidRange: invalidRange }));
         return HttpServerResponse.text(read.join(""), {
           contentType: contentTypes[format],
           headers: {

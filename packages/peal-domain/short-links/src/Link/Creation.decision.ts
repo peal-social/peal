@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import { CodeTaken, CreateLink, LinkClaimed, LinkCreated } from "./CreateLink.command.ts";
+import { Link } from "./Link.aggregate.ts";
 import { PartLinks } from "./PartLinks.aggregate.ts";
 import { partLinksId } from "./PartLinks.id.ts";
-import { Link } from "./Link.aggregate.ts";
 
 /**
  * Create a short link and claim it for its part together. A part that has a
@@ -17,10 +17,10 @@ export class Creation extends Domain.Decision(CreateLink, {
     part.state.codes[cmd.destination] !== undefined
       ? []
       : link.state._tag === "Created"
-        ? new CodeTaken({ code: cmd.code })
+        ? CodeTaken.make({ code: cmd.code })
         : [
             link.record(
-              new LinkCreated({
+              LinkCreated.make({
                 workspaceId: cmd.workspaceId,
                 socialAccountId: cmd.socialAccountId,
                 postId: cmd.postId,
@@ -29,12 +29,14 @@ export class Creation extends Domain.Decision(CreateLink, {
                 destination: cmd.destination,
               }),
             ),
-            part.record(new LinkClaimed({ destination: cmd.destination, code: cmd.code })),
+            part.record(LinkClaimed.make({ destination: cmd.destination, code: cmd.code })),
           ],
   reply: ({ part }) => ({ codes: part.codes }),
   transitions: {
     /** A part's code for a destination never changes once claimed. */
     AClaimStays: ({ before, after }) =>
-      Object.entries(before.part.codes).every(([destination, code]) => after.part.codes[destination] === code),
+      Object.entries(before.part.codes).every(
+        ([destination, code]) => after.part.codes[destination] === code,
+      ),
   },
 }) {}

@@ -3,7 +3,12 @@ import * as Effect from "effect/Effect";
 import { memberWith } from "peal-domain-shared/Permission";
 import { maxEndpoints } from "../Limits.ts";
 import { manageWebhooks } from "../Permissions.ts";
-import { CreateEndpoint, EndpointCreated, EndpointTaken, TooManyEndpoints } from "./CreateEndpoint.command.ts";
+import {
+  CreateEndpoint,
+  EndpointCreated,
+  EndpointTaken,
+  TooManyEndpoints,
+} from "./CreateEndpoint.command.ts";
 import { Endpoint, listingOf } from "./Endpoint.aggregate.ts";
 import { EndpointListed } from "./EndpointListed.event.ts";
 import { areAllowed } from "./Headers.ts";
@@ -24,13 +29,17 @@ export class Registration extends Domain.Decision(CreateEndpoint, {
   decide: Effect.fn(function* ({ endpoint, roster }, cmd, { now }) {
     yield* memberWith(manageWebhooks, cmd.workspaceId);
     const parsed = parseUrl(cmd.url);
-    if (parsed._tag === "Refused") return yield* new InvalidUrl({ problem: parsed.problem });
-    if (cmd.headers !== null && (cmd.headers.names.length === 0 || !areAllowed(cmd.headers.names))) {
-      return yield* new HeadersRefused();
+    if (parsed._tag === "Refused") return yield* InvalidUrl.make({ problem: parsed.problem });
+    if (
+      cmd.headers !== null &&
+      (cmd.headers.names.length === 0 || !areAllowed(cmd.headers.names))
+    ) {
+      return yield* HeadersRefused.make();
     }
-    if (endpoint.state._tag !== "Absent") return yield* new EndpointTaken({ deleted: endpoint.state._tag === "Deleted" });
+    if (endpoint.state._tag !== "Absent")
+      return yield* EndpointTaken.make({ deleted: endpoint.state._tag === "Deleted" });
     if (Object.keys(roster.state.endpoints).length >= maxEndpoints) {
-      return yield* new TooManyEndpoints({ allowed: maxEndpoints });
+      return yield* TooManyEndpoints.make({ allowed: maxEndpoints });
     }
     const listing: Listing = {
       endpointId: cmd.endpointId,
@@ -45,17 +54,21 @@ export class Registration extends Domain.Decision(CreateEndpoint, {
     };
     return [
       endpoint.record(
-        new EndpointCreated({
+        EndpointCreated.make({
           workspaceId: cmd.workspaceId,
           listing,
           secret: { current: cmd.secretId, previous: null },
           headers:
             cmd.headers === null
               ? null
-              : { setId: cmd.headers.setId, names: cmd.headers.names, origin: originOf(parsed.url) },
+              : {
+                  setId: cmd.headers.setId,
+                  names: cmd.headers.names,
+                  origin: originOf(parsed.url),
+                },
         }),
       ),
-      roster.record(new EndpointListed({ endpointId: cmd.endpointId, listing })),
+      roster.record(EndpointListed.make({ endpointId: cmd.endpointId, listing })),
     ];
   }),
   reply: ({ endpoint }) => ({ endpoint: listingOf(endpoint) }),

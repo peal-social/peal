@@ -137,9 +137,12 @@ export const unattendedUpgrades = rootFile(
 export const autoUpgrades = rootFile(
   "/etc/apt/apt.conf.d/20auto-upgrades",
   "644",
-  ['APT::Periodic::Update-Package-Lists "1";', 'APT::Periodic::Unattended-Upgrade "1";', 'APT::Periodic::AutocleanInterval "7";', ""].join(
-    "\n",
-  ),
+  [
+    'APT::Periodic::Update-Package-Lists "1";',
+    'APT::Periodic::Unattended-Upgrade "1";',
+    'APT::Periodic::AutocleanInterval "7";',
+    "",
+  ].join("\n"),
 );
 
 /** The time a kernel update's reboot happens, UTC. */
@@ -288,7 +291,10 @@ export const sharedFiles: ReadonlyArray<HostFile> = [
 ];
 
 /** A file's content for a release: `noble` and Ubuntu 24.04 for the first boot's image. */
-export const forRelease = (file: HostFile, release: { readonly version: string; readonly codename: string }): string =>
+export const forRelease = (
+  file: HostFile,
+  release: { readonly version: string; readonly codename: string },
+): string =>
   file.perRelease === true
     ? file.content
         .replaceAll("@DOCKER_SUFFIX@", `~ubuntu.${release.version}~${release.codename}`)

@@ -61,7 +61,11 @@ export const AbilitiesLive = Abilities.toLayer(
     const reach = yield* Reach;
     return Effect.fn(function* ({ socialAccountIds }) {
       const actor = yield* memberWith(readPosts);
-      const facts = yield* directory.lookUp({ workspaceId: actor.workspaceId, socialAccountIds, assetIds: [] });
+      const facts = yield* directory.lookUp({
+        workspaceId: actor.workspaceId,
+        socialAccountIds,
+        assetIds: [],
+      });
       const accounts = yield* Effect.forEach(facts.socialAccounts, (account) =>
         Effect.map(reach.of({ platform: account.platform }), (powers): Ability => {
           const followUps = followUpsThrough(account.platform, account.login, undefined);

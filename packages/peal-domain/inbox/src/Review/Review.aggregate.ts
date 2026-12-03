@@ -2,17 +2,26 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { memberInPerson } from "peal-domain-shared/Permission";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
-import { replyInInbox } from "../Permissions.ts";
-import { blocks, FailureReason, Reply, type ReplyStatus } from "../Comment/Reply.ts";
 import { ReplyId, replyIdOf } from "../Comment/Reply.id.ts";
+import { blocks, FailureReason, Reply, type ReplyStatus } from "../Comment/Reply.ts";
 import { ReplyEmpty } from "../Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
+import { replyInInbox } from "../Permissions.ts";
+import { ArchiveReview, ReviewArchived } from "./ArchiveReview.command.ts";
 import { AttemptReviewReply, ReviewReplyAttempted } from "./AttemptReviewReply.command.ts";
-import { EndReviewReply, ReviewReplyFailed, ReviewReplySent, ReviewReplyUnconfirmed } from "./EndReviewReply.command.ts";
+import {
+  EndReviewReply,
+  ReviewReplyFailed,
+  ReviewReplySent,
+  ReviewReplyUnconfirmed,
+} from "./EndReviewReply.command.ts";
+import { EndWithdrawal, ReplyWithdrawn, WithdrawalFailed } from "./EndWithdrawal.command.ts";
+import { ExpireReview, ReviewExpired } from "./ExpireReview.command.ts";
+import { OpenReview, ReviewOpened } from "./OpenReview.command.ts";
 import {
   maxReviewReplyBytes,
   ReplyToReview,
@@ -22,15 +31,11 @@ import {
   ReviewReplyUnavailable,
   ReviewReplyWritten,
 } from "./ReplyToReview.command.ts";
-import { ExpireReview, ReviewExpired } from "./ExpireReview.command.ts";
-import { ArchiveReview, ReviewArchived } from "./ArchiveReview.command.ts";
-import { EndWithdrawal, ReplyWithdrawn, WithdrawalFailed } from "./EndWithdrawal.command.ts";
-import { OpenReview, ReviewOpened } from "./OpenReview.command.ts";
 import { ReviewId } from "./Review.id.ts";
-import { WithdrawalRequested, WithdrawReviewReply } from "./WithdrawReviewReply.command.ts";
 import { ReviewFacts } from "./ReviewFacts.context.ts";
 import { ReviewWithdrawalPending } from "./ReviewWithdrawalPending.rejection.ts";
 import { SettleReviewReply } from "./SettleReviewReply.command.ts";
+import { WithdrawalRequested, WithdrawReviewReply } from "./WithdrawReviewReply.command.ts";
 
 /** The last request to take the location's reply off the review: on its way, done, or refused and why. */
 export const Withdrawal = Schema.Union([
@@ -62,11 +67,19 @@ export const reviewReplyOf = (s: ReviewState, replyId: ReplyId): Reply | undefin
 
 const withStatus = (s: ReviewState, replyId: ReplyId, status: ReplyStatus): ReviewState =>
   s._tag === "Known"
-    ? { ...s, replies: s.replies.map((reply) => (reply.replyId === replyId ? { ...reply, status } : reply)) }
+    ? {
+        ...s,
+        replies: s.replies.map((reply) =>
+          reply.replyId === replyId ? { ...reply, status } : reply,
+        ),
+      }
     : s;
 
 /** The review as it starts when its first event is not a reply. */
-const known = (workspaceId: WorkspaceId, socialAccountId: SocialAccountId): Extract<ReviewState, { readonly _tag: "Known" }> => ({
+const known = (
+  workspaceId: WorkspaceId,
+  socialAccountId: SocialAccountId,
+): Extract<ReviewState, { readonly _tag: "Known" }> => ({
   _tag: "Known",
   workspaceId,
   socialAccountId,
@@ -76,8 +89,11 @@ const known = (workspaceId: WorkspaceId, socialAccountId: SocialAccountId): Extr
 /** How the review's own marks change it, shared by the aggregate and the `Reviews` query's reading of it. */
 export const markFold = {
   ReviewArchived: (s: ReviewState, e: ReviewArchived): ReviewState =>
-    s._tag === "Known" ? { ...s, archived: true } : { ...known(e.workspaceId, e.socialAccountId), archived: true },
-  ReviewOpened: (s: ReviewState): ReviewState => (s._tag === "Known" ? { ...s, archived: false } : s),
+    s._tag === "Known"
+      ? { ...s, archived: true }
+      : { ...known(e.workspaceId, e.socialAccountId), archived: true },
+  ReviewOpened: (s: ReviewState): ReviewState =>
+    s._tag === "Known" ? { ...s, archived: false } : s,
   WithdrawalRequested: (s: ReviewState, e: WithdrawalRequested): ReviewState =>
     s._tag === "Known"
       ? { ...s, withdrawal: { _tag: "Pending" } }
@@ -94,7 +110,7 @@ const ownReview = Effect.fn(function* (s: ReviewState, reviewId: ReviewId) {
   const actor = yield* memberActing(replyInInbox);
   const where = s._tag === "Known" ? s : facts._tag === "Known" ? facts : undefined;
   if (where === undefined || actor._tag !== "Member" || actor.workspaceId !== where.workspaceId) {
-    return yield* new ReviewNotFound({ reviewId });
+    return yield* ReviewNotFound.make({ reviewId });
   }
   return where;
 });
@@ -129,23 +145,30 @@ export class Review extends Domain.Aggregate(
       ReplyToReview: Effect.fn(function* (s, cmd) {
         const facts = yield* ReviewFacts;
         const actor = yield* memberActing(replyInInbox);
-        if (facts._tag !== "Known" || actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
-          return yield* new ReviewNotFound({ reviewId: cmd.reviewId });
+        if (
+          facts._tag !== "Known" ||
+          actor._tag !== "Member" ||
+          actor.workspaceId !== facts.workspaceId
+        ) {
+          return yield* ReviewNotFound.make({ reviewId: cmd.reviewId });
         }
         const person = yield* memberInPerson(replyInInbox, facts.workspaceId);
-        if (!facts.shown) return yield* new ReviewGone({ reviewId: cmd.reviewId });
-        if (facts.replying !== "available") return yield* new ReviewReplyUnavailable({ standing: facts.replying });
-        if (cmd.text.trim() === "") return yield* new ReplyEmpty();
+        if (!facts.shown) return yield* ReviewGone.make({ reviewId: cmd.reviewId });
+        if (facts.replying !== "available")
+          return yield* ReviewReplyUnavailable.make({ standing: facts.replying });
+        if (cmd.text.trim() === "") return yield* ReplyEmpty.make();
         const length = utf8Length(cmd.text);
-        if (length > maxReviewReplyBytes) return yield* new ReplyTooLong({ length, maximum: maxReviewReplyBytes });
+        if (length > maxReviewReplyBytes)
+          return yield* ReplyTooLong.make({ length, maximum: maxReviewReplyBytes });
         const waiting = s._tag === "Known" ? s.replies.find(blocks) : undefined;
-        if (waiting !== undefined) return yield* new ReviewReplyPending({ replyId: waiting.replyId });
+        if (waiting !== undefined)
+          return yield* ReviewReplyPending.make({ replyId: waiting.replyId });
         // The withdrawal takes off whatever reply Google shows when it runs: this one could be it.
         if (s._tag === "Known" && s.withdrawal?._tag === "Pending") {
-          return yield* new ReviewWithdrawalPending({ reviewId: cmd.reviewId });
+          return yield* ReviewWithdrawalPending.make({ reviewId: cmd.reviewId });
         }
         return [
-          new ReviewReplyWritten({
+          ReviewReplyWritten.make({
             replyId: replyIdOf(cmd.reviewId, s._tag === "Known" ? s.replies.length + 1 : 1),
             workspaceId: facts.workspaceId,
             socialAccountId: facts.socialAccountId,
@@ -157,32 +180,46 @@ export class Review extends Domain.Aggregate(
       ArchiveReview: Effect.fn(function* (s, cmd) {
         const where = yield* ownReview(s, cmd.reviewId);
         if (s._tag === "Known" && s.archived === true) return [];
-        return [new ReviewArchived({ workspaceId: where.workspaceId, socialAccountId: where.socialAccountId })];
+        return [
+          ReviewArchived.make({
+            workspaceId: where.workspaceId,
+            socialAccountId: where.socialAccountId,
+          }),
+        ];
       }),
       OpenReview: Effect.fn(function* (s, cmd) {
         yield* ownReview(s, cmd.reviewId);
-        return s._tag === "Known" && s.archived === true ? [new ReviewOpened()] : [];
+        return s._tag === "Known" && s.archived === true ? [ReviewOpened.make()] : [];
       }),
       WithdrawReviewReply: Effect.fn(function* (s, cmd) {
         const facts = yield* ReviewFacts;
         yield* memberActing(replyInInbox);
-        if (facts._tag !== "Known") return yield* new ReviewNotFound({ reviewId: cmd.reviewId });
+        if (facts._tag !== "Known") return yield* ReviewNotFound.make({ reviewId: cmd.reviewId });
         const where = yield* ownReview(s, cmd.reviewId);
         yield* memberInPerson(replyInInbox, where.workspaceId);
-        if (facts.replying !== "available") return yield* new ReviewReplyUnavailable({ standing: facts.replying });
+        if (facts.replying !== "available")
+          return yield* ReviewReplyUnavailable.make({ standing: facts.replying });
         const waiting = s._tag === "Known" ? s.replies.find(blocks) : undefined;
-        if (waiting !== undefined) return yield* new ReviewReplyPending({ replyId: waiting.replyId });
+        if (waiting !== undefined)
+          return yield* ReviewReplyPending.make({ replyId: waiting.replyId });
         if (s._tag === "Known" && s.withdrawal?._tag === "Pending") return [];
-        return [new WithdrawalRequested({ workspaceId: facts.workspaceId, socialAccountId: facts.socialAccountId })];
+        return [
+          WithdrawalRequested.make({
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+          }),
+        ];
       }),
       EndWithdrawal: (s, cmd) => {
         if (s._tag !== "Known" || s.withdrawal?._tag !== "Pending") return [];
-        return cmd.outcome._tag === "Done" ? [new ReplyWithdrawn()] : [new WithdrawalFailed({ reason: cmd.outcome.reason })];
+        return cmd.outcome._tag === "Done"
+          ? [ReplyWithdrawn.make()]
+          : [WithdrawalFailed.make({ reason: cmd.outcome.reason })];
       },
       AttemptReviewReply: (s, cmd) => {
         const reply = reviewReplyOf(s, cmd.replyId);
         return reply?.status._tag === "Pending" && reply.status.attemptedAt === null
-          ? [new ReviewReplyAttempted({ replyId: cmd.replyId })]
+          ? [ReviewReplyAttempted.make({ replyId: cmd.replyId })]
           : [];
       },
       EndReviewReply: (s, cmd) => {
@@ -190,22 +227,23 @@ export class Review extends Domain.Aggregate(
         const outcome = cmd.outcome;
         switch (outcome._tag) {
           case "Sent":
-            return [new ReviewReplySent({ replyId: cmd.replyId })];
+            return [ReviewReplySent.make({ replyId: cmd.replyId })];
           case "Failed":
-            return [new ReviewReplyFailed({ replyId: cmd.replyId, reason: outcome.reason })];
+            return [ReviewReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
           case "Unconfirmed":
-            return [new ReviewReplyUnconfirmed({ replyId: cmd.replyId, reason: outcome.reason })];
+            return [ReviewReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
         }
       },
       ExpireReview: (s) =>
-        s._tag === "Known" && !s.replies.some(blocks) ? [new ReviewExpired()] : [],
+        s._tag === "Known" && !s.replies.some(blocks) ? [ReviewExpired.make()] : [],
       SettleReviewReply: (s, cmd) => {
         const status = reviewReplyOf(s, cmd.replyId)?.status;
         if (status?._tag !== "Unconfirmed") return [];
-        if (DateTime.toEpochMillis(cmd.readStartedAt) < DateTime.toEpochMillis(status.at)) return [];
+        if (DateTime.toEpochMillis(cmd.readStartedAt) < DateTime.toEpochMillis(status.at))
+          return [];
         return cmd.shown
-          ? [new ReviewReplySent({ replyId: cmd.replyId })]
-          : [new ReviewReplyFailed({ replyId: cmd.replyId, reason: "notSent" })];
+          ? [ReviewReplySent.make({ replyId: cmd.replyId })]
+          : [ReviewReplyFailed.make({ replyId: cmd.replyId, reason: "notSent" })];
       },
     },
     evolve: {
@@ -220,12 +258,21 @@ export class Review extends Domain.Aggregate(
         };
         return s._tag === "Known"
           ? { ...s, replies: [...s.replies, reply] }
-          : { _tag: "Known" as const, workspaceId: e.workspaceId, socialAccountId: e.socialAccountId, replies: [reply] };
+          : {
+              _tag: "Known" as const,
+              workspaceId: e.workspaceId,
+              socialAccountId: e.socialAccountId,
+              replies: [reply],
+            };
       },
-      ReviewReplyAttempted: (s, e, { at }) => withStatus(s, e.replyId, { _tag: "Pending", attemptedAt: at }),
-      ReviewReplySent: (s, e, { at }) => withStatus(s, e.replyId, { _tag: "Sent", at, platformReplyId: null, permalink: null }),
-      ReviewReplyFailed: (s, e, { at }) => withStatus(s, e.replyId, { _tag: "Failed", at, reason: e.reason }),
-      ReviewReplyUnconfirmed: (s, e, { at }) => withStatus(s, e.replyId, { _tag: "Unconfirmed", at, reason: e.reason }),
+      ReviewReplyAttempted: (s, e, { at }) =>
+        withStatus(s, e.replyId, { _tag: "Pending", attemptedAt: at }),
+      ReviewReplySent: (s, e, { at }) =>
+        withStatus(s, e.replyId, { _tag: "Sent", at, platformReplyId: null, permalink: null }),
+      ReviewReplyFailed: (s, e, { at }) =>
+        withStatus(s, e.replyId, { _tag: "Failed", at, reason: e.reason }),
+      ReviewReplyUnconfirmed: (s, e, { at }) =>
+        withStatus(s, e.replyId, { _tag: "Unconfirmed", at, reason: e.reason }),
       ReviewExpired: (s) => s,
       ReviewArchived: (s, e) => markFold.ReviewArchived(s, e),
       ReviewOpened: (s) => markFold.ReviewOpened(s),
@@ -234,18 +281,29 @@ export class Review extends Domain.Aggregate(
       WithdrawalFailed: (s, e, { at }) => markFold.WithdrawalFailed(s, e, at),
     },
     reply: {
-      ReplyToReview: (s) => ({ replyId: s._tag === "Known" ? s.replies[s.replies.length - 1]!.replyId : ReplyId.make("") }),
+      ReplyToReview: (s) => ({
+        replyId: s._tag === "Known" ? s.replies[s.replies.length - 1]!.replyId : ReplyId.make(""),
+      }),
       AttemptReviewReply: (s, events) => {
         const attempted = events.find((e) => e._tag === "ReviewReplyAttempted");
         const reply = attempted === undefined ? undefined : reviewReplyOf(s, attempted.replyId);
         return {
           call:
-            s._tag === "Known" && reply?.status._tag === "Pending" && reply.status.attemptedAt !== null
-              ? { _tag: "Send" as const, socialAccountId: s.socialAccountId, startedAt: reply.status.attemptedAt }
+            s._tag === "Known" &&
+            reply?.status._tag === "Pending" &&
+            reply.status.attemptedAt !== null
+              ? {
+                  _tag: "Send" as const,
+                  socialAccountId: s.socialAccountId,
+                  startedAt: reply.status.attemptedAt,
+                }
               : { _tag: "Stop" as const },
         };
       },
     },
   },
-  { description: "One review of a business location as the workspace dealt with it: its replies, one at a time." },
+  {
+    description:
+      "One review of a business location as the workspace dealt with it: its replies, one at a time.",
+  },
 ) {}

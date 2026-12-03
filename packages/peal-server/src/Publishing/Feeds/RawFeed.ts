@@ -47,7 +47,8 @@ export const identityOf = (kind: string, value: string): string => `${kind}\u000
  */
 export const maxLineInput = maxFeedTitleLength * 4;
 
-const nonEmpty = (text: string): Option.Option<string> => (text.length === 0 ? Option.none() : Option.some(text));
+const nonEmpty = (text: string): Option.Option<string> =>
+  text.length === 0 ? Option.none() : Option.some(text);
 
 /** A line of text Peal did not write, made storable; none when empty. */
 export const lineOf = (text: string): Option.Option<string> =>
@@ -56,9 +57,11 @@ export const lineOf = (text: string): Option.Option<string> =>
 /** An address an item gives, absolute against the feed's own, kept only when HTTP or HTTPS and not too long. */
 export const addressOf = (raw: string, base: string): Option.Option<string> => {
   const trimmed = raw.slice(0, maxAddressLength + 64).trim();
-  if (trimmed.length === 0 || trimmed.length > maxAddressLength || !URL.canParse(trimmed, base)) return Option.none();
+  if (trimmed.length === 0 || trimmed.length > maxAddressLength || !URL.canParse(trimmed, base))
+    return Option.none();
   const url = new URL(trimmed, base);
-  return (url.protocol === "https:" || url.protocol === "http:") && url.href.length <= maxAddressLength
+  return (url.protocol === "https:" || url.protocol === "http:") &&
+    url.href.length <= maxAddressLength
     ? Option.some(url.href)
     : Option.none();
 };
@@ -91,6 +94,8 @@ export const cleanItems = (feed: RawFeed, base: string): ReadonlyArray<CleanItem
       link: item.link.pipe(Option.flatMap((link) => addressOf(link, base))),
       picture: item.picture.pipe(Option.flatMap((picture) => addressOf(picture, base))),
       publishedAt: item.publishedAt,
-      summary: item.summary.pipe(Option.flatMap((summary) => summaryOf(summary, item.summaryIsText))),
+      summary: item.summary.pipe(
+        Option.flatMap((summary) => summaryOf(summary, item.summaryIsText)),
+      ),
       title: item.title.pipe(Option.flatMap(lineOf)),
     }));

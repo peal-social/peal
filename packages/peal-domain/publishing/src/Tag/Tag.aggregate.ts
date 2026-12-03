@@ -27,7 +27,8 @@ export const tagFold = {
     name: e.name,
     colour: e.colour,
   }),
-  TagChanged: (s: TagState, e: TagChanged): TagState => (s._tag === "Kept" ? { ...s, name: e.name, colour: e.colour } : s),
+  TagChanged: (s: TagState, e: TagChanged): TagState =>
+    s._tag === "Kept" ? { ...s, name: e.name, colour: e.colour } : s,
   TagRemoved: (s: TagState, _: TagRemoved): TagState =>
     s._tag === "Kept" ? { _tag: "Removed", workspaceId: s.workspaceId } : s,
 };
@@ -54,9 +55,9 @@ export class Tag extends Domain.Aggregate(
     keyOf: (command) => command.tagId,
     decide: {
       RemoveTag: Effect.fn(function* (s, cmd) {
-        if (s._tag !== "Kept") return yield* new TagNotFound({ tagId: cmd.tagId });
+        if (s._tag !== "Kept") return yield* TagNotFound.make({ tagId: cmd.tagId });
         yield* memberWith(updatePosts, s.workspaceId);
-        return [new TagRemoved({ freedName: nameKeyOf(s.workspaceId, "tag", s.name) })];
+        return [TagRemoved.make({ freedName: nameKeyOf(s.workspaceId, "tag", s.name) })];
       }),
     },
     evolve: {

@@ -21,5 +21,8 @@ export class RecordProviderCustomer extends Domain.Command(
     events: [ProviderCustomerRecorded],
     reply: { providerCustomerId: Schema.NonEmptyString },
   },
-  { description: "Keeps the customer's record at the payment provider; the first kept stays. Never refused." },
+  {
+    description:
+      "Keeps the customer's record at the payment provider; the first kept stays. Never refused.",
+  },
 ) {}

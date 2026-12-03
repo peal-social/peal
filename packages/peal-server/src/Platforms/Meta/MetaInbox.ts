@@ -1,16 +1,46 @@
-import { createPageMessages, getComment, getUnifiedThread, listPageConversations } from "@distilled.cloud/meta-business/meta-business";
-import type { QuotaLedger as QuotaLedger } from "../Google/Quota.ts";
+import {
+  createPageMessages,
+  getComment,
+  getUnifiedThread,
+  listPageConversations,
+} from "@distilled.cloud/meta-business/meta-business";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
-import { InboxRefused, type MessagesRead, type PutOff, type ReadConversation, type Sending, type MessageCalls, type PrivateReplyCalls } from "../../Inbox/InboxPlatforms.ts";
+import {
+  InboxRefused,
+  type MessagesRead,
+  type PutOff,
+  type ReadConversation,
+  type Sending,
+  type MessageCalls,
+  type PrivateReplyCalls,
+} from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import { PlatformHttp } from "../PlatformHttp.ts";
-import { appSecretProof, type As, decoded, exchange, type Failed, graph, type GraphUsage, graphVersion, IdText, instantOf, nextCursor, Paging, refusalOf, usageWatch, versioned } from "./Graph.ts";
 import { form } from "../Exchange.ts";
+import type { QuotaLedger } from "../Google/Quota.ts";
+import { PlatformHttp } from "../PlatformHttp.ts";
+import {
+  appSecretProof,
+  type As,
+  decoded,
+  exchange,
+  type Failed,
+  graph,
+  type GraphUsage,
+  graphVersion,
+  IdText,
+  instantOf,
+  nextCursor,
+  Paging,
+  refusalOf,
+  usageWatch,
+  versioned,
+} from "./Graph.ts";
 
 // What Facebook Pages' and Instagram's inboxes share: the refusals the
 // inbox records, the lookup of a reply a run may have sent, and the
@@ -48,13 +78,19 @@ export const inboxUsage = () => {
     /** The read put off until Meta's limits come back. */
     putOff: Effect.map(DateTime.now, (now): PutOff => {
       const wait = watch.seen()?.waitMillis ?? null;
-      return { _tag: "PutOff", until: DateTime.addDuration(now, wait === null ? usageWait : Duration.millis(wait)) };
+      return {
+        _tag: "PutOff",
+        until: DateTime.addDuration(now, wait === null ? usageWait : Duration.millis(wait)),
+      };
     }),
   };
 };
 
 /** The Conversations API takes "2 calls per second per Facebook Page", and per Instagram account: two calls this far apart. */
 export const conversationsPace = Duration.millis(500);
+
+/** The real clock, whatever clock the caller's fiber runs on (a test's). */
+const wallClock = Clock.Clock.defaultValue();
 
 /**
  * Keeps an account's calls `pace` apart, in this process: each waits for
@@ -67,10 +103,10 @@ export const accountPace = (pace: Duration.Duration) => {
   return (account: string) =>
     Effect.suspend(() => {
       if (Duration.isZero(pace)) return Effect.void;
-      const now = Date.now();
+      const now = wallClock.currentTimeMillisUnsafe();
       const slot = Math.max(now, next.get(account) ?? 0);
       next.set(account, slot + Duration.toMillis(pace));
-      return slot > now ? Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, slot - now))) : Effect.void;
+      return slot > now ? wallClock.sleep(Duration.millis(slot - now)) : Effect.void;
     });
 };
 
@@ -83,16 +119,26 @@ export const accountPace = (pace: Duration.Duration) => {
  * not answer spends nothing, so the call waits, a few seconds at most,
  * then goes: Meta's own limit answers it then.
  */
-export const ledgerPace = (ledger: QuotaLedger["Service"], perSecond = 2) => (account: string) =>
-  Effect.gen(function* () {
-    for (let tries = 0; tries < 5; tries += 1) {
-      // Meta's limit is in wall-clock time, whatever clock the caller's fiber runs on: real time, read and waited.
-      const now = Date.now();
-      const second = String(Math.floor(now / 1000)).padStart(12, "0");
-      if (yield* ledger.spend({ bucket: `${conversationsBucket}${account}`, day: second, units: 1, allowance: perSecond })) return;
-      yield* Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 1000 - (now % 1000))));
-    }
-  });
+export const ledgerPace =
+  (ledger: QuotaLedger["Service"], perSecond = 2) =>
+  (account: string) =>
+    Effect.gen(function* () {
+      for (let tries = 0; tries < 5; tries += 1) {
+        // Meta's limit is in wall-clock time, whatever clock the caller's fiber runs on: real time, read and waited.
+        const now = yield* wallClock.currentTimeMillis;
+        const second = String(Math.floor(now / 1000)).padStart(12, "0");
+        if (
+          yield* ledger.spend({
+            bucket: `${conversationsBucket}${account}`,
+            day: second,
+            units: 1,
+            allowance: perSecond,
+          })
+        )
+          return;
+        yield* wallClock.sleep(Duration.millis(1000 - (now % 1000)));
+      }
+    });
 
 /** The ledger's buckets of the Conversations API's pace, one an account. */
 export const conversationsBucket = "meta.conversations:";
@@ -127,7 +173,7 @@ const tagRefusal = (code: number, subcode: number): "notGranted" | "restricted" 
 
 /** Why a call refused by Meta changed nothing, as the inbox records it. */
 export const refusedAs = (failed: Failed): InboxRefused => {
-  if (failed._tag !== "Answered") return new InboxRefused({ reason: "platformUnavailable" });
+  if (failed._tag !== "Answered") return InboxRefused.make({ reason: "platformUnavailable" });
   const refusal = refusalOf(failed);
   const reason: FailureReason =
     refusal._tag === "token"
@@ -141,7 +187,7 @@ export const refusedAs = (failed: Failed): InboxRefused => {
           : refusal._tag === "gone"
             ? "commentGone"
             : "refused";
-  return new InboxRefused({ reason });
+  return InboxRefused.make({ reason });
 };
 
 /** A read Meta put off (a limit, an outage, no answer), or refused (the token's, a permission's). */
@@ -151,38 +197,63 @@ export const readFailed = (failed: Failed): Effect.Effect<PutOff, InboxRefused> 
   if (refusal._tag === "rateLimited" || refusal._tag === "unavailable") {
     return Effect.map(DateTime.now, (now): PutOff => ({
       _tag: "PutOff",
-      until: refusal._tag === "rateLimited" && refusal.retryAfterMillis !== null ? DateTime.addDuration(now, Duration.millis(refusal.retryAfterMillis)) : null,
+      until:
+        refusal._tag === "rateLimited" && refusal.retryAfterMillis !== null
+          ? DateTime.addDuration(now, Duration.millis(refusal.retryAfterMillis))
+          : null,
     }));
   }
   return Effect.fail(refusedAs(failed));
 };
 
 /** The answer to a send Meta refused: what its error codes say left nothing, else unconfirmed. */
-export const sendFailed = (failed: Failed, codes: (code: number, subcode: number) => FailureReason | null): Effect.Effect<Sending, InboxRefused> => {
+export const sendFailed = (
+  failed: Failed,
+  codes: (code: number, subcode: number) => FailureReason | null,
+): Effect.Effect<Sending, InboxRefused> => {
   if (failed._tag === "NoAnswer") {
     return failed.noAnswer.sent === "unsent"
-      ? Effect.fail(new InboxRefused({ reason: "platformUnavailable" }))
+      ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
       : Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
   }
-  if (failed._tag === "Unreadable") return Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
+  if (failed._tag === "Unreadable")
+    return Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
   const refusal = refusalOf(failed);
-  if (refusal._tag === "token" && !refusal.permission) return Effect.fail(new InboxRefused({ reason: "reconnectNeeded" }));
+  if (refusal._tag === "token" && !refusal.permission)
+    return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
   const reason = codes(failed.code ?? 0, failed.subcode ?? 0);
-  if (reason !== null) return Effect.fail(new InboxRefused({ reason }));
+  if (reason !== null) return Effect.fail(InboxRefused.make({ reason }));
   // Meta's own failures (1, 2) follow messages that went out: "the messages are all sent successfully, but the endpoint returns an error".
-  return refusal._tag === "unavailable" || refusal._tag === "refused" ? Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" }) : Effect.fail(refusedAs(failed));
+  return refusal._tag === "unavailable" || refusal._tag === "refused"
+    ? Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" })
+    : Effect.fail(refusedAs(failed));
 };
 
 /** A comment reply's refusals that left nothing: the comment gone, a limit, a permission; anything else may have gone. */
 export const replyCodes = (code: number, subcode: number): FailureReason | null =>
-  code === 100 && subcode === 33 ? "commentGone" : code === 4 || code === 17 || code === 32 || code === 613 ? "rateLimited" : code === 10 || (code >= 200 && code <= 299) || code === 100 ? "refused" : null;
+  code === 100 && subcode === 33
+    ? "commentGone"
+    : code === 4 || code === 17 || code === 32 || code === 613
+      ? "rateLimited"
+      : code === 10 || (code >= 200 && code <= 299) || code === 100
+        ? "refused"
+        : null;
 
 /** A message's refusals that left nothing (the Messenger Platform's error codes page). */
 export const messageCodes = (code: number, subcode: number): FailureReason | null => {
-  if (code === 10 && (subcode === 2_018_278 || subcode === 2_534_022 || subcode === 2_018_065)) return "windowClosed";
+  if (code === 10 && (subcode === 2_018_278 || subcode === 2_534_022 || subcode === 2_018_065))
+    return "windowClosed";
   if (code === 100 && subcode === 2_534_014) return "conversationGone";
   if (code === 613 || code === 4) return "rateLimited";
-  if (code === 551 || code === 10 || code === 100 || code === 368 || code === 2022 || (code >= 200 && code <= 299)) return "refused";
+  if (
+    code === 551 ||
+    code === 10 ||
+    code === 100 ||
+    code === 368 ||
+    code === 2022 ||
+    (code >= 200 && code <= 299)
+  )
+    return "refused";
   return null;
 };
 
@@ -207,12 +278,13 @@ export const moderated = (
   call.pipe(
     Effect.flatMap(decoded(Schema.Struct({ success: Schema.Boolean }))),
     Effect.matchEffect({
-      onSuccess: ({ success }) => (success ? Effect.void : Effect.fail(new InboxRefused({ reason: "refused" }))),
+      onSuccess: ({ success }) =>
+        success ? Effect.void : Effect.fail(InboxRefused.make({ reason: "refused" })),
       onFailure: (failed) =>
         failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
           ? action === "delete"
             ? Effect.void
-            : Effect.fail(new InboxRefused({ reason: "commentGone" }))
+            : Effect.fail(InboxRefused.make({ reason: "commentGone" }))
           : Effect.fail(refusedAs(failed)),
     }),
   );
@@ -228,9 +300,18 @@ export interface Listed {
 const clockSlack = 60_000;
 
 /** The account's own reply with the call's text, written since it began, when exactly one is. */
-export const foundAmong = (listed: ReadonlyArray<Listed>, text: string, startedAt: DateTime.Utc): Sending => {
+export const foundAmong = (
+  listed: ReadonlyArray<Listed>,
+  text: string,
+  startedAt: DateTime.Utc,
+): Sending => {
   const since = DateTime.toEpochMillis(startedAt) - clockSlack;
-  const found = listed.filter((each) => each.fromAccount && each.text.trim() === text.trim() && (each.at === null || each.at.getTime() >= since));
+  const found = listed.filter(
+    (each) =>
+      each.fromAccount &&
+      each.text.trim() === text.trim() &&
+      (each.at === null || each.at.getTime() >= since),
+  );
   const only = found[0];
   return found.length === 1 && only !== undefined
     ? { _tag: "Sent", platformReplyId: only.id, permalink: null }
@@ -244,7 +325,13 @@ const Conversations = Schema.Struct({
       updated_time: Schema.optional(Schema.String),
       participants: Schema.optional(
         Schema.Struct({
-          data: Schema.Array(Schema.Struct({ id: IdText, name: Schema.optional(Schema.String), username: Schema.optional(Schema.String) })),
+          data: Schema.Array(
+            Schema.Struct({
+              id: IdText,
+              name: Schema.optional(Schema.String),
+              username: Schema.optional(Schema.String),
+            }),
+          ),
         }),
       ),
     }),
@@ -266,10 +353,15 @@ const Messages = Schema.Struct({
       ),
     }),
   ),
-  participants: Schema.optional(Schema.Struct({ data: Schema.Array(Schema.Struct({ id: IdText })) })),
+  participants: Schema.optional(
+    Schema.Struct({ data: Schema.Array(Schema.Struct({ id: IdText })) }),
+  ),
 });
 
-const Sent = Schema.Struct({ message_id: Schema.optional(Schema.String), recipient_id: Schema.optional(IdText) });
+const Sent = Schema.Struct({
+  message_id: Schema.optional(Schema.String),
+  recipient_id: Schema.optional(IdText),
+});
 const Author = Schema.Struct({ from: Schema.optional(Schema.Struct({ id: IdText })) });
 
 // Fifty conversations a page, five pages: 250 a read, past which the listing is not whole.
@@ -278,7 +370,8 @@ const conversationPages = 5;
 
 /** An instant as the Conversations API writes it: ISO 8601, or seconds or milliseconds. */
 const sentAtOf = (written: string | number | undefined): DateTime.Utc => {
-  if (typeof written === "number") return DateTime.makeUnsafe(written < 100_000_000_000 ? written * 1000 : written);
+  if (typeof written === "number")
+    return DateTime.makeUnsafe(written < 100_000_000_000 ? written * 1000 : written);
   const parsed = instantOf(written);
   return DateTime.makeUnsafe(parsed === null ? 0 : parsed.getTime());
 };
@@ -313,10 +406,17 @@ export const metaMessages = (
   ) => Effect.andThen(paced(accountIdOf(secret)), on(secret, effect, observe));
 
   /** One conversation's latest messages (Meta details its twenty latest), and its other people. */
-  const readBack = (secret: Secret, conversationId: string, observe?: (usage: GraphUsage) => void) =>
+  const readBack = (
+    secret: Secret,
+    conversationId: string,
+    observe?: (usage: GraphUsage) => void,
+  ) =>
     conversing(
       secret,
-      getUnifiedThread({ unified_thread_id: conversationId, fields: ["participants", "messages{id,created_time,from,message,attachments}"] }),
+      getUnifiedThread({
+        unified_thread_id: conversationId,
+        fields: ["participants", "messages{id,created_time,from,message,attachments}"],
+      }),
       observe,
     ).pipe(Effect.flatMap(decoded(Messages)));
 
@@ -331,12 +431,21 @@ export const metaMessages = (
       for (let page = 0; page < conversationPages; page += 1) {
         const listed = yield* conversing(
           secret,
-          listPageConversations({ page_id: "me", platform, fields: ["id", "updated_time", "participants"], limit: conversationsPage, ...(after === null ? {} : { after }) }),
+          listPageConversations({
+            page_id: "me",
+            platform,
+            fields: ["id", "updated_time", "participants"],
+            limit: conversationsPage,
+            ...(after === null ? {} : { after }),
+          }),
           usage.observe,
         ).pipe(Effect.flatMap(decoded(Conversations)));
         for (const conversation of listed.data) {
           // Meta's limits near: what was read is kept, the rest waits for the next run.
-          if (usage.past()) return conversations.length === 0 ? yield* usage.putOff : ({ _tag: "Read", listedWhole: false, conversations } satisfies MessagesRead);
+          if (usage.past())
+            return conversations.length === 0
+              ? yield* usage.putOff
+              : ({ _tag: "Read", listedWhole: false, conversations } satisfies MessagesRead);
           const revision = conversation.updated_time ?? null;
           const known = revisions.get(conversation.id);
           if (known !== undefined && known === revision && revision !== null) continue;
@@ -377,7 +486,8 @@ export const metaMessages = (
       Effect.catch((failed) => {
         if (failed._tag === "Answered") {
           const refusal = refusalOf(failed);
-          if (refusal._tag === "token" && refusal.permission) return Effect.succeed<MessagesRead>({ _tag: "Ungranted" });
+          if (refusal._tag === "token" && refusal.permission)
+            return Effect.succeed<MessagesRead>({ _tag: "Ungranted" });
         }
         return readFailed(failed);
       }),
@@ -388,8 +498,12 @@ export const metaMessages = (
     readBack(secret, conversationId).pipe(
       Effect.map((read) => {
         const own = accountIdOf(secret);
-        const recipient = (read.participants?.data ?? []).map((each) => String(each.id)).find((id) => id !== own) ?? null;
-        const theirs = (read.messages?.data ?? []).filter((message) => message.from !== undefined && String(message.from.id) !== own);
+        const recipient =
+          (read.participants?.data ?? []).map((each) => String(each.id)).find((id) => id !== own) ??
+          null;
+        const theirs = (read.messages?.data ?? []).filter(
+          (message) => message.from !== undefined && String(message.from.id) !== own,
+        );
         const lastWrote = theirs.reduce<DateTime.Utc | null>((latest, message) => {
           const at = sentAtOf(message.created_time);
           return latest === null || DateTime.isGreaterThan(at, latest) ? at : latest;
@@ -407,14 +521,26 @@ export const metaMessages = (
   const taggedSend = (secret: Secret, recipientId: string, text: string) => {
     const reached = as(secret);
     const url = versioned(reached.origin, graphVersion, "/me/messages");
-    if (reached.proofOf !== null) url.searchParams.set("appsecret_proof", appSecretProof(reached.token, reached.proofOf.appSecret));
+    if (reached.proofOf !== null)
+      url.searchParams.set(
+        "appsecret_proof",
+        appSecretProof(reached.token, reached.proofOf.appSecret),
+      );
     const body = form({
       recipient: JSON.stringify({ id: recipientId }),
       message: JSON.stringify({ text }),
       messaging_type: "MESSAGE_TAG",
       tag: "HUMAN_AGENT",
     });
-    return exchange({ url, method: "POST", headers: { ...body.headers, authorization: `Bearer ${reached.token}` }, body: body.body }, Schema.Unknown);
+    return exchange(
+      {
+        url,
+        method: "POST",
+        headers: { ...body.headers, authorization: `Bearer ${reached.token}` },
+        body: body.body,
+      },
+      Schema.Unknown,
+    );
   };
 
   /**
@@ -433,19 +559,33 @@ export const metaMessages = (
       ? taggedSend(secret, recipient.id, text)
       : on(
           secret,
-          createPageMessages({ page_id: "me", recipient, message: { text }, ...("id" in recipient ? { messaging_type: "RESPONSE" } : {}) }),
+          createPageMessages({
+            page_id: "me",
+            recipient,
+            message: { text },
+            ...("id" in recipient ? { messaging_type: "RESPONSE" } : {}),
+          }),
         )
     ).pipe(
       Effect.flatMap(decoded(Sent)),
       Effect.matchEffect({
         onFailure: (failed) => {
-          const byTag = tagged && failed._tag === "Answered" ? tagRefusal(failed.code ?? 0, failed.subcode ?? 0) : null;
-          if (byTag === "notGranted") return Effect.fail(new InboxRefused({ reason: "windowClosed" }));
-          if (byTag === "restricted") return Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "noResponse" });
+          const byTag =
+            tagged && failed._tag === "Answered"
+              ? tagRefusal(failed.code ?? 0, failed.subcode ?? 0)
+              : null;
+          if (byTag === "notGranted")
+            return Effect.fail(InboxRefused.make({ reason: "windowClosed" }));
+          if (byTag === "restricted")
+            return Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "noResponse" });
           return sendFailed(failed, codes);
         },
         onSuccess: ({ message_id }) =>
-          Effect.succeed<Sending>(message_id === undefined ? { _tag: "Unconfirmed", reason: "noResponse" } : { _tag: "Sent", platformReplyId: message_id, permalink: null }),
+          Effect.succeed<Sending>(
+            message_id === undefined
+              ? { _tag: "Unconfirmed", reason: "noResponse" }
+              : { _tag: "Sent", platformReplyId: message_id, permalink: null },
+          ),
       }),
     );
 
@@ -460,15 +600,25 @@ export const metaMessages = (
    * inbox's automations answer comments, never conversations), which is
    * what the tag is for.
    */
-  const sendMessage = ({ secret, platformConversationId, text, humanAgent = false }: Parameters<MessageCalls["send"]>[0]) =>
+  const sendMessage = ({
+    secret,
+    platformConversationId,
+    text,
+    humanAgent = false,
+  }: Parameters<MessageCalls["send"]>[0]) =>
     Effect.gen(function* () {
-      const { recipient, lastWrote } = yield* recipientOf(secret, platformConversationId).pipe(Effect.mapError(refusedAs));
-      if (recipient === null) return yield* new InboxRefused({ reason: "conversationGone" });
+      const { recipient, lastWrote } = yield* recipientOf(secret, platformConversationId).pipe(
+        Effect.mapError(refusedAs),
+      );
+      if (recipient === null) return yield* InboxRefused.make({ reason: "conversationGone" });
       const since = lastWrote === null ? null : DateTime.distance(lastWrote, yield* DateTime.now);
       const late = since !== null && Duration.isGreaterThan(since, responseWindow);
       // Checked again at delivery: past the 24 hours, only a message the model let go under the tag goes.
-      if (late && (!messaging.humanAgent || !humanAgent || Duration.isGreaterThan(since, humanAgentWindow))) {
-        return yield* new InboxRefused({ reason: "windowClosed" });
+      if (
+        late &&
+        (!messaging.humanAgent || !humanAgent || Duration.isGreaterThan(since, humanAgentWindow))
+      ) {
+        return yield* InboxRefused.make({ reason: "windowClosed" });
       }
       return yield* send(secret, { id: recipient }, text, messageCodes, late);
     });
@@ -480,7 +630,8 @@ export const metaMessages = (
         foundAmong(
           (read.messages?.data ?? []).map((message) => ({
             id: message.id,
-            fromAccount: message.from !== undefined && String(message.from.id) === accountIdOf(secret),
+            fromAccount:
+              message.from !== undefined && String(message.from.id) === accountIdOf(secret),
             text: message.message ?? "",
             at: new Date(DateTime.toEpochMillis(sentAtOf(message.created_time))),
           })),
@@ -491,33 +642,59 @@ export const metaMessages = (
       Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
     );
 
-  const findMessage = ({ secret, platformConversationId, text, startedAt }: Parameters<MessageCalls["find"]>[0]) => findIn(secret, platformConversationId, text, startedAt);
+  const findMessage = ({
+    secret,
+    platformConversationId,
+    text,
+    startedAt,
+  }: Parameters<MessageCalls["find"]>[0]) =>
+    findIn(secret, platformConversationId, text, startedAt);
 
-  const replyPrivately = ({ secret, platformCommentId, text }: Parameters<PrivateReplyCalls["send"]>[0]) =>
+  const replyPrivately = ({
+    secret,
+    platformCommentId,
+    text,
+  }: Parameters<PrivateReplyCalls["send"]>[0]) =>
     send(secret, { comment_id: platformCommentId }, text, privateReplyCodes);
 
   /** A private reply lands in the commenter's conversation with the account: looked for there, never sent again. */
-  const findPrivateReply = ({ secret, platformCommentId, text, startedAt }: Parameters<PrivateReplyCalls["find"]>[0]) =>
+  const findPrivateReply = ({
+    secret,
+    platformCommentId,
+    text,
+    startedAt,
+  }: Parameters<PrivateReplyCalls["find"]>[0]) =>
     Effect.gen(function* () {
-      const author = yield* on(secret, getComment({ comment_id: platformCommentId, fields: ["from"] })).pipe(Effect.flatMap(decoded(Author)), Effect.option);
+      const author = yield* on(
+        secret,
+        getComment({ comment_id: platformCommentId, fields: ["from"] }),
+      ).pipe(Effect.flatMap(decoded(Author)), Effect.option);
       const person = author._tag === "Some" ? author.value.from?.id : undefined;
-      if (person === undefined) return { _tag: "Unconfirmed", reason: "interrupted" } satisfies Sending;
-      const listed = yield* conversing(secret, listPageConversations({ page_id: "me", platform, user_id: String(person), fields: ["id"] })).pipe(
-        Effect.flatMap(decoded(Conversations)),
-        Effect.option,
-      );
+      if (person === undefined)
+        return { _tag: "Unconfirmed", reason: "interrupted" } satisfies Sending;
+      const listed = yield* conversing(
+        secret,
+        listPageConversations({ page_id: "me", platform, user_id: String(person), fields: ["id"] }),
+      ).pipe(Effect.flatMap(decoded(Conversations)), Effect.option);
       const conversation = listed._tag === "Some" ? listed.value.data[0] : undefined;
-      if (conversation === undefined) return { _tag: "Unconfirmed", reason: "interrupted" } satisfies Sending;
+      if (conversation === undefined)
+        return { _tag: "Unconfirmed", reason: "interrupted" } satisfies Sending;
       return yield* findIn(secret, conversation.id, text, startedAt);
     });
 
   const provided =
-    <Args extends ReadonlyArray<unknown>, A, E>(run: (...args: Args) => Effect.Effect<A, E, PlatformHttp>) =>
+    <Args extends ReadonlyArray<unknown>, A, E>(
+      run: (...args: Args) => Effect.Effect<A, E, PlatformHttp>,
+    ) =>
     (...args: Args) =>
       run(...args).pipe(Effect.provideService(PlatformHttp, http));
 
   return {
-    messages: { read: provided(readMessages), send: provided(sendMessage), find: provided(findMessage) },
+    messages: {
+      read: provided(readMessages),
+      send: provided(sendMessage),
+      find: provided(findMessage),
+    },
     privateReplies: { send: provided(replyPrivately), find: provided(findPrivateReply) },
   };
 };

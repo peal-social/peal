@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Docker from "@alchemy.run/docker";
-import { Stack } from "alchemy/Stack";
 import type * as Output from "alchemy/Output";
+import { Stack } from "alchemy/Stack";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -36,9 +36,12 @@ export interface AxiomIngest extends AxiomExport {
   readonly token: Output.Output<Redacted.Redacted<string>>;
 }
 
-export const AxiomIngest = Context.Reference<AxiomIngest | undefined>("peal/stacks/app/AxiomIngest", {
-  defaultValue: () => undefined,
-});
+export const AxiomIngest = Context.Reference<AxiomIngest | undefined>(
+  "peal/stacks/app/AxiomIngest",
+  {
+    defaultValue: () => undefined,
+  },
+);
 
 /**
  * The collector's image: OpenTelemetry's contrib build with its
@@ -66,15 +69,25 @@ export const collectorDockerfile = [
  */
 export interface TelemetryDestinations {
   readonly axiom: AxiomIngest | undefined;
-  readonly operator: (OperatorExport & { readonly values: ReadonlyArray<OperatorHeader> }) | undefined;
+  readonly operator:
+    | (OperatorExport & { readonly values: ReadonlyArray<OperatorHeader> })
+    | undefined;
 }
 
 /** The stage's telemetry destinations, from the deploy's settings and the Telemetry stage's outputs. */
 export const telemetryDestinations = Effect.gen(function* () {
   const axiom = yield* AxiomIngest;
-  const endpoint = yield* Config.option(Config.String("PEAL_TELEMETRY_OTLP_ENDPOINT")).pipe(Effect.orDie);
-  const headersText = yield* Config.option(Config.Redacted("PEAL_TELEMETRY_OTLP_HEADERS")).pipe(Effect.orDie);
-  const values = parseOperatorHeaders(Option.getOrUndefined(Option.map(headersText, Redacted.value)));
+  const endpoint = yield* Config.option(Config.String("PEAL_TELEMETRY_OTLP_ENDPOINT")).pipe(
+    Effect.orDie,
+  );
+  const headersText = yield* Config.option(Config.Redacted("PEAL_TELEMETRY_OTLP_HEADERS")).pipe(
+    Effect.orDie,
+  );
+  const values = headersText.pipe(
+    Option.map(Redacted.value),
+    Option.getOrUndefined,
+    parseOperatorHeaders,
+  );
   const operator =
     Option.isSome(endpoint) && endpoint.value.trim() !== ""
       ? { endpoint: endpoint.value.trim(), headers: values.map((header) => header.name), values }
@@ -118,14 +131,14 @@ export const Collector = (destinations: TelemetryDestinations) =>
       axiom: axiom === undefined ? undefined : { edgeUrl: axiom.edgeUrl, datasets: axiom.datasets },
       operator,
     });
-    const tag = createHash("sha256").update(collectorDockerfile).update(config).digest("hex").slice(0, 16);
-    const folder = yield* Effect.sync(() => {
-      const path = join(tmpdir(), `peal-collector-${tag}`);
-      sharedFolder(path);
-      writeShared(join(path, "config.yaml"), config);
-      writeShared(join(path, "Dockerfile"), collectorDockerfile);
-      return path;
-    });
+    const tag = createHash("sha256")
+      .update(collectorDockerfile)
+      .update(config)
+      .digest("hex")
+      .slice(0, 16);
+    const folder = yield* sharedFolder(join(tmpdir(), `peal-collector-${tag}`));
+    yield* writeShared(join(folder, "config.yaml"), config);
+    yield* writeShared(join(folder, "Dockerfile"), collectorDockerfile);
     const image = yield* Docker.Image("CollectorImage", {
       ...engine,
       name: "peal-collector",
@@ -135,7 +148,10 @@ export const Collector = (destinations: TelemetryDestinations) =>
 
     // The secrets travel in the service's environment, which the
     // configuration names: never in the image or the file.
-    const secrets: Record<string, Output.Output<Redacted.Redacted<string>> | Redacted.Redacted<string>> = {};
+    const secrets: Record<
+      string,
+      Output.Output<Redacted.Redacted<string>> | Redacted.Redacted<string>
+    > = {};
     if (axiom !== undefined) secrets[axiomTokenVariable] = axiom.token;
     if (operator !== undefined) {
       operatorHeaders.forEach((header, index) => {
@@ -151,7 +167,9 @@ export const Collector = (destinations: TelemetryDestinations) =>
       environment: { ...goMemoryLimit(budget, "collector"), ...secrets },
       networks: [{ name: app.name, aliases: [collectorAlias] }],
       volumes:
-        settings.telemetry === "production" ? [{ hostPath: "/", containerPath: "/hostfs", readOnly: true }] : [],
+        settings.telemetry === "production"
+          ? [{ hostPath: "/", containerPath: "/hostfs", readOnly: true }]
+          : [],
       readOnlyRootFs: true,
       healthcheck: {
         cmd: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:13133/"],

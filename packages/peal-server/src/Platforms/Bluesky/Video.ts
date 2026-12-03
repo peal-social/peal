@@ -41,9 +41,14 @@ export const JobStatus = Schema.Struct({
 export type JobStatus = typeof JobStatus.Type;
 
 /** What a job came to: its blob, still at work, or failed, with the service's code. */
-export const jobOutcome = (status: JobStatus): { readonly _tag: "Ready"; readonly blob: BlobRef } | { readonly _tag: "Working" } | MediaRefused =>
+export const jobOutcome = (
+  status: JobStatus,
+):
+  | { readonly _tag: "Ready"; readonly blob: BlobRef }
+  | { readonly _tag: "Working" }
+  | MediaRefused =>
   status.blob !== undefined
     ? { _tag: "Ready", blob: status.blob }
     : status.state === "JOB_STATE_FAILED"
-      ? new MediaRefused({ code: status.failureCode ?? "processingFailed" })
+      ? MediaRefused.make({ code: status.failureCode ?? "processingFailed" })
       : { _tag: "Working" };

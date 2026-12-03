@@ -73,7 +73,8 @@ const fieldValue = /^(?:[\x21-\x7E](?:[\x20\x21-\x7E\t]*[\x21-\x7E])?)$/u;
  * tabs, with no space or tab at either end. The model never holds a value;
  * whoever seals one checks it first.
  */
-export const isFieldValue = (value: string): boolean => value.length <= maxHeaderValueLength && fieldValue.test(value);
+export const isFieldValue = (value: string): boolean =>
+  value.length <= maxHeaderValueLength && fieldValue.test(value);
 
 /** Whether no name comes twice, compared without case. */
 export const namesOnce = (names: ReadonlyArray<string>): boolean =>

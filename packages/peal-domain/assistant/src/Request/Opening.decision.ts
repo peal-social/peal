@@ -6,8 +6,8 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { impersonated } from "../Actors.ts";
 import { ImpersonationRefused } from "../ImpersonationRefused.rejection.ts";
 import { useAssistant } from "../Permissions.ts";
-import { Setup } from "../Provider/Setup.aggregate.ts";
 import type { Use } from "../Provider/Catalogue.ts";
+import { Setup } from "../Provider/Setup.aggregate.ts";
 import { choiceOf, connectionOf } from "../Provider/SetupState.ts";
 import { CurrentTerms } from "./CurrentTerms.context.ts";
 import { Day, dailyUsed, ownUsed } from "./Day.aggregate.ts";
@@ -62,22 +62,24 @@ export class Opening extends Domain.Decision(OpenRequest, {
     const slots = [server, workspace];
     const actor = yield* memberWith(useAssistant, cmd.workspaceId);
     const terms = yield* CurrentTerms;
-    if (request.state._tag !== "Unopened") return yield* new RequestExists();
+    if (request.state._tag !== "Unopened") return yield* RequestExists.make();
     const today = calendarDayOf(now);
     if (cmd.day !== today || cmd.poolId !== terms.poolId) {
-      return yield* new Outdated({ day: today, poolId: terms.poolId });
+      return yield* Outdated.make({ day: today, poolId: terms.poolId });
     }
     const resetsAt = DateTime.add(instantOf(today), { days: 1 });
     const choice = choiceOf(setup.state, cmd.use);
-    const connection = choice === undefined ? undefined : connectionOf(setup.state, choice.provider);
+    const connection =
+      choice === undefined ? undefined : connectionOf(setup.state, choice.provider);
     const own = choice !== undefined && connection !== undefined;
-    if (own !== (terms._tag === "Own")) return yield* new ProviderChanged();
-    if (own && actor._tag === "Member" && impersonated(actor)) return yield* new ImpersonationRefused();
+    if (own !== (terms._tag === "Own")) return yield* ProviderChanged.make();
+    if (own && actor._tag === "Member" && impersonated(actor))
+      return yield* ImpersonationRefused.make();
 
     const lane = laneOf(cmd.use, own);
     if (lane !== undefined) {
       const full = slots.find((instance) => !freeIn(instance.id, instance.state, lane, now));
-      if (full !== undefined) return yield* new Busy({ lane });
+      if (full !== undefined) return yield* Busy.make({ lane });
     }
 
     let regime: Regime;
@@ -93,14 +95,15 @@ export class Opening extends Domain.Decision(OpenRequest, {
         keyGeneration: connection.keyGeneration,
       };
       const limit: number | undefined = ownPerDay[cmd.use as Use];
-      if (limit === undefined) return yield* new AssistantUnavailable({ use: cmd.use });
+      if (limit === undefined) return yield* AssistantUnavailable.make({ use: cmd.use });
       if (ownUsed(day.state, cmd.workspaceId, cmd.use) >= limit) {
-        return yield* new OwnLimitReached({ use: cmd.use, limit, resetsAt });
+        return yield* OwnLimitReached.make({ use: cmd.use, limit, resetsAt });
       }
     } else if (terms._tag === "Off" || terms._tag === "Own" || !serverUses.includes(cmd.use)) {
-      return yield* new AssistantUnavailable({ use: cmd.use });
+      return yield* AssistantUnavailable.make({ use: cmd.use });
     } else if (terms._tag === "Metered") {
-      if (terms.claim._tag === "Refused") return yield* new UsageRefused({ reason: terms.claim.reason });
+      if (terms.claim._tag === "Refused")
+        return yield* UsageRefused.make({ reason: terms.claim.reason });
       regime = "metered";
     } else {
       regime = "daily";
@@ -108,14 +111,15 @@ export class Opening extends Domain.Decision(OpenRequest, {
       units = image ? terms.imageCost : 1;
       const limit = image ? terms.imageLimit : terms.limit;
       const used = dailyUsed(day.state);
-      if (limit !== null && used + units > limit) return yield* new QuotaReached({ limit, used, resetsAt });
+      if (limit !== null && used + units > limit)
+        return yield* QuotaReached.make({ limit, used, resetsAt });
     }
 
     const until = DateTime.addDuration(now, requestLease);
     const held = lane === undefined ? [] : slots.map((instance) => ({ instance, lane }));
     return [
       request.record(
-        new RequestOpened({
+        RequestOpened.make({
           workspaceId: cmd.workspaceId,
           poolId: cmd.poolId,
           day: cmd.day,
@@ -127,8 +131,18 @@ export class Opening extends Domain.Decision(OpenRequest, {
           source,
         }),
       ),
-      day.record(new DayCounted({ workspaceId: cmd.workspaceId, requestId: cmd.requestId, regime, use: cmd.use, units })),
-      ...held.map(({ instance, lane }) => instance.record(new SlotTaken({ holder: cmd.requestId, lane, until }))),
+      day.record(
+        DayCounted.make({
+          workspaceId: cmd.workspaceId,
+          requestId: cmd.requestId,
+          regime,
+          use: cmd.use,
+          units,
+        }),
+      ),
+      ...held.map(({ instance, lane }) =>
+        instance.record(SlotTaken.make({ holder: cmd.requestId, lane, until })),
+      ),
     ];
   }),
   reply: (_, events) => {

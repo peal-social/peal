@@ -27,7 +27,10 @@ export class SignatureCard extends Domain.View(
       SignatureRemoved: (s, e) => signatureFold.SignatureRemoved(s, e),
     },
   },
-  { description: "A signature: its name, its text and the social accounts it is meant for. Needs post:read." },
+  {
+    description:
+      "A signature: its name, its text and the social accounts it is meant for. Needs post:read.",
+  },
 ) {}
 
 /** A member of the signature's workspace with post:read; one removed or never saved is not found. */
@@ -35,7 +38,7 @@ export const SignatureCardLive = SignatureCard.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
       if (state === null || state._tag !== "Kept") {
-        return yield* new SignatureNotFound({ signatureId: request.key.id });
+        return yield* SignatureNotFound.make({ signatureId: request.key.id });
       }
       yield* memberWith(readPosts, state.workspaceId);
     }),

@@ -1,6 +1,6 @@
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { PostId } from "peal-domain-shared/Post.id";
 import * as Schema from "effect/Schema";
+import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
 // Every list below is the vocabulary of the model that records the fact,
 // copied here because a model imports no other model. Persisted names: add
@@ -54,7 +54,10 @@ export const Meter = Schema.Literals([
 ]);
 
 /** An amount in the currency's smallest unit. */
-export const Money = Schema.Struct({ amount: Schema.Int, currency: Schema.String.check(Schema.isMinLength(3), Schema.isMaxLength(3)) });
+export const Money = Schema.Struct({
+  amount: Schema.Int,
+  currency: Schema.String.check(Schema.isMinLength(3), Schema.isMaxLength(3)),
+});
 
 /** A workspace holds `used` of something its plan allows `allowed` of. */
 export const Excess = Schema.Struct({
@@ -80,8 +83,20 @@ const RecyclingEndReason = Schema.Literals([
   "queueFull",
   "sourceWithdrawn",
 ]);
-const FeedStopReason = Schema.Literals(["unreachable", "notAFeed", "gone", "starterGone", "queueGone"]);
-const FollowUpNotSentReason = Schema.Literals(["failed", "unconfirmed", "windowEnded", "notGranted", "notApproved"]);
+const FeedStopReason = Schema.Literals([
+  "unreachable",
+  "notAFeed",
+  "gone",
+  "starterGone",
+  "queueGone",
+]);
+const FollowUpNotSentReason = Schema.Literals([
+  "failed",
+  "unconfirmed",
+  "windowEnded",
+  "notGranted",
+  "notApproved",
+]);
 const AutomationStopReason = Schema.Literals(["starterGone", "socialAccountGone"]);
 const GenerationFailure = Schema.Literals([
   "unavailable",
@@ -133,13 +148,20 @@ export const Kind = Schema.Union([
   // Inbox: `count` comments read for the first time under a live post.
   Schema.TaggedStruct("CommentsReceived", { postId: PostId, threadId: Id, count: Schema.Int }),
   // Inbox: `count` direct messages to the social account, read for the first time.
-  Schema.TaggedStruct("MessagesReceived", { socialAccountId: SocialAccountId, conversationId: Id, count: Schema.Int }),
+  Schema.TaggedStruct("MessagesReceived", {
+    socialAccountId: SocialAccountId,
+    conversationId: Id,
+    count: Schema.Int,
+  }),
   // Inbox: the social account's direct messages were turned off; what was kept of them is gone.
   Schema.TaggedStruct("MessagesTurnedOff", { socialAccountId: SocialAccountId }),
   // Social accounts: the social account's sign-in stopped working; nothing is posted until it is reconnected.
   Schema.TaggedStruct("SocialAccountReconnectRequired", { socialAccountId: SocialAccountId }),
   // Social accounts: the social account's sign-in cannot be renewed and ends at `expiresAt`.
-  Schema.TaggedStruct("SocialAccountReconnectSoon", { socialAccountId: SocialAccountId, expiresAt: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("SocialAccountReconnectSoon", {
+    socialAccountId: SocialAccountId,
+    expiresAt: Schema.DateTimeUtc,
+  }),
   // Billing: a subscription started.
   Schema.TaggedStruct("SubscriptionStarted", {
     plan: PaidPlan,
@@ -151,7 +173,11 @@ export const Kind = Schema.Union([
     trialEnd: Schema.NullOr(Schema.DateTimeUtc),
   }),
   // Billing: the trial ends at `endsAt`; `over` is what is held beyond the free plan.
-  Schema.TaggedStruct("TrialEnding", { plan: PaidPlan, endsAt: Schema.DateTimeUtc, over: Schema.Array(Excess) }),
+  Schema.TaggedStruct("TrialEnding", {
+    plan: PaidPlan,
+    endsAt: Schema.DateTimeUtc,
+    over: Schema.Array(Excess),
+  }),
   // Billing: more social accounts than the free tier allows; posting goes on until `graceUntil`.
   Schema.TaggedStruct("PaymentMethodNeeded", {
     socialAccounts: Schema.Int,
@@ -161,7 +187,11 @@ export const Kind = Schema.Union([
   // Billing: a legacy plan is retired; its subscription ends at `endsAt`.
   Schema.TaggedStruct("PlansRetiring", { plan: PaidPlan, endsAt: Schema.DateTimeUtc }),
   // Billing: the month's included units of `meter` are used, until `resetsAt`.
-  Schema.TaggedStruct("AllowanceReached", { meter: Meter, allowed: Schema.Int, resetsAt: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("AllowanceReached", {
+    meter: Meter,
+    allowed: Schema.Int,
+    resetsAt: Schema.DateTimeUtc,
+  }),
   // Billing: `percent` (80, then 100) of a spend cap is spent, until `resetsAt`.
   Schema.TaggedStruct("SpendCapUsed", {
     group: Schema.Literals(["assistant", "x"]),
@@ -192,9 +222,16 @@ export const Kind = Schema.Union([
     reason: Schema.Literals(["failing", "gone"]),
   }),
   // Webhooks: deliveries to an endpoint still on failed for good. Told once a day per endpoint.
-  Schema.TaggedStruct("WebhookDeliveriesFailing", { endpointId: Id, host: Schema.optionalKey(Schema.NonEmptyString) }),
+  Schema.TaggedStruct("WebhookDeliveriesFailing", {
+    endpointId: Id,
+    host: Schema.optionalKey(Schema.NonEmptyString),
+  }),
   // Publishing: a recycling rule stopped repeating its source post.
-  Schema.TaggedStruct("RecyclingEnded", { ruleId: Id, sourcePostId: PostId, reason: RecyclingEndReason }),
+  Schema.TaggedStruct("RecyclingEnded", {
+    ruleId: Id,
+    sourcePostId: PostId,
+    reason: RecyclingEndReason,
+  }),
   // Publishing: a feed stopped making posts. Its id only: what a feed says is other people's text.
   Schema.TaggedStruct("FeedStopped", { feedId: Id, reason: FeedStopReason }),
   // Publishing: `count` follow-ups of a rule did not go out, told together once a rule and day.
@@ -222,7 +259,9 @@ export const Kind = Schema.Union([
     reason: Schema.NullOr(GenerationFailure),
   }),
   // Ads: an ad network refused a member's sign-in; its ad accounts are no longer read.
-  Schema.TaggedStruct("AdConnectionReconnectRequired", { network: Schema.Literals(["meta", "google"]) }),
+  Schema.TaggedStruct("AdConnectionReconnectRequired", {
+    network: Schema.Literals(["meta", "google"]),
+  }),
   // Ads: what happened to a boost. Ids and amounts only.
   Schema.TaggedStruct("AdBoostChanged", {
     boostId: Id,

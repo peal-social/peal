@@ -17,7 +17,10 @@ import { Slots } from "./Slots.aggregate.ts";
 export class Settling extends Domain.Policy(
   "Settling",
   { from: Request, on: [RequestClosed] },
-  { description: "Gives back, keeps or forgives what a closed request counted, and frees its slots." },
+  {
+    description:
+      "Gives back, keeps or forgives what a closed request counted, and frees its slots.",
+  },
 ) {}
 
 export const SettlingLive = Settling.toLayer(
@@ -30,32 +33,37 @@ export const SettlingLive = Settling.toLayer(
       const request = yield* requests.get(source);
       if (request._tag !== "Closed") return;
       for (const held of request.slots) {
-        yield* slots
-          .send(new FreeSlot({ slotsId: held.slotsId, holder: source.id }), {
-            commandId: `free:${source.id}:${held.slotsId}`,
-          })
-          // A run again after a crash finds its ids applied the first time: done.
-          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
+        yield* (
+          slots
+            .send(FreeSlot.make({ slotsId: held.slotsId, holder: source.id }), {
+              commandId: `free:${source.id}:${held.slotsId}`,
+            })
+            // A run again after a crash finds its ids applied the first time: done.
+            .pipe(Effect.catchTag("CommandIdReused", () => Effect.void))
+        );
       }
       if (event.settlement === "kept") return;
       if (event.regime === "daily") {
-        yield* days.send(
-          new ReturnUnits({
-            poolId: request.poolId,
-            day: request.day,
-            workspaceId: request.workspaceId,
-            requestId: source.id,
-            units: request.units,
-          }),
-          { commandId: `return:${source.id}` },
-        ).pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
+        yield* days
+          .send(
+            ReturnUnits.make({
+              poolId: request.poolId,
+              day: request.day,
+              workspaceId: request.workspaceId,
+              requestId: source.id,
+              units: request.units,
+            }),
+            { commandId: `return:${source.id}` },
+          )
+          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
         return;
       }
       if (event.regime !== "metered") return;
       const args = {
         claimId: claimIdOf(source.id),
         workspaceId: request.workspaceId,
-        meter: request.use === "image" ? ("assistantImages" as const) : ("assistantRequests" as const),
+        meter:
+          request.use === "image" ? ("assistantImages" as const) : ("assistantRequests" as const),
         units: request.units,
       };
       yield* event.settlement === "returned" ? allowance.release(args) : allowance.forgive(args);

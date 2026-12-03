@@ -2,7 +2,6 @@ import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
 import { localState } from "alchemy/State";
 import * as Effect from "effect/Effect";
-
 import { cliImage } from "./src/CliImage.ts";
 import { readCliImageSettings } from "./src/Settings.ts";
 
@@ -25,5 +24,5 @@ export default Alchemy.Stack(
     // A release file that is not the release's, or one missing, stops the
     // deploy before anything is built.
     return yield* cliImage(settings).pipe(Effect.orDie);
-  })
+  }),
 );

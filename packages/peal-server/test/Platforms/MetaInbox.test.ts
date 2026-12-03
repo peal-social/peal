@@ -31,10 +31,17 @@ const layers = (handlers: Parameters<typeof fakeHttp>[0]) => {
 const facebookSetUp = Effect.gen(function* () {
   const graph = fakeFacebook();
   const { http, layer } = layers(graph.handlers);
-  const adapter = yield* facebookAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(Effect.provide(layer));
+  const adapter = yield* facebookAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(
+    Effect.provide(layer),
+  );
   const inbox = yield* facebookInbox({ app, hosts }).pipe(Effect.provide(layer));
   if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("a page");
-  const [page] = yield* adapter.signIn.complete({ code: graph.approve(), redirectUri: "https://app.peal.test/cb", kept: "", server: null });
+  const [page] = yield* adapter.signIn.complete({
+    code: graph.approve(),
+    redirectUri: "https://app.peal.test/cb",
+    kept: "",
+    server: null,
+  });
   if (page === undefined) return yield* Effect.die("one Page");
   const live = yield* adapter.publish(yield* callOf(page.secret, "key-post", { media: [] }));
   const postId = live._tag === "Live" ? live.platformPostId : "";
@@ -54,95 +61,173 @@ describe("Facebook Pages' inbox", () => {
     }),
   );
 
-  it.effect("reads every level of a post's comments, the Page's own marked, the authors by id and name", () =>
-    Effect.gen(function* () {
-      const { graph, inbox, secret, postId } = yield* facebookSetUp;
-      const top = graph.comment(postId, "A synthetic question");
-      graph.comment(postId, "A synthetic answer", top);
-      const read = yield* inbox.comments.read({ secret, platformPostId: postId });
-      if (read._tag !== "Read") return assert.fail(read._tag);
-      assert.isTrue(read.complete);
-      assert.strictEqual(read.comments.length, 2);
-      assert.strictEqual(read.comments[1]?.parentId, top);
-      assert.deepStrictEqual(read.comments[0]?.author, { platformId: "synthetic-reader", handle: "", displayName: "Synthetic Reader" });
-      assert.isFalse(read.comments[0]?.fromSocialAccount);
-    }),
+  it.effect(
+    "reads every level of a post's comments, the Page's own marked, the authors by id and name",
+    () =>
+      Effect.gen(function* () {
+        const { graph, inbox, secret, postId } = yield* facebookSetUp;
+        const top = graph.comment(postId, "A synthetic question");
+        graph.comment(postId, "A synthetic answer", top);
+        const read = yield* inbox.comments.read({ secret, platformPostId: postId });
+        if (read._tag !== "Read") return assert.fail(read._tag);
+        assert.isTrue(read.complete);
+        assert.strictEqual(read.comments.length, 2);
+        assert.strictEqual(read.comments[1]?.parentId, top);
+        assert.deepStrictEqual(read.comments[0]?.author, {
+          platformId: "synthetic-reader",
+          handle: "",
+          displayName: "Synthetic Reader",
+        });
+        assert.isFalse(read.comments[0]?.fromSocialAccount);
+      }),
   );
 
-  it.effect("a reply goes under its comment; a lost one is found by its text, never sent again", () =>
-    Effect.gen(function* () {
-      const { graph, http, inbox, secret, postId } = yield* facebookSetUp;
-      const top = graph.comment(postId, "A synthetic question");
-      const startedAt = yield* DateTime.now;
-      const call = { secret, platformCommentId: top, text: "A synthetic answer", idempotencyKey: "reply-1", startedAt };
-      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith(`${top}/comments`) && request.method === "POST", "loseAnswer");
-      assert.deepStrictEqual(yield* inbox.comments.reply(call), { _tag: "Unconfirmed", reason: "noResponse" });
-      const found = yield* inbox.comments.findReply(call);
-      assert.strictEqual(found._tag, "Sent");
-      assert.strictEqual(graph.comments().filter((each) => each.parent === top).length, 1);
-    }),
+  it.effect(
+    "a reply goes under its comment; a lost one is found by its text, never sent again",
+    () =>
+      Effect.gen(function* () {
+        const { graph, http, inbox, secret, postId } = yield* facebookSetUp;
+        const top = graph.comment(postId, "A synthetic question");
+        const startedAt = yield* DateTime.now;
+        const call = {
+          secret,
+          platformCommentId: top,
+          text: "A synthetic answer",
+          idempotencyKey: "reply-1",
+          startedAt,
+        };
+        yield* http.next(
+          hosts.facebookGraph,
+          (request) => request.path.endsWith(`${top}/comments`) && request.method === "POST",
+          "loseAnswer",
+        );
+        assert.deepStrictEqual(yield* inbox.comments.reply(call), {
+          _tag: "Unconfirmed",
+          reason: "noResponse",
+        });
+        const found = yield* inbox.comments.findReply(call);
+        assert.strictEqual(found._tag, "Sent");
+        assert.strictEqual(graph.comments().filter((each) => each.parent === top).length, 1);
+      }),
   );
 
-  it.effect("someone's comment is hidden, shown again and deleted; deleting it again is done, hiding it then is commentGone", () =>
-    Effect.gen(function* () {
-      const { graph, inbox, secret, postId } = yield* facebookSetUp;
-      const top = graph.comment(postId, "A synthetic remark");
-      yield* inbox.moderate!({ secret, platformCommentId: top, action: "hide" });
-      assert.isTrue(graph.comments()[0]?.hidden);
-      yield* inbox.moderate!({ secret, platformCommentId: top, action: "unhide" });
-      assert.isFalse(graph.comments()[0]?.hidden);
-      yield* inbox.moderate!({ secret, platformCommentId: top, action: "delete" });
-      yield* inbox.moderate!({ secret, platformCommentId: top, action: "delete" });
-      assert.strictEqual(graph.comments().length, 0);
-      const gone = yield* inbox.moderate!({ secret, platformCommentId: top, action: "hide" }).pipe(Effect.flip);
-      assert.strictEqual(gone.reason, "commentGone");
-    }),
+  it.effect(
+    "someone's comment is hidden, shown again and deleted; deleting it again is done, hiding it then is commentGone",
+    () =>
+      Effect.gen(function* () {
+        const { graph, inbox, secret, postId } = yield* facebookSetUp;
+        const top = graph.comment(postId, "A synthetic remark");
+        yield* inbox.moderate!({ secret, platformCommentId: top, action: "hide" });
+        assert.isTrue(graph.comments()[0]?.hidden);
+        yield* inbox.moderate!({ secret, platformCommentId: top, action: "unhide" });
+        assert.isFalse(graph.comments()[0]?.hidden);
+        yield* inbox.moderate!({ secret, platformCommentId: top, action: "delete" });
+        yield* inbox.moderate!({ secret, platformCommentId: top, action: "delete" });
+        assert.strictEqual(graph.comments().length, 0);
+        const gone = yield* inbox.moderate!({
+          secret,
+          platformCommentId: top,
+          action: "hide",
+        }).pipe(Effect.flip);
+        assert.strictEqual(gone.reason, "commentGone");
+      }),
   );
 
-  it.effect("a post gone is missing while the Page still loads; a refused token is the token's", () =>
-    Effect.gen(function* () {
-      const { graph, inbox, secret } = yield* facebookSetUp;
-      assert.deepStrictEqual(yield* inbox.comments.read({ secret, platformPostId: "1001_gone" }).pipe(Effect.catch(() => Effect.succeed({ _tag: "Missing" as const }))), { _tag: "Missing" });
-      graph.refuseTokens();
-      const refused = yield* inbox.comments.read({ secret, platformPostId: "1001_gone" }).pipe(Effect.flip);
-      assert.strictEqual(refused.reason, "reconnectNeeded");
-    }),
+  it.effect(
+    "a post gone is missing while the Page still loads; a refused token is the token's",
+    () =>
+      Effect.gen(function* () {
+        const { graph, inbox, secret } = yield* facebookSetUp;
+        assert.deepStrictEqual(
+          yield* inbox.comments
+            .read({ secret, platformPostId: "1001_gone" })
+            .pipe(Effect.orElseSucceed(() => ({ _tag: "Missing" as const }))),
+          { _tag: "Missing" },
+        );
+        graph.refuseTokens();
+        const refused = yield* inbox.comments
+          .read({ secret, platformPostId: "1001_gone" })
+          .pipe(Effect.flip);
+        assert.strictEqual(refused.reason, "reconnectNeeded");
+      }),
   );
 
-  it.effect("Messenger's conversations are read, an unchanged one is not read back, an answer goes inside the window", () =>
-    Effect.gen(function* () {
-      const { graph, http, inbox, secret } = yield* facebookSetUp;
-      graph.message("A synthetic hello");
-      const read = yield* inbox.messages.read({ secret, revisions: new Map() });
-      if (read._tag !== "Read") return assert.fail(read._tag);
-      const [conversation] = read.conversations;
-      assert.strictEqual(conversation?.messages[0]?.text, "A synthetic hello");
-      assert.deepStrictEqual(conversation?.participants.map((each) => each.platformId), ["synthetic-reader"]);
-      const again = yield* inbox.messages.read({ secret, revisions: new Map([[conversation?.platformConversationId ?? "", conversation?.revision ?? null]]) });
-      assert.strictEqual(again._tag === "Read" ? again.conversations.length : -1, 0);
-      const startedAt = yield* DateTime.now;
-      const call = { secret, platformConversationId: conversation?.platformConversationId ?? "", text: "A synthetic reply", idempotencyKey: "message-1", startedAt };
-      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith("/me/messages"), "loseAnswer");
-      assert.deepStrictEqual(yield* inbox.messages.send(call), { _tag: "Unconfirmed", reason: "noResponse" });
-      assert.strictEqual((yield* inbox.messages.find(call))._tag, "Sent");
-      graph.closeWindow();
-      const closed = yield* inbox.messages.send({ ...call, idempotencyKey: "message-2" }).pipe(Effect.flip);
-      assert.strictEqual(closed.reason, "windowClosed");
-      assert.strictEqual(graph.conversations()[0]?.messages.length, 2);
-    }),
+  it.effect(
+    "Messenger's conversations are read, an unchanged one is not read back, an answer goes inside the window",
+    () =>
+      Effect.gen(function* () {
+        const { graph, http, inbox, secret } = yield* facebookSetUp;
+        graph.message("A synthetic hello");
+        const read = yield* inbox.messages.read({ secret, revisions: new Map() });
+        if (read._tag !== "Read") return assert.fail(read._tag);
+        const [conversation] = read.conversations;
+        assert.strictEqual(conversation?.messages[0]?.text, "A synthetic hello");
+        assert.deepStrictEqual(
+          conversation?.participants.map((each) => each.platformId),
+          ["synthetic-reader"],
+        );
+        const again = yield* inbox.messages.read({
+          secret,
+          revisions: new Map([
+            [conversation?.platformConversationId ?? "", conversation?.revision ?? null],
+          ]),
+        });
+        assert.strictEqual(again._tag === "Read" ? again.conversations.length : -1, 0);
+        const startedAt = yield* DateTime.now;
+        const call = {
+          secret,
+          platformConversationId: conversation?.platformConversationId ?? "",
+          text: "A synthetic reply",
+          idempotencyKey: "message-1",
+          startedAt,
+        };
+        yield* http.next(
+          hosts.facebookGraph,
+          (request) => request.path.endsWith("/me/messages"),
+          "loseAnswer",
+        );
+        assert.deepStrictEqual(yield* inbox.messages.send(call), {
+          _tag: "Unconfirmed",
+          reason: "noResponse",
+        });
+        assert.strictEqual((yield* inbox.messages.find(call))._tag, "Sent");
+        graph.closeWindow();
+        const closed = yield* inbox.messages
+          .send({ ...call, idempotencyKey: "message-2" })
+          .pipe(Effect.flip);
+        assert.strictEqual(closed.reason, "windowClosed");
+        assert.strictEqual(graph.conversations()[0]?.messages.length, 2);
+      }),
   );
 
-  it.effect("a private reply answers a comment's author once, and a lost one is found in their conversation", () =>
-    Effect.gen(function* () {
-      const { graph, http, inbox, secret, postId } = yield* facebookSetUp;
-      const top = graph.comment(postId, "A synthetic question");
-      const call = { secret, platformCommentId: top, text: "A synthetic private answer", idempotencyKey: "private-1", startedAt: yield* DateTime.now };
-      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith("/me/messages"), "loseAnswer");
-      assert.deepStrictEqual(yield* inbox.privateReplies.send(call), { _tag: "Unconfirmed", reason: "noResponse" });
-      assert.strictEqual((yield* inbox.privateReplies.find(call))._tag, "Sent");
-      const twice = yield* inbox.privateReplies.send({ ...call, idempotencyKey: "private-2" }).pipe(Effect.flip);
-      assert.strictEqual(twice.reason, "alreadyAnswered");
-    }),
+  it.effect(
+    "a private reply answers a comment's author once, and a lost one is found in their conversation",
+    () =>
+      Effect.gen(function* () {
+        const { graph, http, inbox, secret, postId } = yield* facebookSetUp;
+        const top = graph.comment(postId, "A synthetic question");
+        const call = {
+          secret,
+          platformCommentId: top,
+          text: "A synthetic private answer",
+          idempotencyKey: "private-1",
+          startedAt: yield* DateTime.now,
+        };
+        yield* http.next(
+          hosts.facebookGraph,
+          (request) => request.path.endsWith("/me/messages"),
+          "loseAnswer",
+        );
+        assert.deepStrictEqual(yield* inbox.privateReplies.send(call), {
+          _tag: "Unconfirmed",
+          reason: "noResponse",
+        });
+        assert.strictEqual((yield* inbox.privateReplies.find(call))._tag, "Sent");
+        const twice = yield* inbox.privateReplies
+          .send({ ...call, idempotencyKey: "private-2" })
+          .pipe(Effect.flip);
+        assert.strictEqual(twice.reason, "alreadyAnswered");
+      }),
   );
 });
 
@@ -150,16 +235,43 @@ describe("Instagram's inbox", () => {
   const setUp = (way: "instagramLogin" | "facebookLogin") =>
     Effect.gen(function* () {
       const facebook = fakeFacebook();
-      const instagram = fakeInstagram(facebook.graphHandler, { pageToken: facebook.pageToken, accountId: facebook.instagramId });
-      const { http, layer } = layers({ ...facebook.handlers, ...instagram.handlers, [hosts.facebookGraph]: instagram.facebookGraph });
-      const adapter = yield* instagramAdapter({ instagramApp: app, metaApp: app, hosts, comments: true, messages: true, polling: quick }).pipe(Effect.provide(layer));
+      const instagram = fakeInstagram(facebook.graphHandler, {
+        pageToken: facebook.pageToken,
+        accountId: facebook.instagramId,
+      });
+      const { http, layer } = layers({
+        ...facebook.handlers,
+        ...instagram.handlers,
+        [hosts.facebookGraph]: instagram.facebookGraph,
+      });
+      const adapter = yield* instagramAdapter({
+        instagramApp: app,
+        metaApp: app,
+        hosts,
+        comments: true,
+        messages: true,
+        polling: quick,
+      }).pipe(Effect.provide(layer));
       const inbox = yield* instagramInbox({ metaApp: app, hosts }).pipe(Effect.provide(layer));
       if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("a page");
       const code = way === "instagramLogin" ? instagram.approve() : facebook.approve();
-      const started = yield* adapter.signIn.start({ state: "s", redirectUri: "https://app.peal.test/cb", server: null, login: way });
-      const [account] = yield* adapter.signIn.complete({ code, redirectUri: "https://app.peal.test/cb", kept: started.kept, server: null, login: way });
+      const started = yield* adapter.signIn.start({
+        state: "s",
+        redirectUri: "https://app.peal.test/cb",
+        server: null,
+        login: way,
+      });
+      const [account] = yield* adapter.signIn.complete({
+        code,
+        redirectUri: "https://app.peal.test/cb",
+        kept: started.kept,
+        server: null,
+        login: way,
+      });
       if (account === undefined) return yield* Effect.die("one account");
-      const live = yield* adapter.publish(yield* callOf(account.secret, "key-post", { media: [{ assetId: jpeg, altText: "" }] }));
+      const live = yield* adapter.publish(
+        yield* callOf(account.secret, "key-post", { media: [{ assetId: jpeg, altText: "" }] }),
+      );
       const postId = live._tag === "Live" ? live.platformPostId : "";
       const store = way === "instagramLogin" ? instagram.login : instagram.page;
       return { instagram, http, inbox, secret: account.secret, postId, store };
@@ -176,9 +288,21 @@ describe("Instagram's inbox", () => {
         assert.strictEqual(read.comments.length, 2);
         assert.strictEqual(read.comments[1]?.parentId, top);
         assert.strictEqual(read.comments[0]?.author?.handle, "@synthetic.reader");
-        const sent = yield* inbox.comments.reply({ secret, platformCommentId: top, text: "A synthetic answer", idempotencyKey: "r", startedAt: yield* DateTime.now });
+        const sent = yield* inbox.comments.reply({
+          secret,
+          platformCommentId: top,
+          text: "A synthetic answer",
+          idempotencyKey: "r",
+          startedAt: yield* DateTime.now,
+        });
         assert.strictEqual(sent._tag, "Sent");
-        const found = yield* inbox.comments.findReply({ secret, platformCommentId: top, text: "A synthetic answer", idempotencyKey: "r", startedAt: yield* DateTime.now });
+        const found = yield* inbox.comments.findReply({
+          secret,
+          platformCommentId: top,
+          text: "A synthetic answer",
+          idempotencyKey: "r",
+          startedAt: yield* DateTime.now,
+        });
         assert.strictEqual(found._tag, "Sent");
         yield* inbox.moderate!({ secret, platformCommentId: top, action: "hide" });
         assert.isTrue(store.comments.find((each) => each.id === top)?.hidden);
@@ -196,60 +320,110 @@ describe("Instagram's inbox", () => {
       if (read._tag !== "Read") return assert.fail(read._tag);
       const [conversation] = read.conversations;
       assert.strictEqual(conversation?.messages[0]?.text, "A synthetic hello");
-      const sent = yield* inbox.messages.send({ secret, platformConversationId: conversation?.platformConversationId ?? "", text: "A synthetic reply", idempotencyKey: "m", startedAt: yield* DateTime.now });
+      const sent = yield* inbox.messages.send({
+        secret,
+        platformConversationId: conversation?.platformConversationId ?? "",
+        text: "A synthetic reply",
+        idempotencyKey: "m",
+        startedAt: yield* DateTime.now,
+      });
       assert.strictEqual(sent._tag, "Sent");
-      assert.deepStrictEqual(instagram.sent().map((each) => each.text), ["A synthetic reply"]);
+      assert.deepStrictEqual(
+        instagram.sent().map((each) => each.text),
+        ["A synthetic reply"],
+      );
     }),
   );
 });
 
 describe("Threads' inbox", () => {
-  it.effect("reads the replies under a post at every depth, and answers one; a lost answer's container tells", () =>
-    Effect.gen(function* () {
-      const api = fakeThreads();
-      const graph = scripted(api.handler);
-      const { http, layer } = layers({ [hosts.threadsGraph]: graph.handler });
-      const adapter = yield* threadsAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(Effect.provide(layer));
-      const inbox = yield* threadsInbox({ hosts, polling: quick }).pipe(Effect.provide(layer));
-      if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("a page");
-      const [account] = yield* adapter.signIn.complete({ code: api.approve(), redirectUri: "https://app.peal.test/cb", kept: "", server: null });
-      if (account === undefined) return yield* Effect.die("one account");
-      const live = yield* adapter.publish(yield* callOf(account.secret, "key-post", { media: [] }));
-      const postId = live._tag === "Live" ? live.platformPostId : "";
-      const top = api.comment(postId, "A synthetic question");
-      const read = yield* inbox.comments.read({ secret: account.secret, platformPostId: postId });
-      if (read._tag !== "Read") return assert.fail(read._tag);
-      assert.strictEqual(read.comments[0]?.platformCommentId, top);
-      assert.strictEqual(read.comments[0]?.parentId, null);
-      const call = { secret: account.secret, platformCommentId: top, text: "A synthetic answer", idempotencyKey: "t", startedAt: yield* DateTime.now };
-      yield* http.next(hosts.threadsGraph, (request) => request.path.endsWith("/threads_publish"), "loseAnswer");
-      assert.strictEqual((yield* inbox.comments.reply(call))._tag, "Unconfirmed");
-      assert.strictEqual((yield* inbox.comments.findReply(call))._tag, "Sent");
-      assert.strictEqual(api.store.media.filter((each) => each.replyTo === top).length, 1);
-      const again = yield* inbox.comments.read({ secret: account.secret, platformPostId: postId });
-      assert.isTrue(again._tag === "Read" && again.comments.some((each) => each.fromSocialAccount && each.parentId === top));
-      // Threads has no messages: its adapter has none, which the inbox refuses before any call.
-      assert.isFalse("messages" in inbox);
+  it.effect(
+    "reads the replies under a post at every depth, and answers one; a lost answer's container tells",
+    () =>
+      Effect.gen(function* () {
+        const api = fakeThreads();
+        const graph = scripted(api.handler);
+        const { http, layer } = layers({ [hosts.threadsGraph]: graph.handler });
+        const adapter = yield* threadsAdapter({
+          app,
+          hosts,
+          optionalScopes: [],
+          polling: quick,
+        }).pipe(Effect.provide(layer));
+        const inbox = yield* threadsInbox({ hosts, polling: quick }).pipe(Effect.provide(layer));
+        if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("a page");
+        const [account] = yield* adapter.signIn.complete({
+          code: api.approve(),
+          redirectUri: "https://app.peal.test/cb",
+          kept: "",
+          server: null,
+        });
+        if (account === undefined) return yield* Effect.die("one account");
+        const live = yield* adapter.publish(
+          yield* callOf(account.secret, "key-post", { media: [] }),
+        );
+        const postId = live._tag === "Live" ? live.platformPostId : "";
+        const top = api.comment(postId, "A synthetic question");
+        const read = yield* inbox.comments.read({ secret: account.secret, platformPostId: postId });
+        if (read._tag !== "Read") return assert.fail(read._tag);
+        assert.strictEqual(read.comments[0]?.platformCommentId, top);
+        assert.strictEqual(read.comments[0]?.parentId, null);
+        const call = {
+          secret: account.secret,
+          platformCommentId: top,
+          text: "A synthetic answer",
+          idempotencyKey: "t",
+          startedAt: yield* DateTime.now,
+        };
+        yield* http.next(
+          hosts.threadsGraph,
+          (request) => request.path.endsWith("/threads_publish"),
+          "loseAnswer",
+        );
+        assert.strictEqual((yield* inbox.comments.reply(call))._tag, "Unconfirmed");
+        assert.strictEqual((yield* inbox.comments.findReply(call))._tag, "Sent");
+        assert.strictEqual(api.store.media.filter((each) => each.replyTo === top).length, 1);
+        const again = yield* inbox.comments.read({
+          secret: account.secret,
+          platformPostId: postId,
+        });
+        assert.isTrue(
+          again._tag === "Read" &&
+            again.comments.some((each) => each.fromSocialAccount && each.parentId === top),
+        );
+        // Threads has no messages: its adapter has none, which the inbox refuses before any call.
+        assert.isFalse("messages" in inbox);
 
-      // The same words answered under another comment are never taken for this answer.
-      const other = api.comment(postId, "Another synthetic question");
-      const elsewhere = { ...call, platformCommentId: other, idempotencyKey: "t-other" };
-      assert.strictEqual((yield* inbox.comments.findReply(elsewhere))._tag, "Unconfirmed");
+        // The same words answered under another comment are never taken for this answer.
+        const other = api.comment(postId, "Another synthetic question");
+        const elsewhere = { ...call, platformCommentId: other, idempotencyKey: "t-other" };
+        assert.strictEqual((yield* inbox.comments.findReply(elsewhere))._tag, "Unconfirmed");
 
-      // A publish that may have gone, whose container's status the token's refusal hides: unconfirmed, never sent again.
-      const third = api.comment(postId, "A third synthetic question");
-      yield* http.next(hosts.threadsGraph, (request) => request.path.endsWith("/threads_publish"), "loseAnswer");
-      // The container's status is read once while it processes, then once after the lost publish: the second is refused.
-      let statusReads = 0;
-      graph.answerNext(
-        (request) => request.method === "GET" && request.query.get("fields") === "status" && (statusReads += 1) === 2,
-        { status: 400, body: { error: { code: 190 } } },
-      );
-      const published = api.store.media.length;
-      const hidden = yield* inbox.comments.reply({ ...call, platformCommentId: third, idempotencyKey: "t-third" });
-      assert.strictEqual(statusReads, 2);
-      assert.strictEqual(hidden._tag, "Unconfirmed");
-      assert.strictEqual(api.store.media.length, published + 1);
-    }),
+        // A publish that may have gone, whose container's status the token's refusal hides: unconfirmed, never sent again.
+        const third = api.comment(postId, "A third synthetic question");
+        yield* http.next(
+          hosts.threadsGraph,
+          (request) => request.path.endsWith("/threads_publish"),
+          "loseAnswer",
+        );
+        // The container's status is read once while it processes, then once after the lost publish: the second is refused.
+        let statusReads = 0;
+        graph.answerNext(
+          (request) =>
+            request.method === "GET" &&
+            request.query.get("fields") === "status" &&
+            (statusReads += 1) === 2,
+          { status: 400, body: { error: { code: 190 } } },
+        );
+        const published = api.store.media.length;
+        const hidden = yield* inbox.comments.reply({
+          ...call,
+          platformCommentId: third,
+          idempotencyKey: "t-third",
+        });
+        assert.strictEqual(statusReads, 2);
+        assert.strictEqual(hidden._tag, "Unconfirmed");
+        assert.strictEqual(api.store.media.length, published + 1);
+      }),
   );
 });

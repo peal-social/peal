@@ -55,6 +55,8 @@ describe("a post read as a change leaves it", () => {
 
   it("taking the time back leaves a draft", () => {
     expect(madeOn({ _tag: "UnschedulePost", postId }, post({ _tag: "Draft" }))).toBe(true);
-    expect(madeOn({ _tag: "UnschedulePost", postId }, scheduledAt("2030-01-15T09:00:00Z"))).toBe(false);
+    expect(madeOn({ _tag: "UnschedulePost", postId }, scheduledAt("2030-01-15T09:00:00Z"))).toBe(
+      false,
+    );
   });
 });

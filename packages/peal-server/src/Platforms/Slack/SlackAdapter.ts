@@ -1,17 +1,24 @@
-import { Credentials } from "@distilled.cloud/slack/Credentials";
-import { Retry } from "@distilled.cloud/slack/Retry";
+import * as ResponseValidation from "@distilled.cloud/core/response-validation";
 import * as Chat from "@distilled.cloud/slack/chat";
+import { Credentials } from "@distilled.cloud/slack/Credentials";
 import * as Files from "@distilled.cloud/slack/files";
 import * as OAuth from "@distilled.cloud/slack/oauth";
-import * as ResponseValidation from "@distilled.cloud/core/response-validation";
+import { Retry } from "@distilled.cloud/slack/Retry";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import type { CallRefusal, ChangeCall, Outcome, PlatformAdapter, PublishCall, Reached } from "../Adapter.ts";
-import { unanswered, unknownOutcome } from "../Exchange.ts";
+import type {
+  CallRefusal,
+  ChangeCall,
+  Outcome,
+  PlatformAdapter,
+  PublishCall,
+  Reached,
+} from "../Adapter.ts";
 import { CallNotes } from "../CallNotes.ts";
+import { unanswered, unknownOutcome } from "../Exchange.ts";
 import { MediaFiles, streamOf } from "../MediaFiles.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
@@ -80,7 +87,12 @@ export const defaultSlackUploads = "https://files.slack.com";
  * public channel the app has not joined too (`chat:write.public`), and
  * uploading the images a message shows (`files:write`). None reads.
  */
-export const slackScopes: ReadonlyArray<string> = ["incoming-webhook", "chat:write", "chat:write.public", "files:write"];
+export const slackScopes: ReadonlyArray<string> = [
+  "incoming-webhook",
+  "chat:write",
+  "chat:write.public",
+  "files:write",
+];
 
 // What `oauth.v2.access` answers when it gives a bot token. The webhook's
 // own address is in it too, and never read. Peal's own schema: the SDK's
@@ -89,7 +101,10 @@ const Install = Schema.Struct({
   access_token: Schema.NonEmptyString,
   token_type: Schema.Literal("bot"),
   scope: Schema.String,
-  team: Schema.Struct({ id: Schema.String.check(Schema.isPattern(/^T[A-Z0-9]{2,30}$/u)), name: Schema.optionalKey(Schema.String) }),
+  team: Schema.Struct({
+    id: Schema.String.check(Schema.isPattern(/^T[A-Z0-9]{2,30}$/u)),
+    name: Schema.optionalKey(Schema.String),
+  }),
   incoming_webhook: Schema.Struct({
     channel: Schema.String,
     channel_id: Schema.String.check(Schema.isPattern(/^[CDG][A-Z0-9]{2,30}$/u)),
@@ -124,7 +139,11 @@ const mediaCodes: ReadonlySet<string> = new Set([
   "storage_limit_reached",
 ]);
 
-const rateLimitCodes: ReadonlySet<string> = new Set(["rate_limited", "ratelimited", "message_limit_exceeded"]);
+const rateLimitCodes: ReadonlySet<string> = new Set([
+  "rate_limited",
+  "ratelimited",
+  "message_limit_exceeded",
+]);
 
 type Answered = Extract<SdkFailure, { readonly _tag: "Answered" }>;
 
@@ -139,12 +158,16 @@ type Answered = Extract<SdkFailure, { readonly _tag: "Answered" }>;
 const refusalOf = (failure: Answered, call: "post" | "upload"): CallRefusal | null => {
   const code = failure.code;
   if (failure.status === 429 || (code !== null && rateLimitCodes.has(code))) {
-    return new RateLimited({ code: null, retryAfterMillis: failure.retryAfterMillis });
+    return RateLimited.make({ code: null, retryAfterMillis: failure.retryAfterMillis });
   }
-  if (failure.status === 401 || code === "missing_scope" || code === "team_access_not_granted") return new TokenRefused();
+  if (failure.status === 401 || code === "missing_scope" || code === "team_access_not_granted")
+    return TokenRefused.make();
   if (failure.status >= 500 || code === null) return null;
-  if (call === "post" && cannotPostCodes.has(code)) return new ContentRefused({ code: "cannotPost" });
-  return mediaCodes.has(code) ? new MediaRefused({ code: `slack:${code}` }) : new ContentRefused({ code: `slack:${code}` });
+  if (call === "post" && cannotPostCodes.has(code))
+    return ContentRefused.make({ code: "cannotPost" });
+  return mediaCodes.has(code)
+    ? MediaRefused.make({ code: `slack:${code}` })
+    : ContentRefused.make({ code: `slack:${code}` });
 };
 
 /** A failed call that changes nothing anyone sees (an upload, a read, a change safe to make again). */
@@ -153,9 +176,9 @@ const plainFailure = (failure: SdkFailure, call: "post" | "upload" = "upload"): 
     case "NoAnswer":
       return unanswered(failure.noAnswer);
     case "Unreadable":
-      return new Unavailable({ code: "unreadableAnswer" });
+      return Unavailable.make({ code: "unreadableAnswer" });
     case "Answered":
-      return refusalOf(failure, call) ?? new Unavailable({ code: `http${failure.status}` });
+      return refusalOf(failure, call) ?? Unavailable.make({ code: `http${failure.status}` });
   }
 };
 
@@ -168,12 +191,15 @@ const postFailure = (failure: SdkFailure): Effect.Effect<Outcome, CallRefusal> =
       return Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" });
     case "Answered": {
       const refusal = refusalOf(failure, "post");
-      return refusal === null ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" }) : Effect.fail(refusal);
+      return refusal === null
+        ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" })
+        : Effect.fail(refusal);
     }
   }
 };
 
-const reveal = (value: string | Redacted.Redacted<string>) => (typeof value === "string" ? value : Redacted.value(value));
+const reveal = (value: string | Redacted.Redacted<string>) =>
+  typeof value === "string" ? value : Redacted.value(value);
 
 export const slackAdapter = (settings: SlackSettings) =>
   Effect.gen(function* () {
@@ -183,14 +209,22 @@ export const slackAdapter = (settings: SlackSettings) =>
     const api = settings.api.replace(/\/+$/u, "");
     const uploadsOrigin = new URL(settings.uploads).origin;
     const settle = settings.settle ?? Duration.seconds(2);
-    const notReadyWaits = settings.notReadyWaits ?? [Duration.seconds(5), Duration.seconds(30), Duration.minutes(1), Duration.minutes(2)];
+    const notReadyWaits = settings.notReadyWaits ?? [
+      Duration.seconds(5),
+      Duration.seconds(30),
+      Duration.minutes(1),
+      Duration.minutes(2),
+    ];
 
     /** One SDK call with `token` (empty for the token exchange, which then sends no `Authorization`). */
     const onSlack =
       (token: string, limits: Partial<Limits> = {}) =>
       <A, E, R>(call: Effect.Effect<A, E, R>) =>
         call.pipe(
-          withSdk({ credentials: Credentials, retry: Retry }, { token: Redacted.make(token), apiBaseUrl: api }),
+          withSdk(
+            { credentials: Credentials, retry: Retry },
+            { token: Redacted.make(token), apiBaseUrl: api },
+          ),
           withLimits(limits),
           Effect.provideService(PlatformHttp, http),
           Effect.mapError(sdkFailureOf),
@@ -198,15 +232,35 @@ export const slackAdapter = (settings: SlackSettings) =>
 
     // --- Signing in -----------------------------------------------------
 
-    const start = ({ state, redirectUri }: { readonly state: string; readonly redirectUri: string; readonly server: string | null }) =>
+    const start = ({
+      state,
+      redirectUri,
+    }: {
+      readonly state: string;
+      readonly redirectUri: string;
+      readonly server: string | null;
+    }) =>
       Effect.sync(() => {
         const url = new URL("/oauth/v2/authorize", new URL(api).origin);
-        url.search = new URLSearchParams({ client_id: settings.clientId, redirect_uri: redirectUri, scope: slackScopes.join(","), state }).toString();
+        url.search = new URLSearchParams({
+          client_id: settings.clientId,
+          redirect_uri: redirectUri,
+          scope: slackScopes.join(","),
+          state,
+        }).toString();
         // Without PKCE, completing the install needs nothing kept.
         return { url: url.href, kept: "", server: null };
       });
 
-    const complete = ({ code, redirectUri }: { readonly code: string; readonly redirectUri: string; readonly kept: string; readonly server: string | null }) =>
+    const complete = ({
+      code,
+      redirectUri,
+    }: {
+      readonly code: string;
+      readonly redirectUri: string;
+      readonly kept: string;
+      readonly server: string | null;
+    }) =>
       Effect.gen(function* () {
         const answer = yield* OAuth.v2Access({
           client_id: settings.clientId,
@@ -219,28 +273,43 @@ export const slackAdapter = (settings: SlackSettings) =>
           onSlack(""),
           Effect.catch((failure) =>
             Effect.gen(function* () {
-              if (failure._tag === "Answered" && failure.status < 500 && failure.status !== 429 && failure.code !== null && !rateLimitCodes.has(failure.code)) {
+              if (
+                failure._tag === "Answered" &&
+                failure.status < 500 &&
+                failure.status !== 429 &&
+                failure.code !== null &&
+                !rateLimitCodes.has(failure.code)
+              ) {
                 if (appRefusals.has(failure.code)) {
-                  yield* Effect.logError("Slack refused Peal's app: check SLACK_CLIENT_ID and SLACK_CLIENT_SECRET");
+                  yield* Effect.logError(
+                    "Slack refused Peal's app: check SLACK_CLIENT_ID and SLACK_CLIENT_SECRET",
+                  );
                 }
-                return yield* new SignInRefused({ reason: "failed" });
+                return yield* SignInRefused.make({ reason: "failed" });
               }
               const refusal = plainFailure(failure);
-              return yield* refusal._tag === "Unavailable" ? refusal : new Unavailable({ code: refusal._tag === "RateLimited" ? "rateLimited" : null });
+              return yield* refusal._tag === "Unavailable"
+                ? refusal
+                : Unavailable.make({ code: refusal._tag === "RateLimited" ? "rateLimited" : null });
             }),
           ),
         );
         // The SDK may hand the token as `Redacted`: read as text, it is sealed with the account's set and nowhere else.
-        const install = Schema.decodeUnknownOption(Install)({ ...answer, access_token: answer.access_token === undefined ? undefined : reveal(answer.access_token) });
-        if (Option.isNone(install)) return yield* new SignInRefused({ reason: "failed" });
+        const install = Schema.decodeUnknownOption(Install)({
+          ...answer,
+          access_token: answer.access_token === undefined ? undefined : reveal(answer.access_token),
+        });
+        if (Option.isNone(install)) return yield* SignInRefused.make({ reason: "failed" });
         const { access_token: token, incoming_webhook: webhook, team } = install.value;
         // Slack's picker offers direct messages too (`D…`): Peal posts to channels only.
-        if (webhook.channel_id.startsWith("D")) return yield* new SignInRefused({ reason: "chatKindNotSupported" });
+        if (webhook.channel_id.startsWith("D"))
+          return yield* SignInRefused.make({ reason: "chatKindNotSupported" });
         const scopes = install.value.scope
           .split(",")
           .map((scope) => scope.trim())
           .filter((scope) => scope !== "");
-        if (!slackScopes.every((scope) => scopes.includes(scope))) return yield* new SignInRefused({ reason: "denied" });
+        if (!slackScopes.every((scope) => scopes.includes(scope)))
+          return yield* SignInRefused.make({ reason: "denied" });
         const accountId = `${team.id}/${webhook.channel_id}`;
         const name = team.name?.trim() ?? "";
         const reached: Reached = {
@@ -248,7 +317,11 @@ export const slackAdapter = (settings: SlackSettings) =>
           handle: `#${webhook.channel.trim().replace(/^#+/u, "")}`,
           displayName: name === "" ? null : name,
           avatarUrl: null,
-          secret: { accessToken: token, refreshToken: null, account: { id: accountId, server: null } },
+          secret: {
+            accessToken: token,
+            refreshToken: null,
+            account: { id: accountId, server: null },
+          },
           lifetime: { _tag: "Lasting" },
           scopes,
         };
@@ -258,29 +331,37 @@ export const slackAdapter = (settings: SlackSettings) =>
     // --- Publishing -----------------------------------------------------
 
     const channelIn = (call: { readonly grant: PublishCall["grant"] }) =>
-      Option.match(channelOf(call.grant.secret.account?.id ?? ""), {
-        onNone: () => Effect.fail(new TokenRefused()),
-        onSome: (channel) => Effect.succeed(channel),
-      });
+      Effect.fromOption(channelOf(call.grant.secret.account?.id ?? ""), () => TokenRefused.make());
 
     /** Deletes files no message shows, as far as Slack lets it: one it keeps is left. */
     const deleteFiles = (token: string, ids: ReadonlyArray<string>) =>
-      Effect.forEach(ids, (file) => Files.deleteFile({ file }).pipe(onSlack(token), Effect.ignore), { discard: true });
+      Effect.forEach(
+        ids,
+        (file) => Files.deleteFile({ file }).pipe(onSlack(token), Effect.ignore),
+        { discard: true },
+      );
 
     /** Uploads one file, shared nowhere: its ticket, then its bytes to Slack's upload host only. */
     const uploadOne = (call: PublishCall, attached: PublishCall["media"][number]) =>
       Effect.gen(function* () {
         const token = call.grant.secret.accessToken;
-        const file = yield* files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId });
+        const file = yield* files.deliver({
+          workspaceId: call.workspaceId,
+          assetId: attached.assetId,
+        });
         const written = attached.altText.trim();
         const ticket = yield* Files.getUploadURLExternal({
           filename: file.fileName,
           length: file.byteSize,
           ...(written === "" ? {} : { alt_txt: written.slice(0, maxAltText) }),
-        }).pipe(onSlack(token), Effect.mapError((failure) => plainFailure(failure)));
+        }).pipe(
+          onSlack(token),
+          Effect.mapError((failure) => plainFailure(failure)),
+        );
         // The bytes go only to Slack's upload host: the address is Slack's answer, a ticket for one file.
         const address = URL.parse(ticket.upload_url);
-        if (address === null || address.origin !== uploadsOrigin) return yield* new Unavailable({ code: "uploadHost" });
+        if (address === null || address.origin !== uploadsOrigin)
+          return yield* Unavailable.make({ code: "uploadHost" });
         // Streamed, a chunk in memory at a time, after one of the process's upload slots is taken.
         const answer = yield* Effect.scoped(
           files.hold(file).pipe(
@@ -295,9 +376,11 @@ export const slackAdapter = (settings: SlackSettings) =>
               }),
             ),
           ),
-        ).pipe(Effect.mapError((failed) => (failed._tag === "NoAnswer" ? unanswered(failed) : failed)));
+        ).pipe(
+          Effect.mapError((failed) => (failed._tag === "NoAnswer" ? unanswered(failed) : failed)),
+        );
         // "Slack will return HTTP 200 if the upload is successful."
-        if (answer.status !== 200) return yield* new Unavailable({ code: `http${answer.status}` });
+        if (answer.status !== 200) return yield* Unavailable.make({ code: `http${answer.status}` });
         const uploaded: UploadedFile = { id: ticket.file_id, altText: altTextOf(attached.altText) };
         return uploaded;
       });
@@ -331,7 +414,8 @@ export const slackAdapter = (settings: SlackSettings) =>
         const options = call.options?.platform === "slack" ? call.options : undefined;
         const unfurl = options?.unfurlLinks === true;
         const fallback = fallbackTextOf(text, uploaded);
-        const root = call.replyTo === null ? Option.none<SlackMessage>() : messageOf(call.replyTo.root);
+        const root =
+          call.replyTo === null ? Option.none<SlackMessage>() : messageOf(call.replyTo.root);
         // The step that makes the post visible: noted first, and once it may have reached Slack, never sent again.
         yield* notes.note(call.idempotencyKey, "send");
         const postOnce = Chat.postMessage({
@@ -344,7 +428,10 @@ export const slackAdapter = (settings: SlackSettings) =>
         }).pipe(onSlack(token), Effect.result);
         // Image blocks Slack refuses (`invalid_blocks`): most likely a file not scanned yet. Nothing was posted: post again after each wait.
         const notReady = (result: Effect.Success<typeof postOnce>) =>
-          uploaded.length > 0 && result._tag === "Failure" && result.failure._tag === "Answered" && result.failure.code === "invalid_blocks";
+          uploaded.length > 0 &&
+          result._tag === "Failure" &&
+          result.failure._tag === "Answered" &&
+          result.failure.code === "invalid_blocks";
         let result = yield* postOnce;
         for (const wait of notReadyWaits) {
           if (!notReady(result)) break;
@@ -352,18 +439,34 @@ export const slackAdapter = (settings: SlackSettings) =>
           result = yield* postOnce;
         }
         if (notReady(result)) {
-          yield* deleteFiles(token, uploaded.map(({ id }) => id));
-          return yield* new MediaRefused({ code: "slack:invalid_blocks" });
+          yield* deleteFiles(
+            token,
+            uploaded.map(({ id }) => id),
+          );
+          return yield* MediaRefused.make({ code: "slack:invalid_blocks" });
         }
         if (result._tag === "Failure") {
           // A refusal is definite: nothing shows the files, which go. After an unknown outcome the message may show them.
           return yield* postFailure(result.failure).pipe(
-            Effect.tapError(() => deleteFiles(token, uploaded.map(({ id }) => id))),
+            Effect.tapError(() =>
+              deleteFiles(
+                token,
+                uploaded.map(({ id }) => id),
+              ),
+            ),
           );
         }
         const posted = result.success;
-        const platformPostId = postIdOf({ channel: posted.channel, ts: posted.ts, files: uploaded.map(({ id }) => id) });
-        const outcome: Outcome = { _tag: "Live", platformPostId, permalink: yield* permalinkOf(token, posted.channel, posted.ts) };
+        const platformPostId = postIdOf({
+          channel: posted.channel,
+          ts: posted.ts,
+          files: uploaded.map(({ id }) => id),
+        });
+        const outcome: Outcome = {
+          _tag: "Live",
+          platformPostId,
+          permalink: yield* permalinkOf(token, posted.channel, posted.ts),
+        };
         return outcome;
       });
 
@@ -376,7 +479,9 @@ export const slackAdapter = (settings: SlackSettings) =>
      */
     const resume = (call: PublishCall) =>
       Effect.flatMap(notes.read(call.idempotencyKey), (note) =>
-        Option.isNone(note) ? publish(call) : Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
+        Option.isNone(note)
+          ? publish(call)
+          : Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
       );
 
     // --- Changing -------------------------------------------------------
@@ -386,11 +491,13 @@ export const slackAdapter = (settings: SlackSettings) =>
       Effect.gen(function* () {
         const channel = yield* channelIn(call);
         const message = messageOf(call.platformPostId);
-        if (Option.isNone(message) || message.value.channel !== channel) return yield* new ContentRefused({ code: "invalidPlatformId" });
+        if (Option.isNone(message) || message.value.channel !== channel)
+          return yield* ContentRefused.make({ code: "invalidPlatformId" });
         return message.value;
       });
 
-    const isGone = (failure: SdkFailure) => failure._tag === "Answered" && failure.code === "message_not_found";
+    const isGone = (failure: SdkFailure) =>
+      failure._tag === "Answered" && failure.code === "message_not_found";
 
     /** Deletes the message, then the images it showed, which nothing else shows; a message gone already is gone. */
     const remove = (call: ChangeCall) =>
@@ -400,7 +507,9 @@ export const slackAdapter = (settings: SlackSettings) =>
         const gone = yield* Chat.deleteChat({ channel: message.channel, ts: message.ts }).pipe(
           onSlack(token),
           Effect.as(false),
-          Effect.catch((failure) => (isGone(failure) ? Effect.succeed(true) : Effect.fail(plainFailure(failure, "post")))),
+          Effect.catch((failure) =>
+            isGone(failure) ? Effect.succeed(true) : Effect.fail(plainFailure(failure, "post")),
+          ),
         );
         yield* deleteFiles(token, message.files);
         return { alreadyGone: gone };
@@ -419,11 +528,20 @@ export const slackAdapter = (settings: SlackSettings) =>
         yield* Chat.updateChat(
           shown.length === 0
             ? { channel: message.channel, ts: message.ts, text }
-            : { channel: message.channel, ts: message.ts, blocks: blocksOf(text, shown), text: Option.getOrElse(fallbackTextOf(text, shown), () => text) },
+            : {
+                channel: message.channel,
+                ts: message.ts,
+                blocks: blocksOf(text, shown),
+                text: Option.getOrElse(fallbackTextOf(text, shown), () => text),
+              },
         ).pipe(
           onSlack(call.grant.secret.accessToken),
           Effect.asVoid,
-          Effect.catch((failure) => Effect.fail(isGone(failure) ? new ContentRefused({ code: "postGone" }) : plainFailure(failure, "post"))),
+          Effect.mapError((failure) =>
+            isGone(failure)
+              ? ContentRefused.make({ code: "postGone" })
+              : plainFailure(failure, "post"),
+          ),
         );
       });
 
@@ -438,4 +556,3 @@ export const slackAdapter = (settings: SlackSettings) =>
     };
     return adapter;
   });
-

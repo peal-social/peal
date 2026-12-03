@@ -17,7 +17,9 @@ export class Outgoing extends Domain.View(
     key: Comment,
     state: Schema.Struct({
       socialAccountId: Schema.NullOr(SocialAccountId),
-      replies: Schema.Array(Schema.Struct({ replyId: ReplyId, text: Schema.String, pending: Schema.Boolean })),
+      replies: Schema.Array(
+        Schema.Struct({ replyId: ReplyId, text: Schema.String, pending: Schema.Boolean }),
+      ),
     }),
     initial: { socialAccountId: null, replies: [] },
     evolve: {
@@ -25,8 +27,14 @@ export class Outgoing extends Domain.View(
         socialAccountId: e.socialAccountId,
         replies: [...v.replies, { replyId: e.replyId, text: e.text, pending: true }],
       }),
-      ReplySent: (v, e) => ({ ...v, replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)) }),
-      ReplyFailed: (v, e) => ({ ...v, replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)) }),
+      ReplySent: (v, e) => ({
+        ...v,
+        replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)),
+      }),
+      ReplyFailed: (v, e) => ({
+        ...v,
+        replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)),
+      }),
       ReplyUnconfirmed: (v, e) => ({
         ...v,
         replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)),
@@ -36,8 +44,14 @@ export class Outgoing extends Domain.View(
         socialAccountId: e.socialAccountId,
         replies: [...v.replies, { replyId: e.replyId, text: e.text, pending: true }],
       }),
-      PrivateReplySent: (v, e) => ({ ...v, replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)) }),
-      PrivateReplyFailed: (v, e) => ({ ...v, replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)) }),
+      PrivateReplySent: (v, e) => ({
+        ...v,
+        replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)),
+      }),
+      PrivateReplyFailed: (v, e) => ({
+        ...v,
+        replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)),
+      }),
       PrivateReplyUnconfirmed: (v, e) => ({
         ...v,
         replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)),

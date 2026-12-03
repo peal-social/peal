@@ -26,12 +26,22 @@ export class Providers extends Domain.View(
     }),
     initial: { connections: {}, choices: {} },
     evolve: {
-      ProviderConnected: (s, e) => ({ ...s, connections: { ...s.connections, [e.provider]: { address: e.address } } }),
-      ProviderDisconnected: (s, e) => ({
-        connections: Object.fromEntries(Object.entries(s.connections).filter(([provider]) => provider !== e.provider)),
-        choices: Object.fromEntries(Object.entries(s.choices).filter(([use]) => !e.unset.some((u) => u === use))),
+      ProviderConnected: (s, e) => ({
+        ...s,
+        connections: { ...s.connections, [e.provider]: { address: e.address } },
       }),
-      ModelChosen: (s, e) => ({ ...s, choices: { ...s.choices, [e.use]: { provider: e.provider, model: e.model } } }),
+      ProviderDisconnected: (s, e) => ({
+        connections: Object.fromEntries(
+          Object.entries(s.connections).filter(([provider]) => provider !== e.provider),
+        ),
+        choices: Object.fromEntries(
+          Object.entries(s.choices).filter(([use]) => !e.unset.some((u) => u === use)),
+        ),
+      }),
+      ModelChosen: (s, e) => ({
+        ...s,
+        choices: { ...s.choices, [e.use]: { provider: e.provider, model: e.model } },
+      }),
       ModelCleared: (s, e) => ({
         ...s,
         choices: Object.fromEntries(Object.entries(s.choices).filter(([use]) => use !== e.use)),

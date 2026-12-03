@@ -87,10 +87,17 @@ export class OpenRequests extends Domain.View(
           },
         },
       }),
-      ConfirmationAwaited: (v, e, { source }) => changed(v, source.id, { waiting: "link", until: e.until }),
-      RequestLeftToStaff: (v, e, { source }) => changed(v, source.id, { waiting: "staff", why: e.why, until: null }),
+      ConfirmationAwaited: (v, e, { source }) =>
+        changed(v, source.id, { waiting: "link", until: e.until }),
+      RequestLeftToStaff: (v, e, { source }) =>
+        changed(v, source.id, { waiting: "staff", why: e.why, until: null }),
       RequestTied: (v, e, { source }) =>
-        changed(v, source.id, { waiting: "provider", why: null, until: null, customerId: e.customerId }),
+        changed(v, source.id, {
+          waiting: "provider",
+          why: null,
+          until: null,
+          customerId: e.customerId,
+        }),
       RequestDecided: (v, _, { source }) => changed(v, source.id, { waiting: "provider" }),
       RequestApplied: (v, _, { source }) => settled(v, source.id),
       RequestRefused: (v, _, { source }) => settled(v, source.id),

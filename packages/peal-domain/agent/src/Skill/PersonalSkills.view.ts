@@ -27,7 +27,10 @@ export class PersonalSkills extends Domain.View(
     initial: { skills: [] },
     evolve: foldSkills,
   },
-  { description: "Your own skills in the workspace: each name and its instructions. Needs assistant:use." },
+  {
+    description:
+      "Your own skills in the workspace: each name and its instructions. Needs assistant:use.",
+  },
 ) {}
 
 export const PersonalSkillsLive = PersonalSkills.toLayer(
@@ -36,7 +39,7 @@ export const PersonalSkillsLive = PersonalSkills.toLayer(
       const { workspaceId, userId } = deskOf(request.key.id);
       yield* memberWith(useAssistant, workspaceId);
       const actor = yield* CurrentActor;
-      if (actor._tag !== "Member" || actor.userId !== userId) return yield* new SkillNotFound();
+      if (actor._tag !== "Member" || actor.userId !== userId) return yield* SkillNotFound.make();
     }),
   ),
 );

@@ -39,5 +39,8 @@ export class InternalApi extends Domain.Api(
     streams: [],
     queries: [],
   },
-  { description: "Social accounts as the server's sign-in routes, its gate and its erasures reach them, in process." },
+  {
+    description:
+      "Social accounts as the server's sign-in routes, its gate and its erasures reach them, in process.",
+  },
 ) {}

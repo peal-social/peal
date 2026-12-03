@@ -4,13 +4,8 @@ import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Account } from "peal-stacks-account/Stack";
-
 import { environment } from "./src/Environment.ts";
-import {
-  environmentSettings,
-  environmentStages,
-  isEnvironmentStage,
-} from "./src/Settings.ts";
+import { environmentSettings, environmentStages, isEnvironmentStage } from "./src/Settings.ts";
 import { sshConnector } from "./src/SshConnector.ts";
 import { Environment } from "./src/Stack.ts";
 
@@ -33,8 +28,8 @@ export default Environment.make(
     if (!isEnvironmentStage(stage)) {
       return yield* Effect.die(
         new Error(
-          `The Environment stack has the stages ${environmentStages.join(" and ")}, not "${stage}": pass --stage.`
-        )
+          `The Environment stack has the stages ${environmentStages.join(" and ")}, not "${stage}": pass --stage.`,
+        ),
       );
     }
     const account = yield* Account.stage.peal;
@@ -44,5 +39,5 @@ export default Environment.make(
       yield* sshConnector(settings, outputs.sshTunnelToken);
     }
     return outputs;
-  })
+  }),
 );

@@ -14,7 +14,10 @@ import { Invitee } from "./Invitee.ts";
  * by inviting the address anew. One that ended before its email went (its
  * key shredded) is not emailed.
  */
-export class Inviting extends Domain.Policy("Inviting", { from: Workspace, on: [InvitationSent] }) {}
+export class Inviting extends Domain.Policy("Inviting", {
+  from: Workspace,
+  on: [InvitationSent],
+}) {}
 
 export const InvitingLive = Inviting.toLayer(
   Effect.gen(function* () {

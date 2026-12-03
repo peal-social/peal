@@ -8,7 +8,13 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { readAnalytics } from "../Permissions.ts";
 import { PostLedger } from "../Post/PostLedger.projection.ts";
-import { checkRange, InvalidRange, maxRangeDays, Range, type Range as RangeType } from "../Range.ts";
+import {
+  checkRange,
+  InvalidRange,
+  maxRangeDays,
+  Range,
+  type Range as RangeType,
+} from "../Range.ts";
 import { keptSince } from "../Retention.ts";
 import { Snapshots, WorkspaceSummary } from "../Snapshots.ts";
 import { SocialAccountLedger } from "../SocialAccount/SocialAccountLedger.projection.ts";
@@ -65,10 +71,15 @@ export const ComparisonLive = Comparison.toLayer(
       if (invalid !== undefined) return yield* invalid;
       const now = yield* DateTime.now;
       const before = previousRange({ from: range.from, to: range.to });
-      const current = yield* snapshots.summary(actor.workspaceId, { from: range.from, to: range.to });
+      const current = yield* snapshots.summary(actor.workspaceId, {
+        from: range.from,
+        to: range.to,
+      });
       const previous = yield* snapshots.summary(actor.workspaceId, before);
       const since = instantOf(before.from);
-      const previousKept = current.socialAccounts.every((line) => keptSince(line.platform, since, now));
+      const previousKept = current.socialAccounts.every((line) =>
+        keptSince(line.platform, since, now),
+      );
       return { current, previousRange: before, previous, previousKept };
     });
   }),

@@ -20,7 +20,9 @@ export const JournalDayRemovalLive = JournalDayRemoval.toLayer(
   Effect.gen(function* () {
     const days = yield* JournalDay;
     return Effect.fn(function* ({ source }) {
-      yield* days.rewrite(source, new DropJournalDay(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* days
+        .rewrite(source, DropJournalDay.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

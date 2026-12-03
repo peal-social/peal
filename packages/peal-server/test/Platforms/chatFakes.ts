@@ -8,13 +8,20 @@ import type { Incoming, Reply } from "./fakeServers.ts";
 /** A request's parameters, from a JSON, a form or a multipart body; files by field name. */
 export interface Params {
   readonly fields: Readonly<Record<string, string>>;
-  readonly files: ReadonlyArray<{ readonly name: string; readonly fileName: string; readonly contentType: string; readonly size: number }>;
+  readonly files: ReadonlyArray<{
+    readonly name: string;
+    readonly fileName: string;
+    readonly contentType: string;
+    readonly size: number;
+  }>;
 }
 
 const decoder = new TextDecoder();
 
 const multipartOf = (request: Incoming): Params => {
-  const boundary = /boundary=(?<b>[^;]+)/u.exec(request.headers["content-type"] ?? "")?.groups?.["b"];
+  const boundary = /boundary=(?<b>[^;]+)/u.exec(request.headers["content-type"] ?? "")?.groups?.[
+    "b"
+  ];
   if (boundary === undefined) return { fields: {}, files: [] };
   const text = decoder.decode(request.bytes);
   const fields: Record<string, string> = {};
@@ -28,7 +35,13 @@ const multipartOf = (request: Incoming): Params => {
     if (name === undefined) continue;
     const fileName = /filename="(?<f>[^"]*)"/u.exec(head)?.groups?.["f"];
     if (fileName === undefined) fields[name] = body;
-    else files.push({ name, fileName, contentType: /Content-Type: (?<t>.+)/iu.exec(head)?.groups?.["t"]?.trim() ?? "", size: body.length });
+    else
+      files.push({
+        name,
+        fileName,
+        contentType: /Content-Type: (?<t>.+)/iu.exec(head)?.groups?.["t"]?.trim() ?? "",
+        size: body.length,
+      });
   }
   return { fields, files };
 };
@@ -42,10 +55,12 @@ export const paramsOf = (request: Incoming): Params => {
 const bodyParamsOf = (request: Incoming): Params => {
   const type = request.headers["content-type"] ?? "";
   if (type.startsWith("multipart/form-data")) return multipartOf(request);
-  if (type.startsWith("application/x-www-form-urlencoded")) return { fields: Object.fromEntries(new URLSearchParams(request.text)), files: [] };
+  if (type.startsWith("application/x-www-form-urlencoded"))
+    return { fields: Object.fromEntries(new URLSearchParams(request.text)), files: [] };
   const fields: Record<string, string> = {};
   if (request.json !== null && typeof request.json === "object") {
-    for (const [key, value] of Object.entries(request.json)) fields[key] = typeof value === "string" ? value : JSON.stringify(value);
+    for (const [key, value] of Object.entries(request.json))
+      fields[key] = typeof value === "string" ? value : JSON.stringify(value);
   }
   return { fields, files: [] };
 };
@@ -72,14 +87,36 @@ export interface TelegramMessage {
  */
 export const fakeTelegram = () => {
   const messages: Array<TelegramMessage> = [];
-  const requests: Array<{ readonly method: string; readonly params: Params; readonly path: string }> = [];
+  const requests: Array<{
+    readonly method: string;
+    readonly params: Params;
+    readonly path: string;
+  }> = [];
   let next = 100;
   let revoked = false;
   // The bot was removed from the chats, or may no longer post there: Telegram's 403.
   let kicked = false;
-  const chats: Record<string, { readonly id: number; readonly type: string; readonly title?: string; readonly username?: string }> = {
-    "@peal_synthetic": { id: -1001234, type: "channel", title: "Peal synthetic", username: "peal_synthetic" },
-    "-1001234": { id: -1001234, type: "channel", title: "Peal synthetic", username: "peal_synthetic" },
+  const chats: Record<
+    string,
+    {
+      readonly id: number;
+      readonly type: string;
+      readonly title?: string;
+      readonly username?: string;
+    }
+  > = {
+    "@peal_synthetic": {
+      id: -1001234,
+      type: "channel",
+      title: "Peal synthetic",
+      username: "peal_synthetic",
+    },
+    "-1001234": {
+      id: -1001234,
+      type: "channel",
+      title: "Peal synthetic",
+      username: "peal_synthetic",
+    },
     "@peal_readers": { id: -1005678, type: "supergroup", title: "Peal readers" },
     "@someone": { id: 42, type: "private" },
     "@peal_muted": { id: -1009999, type: "channel", title: "Muted" },
@@ -87,17 +124,31 @@ export const fakeTelegram = () => {
   const ok = (result: unknown): Reply => ({ status: 200, body: { ok: true, result } });
   const refused = (status: number, parameters?: unknown): Reply => ({
     status,
-    body: { ok: false, error_code: status, description: "a synthetic refusal", ...(parameters === undefined ? {} : { parameters }) },
+    body: {
+      ok: false,
+      error_code: status,
+      description: "a synthetic refusal",
+      ...(parameters === undefined ? {} : { parameters }),
+    },
   });
-  const chatOf = (id: string) => chats[id] ?? Object.values(chats).find((chat) => String(chat.id) === id);
-  const messageOf = (chat: { readonly id: number; readonly type: string; readonly username?: string }, id: number) => ({
+  const chatOf = (id: string) =>
+    chats[id] ?? Object.values(chats).find((chat) => String(chat.id) === id);
+  const messageOf = (
+    chat: { readonly id: number; readonly type: string; readonly username?: string },
+    id: number,
+  ) => ({
     message_id: id,
     date: Math.floor(Date.now() / 1000),
-    chat: { id: chat.id, type: chat.type, ...(chat.username === undefined ? {} : { username: chat.username }) },
+    chat: {
+      id: chat.id,
+      type: chat.type,
+      ...(chat.username === undefined ? {} : { username: chat.username }),
+    },
   });
   const handler = (request: Incoming): Reply => {
     const match = /^\/bot(?<token>[^/]+)\/(?<method>\w+)$/u.exec(request.path);
-    if (match?.groups === undefined) return { status: 404, body: { ok: false, error_code: 404, description: "Not Found" } };
+    if (match?.groups === undefined)
+      return { status: 404, body: { ok: false, error_code: 404, description: "Not Found" } };
     const { token, method } = match.groups as { token: string; method: string };
     const params = paramsOf(request);
     requests.push({ method, params, path: request.path });
@@ -127,7 +178,13 @@ export const fakeTelegram = () => {
               ...chat,
               accent_color_id: 0,
               max_reaction_count: 11,
-              accepted_gift_types: { unlimited_gifts: false, limited_gifts: false, unique_gifts: false, premium_subscription: false, gifts_from_channels: false },
+              accepted_gift_types: {
+                unlimited_gifts: false,
+                limited_gifts: false,
+                unique_gifts: false,
+                premium_subscription: false,
+                gifts_from_channels: false,
+              },
             });
       case "getChatMember": {
         if (chat === undefined) return refused(400);
@@ -159,12 +216,21 @@ export const fakeTelegram = () => {
         if (chat === undefined) return refused(400, { migrate_to_chat_id: -1007777 });
         if (kicked) return refused(403);
         next += 1;
-        messages.push({ id: next, method, params, text: params.fields["text"] ?? params.fields["caption"] ?? "", deleted: false });
+        messages.push({
+          id: next,
+          method,
+          params,
+          text: params.fields["text"] ?? params.fields["caption"] ?? "",
+          deleted: false,
+        });
         return ok(messageOf(chat, next));
       }
       case "sendMediaGroup": {
         if (chat === undefined) return refused(400);
-        const items = JSON.parse(params.fields["media"] ?? "[]") as ReadonlyArray<{ readonly media: string; readonly caption?: string }>;
+        const items = JSON.parse(params.fields["media"] ?? "[]") as ReadonlyArray<{
+          readonly media: string;
+          readonly caption?: string;
+        }>;
         const sent = items.map((item) => {
           next += 1;
           messages.push({ id: next, method, params, text: item.caption ?? "", deleted: false });
@@ -174,14 +240,18 @@ export const fakeTelegram = () => {
       }
       case "editMessageText":
       case "editMessageCaption": {
-        const message = messages.find((each) => each.id === Number(params.fields["message_id"]) && !each.deleted);
+        const message = messages.find(
+          (each) => each.id === Number(params.fields["message_id"]) && !each.deleted,
+        );
         const text = params.fields["text"] ?? params.fields["caption"] ?? "";
         if (message === undefined || message.text === text) return refused(400);
         message.text = text;
         return ok(true);
       }
       case "deleteMessages": {
-        for (const id of JSON.parse(params.fields["message_ids"] ?? "[]") as ReadonlyArray<number>) {
+        for (const id of JSON.parse(
+          params.fields["message_ids"] ?? "[]",
+        ) as ReadonlyArray<number>) {
           const message = messages.find((each) => each.id === id);
           if (message !== undefined) message.deleted = true;
         }
@@ -232,7 +302,16 @@ export const fakeDiscord = (prefix = "/api/v10") => {
   const requests: Array<Incoming> = [];
   let next = 1000;
   let deleted = false;
-  const user = { id: webhookId, username: "Peal synthetic", avatar: null, discriminator: "0000", public_flags: 0, flags: 0, global_name: null, primary_guild: null };
+  const user = {
+    id: webhookId,
+    username: "Peal synthetic",
+    avatar: null,
+    discriminator: "0000",
+    public_flags: 0,
+    flags: 0,
+    global_name: null,
+    primary_guild: null,
+  };
   const messageBody = (message: DiscordMessage) => ({
     type: 0,
     content: message.content,
@@ -252,28 +331,68 @@ export const fakeDiscord = (prefix = "/api/v10") => {
     tts: false,
     webhook_id: webhookId,
   });
-  const unknown = (code: number): Reply => ({ status: 404, body: { code, message: "a synthetic refusal" } });
+  const unknown = (code: number): Reply => ({
+    status: 404,
+    body: { code, message: "a synthetic refusal" },
+  });
   const handler = (request: Incoming): Reply => {
     requests.push(request);
-    const match = new RegExp(`^${prefix}/webhooks/(?<id>\\d+)/(?<token>[\\w-]+)(?:/messages/(?<message>\\d+))?$`, "u").exec(request.path);
-    if (match?.groups === undefined) return { status: 404, body: { code: 0, message: "404: Not Found" } };
-    const { id, token, message: messageId } = match.groups as { id: string; token: string; message?: string };
-    if (request.headers["authorization"] !== undefined) return { status: 401, body: { code: 0, message: "401: Unauthorized" } };
+    const match = new RegExp(
+      `^${prefix}/webhooks/(?<id>\\d+)/(?<token>[\\w-]+)(?:/messages/(?<message>\\d+))?$`,
+      "u",
+    ).exec(request.path);
+    if (match?.groups === undefined)
+      return { status: 404, body: { code: 0, message: "404: Not Found" } };
+    const {
+      id,
+      token,
+      message: messageId,
+    } = match.groups as { id: string; token: string; message?: string };
+    if (request.headers["authorization"] !== undefined)
+      return { status: 401, body: { code: 0, message: "401: Unauthorized" } };
     if (id === "223344556677") {
       return request.method === "GET"
-        ? { status: 200, body: { application_id: null, avatar: null, channel_id: channelId, guild_id: guildId, id, name: "Follower", type: 2 } }
+        ? {
+            status: 200,
+            body: {
+              application_id: null,
+              avatar: null,
+              channel_id: channelId,
+              guild_id: guildId,
+              id,
+              name: "Follower",
+              type: 2,
+            },
+          }
         : unknown(10_015);
     }
     if (id !== webhookId || token !== webhookToken || deleted) return unknown(10_015);
     if (request.method === "GET" && messageId === undefined) {
-      return { status: 200, body: { application_id: null, avatar: null, channel_id: channelId, guild_id: guildId, id, name: "Peal synthetic", type: 1 } };
+      return {
+        status: 200,
+        body: {
+          application_id: null,
+          avatar: null,
+          channel_id: channelId,
+          guild_id: guildId,
+          id,
+          name: "Peal synthetic",
+          type: 1,
+        },
+      };
     }
     if (request.method === "POST") {
       const params = paramsOf(request);
-      const payload = (params.fields["payload_json"] === undefined ? request.json : JSON.parse(params.fields["payload_json"])) as Record<string, unknown>;
+      const payload = (
+        params.fields["payload_json"] === undefined
+          ? request.json
+          : JSON.parse(params.fields["payload_json"])
+      ) as Record<string, unknown>;
       if (request.query.get("wait") !== "true") return { status: 204 };
       next += 1;
-      const thread = request.query.get("thread_id") ?? (payload["thread_name"] === undefined ? null : String(next + 5000));
+      const thread =
+        request.query.get("thread_id") ??
+        (payload["thread_name"] === undefined ? null : String(next + 5000));
       const made: DiscordMessage = {
         id: String(next),
         channelId: thread ?? channelId,
@@ -329,12 +448,21 @@ export interface SlackPosted {
  */
 export const fakeSlack = (uploads: string) => {
   const posted: Array<SlackPosted> = [];
-  const uploaded = new Map<string, { readonly bytes: number; completed: boolean; deleted: boolean }>();
-  const requests: Array<{ readonly method: string; readonly fields: Readonly<Record<string, string>> }> = [];
+  const uploaded = new Map<
+    string,
+    { readonly bytes: number; completed: boolean; deleted: boolean }
+  >();
+  const requests: Array<{
+    readonly method: string;
+    readonly fields: Readonly<Record<string, string>>;
+  }> = [];
   let next = 1;
   let notReadyFor = 0;
   let revoked = false;
-  const ok = (body: Record<string, unknown>): Reply => ({ status: 200, body: { ok: true, ...body } });
+  const ok = (body: Record<string, unknown>): Reply => ({
+    status: 200,
+    body: { ok: true, ...body },
+  });
   const error = (code: string): Reply => ({ status: 200, body: { ok: false, error: code } });
   const api = (request: Incoming): Reply => {
     const method = request.path.replace(/^\/api\//u, "");
@@ -343,7 +471,8 @@ export const fakeSlack = (uploads: string) => {
     if (method === "oauth.v2.access") {
       if (request.headers["authorization"] !== undefined) return error("invalid_auth");
       if (fields["client_secret"] !== "synthetic-client-secret") return error("bad_client_secret");
-      if (fields["code"] !== "synthetic-code" && fields["code"] !== "synthetic-dm") return error("invalid_code");
+      if (fields["code"] !== "synthetic-code" && fields["code"] !== "synthetic-dm")
+        return error("invalid_code");
       return ok({
         access_token: slackBotToken,
         token_type: "bot",
@@ -360,7 +489,8 @@ export const fakeSlack = (uploads: string) => {
         },
       });
     }
-    if (request.headers["authorization"] !== `Bearer ${slackBotToken}` || revoked) return error("invalid_auth");
+    if (request.headers["authorization"] !== `Bearer ${slackBotToken}` || revoked)
+      return error("invalid_auth");
     switch (method) {
       case "files.getUploadURLExternal": {
         const id = `F0SYNTH${next++}`;
@@ -368,7 +498,9 @@ export const fakeSlack = (uploads: string) => {
         return ok({ file_id: id, upload_url: `${uploads}/upload/${id}` });
       }
       case "files.completeUploadExternal": {
-        for (const { id } of JSON.parse(fields["files"] ?? "[]") as ReadonlyArray<{ readonly id: string }>) {
+        for (const { id } of JSON.parse(fields["files"] ?? "[]") as ReadonlyArray<{
+          readonly id: string;
+        }>) {
           const file = uploaded.get(id);
           if (file !== undefined) file.completed = true;
         }
@@ -385,12 +517,20 @@ export const fakeSlack = (uploads: string) => {
         return ok({ channel: "C0SYNTH", ts });
       }
       case "chat.getPermalink":
-        return ok({ channel: fields["channel"], permalink: `https://synthetic.slack.test/archives/${fields["channel"]}/p${(fields["message_ts"] ?? "").replace(".", "")}` });
+        return ok({
+          channel: fields["channel"],
+          permalink: `https://synthetic.slack.test/archives/${fields["channel"]}/p${(fields["message_ts"] ?? "").replace(".", "")}`,
+        });
       case "chat.update": {
         const message = posted.find((each) => each.ts === fields["ts"] && !each.deleted);
         if (message === undefined) return error("message_not_found");
         message.text = fields["text"] ?? "";
-        return ok({ channel: message.channel, ts: message.ts, text: message.text, message: { text: message.text } });
+        return ok({
+          channel: message.channel,
+          ts: message.ts,
+          text: message.text,
+          message: { text: message.text },
+        });
       }
       case "chat.delete": {
         const message = posted.find((each) => each.ts === fields["ts"] && !each.deleted);

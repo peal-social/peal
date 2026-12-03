@@ -13,7 +13,8 @@ export const FollowUpDaysState = Schema.Struct({
 });
 export type FollowUpDaysState = typeof FollowUpDaysState.Type;
 
-const added = (days: ReadonlyArray<string>, day: string): ReadonlyArray<string> => (days.includes(day) ? days : [...days, day]);
+const added = (days: ReadonlyArray<string>, day: string): ReadonlyArray<string> =>
+  days.includes(day) ? days : [...days, day];
 
 /**
  * Each follow-up's social account and every UTC day it fell due or was

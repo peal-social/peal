@@ -10,12 +10,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import type { BackupBucket } from "./Backups.ts";
 import { contentTag } from "./ContentTag.ts";
 import { Engine, Swarm } from "./Engine.ts";
-import { steadyBuild } from "./SteadyBuild.ts";
-import type { BackupBucket } from "./Backups.ts";
 import { MemoryBudget, postgresMemoryArguments } from "./Memory.ts";
 import { Settings } from "./Settings.ts";
+import { steadyBuild } from "./SteadyBuild.ts";
 
 /** The role and the database Peal's processes use. */
 const user = "peal";
@@ -28,7 +28,9 @@ export const databaseUser = user;
 export const alias = "postgres";
 
 /** Production's Postgres image, with pgBackRest: built from `packages/peal-docker/postgres.Dockerfile`. */
-export const dockerfile = fileURLToPath(new URL("../../../peal-docker/postgres.Dockerfile", import.meta.url));
+export const dockerfile = fileURLToPath(
+  new URL("../../../peal-docker/postgres.Dockerfile", import.meta.url),
+);
 
 /**
  * The overlay network of Peal's processes: Postgres, the cluster's runners,
@@ -55,7 +57,11 @@ export const Network = Effect.gen(function* () {
  */
 export const BlogDatabaseNetwork = Effect.gen(function* () {
   const swarm = yield* Swarm;
-  return yield* Docker.Network("BlogDatabaseNetwork", { driver: "overlay", attachable: true, context: swarm });
+  return yield* Docker.Network("BlogDatabaseNetwork", {
+    driver: "overlay",
+    attachable: true,
+    context: swarm,
+  });
 });
 
 /**
@@ -64,9 +70,12 @@ export const BlogDatabaseNetwork = Effect.gen(function* () {
  * for any but the one Peal's backups were taken on. Unset on a developer's
  * engine: its own.
  */
-export const ServerPlatform = Context.Reference<Output.Output<string> | undefined>("peal/Docker/ServerPlatform", {
-  defaultValue: () => undefined,
-});
+export const ServerPlatform = Context.Reference<Output.Output<string> | undefined>(
+  "peal/Docker/ServerPlatform",
+  {
+    defaultValue: () => undefined,
+  },
+);
 
 /** Postgres's image, built once on the stage's engine; the blog's setup runs `psql` from it too. */
 export const PostgresImage = Effect.gen(function* () {
@@ -74,9 +83,14 @@ export const PostgresImage = Effect.gen(function* () {
   const platform = yield* ServerPlatform;
   return yield* Docker.Image("PostgresImage", {
     ...engine,
-    tag: contentTag(dockerfile),
+    tag: yield* contentTag(dockerfile),
     // It copies nothing in: its folder is the context.
-    build: { context: dirname(dockerfile), dockerfile, options: steadyBuild(), ...(platform === undefined ? {} : { platform }) },
+    build: {
+      context: dirname(dockerfile),
+      dockerfile,
+      options: steadyBuild(),
+      ...(platform === undefined ? {} : { platform }),
+    },
   });
 });
 
@@ -88,9 +102,12 @@ export const PostgresPassword = makeRandom("PostgresPassword", { bytes: 24 });
  * bucket and its key, which the App stack provides. Unset on a developer's
  * stage, whose backups go to a volume of its own.
  */
-export const BackupRepository = Context.Reference<BackupBucket | undefined>("peal/Docker/BackupRepository", {
-  defaultValue: () => undefined,
-});
+export const BackupRepository = Context.Reference<BackupBucket | undefined>(
+  "peal/Docker/BackupRepository",
+  {
+    defaultValue: () => undefined,
+  },
+);
 
 /** pgBackRest's stanza: the one database it backs up. */
 export const stanza = "peal";
@@ -123,10 +140,13 @@ export const BackupSettings = Effect.gen(function* () {
   const settings = yield* Settings;
   const bucket = yield* BackupRepository;
   const given = yield* Config.option(Config.Redacted("PEAL_BACKUP_CIPHER_PASS")).pipe(Effect.orDie);
-  const cipherPass = given._tag === "Some" ? given.value : yield* makeRandom("BackupCipherPass", { bytes: 32 });
+  const cipherPass =
+    given._tag === "Some" ? given.value : yield* makeRandom("BackupCipherPass", { bytes: 32 });
   const volume =
     bucket === undefined
-      ? yield* Docker.Volume("PostgresBackupRepository", engine).pipe(RemovalPolicy.retain(settings.keepData))
+      ? yield* Docker.Volume("PostgresBackupRepository", engine).pipe(
+          RemovalPolicy.retain(settings.keepData),
+        )
       : undefined;
   const repository =
     bucket === undefined
@@ -184,7 +204,9 @@ export const Postgres = Effect.gen(function* () {
   const blogNetwork = settings.blog ? yield* BlogDatabaseNetwork : undefined;
   const password = yield* PostgresPassword;
   const image = yield* PostgresImage;
-  const data = yield* Docker.Volume("PostgresData", engine).pipe(RemovalPolicy.retain(settings.keepData));
+  const data = yield* Docker.Volume("PostgresData", engine).pipe(
+    RemovalPolicy.retain(settings.keepData),
+  );
   const backups = yield* BackupSettings;
   // The socket's folder, shared with the backups' scheduler, which reaches
   // Postgres there as pgBackRest does (a backup needs the data folder too).
@@ -199,13 +221,27 @@ export const Postgres = Effect.gen(function* () {
     // with ALTER SYSTEM (`Backups.ts`): a swarm service's arguments are
     // joined with spaces on an update, which the command has. Its buffers
     // and work memory are its share of the server (`Memory.ts`).
-    command: ["postgres", "-c", "archive_mode=on", "-c", "archive_timeout=300", ...postgresMemoryArguments(budget)],
-    environment: { POSTGRES_USER: user, POSTGRES_DB: database, POSTGRES_PASSWORD: password, ...backups.environment },
+    command: [
+      "postgres",
+      "-c",
+      "archive_mode=on",
+      "-c",
+      "archive_timeout=300",
+      ...postgresMemoryArguments(budget),
+    ],
+    environment: {
+      POSTGRES_USER: user,
+      POSTGRES_DB: database,
+      POSTGRES_PASSWORD: password,
+      ...backups.environment,
+    },
     // Postgres 18 keeps PGDATA in a versioned folder below this one.
     volumes: [
       { hostPath: data.name, containerPath: "/var/lib/postgresql" },
       { hostPath: socket.name, containerPath: "/var/run/postgresql" },
-      ...(backups.volume === undefined ? [] : [{ hostPath: backups.volume.name, containerPath: localRepositoryPath }]),
+      ...(backups.volume === undefined
+        ? []
+        : [{ hostPath: backups.volume.name, containerPath: localRepositoryPath }]),
     ],
     networks: [
       { name: network.name, aliases: [alias] },

@@ -1,24 +1,24 @@
 import type * as Domain from "@alchemy.run/domain";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { isSocial } from "peal-domain-social-accounts/Platform";
-import { shownName } from "peal-domain-social-accounts/Account/Shown.view";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { InternalApi as MediaInternalApi } from "peal-domain-media/InternalApi.api";
-import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
 import { Content } from "peal-domain-publishing/Post/Content";
 import { DraftDestinations } from "peal-domain-publishing/Post/CreatePost.command";
 import { namedBy } from "peal-domain-publishing/Rules/Check";
 import { Directory } from "peal-domain-publishing/Rules/Directory.external";
 import { type Facts, Known } from "peal-domain-publishing/Rules/Known.context";
 import { LookUp } from "peal-domain-publishing/Rules/LookUp.middleware";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
+import { shownName } from "peal-domain-social-accounts/Account/Shown.view";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { isSocial } from "peal-domain-social-accounts/Platform";
 import { OutgoingReader } from "./OutgoingReader.ts";
 
 interface LookUpArgs {
@@ -34,9 +34,10 @@ interface LookUpArgs {
  * the workspace that is ready and not audio (`Delivery`). One left out is
  * not the workspace's, is gone, or is not ready. It only reads.
  */
-export class PostFacts extends Context.Service<PostFacts, { readonly lookUp: (args: LookUpArgs) => Effect.Effect<Facts> }>()(
-  "Peal/Publishing/PostFacts",
-) {}
+export class PostFacts extends Context.Service<
+  PostFacts,
+  { readonly lookUp: (args: LookUpArgs) => Effect.Effect<Facts> }
+>()("Peal/Publishing/PostFacts") {}
 
 export const PostFactsLive = Layer.effect(
   PostFacts,
@@ -45,7 +46,9 @@ export const PostFactsLive = Layer.effect(
     const media = yield* MediaInternalApi.Client;
     const shortLinks = yield* ShortLinksInternalApi.Client;
     const context = yield* Effect.context<
-      Domain.Api.ClientKey<"social-accounts-internal"> | Domain.Api.ClientKey<"media-internal"> | Domain.Api.ClientKey<"short-links-internal">
+      | Domain.Api.ClientKey<"social-accounts-internal">
+      | Domain.Api.ClientKey<"media-internal">
+      | Domain.Api.ClientKey<"short-links-internal">
     >();
     return PostFacts.of({
       lookUp: ({ workspaceId, socialAccountIds, assetIds }) =>
@@ -54,13 +57,25 @@ export const PostFactsLive = Layer.effect(
             socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
               Effect.orDie,
               Effect.flatMap((access) => {
-                if (access === null || access._tag !== "Connected" || access.workspaceId !== workspaceId) return Effect.succeed([]);
+                if (
+                  access === null ||
+                  access._tag !== "Connected" ||
+                  access.workspaceId !== workspaceId
+                )
+                  return Effect.succeed([]);
                 const { platform, login } = access;
                 if (!isSocial(platform)) return Effect.succeed([]);
                 // The name it shows under, which a review page names it by.
                 return socialAccounts.Shown.get(socialAccountId, { atLeast: [] }).pipe(
                   Effect.orDie,
-                  Effect.map((shown) => [{ socialAccountId, platform, login, name: shown === null ? null : shownName(shown) }]),
+                  Effect.map((shown) => [
+                    {
+                      socialAccountId,
+                      platform,
+                      login,
+                      name: shown === null ? null : shownName(shown),
+                    },
+                  ]),
                 );
               }),
             ),
@@ -82,8 +97,14 @@ export const PostFactsLive = Layer.effect(
             ),
           );
           // The workspace's default for its new posts' links, as the short links model keeps it.
-          const setting = yield* shortLinks.Setting.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
-          return { socialAccounts: known.flat(), files: files.flat(), shortenLinks: setting?.byDefault === true };
+          const setting = yield* shortLinks.Setting.get(workspaceId, { atLeast: [] }).pipe(
+            Effect.orDie,
+          );
+          return {
+            socialAccounts: known.flat(),
+            files: files.flat(),
+            shortenLinks: setting?.byDefault === true,
+          };
         }).pipe(Effect.provide(context)),
     });
   }),
@@ -122,13 +143,16 @@ export const LookUpLive = Layer.effect(
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = namedOf(payload);
-        if (Option.isNone(call)) return yield* Effect.die(new Error("LookUp needs workspaceId and postId"));
+        if (Option.isNone(call))
+          return yield* Effect.die(new Error("LookUp needs workspaceId and postId"));
         const { workspaceId, postId, content, targets } = call.value.input;
         const named =
           content !== undefined && targets !== undefined
             ? namedBy(content, targets)
             : yield* Effect.map(outgoing.read(postId), (post) =>
-                post._tag === "Created" ? namedBy(post.content, post.targets) : { socialAccountIds: [], assetIds: [] },
+                post._tag === "Created"
+                  ? namedBy(post.content, post.targets)
+                  : { socialAccountIds: [], assetIds: [] },
               );
         const known = yield* facts.lookUp({ workspaceId, ...named });
         return yield* Effect.provideService(effect, Known, known);

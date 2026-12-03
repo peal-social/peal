@@ -49,5 +49,8 @@ export class Generators extends Domain.ExternalSystem(
       error: GenerationRefused,
     },
   },
-  { description: "The workspace's video provider and slideshow composer, asked once per generation." },
+  {
+    description:
+      "The workspace's video provider and slideshow composer, asked once per generation.",
+  },
 ) {}

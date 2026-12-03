@@ -4,10 +4,10 @@ import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
-import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
-import { LookUp } from "../Rules/LookUp.middleware.ts";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
+import { LookUp } from "../Rules/LookUp.middleware.ts";
 import { Content } from "./Content.ts";
 import { Origin } from "./Origin.ts";
 import { Standing } from "./Standing.ts";
@@ -17,7 +17,10 @@ import { Destination } from "./Target.ts";
 export const maxTargets = 50;
 
 /** The social accounts a post that gets a time goes to: one target each, at least one. */
-export const Destinations = Schema.Array(Destination).check(Schema.isMinLength(1), Schema.isMaxLength(maxTargets));
+export const Destinations = Schema.Array(Destination).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxTargets),
+);
 
 /**
  * The social accounts a draft goes to: none yet, as a draft may be written
@@ -36,7 +39,10 @@ export class PostExists extends Domain.Rejection(
 export class DuplicateSocialAccount extends Domain.Rejection(
   "DuplicateSocialAccount",
   {},
-  { httpApiStatus: 400, description: "The post names a social account, or a target id, more than once." },
+  {
+    httpApiStatus: 400,
+    description: "The post names a social account, or a target id, more than once.",
+  },
 ) {}
 
 /**

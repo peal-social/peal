@@ -200,17 +200,35 @@ several:
   with type-aware rules, and oxfmt. Each package has its own
   `oxlint.config.ts`. Parse values with Effect Schema rather than asserting
   types or checking `typeof`.
+- The packages built on Alchemy and Effect (`alchemyPackages` in
+  `oxfmt.config.ts`) are outside Ultracite's rules and have Alchemy's own
+  repository's: `oxlint.effect.config.ts` (every `effecttsgo` rule of
+  Effect's language service, and its type-aware TypeScript rules) and
+  `oxfmt.effect.config.ts`, which `scripts/lint-effect.ts` runs in `bun run
+  check` (`bun run fix` applies the safe fixes and the format). Effect
+  first: the clock, randomness, configuration, HTTP, files and processes go
+  through Effect's services there, and a library with an Effect-native
+  replacement (a cloud's own SDK, `pg`, `zod`, `node:fs`,
+  `node:child_process`) is refused by import. Infrastructure first: the
+  stacks declare resources with `alchemy` and `@alchemy.run/*`, and call
+  `@distilled.cloud` only for what no `@alchemy.run` package exposes (Resend,
+  PostHog and Scaleway today); the lint refuses a distilled package Alchemy
+  wraps (`alchemyProviders` there, to extend when Alchemy adds one). A rule
+  turned off for a file is an override in that config, with its reason,
+  never an inline comment.
 - `bun run check` ends with Knip (`knip.config.ts`): an unused file or
   dependency, or an unlisted one, fails it. A file a tool loads by
   convention, or a script run by hand, joins its workspace's `entry`
   there; delete what nothing uses rather than ignore it. `bun run knip`
   also prints the unused exports, a backlog the check leaves out, and
   Knip's MCP server (`.mcp.json`) runs it and reads its docs.
-- Effect's language service (`@effect/tsgo`) checks Effect code in `tsc`:
-  `scripts/patch-typescript.ts` patches the workspace's TypeScript, from
-  the root `prepare` (a TypeScript it has no build for is a warning there)
-  and from `bun run typecheck` (an error), and its errors and warnings fail
-  typecheck. `typescript` and `@effect/tsgo` move together. Typecheck's
+- Effect's language service (`@effect/tsgo`) checks Effect code in `tsc`
+  and in Oxlint: `scripts/patch-typescript.ts` patches the workspace's
+  TypeScript, Oxlint and tsgolint, from the root `prepare` (a version it
+  has no build for is a warning there) and from `bun run typecheck` and
+  `bun run check` (an error), and its errors and warnings fail typecheck.
+  `typescript`, `oxlint`, `oxlint-tsgolint` and `@effect/tsgo` move
+  together, to versions its README lists. Typecheck's
   cache reads `tsc --version`, which names the patch. The plugin and its
   options are in `tsconfig.base.json` (a package that sets `plugins` lists
   it again, and inherits the options); an unstable or experimental Effect
@@ -254,20 +272,17 @@ several:
   `peal-sdk`'s TypeScript is the exception: its generator calls TypeScript
   6's compiler API, which 7 does not have (`packages/peal-sdk/AGENTS.md`).
   Dependabot (`.github/dependabot.yml`) proposes the upgrades weekly, grouped;
-  a new package joins its group there. Alchemy's and distilled's packages are
-  the exception: they follow the newest build of each one's `main`, pinned
-  by commit on their preview registries (`https://pkg.alchemy.run/<package>/<commit>`,
-  `https://pkg.distilled.cloud/<package>/<commit>`, one commit per
-  registry), never `branch:main`. Dependabot cannot read those, so
-  `scripts/upstream-builds.ts` moves them every day
-  (`.github/workflows/upstream-builds.yml`, one pull request; `--check` by
-  hand). A package that another of the same build names by content
-  (`@alchemy.run/ai`, which `@alchemy.run/pi` depends on;
-  `@distilled.cloud/core`) is pinned by that content, so one copy installs.
-  A distilled package may follow an open pull request's build, pinned as
-  its preview comment gives it (`…/<package>/pr:<number>:<commit>`): the
-  daily run follows the pull request's newer builds, moves the package to
-  main's build once it merges, and `--check` fails if it closes unmerged.
+  a new package joins its group there. Alchemy's (`alchemy`,
+  `@alchemy.run/*`), distilled's (`@distilled.cloud/*`) and Effect's
+  (`effect`, `@effect/*` but `@effect/tsgo`) packages are npm releases that
+  move together, in Dependabot's `alchemy-effect` group: each upstream's
+  packages at one version, and Effect at a version in the `effect` range
+  Alchemy's release asks for. A distilled package may follow an open pull
+  request's build, pinned as its preview comment gives it
+  (`https://pkg.distilled.cloud/<package>/pr:<number>:<commit>`), for a
+  fix Peal needs before it is released: Dependabot does not read it, so
+  move it by hand to the pull request's newer builds, and to distilled's
+  release once one has the merge. No other preview build is pinned.
 - A change to the contract regenerates the SDK in the same change:
   `bun nx run peal-sdk:generate`, which writes the contract's document
   first. `peal-sdk`'s tests and CI's plan fail while the document and the
@@ -294,9 +309,8 @@ and the AI SDK its own in
 assistant; on `main`, the server's too). Alchemy and
 distilled are read in their clones, `.local/alchemy` (its docs under
 `website/src/content/docs/`, its skills, its `CHANGELOG.md`) and
-`.local/distilled`: keep each at the commit the workspace pins
-(`bun scripts/upstream-builds.ts --check` prints both), so what you read is
-what is installed.
+`.local/distilled`: keep each at the pinned release's tag (`v<version>`,
+the version in `package.json`), so what you read is what is installed.
 
 ## Design
 

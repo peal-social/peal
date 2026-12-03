@@ -16,7 +16,11 @@ import type { PlatformAnswer } from "../PlatformHttp.ts";
 export const defaultWordPressComApi = "https://public-api.wordpress.com";
 
 /** The address of `route` (such as `/wp/v2/posts`) under an API root, with `query`: the root's `rest_route` form kept. */
-export const routeUrl = (root: string, route: string, query: Readonly<Record<string, string>> = {}): URL => {
+export const routeUrl = (
+  root: string,
+  route: string,
+  query: Readonly<Record<string, string>> = {},
+): URL => {
   const url = new URL(root);
   const restRoute = url.searchParams.get("rest_route");
   const relative = route.replace(/^\/+/u, "");

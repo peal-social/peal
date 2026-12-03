@@ -12,4 +12,6 @@ import { Known } from "./Known.context.ts";
  * (`namedBy` in `Check.ts`), or, for a command that names only a post
  * (`SchedulePost`), those of the post as the `Outgoing` view reads it.
  */
-export class LookUp extends RpcMiddleware.Service<LookUp, { provides: Known }>()("Peal/Publishing/LookUp") {}
+export class LookUp extends RpcMiddleware.Service<LookUp, { provides: Known }>()(
+  "Peal/Publishing/LookUp",
+) {}

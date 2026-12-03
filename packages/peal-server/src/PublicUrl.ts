@@ -16,10 +16,14 @@ export const defaultPublicUrl = "http://localhost:8787";
 export const publicUrlSetting = "PUBLIC_URL";
 
 /** `PUBLIC_URL` as it is set, or {@link defaultPublicUrl}: the one way the server reads it. */
-export const publicUrlConfig: Config.Config<string> = Config.String(publicUrlSetting).pipe(Config.withDefault(defaultPublicUrl));
+export const publicUrlConfig: Config.Config<string> = Config.String(publicUrlSetting).pipe(
+  Config.withDefault(defaultPublicUrl),
+);
 
 /** `PUBLIC_URL`'s origin: scheme, host and port, without a path or a trailing slash. */
-export const publicOriginConfig: Config.Config<string> = publicUrlConfig.pipe(Config.map((url) => new URL(url).origin));
+export const publicOriginConfig: Config.Config<string> = publicUrlConfig.pipe(
+  Config.map((url) => new URL(url).origin),
+);
 
 /**
  * Whether an address is this machine's (`localhost`, `127.0.0.1`, `::1`):
@@ -28,7 +32,12 @@ export const publicOriginConfig: Config.Config<string> = publicUrlConfig.pipe(Co
  */
 export const isLoopback = (url: string): boolean => {
   const { hostname } = new URL(url);
-  return hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1" || hostname === "[::1]";
+  return (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]"
+  );
 };
 
 /**
@@ -46,6 +55,8 @@ export const linkSecretOr = (fallback: Redacted.Redacted<string>) =>
     const publicUrl = yield* publicUrlConfig;
     if (isLoopback(publicUrl)) return fallback;
     return yield* Effect.die(
-      new Error(`BETTER_AUTH_SECRET is not set, and PUBLIC_URL (${publicUrl}) is not this machine's: links cannot be signed with a public secret.`),
+      new Error(
+        `BETTER_AUTH_SECRET is not set, and PUBLIC_URL (${publicUrl}) is not this machine's: links cannot be signed with a public secret.`,
+      ),
     );
   });

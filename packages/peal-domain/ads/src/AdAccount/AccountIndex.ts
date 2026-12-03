@@ -57,7 +57,9 @@ export class AccountIndex extends Context.Service<
       page: { readonly after: string | null; readonly take: number },
     ) => Effect.Effect<Domain.Query.Page<AccountRow>>;
     /** The connected accounts that reach one account at its network, from any workspace. */
-    readonly reaching: (networkAccountId: NetworkAccountId) => Effect.Effect<ReadonlyArray<AccountRow>>;
+    readonly reaching: (
+      networkAccountId: NetworkAccountId,
+    ) => Effect.Effect<ReadonlyArray<AccountRow>>;
     /** Every account reached through one connection, from any workspace, disconnected ones too: what its token's drop holds. */
     readonly ofConnection: (connectionId: ConnectionId) => Effect.Effect<ReadonlyArray<AccountRow>>;
     /** Every row of a workspace, disconnected ones too: what its erasure goes through. */
@@ -88,14 +90,25 @@ export const MemoryAccountIndex = Layer.sync(AccountIndex, () => {
         const all = [...rows.values()]
           .filter((row) => row.workspaceId === workspaceId && row.connected)
           .filter((row) => page.after === null || row.adAccountId > page.after)
-          .sort((a, b) => (a.adAccountId < b.adAccountId ? -1 : a.adAccountId > b.adAccountId ? 1 : 0));
+          .sort((a, b) =>
+            a.adAccountId < b.adAccountId ? -1 : a.adAccountId > b.adAccountId ? 1 : 0,
+          );
         const entries = all.slice(0, page.take);
-        return { entries, cursor: all.length > page.take ? (entries.at(-1)?.adAccountId ?? null) : null };
+        return {
+          entries,
+          cursor: all.length > page.take ? (entries.at(-1)?.adAccountId ?? null) : null,
+        };
       }),
     reaching: (networkAccountId) =>
-      Effect.sync(() => [...rows.values()].filter((row) => row.networkAccountId === networkAccountId && row.connected)),
-    ofConnection: (connectionId) => Effect.sync(() => [...rows.values()].filter((row) => row.connectionId === connectionId)),
-    ofWorkspace: (workspaceId) => Effect.sync(() => [...rows.values()].filter((row) => row.workspaceId === workspaceId)),
+      Effect.sync(() =>
+        [...rows.values()].filter(
+          (row) => row.networkAccountId === networkAccountId && row.connected,
+        ),
+      ),
+    ofConnection: (connectionId) =>
+      Effect.sync(() => [...rows.values()].filter((row) => row.connectionId === connectionId)),
+    ofWorkspace: (workspaceId) =>
+      Effect.sync(() => [...rows.values()].filter((row) => row.workspaceId === workspaceId)),
     removeWorkspace: (workspaceId) =>
       Effect.sync(() => {
         for (const [id, row] of rows) if (row.workspaceId === workspaceId) rows.delete(id);

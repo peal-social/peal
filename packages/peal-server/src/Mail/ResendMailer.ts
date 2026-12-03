@@ -49,7 +49,9 @@ export const ResendMailer = (options: {
             ...(email.idempotencyKey === undefined ? {} : { idempotencyKey: email.idempotencyKey }),
           }).pipe(
             Effect.asVoid,
-            Effect.mapError((cause) => new MailDeliveryFailed({ cause, retryable: retryable.has(cause._tag) })),
+            Effect.mapError((cause) =>
+              MailDeliveryFailed.make({ cause, retryable: retryable.has(cause._tag) }),
+            ),
             Effect.withSpan("Mailer.resend"),
           ),
       });

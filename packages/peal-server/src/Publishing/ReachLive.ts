@@ -18,7 +18,11 @@ export const ReachLive = Reach.toLayer(
           const adapter = adapters.of(platform);
           return adapter === undefined || adapter.publish === undefined
             ? { parts: false, edit: false, remove: false }
-            : { parts: adapter.capabilities.threads, edit: adapter.edit !== undefined, remove: adapter.remove !== undefined };
+            : {
+                parts: adapter.capabilities.threads,
+                edit: adapter.edit !== undefined,
+                remove: adapter.remove !== undefined,
+              };
         }),
     };
   }),

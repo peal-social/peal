@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
 import type { Order } from "peal-domain-ads/Boost/BoostState";
 import { Currency } from "peal-domain-ads/Money";
@@ -6,7 +7,6 @@ import { TimeZone } from "peal-domain-ads/TimeZone";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as DateTime from "effect/DateTime";
 import type { Placed, Promoted } from "../../src/Ads/Placings.ts";
 
 // What the ad networks' tests give `create`: a boost's order as the
@@ -32,9 +32,16 @@ export const orderOf = (overrides: Partial<Order> = {}): Order => ({
   ...overrides,
 });
 
-export const facebookPost: Promoted = { platform: "facebook", platformPostId: "1001_55", platformAccountId: "1001" };
+export const facebookPost: Promoted = {
+  platform: "facebook",
+  platformPostId: "1001_55",
+  platformAccountId: "1001",
+};
 
-export const placingOf = (post: Promoted | null = facebookPost, order: Order = orderOf()): Placed => ({
+export const placingOf = (
+  post: Promoted | null = facebookPost,
+  order: Order = orderOf(),
+): Placed => ({
   order,
   objects: { campaignId: null, adSetId: null, adId: null },
   specialAdCategory: "none",

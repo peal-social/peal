@@ -17,7 +17,10 @@ export const MailerLive = Layer.unwrap(
       ? ResendMailer({
           apiKey: transport.apiKey,
           from,
-          ...Option.match(transport.apiBaseUrl, { onNone: () => ({}), onSome: (apiBaseUrl) => ({ apiBaseUrl }) }),
+          ...Option.match(transport.apiBaseUrl, {
+            onNone: () => ({}),
+            onSome: (apiBaseUrl) => ({ apiBaseUrl }),
+          }),
         }).pipe(Layer.provide(FetchHttpClient.layer))
       : SmtpMailer({ url: transport.url, from });
   }),

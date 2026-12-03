@@ -29,10 +29,15 @@ const appOf = (prefix: string) =>
     const appId = yield* Config.option(Config.String(`${prefix}_APP_ID`));
     const appSecret = yield* Config.option(Config.Redacted(`${prefix}_APP_SECRET`));
     const id = Option.getOrUndefined(appId)?.trim() ?? "";
-    const secret = Option.match(appSecret, { onNone: () => "", onSome: (value) => Redacted.value(value).trim() });
+    const secret = Option.match(appSecret, {
+      onNone: () => "",
+      onSome: (value) => Redacted.value(value).trim(),
+    });
     if (id === "" && secret === "") return null;
-    if (id === "" || secret === "") return yield* Effect.die(new Error(`${prefix}_APP_ID and ${prefix}_APP_SECRET go together`));
-    if (!appIdPattern.test(id)) return yield* Effect.die(new Error(`${prefix}_APP_ID is not an app id`));
+    if (id === "" || secret === "")
+      return yield* Effect.die(new Error(`${prefix}_APP_ID and ${prefix}_APP_SECRET go together`));
+    if (!appIdPattern.test(id))
+      return yield* Effect.die(new Error(`${prefix}_APP_ID is not an app id`));
     const app: MetaApp = { appId: id, appSecret: Redacted.make(secret) };
     return app;
   });
@@ -40,7 +45,15 @@ const appOf = (prefix: string) =>
 const listed = (name: string) =>
   Config.String(name).pipe(
     Config.withDefault(""),
-    Config.map((value) => new Set(value.split(",").map((each) => each.trim()).filter((each) => each !== ""))),
+    Config.map(
+      (value) =>
+        new Set(
+          value
+            .split(",")
+            .map((each) => each.trim())
+            .filter((each) => each !== ""),
+        ),
+    ),
   );
 
 /** What the Meta adapters are built with. */
@@ -67,7 +80,10 @@ export interface MetaSettings {
   readonly instagramConfigId: string | null;
 }
 
-export const humanAgentConfig = Config.Literals(["", "false", "true"], "PEAL_META_HUMAN_AGENT").pipe(
+export const humanAgentConfig = Config.Literals(
+  ["", "false", "true"],
+  "PEAL_META_HUMAN_AGENT",
+).pipe(
   Config.withDefault(""),
   Config.map((value) => value === "true"),
 );
@@ -87,12 +103,18 @@ export const metaSettings = Effect.gen(function* () {
     messages: yield* listed("PEAL_INBOX_MESSAGES"),
     humanAgent: yield* humanAgentConfig,
     instagramConfigId: yield* Effect.flatMap(configIdConfig, (value) =>
-      value === "" ? Effect.succeed(null) : /^\d{1,32}$/u.test(value) ? Effect.succeed(value) : Effect.die(new Error("META_INSTAGRAM_CONFIG_ID is not a configuration id")),
+      value === ""
+        ? Effect.succeed(null)
+        : /^\d{1,32}$/u.test(value)
+          ? Effect.succeed(value)
+          : Effect.die(new Error("META_INSTAGRAM_CONFIG_ID is not a configuration id")),
     ),
   };
   // Unified login runs on the main app's Facebook Login for Business.
   if (settings.instagramConfigId !== null && settings.meta === null) {
-    return yield* Effect.die(new Error("META_INSTAGRAM_CONFIG_ID needs META_APP_ID and META_APP_SECRET"));
+    return yield* Effect.die(
+      new Error("META_INSTAGRAM_CONFIG_ID needs META_APP_ID and META_APP_SECRET"),
+    );
   }
   return settings;
 }).pipe(Effect.orDie);

@@ -39,7 +39,7 @@ export const PostSnapshotsLive = PostSnapshots.toLayer(
     return Effect.fn(function* ({ targetId }) {
       const actor = yield* memberWith(readAnalytics);
       const found = yield* snapshots.post(actor.workspaceId, targetId);
-      if (Option.isNone(found)) return yield* new PostNotFound({ targetId });
+      if (Option.isNone(found)) return yield* PostNotFound.make({ targetId });
       return found.value;
     });
   }),

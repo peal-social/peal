@@ -29,5 +29,7 @@ export class StartConversation extends Domain.Command(
     rejects: [MissingPermission, PersonRequired],
     reply: Summary,
   },
-  { description: "Starts a conversation with the agent. Needs assistant:use, in your own session." },
+  {
+    description: "Starts a conversation with the agent. Needs assistant:use, in your own session.",
+  },
 ) {}

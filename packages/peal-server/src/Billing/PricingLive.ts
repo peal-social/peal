@@ -1,12 +1,12 @@
-import { CurrentTerms } from "peal-domain-billing/CurrentTerms.context";
-import { Pricing } from "peal-domain-billing/Pricing.middleware";
-import type { MeterTerms, PlanLimits, RateCard, Terms } from "peal-domain-billing/RateCard";
-import { planCatalogue, type PlanLimits as ContractLimits } from "peal-contract/billing-plans";
-import { freeAccountsOf, rateCard, unconfirmedMeters, type Meter } from "peal-contract/rate-card";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { planCatalogue, type PlanLimits as ContractLimits } from "peal-contract/billing-plans";
+import { freeAccountsOf, rateCard, unconfirmedMeters, type Meter } from "peal-contract/rate-card";
+import { CurrentTerms } from "peal-domain-billing/CurrentTerms.context";
+import { Pricing } from "peal-domain-billing/Pricing.middleware";
+import type { MeterTerms, PlanLimits, RateCard, Terms } from "peal-domain-billing/RateCard";
 
 /**
  * What per-social-account pricing may bill past what is included until a first
@@ -70,7 +70,8 @@ export const pealCard: RateCard = {
  */
 export const termsFromConfig = Effect.map(
   Config.option(Config.Redacted("STRIPE_SECRET_KEY")),
-  (key): Terms => (Option.isSome(key) ? { _tag: "Metered", card: pealCard } : { _tag: "Unmetered" }),
+  (key): Terms =>
+    Option.isSome(key) ? { _tag: "Metered", card: pealCard } : { _tag: "Unmetered" },
 );
 
 /** The `Pricing` middleware with the terms given. */

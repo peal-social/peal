@@ -11,5 +11,7 @@ import { stripeSettings } from "./StripeSettings.ts";
  * without one, where nothing is billed, so nothing is ever reported.
  */
 export const PaymentsLive = Layer.unwrap(
-  Effect.map(stripeSettings, (settings) => Option.match(settings, { onNone: () => MemoryPayments, onSome: stripePayments })),
+  Effect.map(stripeSettings, (settings) =>
+    Option.match(settings, { onNone: () => MemoryPayments, onSome: stripePayments }),
+  ),
 ).pipe(Layer.orDie);

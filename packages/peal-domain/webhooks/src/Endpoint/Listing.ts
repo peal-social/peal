@@ -31,7 +31,9 @@ export const EventTypes = Schema.NonEmptyArray(SubscribableType);
  * shape only: an id that names no social account of the workspace matches
  * nothing, and the filter outlives the social accounts it names.
  */
-export const SocialAccountFilter = Schema.Array(SocialAccountId).check(Schema.isMaxLength(maxSocialAccountFilter));
+export const SocialAccountFilter = Schema.Array(SocialAccountId).check(
+  Schema.isMaxLength(maxSocialAccountFilter),
+);
 
 /**
  * An endpoint as its workspace's members see it: never its secret, nor a
@@ -51,7 +53,9 @@ export const Listing = Schema.Struct({
 export type Listing = typeof Listing.Type;
 
 /** Each type once, in the catalogue's order. */
-export const typesOnce = (types: ReadonlyArray<SubscribableType>): ReadonlyArray<SubscribableType> =>
+export const typesOnce = (
+  types: ReadonlyArray<SubscribableType>,
+): ReadonlyArray<SubscribableType> =>
   SubscribableType.literals.filter((type) => types.includes(type));
 
 /** Each id once, in the order given. */
@@ -74,4 +78,6 @@ export const wants = (
   listing.eventTypes.includes(type) &&
   (listing.socialAccountIds.length === 0 ||
     concerns === null ||
-    concerns.some((socialAccountId) => listing.socialAccountIds.some((listened) => listened === socialAccountId)));
+    concerns.some((socialAccountId) =>
+      listing.socialAccountIds.some((listened) => listened === socialAccountId),
+    ));

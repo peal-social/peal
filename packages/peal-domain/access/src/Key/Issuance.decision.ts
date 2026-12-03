@@ -35,18 +35,19 @@ export class Issuance extends Domain.Decision(CreateKey, {
       ...notHeld(cmd.permissions, maker.permissions),
       ...cmd.permissions.filter((permission: string) => personOnly.includes(permission)),
     ];
-    if (refused.length > 0) return yield* new PermissionNotGrantable({ permissions: [...new Set(refused)] });
+    if (refused.length > 0)
+      return yield* PermissionNotGrantable.make({ permissions: [...new Set(refused)] });
     if (
       cmd.expiresAt !== null &&
       (!DateTime.isGreaterThan(cmd.expiresAt, now) ||
         DateTime.isGreaterThan(cmd.expiresAt, DateTime.add(now, { days: maxKeyDays })))
     ) {
-      return yield* new InvalidExpiry({ maxDays: maxKeyDays });
+      return yield* InvalidExpiry.make({ maxDays: maxKeyDays });
     }
-    if (key.state._tag !== "Absent" || digest.state._tag !== "Free") return yield* new KeyTaken();
+    if (key.state._tag !== "Absent" || digest.state._tag !== "Free") return yield* KeyTaken.make();
     return [
       key.record(
-        new KeyCreated({
+        KeyCreated.make({
           workspaceId: cmd.workspaceId,
           name: cmd.name,
           start: cmd.start,
@@ -56,7 +57,7 @@ export class Issuance extends Domain.Decision(CreateKey, {
           expiresAt: cmd.expiresAt,
         }),
       ),
-      digest.record(new DigestClaimed({ keyId: key.id })),
+      digest.record(DigestClaimed.make({ keyId: key.id })),
     ];
   }),
   // The states after the events: the digest names the key, the key its start.

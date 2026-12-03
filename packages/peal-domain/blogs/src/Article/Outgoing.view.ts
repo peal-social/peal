@@ -11,6 +11,15 @@ import { ArticleState, evolveAll } from "./State.ts";
  */
 export class Outgoing extends Domain.View(
   "Outgoing",
-  { from: [Article], key: Article, state: ArticleState, initial: { _tag: "Absent" }, evolve: evolveAll },
-  { description: "An article's content, site and pending change, for the sites' adapters, in process only." },
+  {
+    from: [Article],
+    key: Article,
+    state: ArticleState,
+    initial: { _tag: "Absent" },
+    evolve: evolveAll,
+  },
+  {
+    description:
+      "An article's content, site and pending change, for the sites' adapters, in process only.",
+  },
 ) {}

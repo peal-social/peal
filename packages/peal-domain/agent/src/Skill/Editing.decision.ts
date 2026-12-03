@@ -21,13 +21,14 @@ export class Editing extends Domain.Decision(EditSkill, {
     const own = find(shelf.state, cmd.skillId);
     const shared = find(catalogue.state, cmd.skillId);
     const skill = own ?? shared;
-    if (skill === undefined) return yield* new SkillNotFound();
-    if (own === undefined && !reader.configures) return yield* new MissingPermission({ permission: configureAssistant });
+    if (skill === undefined) return yield* SkillNotFound.make();
+    if (own === undefined && !reader.configures)
+      return yield* MissingPermission.make({ permission: configureAssistant });
     const name = cmd.name ?? skill.name;
     const instructions = cmd.instructions ?? skill.instructions;
-    if (nameTaken(shelf.state, catalogue.state, name, cmd.skillId)) return yield* new NameTaken();
+    if (nameTaken(shelf.state, catalogue.state, name, cmd.skillId)) return yield* NameTaken.make();
     if (name === skill.name && instructions === skill.instructions) return [];
-    const changed = new SkillChanged({ skillId: cmd.skillId, name, instructions });
+    const changed = SkillChanged.make({ skillId: cmd.skillId, name, instructions });
     return [own !== undefined ? shelf.record(changed) : catalogue.record(changed)];
   }),
   reply: replyOf,

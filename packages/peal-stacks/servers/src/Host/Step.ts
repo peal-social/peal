@@ -91,7 +91,10 @@ export const maskedStep = (unit: string): Step => {
 export const packagesStep = (name: string, packages: ReadonlyArray<string>): Step => ({
   name,
   check: packages
-    .map((name) => `dpkg-query -W -f='\${Status}' ${quoted(name)} 2>/dev/null | grep -q 'install ok installed'`)
+    .map(
+      (name) =>
+        `dpkg-query -W -f='\${Status}' ${quoted(name)} 2>/dev/null | grep -q 'install ok installed'`,
+    )
     .join(" && "),
   apply: `apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends ${packages.map(quoted).join(" ")}`,
 });

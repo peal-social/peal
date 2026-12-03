@@ -1,11 +1,5 @@
 import { Retry, Webhooks } from "@distilled.cloud/stripe";
 import { GetCoreEvent, GetCustomer } from "@distilled.cloud/stripe/stripe";
-import { RecordCreditProblem } from "peal-domain-billing/CreditProblem/RecordCreditProblem.command";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import { LegacyPlan, type PaidPlan } from "peal-domain-billing/Plan";
-import { SubscriptionStatus } from "peal-domain-billing/Customer/Subscription";
-import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -13,6 +7,12 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { RecordCreditProblem } from "peal-domain-billing/CreditProblem/RecordCreditProblem.command";
+import { SubscriptionStatus } from "peal-domain-billing/Customer/Subscription";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
+import { LegacyPlan, type PaidPlan } from "peal-domain-billing/Plan";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
   CustomerObject,
   InvoiceObject,
@@ -43,7 +43,10 @@ export const snapshotEvents = [
 ] as const;
 
 /** The thin events the server reads: a meter's usage reports had errors. */
-export const thinEvents = ["v1.billing.meter.error_report_triggered", "v1.billing.meter.no_meter_found"] as const;
+export const thinEvents = [
+  "v1.billing.meter.error_report_triggered",
+  "v1.billing.meter.no_meter_found",
+] as const;
 
 const instant = (seconds: number) => DateTime.makeUnsafe(seconds * 1000);
 
@@ -53,11 +56,18 @@ const instant = (seconds: number) => DateTime.makeUnsafe(seconds * 1000);
  * lookup key (`<prefix>_<plan>_monthly` or `_yearly`), else null: a price
  * this server does not list, and the model keeps the plan it holds.
  */
-export const planOf = (settings: StripeSettings, lookupKeys: ReadonlyArray<string | null | undefined>): PaidPlan | null => {
+export const planOf = (
+  settings: StripeSettings,
+  lookupKeys: ReadonlyArray<string | null | undefined>,
+): PaidPlan | null => {
   if (lookupKeys.includes(settings.lookupKeys.accounts)) return "payAsYouGo";
   return (
     LegacyPlan.literals.find((plan) =>
-      lookupKeys.some((key) => key === `${settings.prefix}_${plan}_monthly` || key === `${settings.prefix}_${plan}_yearly`),
+      lookupKeys.some(
+        (key) =>
+          key === `${settings.prefix}_${plan}_monthly` ||
+          key === `${settings.prefix}_${plan}_yearly`,
+      ),
     ) ?? null
   );
 };
@@ -81,7 +91,11 @@ const decodeStatus = Schema.decodeUnknownOption(SubscriptionStatus);
  * provider's customer, read back. None when neither names one (a
  * subscription made by hand at the provider): left alone, as before.
  */
-const customerOf = (settings: StripeSettings, providerCustomerId: string, metadata: Readonly<Record<string, string>> | null | undefined) =>
+const customerOf = (
+  settings: StripeSettings,
+  providerCustomerId: string,
+  metadata: Readonly<Record<string, string>> | null | undefined,
+) =>
   Effect.gen(function* () {
     const named = decodeWorkspace(metadata?.[customerKey]);
     if (Option.isSome(named)) return named;
@@ -111,11 +125,17 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
         {
           customerId: customerId.value,
           subscriptionId: subscription.id,
-          plan: planOf(settings, subscription.items.data.map(({ price }) => price.lookup_key)),
+          plan: planOf(
+            settings,
+            subscription.items.data.map(({ price }) => price.lookup_key),
+          ),
           status: status.value,
           occurredAt: instant(event.created),
           providerCustomerId,
-          startedAt: subscription.start_date === undefined || subscription.start_date === null ? null : instant(subscription.start_date),
+          startedAt:
+            subscription.start_date === undefined || subscription.start_date === null
+              ? null
+              : instant(subscription.start_date),
         },
         options,
       );
@@ -125,11 +145,19 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
       const decoded = Schema.decodeUnknownOption(InvoiceObject)(event.data.object);
       if (Option.isNone(decoded)) return handled("unreadable");
       const invoice = decoded.value;
-      const customerId = yield* customerOf(settings, idOf(invoice.customer), invoice.parent?.subscription_details?.metadata);
+      const customerId = yield* customerOf(
+        settings,
+        idOf(invoice.customer),
+        invoice.parent?.subscription_details?.metadata,
+      );
       if (Option.isNone(customerId)) return handled("noCustomer");
       // What the invoice took, a credit balance included: its total once paid.
       yield* billing.RecordPayment(
-        { customerId: customerId.value, invoiceId: invoice.id, amount: Math.max(invoice.total, invoice.amount_paid) },
+        {
+          customerId: customerId.value,
+          invoiceId: invoice.id,
+          amount: Math.max(invoice.total, invoice.amount_paid),
+        },
         options,
       );
       return handled("payment");
@@ -139,7 +167,7 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
       if (Option.isNone(decoded)) return handled("unreadable");
       const refund = decoded.value;
       yield* billing.RecordCreditProblem(
-        new RecordCreditProblem({
+        RecordCreditProblem.make({
           key: `refund:${refund.id}`,
           kind: "refundFailed",
           amount: refund.amount,
@@ -165,7 +193,11 @@ const reportOf = (sampled: string) => {
   const [meter, customer, month, n] = identifier.split(":");
   const customerId = decodeWorkspace(customer);
   const calendarMonth = Schema.decodeUnknownOption(CalendarMonth)(month);
-  return meter === undefined || meter === "acc" || n === undefined || Option.isNone(customerId) || Option.isNone(calendarMonth)
+  return meter === undefined ||
+    meter === "acc" ||
+    n === undefined ||
+    Option.isNone(customerId) ||
+    Option.isNone(calendarMonth)
     ? Option.none()
     : Option.some({ identifier, customerId: customerId.value, month: calendarMonth.value });
 };
@@ -181,7 +213,9 @@ const dispatchThin = (settings: StripeSettings, notification: typeof ThinNotific
       onSome: ({ data }) =>
         data.reason.error_types.map(({ code, sample_errors }) => ({
           code,
-          identifiers: (sample_errors ?? []).flatMap(({ request }) => (request?.identifier === undefined ? [] : [request.identifier])),
+          identifiers: (sample_errors ?? []).flatMap(({ request }) =>
+            request?.identifier === undefined ? [] : [request.identifier],
+          ),
         })),
     });
     for (const { code, identifiers } of errors) {
@@ -218,36 +252,62 @@ const failureOf = (cause: Cause.Cause<unknown>): string => {
  * 503, so the provider sends the event again; the command id makes a
  * second delivery apply once.
  */
-const receive = <A, E, R>(
+const receive = Effect.fn("Peal.Billing.receiveEvent")(function* <A, E, R>(
   secret: Option.Option<Redacted.Redacted<string>>,
   payload: string,
   signature: string | undefined,
   decode: (event: unknown) => Option.Option<A>,
   handle: (event: A) => Effect.Effect<Delivery, E, R>,
-) =>
-  Effect.gen(function* () {
-    if (Option.isNone(secret)) return { status: 400, outcome: "noSecret" } satisfies Delivery;
-    const verified = yield* Webhooks.constructEvent({ payload, signature, secret: Redacted.value(secret.value) }).pipe(Effect.option);
-    if (Option.isNone(verified)) return { status: 400, outcome: "badSignature" } satisfies Delivery;
-    const event = decode(verified.value);
-    if (Option.isNone(event)) return handled("unreadable");
-    return yield* handle(event.value).pipe(
-      Effect.catchCause((cause) =>
-        // The failure's tag only: a cause carries the provider's or a command's words, which may name a customer.
-        Effect.logWarning("A payment provider's event could not be recorded; it will be sent again").pipe(
-          Effect.annotateLogs({ failure: failureOf(cause) }),
-          Effect.as({ status: 503, outcome: "unavailable" } satisfies Delivery),
-        ),
+) {
+  if (Option.isNone(secret)) return { status: 400, outcome: "noSecret" } satisfies Delivery;
+  const verified = yield* Webhooks.constructEvent({
+    payload,
+    signature,
+    secret: Redacted.value(secret.value),
+  }).pipe(Effect.option);
+  if (Option.isNone(verified)) return { status: 400, outcome: "badSignature" } satisfies Delivery;
+  const event = decode(verified.value);
+  if (Option.isNone(event)) return handled("unreadable");
+  return yield* handle(event.value).pipe(
+    Effect.catchCause((cause) =>
+      // The failure's tag only: a cause carries the provider's or a command's words, which may name a customer.
+      Effect.logWarning(
+        "A payment provider's event could not be recorded; it will be sent again",
+      ).pipe(
+        Effect.annotateLogs({ failure: failureOf(cause) }),
+        Effect.as({ status: 503, outcome: "unavailable" } satisfies Delivery),
       ),
-    );
-  }).pipe(Effect.withSpan("Peal.Billing.receiveEvent"));
+    ),
+  );
+});
 
 /** A snapshot event's delivery (`POST /api/stripe/events`). */
-export const receiveEvent = (settings: StripeSettings, payload: string, signature: string | undefined) =>
-  receive(settings.webhookSecret, payload, signature, Schema.decodeUnknownOption(SnapshotEvent), (event) => dispatch(settings, event));
+export const receiveEvent = (
+  settings: StripeSettings,
+  payload: string,
+  signature: string | undefined,
+) =>
+  receive(
+    settings.webhookSecret,
+    payload,
+    signature,
+    Schema.decodeUnknownOption(SnapshotEvent),
+    (event) => dispatch(settings, event),
+  );
 
 /** A thin event's delivery (`POST /api/stripe/events/thin`): only the meters' errors are read. */
-export const receiveThinEvent = (settings: StripeSettings, payload: string, signature: string | undefined) =>
-  receive(settings.meterWebhookSecret, payload, signature, Schema.decodeUnknownOption(ThinNotification), (notification) =>
-    (thinEvents as ReadonlyArray<string>).includes(notification.type) ? dispatchThin(settings, notification) : Effect.succeed(handled("ignored")),
+export const receiveThinEvent = (
+  settings: StripeSettings,
+  payload: string,
+  signature: string | undefined,
+) =>
+  receive(
+    settings.meterWebhookSecret,
+    payload,
+    signature,
+    Schema.decodeUnknownOption(ThinNotification),
+    (notification) =>
+      (thinEvents as ReadonlyArray<string>).includes(notification.type)
+        ? dispatchThin(settings, notification)
+        : Effect.succeed(handled("ignored")),
   );

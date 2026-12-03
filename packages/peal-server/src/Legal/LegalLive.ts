@@ -1,9 +1,9 @@
+import * as Layer from "effect/Layer";
 import { InternalApi } from "peal-domain-legal/InternalApi.api";
 import { Legal, LegalHandlers } from "peal-domain-legal/Legal.model";
 import { MemberApi } from "peal-domain-legal/MemberApi.api";
 import { StaffApi } from "peal-domain-legal/StaffApi.api";
 import type { Grants } from "peal-domain-shared/Grants";
-import * as Layer from "effect/Layer";
 import type { Auth } from "../Auth/Auth.ts";
 import { VaultFromLegal } from "./LegalVault.ts";
 import { OfficerLive } from "./OfficerLive.ts";
@@ -36,7 +36,10 @@ export const grants: Grants = {};
  * so it needs no `Audited`; the journal writer, which is, uses this host's
  * internal client, so the host must not depend on it.
  */
-export const hostLegal = <S, ES, RS, H, EH, RH>(session: Layer.Layer<S | Auth, ES, RS>, shared: Layer.Layer<H, EH, RH>) =>
+export const hostLegal = <S, ES, RS, H, EH, RH>(
+  session: Layer.Layer<S | Auth, ES, RS>,
+  shared: Layer.Layer<H, EH, RH>,
+) =>
   Layer.mergeAll(session, OfficerLive.pipe(Layer.provide(session))).pipe(
     Layer.provideMerge(legalModel),
     Layer.provide(VaultFromLegal),

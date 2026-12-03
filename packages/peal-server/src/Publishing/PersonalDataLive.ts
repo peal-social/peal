@@ -24,7 +24,9 @@ export const PublishingPersonalDataLive = Layer.effect(
             rows,
             (row) =>
               client.Details.get(row.postId, { headers }).pipe(
-                Effect.map((post): ReadonlyArray<PostCopy> => (post === null ? [] : [{ postId: row.postId, post }])),
+                Effect.map((post): ReadonlyArray<PostCopy> =>
+                  post === null ? [] : [{ postId: row.postId, post }],
+                ),
               ),
             { concurrency: 8 },
           ),

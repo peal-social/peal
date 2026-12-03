@@ -26,5 +26,8 @@ export class ReleaseSender extends Domain.Command(
     input: { requestId: ContractRequestId, customerId: WorkspaceId },
     events: [SenderReleased],
   },
-  { description: "Starts the end of a tied form sender's retention once its contract's workspace is gone. Never refused." },
+  {
+    description:
+      "Starts the end of a tied form sender's retention once its contract's workspace is gone. Never refused.",
+  },
 ) {}

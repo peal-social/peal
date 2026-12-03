@@ -7,4 +7,6 @@ import type { CurrentModes } from "./CurrentModes.context.ts";
  * implements it from its settings; the caller never chooses it. It never
  * refuses: a command a mode does not allow is refused by its `decide`.
  */
-export class Operator extends RpcMiddleware.Service<Operator, { provides: CurrentModes }>()("Peal/Ads/Operator") {}
+export class Operator extends RpcMiddleware.Service<Operator, { provides: CurrentModes }>()(
+  "Peal/Ads/Operator",
+) {}

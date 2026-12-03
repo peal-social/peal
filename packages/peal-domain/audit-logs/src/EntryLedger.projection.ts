@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { EntryIndex } from "./EntryIndex.ts";
 import { LogDay } from "./LogDay.aggregate.ts";
 import { logDayOf } from "./LogDay.id.ts";
-import { EntryIndex } from "./EntryIndex.ts";
 import { EntryRecorded } from "./RecordEntry.command.ts";
 
 /** Every workspace's audit logs, one row each, in the index outside the model. */
@@ -39,7 +39,9 @@ export const EntryLedgerLive = EntryLedger.toLayer(
         );
       }),
       rewrite: Effect.fn(function* (batch) {
-        const removed = new Set(batch.filter(({ after }) => after === undefined).map(({ key }) => key.id));
+        const removed = new Set(
+          batch.filter(({ after }) => after === undefined).map(({ key }) => key.id),
+        );
         for (const day of removed) yield* index.removeDay(day);
       }),
     };

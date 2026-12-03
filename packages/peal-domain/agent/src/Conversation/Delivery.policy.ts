@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { deskId } from "../Desk.id.ts";
+import { Sessions } from "../Sessions.external.ts";
 import { Catalogue } from "../Skill/Catalogue.aggregate.ts";
 import { visible } from "../Skill/Reader.ts";
 import { Shelf } from "../Skill/Shelf.aggregate.ts";
-import { Sessions } from "../Sessions.external.ts";
 import { Conversation } from "./Conversation.aggregate.ts";
 import { MessageSent } from "./SendMessage.command.ts";
 
@@ -18,7 +18,10 @@ import { MessageSent } from "./SendMessage.command.ts";
 export class Delivery extends Domain.Policy(
   "Delivery",
   { from: Conversation, on: [MessageSent] },
-  { description: "Gives each message the person writes to the conversation's session, with its skills as data." },
+  {
+    description:
+      "Gives each message the person writes to the conversation's session, with its skills as data.",
+  },
 ) {}
 
 export const DeliveryLive = Delivery.toLayer(
@@ -46,7 +49,12 @@ export const DeliveryLive = Delivery.toLayer(
           .map(({ skillId, name }) => ({ skillId, name })),
         files: event.files,
       });
-      yield* sessions.tell({ conversationId: source.id, as: { workspaceId, userId }, requestId: event.messageId, message });
+      yield* sessions.tell({
+        conversationId: source.id,
+        as: { workspaceId, userId },
+        requestId: event.messageId,
+        message,
+      });
     });
   }),
 );

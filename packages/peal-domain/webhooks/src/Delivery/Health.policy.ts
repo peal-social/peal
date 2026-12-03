@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { isGone, isSuccess, type Outcome } from "../Receivers.external.ts";
-import { Reporting } from "../Endpoint/Reporting.decision.ts";
 import { ReportAttempt, type Verdict } from "../Endpoint/ReportAttempt.command.ts";
+import { Reporting } from "../Endpoint/Reporting.decision.ts";
+import { isGone, isSuccess, type Outcome } from "../Receivers.external.ts";
 import { Delivery } from "./Delivery.aggregate.ts";
 import { AttemptRecorded, DeliveryAbandoned } from "./RecordAttempt.command.ts";
 
@@ -18,7 +18,10 @@ const verdictOf = (outcome: Outcome): Verdict =>
 export class Health extends Domain.Policy(
   "Health",
   { from: Delivery, on: [AttemptRecorded, DeliveryAbandoned] },
-  { description: "Reports each attempt to its endpoint, which may disable it or tell its workspace." },
+  {
+    description:
+      "Reports each attempt to its endpoint, which may disable it or tell its workspace.",
+  },
 ) {}
 
 export const HealthLive = Health.toLayer(
@@ -38,7 +41,7 @@ export const HealthLive = Health.toLayer(
             }
           : { at: event.at, verdict: "unsigned" as const, final: true };
       yield* reporting.send(
-        new ReportAttempt({
+        ReportAttempt.make({
           endpointId: delivery.endpointId,
           workspaceId: delivery.workspaceId,
           deliveryId: source.id,

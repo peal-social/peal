@@ -13,7 +13,10 @@ import { RequestId } from "./Request.id.ts";
 export class RequestTerm extends Domain.Policy(
   "RequestTerm",
   { from: Request, on: [RequestAnswered] },
-  { description: "Schedules the end of the record of an answer to an authority's request, five years on." },
+  {
+    description:
+      "Schedules the end of the record of an answer to an authority's request, five years on.",
+  },
 ) {}
 
 export const RequestTermLive = RequestTerm.toLayer(
@@ -23,7 +26,7 @@ export const RequestTermLive = RequestTerm.toLayer(
       const request = yield* requests.get(source);
       if (request._tag !== "Answered") return;
       const requestId = RequestId.make(source.id);
-      yield* requests.schedule(new ExpireRequest({ requestId }), {
+      yield* requests.schedule(ExpireRequest.make({ requestId }), {
         at: requestTermOf(request.answeredAt),
         commandId: `expire:${requestId}`,
       });

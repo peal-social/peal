@@ -28,7 +28,9 @@ export default Uptime.make(
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
     if (stage !== uptimeStage) {
-      return yield* Effect.die(new Error(`The Uptime stack has one stage, ${uptimeStage}, not "${stage}": pass --stage.`));
+      return yield* Effect.die(
+        new Error(`The Uptime stack has one stage, ${uptimeStage}, not "${stage}": pass --stage.`),
+      );
     }
     const server = yield* Servers.stage.sandbox;
     const sandbox = yield* Environment.stage.sandbox;
@@ -43,13 +45,19 @@ export default Uptime.make(
         sandbox: {
           clientId: token.pipe(
             Output.mapEffect((value) =>
-              value === undefined ? Effect.die(new Error("The sandbox has no uptime token.")) : Effect.succeed(value.clientId),
+              value === undefined
+                ? Effect.die(new Error("The sandbox has no uptime token."))
+                : Effect.succeed(value.clientId),
             ),
           ),
           clientSecret: token.pipe(
             Output.mapEffect((value) =>
               value?.clientSecret === undefined
-                ? Effect.die(new Error("The sandbox's uptime token has no secret in the Environment stack's state: rotate it (src/Access.ts)."))
+                ? Effect.die(
+                    new Error(
+                      "The sandbox's uptime token has no secret in the Environment stack's state: rotate it (src/Access.ts).",
+                    ),
+                  )
                 : Effect.succeed(value.clientSecret),
             ),
           ),

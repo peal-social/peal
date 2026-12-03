@@ -1,10 +1,10 @@
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { Key } from "peal-domain-media/Asset/Key";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import type { PublishCall } from "../../src/Platforms/Adapter.ts";
 import { MediaFiles } from "../../src/Platforms/MediaFiles.ts";
 import { MediaRefused } from "../../src/Platforms/Refusal/MediaRefused.ts";
@@ -13,7 +13,10 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 /** A 1×1 PNG. */
 export const png = new Uint8Array(
-  Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"),
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  ),
 );
 
 export const workspaceId = WorkspaceId.make("ws-platforms");
@@ -34,30 +37,32 @@ export const OnePng = Layer.succeed(MediaFiles, {
           altText: null,
           fileName: `${assetId}.png`,
           key: Key.make(`media/${workspaceId}/${assetId}.png`),
-          download: { method: "GET" as const, url: "https://bucket.invalid/synthetic", headers: {}, expiresAt: DateTime.makeUnsafe(0) },
+          download: {
+            method: "GET" as const,
+            url: "https://bucket.invalid/synthetic",
+            headers: {},
+            expiresAt: DateTime.makeUnsafe(0),
+          },
         })
-      : Effect.fail(new MediaRefused({ code: "mediaUnavailable" })),
+      : Effect.fail(MediaRefused.make({ code: "mediaUnavailable" })),
   bytes: () => Effect.succeed(png),
   slice: (_, { start, end }) => Effect.succeed(png.subarray(start, end)),
 });
 
 /** One part's call, sent now under `key`. */
 export const callOf = (secret: Secret, key: string, overrides: Partial<PublishCall> = {}) =>
-  Effect.map(
-    DateTime.now,
-    (startedAt): PublishCall => ({
-      grant: { socialAccountId, secret },
-      workspaceId,
-      text: "Hello from a synthetic test #peal https://peal.example",
-      media: [{ assetId: image, altText: "A synthetic pixel" }],
-      replyTo: null,
-      poll: null,
-      options: null,
-      idempotencyKey: key,
-      startedAt,
-      ...overrides,
-    }),
-  );
+  Effect.map(DateTime.now, (startedAt): PublishCall => ({
+    grant: { socialAccountId, secret },
+    workspaceId,
+    text: "Hello from a synthetic test #peal https://peal.example",
+    media: [{ assetId: image, altText: "A synthetic pixel" }],
+    replyTo: null,
+    poll: null,
+    options: null,
+    idempotencyKey: key,
+    startedAt,
+    ...overrides,
+  }));
 
 /**
  * A fake server whose next requests that `match` accepts get the replies
@@ -65,7 +70,8 @@ export const callOf = (secret: Secret, key: string, overrides: Partial<PublishCa
  * request reaches the fake.
  */
 export const scripted = (handler: Handler) => {
-  const waiting: Array<{ readonly match: (request: Incoming) => boolean; readonly reply: Reply }> = [];
+  const waiting: Array<{ readonly match: (request: Incoming) => boolean; readonly reply: Reply }> =
+    [];
   return {
     handler: (request: Incoming): Reply => {
       const index = waiting.findIndex((each) => each.match(request));

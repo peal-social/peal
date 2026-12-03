@@ -33,7 +33,9 @@ export const CheckedRow = Schema.Union([
     /** What sending the row's post would come to, every problem at once. */
     verdict: Verdict,
     /** The earlier row it repeats, near its time, on these social accounts; null for none. */
-    repeats: Schema.NullOr(Schema.Struct({ earlier: Schema.Int, socialAccountIds: Schema.Array(SocialAccountId) })),
+    repeats: Schema.NullOr(
+      Schema.Struct({ earlier: Schema.Int, socialAccountIds: Schema.Array(SocialAccountId) }),
+    ),
   }),
 ]);
 export type CheckedRow = typeof CheckedRow.Type;
@@ -69,14 +71,17 @@ export const CheckImportLive = CheckImport.toLayer(
     return Effect.fn(function* (input) {
       yield* memberWith(createPosts, input.workspaceId);
       const planned = planOf(input.workspaceId, input.importKey, input.csv);
-      if (Result.isFailure(planned)) return yield* new ImportUnreadable({ fault: planned.failure });
+      if (Result.isFailure(planned))
+        return yield* ImportUnreadable.make({ fault: planned.failure });
       const now = yield* DateTime.now;
       const read = planned.success.flatMap((row) => (row._tag === "Read" ? [row] : []));
       const named = read.map(({ command }) => namedBy(command.content, command.targets));
       const facts = yield* directory.lookUp({
         workspaceId: input.workspaceId,
         socialAccountIds: [...new Set(named.flatMap(({ socialAccountIds }) => socialAccountIds))],
-        assetIds: [...new Set(named.flatMap(({ assetIds }) => assetIds))].map((id) => MediaAssetId.make(id)),
+        assetIds: [...new Set(named.flatMap(({ assetIds }) => assetIds))].map((id) =>
+          MediaAssetId.make(id),
+        ),
       });
       const approvals = (yield* settings.get(Settings.ref(input.workspaceId))).approvals;
       const repeated = repeatsWithin(
@@ -95,7 +100,8 @@ export const CheckImportLive = CheckImport.toLayer(
           }
           const { command } = row;
           const post = yield* posts.get(Post.ref(command.postId));
-          const own = post._tag === "Created" && post.workspaceId === input.workspaceId ? post : undefined;
+          const own =
+            post._tag === "Created" && post.workspaceId === input.workspaceId ? post : undefined;
           const admitted = yield* admissionOf(
             approvals,
             input.workspaceId,

@@ -29,8 +29,14 @@ const processOf = (task: Task) => {
  * the session's rounds cost is counted where its model answers (the
  * server's `Rounds`), not here.
  */
-export const suggest = Effect.fn("Peal.AI.suggest")(function* (requestId: string, task: Task, text: string) {
+export const suggest = Effect.fn("Peal.AI.suggest")(function* (
+  requestId: string,
+  task: Task,
+  text: string,
+) {
   const writing = yield* processOf(task);
-  const reply = yield* writing.get(requestId).prompt(letterOf(requestId, task, text), { requestId });
+  const reply = yield* writing
+    .get(requestId)
+    .prompt(letterOf(requestId, task, text), { requestId });
   return yield* Effect.fromResult(suggestionOf(task, reply.text));
 });

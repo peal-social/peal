@@ -11,11 +11,14 @@ import { maxXmlDepth, parseXml } from "../../src/Publishing/Feeds/XmlTree.ts";
 // itself, made storable, its addresses absolute against the feed's.
 // Ported from the old server's read-feed tests. Synthetic feeds only.
 
-const fixture = (name: string) => readFileSync(join(import.meta.dirname, "fixtures", name), "utf-8");
+const fixture = (name: string) =>
+  readFileSync(join(import.meta.dirname, "fixtures", name), "utf-8");
 
-const read = (text: string, base = "https://blog.example/feed.xml"): ReadFeed => Option.getOrThrow(readFeed(text, base));
+const read = (text: string, base = "https://blog.example/feed.xml"): ReadFeed =>
+  Option.getOrThrow(readFeed(text, base));
 
-const iso = (at: Option.Option<DateTime.Utc>) => Option.getOrUndefined(at.pipe(Option.map(DateTime.formatIso)));
+const iso = (at: Option.Option<DateTime.Utc>) =>
+  Option.getOrUndefined(at.pipe(Option.map(DateTime.formatIso)));
 
 const deep = (depth: number) => `${"<a>".repeat(depth)}${"</a>".repeat(depth)}`;
 
@@ -87,17 +90,20 @@ describe("an RSS 2.0 feed", () => {
 const linkOfGuid = (guid: string) =>
   Option.getOrUndefined(
     Option.getOrThrow(
-      readFeed(`<rss><channel><item><guid>${guid}</guid><title>T</title></item></channel></rss>`, "https://blog.example/feed.xml"),
+      readFeed(
+        `<rss><channel><item><guid>${guid}</guid><title>T</title></item></channel></rss>`,
+        "https://blog.example/feed.xml",
+      ),
     ).items[0]?.link ?? Option.none(),
   );
 
 describe("an RSS guid", () => {
   it("is an item's link only when it is an absolute address", () => {
-    expect([linkOfGuid("1"), linkOfGuid("posts/1"), linkOfGuid("https://blog.example/a")]).toStrictEqual([
-      undefined,
-      undefined,
-      "https://blog.example/a",
-    ]);
+    expect([
+      linkOfGuid("1"),
+      linkOfGuid("posts/1"),
+      linkOfGuid("https://blog.example/a"),
+    ]).toStrictEqual([undefined, undefined, "https://blog.example/a"]);
   });
 });
 
@@ -143,18 +149,36 @@ describe("a JSON Feed", () => {
         summary: "HTML content",
         title: "Bad title � here",
       },
-      { identity: "id:1", link: undefined, picture: undefined, publishedAt: "2026-06-14T16:00:00.000Z", summary: "Its summary", title: undefined },
-      { identity: "id:note-0", link: undefined, picture: undefined, publishedAt: undefined, summary: "A title of the wrong type", title: undefined },
+      {
+        identity: "id:1",
+        link: undefined,
+        picture: undefined,
+        publishedAt: "2026-06-14T16:00:00.000Z",
+        summary: "Its summary",
+        title: undefined,
+      },
+      {
+        identity: "id:note-0",
+        link: undefined,
+        picture: undefined,
+        publishedAt: undefined,
+        summary: "A title of the wrong type",
+        title: undefined,
+      },
     ]);
   });
 
   it("keeps no NUL, no half of a surrogate pair and no reordering mark", () => {
     expect(Option.getOrThrow(feed.title)).toBe("A synthetic feed");
-    expect(feed.items.every(({ title }) => Option.getOrElse(title, () => "").isWellFormed())).toBeTruthy();
+    expect(
+      feed.items.every(({ title }) => Option.getOrElse(title, () => "").isWellFormed()),
+    ).toBeTruthy();
   });
 
   it("is told from its content, and a JSON body that is not one is not", () => {
-    expect(readFeed('{"version":"1","items":[]}', "https://x.example/")).toStrictEqual(Option.none());
+    expect(readFeed('{"version":"1","items":[]}', "https://x.example/")).toStrictEqual(
+      Option.none(),
+    );
     expect(readFeed("[1, 2]", "https://x.example/")).toStrictEqual(Option.none());
     expect(readFeed("{ not json", "https://x.example/")).toStrictEqual(Option.none());
   });
@@ -162,8 +186,12 @@ describe("a JSON Feed", () => {
 
 describe("what is not a feed", () => {
   it("is anything but RSS's or Atom's root", () => {
-    expect(readFeed("<html><body>Hello</body></html>", "https://x.example/")).toStrictEqual(Option.none());
-    expect(readFeed('<feed xmlns="urn:other"><entry/></feed>', "https://x.example/")).toStrictEqual(Option.none());
+    expect(readFeed("<html><body>Hello</body></html>", "https://x.example/")).toStrictEqual(
+      Option.none(),
+    );
+    expect(readFeed('<feed xmlns="urn:other"><entry/></feed>', "https://x.example/")).toStrictEqual(
+      Option.none(),
+    );
     expect(readFeed("plain text", "https://x.example/")).toStrictEqual(Option.none());
   });
 });
@@ -177,7 +205,10 @@ describe("the XML parser", () => {
   });
 
   it("never expands nested entities, however many a DOCTYPE declares", () => {
-    const laughs = Array.from({ length: 10 }, (_, n) => `<!ENTITY lol${n + 1} "${`&lol${n};`.repeat(10)}">`).join("");
+    const laughs = Array.from(
+      { length: 10 },
+      (_, n) => `<!ENTITY lol${n + 1} "${`&lol${n};`.repeat(10)}">`,
+    ).join("");
     const bomb = `<?xml version="1.0"?>
 <!DOCTYPE rss [<!ENTITY lol0 "lol">${laughs}]>
 <rss><channel><title>&lol10;</title></channel></rss>`;
@@ -194,7 +225,9 @@ describe("the XML parser", () => {
   });
 
   it("reads a DOCTYPE that declares nothing it uses, and XML's own entities", () => {
-    const root = parseXml(`<!DOCTYPE rss [<!ENTITY unused "x">]><rss><t>&lt;&amp;&#233;&#x1F44D;</t></rss>`);
+    const root = parseXml(
+      `<!DOCTYPE rss [<!ENTITY unused "x">]><rss><t>&lt;&amp;&#233;&#x1F44D;</t></rss>`,
+    );
     expect(root.pipe(Option.map(({ allText }) => allText))).toStrictEqual(Option.some("<&é👍"));
   });
 
@@ -213,10 +246,18 @@ describe("the XML parser", () => {
 describe("RSS's dates", () => {
   it("read RFC 822 with a two or four digit year, a zone by name or offset", () => {
     expect(
-      ["Sat, 07 Sep 2002 00:00:01 GMT", "07 Sep 02 00:00 +0130", "Tue, 10 Jun 03 04:00:00 PDT", "Fri, 31 Dec 99 23:59:59 -0000"].map(
-        (text) => iso(rfc822Date(text)),
-      ),
-    ).toStrictEqual(["2002-09-07T00:00:01.000Z", "2002-09-06T22:30:00.000Z", "2003-06-10T11:00:00.000Z", "1999-12-31T23:59:59.000Z"]);
+      [
+        "Sat, 07 Sep 2002 00:00:01 GMT",
+        "07 Sep 02 00:00 +0130",
+        "Tue, 10 Jun 03 04:00:00 PDT",
+        "Fri, 31 Dec 99 23:59:59 -0000",
+      ].map((text) => iso(rfc822Date(text))),
+    ).toStrictEqual([
+      "2002-09-07T00:00:01.000Z",
+      "2002-09-06T22:30:00.000Z",
+      "2003-06-10T11:00:00.000Z",
+      "1999-12-31T23:59:59.000Z",
+    ]);
   });
 
   it("read the zone names European feeds write", () => {
@@ -243,9 +284,13 @@ describe("RSS's dates", () => {
 
   it("read nothing else", () => {
     expect(
-      ["31 Feb 2026 10:00 GMT", "Mon, 15 Jun 2026 25:00 GMT", "2026-06-15", "15 Foo 2026 10:00 GMT", "15 Jun 2026 10:00 Q"].map((text) =>
-        iso(rfc822Date(text)),
-      ),
+      [
+        "31 Feb 2026 10:00 GMT",
+        "Mon, 15 Jun 2026 25:00 GMT",
+        "2026-06-15",
+        "15 Foo 2026 10:00 GMT",
+        "15 Jun 2026 10:00 Q",
+      ].map((text) => iso(rfc822Date(text))),
     ).toStrictEqual([undefined, undefined, undefined, undefined, undefined]);
   });
 });

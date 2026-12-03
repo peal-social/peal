@@ -8,7 +8,10 @@ import { ResumeId, Resuming } from "./Resuming.saga.ts";
 export class Resumes extends Domain.Policy(
   "Resumes",
   { from: Boost, on: [ResumeAsked] },
-  { description: "Starts turning a paused boost's campaign back on once a member asks to resume it." },
+  {
+    description:
+      "Starts turning a paused boost's campaign back on once a member asks to resume it.",
+  },
 ) {}
 
 export const ResumesLive = Resumes.toLayer(

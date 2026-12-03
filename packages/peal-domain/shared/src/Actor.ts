@@ -46,7 +46,10 @@ export const member = (
   ...(via === undefined ? {} : { via }),
 });
 /** Someone signed in in their own session, acting in no workspace. */
-export const person = (userId: string, via: Credential = { _tag: "Session", secondFactor: false }): Actor => ({
+export const person = (
+  userId: string,
+  via: Credential = { _tag: "Session", secondFactor: false },
+): Actor => ({
   _tag: "Person",
   userId: UserId.make(userId),
   via,

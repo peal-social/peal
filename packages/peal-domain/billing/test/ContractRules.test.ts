@@ -1,7 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Result from "effect/Result";
 import type { Contract, ContractFacts } from "../src/Contract/Request.ts";
-import { decideCancellation, decideWithdrawal, renewalRefund, unusedRefund, withinHorizon } from "../src/Contract/Rules.ts";
+import {
+  decideCancellation,
+  decideWithdrawal,
+  renewalRefund,
+  unusedRefund,
+  withinHorizon,
+} from "../src/Contract/Rules.ts";
 import { at } from "./fixtures.ts";
 
 // The contract functions' rules, pure. Synthetic ids only.
@@ -81,8 +87,12 @@ describe("what a withdrawal gives back", () => {
 
   it("a subscription that ended after the statement came still can be withdrawn from; one ended before cannot", () => {
     const ended = (iso: string) => contract({ status: "canceled", endedAt: at(iso) });
-    expect(Result.isSuccess(decideWithdrawal(ended("2026-11-06T00:00:00Z"), at("2026-11-05T00:00:00Z")))).toBe(true);
-    expect(decideWithdrawal(ended("2026-11-04T00:00:00Z"), at("2026-11-05T00:00:00Z"))).toStrictEqual(Result.fail("notSubscribed"));
+    expect(
+      Result.isSuccess(decideWithdrawal(ended("2026-11-06T00:00:00Z"), at("2026-11-05T00:00:00Z"))),
+    ).toBe(true);
+    expect(
+      decideWithdrawal(ended("2026-11-04T00:00:00Z"), at("2026-11-05T00:00:00Z")),
+    ).toStrictEqual(Result.fail("notSubscribed"));
   });
 });
 
@@ -91,18 +101,28 @@ describe("what cancelling does", () => {
   const received = { desiredAt: null, receivedAt: at("2026-11-20T00:00:00Z") };
 
   it("a subscription set to end later than asked has its end brought forward", () => {
-    const decided = decideCancellation(contract({ cancelAt: at("2027-06-01T00:00:00Z") }), received, now);
-    expect(Result.isSuccess(decided) && decided.success.endsAt).toStrictEqual(at("2026-12-01T00:00:00Z"));
-  });
-
-  it("a contract that started after the request came is another one, never cancelled by it", () => {
-    expect(decideCancellation(contract({ startedAt: at("2026-11-21T00:00:00Z") }), received, now)).toStrictEqual(
-      Result.fail("nothingToCancel"),
+    const decided = decideCancellation(
+      contract({ cancelAt: at("2027-06-01T00:00:00Z") }),
+      received,
+      now,
+    );
+    expect(Result.isSuccess(decided) && decided.success.endsAt).toStrictEqual(
+      at("2026-12-01T00:00:00Z"),
     );
   });
 
+  it("a contract that started after the request came is another one, never cancelled by it", () => {
+    expect(
+      decideCancellation(contract({ startedAt: at("2026-11-21T00:00:00Z") }), received, now),
+    ).toStrictEqual(Result.fail("nothingToCancel"));
+  });
+
   it("a day asked within the period paid for ends it with the period", () => {
-    const decided = decideCancellation(contract(), { ...received, desiredAt: at("2026-11-25T00:00:00Z") }, now);
+    const decided = decideCancellation(
+      contract(),
+      { ...received, desiredAt: at("2026-11-25T00:00:00Z") },
+      now,
+    );
     expect(Result.isSuccess(decided) && decided.success.ending).toBe("atPeriodEnd");
   });
 

@@ -25,4 +25,3 @@ export const SocialAccountState = Schema.Union([
   Schema.TaggedStruct("Forgotten", {}),
 ]);
 export type SocialAccountState = typeof SocialAccountState.Type;
-

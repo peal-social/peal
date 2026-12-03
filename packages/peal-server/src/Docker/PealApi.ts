@@ -5,18 +5,18 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
-import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
 import { routesOf } from "../Http.ts";
 import { Ports } from "../Ports.ts";
+import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
 import { ExportToCollector, UntracedRedirect } from "../Telemetry.ts";
 import { answering } from "./Answers.ts";
 import { EdgeNetwork, edgeOrigins } from "./Edge.ts";
 import { Engine, Swarm } from "./Engine.ts";
+import { MemoryBudget, nodeMemoryOptions } from "./Memory.ts";
 import { ApiHost } from "./Peal.ts";
 import { Postgres } from "./Postgres.ts";
-import { RuntimeImage } from "./Runtime.ts";
 import { serverStartUp } from "./RunnerSettings.ts";
-import { MemoryBudget, nodeMemoryOptions } from "./Memory.ts";
+import { RuntimeImage } from "./Runtime.ts";
 import { behindEdge, serverEnvironment, Settings } from "./Settings.ts";
 
 /** Where the server listens in its container. */
@@ -88,7 +88,11 @@ export default class PealApi extends Docker.Service<PealApi>()(
         retries: 3,
         startPeriod: "30s",
       },
-      updateConfig: { parallelism: 1, order: "start-first" as const, failureAction: "rollback" as const },
+      updateConfig: {
+        parallelism: 1,
+        order: "start-first" as const,
+        failureAction: "rollback" as const,
+      },
       stopGracePeriod: "30s",
     };
   }),
@@ -108,12 +112,14 @@ export default class PealApi extends Docker.Service<PealApi>()(
       // start-up returns): both models share the one platform and pool.
       const memo = yield* Layer.makeMemoMap;
       const scope = yield* Effect.scope;
-      const build = <A, E, R>(layer: Layer.Layer<A, E, R>) => Layer.buildWithMemoMap(layer, memo, scope);
+      const build = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
+        Layer.buildWithMemoMap(layer, memo, scope);
       // Product analytics first, so that it is released after everything
       // that captures into it (it is off unless `PEAL_POSTHOG_KEY` is set).
       yield* build(ProductAnalyticsLive);
       // Each model's host on its own, as the routes serve each Api over its own model.
-      const hosted = <A, E, R>(layer: Layer.Layer<A, E, R>) => Effect.map(build(layer), (context) => Layer.succeedContext(context));
+      const hosted = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
+        Effect.map(build(layer), (context) => Layer.succeedContext(context));
       const serving = yield* build(ApiHost.serving);
       const hosts = {
         shortLinks: yield* hosted(ApiHost.shortLinks),
@@ -136,7 +142,9 @@ export default class PealApi extends Docker.Service<PealApi>()(
       };
       const clients = yield* build(Layer.mergeAll(ApiHost.clients, Ports(base)));
       const fetch = yield* HttpRouter.toHttpEffect(
-        routesOf({ ...hosts, clients: Layer.succeedContext(clients) }).pipe(Layer.provide(Http.Platform)),
+        routesOf({ ...hosts, clients: Layer.succeedContext(clients) }).pipe(
+          Layer.provide(Http.Platform),
+        ),
       ).pipe(Effect.catchTag("IllegalArgumentError", Effect.die));
       yield* Effect.logInfo("PealApi: serving");
       return {

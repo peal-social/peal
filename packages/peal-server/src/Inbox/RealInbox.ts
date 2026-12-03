@@ -1,14 +1,14 @@
-import type { Platform } from "peal-domain-inbox/Platform";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
-import type { MediaFiles } from "../Platforms/MediaFiles.ts";
+import type { Platform } from "peal-domain-inbox/Platform";
 import { blueskyInboxEntry } from "../Platforms/Bluesky/BlueskyInbox.ts";
-import { mastodonInboxEntry } from "../Platforms/Mastodon/MastodonInbox.ts";
-import { metaInboxEntry } from "../Platforms/Meta/MetaInboxEntry.ts";
-import { linkedinInboxEntry } from "../Platforms/LinkedIn/LinkedInInbox.ts";
-import { xInboxEntry } from "../Platforms/X/XInbox.ts";
 import { googleInbox } from "../Platforms/Google/GoogleRegistries.ts";
+import { linkedinInboxEntry } from "../Platforms/LinkedIn/LinkedInInbox.ts";
+import { mastodonInboxEntry } from "../Platforms/Mastodon/MastodonInbox.ts";
+import type { MediaFiles } from "../Platforms/MediaFiles.ts";
+import { metaInboxEntry } from "../Platforms/Meta/MetaInboxEntry.ts";
+import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
+import { xInboxEntry } from "../Platforms/X/XInbox.ts";
 import { type InboxAdapter, InboxPlatforms } from "./InboxPlatforms.ts";
 
 /**
@@ -19,20 +19,21 @@ import { type InboxAdapter, InboxPlatforms } from "./InboxPlatforms.ts";
  * settings are unset is left out, never registered half-configured. A
  * platform without one is unavailable, and nothing is sent.
  */
-export const RealInboxPlatforms: Layer.Layer<InboxPlatforms, never, PlatformHttp | MediaFiles> = Layer.effect(
-  InboxPlatforms,
-  Effect.gen(function* () {
-    const adapters: Partial<Record<Platform, InboxAdapter>> = yield* Effect.all({
-      // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
-    });
-    // Bluesky and Mastodon, from their folders.
-    Object.assign(adapters, yield* blueskyInboxEntry, yield* mastodonInboxEntry);
-    // Facebook Pages, Instagram and Threads, where Meta's apps are set.
-    Object.assign(adapters, yield* metaInboxEntry);
-    // X and LinkedIn, where their apps are set.
-    Object.assign(adapters, yield* xInboxEntry, yield* linkedinInboxEntry);
-    // YouTube's comments and Google Business Profile's reviews, where their Google clients are set.
-    Object.assign(adapters, yield* googleInbox);
-    return InboxPlatforms.of({ of: (platform) => adapters[platform] });
-  }),
-);
+export const RealInboxPlatforms: Layer.Layer<InboxPlatforms, never, PlatformHttp | MediaFiles> =
+  Layer.effect(
+    InboxPlatforms,
+    Effect.gen(function* () {
+      const adapters: Partial<Record<Platform, InboxAdapter>> = yield* Effect.all({
+        // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
+      });
+      // Bluesky and Mastodon, from their folders.
+      Object.assign(adapters, yield* blueskyInboxEntry, yield* mastodonInboxEntry);
+      // Facebook Pages, Instagram and Threads, where Meta's apps are set.
+      Object.assign(adapters, yield* metaInboxEntry);
+      // X and LinkedIn, where their apps are set.
+      Object.assign(adapters, yield* xInboxEntry, yield* linkedinInboxEntry);
+      // YouTube's comments and Google Business Profile's reviews, where their Google clients are set.
+      Object.assign(adapters, yield* googleInbox);
+      return InboxPlatforms.of({ of: (platform) => adapters[platform] });
+    }),
+  );

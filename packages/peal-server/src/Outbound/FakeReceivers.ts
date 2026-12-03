@@ -44,49 +44,73 @@ export class FakeReceivers extends Context.Service<
  * and sent as `PublicHttpLive` does. Never on a server that reaches
  * people's accounts: the outside in memory only.
  */
-export const publicHttpWithFakeReceivers = <E, R>(makeStore: Effect.Effect<FakeStateStore<ReceivedList>, E, R>) =>
+export const publicHttpWithFakeReceivers = <E, R>(
+  makeStore: Effect.Effect<FakeStateStore<ReceivedList>, E, R>,
+) =>
   Layer.unwrap(
-  Effect.gen(function* () {
-    const settings = yield* guardSettings;
-    const store = yield* makeStore;
-    const system = yield* Dns.Dns;
-    const dns = Dns.make({
-      lookup: (host, family) =>
-        host === fakeReceiverHost
-          ? Effect.succeed([NetAddress.ipv4Loopback])
-          : system.lookup(host, { family }),
-    });
-    const real = yield* Transport;
-    const transport = Transport.of({
-      exchange: (exchange) =>
-        exchange.destination.url.hostname === fakeReceiverHost
-          ? store
-              .update((received) => [
-                undefined,
-                [
-                  ...received,
-                  {
-                    method: exchange.method,
-                    path: `${exchange.destination.url.pathname}${exchange.destination.url.search}`,
-                    headers: { ...exchange.headers },
-                    body: exchange.body === null ? "" : new TextDecoder().decode(exchange.body),
-                  },
-                ],
-              ])
-              .pipe(Effect.as({ status: 200, headers: {}, body: new Uint8Array(), overflowed: false }))
-          : real.exchange(exchange),
-    });
-    const guard = outboundGuard({ ...settings, allowedHosts: new Set([...settings.allowedHosts, fakeReceiverHost]) });
-    return PublicHttpOver.pipe(
-      Layer.provideMerge(guard),
-      Layer.provide(Layer.mergeAll(Layer.succeed(Dns.Dns, dns), Layer.succeed(Transport, transport))),
-      Layer.merge(Layer.succeed(FakeReceivers, FakeReceivers.of({ received: store.update((received) => [received, received]) }))),
-    );
-  }),
-).pipe(Layer.provide(Layer.merge(SystemDns, NodeTransport)), Layer.orDie);
+    Effect.gen(function* () {
+      const settings = yield* guardSettings;
+      const store = yield* makeStore;
+      const system = yield* Dns.Dns;
+      const dns = Dns.make({
+        lookup: (host, family) =>
+          host === fakeReceiverHost
+            ? Effect.succeed([NetAddress.ipv4Loopback])
+            : system.lookup(host, { family }),
+      });
+      const real = yield* Transport;
+      const transport = Transport.of({
+        exchange: (exchange) =>
+          exchange.destination.url.hostname === fakeReceiverHost
+            ? store
+                .update((received) => [
+                  undefined,
+                  [
+                    ...received,
+                    {
+                      method: exchange.method,
+                      path: `${exchange.destination.url.pathname}${exchange.destination.url.search}`,
+                      headers: { ...exchange.headers },
+                      body: exchange.body === null ? "" : new TextDecoder().decode(exchange.body),
+                    },
+                  ],
+                ])
+                .pipe(
+                  Effect.as({
+                    status: 200,
+                    headers: {},
+                    body: new Uint8Array(),
+                    overflowed: false,
+                  }),
+                )
+            : real.exchange(exchange),
+      });
+      const guard = outboundGuard({
+        ...settings,
+        allowedHosts: new Set([...settings.allowedHosts, fakeReceiverHost]),
+      });
+      return PublicHttpOver.pipe(
+        Layer.provideMerge(guard),
+        Layer.provide(
+          Layer.mergeAll(Layer.succeed(Dns.Dns, dns), Layer.succeed(Transport, transport)),
+        ),
+        Layer.merge(
+          Layer.succeed(
+            FakeReceivers,
+            FakeReceivers.of({ received: store.update((received) => [received, received]) }),
+          ),
+        ),
+      );
+    }),
+  ).pipe(Layer.provide(Layer.merge(SystemDns, NodeTransport)), Layer.orDie);
 
 /** The fake receivers in this process's memory: the outside in memory. */
-export const PublicHttpWithFakeReceivers = publicHttpWithFakeReceivers(Effect.sync(() => memoryFakeState<ReceivedList>([])));
+export const PublicHttpWithFakeReceivers = publicHttpWithFakeReceivers(
+  Effect.sync(() => memoryFakeState<ReceivedList>([])),
+);
 
 /** No fake receiver: what a server that reaches people's accounts has (nothing is ever kept). */
-export const NoFakeReceivers = Layer.succeed(FakeReceivers, FakeReceivers.of({ received: Effect.succeed([]) }));
+export const NoFakeReceivers = Layer.succeed(
+  FakeReceivers,
+  FakeReceivers.of({ received: Effect.succeed([]) }),
+);

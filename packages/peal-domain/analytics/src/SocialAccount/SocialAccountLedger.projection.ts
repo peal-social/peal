@@ -9,7 +9,10 @@ import { SocialAccountUntracked } from "./UntrackSocialAccount.command.ts";
 export class SocialAccountLedger extends Domain.Projection(
   "SocialAccountLedger",
   { from: [SocialAccount], key: SocialAccount, on: [SocialAccountTracked, SocialAccountUntracked] },
-  { description: "Every tracked social account, for the reports across a workspace's social accounts." },
+  {
+    description:
+      "Every tracked social account, for the reports across a workspace's social accounts.",
+  },
 ) {}
 
 /**
@@ -26,7 +29,11 @@ export const SocialAccountLedgerLive = SocialAccountLedger.toLayer(
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {
           if (event._tag === "SocialAccountTracked") {
-            yield* snapshots.putSocialAccount({ socialAccountId: key.id, workspaceId: event.workspaceId, platform: event.platform });
+            yield* snapshots.putSocialAccount({
+              socialAccountId: key.id,
+              workspaceId: event.workspaceId,
+              platform: event.platform,
+            });
           } else {
             yield* snapshots.leaveSocialAccount(key.id);
           }

@@ -24,7 +24,7 @@ export class Tracking extends Domain.Decision(TrackPost, {
       ? []
       : [
           post.record(
-            new PostTracked({
+            PostTracked.make({
               postId: cmd.postId,
               workspaceId: cmd.workspaceId,
               socialAccountId: cmd.socialAccountId,

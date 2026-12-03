@@ -13,14 +13,19 @@ import { Request } from "./Request.aggregate.ts";
 export class RequestRemoval extends Domain.Policy(
   "RequestRemoval",
   { from: Request, on: [RequestExpired] },
-  { description: "Removes the record of an answer to an authority's request once its five years are over." },
+  {
+    description:
+      "Removes the record of an answer to an authority's request once its five years are over.",
+  },
 ) {}
 
 export const RequestRemovalLive = RequestRemoval.toLayer(
   Effect.gen(function* () {
     const requests = yield* Request;
     return Effect.fn(function* ({ source }) {
-      yield* requests.rewrite(source, new DropRequest(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* requests
+        .rewrite(source, DropRequest.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

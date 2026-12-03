@@ -18,19 +18,40 @@ interface ProcessProps extends PlatformProps {
   main?: string;
 }
 
-interface Process extends Resource<"Test.TelemetryProcess", ProcessProps, { ok: boolean }, never, never> {}
+interface Process extends Resource<
+  "Test.TelemetryProcess",
+  ProcessProps,
+  { ok: boolean },
+  never,
+  never
+> {}
 
-const Process: Platform<Process, ServerHost, Main<ServerHost>, HostRuntimeContext> = Platform("Test.TelemetryProcess", {
-  createRuntimeContext: createHostRuntimeContext("Test.TelemetryProcess"),
-});
+const Process: Platform<Process, ServerHost, Main<ServerHost>, HostRuntimeContext> = Platform(
+  "Test.TelemetryProcess",
+  {
+    createRuntimeContext: createHostRuntimeContext("Test.TelemetryProcess"),
+  },
+);
 
-const boundOf = Schema.decodeUnknownSync(Schema.Struct({ env: Schema.Record(Schema.String, Schema.Unknown) }));
+const boundOf = Schema.decodeUnknownSync(
+  Schema.Struct({ env: Schema.Record(Schema.String, Schema.Unknown) }),
+);
 
 const declared = (runs: boolean) =>
-  Process("Api", { main: "api.ts" }, Effect.succeed({}).pipe(Effect.provide(ExportToCollector("peal-api")))).pipe(
+  Process(
+    "Api",
+    { main: "api.ts" },
+    Effect.succeed({}).pipe(Effect.provide(ExportToCollector("peal-api"))),
+  ).pipe(
     Effect.map(boundOf),
     Effect.provideService(CollectorRuns, runs),
-    Effect.provideService(Stack, { name: "App", stage: "live_someone_peal", resources: {}, bindings: {}, actions: {} }),
+    Effect.provideService(Stack, {
+      name: "App",
+      stage: "live_someone_peal",
+      resources: {},
+      bindings: {},
+      actions: {},
+    }),
     Effect.provide(inMemoryState()),
   );
 

@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Login, Platform } from "../Platform.ts";
 import { Generation } from "../Token/Generation.ts";
@@ -22,7 +22,8 @@ export class AlreadyConnected extends Domain.Rejection(
   { accountId: SocialAccountId },
   {
     httpApiStatus: 409,
-    description: "The workspace has this platform account already, under the id given: reconnect it there.",
+    description:
+      "The workspace has this platform account already, under the id given: reconnect it there.",
   },
 ) {}
 

@@ -27,10 +27,18 @@ export class AcceptInvitation extends Domain.Command(
   "AcceptInvitation",
   {
     middleware: [Room],
-    input: { workspaceId: WorkspaceId, invitationId: InvitationId, userId: UserId, addressDigest: AddressDigest },
+    input: {
+      workspaceId: WorkspaceId,
+      invitationId: InvitationId,
+      userId: UserId,
+      addressDigest: AddressDigest,
+    },
     events: [InvitationAccepted],
     rejects: [InvitationNotFound, AlreadyMember, NoRoom],
     reply: { members: Membership },
   },
-  { description: "Adds a person to a workspace by an invitation sent to the address their account confirmed." },
+  {
+    description:
+      "Adds a person to a workspace by an invitation sent to the address their account confirmed.",
+  },
 ) {}

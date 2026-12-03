@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
-import type { Members } from "../Post/Members.external.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { sendOnBehalf } from "../Post/Behalf.ts";
+import type { Members } from "../Post/Members.external.ts";
 import { Post } from "../Post/Post.aggregate.ts";
 import { SendPost } from "../Post/SendPost.command.ts";
 import { keptIn, nextSlotOf, Queue } from "../Queue/Queue.aggregate.ts";
@@ -11,6 +11,7 @@ import { EndRecycling } from "./EndRecycling.command.ts";
 import { isWithinEnding } from "./Interval.ts";
 import { MakeOccurrence, OccurrenceDue } from "./MakeOccurrence.command.ts";
 import { RecordOccurrence } from "./RecordOccurrence.command.ts";
+import { RecyclingRule } from "./RecyclingRule.aggregate.ts";
 import {
   deadlineOf,
   occurrenceCommandOf,
@@ -18,7 +19,6 @@ import {
   occurrenceTargetOf,
   type RecyclingRuleId,
 } from "./RecyclingRule.id.ts";
-import { RecyclingRule } from "./RecyclingRule.aggregate.ts";
 import type { EndReason } from "./RuleState.ts";
 import { saying, variantFor } from "./Variant.ts";
 
@@ -27,7 +27,10 @@ import { saying, variantFor } from "./Variant.ts";
 type Runtime = Effect.Services<ReturnType<(typeof Members)["Service"]["now"]>>;
 
 // Less the runtime's own context, which the platform gives each run.
-type Reach = Exclude<ReturnType<typeof sendOnBehalf> extends Effect.Effect<infer _A, infer _E, infer R> ? R : never, Runtime>;
+type Reach = Exclude<
+  ReturnType<typeof sendOnBehalf> extends Effect.Effect<infer _A, infer _E, infer R> ? R : never,
+  Runtime
+>;
 
 /** How long a rule waits before it tries an occurrence again that could not be made yet. */
 export const retryAfter = { minutes: 10 } as const;
@@ -72,7 +75,10 @@ export const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "le
 export class Recycler extends Domain.Policy(
   "Recycler",
   { from: RecyclingRule, on: [OccurrenceDue] },
-  { description: "Makes a recycling rule's due occurrence: a new post, sent as the rule's starter is now." },
+  {
+    description:
+      "Makes a recycling rule's due occurrence: a new post, sent as the rule's starter is now.",
+  },
 ) {}
 
 export const RecyclerLive = Recycler.toLayer(
@@ -84,10 +90,10 @@ export const RecyclerLive = Recycler.toLayer(
     // What sending a post on the starter's behalf reaches, provided to each run.
     const reach = yield* Effect.context<Reach>();
     const end = (ruleId: RecyclingRuleId, occurrence: number, reason: EndReason) =>
-      rules.send(new EndRecycling({ ruleId, occurrence, reason })).pipe(Effect.asVoid);
+      rules.send(EndRecycling.make({ ruleId, occurrence, reason })).pipe(Effect.asVoid);
     const later = Effect.fn(function* (ruleId: RecyclingRuleId, occurrence: number) {
       const now = yield* DateTime.now;
-      yield* rules.schedule(new MakeOccurrence({ ruleId, occurrence }), {
+      yield* rules.schedule(MakeOccurrence.make({ ruleId, occurrence }), {
         at: DateTime.add(now, retryAfter),
         commandId: deadlineOf(ruleId),
       });
@@ -97,10 +103,16 @@ export const RecyclerLive = Recycler.toLayer(
       const ruleId = source.id;
       const { occurrence } = event;
       const rule = yield* rules.get(source);
-      if (rule._tag !== "Kept" || rule.status._tag !== "Active" || rule.due?.occurrence !== occurrence) return;
+      if (
+        rule._tag !== "Kept" ||
+        rule.status._tag !== "Active" ||
+        rule.due?.occurrence !== occurrence
+      )
+        return;
       const { dueAt } = rule.due;
       const post = yield* posts.get(Post.ref(rule.sourcePostId));
-      if (post._tag !== "Created" || post.workspaceId !== rule.workspaceId) return yield* end(ruleId, occurrence, "sourceGone");
+      if (post._tag !== "Created" || post.workspaceId !== rule.workspaceId)
+        return yield* end(ruleId, occurrence, "sourceGone");
       // Made only while the source is scheduled, going out or went out.
       if (post.status._tag === "Draft" || post.status._tag === "Cancelled") {
         return yield* end(ruleId, occurrence, "sourceWithdrawn");
@@ -115,10 +127,11 @@ export const RecyclerLive = Recycler.toLayer(
         const slot = nextSlotOf(queue, postId, DateTime.subtract(dueAt, { milliseconds: 1 }));
         if (slot._tag === "None") return yield* end(ruleId, occurrence, "queueFull");
         // A queue's time past the rule's last day: nothing more to make.
-        if (!isWithinEnding(rule.ending, rule.timeZone, occurrence, slot.at)) return yield* end(ruleId, occurrence, "completed");
+        if (!isWithinEnding(rule.ending, rule.timeZone, occurrence, slot.at))
+          return yield* end(ruleId, occurrence, "completed");
         schedule = { at: slot.at, timeZone: queue.timeZone };
       }
-      const command = new SendPost({
+      const command = SendPost.make({
         postId,
         workspaceId: rule.workspaceId,
         content: saying(post.content, variantFor(rule.variants, occurrence)),
@@ -131,15 +144,21 @@ export const RecyclerLive = Recycler.toLayer(
         queueId: rule.queueId,
         allowDuplicate: true,
       });
-      const sent = yield* sendOnBehalf(rule.workspaceId, rule.starter, command, occurrenceCommandOf(ruleId, occurrence), envelope.at).pipe(
-        Effect.provideContext(reach),
-      );
+      const sent = yield* sendOnBehalf(
+        rule.workspaceId,
+        rule.starter,
+        command,
+        occurrenceCommandOf(ruleId, occurrence),
+        envelope.at,
+      ).pipe(Effect.provideContext(reach));
       if (sent._tag === "Gone") return yield* end(ruleId, occurrence, "starterGone");
       if (sent._tag === "Refused") {
         const outcome = outcomeOf(sent.rejection);
-        return yield* outcome === "left" ? later(ruleId, occurrence) : end(ruleId, occurrence, outcome);
+        return yield* outcome === "left"
+          ? later(ruleId, occurrence)
+          : end(ruleId, occurrence, outcome);
       }
-      yield* rules.send(new RecordOccurrence({ ruleId, occurrence, postId, at: schedule.at }));
+      yield* rules.send(RecordOccurrence.make({ ruleId, occurrence, postId, at: schedule.at }));
     });
   }),
 );

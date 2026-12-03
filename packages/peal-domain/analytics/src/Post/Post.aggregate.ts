@@ -1,14 +1,22 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { isOverdue, nextPostRefresh, postMinuteOf, putOff, same, slotAtOrAfter, windowEnd } from "../Schedule.ts";
+import {
+  isOverdue,
+  nextPostRefresh,
+  postMinuteOf,
+  putOff,
+  same,
+  slotAtOrAfter,
+  windowEnd,
+} from "../Schedule.ts";
 import { MovePost, PostMoved } from "./MovePost.command.ts";
+import { fieldsOf, isHeld, isRemoved, missingReadsToRemove, PostState } from "./PostState.ts";
 import { PostRefreshed, RecordRefresh } from "./RecordRefresh.command.ts";
 import { PostRefreshDue, RefreshPost } from "./RefreshPost.command.ts";
+import { PostSettled, SettlePost } from "./SettlePost.command.ts";
 import { PostTracked } from "./TrackPost.command.ts";
 import { PostRemoved, PostUntracked, UntrackPost } from "./UntrackPost.command.ts";
-import { PostSettled, SettlePost } from "./SettlePost.command.ts";
-import { fieldsOf, isHeld, isRemoved, missingReadsToRemove, PostState } from "./PostState.ts";
 
 /**
  * One post Peal tracks on one social account, keyed by its target: when it went
@@ -35,9 +43,9 @@ export class Post extends Domain.Aggregate(
     decide: {
       RefreshPost: (s, cmd) => {
         if (s._tag !== "Tracked" || !same(s.next, cmd.due)) return [];
-        if (isOverdue(s.publishedAt, cmd.due)) return [new PostUntracked({ reason: "window" })];
+        if (isOverdue(s.publishedAt, cmd.due)) return [PostUntracked.make({ reason: "window" })];
         return [
-          new PostRefreshDue({
+          PostRefreshDue.make({
             workspaceId: s.workspaceId,
             socialAccountId: s.socialAccountId,
             platform: s.platform,
@@ -53,40 +61,61 @@ export class Post extends Domain.Aggregate(
         switch (result) {
           case "disconnected":
           case "unsupported":
-            return [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: result })];
+            return [
+              PostRefreshed.make({ due, result, next: null }),
+              PostUntracked.make({ reason: result }),
+            ];
           case "putOff":
-            return [new PostRefreshed({ due, result, next: putOff(due) })];
+            return [PostRefreshed.make({ due, result, next: putOff(due) })];
           default: {
             // Missing read after read: gone from its platform, removed like a post Peal deleted, never tracked again.
             if (result === "missing" && (s.missing ?? 0) + 1 >= missingReadsToRemove) {
-              return [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: "removed" })];
+              return [
+                PostRefreshed.make({ due, result, next: null }),
+                PostUntracked.make({ reason: "removed" }),
+              ];
             }
             const next = nextPostRefresh(s.publishedAt, due, s.socialAccountId);
             return next === null
-              ? [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: "window" })]
-              : [new PostRefreshed({ due, result, next })];
+              ? [
+                  PostRefreshed.make({ due, result, next: null }),
+                  PostUntracked.make({ reason: "window" }),
+                ]
+              : [PostRefreshed.make({ due, result, next })];
           }
         }
       },
       UntrackPost: (s) => {
-        if (s._tag === "Absent") return [new PostRemoved()];
-        return isHeld(s) && !isRemoved(s) ? [new PostUntracked({ reason: "removed" })] : [];
+        if (s._tag === "Absent") return [PostRemoved.make()];
+        return isHeld(s) && !isRemoved(s) ? [PostUntracked.make({ reason: "removed" })] : [];
       },
       // Only the deadline of its last untracking: an earlier one (a social account left, then the post was
       // removed) would drop a removed post inside its window.
       SettlePost: (s, cmd) =>
-        (s._tag === "Untracked" || s._tag === "Removed") && (cmd.since === undefined || cmd.since === s.since)
-          ? [new PostSettled()]
+        (s._tag === "Untracked" || s._tag === "Removed") &&
+        (cmd.since === undefined || cmd.since === s.since)
+          ? [PostSettled.make()]
           : [],
       MovePost: (s, cmd, { now }) => {
         if (!isHeld(s) || s.socialAccountId !== cmd.from) return [];
         const minute = postMinuteOf(cmd.socialAccountId);
         if (s._tag === "Tracked") {
-          return [new PostMoved({ socialAccountId: cmd.socialAccountId, next: slotAtOrAfter(s.next, minute) })];
+          return [
+            PostMoved.make({
+              socialAccountId: cmd.socialAccountId,
+              next: slotAtOrAfter(s.next, minute),
+            }),
+          ];
         }
         // Untracked while its social account was gone: tracked again if its window is still open.
-        const resumes = s.reason === "disconnected" && DateTime.isLessThan(now, windowEnd(s.publishedAt));
-        return [new PostMoved({ socialAccountId: cmd.socialAccountId, next: resumes ? slotAtOrAfter(now, minute) : null })];
+        const resumes =
+          s.reason === "disconnected" && DateTime.isLessThan(now, windowEnd(s.publishedAt));
+        return [
+          PostMoved.make({
+            socialAccountId: cmd.socialAccountId,
+            next: resumes ? slotAtOrAfter(now, minute) : null,
+          }),
+        ];
       },
     },
     evolve: {
@@ -106,17 +135,30 @@ export class Post extends Domain.Aggregate(
       PostRefreshed: (s, e) => {
         if (s._tag !== "Tracked") return s;
         const { missing: _missing, ...rest } = s;
-        const refreshed = { ...rest, next: e.next ?? s.next, refreshedAt: e.result === "counted" ? e.due : s.refreshedAt };
+        const refreshed = {
+          ...rest,
+          next: e.next ?? s.next,
+          refreshedAt: e.result === "counted" ? e.due : s.refreshedAt,
+        };
         return e.result === "missing" ? { ...refreshed, missing: (s.missing ?? 0) + 1 } : refreshed;
       },
       PostUntracked: (s, e, { seq }) =>
-        isHeld(s) ? { _tag: "Untracked" as const, ...fieldsOf(s), reason: e.reason, since: seq } : s,
-      PostRemoved: (s, _, { seq }) => (s._tag === "Absent" ? { _tag: "Removed" as const, since: seq } : s),
-      PostSettled: (s) => (s._tag === "Untracked" || s._tag === "Removed" ? { ...s, settled: true } : s),
+        isHeld(s)
+          ? { _tag: "Untracked" as const, ...fieldsOf(s), reason: e.reason, since: seq }
+          : s,
+      PostRemoved: (s, _, { seq }) =>
+        s._tag === "Absent" ? { _tag: "Removed" as const, since: seq } : s,
+      PostSettled: (s) =>
+        s._tag === "Untracked" || s._tag === "Removed" ? { ...s, settled: true } : s,
       PostMoved: (s, e) => {
         if (!isHeld(s)) return s;
         if (e.next === null) return { ...s, socialAccountId: e.socialAccountId };
-        return { _tag: "Tracked" as const, ...fieldsOf(s), socialAccountId: e.socialAccountId, next: e.next };
+        return {
+          _tag: "Tracked" as const,
+          ...fieldsOf(s),
+          socialAccountId: e.socialAccountId,
+          next: e.next,
+        };
       },
     },
     reply: {
@@ -130,5 +172,8 @@ export class Post extends Domain.Aggregate(
       RemovedStaysRemoved: ({ before, after }) => !isRemoved(before) || isRemoved(after),
     },
   },
-  { description: "One post Peal tracks on one account: when it is refreshed next, or why it no longer is." },
+  {
+    description:
+      "One post Peal tracks on one account: when it is refreshed next, or why it no longer is.",
+  },
 ) {}

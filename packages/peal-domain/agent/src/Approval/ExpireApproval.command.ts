@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { ConversationId } from "../Conversation/Conversation.id.ts";
-import { ApprovalExpired } from "./ApprovalExpired.event.ts";
 import { ApprovalId } from "./Approval.id.ts";
+import { ApprovalExpired } from "./ApprovalExpired.event.ts";
 
 /**
  * The deadline of a change shown to its person, 24 hours on: unanswered, it

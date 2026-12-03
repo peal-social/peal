@@ -33,7 +33,9 @@ export const multipart = (fields: ReadonlyArray<TextPart>, files: ReadonlyArray<
   const chunks: Array<Uint8Array> = [];
   for (const field of fields) {
     chunks.push(
-      encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${quoted(field.name)}"\r\n\r\n${field.value}\r\n`),
+      encoder.encode(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${quoted(field.name)}"\r\n\r\n${field.value}\r\n`,
+      ),
     );
   }
   for (const file of files) {
@@ -75,9 +77,14 @@ export const streamedForm = <E>(
   files: ReadonlyArray<StreamedPart<E>>,
 ): { readonly upload: Upload<E>; readonly contentType: string } => {
   const head = multipart(fields, []);
-  const boundary = head.contentType.slice(head.contentType.indexOf("boundary=") + "boundary=".length);
+  const boundary = head.contentType.slice(
+    head.contentType.indexOf("boundary=") + "boundary=".length,
+  );
   // The fields as `multipart` wrote them, less their closing boundary.
-  const fieldsPart = head.body.subarray(0, head.body.byteLength - encoder.encode(`--${boundary}--\r\n`).byteLength);
+  const fieldsPart = head.body.subarray(
+    0,
+    head.body.byteLength - encoder.encode(`--${boundary}--\r\n`).byteLength,
+  );
   let length = fieldsPart.byteLength;
   let chunks: Stream.Stream<Uint8Array, E> = Stream.make(fieldsPart);
   for (const file of files) {
@@ -86,14 +93,22 @@ export const streamedForm = <E>(
     );
     const end = encoder.encode("\r\n");
     length += fileHead.byteLength + file.upload.length + end.byteLength;
-    chunks = chunks.pipe(Stream.concat(Stream.make(fileHead)), Stream.concat(file.upload.chunks), Stream.concat(Stream.make(end)));
+    chunks = chunks.pipe(
+      Stream.concat(Stream.make(fileHead)),
+      Stream.concat(file.upload.chunks),
+      Stream.concat(Stream.make(end)),
+    );
   }
   const tail = encoder.encode(`--${boundary}--\r\n`);
   return {
     contentType: head.contentType,
-    upload: { length: length + tail.byteLength, chunks: chunks.pipe(Stream.concat(Stream.make(tail))) },
+    upload: {
+      length: length + tail.byteLength,
+      chunks: chunks.pipe(Stream.concat(Stream.make(tail))),
+    },
   };
 };
 
 /** A form whose one file, after its text fields, is streamed: {@link streamedForm} with one file. */
-export const streamedMultipart = <E>(fields: ReadonlyArray<TextPart>, file: StreamedPart<E>) => streamedForm(fields, [file]);
+export const streamedMultipart = <E>(fields: ReadonlyArray<TextPart>, file: StreamedPart<E>) =>
+  streamedForm(fields, [file]);

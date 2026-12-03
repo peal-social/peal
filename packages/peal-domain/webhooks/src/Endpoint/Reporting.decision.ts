@@ -42,16 +42,20 @@ export class Reporting extends Domain.Decision(ReportAttempt, {
     const recorded = [];
 
     const disable = (reason: "failing" | "gone") => {
-      const listing: Listing = { ...s.listing, status: { _tag: "Disabled", reason, at: cmd.at }, updatedAt: cmd.at };
+      const listing: Listing = {
+        ...s.listing,
+        status: { _tag: "Disabled", reason, at: cmd.at },
+        updatedAt: cmd.at,
+      };
       return [
-        endpoint.record(new EndpointDisabled({ workspaceId: s.workspaceId, reason, at: cmd.at })),
-        roster.record(new EndpointListed({ endpointId: cmd.endpointId, listing })),
+        endpoint.record(EndpointDisabled.make({ workspaceId: s.workspaceId, reason, at: cmd.at })),
+        roster.record(EndpointListed.make({ endpointId: cmd.endpointId, listing })),
       ];
     };
 
     let disabled = false;
     if (cmd.verdict === "succeeded") {
-      if (s.failingSince !== null) recorded.push(endpoint.record(new EndpointRecovered()));
+      if (s.failingSince !== null) recorded.push(endpoint.record(EndpointRecovered.make()));
     } else if (cmd.verdict === "gone") {
       if (enabled) {
         recorded.push(...disable("gone"));
@@ -59,8 +63,13 @@ export class Reporting extends Domain.Decision(ReportAttempt, {
       }
     } else if (cmd.verdict === "failed" && enabled) {
       if (s.failingSince === null) {
-        recorded.push(endpoint.record(new EndpointFailing({ since: cmd.at })));
-      } else if (Duration.isGreaterThanOrEqualTo(DateTime.distance(s.failingSince, cmd.at), disableAfterFailingFor)) {
+        recorded.push(endpoint.record(EndpointFailing.make({ since: cmd.at })));
+      } else if (
+        Duration.isGreaterThanOrEqualTo(
+          DateTime.distance(s.failingSince, cmd.at),
+          disableAfterFailingFor,
+        )
+      ) {
         recorded.push(...disable("failing"));
         disabled = true;
       }
@@ -68,7 +77,11 @@ export class Reporting extends Domain.Decision(ReportAttempt, {
 
     const day = dayOf(cmd.at);
     if (cmd.final && cmd.verdict !== "succeeded" && enabled && !disabled && s.noticeDay !== day) {
-      recorded.push(endpoint.record(new DeliveriesFailing({ workspaceId: s.workspaceId, day, deliveryId: cmd.deliveryId })));
+      recorded.push(
+        endpoint.record(
+          DeliveriesFailing.make({ workspaceId: s.workspaceId, day, deliveryId: cmd.deliveryId }),
+        ),
+      );
     }
     return recorded;
   },

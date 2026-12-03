@@ -23,7 +23,11 @@ export const maxLifetimeHours = 90 * 24;
 
 /** A link's lifetime, in whole hours, kept between the shortest and the longest. */
 export const lifetimeOf = (hours: number | null): Duration.Duration =>
-  Duration.hours(hours === null ? defaultLifetimeHours : Math.min(maxLifetimeHours, Math.max(minLifetimeHours, hours)));
+  Duration.hours(
+    hours === null
+      ? defaultLifetimeHours
+      : Math.min(maxLifetimeHours, Math.max(minLifetimeHours, hours)),
+  );
 
 /** The most links a post has working at once. */
 export const maxOpenLinksPerPost = 20;

@@ -120,7 +120,8 @@ done
  * with spaces on an update and the engine splits it again as shell words,
  * so the command holds no space, quote or `#`: `$IFS` separates its words.
  */
-export const schedulerCommand = "base64$IFS-d<<<$PEAL_BACKUP_SCRIPT>/tmp/backups.sh;exec$IFS/usr/bin/bash$IFS/tmp/backups.sh";
+export const schedulerCommand =
+  "base64$IFS-d<<<$PEAL_BACKUP_SCRIPT>/tmp/backups.sh;exec$IFS/usr/bin/bash$IFS/tmp/backups.sh";
 
 /**
  * The backups' scheduler: a swarm service on Postgres's own image, beside

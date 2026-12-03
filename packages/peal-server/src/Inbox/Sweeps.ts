@@ -1,6 +1,11 @@
+import { createHmac } from "node:crypto";
 import type * as Domain from "@alchemy.run/domain";
 import * as Cluster from "@alchemy.run/effect-cluster";
-import { createHmac } from "node:crypto";
+import { ClusterCron } from "effect/cluster";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
@@ -11,15 +16,10 @@ import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
 import type { MailboxRow } from "peal-domain-inbox/SocialAccount/MailboxIndex";
 import type { DueRow } from "peal-domain-inbox/Thread/ThreadIndex";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { ClusterCron } from "effect/cluster";
-import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
-import type { CommentsRead, InboxRefused } from "./InboxPlatforms.ts";
-import * as Redacted from "effect/Redacted";
+import { QuotaLedger } from "../Platforms/Google/Quota.ts";
 import { InboxGate } from "./GateLive.ts";
 import { InboxMeter } from "./InboxMeter.ts";
-import { QuotaLedger } from "../Platforms/Google/Quota.ts";
+import type { CommentsRead, InboxRefused } from "./InboxPlatforms.ts";
 
 /** The ledger's buckets marking an account's platform subscription renewed for the day. */
 export const followBucket = "inbox.follow:";
@@ -53,13 +53,20 @@ export const dueBefore = (now: DateTime.Utc): DateTime.Utc => DateTime.addDurati
  * platform's next event after a reconnect reads at once; anything else
  * (a limit, an outage) is the platform's hold, `PutOff`.
  */
-export const messagesReadRefused = (refused: InboxRefused): { readonly _tag: "Refused" } | { readonly _tag: "PutOff"; readonly until: null } =>
-  refused.reason === "reconnectNeeded" || refused.reason === "socialAccountUnavailable" ? { _tag: "Refused" } : { _tag: "PutOff", until: null };
+export const messagesReadRefused = (
+  refused: InboxRefused,
+): { readonly _tag: "Refused" } | { readonly _tag: "PutOff"; readonly until: null } =>
+  refused.reason === "reconnectNeeded" || refused.reason === "socialAccountUnavailable"
+    ? { _tag: "Refused" }
+    : { _tag: "PutOff", until: null };
 
 const iso = (at: DateTime.Utc) => DateTime.formatIso(at);
 
 /** Groups rows by social account, keeping each account's first `max`, in the order given (longest waiting first). */
-const byAccount = <R extends { readonly socialAccountId: SocialAccountId }>(rows: ReadonlyArray<R>, max: number) => {
+const byAccount = <R extends { readonly socialAccountId: SocialAccountId }>(
+  rows: ReadonlyArray<R>,
+  max: number,
+) => {
   const groups = new Map<SocialAccountId, Array<R>>();
   for (const row of rows) {
     const group = groups.get(row.socialAccountId) ?? [];
@@ -76,23 +83,33 @@ const byAccount = <R extends { readonly socialAccountId: SocialAccountId }>(rows
  * comment, a message or a cause that could hold one) and read again at the
  * next run, its rows still due.
  */
-const eachAccount = <R extends { readonly socialAccountId: SocialAccountId }, X>(
+const eachAccount = <R extends { readonly socialAccountId: SocialAccountId }, X, E>(
   rows: ReadonlyArray<R>,
   max: number,
-  turn: (socialAccountId: SocialAccountId, rows: ReadonlyArray<R>) => Effect.Effect<void, unknown, X>,
+  turn: (socialAccountId: SocialAccountId, rows: ReadonlyArray<R>) => Effect.Effect<void, E, X>,
 ) =>
   Effect.forEach(
     byAccount(rows, max),
     ([socialAccountId, own]) =>
       turn(socialAccountId, own).pipe(
-        Effect.catchCause(() => Effect.logWarning("inbox sweep: a social account's turn failed").pipe(Effect.annotateLogs({ socialAccountId }))),
+        Effect.catchCause(() =>
+          Effect.logWarning("inbox sweep: a social account's turn failed").pipe(
+            Effect.annotateLogs({ socialAccountId }),
+          ),
+        ),
       ),
     { concurrency: accountsAtOnce, discard: true },
   );
 
 /** A keyed digest of who wrote a comment, stable per social account: what lets an automation answer a person once. */
-const digestOf = (key: Redacted.Redacted<string>, socialAccountId: SocialAccountId, authorId: string) =>
-  createHmac("sha256", Redacted.value(key)).update(`${socialAccountId}\u0000${authorId}`).digest("base64url");
+const digestOf = (
+  key: Redacted.Redacted<string>,
+  socialAccountId: SocialAccountId,
+  authorId: string,
+) =>
+  createHmac("sha256", Redacted.value(key))
+    .update(`${socialAccountId}\u0000${authorId}`)
+    .digest("base64url");
 
 /**
  * The comments sweep: the threads due (`Due`), each read through the gate,
@@ -111,14 +128,21 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
   const meter = yield* InboxMeter;
   const due = yield* inbox.Due({ before: dueBefore(now), limit: batch }).pipe(Effect.orDie);
   const record = (row: DueRow, result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
-    inbox.RecordRead({ threadId: row.threadId, result }, { commandId: `read:${row.threadId}:${iso(now)}` }).pipe(
-      Effect.map(({ reply }) => reply.kept),
-      // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
-      // the thread is still kept is read now, as the reply would have said it.
-      Effect.catchTag("CommandIdReused", () => inbox.Kept({ ask: { _tag: "Thread", threadId: row.threadId } })),
-      Effect.orDie,
-      Effect.provide(context),
-    );
+    inbox
+      .RecordRead(
+        { threadId: row.threadId, result },
+        { commandId: `read:${row.threadId}:${iso(now)}` },
+      )
+      .pipe(
+        Effect.map(({ reply }) => reply.kept),
+        // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
+        // the thread is still kept is read now, as the reply would have said it.
+        Effect.catchTag("CommandIdReused", () =>
+          inbox.Kept({ ask: { _tag: "Thread", threadId: row.threadId } }),
+        ),
+        Effect.orDie,
+        Effect.provide(context),
+      );
   yield* eachAccount(due, threadsPerAccount, (socialAccountId, rows) =>
     Effect.forEach(
       rows,
@@ -129,20 +153,33 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
             return;
           }
           // A read the platform bills the server for (X's) is claimed on its meter first: past the workspace's room, put off.
-          const metering = { workspaceId: row.workspaceId, platform: row.platform, readId: `${row.threadId}@${iso(now)}` };
+          const metering = {
+            workspaceId: row.workspaceId,
+            platform: row.platform,
+            readId: `${row.threadId}@${iso(now)}`,
+          };
           const claimed = yield* meter.claim(metering);
           if (claimed === "refused") {
             yield* record(row, { _tag: "PutOff" });
             return;
           }
           const read = yield* gate
-            .through(socialAccountId, ({ adapter, secret }): Effect.Effect<CommentsRead | { readonly _tag: "Unsupported" }, InboxRefused> =>
-              // A platform whose adapter reads no comments: nothing is asked of it.
-              adapter.comments === undefined
-                ? Effect.succeed({ _tag: "Unsupported" as const })
-                : adapter.comments.read({ secret, platformPostId: row.platformPostId }),
+            .through(
+              socialAccountId,
+              ({
+                adapter,
+                secret,
+              }): Effect.Effect<CommentsRead | { readonly _tag: "Unsupported" }, InboxRefused> =>
+                // A platform whose adapter reads no comments: nothing is asked of it.
+                adapter.comments === undefined
+                  ? Effect.succeed({ _tag: "Unsupported" as const })
+                  : adapter.comments.read({ secret, platformPostId: row.platformPostId }),
             )
-            .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
+            .pipe(
+              Effect.catchTag("InboxRefused", () =>
+                Effect.succeed({ _tag: "PutOff" as const, until: null }),
+              ),
+            );
           // Nothing came back: what was claimed is given back.
           if (read._tag !== "Read") yield* meter.giveBack(metering, claimed);
           if (read._tag === "Unsupported") {
@@ -161,13 +198,21 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
             platformCommentId: comment.platformCommentId,
             parentId: comment.parentId,
             author: comment.author,
-            authorKey: comment.author === null ? null : digestOf(settings.digestKey, socialAccountId, comment.author.platformId),
+            authorKey:
+              comment.author === null
+                ? null
+                : digestOf(settings.digestKey, socialAccountId, comment.author.platformId),
             fromSocialAccount: comment.fromSocialAccount,
             text: comment.text,
             permalink: comment.permalink,
             writtenAt: comment.writtenAt,
           }));
-          yield* store.write({ threadId: row.threadId, at: now, complete: read.complete, comments });
+          yield* store.write({
+            threadId: row.threadId,
+            at: now,
+            complete: read.complete,
+            comments,
+          });
           const kept = yield* record(row, {
             _tag: "Read",
             complete: read.complete,
@@ -183,7 +228,8 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
 
 /** How long before a location is read again: hourly while a review changed in the last week, six-hourly otherwise. */
 const locationIntervalOf = (latest: DateTime.Utc | null, now: DateTime.Utc) =>
-  latest !== null && DateTime.toEpochMillis(now) - DateTime.toEpochMillis(latest) < Duration.toMillis(Duration.days(7))
+  latest !== null &&
+  DateTime.toEpochMillis(now) - DateTime.toEpochMillis(latest) < Duration.toMillis(Duration.days(7))
     ? Duration.hours(1)
     : Duration.hours(6);
 
@@ -208,12 +254,21 @@ export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now:
       const read = yield* gate
         .through(socialAccountId, ({ adapter, secret }) =>
           // A platform whose adapter reads no reviews: put off, nothing asked of it.
-          adapter.reviews === undefined ? Effect.succeed({ _tag: "PutOff" as const, until: null }) : adapter.reviews.read({ secret }),
+          adapter.reviews === undefined
+            ? Effect.succeed({ _tag: "PutOff" as const, until: null })
+            : adapter.reviews.read({ secret }),
         )
-        .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
+        .pipe(
+          Effect.catchTag("InboxRefused", () =>
+            Effect.succeed({ _tag: "PutOff" as const, until: null }),
+          ),
+        );
       if (read._tag === "PutOff") {
         const hour = DateTime.addDuration(now, Duration.hours(1));
-        const until = read.until !== null && DateTime.toEpochMillis(read.until) > DateTime.toEpochMillis(hour) ? read.until : hour;
+        const until =
+          read.until !== null && DateTime.toEpochMillis(read.until) > DateTime.toEpochMillis(hour)
+            ? read.until
+            : hour;
         yield* locations.reschedule(socialAccountId, until);
         return;
       }
@@ -228,20 +283,34 @@ export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now:
         if (DateTime.toEpochMillis(doubt.since) > DateTime.toEpochMillis(now)) continue;
         const fact = yield* store.facts(doubt.reviewId);
         if (fact._tag === "None" && !read.complete) continue;
-        const shown = fact._tag === "Some" && fact.value.locationReply?.trim() === doubt.text.trim();
-        yield* inbox
-          .SettleReviewReply(
-            { reviewId: doubt.reviewId, replyId: doubt.replyId, shown, readStartedAt: now },
-            { commandId: `settle:${doubt.replyId}:${iso(now)}` },
-          )
-          // An id this sweep's earlier run sent, with what it read then: that settlement is recorded.
-          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void), Effect.orDie, Effect.provide(context));
+        const shown =
+          fact._tag === "Some" && fact.value.locationReply?.trim() === doubt.text.trim();
+        yield* (
+          inbox
+            .SettleReviewReply(
+              { reviewId: doubt.reviewId, replyId: doubt.replyId, shown, readStartedAt: now },
+              { commandId: `settle:${doubt.replyId}:${iso(now)}` },
+            )
+            // An id this sweep's earlier run sent, with what it read then: that settlement is recorded.
+            .pipe(
+              Effect.catchTag("CommandIdReused", () => Effect.void),
+              Effect.orDie,
+              Effect.provide(context),
+            )
+        );
       }
       let latest: DateTime.Utc | null = null;
       for (const review of reviews) {
-        if (latest === null || DateTime.toEpochMillis(review.updatedAt) > DateTime.toEpochMillis(latest)) latest = review.updatedAt;
+        if (
+          latest === null ||
+          DateTime.toEpochMillis(review.updatedAt) > DateTime.toEpochMillis(latest)
+        )
+          latest = review.updatedAt;
       }
-      yield* locations.reschedule(socialAccountId, DateTime.addDuration(now, locationIntervalOf(latest, now)));
+      yield* locations.reschedule(
+        socialAccountId,
+        DateTime.addDuration(now, locationIntervalOf(latest, now)),
+      );
     }),
   );
 });
@@ -270,30 +339,49 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
           adapter.messages?.follow === undefined
             ? Effect.void
             : Effect.flatMap(
-                ledger.spend({ bucket: `${followBucket}${socialAccountId}`, day: DateTime.formatIsoDateUtc(now), units: 1, allowance: 1 }),
-                (due) => (due ? (adapter.messages?.follow?.({ secret }) ?? Effect.void) : Effect.void),
+                ledger.spend({
+                  bucket: `${followBucket}${socialAccountId}`,
+                  day: DateTime.formatIsoDateUtc(now),
+                  units: 1,
+                  allowance: 1,
+                }),
+                (due) =>
+                  due ? (adapter.messages?.follow?.({ secret }) ?? Effect.void) : Effect.void,
               ),
         )
         .pipe(Effect.ignore);
       const read = yield* gate
         .through(socialAccountId, ({ adapter, secret }) =>
           // A platform whose adapter reads no messages: as a sign-in that grants none, nothing asked of it.
-          adapter.messages === undefined ? Effect.succeed({ _tag: "Ungranted" as const }) : adapter.messages.read({ secret, revisions }),
+          adapter.messages === undefined
+            ? Effect.succeed({ _tag: "Ungranted" as const })
+            : adapter.messages.read({ secret, revisions }),
         )
-        .pipe(Effect.catchTag("InboxRefused", (refused) => Effect.succeed(messagesReadRefused(refused))));
+        .pipe(
+          Effect.catchTag("InboxRefused", (refused) =>
+            refused.pipe(messagesReadRefused, Effect.succeed),
+          ),
+        );
       const record = (result: Parameters<typeof inbox.RecordMessagesRead>[0]["result"]) =>
         inbox
-          .RecordMessagesRead({ socialAccountId, result }, { commandId: `messages:${socialAccountId}:${iso(now)}` })
+          .RecordMessagesRead(
+            { socialAccountId, result },
+            { commandId: `messages:${socialAccountId}:${iso(now)}` },
+          )
           .pipe(
             Effect.map(({ reply }) => reply.kept),
             // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
             // the account's messages are still kept is read now, as the reply would have said it.
-            Effect.catchTag("CommandIdReused", () => inbox.Kept({ ask: { _tag: "Messages", socialAccountId } })),
+            Effect.catchTag("CommandIdReused", () =>
+              inbox.Kept({ ask: { _tag: "Messages", socialAccountId } }),
+            ),
             Effect.orDie,
             Effect.provide(context),
           );
       if (read._tag !== "Read") {
-        yield* record(read._tag === "PutOff" ? { _tag: "PutOff", until: read.until } : { _tag: read._tag });
+        yield* record(
+          read._tag === "PutOff" ? { _tag: "PutOff", until: read.until } : { _tag: read._tag },
+        );
         return;
       }
       const written = yield* store.write({
@@ -303,7 +391,9 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
         listedWhole: read.listedWhole,
         conversations: read.conversations.map((conversation) => ({
           conversation: {
-            conversationId: ConversationId.make(`${socialAccountId}/${conversation.platformConversationId}`),
+            conversationId: ConversationId.make(
+              `${socialAccountId}/${conversation.platformConversationId}`,
+            ),
             workspaceId: row.workspaceId,
             socialAccountId,
             platform: row.platform,
@@ -317,7 +407,11 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
           deleted: conversation.deleted,
         })),
       });
-      const kept = yield* record({ _tag: "Read", received: written.received, lastMessageAt: written.lastMessageAt });
+      const kept = yield* record({
+        _tag: "Read",
+        received: written.received,
+        lastMessageAt: written.lastMessageAt,
+      });
       if (!kept) yield* store.forgetSocialAccount(socialAccountId);
     }),
   );
@@ -330,7 +424,9 @@ export const purgeInbox = Effect.fn("Peal.Inbox.purge")(function* (now: DateTime
 });
 
 /** The scheduled time, as the cron gives it. */
-const scheduled = Effect.map(ClusterCron.CurrentScheduledTime, (time) => DateTime.makeUnsafe(time.epochMilliseconds));
+const scheduled = Effect.map(ClusterCron.CurrentScheduledTime, (time) =>
+  DateTime.makeUnsafe(time.epochMilliseconds),
+);
 
 /** Every ten minutes from minute 2, as the old `engagement.collect-comments`, skipped once eight minutes late. */
 export class CommentsSweep extends Cluster.Cron<CommentsSweep>()("InboxCommentsSweep") {}
@@ -348,13 +444,27 @@ export class InboxRetention extends Cluster.Cron<InboxRetention>()("InboxRetenti
  * which the wiring provides.
  */
 export const inboxCrons = (main: string) => ({
-  comments: CommentsSweep.make({ main, cron: "2-59/10 * * * *", skipIfOlderThan: "8 minutes" }, jobOf(sweepComments)),
-  reviews: ReviewsSweep.make({ main, cron: "27 * * * *", skipIfOlderThan: "40 minutes" }, jobOf(sweepReviews)),
-  messages: MessagesSweep.make({ main, cron: "* * * * *", skipIfOlderThan: "1 minute" }, jobOf(sweepMessages)),
-  retention: InboxRetention.make({ main, cron: "47 * * * *", skipIfOlderThan: "1 hour" }, jobOf(purgeInbox)),
+  comments: CommentsSweep.make(
+    { main, cron: "2-59/10 * * * *", skipIfOlderThan: "8 minutes" },
+    jobOf(sweepComments),
+  ),
+  reviews: ReviewsSweep.make(
+    { main, cron: "27 * * * *", skipIfOlderThan: "40 minutes" },
+    jobOf(sweepReviews),
+  ),
+  messages: MessagesSweep.make(
+    { main, cron: "* * * * *", skipIfOlderThan: "1 minute" },
+    jobOf(sweepMessages),
+  ),
+  retention: InboxRetention.make(
+    { main, cron: "47 * * * *", skipIfOlderThan: "1 hour" },
+    jobOf(purgeInbox),
+  ),
 });
 
 /** A cron's init: its services resolved once, then the job at each scheduled time with nothing left to provide. */
 function jobOf<R>(run: (now: DateTime.Utc) => Effect.Effect<void, never, R>) {
-  return Effect.map(Effect.context<R>(), (services) => Effect.flatMap(scheduled, run).pipe(Effect.provide(services)));
+  return Effect.map(Effect.context<R>(), (services) =>
+    Effect.flatMap(scheduled, run).pipe(Effect.provide(services)),
+  );
 }

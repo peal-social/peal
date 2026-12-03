@@ -4,5 +4,9 @@ import * as Domain from "@alchemy.run/domain";
 export class NoProviderCustomer extends Domain.Rejection(
   "NoProviderCustomer",
   {},
-  { httpApiStatus: 409, description: "The customer has no record at the payment provider yet: start a subscription first." },
+  {
+    httpApiStatus: 409,
+    description:
+      "The customer has no record at the payment provider yet: start a subscription first.",
+  },
 ) {}

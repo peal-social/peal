@@ -25,19 +25,57 @@ import { grants as webhooksGrants } from "peal-domain-webhooks/Grants";
  */
 const notYetPorted: Grants = {
   owner: [
-    "billing:read", "billing:manage", "invitation:create", "invitation:cancel", "media:read",
-    "media:upload", "media:delete", "member:create", "organization:update", "organization:delete", "partner:read",
-    "partner:manage", "post:read", "post:create", "post:update", "post:delete", "post:schedule", "post:approve",
+    "billing:read",
+    "billing:manage",
+    "invitation:create",
+    "invitation:cancel",
+    "media:read",
+    "media:upload",
+    "media:delete",
+    "member:create",
+    "organization:update",
+    "organization:delete",
+    "partner:read",
+    "partner:manage",
+    "post:read",
+    "post:create",
+    "post:update",
+    "post:delete",
+    "post:schedule",
+    "post:approve",
     "post:publish",
   ],
   admin: [
-    "billing:read", "billing:manage", "invitation:create", "invitation:cancel", "media:read", "media:upload",
-    "media:delete", "member:create", "organization:update", "partner:read", "partner:manage", "post:read",
-    "post:create", "post:update", "post:delete", "post:schedule", "post:approve", "post:publish",
+    "billing:read",
+    "billing:manage",
+    "invitation:create",
+    "invitation:cancel",
+    "media:read",
+    "media:upload",
+    "media:delete",
+    "member:create",
+    "organization:update",
+    "partner:read",
+    "partner:manage",
+    "post:read",
+    "post:create",
+    "post:update",
+    "post:delete",
+    "post:schedule",
+    "post:approve",
+    "post:publish",
   ],
   editor: [
-    "media:read", "media:upload", "media:delete", "post:read", "post:create", "post:update", "post:delete",
-    "post:schedule", "post:approve", "post:publish",
+    "media:read",
+    "media:upload",
+    "media:delete",
+    "post:read",
+    "post:create",
+    "post:update",
+    "post:delete",
+    "post:schedule",
+    "post:approve",
+    "post:publish",
   ],
   contributor: ["media:read", "media:upload", "post:read", "post:create", "post:update"],
   viewer: ["media:read", "post:read"],
@@ -69,11 +107,17 @@ export const roleTable = joinGrants(
  * session strips these from anyone else (a key, an application, staff acting
  * as someone).
  */
-export const personOnlyPermissions: ReadonlySet<string> = new Set([...accessPersonOnly, ...adsPersonOnly]);
+export const personOnlyPermissions: ReadonlySet<string> = new Set([
+  ...accessPersonOnly,
+  ...adsPersonOnly,
+]);
 
 /**
  * What staff acting as someone never hold: `withheldWhileActingAs`
  * (`peal-domain-shared/Impersonation`, which the web app reads too), and
  * every permission only a person uses (`owner:manage` is new).
  */
-export const withheldWhileImpersonating: ReadonlySet<string> = new Set([...personOnlyPermissions, ...withheldWhileActingAs]);
+export const withheldWhileImpersonating: ReadonlySet<string> = new Set([
+  ...personOnlyPermissions,
+  ...withheldWhileActingAs,
+]);

@@ -41,7 +41,12 @@ export const maxEditClips = 200;
 export const maxEditFps = 30;
 
 /** Why an edit is refused. Persisted names: add, never rename. */
-export type EditProblem = "editInvalid" | "mediaNotSupported" | "outputNotSupported" | "editTooLarge" | "editTooLong";
+export type EditProblem =
+  | "editInvalid"
+  | "mediaNotSupported"
+  | "outputNotSupported"
+  | "editTooLarge"
+  | "editTooLong";
 
 /** A media library file's kind, as an edit reads it. */
 export type EditMediaKind = "audio" | "document" | "image" | "video";
@@ -68,7 +73,8 @@ const decodeString = Schema.decodeUnknownOption(Schema.String);
 const decodeNumber = Schema.decodeUnknownOption(Schema.Finite);
 
 /** The value as a JSON object, when it is one. */
-export const jsonObjectOf = (value: unknown): Schema.JsonObject | undefined => Option.getOrUndefined(decodeObject(value));
+export const jsonObjectOf = (value: unknown): Schema.JsonObject | undefined =>
+  Option.getOrUndefined(decodeObject(value));
 
 const objectAt = (value: Schema.JsonObject, key: string) => jsonObjectOf(value[key]);
 const arrayAt = (value: Schema.JsonObject, key: string): ReadonlyArray<Schema.Json> | undefined =>
@@ -106,7 +112,9 @@ const mapStrings = (value: Schema.Json, map: (text: string) => string): Schema.J
   if (Option.isSome(array)) return array.value.map((each): Schema.Json => mapStrings(each, map));
   const object = decodeObject(value);
   return Option.isSome(object)
-    ? Object.fromEntries(Object.entries(object.value).map(([key, each]) => [key, mapStrings(each, map)]))
+    ? Object.fromEntries(
+        Object.entries(object.value).map(([key, each]) => [key, mapStrings(each, map)]),
+      )
     : value;
 };
 
@@ -117,7 +125,9 @@ export const withValues = (
 ): Schema.JsonObject =>
   Object.fromEntries([
     ...Object.entries(object),
-    ...Object.entries(values).flatMap(([key, value]) => (value === undefined ? [] : [[key, value] as const])),
+    ...Object.entries(values).flatMap(([key, value]) =>
+      value === undefined ? [] : [[key, value] as const],
+    ),
   ]);
 
 const mapAsset = (asset: Schema.JsonObject, map: SourceMap): Schema.JsonObject => {
@@ -125,7 +135,10 @@ const mapAsset = (asset: Schema.JsonObject, map: SourceMap): Schema.JsonObject =
   const src = stringAt(asset, "src");
   const options = asset["options"];
   // Its source first, then its options: the order files are listed in.
-  const mappedSrc = src !== undefined && fileAssets.has(assetType) ? map(src, { _tag: "asset", assetType }) : undefined;
+  const mappedSrc =
+    src !== undefined && fileAssets.has(assetType)
+      ? map(src, { _tag: "asset", assetType })
+      : undefined;
   const mappedOptions =
     options !== undefined && generatedAssets.has(assetType)
       ? mapStrings(options, (text) => map(text, { _tag: "option" }))
@@ -136,7 +149,9 @@ const mapAsset = (asset: Schema.JsonObject, map: SourceMap): Schema.JsonObject =
 const mapClip = (clip: Schema.Json, map: SourceMap): Schema.Json => {
   const object = jsonObjectOf(clip);
   const asset = object === undefined ? undefined : objectAt(object, "asset");
-  return object === undefined || asset === undefined ? clip : withValues(object, { asset: mapAsset(asset, map) });
+  return object === undefined || asset === undefined
+    ? clip
+    : withValues(object, { asset: mapAsset(asset, map) });
 };
 
 const mapTrack = (track: Schema.Json, map: SourceMap): Schema.Json => {
@@ -163,7 +178,10 @@ const mapEditSources = (edit: Schema.JsonObject, map: SourceMap): Schema.JsonObj
   return withValues(edit, {
     timeline: withValues(timeline, {
       tracks: tracks?.map((track) => mapTrack(track, map)),
-      soundtrack: soundtrack === undefined ? undefined : mapSrc(soundtrack, (src) => map(src, { _tag: "soundtrack" })),
+      soundtrack:
+        soundtrack === undefined
+          ? undefined
+          : mapSrc(soundtrack, (src) => map(src, { _tag: "soundtrack" })),
       fonts: fonts?.map((font) => mapSrc(font, (src) => map(src, { _tag: "font" }))),
     }),
   });
@@ -176,7 +194,9 @@ const mapEditSources = (edit: Schema.JsonObject, map: SourceMap): Schema.JsonObj
  * and a library file where none is taken (a font) `mediaNotSupported`.
  */
 const sourceOf = (src: string, place: SourcePlace): EditFile | null | EditProblem => {
-  const named = src.startsWith(mediaReferencePrefix) ? src.slice(mediaReferencePrefix.length) : null;
+  const named = src.startsWith(mediaReferencePrefix)
+    ? src.slice(mediaReferencePrefix.length)
+    : null;
   switch (place._tag) {
     case "font":
       if (named !== null) return "mediaNotSupported";
@@ -187,7 +207,8 @@ const sourceOf = (src: string, place: SourcePlace): EditFile | null | EditProble
     case "soundtrack":
       return named === null ? "editInvalid" : { assetId: named, kinds: kinds("audio") };
     case "asset":
-      if (named !== null) return { assetId: named, kinds: fileAssets.get(place.assetType) ?? kinds() };
+      if (named !== null)
+        return { assetId: named, kinds: fileAssets.get(place.assetType) ?? kinds() };
       return aliasedAssets.has(place.assetType) && aliasPattern.test(src) ? null : "editInvalid";
   }
 };
@@ -223,7 +244,11 @@ export const editAssetIdsOf = (edit: Schema.JsonObject): ReadonlyArray<string> =
 };
 
 // The assets the composer makes itself, whatever they hold.
-const madeAssets: ReadonlySet<string> = new Set(["image-to-video", "text-to-image", "text-to-speech"]);
+const madeAssets: ReadonlySet<string> = new Set([
+  "image-to-video",
+  "text-to-image",
+  "text-to-speech",
+]);
 
 /** Whether an edit has the composer generate something: an asset of a kind it makes, or one with a prompt. */
 export const editGenerates = (edit: Schema.JsonObject): boolean =>
@@ -231,13 +256,20 @@ export const editGenerates = (edit: Schema.JsonObject): boolean =>
     .flatMap((track) => arrayAt(jsonObjectOf(track) ?? {}, "clips") ?? [])
     .some((clip) => {
       const asset = objectAt(jsonObjectOf(clip) ?? {}, "asset") ?? {};
-      return madeAssets.has(stringAt(asset, "type") ?? "") || stringAt(asset, "prompt") !== undefined;
+      return (
+        madeAssets.has(stringAt(asset, "type") ?? "") || stringAt(asset, "prompt") !== undefined
+      );
     });
 
 /** The edit with each library file it names swapped for its link; a file without a link is left as it is named. */
-export const editWithLinks = (edit: Schema.JsonObject, links: ReadonlyMap<string, string>): Schema.JsonObject =>
+export const editWithLinks = (
+  edit: Schema.JsonObject,
+  links: ReadonlyMap<string, string>,
+): Schema.JsonObject =>
   mapEditSources(edit, (src) =>
-    src.startsWith(mediaReferencePrefix) ? (links.get(src.slice(mediaReferencePrefix.length)) ?? src) : src,
+    src.startsWith(mediaReferencePrefix)
+      ? (links.get(src.slice(mediaReferencePrefix.length)) ?? src)
+      : src,
   );
 
 /** The edit with the output Peal renders where it says none: MP4, at 1080p, 16:9. */
@@ -247,7 +279,10 @@ export const withOutputDefaults = (edit: Schema.JsonObject): Schema.JsonObject =
   return withValues(edit, {
     output: withValues(
       // A size stands for a resolution.
-      withValues({ aspectRatio: "16:9", format: "mp4" }, { resolution: given["size"] === undefined ? "1080" : undefined }),
+      withValues(
+        { aspectRatio: "16:9", format: "mp4" },
+        { resolution: given["size"] === undefined ? "1080" : undefined },
+      ),
       given,
     ),
   });
@@ -263,9 +298,14 @@ export const withOutputDefaults = (edit: Schema.JsonObject): Schema.JsonObject =
 export const editRenderOf = (edit: Schema.JsonObject): Schema.JsonObject => {
   const output = objectAt(edit, "output") ?? {};
   const timeline = objectAt(edit, "timeline") ?? {};
-  const kept = Object.fromEntries(Object.entries(edit).filter(([key]) => key !== "callback" && key !== "disk"));
+  const kept = Object.fromEntries(
+    Object.entries(edit).filter(([key]) => key !== "callback" && key !== "disk"),
+  );
   return withValues(kept, {
-    output: withValues(output, { destinations: [{ provider: "shotstack", exclude: true }], format: "mp4" }),
+    output: withValues(output, {
+      destinations: [{ provider: "shotstack", exclude: true }],
+      format: "mp4",
+    }),
     timeline: withValues(timeline, { cache: false }),
   });
 };
@@ -307,7 +347,10 @@ export const editVideoOf = (edit: Schema.JsonObject): EditVideo | EditProblem =>
   const tracks = (arrayAt(objectAt(edit, "timeline") ?? {}, "tracks") ?? []).map(
     (track) => arrayAt(jsonObjectOf(track) ?? {}, "clips") ?? [],
   );
-  if (tracks.length > maxEditTracks || tracks.reduce((total, track) => total + track.length, 0) > maxEditClips) {
+  if (
+    tracks.length > maxEditTracks ||
+    tracks.reduce((total, track) => total + track.length, 0) > maxEditClips
+  ) {
     return "editTooLarge";
   }
   let end = 0;
@@ -351,5 +394,7 @@ export const editProblemOf = (
   if (video.aspect !== aspect) return "outputNotSupported";
   const named = editAssetIdsOf(withDefaults);
   if (named.length === 0) return "slides";
-  return named.length === assetIds.length && named.every((id, index) => assetIds[index] === id) ? undefined : "editInvalid";
+  return named.length === assetIds.length && named.every((id, index) => assetIds[index] === id)
+    ? undefined
+    : "editInvalid";
 };

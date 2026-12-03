@@ -20,7 +20,7 @@ export const WindowLive = Window.toLayer(
     const outboxes = yield* Outbox;
     return Effect.fn(function* ({ source, event }) {
       if (!event.opened) return;
-      yield* outboxes.schedule(new CloseEmail({ userId: source.id, emailId: event.emailId }), {
+      yield* outboxes.schedule(CloseEmail.make({ userId: source.id, emailId: event.emailId }), {
         at: event.closesAt,
         commandId: `close:${event.emailId}`,
       });

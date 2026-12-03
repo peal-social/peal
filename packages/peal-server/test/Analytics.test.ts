@@ -1,39 +1,48 @@
 import * as Domain from "@alchemy.run/domain";
 import * as InMemory from "@alchemy.run/domain/InMemory";
 import { assert, describe, it } from "@effect/vitest";
-import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
-import type { PostMetrics } from "peal-domain-analytics/Metrics";
-import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
-import { firstPostRefresh, firstSocialAccountRefresh, postMinuteOf } from "peal-domain-analytics/Schedule";
-import { Usage } from "peal-domain-analytics/Usage.external";
-import { Likes } from "peal-domain-publishing/FollowUps/Likes.external";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { Generation } from "peal-domain-social-accounts/Token/Generation";
-import { member } from "peal-domain-shared/Actor";
-import { CalendarDay, calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { PostId } from "peal-domain-shared/Post.id";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { RuntimeContext } from "alchemy";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
-import * as Headers from "effect/http/Headers";
-import { type AnalyticsStores, DrizzleAnalyticsStores, hostAnalytics, MemoryAnalyticsStores } from "../src/Analytics/AnalyticsHost.ts";
+import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import type { PostMetrics } from "peal-domain-analytics/Metrics";
+import {
+  firstPostRefresh,
+  firstSocialAccountRefresh,
+  postMinuteOf,
+} from "peal-domain-analytics/Schedule";
+import { Usage } from "peal-domain-analytics/Usage.external";
+import { Likes } from "peal-domain-publishing/FollowUps/Likes.external";
+import { member } from "peal-domain-shared/Actor";
+import { CalendarDay, calendarDayOf } from "peal-domain-shared/CalendarDay";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { Generation } from "peal-domain-social-accounts/Token/Generation";
+import {
+  type AnalyticsStores,
+  DrizzleAnalyticsStores,
+  hostAnalytics,
+  MemoryAnalyticsStores,
+} from "../src/Analytics/AnalyticsHost.ts";
 import { exportColumns, exportLines } from "../src/Analytics/Export.ts";
 import { FakeMetrics } from "../src/Analytics/FakeMetrics.ts";
 import { eraseWorkspace, trackConnected, trackLive } from "../src/Analytics/Reactions.ts";
 import { MemoryReadClaims } from "../src/Analytics/ReadClaims.ts";
 import { UsageLive } from "../src/Analytics/UsageLive.ts";
+import { pealInMemory } from "../src/PealLive.ts";
 import { claimOf } from "../src/SocialAccounts/Connect.ts";
 import { TokenVault } from "../src/SocialAccounts/TokenVault.ts";
-import { pealInMemory } from "../src/PealLive.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./stores/support.ts";
 import { actingAs, apart } from "./support.ts";
 
@@ -46,7 +55,12 @@ import { actingAs, apart } from "./support.ts";
 // ids and tokens only.
 
 const settings = (over: Record<string, string> = {}) =>
-  ConfigProvider.layer(ConfigProvider.fromUnknown({ INDEX_DATABASE_URL: databaseUrl === "" ? "postgres://unused" : databaseUrl, ...over }));
+  ConfigProvider.layer(
+    ConfigProvider.fromUnknown({
+      INDEX_DATABASE_URL: databaseUrl === "" ? "postgres://unused" : databaseUrl,
+      ...over,
+    }),
+  );
 
 const metrics = (likes: number): PostMetrics => ({
   likes,
@@ -130,7 +144,10 @@ const connect = (ws: WorkspaceId, name: string) =>
       )
       .pipe(Effect.orDie);
     const reads = yield* SocialAccountsInternalApi.Client;
-    yield* until(reads.Access.get(accountId, { atLeast: [] }), (access) => access !== null && access._tag === "Connected");
+    yield* until(
+      reads.Access.get(accountId, { atLeast: [] }),
+      (access) => access !== null && access._tag === "Connected",
+    );
     return { accountId, claim };
   });
 
@@ -167,161 +184,245 @@ const nameOnMinute = (minute: number) => {
  * refresh is due before the ledgers have written the rows it saves into.
  */
 const cases = [
-  { title: "a connected account and its post are refreshed through the gate, reported, liked and erased", start: "2026-11-20T10:15:00Z", name: unique },
-  { title: "a post published on its account's slot keeps its first reading", start: "2026-11-20T10:15:00Z", name: () => nameOnMinute(15) },
-  { title: "an account tracked on its slot keeps its first reading", start: "2026-11-20T10:45:00Z", name: () => nameOnMinute(15) },
+  {
+    title:
+      "a connected account and its post are refreshed through the gate, reported, liked and erased",
+    start: "2026-11-20T10:15:00Z",
+    name: unique,
+  },
+  {
+    title: "a post published on its account's slot keeps its first reading",
+    start: "2026-11-20T10:15:00Z",
+    name: () => nameOnMinute(15),
+  },
+  {
+    title: "an account tracked on its slot keeps its first reading",
+    start: "2026-11-20T10:45:00Z",
+    name: () => nameOnMinute(15),
+  },
 ];
 
 const stores = {
   memory: [MemoryAnalyticsStores, true] as const,
-  postgres: [DrizzleAnalyticsStores(url).pipe(Layer.provide(Migrated), Layer.orDie), databaseUrl !== ""] as const,
+  postgres: [
+    DrizzleAnalyticsStores(url).pipe(Layer.provide(Migrated), Layer.orDie),
+    databaseUrl !== "",
+  ] as const,
 };
 
 for (const [where, [store, available]] of Object.entries(stores)) {
-  describe.skipIf(!available)(`analytics hosted: ${where}${available ? "" : ` (${databaseMissing})`}`, () => {
-    for (const { title, start, name: nameOf } of cases) it.live(
-      title,
-      () => {
-        const ws = WorkspaceId.make(`ws-analytics-${unique()}`);
-        const world = worldOf(store, ws, start);
-        const moveTo = (iso: string | DateTime.Utc) =>
-          Effect.gen(function* () {
-            world.clock.now = typeof iso === "string" ? Date.parse(iso) : DateTime.toEpochMillis(iso);
-            yield* world.control.drain;
-          });
-        return Effect.gen(function* () {
-          const name = nameOf();
-          const { accountId, claim } = yield* connect(ws, name);
-          const fake = yield* FakeMetrics;
-          yield* fake.setPost(`status-${name}`, metrics(7));
-          yield* fake.setSocialAccount(accountId, {
-            counters: { followers: 42, following: 3, posts: 10 },
-            days: [{ day: CalendarDay.make("2026-11-19"), views: 120, reach: null }],
-          });
+  describe.skipIf(!available)(
+    `analytics hosted: ${where}${available ? "" : ` (${databaseMissing})`}`,
+    () => {
+      for (const { title, start, name: nameOf } of cases)
+        it.live(
+          title,
+          () => {
+            const ws = WorkspaceId.make(`ws-analytics-${unique()}`);
+            const world = worldOf(store, ws, start);
+            const moveTo = (iso: string | DateTime.Utc) =>
+              Effect.gen(function* () {
+                world.clock.now =
+                  typeof iso === "string" ? Date.parse(iso) : DateTime.toEpochMillis(iso);
+                yield* world.control.drain;
+              });
+            return Effect.gen(function* () {
+              const name = nameOf();
+              const { accountId, claim } = yield* connect(ws, name);
+              const fake = yield* FakeMetrics;
+              yield* fake.setPost(`status-${name}`, metrics(7));
+              yield* fake.setSocialAccount(accountId, {
+                counters: { followers: 42, following: 3, posts: 10 },
+                days: [{ day: CalendarDay.make("2026-11-19"), views: 120, reach: null }],
+              });
 
-          // The social accounts model announced it; publishing announced the post live.
-          yield* trackConnected({ socialAccountId: accountId, workspaceId: ws, platform: "mastodon", claim });
-          const publishedAt = DateTime.makeUnsafe(world.clock.now);
-          const targetId = PostTargetId.make(`target-${name}`);
-          yield* trackLive({
-            targetId,
-            postId: PostId.make(`post-${name}`),
-            workspaceId: ws,
-            socialAccountId: accountId,
-            platform: "mastodon",
-            platformPostId: `status-${name}`,
-            permalink: null,
-            publishedAt,
-            story: false,
-          });
-          // A story, and a post on a site, are never tracked.
-          yield* trackLive({
-            targetId: PostTargetId.make(`story-${name}`),
-            postId: PostId.make(`post-${name}`),
-            workspaceId: ws,
-            socialAccountId: accountId,
-            platform: "mastodon",
-            platformPostId: `story-${name}`,
-            permalink: null,
-            publishedAt,
-            story: true,
-          });
-          // A post on an account the social accounts model does not know: its first refresh finds it gone.
-          const stray = PostTargetId.make(`stray-${name}`);
-          yield* trackLive({
-            targetId: stray,
-            postId: PostId.make(`stray-${name}`),
-            workspaceId: ws,
-            socialAccountId: SocialAccountId.make(`acc_unknown_${name}`),
-            platform: "mastodon",
-            platformPostId: `stray-${name}`,
-            permalink: null,
-            publishedAt,
-            story: false,
-          });
+              // The social accounts model announced it; publishing announced the post live.
+              yield* trackConnected({
+                socialAccountId: accountId,
+                workspaceId: ws,
+                platform: "mastodon",
+                claim,
+              });
+              const publishedAt = DateTime.makeUnsafe(world.clock.now);
+              const targetId = PostTargetId.make(`target-${name}`);
+              yield* trackLive({
+                targetId,
+                postId: PostId.make(`post-${name}`),
+                workspaceId: ws,
+                socialAccountId: accountId,
+                platform: "mastodon",
+                platformPostId: `status-${name}`,
+                permalink: null,
+                publishedAt,
+                story: false,
+              });
+              // A story, and a post on a site, are never tracked.
+              yield* trackLive({
+                targetId: PostTargetId.make(`story-${name}`),
+                postId: PostId.make(`post-${name}`),
+                workspaceId: ws,
+                socialAccountId: accountId,
+                platform: "mastodon",
+                platformPostId: `story-${name}`,
+                permalink: null,
+                publishedAt,
+                story: true,
+              });
+              // A post on an account the social accounts model does not know: its first refresh finds it gone.
+              const stray = PostTargetId.make(`stray-${name}`);
+              yield* trackLive({
+                targetId: stray,
+                postId: PostId.make(`stray-${name}`),
+                workspaceId: ws,
+                socialAccountId: SocialAccountId.make(`acc_unknown_${name}`),
+                platform: "mastodon",
+                platformPostId: `stray-${name}`,
+                permalink: null,
+                publishedAt,
+                story: false,
+              });
 
-          // The first slots, the post's, the account's and the stray post's, in the order they come:
-          // the clock never goes back, so a refresh armed after the clock passed its slot is due at once.
-          // Nothing waits for the ledgers: a refresh is armed only once they hold the row it saves into.
-          const analytics = yield* AnalyticsApi.Client;
-          const today = calendarDayOf(publishedAt);
-          const slots = [
-            firstPostRefresh(publishedAt, accountId),
-            firstSocialAccountRefresh(publishedAt, accountId),
-            firstPostRefresh(publishedAt, SocialAccountId.make(`acc_unknown_${name}`)),
-          ].sort((a, b) => DateTime.toEpochMillis(a) - DateTime.toEpochMillis(b));
-          for (const slot of slots) yield* moveTo(slot);
+              // The first slots, the post's, the account's and the stray post's, in the order they come:
+              // the clock never goes back, so a refresh armed after the clock passed its slot is due at once.
+              // Nothing waits for the ledgers: a refresh is armed only once they hold the row it saves into.
+              const analytics = yield* AnalyticsApi.Client;
+              const today = calendarDayOf(publishedAt);
+              const slots = [
+                firstPostRefresh(publishedAt, accountId),
+                firstSocialAccountRefresh(publishedAt, accountId),
+                firstPostRefresh(publishedAt, SocialAccountId.make(`acc_unknown_${name}`)),
+              ].sort((a, b) => DateTime.toEpochMillis(a) - DateTime.toEpochMillis(b));
+              for (const slot of slots) yield* moveTo(slot);
 
-          const post = yield* until(analytics.PostSnapshots({ targetId }), (p) => p.latest !== null);
-          assert.deepStrictEqual(post.latest, metrics(7));
-          assert.strictEqual(post.snapshots.length, 1);
-          assert.strictEqual(
-            Exit.isFailure(yield* Effect.exit(analytics.PostSnapshots({ targetId: PostTargetId.make(`story-${name}`) }))),
-            true,
-          );
-          const gone = yield* until(analytics.PostSnapshots({ targetId: stray }), (p) => p.untracked !== null);
-          assert.strictEqual(gone.untracked, "disconnected");
+              const post = yield* until(
+                analytics.PostSnapshots({ targetId }),
+                (p) => p.latest !== null,
+              );
+              assert.deepStrictEqual(post.latest, metrics(7));
+              assert.strictEqual(post.snapshots.length, 1);
+              assert.strictEqual(
+                Exit.isFailure(
+                  yield* Effect.exit(
+                    analytics.PostSnapshots({ targetId: PostTargetId.make(`story-${name}`) }),
+                  ),
+                ),
+                true,
+              );
+              const gone = yield* until(
+                analytics.PostSnapshots({ targetId: stray }),
+                (p) => p.untracked !== null,
+              );
+              assert.strictEqual(gone.untracked, "disconnected");
 
-          const summary = yield* until(
-            analytics.Summary({ from: today, to: today }),
-            (s) => s.socialAccounts.some((line) => line.followers !== null),
-          );
-          assert.deepStrictEqual(
-            summary.socialAccounts.map((line) => [line.socialAccountId, line.followers, line.totals.likes, line.totals.impressions]),
-            [[accountId, 42, 7, 30]],
-          );
-          const days = yield* analytics.Days({ from: CalendarDay.make("2026-11-19"), to: today }).pipe(Effect.orDie);
-          assert.deepStrictEqual(
-            days.days.map((d) => [d.day, d.followers, d.views]),
-            [
-              ["2026-11-19", null, 120],
-              [today, 42, null],
-            ],
-          );
-          const page = yield* analytics.Posts({ from: today, to: today }).pipe(Effect.orDie);
-          assert.deepStrictEqual(
-            page.posts.map((p) => p.targetId).sort(),
-            [stray, targetId].sort(),
-          );
+              const summary = yield* until(analytics.Summary({ from: today, to: today }), (s) =>
+                s.socialAccounts.some((line) => line.followers !== null),
+              );
+              assert.deepStrictEqual(
+                summary.socialAccounts.map((line) => [
+                  line.socialAccountId,
+                  line.followers,
+                  line.totals.likes,
+                  line.totals.impressions,
+                ]),
+                [[accountId, 42, 7, 30]],
+              );
+              const days = yield* analytics
+                .Days({ from: CalendarDay.make("2026-11-19"), to: today })
+                .pipe(Effect.orDie);
+              assert.deepStrictEqual(
+                days.days.map((d) => [d.day, d.followers, d.views]),
+                [
+                  ["2026-11-19", null, 120],
+                  [today, 42, null],
+                ],
+              );
+              const page = yield* analytics.Posts({ from: today, to: today }).pipe(Effect.orDie);
+              assert.deepStrictEqual(
+                page.posts.map((p) => p.targetId).sort(),
+                [stray, targetId].sort(),
+              );
 
-          // Publishing's follow-up rules read the likes analytics last counted.
-          const likes = yield* Likes;
-          assert.deepStrictEqual(yield* likes.count({ socialAccountId: accountId, platformPostId: `status-${name}` }), {
-            _tag: "Counted",
-            likes: 7,
-          });
-          assert.deepStrictEqual(yield* likes.count({ socialAccountId: accountId, platformPostId: "status-never" }), {
-            _tag: "NotCounted",
-          });
-          const internal = yield* AnalyticsInternalApi.Client;
-          assert.deepStrictEqual(
-            yield* internal.PostLikes({ socialAccountId: accountId, platformPostId: `status-${name}` }).pipe(Effect.orDie),
-            { likes: 7 },
-          );
+              // Publishing's follow-up rules read the likes analytics last counted.
+              const likes = yield* Likes;
+              assert.deepStrictEqual(
+                yield* likes.count({
+                  socialAccountId: accountId,
+                  platformPostId: `status-${name}`,
+                }),
+                {
+                  _tag: "Counted",
+                  likes: 7,
+                },
+              );
+              assert.deepStrictEqual(
+                yield* likes.count({ socialAccountId: accountId, platformPostId: "status-never" }),
+                {
+                  _tag: "NotCounted",
+                },
+              );
+              const internal = yield* AnalyticsInternalApi.Client;
+              assert.deepStrictEqual(
+                yield* internal
+                  .PostLikes({ socialAccountId: accountId, platformPostId: `status-${name}` })
+                  .pipe(Effect.orDie),
+                { likes: 7 },
+              );
 
-          // The report as files: a CSV line a post after the header, and a JSON line a day.
-          const csv = yield* Stream.runCollect(exportLines("posts", "csv", { from: today, to: today }, Headers.empty));
-          assert.strictEqual(csv.length, 3);
-          assert.strictEqual(csv[0], `${exportColumns.posts.map((column) => `"${column}"`).join(",")}\r\n`);
-          assert.isTrue(csv.some((line) => line.includes(`"${targetId}"`) && line.includes(",7,1,2,,30,")));
-          const json = yield* Stream.runCollect(exportLines("days", "ndjson", { from: today, to: today }, Headers.empty));
-          assert.deepStrictEqual(
-            json.map((line) => JSON.parse(line)),
-            [{ date: today, socialAccountId: accountId, platform: "mastodon", followers: 42, following: 3, posts: 10, views: null, reach: null }],
-          );
+              // The report as files: a CSV line a post after the header, and a JSON line a day.
+              const csv = yield* Stream.runCollect(
+                exportLines("posts", "csv", { from: today, to: today }, Headers.empty),
+              );
+              assert.strictEqual(csv.length, 3);
+              assert.strictEqual(
+                csv[0],
+                `${exportColumns.posts.map((column) => `"${column}"`).join(",")}\r\n`,
+              );
+              assert.isTrue(
+                csv.some((line) => line.includes(`"${targetId}"`) && line.includes(",7,1,2,,30,")),
+              );
+              const json = yield* Stream.runCollect(
+                exportLines("days", "ndjson", { from: today, to: today }, Headers.empty),
+              );
+              assert.deepStrictEqual(
+                json.map((line) => JSON.parse(line)),
+                [
+                  {
+                    date: today,
+                    socialAccountId: accountId,
+                    platform: "mastodon",
+                    followers: 42,
+                    following: 3,
+                    posts: 10,
+                    views: null,
+                    reach: null,
+                  },
+                ],
+              );
 
-          // The workspace is erased: nothing of it is reported again.
-          yield* eraseWorkspace(ws);
-          yield* world.control.drain;
-          const erased = yield* until(analytics.Posts({ from: today, to: today }), (p) => p.posts.length === 0);
-          assert.deepStrictEqual(erased.posts, []);
-          const after = yield* until(analytics.Summary({ from: today, to: today }), (summary) => summary.socialAccounts.length === 0);
-          assert.deepStrictEqual(after.socialAccounts, []);
-        }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(world.layer.pipe(Layer.provide(settings())), RuntimeContext.phantom)));
-      },
-      60_000,
-    );
-  });
+              // The workspace is erased: nothing of it is reported again.
+              yield* eraseWorkspace(ws);
+              yield* world.control.drain;
+              const erased = yield* until(
+                analytics.Posts({ from: today, to: today }),
+                (p) => p.posts.length === 0,
+              );
+              assert.deepStrictEqual(erased.posts, []);
+              const after = yield* until(
+                analytics.Summary({ from: today, to: today }),
+                (summary) => summary.socialAccounts.length === 0,
+              );
+              assert.deepStrictEqual(after.socialAccounts, []);
+            }).pipe(
+              Effect.scoped,
+              Effect.provide(
+                Layer.mergeAll(world.layer.pipe(Layer.provide(settings())), RuntimeContext.phantom),
+              ),
+            );
+          },
+          60_000,
+        );
+    },
+  );
 }
 
 describe("X's reads, claimed before X is asked", () => {
@@ -329,7 +430,10 @@ describe("X's reads, claimed before X is asked", () => {
     const peal = pealInMemory();
     // Calling an external system's service outside a policy runs it as the platform would: with a runtime context.
     return Layer.mergeAll(
-      UsageLive.pipe(Layer.provide(Layer.mergeAll(peal.clients, MemoryReadClaims)), Layer.provide(settings(over))),
+      UsageLive.pipe(
+        Layer.provide(Layer.mergeAll(peal.clients, MemoryReadClaims)),
+        Layer.provide(settings(over)),
+      ),
       RuntimeContext.phantom,
     );
   };
@@ -339,29 +443,50 @@ describe("X's reads, claimed before X is asked", () => {
   it.live("are refused while the operator has not turned them on", () =>
     Effect.gen(function* () {
       const usage = yield* Usage;
-      const refused = yield* Effect.flip(usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }));
+      const refused = yield* Effect.flip(
+        usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }),
+      );
       assert.strictEqual(refused._tag, "ReadsOff");
     }).pipe(Effect.provide(usageWith({}))),
   );
 
-  it.live("where the server does not bill, count once a day against the operator's allowance, given back or not", () =>
-    Effect.gen(function* () {
-      const usage = yield* Usage;
-      assert.deepStrictEqual(yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }), { fresh: true });
-      assert.deepStrictEqual(yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }), { fresh: false });
-      yield* usage.giveBack({ claim: claim("1"), workspaceId: ws });
-      // The allowance counted it: the day's one read is spent.
-      assert.deepStrictEqual(yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }), { fresh: false });
-      const spent = yield* Effect.flip(usage.claim({ claim: claim("2"), workspaceId: ws, kind: "post" }));
-      assert.strictEqual(spent._tag, "NoRoom");
-    }).pipe(Effect.provide(usageWith({ X_ANALYTICS: "true", X_ANALYTICS_DAILY_READS: "1" }))),
+  it.live(
+    "where the server does not bill, count once a day against the operator's allowance, given back or not",
+    () =>
+      Effect.gen(function* () {
+        const usage = yield* Usage;
+        assert.deepStrictEqual(
+          yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }),
+          { fresh: true },
+        );
+        assert.deepStrictEqual(
+          yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }),
+          { fresh: false },
+        );
+        yield* usage.giveBack({ claim: claim("1"), workspaceId: ws });
+        // The allowance counted it: the day's one read is spent.
+        assert.deepStrictEqual(
+          yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }),
+          { fresh: false },
+        );
+        const spent = yield* Effect.flip(
+          usage.claim({ claim: claim("2"), workspaceId: ws, kind: "post" }),
+        );
+        assert.strictEqual(spent._tag, "NoRoom");
+      }).pipe(Effect.provide(usageWith({ X_ANALYTICS: "true", X_ANALYTICS_DAILY_READS: "1" }))),
   );
 
   it.live("where the server bills, a workspace with no room on the meter is refused", () =>
     Effect.gen(function* () {
       const usage = yield* Usage;
-      const refused = yield* Effect.flip(usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }));
+      const refused = yield* Effect.flip(
+        usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }),
+      );
       assert.strictEqual(refused._tag, "NoRoom");
-    }).pipe(Effect.provide(usageWith({ X_ANALYTICS: "true", STRIPE_SECRET_KEY: "sk_test_synthetic_analytics" }))),
+    }).pipe(
+      Effect.provide(
+        usageWith({ X_ANALYTICS: "true", STRIPE_SECRET_KEY: "sk_test_synthetic_analytics" }),
+      ),
+    ),
   );
 });

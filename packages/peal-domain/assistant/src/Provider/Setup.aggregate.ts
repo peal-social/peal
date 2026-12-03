@@ -5,13 +5,27 @@ import { memberThemself } from "../Actors.ts";
 import { configureAssistant } from "../Permissions.ts";
 import { addressOf } from "./Address.ts";
 import { compositionModel, offersUse, Use } from "./Catalogue.ts";
-import { ChooseModel, ModelChosen, ModelRequired, ProviderNotConnected, UseNotOffered } from "./ChooseModel.command.ts";
+import {
+  ChooseModel,
+  ModelChosen,
+  ModelRequired,
+  ProviderNotConnected,
+  UseNotOffered,
+} from "./ChooseModel.command.ts";
 import { ClearModel, ModelCleared } from "./ClearModel.command.ts";
-import { AddressRejected, ConnectProvider, KeyRequired, ProviderConnected } from "./ConnectProvider.command.ts";
+import {
+  AddressRejected,
+  ConnectProvider,
+  KeyRequired,
+  ProviderConnected,
+} from "./ConnectProvider.command.ts";
 import { DisconnectProvider, ProviderDisconnected } from "./DisconnectProvider.command.ts";
 import { choiceOf, connectionOf, emptySetup, SetupState } from "./SetupState.ts";
 
-const without = <A>(record: Readonly<Record<string, A>>, keys: ReadonlyArray<string>): Record<string, A> =>
+const without = <A>(
+  record: Readonly<Record<string, A>>,
+  keys: ReadonlyArray<string>,
+): Record<string, A> =>
   Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 
 /**
@@ -29,53 +43,76 @@ export class Setup extends Domain.Aggregate("Setup", {
     ConnectProvider: Effect.fn(function* (setup, cmd) {
       yield* memberThemself(configureAssistant, cmd.workspaceId);
       const checked = addressOf(cmd.provider, cmd.address);
-      if (checked._tag === "Problem") return yield* new AddressRejected({ problem: checked.problem });
+      if (checked._tag === "Problem")
+        return yield* AddressRejected.make({ problem: checked.problem });
       const kept = connectionOf(setup, cmd.provider);
       if (cmd.keyGeneration === null) {
-        if (kept === undefined || kept.address !== checked.address) return yield* new KeyRequired();
+        if (kept === undefined || kept.address !== checked.address)
+          return yield* KeyRequired.make();
         return [];
       }
-      return [new ProviderConnected({ provider: cmd.provider, address: checked.address, keyGeneration: cmd.keyGeneration })];
+      return [
+        ProviderConnected.make({
+          provider: cmd.provider,
+          address: checked.address,
+          keyGeneration: cmd.keyGeneration,
+        }),
+      ];
     }),
     DisconnectProvider: Effect.fn(function* (setup, cmd) {
       yield* memberThemself(configureAssistant, cmd.workspaceId);
       const connection = connectionOf(setup, cmd.provider);
       if (connection === undefined) return [];
       const unset = Use.literals.filter((use) => choiceOf(setup, use)?.provider === cmd.provider);
-      return [new ProviderDisconnected({ provider: cmd.provider, unset, keyGeneration: connection.keyGeneration })];
+      return [
+        ProviderDisconnected.make({
+          provider: cmd.provider,
+          unset,
+          keyGeneration: connection.keyGeneration,
+        }),
+      ];
     }),
     ChooseModel: Effect.fn(function* (setup, cmd) {
       yield* memberThemself(configureAssistant, cmd.workspaceId);
       if (connectionOf(setup, cmd.provider) === undefined) {
-        return yield* new ProviderNotConnected({ provider: cmd.provider });
+        return yield* ProviderNotConnected.make({ provider: cmd.provider });
       }
-      if (!offersUse(cmd.provider, cmd.use)) return yield* new UseNotOffered({ provider: cmd.provider, use: cmd.use });
+      if (!offersUse(cmd.provider, cmd.use))
+        return yield* UseNotOffered.make({ provider: cmd.provider, use: cmd.use });
       const model = cmd.use === "composition" ? compositionModel : cmd.model;
-      if (model === null) return yield* new ModelRequired();
+      if (model === null) return yield* ModelRequired.make();
       const chosen = choiceOf(setup, cmd.use);
       if (chosen?.provider === cmd.provider && chosen.model === model) return [];
-      return [new ModelChosen({ use: cmd.use, provider: cmd.provider, model })];
+      return [ModelChosen.make({ use: cmd.use, provider: cmd.provider, model })];
     }),
     ClearModel: Effect.fn(function* (setup, cmd) {
       yield* memberThemself(configureAssistant, cmd.workspaceId);
-      return choiceOf(setup, cmd.use) === undefined ? [] : [new ModelCleared({ use: cmd.use })];
+      return choiceOf(setup, cmd.use) === undefined ? [] : [ModelCleared.make({ use: cmd.use })];
     }),
   },
   evolve: {
     ProviderConnected: (s, e) => ({
       ...s,
-      connections: { ...s.connections, [e.provider]: { address: e.address, keyGeneration: e.keyGeneration } },
+      connections: {
+        ...s.connections,
+        [e.provider]: { address: e.address, keyGeneration: e.keyGeneration },
+      },
     }),
     ProviderDisconnected: (s, e) => ({
       connections: without(s.connections, [e.provider]),
       choices: without(s.choices, e.unset),
     }),
-    ModelChosen: (s, e) => ({ ...s, choices: { ...s.choices, [e.use]: { provider: e.provider, model: e.model } } }),
+    ModelChosen: (s, e) => ({
+      ...s,
+      choices: { ...s.choices, [e.use]: { provider: e.provider, model: e.model } },
+    }),
     ModelCleared: (s, e) => ({ ...s, choices: without(s.choices, [e.use]) }),
   },
   reply: {
     ConnectProvider: (s) => ({
-      connections: Object.fromEntries(Object.entries(s.connections).map(([provider, { address }]) => [provider, address])),
+      connections: Object.fromEntries(
+        Object.entries(s.connections).map(([provider, { address }]) => [provider, address]),
+      ),
     }),
   },
 }) {}

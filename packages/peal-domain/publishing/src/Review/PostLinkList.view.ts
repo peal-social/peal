@@ -39,11 +39,15 @@ export class PostLinkList extends Domain.View(
     from: [LinkPage],
     key: PostId,
     keyOf: {
-      LinkPage: ({ state }) => (state === null || state._tag === "Absent" ? undefined : state.postId),
+      LinkPage: ({ state }) =>
+        state === null || state._tag === "Absent" ? undefined : state.postId,
     },
     middleware: [Session],
     rejects: [MissingPermission],
-    state: Schema.Struct({ workspaceId: Schema.NullOr(WorkspaceId), links: Schema.Array(LinkEntry) }),
+    state: Schema.Struct({
+      workspaceId: Schema.NullOr(WorkspaceId),
+      links: Schema.Array(LinkEntry),
+    }),
     initial: { workspaceId: null, links: [] },
     evolve: {
       LinkPage: (v, _, { source, state, at }) => {
@@ -52,7 +56,13 @@ export class PostLinkList extends Domain.View(
         const before = v.links.find((link) => link.linkId === linkId);
         const entry: LinkEntry =
           state._tag === "Open"
-            ? { linkId, access: state.access, madeBy: state.madeBy, expiresAt: state.expiresAt, closed: null }
+            ? {
+                linkId,
+                access: state.access,
+                madeBy: state.madeBy,
+                expiresAt: state.expiresAt,
+                closed: null,
+              }
             : {
                 linkId,
                 access: state.access,
@@ -63,7 +73,10 @@ export class PostLinkList extends Domain.View(
               };
         return {
           workspaceId: state.workspaceId,
-          links: before === undefined ? [...v.links, entry] : v.links.map((link) => (link.linkId === linkId ? entry : link)),
+          links:
+            before === undefined
+              ? [...v.links, entry]
+              : v.links.map((link) => (link.linkId === linkId ? entry : link)),
         };
       },
     },

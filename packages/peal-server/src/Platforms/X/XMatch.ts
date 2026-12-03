@@ -48,7 +48,10 @@ const addressOf = (link: string): string => {
  * the same addresses, which X gives as it expanded its short links (the
  * media's left out).
  */
-export const isSamePost = (sent: string, shown: { readonly text: string; readonly linksTo: ReadonlyArray<string> }): boolean => {
+export const isSamePost = (
+  sent: string,
+  shown: { readonly text: string; readonly linksTo: ReadonlyArray<string> },
+): boolean => {
   const sentAddresses = xLinksIn(sent.normalize("NFC")).map(({ url }) => addressOf(url));
   const shownAddresses = shown.linksTo.map(addressOf);
   return (

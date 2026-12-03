@@ -14,7 +14,15 @@ export class DropAuthor extends Domain.Rewrite(
     of: Catalogue,
     input: { userId: UserId },
     events: {
-      SkillAdded: (event, { userId }) => (event.authorId === userId ? new SkillAdded({ ...event, authorId: null }) : event),
+      SkillAdded: (event, { userId }) =>
+        event.authorId === userId
+          ? SkillAdded.make({
+              skillId: event.skillId,
+              name: event.name,
+              instructions: event.instructions,
+              authorId: null,
+            })
+          : event,
       AuthorForgotten: (event, { userId }) => (event.userId === userId ? null : event),
     },
   },

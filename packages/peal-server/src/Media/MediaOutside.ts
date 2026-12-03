@@ -17,13 +17,15 @@ import { MemoryStoredFiles, s3StoredFiles } from "./StoredFiles.ts";
 export const mediaOutside = (s3: Option.Option<S3Settings>) =>
   Option.match(s3, {
     onNone: () =>
-      Layer.mergeAll(MemoryBucket, LocalSigner, FileProbeFromConfig.pipe(Layer.provideMerge(MemoryStoredFiles))).pipe(
-        Layer.provideMerge(MemoryFilesLive),
-        Layer.orDie,
-      ),
+      Layer.mergeAll(
+        MemoryBucket,
+        LocalSigner,
+        FileProbeFromConfig.pipe(Layer.provideMerge(MemoryStoredFiles)),
+      ).pipe(Layer.provideMerge(MemoryFilesLive), Layer.orDie),
     onSome: (settings) =>
-      Layer.mergeAll(s3Bucket(settings), s3Signer(settings), FileProbeFromConfig.pipe(Layer.provideMerge(s3StoredFiles(settings)))).pipe(
-        Layer.provideMerge(MemoryFilesLive),
-        Layer.orDie,
-      ),
+      Layer.mergeAll(
+        s3Bucket(settings),
+        s3Signer(settings),
+        FileProbeFromConfig.pipe(Layer.provideMerge(s3StoredFiles(settings))),
+      ).pipe(Layer.provideMerge(MemoryFilesLive), Layer.orDie),
   });

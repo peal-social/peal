@@ -14,8 +14,8 @@ import { Directory } from "../Rules/Directory.external.ts";
 import { Known } from "../Rules/Known.context.ts";
 import { monthOf } from "../Schedule/Schedule.ts";
 import { Members } from "./Members.external.ts";
-import type { SendPost } from "./SendPost.command.ts";
 import { Sending } from "./Sending.decision.ts";
+import type { SendPost } from "./SendPost.command.ts";
 
 /**
  * Who started a rule that makes posts (a recycling rule, a feed): the
@@ -49,21 +49,38 @@ export const sendAsCaller = Effect.fn(function* (
   const sending = yield* Sending;
   const queues = yield* Queue;
   const now = at ?? (yield* DateTime.now);
-  const queue = command.queueId === null ? undefined : keptIn(yield* queues.get(Queue.ref(command.queueId)), workspaceId);
+  const queue =
+    command.queueId === null
+      ? undefined
+      : keptIn(yield* queues.get(Queue.ref(command.queueId)), workspaceId);
   const next = queue === undefined ? undefined : nextSlotOf(queue, command.postId, now);
   const month = monthClaimed(command.when, now, next?._tag === "Free" ? next.at : undefined);
   // A time with no month to claim (past, or a queue with no room) is refused by the decision.
-  const claim = month === undefined ? undefined : { claimId: claimIdOf(command.postId, month), workspaceId, month };
+  const claim =
+    month === undefined
+      ? undefined
+      : { claimId: claimIdOf(command.postId, month), workspaceId, month };
   const answer =
-    claim === undefined ? { _tag: "Granted" as const, month: monthOf(now), fresh: false } : yield* allowance.claim(claim);
-  const facts = yield* directory.lookUp({ workspaceId, ...namedBy(command.content, command.targets) });
-  const sent = yield* sending.send(command, { commandId }).pipe(
-    Effect.provideService(AllowanceClaim, answer._tag === "Granted" ? { _tag: "Granted", month: answer.month } : answer),
-    Effect.provideService(Known, facts),
-    Effect.result,
-  );
+    claim === undefined
+      ? { _tag: "Granted" as const, month: monthOf(now), fresh: false }
+      : yield* allowance.claim(claim);
+  const facts = yield* directory.lookUp({
+    workspaceId,
+    ...namedBy(command.content, command.targets),
+  });
+  const sent = yield* sending
+    .send(command, { commandId })
+    .pipe(
+      Effect.provideService(
+        AllowanceClaim,
+        answer._tag === "Granted" ? { _tag: "Granted", month: answer.month } : answer,
+      ),
+      Effect.provideService(Known, facts),
+      Effect.result,
+    );
   if (Result.isFailure(sent)) {
-    if (claim !== undefined && answer._tag === "Granted" && answer.fresh) yield* allowance.release(claim);
+    if (claim !== undefined && answer._tag === "Granted" && answer.fresh)
+      yield* allowance.release(claim);
     return { _tag: "Refused" as const, rejection: sent.failure };
   }
   return { _tag: "Sent" as const, standing: sent.success.reply };
@@ -91,5 +108,7 @@ export const sendOnBehalf = Effect.fn(function* (
     permissions: member.permissions,
     ...(starter.via === undefined ? {} : { via: starter.via }),
   };
-  return yield* sendAsCaller(workspaceId, command, commandId, at).pipe(Effect.provideService(CurrentActor, actor));
+  return yield* sendAsCaller(workspaceId, command, commandId, at).pipe(
+    Effect.provideService(CurrentActor, actor),
+  );
 });

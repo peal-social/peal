@@ -19,7 +19,7 @@ export const ExpiryLive = Expiry.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
     return Effect.fn(function* ({ source, event }) {
-      yield* assets.schedule(new CloseUpload({ assetId: source.id }), {
+      yield* assets.schedule(CloseUpload.make({ assetId: source.id }), {
         at: event.windowEndsAt,
         commandId: `close:${source.id}`,
       });

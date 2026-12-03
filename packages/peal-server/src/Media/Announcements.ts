@@ -1,6 +1,6 @@
-import { Announcements } from "peal-domain-media/Announcements";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Announcements } from "peal-domain-media/Announcements";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
 
 /**
@@ -21,7 +21,10 @@ export const AnnouncementsLive = Layer.effect(
           resourceId: fact.assetId,
           socialAccountIds: null,
           ...(fact._tag === "Ready"
-            ? { type: "media.ready", data: { mediaId: fact.assetId, contentType: fact.contentType } }
+            ? {
+                type: "media.ready",
+                data: { mediaId: fact.assetId, contentType: fact.contentType },
+              }
             : { type: "media.failed", data: { mediaId: fact.assetId, reason: fact.reason } }),
         }).pipe(Effect.provide(context)),
     });

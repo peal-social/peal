@@ -1,21 +1,9 @@
-import * as Domain from "@alchemy.run/domain";
+import { createHash } from "node:crypto";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { Slug } from "peal-domain-access/Workspace/Slug.id";
-import { keyOf as keyOfFile } from "peal-domain-media/Asset/Key";
-import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
-import { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
-import { createHash } from "node:crypto";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-import { PostId } from "peal-domain-shared/Post.id";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { RuntimeContext } from "alchemy";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -24,51 +12,63 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { Reader } from "peal-domain-analytics/Reader.external";
+import { keyOf as keyOfFile } from "peal-domain-media/Asset/Key";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { MetricsAdapters } from "../../src/Analytics/MetricsAdapters.ts";
+import { ReaderLive } from "../../src/Analytics/ReaderLive.ts";
 import { AuthLive, inMemorySecret } from "../../src/Auth/Auth.ts";
 import { AuthRoutes } from "../../src/Auth/Routes.ts";
+import { InboxGate } from "../../src/Inbox/GateLive.ts";
+import { type InboxAdapter, InboxPlatforms } from "../../src/Inbox/InboxPlatforms.ts";
 import { MemoryFiles } from "../../src/Media/MemoryBucket.ts";
-import { MemoryStores, hostPeal } from "../../src/PealLive.ts";
 import { outsideInMemory } from "../../src/Outside.ts";
+import { MemoryStores, hostPeal } from "../../src/PealLive.ts";
+import { makesPosts } from "../../src/Platforms/Adapter.ts";
 import { RealPlatforms } from "../../src/Platforms/Adapters.ts";
+import { blueskyInbox } from "../../src/Platforms/Bluesky/BlueskyInbox.ts";
+import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
+import { PlatformCallsLive } from "../../src/Platforms/Calls.ts";
 import { ConnectFlowLive } from "../../src/Platforms/Connect/ConnectFlow.ts";
 import { ConnectRoutes, LinkRoutes } from "../../src/Platforms/Connect/ConnectRoutes.ts";
 import { MemorySignInStore } from "../../src/Platforms/Connect/SignInStore.ts";
-import { fillMediaFiles, MediaFilesSlot, MemoryBytes } from "../../src/Platforms/MediaFiles.ts";
-import { MemoryMastodonApps } from "../../src/Platforms/Mastodon/MastodonApps.ts";
-import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
-import { Reader } from "peal-domain-analytics/Reader.external";
-import { RuntimeContext } from "alchemy";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { MetricsAdapters } from "../../src/Analytics/MetricsAdapters.ts";
-import { blueskyInbox } from "../../src/Platforms/Bluesky/BlueskyInbox.ts";
 import { metricsOf } from "../../src/Platforms/CountMetrics.ts";
-import { makesPosts } from "../../src/Platforms/Adapter.ts";
-import { ReaderLive } from "../../src/Analytics/ReaderLive.ts";
-import { InboxGate } from "../../src/Inbox/GateLive.ts";
-import { type InboxAdapter, InboxPlatforms } from "../../src/Inbox/InboxPlatforms.ts";
-import { PlatformCallsLive } from "../../src/Platforms/Calls.ts";
+import { MemoryMastodonApps } from "../../src/Platforms/Mastodon/MastodonApps.ts";
+import { fillMediaFiles, MediaFilesSlot, MemoryBytes } from "../../src/Platforms/MediaFiles.ts";
+import { metaHosts } from "../../src/Platforms/Meta/Graph.ts";
 import { PlatformAdapters } from "../../src/Platforms/Registry.ts";
+import { youtubeMetrics } from "../../src/Platforms/YouTube/YouTubeMetrics.ts";
 import { browser, origin, secretOf, signUp } from "../accounts.ts";
+import { syntheticImage } from "../Media/files.ts";
+import { botToken, fakeDiscord, fakeTelegram, webhookId, webhookToken } from "./chatFakes.ts";
+import { fakeSlack } from "./chatFakes.ts";
 import { fakeBluesky, fakeHttp, fakeMastodon } from "./fakeServers.ts";
+import type { Handler } from "./fakeServers.ts";
+import { fakeGoogleBusiness } from "./googleBusinessFake.ts";
+import { fakeGoogleOAuth, fakeYouTube, googleOrigins } from "./googleFake.ts";
+import { fakeInstagram } from "./instagramFake.ts";
+import { fakeLinkedIn } from "./linkedinFake.ts";
+import { fakeFacebook, hosts as metaTestHosts } from "./metaFake.ts";
+import { fakePinterest } from "./pinterestFake.ts";
+import { fakeWordPress, wordpressPassword, wordpressUser } from "./siteFakes.ts";
 import { fakeSnapchat, profileId as snapProfileId } from "./snapchatFake.ts";
+import { png } from "./support.ts";
+import { fakeThreads } from "./threadsFake.ts";
 import { fakeTikTok } from "./tiktokFake.ts";
 import { fakeX } from "./xFake.ts";
-import { fakeGoogleOAuth, fakeYouTube, googleOrigins } from "./googleFake.ts";
-import { youtubeMetrics } from "../../src/Platforms/YouTube/YouTubeMetrics.ts";
-import { png } from "./support.ts";
-import { botToken, fakeDiscord, fakeTelegram, webhookId, webhookToken } from "./chatFakes.ts";
-import { fakeLinkedIn } from "./linkedinFake.ts";
-import { fakeWordPress, wordpressPassword, wordpressUser } from "./siteFakes.ts";
-import { fakeThreads } from "./threadsFake.ts";
-import { metaHosts } from "../../src/Platforms/Meta/Graph.ts";
-import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
-import { fakePinterest } from "./pinterestFake.ts";
-import { fakeFacebook, hosts as metaTestHosts } from "./metaFake.ts";
-import { fakeInstagram } from "./instagramFake.ts";
-import { fakeGoogleBusiness } from "./googleBusinessFake.ts";
-import { fakeSlack } from "./chatFakes.ts";
-import type { Handler } from "./fakeServers.ts";
-import { syntheticImage } from "../Media/files.ts";
 
 // A person connects a Bluesky account (an app password) and a Mastodon
 // account (the instance's page and back) through the connect routes, then
@@ -79,7 +79,11 @@ import { syntheticImage } from "../Media/files.ts";
 
 const blueskyOrigin = "https://pds.bluesky.test";
 const mastodonOrigin = "https://mastodon.test";
-const account = { did: "did:plc:synthetic-flow", handle: "flow.bsky.test", appPassword: "synthetic-app-password" };
+const account = {
+  did: "did:plc:synthetic-flow",
+  handle: "flow.bsky.test",
+  appPassword: "synthetic-app-password",
+};
 
 const settings = ConfigProvider.layer(
   ConfigProvider.fromUnknown({
@@ -132,7 +136,10 @@ const blueskyReads = Layer.mergeAll(
       const reader = sky === undefined || !makesPosts(sky) ? undefined : metricsOf(sky);
       // YouTube's reader, over the fake Data API.
       const youtube = yield* youtubeMetrics;
-      return MetricsAdapters.of({ of: (platform) => (platform === "bluesky" ? reader : platform === "youtube" ? youtube : undefined) });
+      return MetricsAdapters.of({
+        of: (platform) =>
+          platform === "bluesky" ? reader : platform === "youtube" ? youtube : undefined,
+      });
     }),
   ),
   Layer.effect(
@@ -167,8 +174,13 @@ const served = (options: { readonly accessSeconds?: number } = {}) => {
   const instance = fakeMastodon(mastodonOrigin);
   const tiktok = fakeTikTok();
   const snapchat = fakeSnapchat();
-  const x = fakeX({ id: "4242", username: "synthetic" }, { clientId: "synthetic-x-client", clientSecret: "synthetic-x-secret" });
-  const google = fakeGoogleOAuth(options.accessSeconds === undefined ? {} : { accessSeconds: options.accessSeconds });
+  const x = fakeX(
+    { id: "4242", username: "synthetic" },
+    { clientId: "synthetic-x-client", clientSecret: "synthetic-x-secret" },
+  );
+  const google = fakeGoogleOAuth(
+    options.accessSeconds === undefined ? {} : { accessSeconds: options.accessSeconds },
+  );
   const youtube = fakeYouTube(google);
   const threadsApi = fakeThreads();
   const telegram = fakeTelegram();
@@ -178,10 +190,16 @@ const served = (options: { readonly accessSeconds?: number } = {}) => {
     pages: { id: "synthetic-linkedin-pages", secret: "synthetic-linkedin-pages-secret" },
   });
   const blog = fakeWordPress("https://blog.synthetic.test");
-  const pinterest = fakePinterest({ id: "synthetic-pinterest-app", secret: "synthetic-pinterest-secret" });
+  const pinterest = fakePinterest({
+    id: "synthetic-pinterest-app",
+    secret: "synthetic-pinterest-secret",
+  });
   // One user with two Pages, the first linked to an Instagram account; Instagram Login reaches an account of its own.
   const facebook = fakeFacebook({ secondPage: true });
-  const instagram = fakeInstagram(facebook.graphHandler, { pageToken: facebook.pageToken, accountId: facebook.instagramId });
+  const instagram = fakeInstagram(facebook.graphHandler, {
+    pageToken: facebook.pageToken,
+    accountId: facebook.instagramId,
+  });
   const business = fakeGoogleBusiness(google);
   const slack = fakeSlack("https://files.slack.com");
   const http = fakeHttp({
@@ -200,44 +218,107 @@ const served = (options: { readonly accessSeconds?: number } = {}) => {
     "https://www.linkedin.com": linkedin.tokenHandler,
     "https://blog.synthetic.test": blog.handler,
     "https://api.pinterest.com": pinterest.apiHandler,
-    ...onMetaHosts({ ...facebook.handlers, ...instagram.handlers, [metaTestHosts.facebookGraph]: instagram.facebookGraph }),
+    ...onMetaHosts({
+      ...facebook.handlers,
+      ...instagram.handlers,
+      [metaTestHosts.facebookGraph]: instagram.facebookGraph,
+    }),
     ...business.servers,
     "https://slack.test": slack.api,
   });
   const base = outsideInMemory();
   const files = MediaFilesSlot.pipe(Layer.provide(MemoryBytes), Layer.provide(base));
-  const real = RealPlatforms.pipe(Layer.provide(Layer.mergeAll(files, MemoryMastodonApps, MemoryCallNotes, http.layer)), Layer.provide(settings), Layer.orDie);
+  const real = RealPlatforms.pipe(
+    Layer.provide(Layer.mergeAll(files, MemoryMastodonApps, MemoryCallNotes, http.layer)),
+    Layer.provide(settings),
+    Layer.orDie,
+  );
   // The real adapters take the registry's place, and Bluesky's reads the metrics' and the inbox's; the rest is the in-memory outside.
-  const outside = Layer.mergeAll(base, files, real, blueskyReads.pipe(Layer.provide(Layer.mergeAll(real, files, http.layer))));
-  const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outside);
-  const flow = ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(MemorySignInStore, host.clients, outside)));
+  const outside = Layer.mergeAll(
+    base,
+    files,
+    real,
+    blueskyReads.pipe(Layer.provide(Layer.mergeAll(real, files, http.layer))),
+  );
+  const host = hostPeal(
+    Domain.InMemory,
+    MemoryStores,
+    AuthLive(Memory(), { secret: inMemorySecret }),
+    outside,
+  );
+  const flow = ConnectFlowLive.pipe(
+    Layer.provide(Layer.mergeAll(MemorySignInStore, host.clients, outside)),
+  );
   const routes = HttpRouter.serve(Layer.mergeAll(AuthRoutes, ConnectRoutes, LinkRoutes)).pipe(
     // The host's serving pieces (the connect link's clients), then this flow in its place.
-    Layer.provide(Layer.mergeAll(host.serving, flow, real, host.clients, PlatformCallsLive.pipe(Layer.provide(Layer.mergeAll(real, host.clients))))),
+    Layer.provide(
+      Layer.mergeAll(
+        host.serving,
+        flow,
+        real,
+        host.clients,
+        PlatformCallsLive.pipe(Layer.provide(Layer.mergeAll(real, host.clients))),
+      ),
+    ),
   );
   // Analytics' reader as its host builds it, for the test to read through.
   const reader = ReaderLive.pipe(Layer.provide(PlatformCallsLive));
-  const layer = Layer.mergeAll(routes, reader, fillMediaFiles.pipe(Layer.provide(Layer.mergeAll(files, host.clients)))).pipe(
+  const layer = Layer.mergeAll(
+    routes,
+    reader,
+    fillMediaFiles.pipe(Layer.provide(Layer.mergeAll(files, host.clients))),
+  ).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, host.jobs, outside)),
     Layer.provide(settings),
     Layer.orDie,
   );
-  return { pds, instance, tiktok, snapchat, x, google, youtube, threadsApi, telegram, discord, linkedin, blog, pinterest, facebook, instagram, business, slack, http, layer };
+  return {
+    pds,
+    instance,
+    tiktok,
+    snapchat,
+    x,
+    google,
+    youtube,
+    threadsApi,
+    telegram,
+    discord,
+    linkedin,
+    blog,
+    pinterest,
+    facebook,
+    instagram,
+    business,
+    slack,
+    http,
+    layer,
+  };
 };
 
 const post = (path: string, headers: Record<string, string>, body: unknown) =>
   HttpClient.execute(
-    HttpClientRequest.post(path).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyJsonUnsafe(body)),
+    HttpClientRequest.post(path).pipe(
+      HttpClientRequest.setHeaders(headers),
+      HttpClientRequest.bodyJsonUnsafe(body),
+    ),
   ).pipe(
-    Effect.flatMap((response) => Effect.map(response.json, (json) => ({ status: response.status, json: json as Record<string, unknown> }))),
+    Effect.flatMap((response) =>
+      Effect.map(response.json, (json) => ({
+        status: response.status,
+        json: json as Record<string, unknown>,
+      })),
+    ),
     Effect.orDie,
   );
 
 const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(
     Effect.repeat({ schedule: Schedule.spaced("50 millis"), until: done, times: 400 }),
-    Effect.filterOrFail(done, (last) => new Error(`never came to pass: ${JSON.stringify(last)?.slice(0, 1500)}`)),
+    Effect.filterOrFail(
+      done,
+      (last) => new Error(`never came to pass: ${JSON.stringify(last)?.slice(0, 1500)}`),
+    ),
     Effect.orDie,
   );
 
@@ -248,7 +329,10 @@ const opened = (name: string) =>
     const workspaceId = WorkspaceId.make(`ws-${name}`);
     const access = yield* AccessApi.Client;
     yield* access
-      .CreateWorkspace({ workspaceId, name: "Synthetic workspace", slug: Slug.make(`platforms-${name}`) }, { headers: browser(owner), consistency: "strong" })
+      .CreateWorkspace(
+        { workspaceId, name: "Synthetic workspace", slug: Slug.make(`platforms-${name}`) },
+        { headers: browser(owner), consistency: "strong" },
+      )
       .pipe(Effect.orDie);
     const key = yield* secretOf(owner, workspaceId, [
       "social-accounts:read",
@@ -261,11 +345,18 @@ const opened = (name: string) =>
       "post:update",
       "post:publish",
     ]);
-    return { workspaceId, headers: { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin } };
+    return {
+      workspaceId,
+      headers: { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin },
+    };
   });
 
 /** Connects both accounts through the routes; answers their ids once admitted. */
-const connectBoth = (workspaceId: WorkspaceId, headers: Record<string, string>, instance: ReturnType<typeof fakeMastodon>) =>
+const connectBoth = (
+  workspaceId: WorkspaceId,
+  headers: Record<string, string>,
+  instance: ReturnType<typeof fakeMastodon>,
+) =>
   Effect.gen(function* () {
     const sky = yield* post("/api/v1/social-accounts/connect/bluesky/secret", headers, {
       workspaceId,
@@ -273,7 +364,10 @@ const connectBoth = (workspaceId: WorkspaceId, headers: Record<string, string>, 
       secret: account.appPassword,
     });
     assert.strictEqual(sky.status, 200, JSON.stringify(sky.json));
-    const started = yield* post("/api/v1/social-accounts/connect/mastodon", headers, { workspaceId, server: "mastodon.test" });
+    const started = yield* post("/api/v1/social-accounts/connect/mastodon", headers, {
+      workspaceId,
+      server: "mastodon.test",
+    });
     assert.strictEqual(started.status, 200, JSON.stringify(started.json));
     const back = instance.approve(String(started.json["url"]));
     const toot = yield* post("/api/v1/social-accounts/connect/mastodon/callback", headers, back);
@@ -294,10 +388,13 @@ const publishTo = (
   workspaceId: WorkspaceId,
   headers: Record<string, string>,
   // An account, or an account with the options its platform needs (a Pinterest board).
-  targets: ReadonlyArray<SocialAccountId | { readonly socialAccountId: SocialAccountId; readonly options: TargetOptions }>,
+  targets: ReadonlyArray<
+    SocialAccountId | { readonly socialAccountId: SocialAccountId; readonly options: TargetOptions }
+  >,
   media: ReadonlyArray<MediaAssetId>,
   until: (state: unknown) => boolean = (state) =>
-    (state as { readonly _tag: string; readonly status: { readonly _tag: string } } | null)?.status._tag === "Finished",
+    (state as { readonly _tag: string; readonly status: { readonly _tag: string } } | null)?.status
+      ._tag === "Finished",
 ) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
@@ -307,7 +404,11 @@ const publishTo = (
       {
         postId,
         workspaceId,
-        content: { parts: [{ text: `Hello from a synthetic flow, ${name}`, media: [...media], delaySeconds: 0 }] },
+        content: {
+          parts: [
+            { text: `Hello from a synthetic flow, ${name}`, media: [...media], delaySeconds: 0 },
+          ],
+        },
         targets: targets.map((target, index) => ({
           targetId: PostTargetId.make(`target-${name}-${index}`),
           ...(typeof target === "string" ? { socialAccountId: target } : target),
@@ -326,10 +427,16 @@ const publishTo = (
 
 /** The post's first call ended, one way or another. */
 const firstCallEnded = (state: unknown) =>
-  (state as { readonly targets: ReadonlyArray<{ readonly calls: ReadonlyArray<{ readonly outcome: unknown }> }> }).targets[0]?.calls[0]
-    ?.outcome != null;
+  (
+    state as {
+      readonly targets: ReadonlyArray<{
+        readonly calls: ReadonlyArray<{ readonly outcome: unknown }>;
+      }>;
+    }
+  ).targets[0]?.calls[0]?.outcome != null;
 
-const resultOf = (state: unknown) => (state as { readonly status: { readonly result: string } }).status.result;
+const resultOf = (state: unknown) =>
+  (state as { readonly status: { readonly result: string } }).status.result;
 
 describe("connecting and publishing on the real adapters", () => {
   it.live(
@@ -343,12 +450,30 @@ describe("connecting and publishing on the real adapters", () => {
         // An image, stored and ready.
         const media = yield* MediaApi.Client;
         const assetId = MediaAssetId.make("asset-platforms-flow");
-        yield* media.CreateUpload({ assetId, workspaceId, contentType: "image/png", byteSize: png.byteLength, fileName: "synthetic.png" }, { headers });
-        yield* (yield* MemoryFiles).put(keyOfFile(workspaceId, assetId, "image/png"), { bytes: png, contentType: "image/png" });
+        yield* media.CreateUpload(
+          {
+            assetId,
+            workspaceId,
+            contentType: "image/png",
+            byteSize: png.byteLength,
+            fileName: "synthetic.png",
+          },
+          { headers },
+        );
+        yield* (yield* MemoryFiles).put(keyOfFile(workspaceId, assetId, "image/png"), {
+          bytes: png,
+          contentType: "image/png",
+        });
         yield* media.CompleteUpload({ assetId, workspaceId }, { headers });
         yield* waitFor(media.Details.get(assetId, { headers }), (file) => file?.status === "ready");
 
-        const finished = yield* publishTo("both", workspaceId, headers, [blueskyId, mastodonId], [assetId]);
+        const finished = yield* publishTo(
+          "both",
+          workspaceId,
+          headers,
+          [blueskyId, mastodonId],
+          [assetId],
+        );
         assert.strictEqual(resultOf(finished), "published");
         const posts = pds.records().filter((record) => record.collection === "app.bsky.feed.post");
         assert.strictEqual(posts.length, 1);
@@ -375,8 +500,12 @@ describe("connecting and publishing on the real adapters", () => {
         assert.strictEqual(pds.records().length, 1);
         assert.strictEqual(pds.sessions(), 2);
         // The renewal is recorded on the account: a newer token set is in force.
-        const after = yield* waitFor(socialAccounts.Access.get(blueskyId), (access) =>
-          access?._tag === "Connected" && before?._tag === "Connected" && access.generation > before.generation,
+        const after = yield* waitFor(
+          socialAccounts.Access.get(blueskyId),
+          (access) =>
+            access?._tag === "Connected" &&
+            before?._tag === "Connected" &&
+            access.generation > before.generation,
         );
         assert.isFalse(after?._tag === "Connected" && after.reconnectNeeded);
       }).pipe(Effect.provide(layer));
@@ -395,9 +524,20 @@ describe("connecting and publishing on the real adapters", () => {
 
         // The PDS refuses the token, and does not answer the renewal: the account is not at fault.
         pds.expire();
-        yield* http.next(blueskyOrigin, (request) => request.path.endsWith("refreshSession"), "unreachable");
+        yield* http.next(
+          blueskyOrigin,
+          (request) => request.path.endsWith("refreshSession"),
+          "unreachable",
+        );
         // The gate answers unavailable; publishing tries again later, and the account is never marked.
-        const down = yield* publishTo("refused-down", workspaceId, headers, [blueskyId], [], firstCallEnded);
+        const down = yield* publishTo(
+          "refused-down",
+          workspaceId,
+          headers,
+          [blueskyId],
+          [],
+          firstCallEnded,
+        );
         assert.include(JSON.stringify(down), "PlatformUnavailable");
         const still = yield* socialAccounts.Access.get(blueskyId);
         assert.isFalse(still?._tag === "Connected" && still.reconnectNeeded);
@@ -417,7 +557,10 @@ describe("connecting and publishing on the real adapters", () => {
         pds.expire();
         const refused = yield* publishTo("refused-token", workspaceId, headers, [blueskyId], []);
         assert.strictEqual(resultOf(refused), "failed");
-        const marked = yield* waitFor(socialAccounts.Access.get(blueskyId), (access) => access?._tag === "Connected" && access.reconnectNeeded);
+        const marked = yield* waitFor(
+          socialAccounts.Access.get(blueskyId),
+          (access) => access?._tag === "Connected" && access.reconnectNeeded,
+        );
         assert.isTrue(marked?._tag === "Connected" && marked.reconnectNeeded);
       }).pipe(Effect.provide(layer));
     },
@@ -459,16 +602,24 @@ describe("connecting and publishing on the real adapters", () => {
         const url = ((yield* started.json.pipe(Effect.orDie)) as { readonly url: string }).url;
         const back = instance.approve(url);
         // Another browser, with the code: refused before the code is exchanged or the attempt spent.
-        const stranger = yield* post("/api/connect-links/complete", { ...linkHeaders, cookie: "peal_connect_link=synthetic-other-browser" }, {
-          platform: "mastodon",
-          ...back,
-        });
+        const stranger = yield* post(
+          "/api/connect-links/complete",
+          { ...linkHeaders, cookie: "peal_connect_link=synthetic-other-browser" },
+          {
+            platform: "mastodon",
+            ...back,
+          },
+        );
         assert.notStrictEqual(stranger.status, 200);
         // The browser that started it still finishes it.
-        const own = yield* post("/api/connect-links/complete", { ...linkHeaders, cookie: `peal_connect_link=${nonce}` }, {
-          platform: "mastodon",
-          ...back,
-        });
+        const own = yield* post(
+          "/api/connect-links/complete",
+          { ...linkHeaders, cookie: `peal_connect_link=${nonce}` },
+          {
+            platform: "mastodon",
+            ...back,
+          },
+        );
         assert.strictEqual(own.status, 200, JSON.stringify(own.json));
         assert.strictEqual((own.json["socialAccountIds"] as ReadonlyArray<string>).length, 1);
       }).pipe(Effect.provide(layer));
@@ -489,12 +640,20 @@ describe("the gate's renewal for the ports with their own adapter", () => {
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
         const before = yield* socialAccounts.Access.get(blueskyId);
         const sessions = pds.sessions();
-        const read = yield* (yield* Reader).socialAccount({ socialAccountId: blueskyId, workspaceId, platform: "bluesky" });
+        const read = yield* (yield* Reader).socialAccount({
+          socialAccountId: blueskyId,
+          workspaceId,
+          platform: "bluesky",
+        });
         assert.strictEqual(read.counters.followers, 12);
         // One renewal, made before the read: the token it was read with is the new one.
         assert.strictEqual(pds.sessions(), sessions + 1);
-        const after = yield* waitFor(socialAccounts.Access.get(blueskyId), (access) =>
-          access?._tag === "Connected" && before?._tag === "Connected" && access.generation > before.generation,
+        const after = yield* waitFor(
+          socialAccounts.Access.get(blueskyId),
+          (access) =>
+            access?._tag === "Connected" &&
+            before?._tag === "Connected" &&
+            access.generation > before.generation,
         );
         assert.isFalse(after?._tag === "Connected" && after.reconnectNeeded);
       }).pipe(Effect.provide(Layer.merge(layer, RuntimeContext.phantom)));
@@ -511,7 +670,10 @@ describe("the gate's renewal for the ports with their own adapter", () => {
         const { blueskyId } = yield* connectBoth(workspaceId, headers, instance);
         const sessions = pds.sessions();
         const read = yield* (yield* InboxGate).through(blueskyId, ({ adapter, secret }) =>
-          commentsOf(adapter).read({ secret, platformPostId: `at://${account.did}/app.bsky.feed.post/synthetic` }),
+          commentsOf(adapter).read({
+            secret,
+            platformPostId: `at://${account.did}/app.bsky.feed.post/synthetic`,
+          }),
         );
         // Read, not put off: the post is not there, which the PDS said.
         assert.strictEqual(read._tag, "Missing");
@@ -533,13 +695,19 @@ describe("the gate's renewal for the ports with their own adapter", () => {
         pds.refuseTokens();
         const refused = yield* (yield* InboxGate)
           .through(blueskyId, ({ adapter, secret }) =>
-            commentsOf(adapter).read({ secret, platformPostId: `at://${account.did}/app.bsky.feed.post/synthetic` }),
+            commentsOf(adapter).read({
+              secret,
+              platformPostId: `at://${account.did}/app.bsky.feed.post/synthetic`,
+            }),
           )
           .pipe(Effect.flip);
         assert.strictEqual(refused.reason, "reconnectNeeded");
         // Refused, renewed once, refused again.
         assert.strictEqual(pds.sessions(), sessions + 1);
-        const marked = yield* waitFor(socialAccounts.Access.get(blueskyId), (access) => access?._tag === "Connected" && access.reconnectNeeded);
+        const marked = yield* waitFor(
+          socialAccounts.Access.get(blueskyId),
+          (access) => access?._tag === "Connected" && access.reconnectNeeded,
+        );
         assert.isTrue(marked?._tag === "Connected" && marked.reconnectNeeded);
       }).pipe(Effect.provide(layer));
     },
@@ -551,14 +719,22 @@ describe("TikTok and Snapchat through the routes", () => {
   /** Starts a sign-in on the platform's page, and comes back with the fake's code. */
   const connect = (platform: string, workspaceId: WorkspaceId, headers: Record<string, string>) =>
     Effect.gen(function* () {
-      const started = yield* post(`/api/v1/social-accounts/connect/${platform}`, headers, { workspaceId });
+      const started = yield* post(`/api/v1/social-accounts/connect/${platform}`, headers, {
+        workspaceId,
+      });
       assert.strictEqual(started.status, 200, JSON.stringify(started.json));
       const state = new URL(String(started.json["url"])).searchParams.get("state") ?? "";
-      const back = yield* post(`/api/v1/social-accounts/connect/${platform}/callback`, headers, { state, code: "synthetic-code" });
+      const back = yield* post(`/api/v1/social-accounts/connect/${platform}/callback`, headers, {
+        state,
+        code: "synthetic-code",
+      });
       assert.strictEqual(back.status, 200, JSON.stringify(back.json));
       const [id] = back.json["socialAccountIds"] as ReadonlyArray<SocialAccountId>;
       if (id === undefined) return assert.fail("an account connected");
-      yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(id), (access) => access?._tag === "Connected");
+      yield* waitFor(
+        (yield* SocialAccountsInternalApi.Client).Access.get(id),
+        (access) => access?._tag === "Connected",
+      );
       return id;
     });
 
@@ -576,20 +752,33 @@ describe("TikTok and Snapchat through the routes", () => {
 
         // The composer's read: publishing's `Lookup`, through the gate.
         const publishing = yield* PublishingApi.Client;
-        const creator = yield* publishing.Lookup({ socialAccountId: tiktokId, ask: { _tag: "TikTokCreator" } }, { headers });
+        const creator = yield* publishing.Lookup(
+          { socialAccountId: tiktokId, ask: { _tag: "TikTokCreator" } },
+          { headers },
+        );
         assert.strictEqual(creator._tag, "TikTokCreator");
         assert.strictEqual(creator._tag === "TikTokCreator" ? creator.posting._tag : null, "Ready");
         assert.isFalse(creator._tag === "TikTokCreator" && creator.takesPhotos);
 
         // TikTok no longer takes the token: the gate renews it once, and the read goes through.
         tiktok.revoke();
-        const again = yield* publishing.Lookup({ socialAccountId: tiktokId, ask: { _tag: "TikTokCreator" } }, { headers });
+        const again = yield* publishing.Lookup(
+          { socialAccountId: tiktokId, ask: { _tag: "TikTokCreator" } },
+          { headers },
+        );
         assert.strictEqual(again._tag, "TikTokCreator");
 
         // Another platform's account is refused before any call; someone without a session reads nothing.
-        const elsewhere = yield* publishing.Lookup({ socialAccountId: snapId, ask: { _tag: "TikTokCreator" } }, { headers }).pipe(Effect.flip);
+        const elsewhere = yield* publishing
+          .Lookup({ socialAccountId: snapId, ask: { _tag: "TikTokCreator" } }, { headers })
+          .pipe(Effect.flip);
         assert.strictEqual(elsewhere._tag, "LookupFailed");
-        const stranger = yield* publishing.Lookup({ socialAccountId: tiktokId, ask: { _tag: "TikTokCreator" } }, { headers: { origin } }).pipe(Effect.flip);
+        const stranger = yield* publishing
+          .Lookup(
+            { socialAccountId: tiktokId, ask: { _tag: "TikTokCreator" } },
+            { headers: { origin } },
+          )
+          .pipe(Effect.flip);
         assert.notStrictEqual(stranger._tag, "LookupFailed");
       }).pipe(Effect.provide(layer));
     },
@@ -606,11 +795,18 @@ describe("X through the routes", () => {
         const { workspaceId, headers } = yield* opened("x");
         const started = yield* post("/api/v1/social-accounts/connect/x", headers, { workspaceId });
         assert.strictEqual(started.status, 200, JSON.stringify(started.json));
-        const back = yield* post("/api/v1/social-accounts/connect/x/callback", headers, x.approve(String(started.json["url"])));
+        const back = yield* post(
+          "/api/v1/social-accounts/connect/x/callback",
+          headers,
+          x.approve(String(started.json["url"])),
+        );
         assert.strictEqual(back.status, 200, JSON.stringify(back.json));
         const [xId] = back.json["socialAccountIds"] as ReadonlyArray<SocialAccountId>;
         if (xId === undefined) return assert.fail("an account connected");
-        yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(xId), (access) => access?._tag === "Connected");
+        yield* waitFor(
+          (yield* SocialAccountsInternalApi.Client).Access.get(xId),
+          (access) => access?._tag === "Connected",
+        );
         const finished = yield* publishTo("x", workspaceId, headers, [xId], []);
         assert.strictEqual(resultOf(finished), "published");
         assert.strictEqual(x.posts().length, 1);
@@ -628,14 +824,27 @@ describe("YouTube through the routes", () => {
       const { google, layer } = served({ accessSeconds: 5 });
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("youtube");
-        const started = yield* post("/api/v1/social-accounts/connect/youtube", headers, { workspaceId });
+        const started = yield* post("/api/v1/social-accounts/connect/youtube", headers, {
+          workspaceId,
+        });
         assert.strictEqual(started.status, 200, JSON.stringify(started.json));
-        const back = yield* post("/api/v1/social-accounts/connect/youtube/callback", headers, google.approve(String(started.json["url"])));
+        const back = yield* post(
+          "/api/v1/social-accounts/connect/youtube/callback",
+          headers,
+          google.approve(String(started.json["url"])),
+        );
         assert.strictEqual(back.status, 200, JSON.stringify(back.json));
         const [channelId] = back.json["socialAccountIds"] as ReadonlyArray<SocialAccountId>;
         if (channelId === undefined) return assert.fail("a channel connected");
-        yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(channelId), (access) => access?._tag === "Connected");
-        const read = yield* (yield* Reader).socialAccount({ socialAccountId: channelId, workspaceId, platform: "youtube" });
+        yield* waitFor(
+          (yield* SocialAccountsInternalApi.Client).Access.get(channelId),
+          (access) => access?._tag === "Connected",
+        );
+        const read = yield* (yield* Reader).socialAccount({
+          socialAccountId: channelId,
+          workspaceId,
+          platform: "youtube",
+        });
         assert.strictEqual(read.counters.followers, 1200);
         // The code traded once, then one renewal before the read.
         assert.deepStrictEqual(google.tokenRequests(), ["authorization_code", "refresh_token"]);
@@ -652,14 +861,22 @@ describe("Threads through the routes", () => {
       const { threadsApi, layer } = served();
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("threads");
-        const started = yield* post("/api/v1/social-accounts/connect/threads", headers, { workspaceId });
+        const started = yield* post("/api/v1/social-accounts/connect/threads", headers, {
+          workspaceId,
+        });
         assert.strictEqual(started.status, 200, JSON.stringify(started.json));
         const state = new URL(String(started.json["url"])).searchParams.get("state") ?? "";
-        const back = yield* post("/api/v1/social-accounts/connect/threads/callback", headers, { state, code: threadsApi.approve() });
+        const back = yield* post("/api/v1/social-accounts/connect/threads/callback", headers, {
+          state,
+          code: threadsApi.approve(),
+        });
         assert.strictEqual(back.status, 200, JSON.stringify(back.json));
         const [threadsId] = back.json["socialAccountIds"] as ReadonlyArray<SocialAccountId>;
         if (threadsId === undefined) return assert.fail("an account connected");
-        yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(threadsId), (access) => access?._tag === "Connected");
+        yield* waitFor(
+          (yield* SocialAccountsInternalApi.Client).Access.get(threadsId),
+          (access) => access?._tag === "Connected",
+        );
         const finished = yield* publishTo("threads", workspaceId, headers, [threadsId], []);
         assert.strictEqual(resultOf(finished), "published");
         assert.strictEqual(threadsApi.store.media.length, 1);
@@ -684,19 +901,37 @@ describe("Discord and LinkedIn through the routes", () => {
         assert.notInclude(JSON.stringify(chat.json), webhookToken);
         const [discordId] = chat.json["socialAccountIds"] as ReadonlyArray<SocialAccountId>;
         if (discordId === undefined) return assert.fail("a channel connected");
-        yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(discordId), (access) => access?._tag === "Connected");
-        assert.strictEqual(resultOf(yield* publishTo("discord", workspaceId, headers, [discordId], [])), "published");
+        yield* waitFor(
+          (yield* SocialAccountsInternalApi.Client).Access.get(discordId),
+          (access) => access?._tag === "Connected",
+        );
+        assert.strictEqual(
+          resultOf(yield* publishTo("discord", workspaceId, headers, [discordId], [])),
+          "published",
+        );
         assert.strictEqual(discord.messages().length, 1);
 
-        const started = yield* post("/api/v1/social-accounts/connect/linkedin", headers, { workspaceId, login: "linkedinProfile" });
+        const started = yield* post("/api/v1/social-accounts/connect/linkedin", headers, {
+          workspaceId,
+          login: "linkedinProfile",
+        });
         assert.strictEqual(started.status, 200, JSON.stringify(started.json));
         const { code, state } = linkedin.approve(String(started.json["url"]));
-        const back = yield* post("/api/v1/social-accounts/connect/linkedin/callback", headers, { state, code });
+        const back = yield* post("/api/v1/social-accounts/connect/linkedin/callback", headers, {
+          state,
+          code,
+        });
         assert.strictEqual(back.status, 200, JSON.stringify(back.json));
         const [memberId] = back.json["socialAccountIds"] as ReadonlyArray<SocialAccountId>;
         if (memberId === undefined) return assert.fail("a member connected");
-        yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(memberId), (access) => access?._tag === "Connected");
-        assert.strictEqual(resultOf(yield* publishTo("linkedin", workspaceId, headers, [memberId], [])), "published");
+        yield* waitFor(
+          (yield* SocialAccountsInternalApi.Client).Access.get(memberId),
+          (access) => access?._tag === "Connected",
+        );
+        assert.strictEqual(
+          resultOf(yield* publishTo("linkedin", workspaceId, headers, [memberId], [])),
+          "published",
+        );
         assert.strictEqual(linkedin.posts().length, 1);
 
         // The platform's page sends the browser back with an OAuth error: the member's own
@@ -704,9 +939,16 @@ describe("Discord and LinkedIn through the routes", () => {
         // an app whose product is still in review, production, 2026-12-01), never "cancelled".
         const reasons: Array<unknown> = [];
         for (const error of ["user_cancelled_authorize", "access_denied", "invalid_scope_error"]) {
-          const again = yield* post("/api/v1/social-accounts/connect/linkedin", headers, { workspaceId, login: "linkedinProfile" });
+          const again = yield* post("/api/v1/social-accounts/connect/linkedin", headers, {
+            workspaceId,
+            login: "linkedinProfile",
+          });
           const sent = linkedin.approve(String(again.json["url"]));
-          const refused = yield* post("/api/v1/social-accounts/connect/linkedin/callback", headers, { state: sent.state, error });
+          const refused = yield* post(
+            "/api/v1/social-accounts/connect/linkedin/callback",
+            headers,
+            { state: sent.state, error },
+          );
           assert.strictEqual(refused.status, 422, JSON.stringify(refused.json));
           reasons.push(refused.json["reason"]);
         }
@@ -724,16 +966,27 @@ describe("a chat and a site through the routes", () => {
       const { telegram, blog, layer } = served();
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("chats");
-        const chat = yield* post("/api/v1/social-accounts/connect/telegram/secret", headers, { workspaceId, identifier: "@peal_synthetic", secret: botToken });
+        const chat = yield* post("/api/v1/social-accounts/connect/telegram/secret", headers, {
+          workspaceId,
+          identifier: "@peal_synthetic",
+          secret: botToken,
+        });
         assert.strictEqual(chat.status, 200, JSON.stringify(chat.json));
         const [telegramId] = chat.json["socialAccountIds"] as ReadonlyArray<SocialAccountId>;
         if (telegramId === undefined) return assert.fail("a chat connected");
-        yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(telegramId), (access) => access?._tag === "Connected");
+        yield* waitFor(
+          (yield* SocialAccountsInternalApi.Client).Access.get(telegramId),
+          (access) => access?._tag === "Connected",
+        );
         const finished = yield* publishTo("chats", workspaceId, headers, [telegramId], []);
         assert.strictEqual(resultOf(finished), "published");
         assert.strictEqual(telegram.messages().length, 1);
         // A refusal names its reason, never the token.
-        const refused = yield* post("/api/v1/social-accounts/connect/telegram/secret", headers, { workspaceId, identifier: "@someone", secret: botToken });
+        const refused = yield* post("/api/v1/social-accounts/connect/telegram/secret", headers, {
+          workspaceId,
+          identifier: "@someone",
+          secret: botToken,
+        });
         assert.strictEqual(refused.json["reason"], "chatKindNotSupported");
         assert.notInclude(JSON.stringify(refused.json), botToken);
         const site = yield* post("/api/v1/social-accounts/connect/wordpress/secret", headers, {
@@ -743,7 +996,9 @@ describe("a chat and a site through the routes", () => {
           server: "blog.synthetic.test",
         });
         assert.strictEqual(site.status, 200, JSON.stringify(site.json));
-        assert.isTrue(blog.requests().some((request) => request.path === "/wp-json/wp/v2/users/me"));
+        assert.isTrue(
+          blog.requests().some((request) => request.path === "/wp-json/wp/v2/users/me"),
+        );
       }).pipe(Effect.provide(layer));
     },
     60_000,
@@ -762,7 +1017,8 @@ describe("a chat and a site through the routes", () => {
             secret: "synthetic-wrong-password",
             server: "blog.synthetic.test",
           });
-        for (let index = 0; index < 30; index += 1) assert.notStrictEqual((yield* attempt()).status, 429);
+        for (let index = 0; index < 30; index += 1)
+          assert.notStrictEqual((yield* attempt()).status, 429);
         const sent = blog.requests().length;
         const limited = yield* attempt();
         assert.strictEqual(limited.status, 429);
@@ -783,14 +1039,25 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       const [id, ...others] = answer.json["socialAccountIds"] as ReadonlyArray<SocialAccountId>;
       if (id === undefined) return assert.fail("an account connected");
       assert.strictEqual(others.length, 0);
-      yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(id), (access) => access?._tag === "Connected");
+      yield* waitFor(
+        (yield* SocialAccountsInternalApi.Client).Access.get(id),
+        (access) => access?._tag === "Connected",
+      );
       return id;
     });
 
   /** Starts a sign-in on the platform's page: its address, and the state it carries. */
-  const started = (platform: string, workspaceId: WorkspaceId, headers: Record<string, string>, login?: string) =>
+  const started = (
+    platform: string,
+    workspaceId: WorkspaceId,
+    headers: Record<string, string>,
+    login?: string,
+  ) =>
     Effect.gen(function* () {
-      const answer = yield* post(`/api/v1/social-accounts/connect/${platform}`, headers, { workspaceId, ...(login === undefined ? {} : { login }) });
+      const answer = yield* post(`/api/v1/social-accounts/connect/${platform}`, headers, {
+        workspaceId,
+        ...(login === undefined ? {} : { login }),
+      });
       assert.strictEqual(answer.status, 200, JSON.stringify(answer.json));
       const url = String(answer.json["url"]);
       return { url, state: new URL(url).searchParams.get("state") ?? "" };
@@ -802,8 +1069,20 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       const bytes = yield* Effect.promise(() => syntheticImage("jpeg", 1080, 1080));
       const media = yield* MediaApi.Client;
       const assetId = MediaAssetId.make(`asset-flow-${name}`);
-      yield* media.CreateUpload({ assetId, workspaceId, contentType: "image/jpeg", byteSize: bytes.byteLength, fileName: `${name}.jpg` }, { headers });
-      yield* (yield* MemoryFiles).put(keyOfFile(workspaceId, assetId, "image/jpeg"), { bytes, contentType: "image/jpeg" });
+      yield* media.CreateUpload(
+        {
+          assetId,
+          workspaceId,
+          contentType: "image/jpeg",
+          byteSize: bytes.byteLength,
+          fileName: `${name}.jpg`,
+        },
+        { headers },
+      );
+      yield* (yield* MemoryFiles).put(keyOfFile(workspaceId, assetId, "image/jpeg"), {
+        bytes,
+        contentType: "image/jpeg",
+      });
       yield* media.CompleteUpload({ assetId, workspaceId }, { headers });
       yield* waitFor(media.Details.get(assetId, { headers }), (file) => file?.status === "ready");
       return assetId;
@@ -817,13 +1096,23 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
         const { workspaceId, headers } = yield* opened("pinterest");
         const { url, state } = yield* started("pinterest", workspaceId, headers);
         const { code } = pinterest.approve(url);
-        const pinsId = yield* admitted(yield* post("/api/v1/social-accounts/connect/pinterest/callback", headers, { state, code }));
+        const pinsId = yield* admitted(
+          yield* post("/api/v1/social-accounts/connect/pinterest/callback", headers, {
+            state,
+            code,
+          }),
+        );
         const assetId = yield* stored(workspaceId, headers, "pinterest");
         const finished = yield* publishTo(
           "pinterest",
           workspaceId,
           headers,
-          [{ socialAccountId: pinsId, options: { platform: "pinterest", boardId: "1001", title: "A synthetic Pin" } }],
+          [
+            {
+              socialAccountId: pinsId,
+              options: { platform: "pinterest", boardId: "1001", title: "A synthetic Pin" },
+            },
+          ],
           [assetId],
         );
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
@@ -842,15 +1131,26 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("facebook");
         const { state } = yield* started("facebook", workspaceId, headers);
-        const back = yield* post("/api/v1/social-accounts/connect/facebook/callback", headers, { state, code: facebook.approve() });
+        const back = yield* post("/api/v1/social-accounts/connect/facebook/callback", headers, {
+          state,
+          code: facebook.approve(),
+        });
         assert.strictEqual(back.status, 200, JSON.stringify(back.json));
         assert.strictEqual(back.json["_tag"], "Choose");
-        const options = back.json["options"] as ReadonlyArray<{ readonly platformAccountId: string }>;
-        assert.deepStrictEqual(options.map((each) => each.platformAccountId), [facebook.pageId, "1002"]);
+        const options = back.json["options"] as ReadonlyArray<{
+          readonly platformAccountId: string;
+        }>;
+        assert.deepStrictEqual(
+          options.map((each) => each.platformAccountId),
+          [facebook.pageId, "1002"],
+        );
         // What the browser holds names the Pages, never their tokens.
         assert.notInclude(JSON.stringify(back.json), facebook.pageToken);
         const pageId = yield* admitted(
-          yield* post("/api/v1/social-accounts/connect/facebook/accounts", headers, { selection: back.json["selection"], picked: [facebook.pageId] }),
+          yield* post("/api/v1/social-accounts/connect/facebook/accounts", headers, {
+            selection: back.json["selection"],
+            picked: [facebook.pageId],
+          }),
         );
         const finished = yield* publishTo("facebook", workspaceId, headers, [pageId], []);
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
@@ -868,7 +1168,12 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("instagram");
         const { state } = yield* started("instagram", workspaceId, headers, "instagramLogin");
-        const gramId = yield* admitted(yield* post("/api/v1/social-accounts/connect/instagram/callback", headers, { state, code: instagram.approve() }));
+        const gramId = yield* admitted(
+          yield* post("/api/v1/social-accounts/connect/instagram/callback", headers, {
+            state,
+            code: instagram.approve(),
+          }),
+        );
         const assetId = yield* stored(workspaceId, headers, "instagram");
         const finished = yield* publishTo("instagram", workspaceId, headers, [gramId], [assetId]);
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
@@ -886,7 +1191,13 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("business");
         const { url } = yield* started("googleBusiness", workspaceId, headers);
-        const locationId = yield* admitted(yield* post("/api/v1/social-accounts/connect/googleBusiness/callback", headers, google.approve(url)));
+        const locationId = yield* admitted(
+          yield* post(
+            "/api/v1/social-accounts/connect/googleBusiness/callback",
+            headers,
+            google.approve(url),
+          ),
+        );
         const finished = yield* publishTo("business", workspaceId, headers, [locationId], []);
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
         assert.strictEqual(business.posts().length, 1);
@@ -902,7 +1213,12 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("slack");
         const { state } = yield* started("slack", workspaceId, headers);
-        const channelId = yield* admitted(yield* post("/api/v1/social-accounts/connect/slack/callback", headers, { state, code: "synthetic-code" }));
+        const channelId = yield* admitted(
+          yield* post("/api/v1/social-accounts/connect/slack/callback", headers, {
+            state,
+            code: "synthetic-code",
+          }),
+        );
         const finished = yield* publishTo("slack", workspaceId, headers, [channelId], []);
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
         assert.strictEqual(slack.posted().length, 1);

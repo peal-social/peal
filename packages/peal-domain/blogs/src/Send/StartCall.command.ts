@@ -43,5 +43,8 @@ export class StartCall extends Domain.Command(
     events: [CallStarted],
     reply: { call: Schema.Union([Go, Stop]) },
   },
-  { description: "Records that a call to the site is about to be made, and what it is, or answers that none must be." },
+  {
+    description:
+      "Records that a call to the site is about to be made, and what it is, or answers that none must be.",
+  },
 ) {}

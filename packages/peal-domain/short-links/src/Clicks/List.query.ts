@@ -3,12 +3,12 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { memberWith } from "peal-domain-shared/Permission";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { PostId } from "peal-domain-shared/Post.id";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { Session } from "peal-domain-shared/Session.middleware";
 import { CalendarDay, instantOf } from "peal-domain-shared/CalendarDay";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { memberWith } from "peal-domain-shared/Permission";
+import { PostId } from "peal-domain-shared/Post.id";
+import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { clickRangeOf, defaultClickRangeDays, maxClickRangeDays } from "./ClickRange.ts";
 import { InvalidClickRange } from "./InvalidClickRange.rejection.ts";
 import { LinkIndex, parseCursor, ListedLink } from "./LinkIndex.ts";
@@ -22,7 +22,10 @@ export const maxPageSize = 100;
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description: "The cursor is not one this list gave. Start again from the first page.",
+  },
 ) {}
 
 /** A workspace's short links, newest first, with their clicks over a range of UTC days. */
@@ -61,9 +64,8 @@ export const ListLive = List.toLayer(
           yield* DateTime.now,
         ),
       );
-      const after =
-        page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      const after = page.after === undefined ? Option.none() : parseCursor(page.after);
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* index.list(
         actor.workspaceId,
         {

@@ -12,7 +12,7 @@ export const databaseMissing = inject("databaseMissing");
 export const url = Effect.succeed(Redacted.make(databaseUrl));
 
 /** The committed migrations, applied once before a Postgres store is built. */
-export const Migrated = Layer.effectDiscard(migrate(url).pipe(Effect.orDie));
+export const Migrated = url.pipe(migrate, Effect.orDie, Layer.effectDiscard);
 
 /** A suffix that keeps one test's rows apart from another's in the shared database. */
 export const unique = () => Math.random().toString(36).slice(2, 9);

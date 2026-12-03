@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { Customer } from "../Customer/Customer.aggregate.ts";
 import { CarryCharge } from "../Customer/CarryCharge.command.ts";
+import { Customer } from "../Customer/Customer.aggregate.ts";
 import { PeriodClosed } from "./ClosePeriod.command.ts";
 import { Period } from "./Period.aggregate.ts";
 import { periodOf } from "./Period.id.ts";
@@ -14,7 +14,10 @@ import { periodOf } from "./Period.id.ts";
 export class ChargeCarry extends Domain.Policy(
   "ChargeCarry",
   { from: Period, on: [PeriodClosed] },
-  { description: "Carries a closed month's charge to its customer, for the threshold until a first invoice is paid." },
+  {
+    description:
+      "Carries a closed month's charge to its customer, for the threshold until a first invoice is paid.",
+  },
 ) {}
 
 export const ChargeCarryLive = ChargeCarry.toLayer(
@@ -23,7 +26,7 @@ export const ChargeCarryLive = ChargeCarry.toLayer(
     return Effect.fn(function* ({ source, event }) {
       if (event.charge <= 0) return;
       const { customerId, month } = periodOf(source.id);
-      yield* customers.send(new CarryCharge({ customerId, month, cents: event.charge }));
+      yield* customers.send(CarryCharge.make({ customerId, month, cents: event.charge }));
     });
   }),
 );

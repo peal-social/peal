@@ -9,8 +9,6 @@ export interface GitHubOutputs {
 export const gitHubStage = "peal";
 
 /** The typed handle of the GitHub stack. */
-export class GitHubStack extends Alchemy.Stack<
-  GitHubStack,
-  GitHubOutputs,
-  typeof gitHubStage
->()("GitHub") {}
+export class GitHubStack extends Alchemy.Stack<GitHubStack, GitHubOutputs, typeof gitHubStage>()(
+  "GitHub",
+) {}

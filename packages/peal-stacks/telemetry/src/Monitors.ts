@@ -52,7 +52,8 @@ export const publishingConsumers = ["Dispatch", "SendTarget"] as const;
  */
 export const dailyCrons = ["analyticsPurge", "adsPurge", "webhooksSettle"] as const;
 
-const list = (values: ReadonlyArray<string>) => `[${values.map((value) => `"${value}"`).join(", ")}]`;
+const list = (values: ReadonlyArray<string>) =>
+  `[${values.map((value) => `"${value}"`).join(", ")}]`;
 
 /**
  * Whether a gauge that holds a time in seconds moved forward in the last
@@ -233,7 +234,14 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
         "Critical. A cron that runs at least hourly has not finished a run for 2 hours (peal.cron.last_success), for 10 minutes. Read `The job … failed` in the runners' logs, and the crons on staff's health page.",
       // After a deploy, the gauge's last value before it is still read: a
       // stage whose crons never ran has no data, which does not alert.
-      query: { mpl: advancedWithin(metric("peal.cron.last_success"), `where not (cron in ${list(dailyCrons)})`, "by cron ", 2) },
+      query: {
+        mpl: advancedWithin(
+          metric("peal.cron.last_success"),
+          `where not (cron in ${list(dailyCrons)})`,
+          "by cron ",
+          2,
+        ),
+      },
       operator: "BelowOrEqual",
       threshold: 0,
       intervalMinutes: 5,
@@ -249,7 +257,14 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       severity: "warning",
       description:
         "Warning. A daily cron (the analytics' or the ads' retention, the webhooks' vault) has not finished a run for 26 hours (peal.cron.last_success), for 10 minutes. Read `The job … failed` in the runners' logs.",
-      query: { mpl: advancedWithin(metric("peal.cron.last_success"), `where cron in ${list(dailyCrons)}`, "by cron ", 26) },
+      query: {
+        mpl: advancedWithin(
+          metric("peal.cron.last_success"),
+          `where cron in ${list(dailyCrons)}`,
+          "by cron ",
+          26,
+        ),
+      },
       operator: "BelowOrEqual",
       threshold: 0,
       intervalMinutes: 5,
@@ -265,7 +280,13 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       severity: "critical",
       description:
         "Critical. Less than 10% of the server's root filesystem has been free for 10 minutes (the collector's host metrics). Postgres and the backups' write-ahead log grow there.",
-      query: { mpl: share(metric("system.filesystem.usage"), `mountpoint == "/" and state == "free"`, `mountpoint == "/"`) },
+      query: {
+        mpl: share(
+          metric("system.filesystem.usage"),
+          `mountpoint == "/" and state == "free"`,
+          `mountpoint == "/"`,
+        ),
+      },
       operator: "Below",
       threshold: 0.1,
       intervalMinutes: 5,
@@ -282,7 +303,11 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       description:
         "Critical. Less than 10% of the server's memory has been free or reclaimable for 15 minutes (the collector's host metrics). Each process's share is in peal-server/src/Docker/Memory.ts.",
       query: {
-        mpl: share(metric("system.memory.usage"), `state in ${list(["free", "cached", "buffered", "slab_reclaimable"])}`, ""),
+        mpl: share(
+          metric("system.memory.usage"),
+          `state in ${list(["free", "cached", "buffered", "slab_reclaimable"])}`,
+          "",
+        ),
       },
       operator: "Below",
       threshold: 0.1,
@@ -300,7 +325,11 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       description:
         "Critical. An md array of the server is missing a disk, and runs on the other alone (peal_host_raid_degraded, posted every 15 minutes by a dedicated server's peal-disk-health). Read `cat /proc/mdstat` and `sudo mdadm --detail` of the array, then follow the Servers stack's failed-disk runbook.",
       // The last report, over three of its posts: it clears at the first one that says the array is whole.
-      query: { mpl: [metric("peal_host_raid_degraded"), "| align using last", "| group using max"].join("\n") },
+      query: {
+        mpl: [metric("peal_host_raid_degraded"), "| align using last", "| group using max"].join(
+          "\n",
+        ),
+      },
       operator: "Above",
       threshold: 0,
       intervalMinutes: 5,
@@ -316,7 +345,11 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       severity: "critical",
       description:
         "Critical. A disk's SMART says it is failing, or a prefail attribute is at its threshold (peal_host_disks_failing). Read `sudo smartctl -a /dev/<disk>` for each disk of `lsblk`, then follow the Servers stack's failed-disk runbook.",
-      query: { mpl: [metric("peal_host_disks_failing"), "| align using last", "| group using max"].join("\n") },
+      query: {
+        mpl: [metric("peal_host_disks_failing"), "| align using last", "| group using max"].join(
+          "\n",
+        ),
+      },
       operator: "Above",
       threshold: 0,
       intervalMinutes: 5,
@@ -350,7 +383,13 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       severity: "critical",
       description:
         "Critical. For an hour the backups' scheduler has reported no finished backup (peal_backup_last_success_timestamp, every 10 minutes): it has stopped, or the stage never had a backup. Read its logs (`docker service logs` of PostgresBackups).",
-      query: { mpl: [metric("peal_backup_last_success_timestamp"), "| align using count", "| group using sum"].join("\n") },
+      query: {
+        mpl: [
+          metric("peal_backup_last_success_timestamp"),
+          "| align using count",
+          "| group using sum",
+        ].join("\n"),
+      },
       operator: "Below",
       threshold: 1,
       intervalMinutes: 10,

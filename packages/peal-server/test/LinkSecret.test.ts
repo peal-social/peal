@@ -11,13 +11,21 @@ import { linkSecretOr } from "../src/PublicUrl.ts";
 const fallback = Redacted.make("synthetic-public-fallback");
 
 const read = (settings: Record<string, string>) =>
-  linkSecretOr(fallback).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(settings))), Effect.exit);
+  linkSecretOr(fallback).pipe(
+    Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(settings))),
+    Effect.exit,
+  );
 
 describe("the links' secret", () => {
   it.effect("is the operator's wherever the server answers", () =>
     Effect.gen(function* () {
-      const exit = yield* read({ BETTER_AUTH_SECRET: "synthetic-operator-secret", PUBLIC_URL: "https://peal.example.test" });
-      assert.isTrue(Exit.isSuccess(exit) && Redacted.value(exit.value) === "synthetic-operator-secret");
+      const exit = yield* read({
+        BETTER_AUTH_SECRET: "synthetic-operator-secret",
+        PUBLIC_URL: "https://peal.example.test",
+      });
+      assert.isTrue(
+        Exit.isSuccess(exit) && Redacted.value(exit.value) === "synthetic-operator-secret",
+      );
     }),
   );
 

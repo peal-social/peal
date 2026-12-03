@@ -1,11 +1,11 @@
-import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
-import type { Range } from "peal-domain-analytics/Range";
-import type { PostRow, SocialAccountDayRow } from "peal-domain-analytics/Snapshots";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import type { Range } from "peal-domain-analytics/Range";
+import type { PostRow, SocialAccountDayRow } from "peal-domain-analytics/Snapshots";
 
 // An analytics report as a file: a line a post or a social account's day,
 // as CSV or as one JSON object a line. From the old server's
@@ -39,7 +39,16 @@ export const exportColumns = {
     "saves",
     "refreshedAt",
   ],
-  days: ["date", "socialAccountId", "platform", "followers", "following", "posts", "views", "reach"],
+  days: [
+    "date",
+    "socialAccountId",
+    "platform",
+    "followers",
+    "following",
+    "posts",
+    "views",
+    "reach",
+  ],
 } as const satisfies Readonly<Record<ExportKind, ReadonlyArray<string>>>;
 
 /** The media type of each format. */
@@ -70,7 +79,8 @@ const cellText = (cell: Cell): string => {
  * start or after a semicolon, gets an apostrophe first (OWASP's advice for
  * CSV injection), so a file opened there runs nothing.
  */
-export const csvLine = (cells: ReadonlyArray<Cell>): string => `${cells.map(cellText).join(",")}\r\n`;
+export const csvLine = (cells: ReadonlyArray<Cell>): string =>
+  `${cells.map(cellText).join(",")}\r\n`;
 
 /** A line of JSON: one object, its keys the columns in order. */
 export const ndjsonLine = (columns: ReadonlyArray<string>, cells: ReadonlyArray<Cell>): string =>
@@ -129,7 +139,10 @@ export const exportLines = (
       const header = format === "csv" ? Stream.make(csvLine(exportColumns[kind])) : Stream.empty;
       if (kind === "days") {
         const { days } = yield* analytics.Days(range, { headers });
-        return Stream.concat(header, Stream.fromIterable(days.map((row) => lineOf(kind, format, dayCells(row)))));
+        return Stream.concat(
+          header,
+          Stream.fromIterable(days.map((row) => lineOf(kind, format, dayCells(row)))),
+        );
       }
       const first = yield* analytics.Posts({ ...range, after: null }, { headers });
       const pages = Stream.paginate(first, (page) =>

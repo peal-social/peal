@@ -55,9 +55,14 @@ export const clientAddressAttributes: ReadonlyArray<string> = [
   "net.peer.ip",
   "net.sock.peer.addr",
   "http.client_ip",
-  ...["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "true-client-ip", "forwarded", "x-client-ip"].map(
-    (header) => `http.request.header.${header}`,
-  ),
+  ...[
+    "x-forwarded-for",
+    "x-real-ip",
+    "cf-connecting-ip",
+    "true-client-ip",
+    "forwarded",
+    "x-client-ip",
+  ].map((header) => `http.request.header.${header}`),
 ];
 
 /** A header of `PEAL_TELEMETRY_OTLP_HEADERS`: its name, and its value, which only the collector's environment holds. */
@@ -158,7 +163,10 @@ export const collectorConfig = (options: CollectorOptions) => {
     exporters["otlp_http/operator"] = {
       endpoint: options.operator.endpoint,
       headers: Object.fromEntries(
-        options.operator.headers.map((name, index) => [name, `\${env:${operatorHeaderVariable(index)}}`]),
+        options.operator.headers.map((name, index) => [
+          name,
+          `\${env:${operatorHeaderVariable(index)}}`,
+        ]),
       ),
     };
     for (const pipeline of [traces, logs, metrics]) pipeline.exporters.push("otlp_http/operator");
@@ -170,7 +178,9 @@ export const collectorConfig = (options: CollectorOptions) => {
       health_check: { endpoint: "127.0.0.1:13133" },
     },
     receivers: {
-      otlp: { protocols: { grpc: { endpoint: "0.0.0.0:4317" }, http: { endpoint: "0.0.0.0:4318" } } },
+      otlp: {
+        protocols: { grpc: { endpoint: "0.0.0.0:4317" }, http: { endpoint: "0.0.0.0:4318" } },
+      },
       ...(server
         ? {
             // The host's disk, memory and load, from its root mounted read-only
@@ -195,9 +205,13 @@ export const collectorConfig = (options: CollectorOptions) => {
       memory_limiter: memoryLimiterOf(options.memoryMiB),
       // No end user's IP address is kept by anyone the collector exports
       // to: every pipeline of every stage.
-      "attributes/client_address": { actions: clientAddressAttributes.map((key) => ({ key, action: "delete" })) },
+      "attributes/client_address": {
+        actions: clientAddressAttributes.map((key) => ({ key, action: "delete" })),
+      },
       // Every record names its stage, wherever it is sent.
-      "resource/stage": { attributes: [{ key: stageAttribute, value: options.stage, action: "upsert" }] },
+      "resource/stage": {
+        attributes: [{ key: stageAttribute, value: options.stage, action: "upsert" }],
+      },
       batch: {},
       // Axiom refuses a metrics request over 4 MiB.
       "batch/metrics": { send_batch_max_size: 8192 },

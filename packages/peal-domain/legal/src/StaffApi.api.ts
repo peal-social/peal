@@ -15,5 +15,8 @@ export class StaffApi extends Domain.Api(
     streams: [],
     queries: ["Requests", "Answer", "Standing"],
   },
-  { description: "Authorities' requests for what French law has Peal keep, as staff answer and review them." },
+  {
+    description:
+      "Authorities' requests for what French law has Peal keep, as staff answer and review them.",
+  },
 ) {}

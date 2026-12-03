@@ -45,7 +45,12 @@ export const hetznerServer = (settings: HetznerSettings) =>
           sourceIps: ["0.0.0.0/0", "::/0"],
           description: rule.description,
         })),
-        { direction: "in" as const, protocol: "icmp" as const, sourceIps: ["0.0.0.0/0", "::/0"], description: "ping" },
+        {
+          direction: "in" as const,
+          protocol: "icmp" as const,
+          sourceIps: ["0.0.0.0/0", "::/0"],
+          description: "ping",
+        },
       ],
       labels: settings.labels,
     });
@@ -58,7 +63,7 @@ export const hetznerServer = (settings: HetznerSettings) =>
       firewalls: [firewall],
       // The script it was built with (`settings.firstBoot`): cloud-init runs
       // once, and a changed script replaces the server.
-      userData: firstBoot(keys, settings.firstBoot),
+      userData: yield* firstBoot(keys, settings.firstBoot),
       bootstrap: false,
       // A replacement deletes the server, its addresses and its backups:
       // refused until a person lifts this (AGENTS.md, "Rebuilding").

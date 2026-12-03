@@ -12,7 +12,10 @@ import { DeliveryId, RunId } from "./Delivery.id.ts";
 import { Made, Next, RecordAttempt } from "./RecordAttempt.command.ts";
 
 /** How an attempt step ended: something to record, or nothing left to do. */
-const Attempted = Schema.Union([Schema.TaggedStruct("Made", { made: Made }), Schema.TaggedStruct("Over", {})]);
+const Attempted = Schema.Union([
+  Schema.TaggedStruct("Made", { made: Made }),
+  Schema.TaggedStruct("Over", {}),
+]);
 type Attempted = typeof Attempted.Type;
 
 /**
@@ -40,7 +43,10 @@ export class Deliver extends Domain.Saga(
     key: RunId,
     input: { deliveryId: DeliveryId, run: Schema.Int, delayMillis: Schema.Int },
   },
-  { description: "Makes the attempts of one run of a delivery: signed, retried on a schedule, recorded one by one." },
+  {
+    description:
+      "Makes the attempts of one run of a delivery: signed, retried on a schedule, recorded one by one.",
+  },
 ) {}
 
 export const DeliverLive = Deliver.toLayer(
@@ -54,14 +60,18 @@ export const DeliverLive = Deliver.toLayer(
       Effect.gen(function* () {
         const over: Attempted = { _tag: "Over" };
         const delivery = yield* deliveries.get(deliveryId);
-        if (delivery._tag !== "Open" || delivery.run !== run || delivery.status._tag !== "Pending") return over;
+        if (delivery._tag !== "Open" || delivery.run !== run || delivery.status._tag !== "Pending")
+          return over;
         const endpoint = yield* endpoints.get(delivery.endpointId);
         if (endpoint._tag !== "Registered" || endpoint.listing.status._tag !== "Enabled") {
-          return { _tag: "Made", made: { _tag: "NotSent", reason: "endpointDisabled" } } as Attempted;
+          return {
+            _tag: "Made",
+            made: { _tag: "NotSent", reason: "endpointDisabled" },
+          } as Attempted;
         }
         const event = yield* events.get(delivery.eventId);
         if (event._tag !== "Published") return over;
-        const body = bodyOf({
+        const body = yield* bodyOf({
           eventId: delivery.eventId,
           workspaceId: event.workspaceId,
           occurredAt: event.occurredAt,
@@ -80,14 +90,21 @@ export const DeliverLive = Deliver.toLayer(
           .pipe(
             Effect.map((sent): Attempted => ({ _tag: "Made", made: { _tag: "Sent", ...sent } })),
             Effect.catchTag("NotConfigured", () =>
-              Effect.succeed<Attempted>({ _tag: "Made", made: { _tag: "NotSent", reason: "notConfigured" } }),
+              Effect.succeed<Attempted>({
+                _tag: "Made",
+                made: { _tag: "NotSent", reason: "notConfigured" },
+              }),
             ),
           );
       });
 
     return Effect.fn(function* ({ deliveryId, run, delayMillis }) {
       if (delayMillis > 0) {
-        yield* DurableClock.sleep({ name: "start", duration: Duration.millis(delayMillis), inMemoryThreshold: Duration.zero });
+        yield* DurableClock.sleep({
+          name: "start",
+          duration: Duration.millis(delayMillis),
+          inMemoryThreshold: Duration.zero,
+        });
       }
       for (let number = 1; ; number++) {
         const attempted = yield* Activity.make({
@@ -100,7 +117,7 @@ export const DeliverLive = Deliver.toLayer(
           name: `record/${number}`,
           success: Next,
           execute: deliveries
-            .send(new RecordAttempt({ deliveryId, run, number, made: attempted.made }))
+            .send(RecordAttempt.make({ deliveryId, run, number, made: attempted.made }))
             .pipe(Effect.map(({ reply }) => reply.next)),
         });
         if (next._tag === "Stop") return;

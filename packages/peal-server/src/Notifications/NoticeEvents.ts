@@ -1,10 +1,12 @@
+import * as Option from "effect/Option";
 import type { Kind } from "peal-domain-notifications/Notice/Kind";
-import type { NoticeChannel, NoticeEvent } from "peal-emails";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Option from "effect/Option";
+import type { NoticeChannel, NoticeEvent } from "peal-emails";
 
-type GenerationFailure = NonNullable<Extract<Kind, { readonly _tag: "VideoGenerationEnded" }>["reason"]>;
+type GenerationFailure = NonNullable<
+  Extract<Kind, { readonly _tag: "VideoGenerationEnded" }>["reason"]
+>;
 
 /**
  * What the email of a notice names of a social account: its platform and
@@ -21,9 +23,13 @@ const orUnnamed = (channel: Option.Option<NoticeChannel>): NoticeChannel =>
 
 // The templates' words for a generation that failed: the source it could
 // not read is an image for a video, a file for a slide video.
-const videoReason = (reason: GenerationFailure | null): Extract<NoticeEvent, { _tag: "VideoGenerationEnded" }>["reason"] =>
+const videoReason = (
+  reason: GenerationFailure | null,
+): Extract<NoticeEvent, { _tag: "VideoGenerationEnded" }>["reason"] =>
   Option.fromNullOr(reason === "sourceUnavailable" ? "imageUnavailable" : reason);
-const slideshowReason = (reason: GenerationFailure | null): Extract<NoticeEvent, { _tag: "SlideshowEnded" }>["reason"] =>
+const slideshowReason = (
+  reason: GenerationFailure | null,
+): Extract<NoticeEvent, { _tag: "SlideshowEnded" }>["reason"] =>
   Option.fromNullOr(reason === "sourceUnavailable" ? "mediaUnavailable" : reason);
 
 /**
@@ -39,7 +45,12 @@ export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> 
     socialAccountId === null ? Option.none() : nameOf(socialAccountId);
   switch (kind._tag) {
     case "PostPublished":
-      return Option.some({ _tag: "PostPublished", postId: kind.postId, channel: channelOf(kind.socialAccountId), permalink: Option.none() });
+      return Option.some({
+        _tag: "PostPublished",
+        postId: kind.postId,
+        channel: channelOf(kind.socialAccountId),
+        permalink: Option.none(),
+      });
     case "PostFailed":
       return Option.some({
         _tag: "PostFailed",
@@ -49,17 +60,35 @@ export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> 
         ...(kind.notSent === undefined ? {} : { notSent: kind.notSent }),
       });
     case "PostUnconfirmed":
-      return Option.some({ _tag: "PostUnconfirmed", postId: kind.postId, channel: channelOf(kind.socialAccountId) });
+      return Option.some({
+        _tag: "PostUnconfirmed",
+        postId: kind.postId,
+        channel: channelOf(kind.socialAccountId),
+      });
     case "PostApprovalRequested":
-      return Option.some({ _tag: "PostApprovalRequested", postId: kind.postId, scheduledAt: kind.scheduledAt });
+      return Option.some({
+        _tag: "PostApprovalRequested",
+        postId: kind.postId,
+        scheduledAt: kind.scheduledAt,
+      });
     case "PostApproved":
-      return Option.some({ _tag: "PostApproved", postId: kind.postId, by: kind.by, late: kind.late });
+      return Option.some({
+        _tag: "PostApproved",
+        postId: kind.postId,
+        by: kind.by,
+        late: kind.late,
+      });
     case "PostRejected":
       return Option.some({ _tag: "PostChangesRequested", postId: kind.postId, by: kind.by });
     case "PostCommented":
       return Option.some({ _tag: "PostCommented", postId: kind.postId, by: kind.by });
     case "CommentsReceived":
-      return Option.some({ _tag: "CommentsReceived", postId: kind.postId, threadId: kind.threadId, count: kind.count });
+      return Option.some({
+        _tag: "CommentsReceived",
+        postId: kind.postId,
+        threadId: kind.threadId,
+        count: kind.count,
+      });
     case "MessagesReceived":
       return Option.some({
         _tag: "MessagesReceived",
@@ -68,9 +97,15 @@ export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> 
         count: kind.count,
       });
     case "MessagesTurnedOff":
-      return Option.some({ _tag: "MessagesTurnedOff", channel: orUnnamed(channelOf(kind.socialAccountId)) });
+      return Option.some({
+        _tag: "MessagesTurnedOff",
+        channel: orUnnamed(channelOf(kind.socialAccountId)),
+      });
     case "SocialAccountReconnectRequired":
-      return Option.some({ _tag: "ChannelReconnectRequired", channel: orUnnamed(channelOf(kind.socialAccountId)) });
+      return Option.some({
+        _tag: "ChannelReconnectRequired",
+        channel: orUnnamed(channelOf(kind.socialAccountId)),
+      });
     case "SocialAccountReconnectSoon":
       return Option.some({
         _tag: "ChannelReconnectSoon",
@@ -88,7 +123,13 @@ export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> 
         ...(kind.reference === undefined ? {} : { reference: kind.reference }),
         ...(kind.rates === undefined
           ? {}
-          : { rates: { freeAccounts: kind.rates.freeSocialAccounts, bands: kind.rates.bands, currency: kind.rates.currency } }),
+          : {
+              rates: {
+                freeAccounts: kind.rates.freeSocialAccounts,
+                bands: kind.rates.bands,
+                currency: kind.rates.currency,
+              },
+            }),
       });
     case "TrialEnding":
       return Option.some({
@@ -113,10 +154,20 @@ export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> 
     case "AllowanceReached":
       return kind.meter === "posts"
         ? Option.none()
-        : Option.some({ _tag: "AllowanceReached", meter: kind.meter, allowed: kind.allowed, resetsAt: kind.resetsAt });
+        : Option.some({
+            _tag: "AllowanceReached",
+            meter: kind.meter,
+            allowed: kind.allowed,
+            resetsAt: kind.resetsAt,
+          });
     case "SpendCapUsed":
       return kind.group === "x"
-        ? Option.some({ _tag: "XSpendCeiling", ceiling: kind.cap, percent: kind.percent, resetsAt: kind.resetsAt })
+        ? Option.some({
+            _tag: "XSpendCeiling",
+            ceiling: kind.cap,
+            percent: kind.percent,
+            resetsAt: kind.resetsAt,
+          })
         : Option.none();
     case "SubscriptionRenewing":
       return Option.some({
@@ -137,15 +188,34 @@ export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> 
       });
     // The endpoint's address may hold a secret: the email names it by its host, else its id.
     case "WebhookEndpointDisabled":
-      return Option.some({ _tag: "WebhookEndpointDisabled", endpointId: kind.endpointId, host: kind.host ?? kind.endpointId, reason: kind.reason });
+      return Option.some({
+        _tag: "WebhookEndpointDisabled",
+        endpointId: kind.endpointId,
+        host: kind.host ?? kind.endpointId,
+        reason: kind.reason,
+      });
     case "WebhookDeliveriesFailing":
-      return Option.some({ _tag: "WebhookDeliveriesFailing", endpointId: kind.endpointId, host: kind.host ?? kind.endpointId });
+      return Option.some({
+        _tag: "WebhookDeliveriesFailing",
+        endpointId: kind.endpointId,
+        host: kind.host ?? kind.endpointId,
+      });
     case "RecyclingEnded":
-      return Option.some({ _tag: "RecyclingEnded", ruleId: kind.ruleId, sourcePostId: kind.sourcePostId, reason: kind.reason });
+      return Option.some({
+        _tag: "RecyclingEnded",
+        ruleId: kind.ruleId,
+        sourcePostId: kind.sourcePostId,
+        reason: kind.reason,
+      });
     case "FeedStopped":
       return Option.some({ _tag: "FeedStopped", feedId: kind.feedId, reason: kind.reason });
     case "FollowUpsNotSent":
-      return Option.some({ _tag: "FollowUpsNotSent", ruleId: kind.ruleId, count: kind.count, reasons: kind.reasons });
+      return Option.some({
+        _tag: "FollowUpsNotSent",
+        ruleId: kind.ruleId,
+        count: kind.count,
+        reasons: kind.reasons,
+      });
     case "FollowUpRuleStopped":
       return Option.some({ _tag: "FollowUpRuleStopped", ruleId: kind.ruleId, reason: kind.reason });
     case "CommentRuleStopped":

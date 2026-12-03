@@ -21,14 +21,17 @@ export class ConversationRetention extends Domain.Policy(
     from: Conversation,
     on: [MessageSent, MessageFailed, MessageUnconfirmed, MessageConfirmed, ConversationMarkedRead],
   },
-  { description: "Arms the removal of what the workspace did in a conversation, 30 days after the last of it." },
+  {
+    description:
+      "Arms the removal of what the workspace did in a conversation, 30 days after the last of it.",
+  },
 ) {}
 
 export const ConversationRetentionLive = ConversationRetention.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
     return Effect.fn(function* ({ source, envelope }) {
-      yield* conversations.schedule(new RemoveConversation({ conversationId: source.id }), {
+      yield* conversations.schedule(RemoveConversation.make({ conversationId: source.id }), {
         at: DateTime.addDuration(envelope.at, conversationsKeptFor),
         commandId: `remove-conversation:${source.id}`,
       });

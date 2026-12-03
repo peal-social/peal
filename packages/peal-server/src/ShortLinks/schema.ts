@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, index, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 // The short links index keeps its tables in a Postgres schema of its own, as
 // peal-server's shortlinks context does. The model's ids are branded strings,
@@ -23,7 +32,11 @@ export const links = shortLinksSchema.table(
   },
   (table) => [
     // A workspace's links, newest first, paged by (created_at, code).
-    index("links_workspace_newest").on(table.workspaceId, table.createdAt.desc(), table.code.desc()),
+    index("links_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.code.desc(),
+    ),
     index("links_post_id").on(table.postId),
     index("links_social_account_id").on(table.socialAccountId),
   ],

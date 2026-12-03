@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
 // The limits of packages/peal-contract/src/post-text.ts, which every
 // platform's own rules narrow.
@@ -72,7 +72,9 @@ export const Poll = Schema.Struct({
   choices: Schema.Array(Schema.String.check(Schema.isMaxLength(maxPollChoiceLength))).check(
     Schema.isMaxLength(maxPollChoices),
   ),
-  durationMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxPollDurationMinutes })),
+  durationMinutes: Schema.Int.check(
+    Schema.isBetween({ minimum: 1, maximum: maxPollDurationMinutes }),
+  ),
   multipleChoice: Schema.Boolean,
 });
 export type Poll = typeof Poll.Type;
@@ -103,7 +105,9 @@ export interface Sent {
 /** The post's parts as they go out on a social account, in order. */
 export const partsOn = (content: Content, socialAccountId: SocialAccountId): ReadonlyArray<Sent> =>
   content.parts.map((part, index) => {
-    const override = (part.overrides ?? []).find((each) => each.socialAccountId === socialAccountId);
+    const override = (part.overrides ?? []).find(
+      (each) => each.socialAccountId === socialAccountId,
+    );
     return {
       index,
       text: override === undefined ? part.text : override.text,
@@ -115,11 +119,18 @@ export const partsOn = (content: Content, socialAccountId: SocialAccountId): Rea
 /** Every file the post shows, in any part, on any social account, each once. */
 export const shownMedia = (content: Content): ReadonlyArray<MediaAssetId> => [
   ...new Set(
-    content.parts.flatMap((part) => [...part.media, ...(part.overrides ?? []).flatMap((override) => override.media ?? [])]),
+    content.parts.flatMap((part) => [
+      ...part.media,
+      ...(part.overrides ?? []).flatMap((override) => override.media ?? []),
+    ]),
   ),
 ];
 
 /** Every social account an override of any part names. */
 export const overriddenSocialAccounts = (content: Content): ReadonlyArray<SocialAccountId> => [
-  ...new Set(content.parts.flatMap((part) => (part.overrides ?? []).map((override) => override.socialAccountId))),
+  ...new Set(
+    content.parts.flatMap((part) =>
+      (part.overrides ?? []).map((override) => override.socialAccountId),
+    ),
+  ),
 ];

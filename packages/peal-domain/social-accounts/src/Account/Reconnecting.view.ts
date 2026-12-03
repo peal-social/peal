@@ -30,10 +30,18 @@ export class Reconnecting extends Domain.View(
       Details: (v, _, { source, state }) => {
         const { [source.id]: _left, ...rest } = v.accounts;
         return state?._tag === "Present" && state.reconnectNeeded
-          ? { accounts: { ...rest, [source.id]: { workspaceId: state.workspaceId, platform: state.platform } } }
+          ? {
+              accounts: {
+                ...rest,
+                [source.id]: { workspaceId: state.workspaceId, platform: state.platform },
+              },
+            }
           : { accounts: rest };
       },
     },
   },
-  { description: "Every workspace's accounts that must be connected again, by id, with their workspace and platform." },
+  {
+    description:
+      "Every workspace's accounts that must be connected again, by id, with their workspace and platform.",
+  },
 ) {}

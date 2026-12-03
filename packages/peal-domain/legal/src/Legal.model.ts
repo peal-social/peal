@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { DropHold } from "./Hold/DropHold.rewrite.ts";
+import { Held, HeldLive } from "./Hold/Held.query.ts";
 import { Hold } from "./Hold/Hold.aggregate.ts";
 import { HoldLedger, HoldLedgerLive } from "./Hold/HoldLedger.projection.ts";
 import { HoldPurge, HoldPurgeLive } from "./Hold/HoldPurge.policy.ts";
@@ -20,7 +21,6 @@ import { RequestRemoval, RequestRemovalLive } from "./Request/RequestRemoval.pol
 import { Requests, RequestsLive } from "./Request/Requests.query.ts";
 import { RequestTerm, RequestTermLive } from "./Request/RequestTerm.policy.ts";
 import { Standing, StandingLive } from "./Standing.query.ts";
-import { Held, HeldLive } from "./Hold/Held.query.ts";
 
 /**
  * What French law has Peal, as a host, keep so that whoever contributed
@@ -35,7 +35,15 @@ export class Legal extends Domain.Model(
   "Legal",
   {
     aggregates: [Hold, JournalDay, Request],
-    policies: [HoldTerms, HoldPurge, JournalDayExpiry, JournalDayRemoval, RequestTerm, AnswerCount, RequestRemoval],
+    policies: [
+      HoldTerms,
+      HoldPurge,
+      JournalDayExpiry,
+      JournalDayRemoval,
+      RequestTerm,
+      AnswerCount,
+      RequestRemoval,
+    ],
     projections: [HoldLedger, JournalPurge, RequestLedger],
     queries: [Connections, Requests, Answer, Standing, Held],
     rewrites: [DropHold, DropJournalDay, DropRequest],

@@ -42,18 +42,18 @@
  */
 import * as Domain from "@alchemy.run/domain";
 import * as S3 from "@distilled.cloud/s3";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { Slug } from "peal-domain-access/Workspace/Slug.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { smokeKeyPermissions, smokeSettings } from "./smoke-settings.ts";
 import { Credentials } from "@distilled.cloud/s3/Credentials";
 import { Endpoint } from "@distilled.cloud/s3/Endpoint";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { smokeKeyPermissions, smokeSettings } from "./smoke-settings.ts";
 
 // Bun runs it; the package carries no Node or Bun types.
 declare const process: {
@@ -63,7 +63,11 @@ declare const process: {
 };
 
 // Without a mail catcher the mail goes out for real: to Resend's address that accepts it and reaches no one.
-const { url, mail, origin, run, email, unknownShortLink } = smokeSettings(process.argv.slice(2), process.env, Date.now());
+const { url, mail, origin, run, email, unknownShortLink } = smokeSettings(
+  process.argv.slice(2),
+  process.env,
+  Date.now(),
+);
 const givenKey = process.env["PEAL_SMOKE_KEY"];
 const password = "synthetic-password-for-scripts";
 
@@ -99,10 +103,18 @@ const json = async (response: Response): Promise<any> => {
 check("the server is ready", (await fetch(`${url}/api/ready`)).status === 204);
 const settings = await fetch(`${url}/api/sign-in-settings`);
 const told = await json(settings);
-check("the sign-in settings are told", settings.status === 200 && (told?.signUp === "open" || told?.signUp === "invitation"), told);
+check(
+  "the sign-in settings are told",
+  settings.status === 200 && (told?.signUp === "open" || told?.signUp === "invitation"),
+  told,
+);
 const unknown = await fetch(unknownShortLink);
 const unknownBody = await json(unknown);
-check("an unknown short link answers 404 not_found", unknown.status === 404 && unknownBody?.code === "not_found", unknown.status);
+check(
+  "an unknown short link answers 404 not_found",
+  unknown.status === 404 && unknownBody?.code === "not_found",
+  unknown.status,
+);
 
 // 1. Sign up, and confirm the address where the stage requires it.
 const signUp = await post("/api/auth/sign-up/email", { name: `owner-${run}`, email, password });
@@ -112,7 +124,9 @@ if (signIn.status === 403) check("sign-in is refused before the address is confi
 if (signIn.status === 403 && mail !== undefined) {
   let token: string | undefined;
   for (let attempt = 0; attempt < 30 && token === undefined; attempt++) {
-    const found = await json(await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`));
+    const found = await json(
+      await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`),
+    );
     const message = found?.messages?.[0];
     if (message === undefined) {
       await sleep(1000);
@@ -123,19 +137,26 @@ if (signIn.status === 403 && mail !== undefined) {
     token = /confirm-email\?token=([^\s"&>]+)/u.exec(String(body?.Text ?? ""))?.[1];
   }
   check("the mail holds a confirmation link", token !== undefined);
-  const confirmed = await post("/api/auth/confirm-email", { token: decodeURIComponent(token ?? "") });
+  const confirmed = await post("/api/auth/confirm-email", {
+    token: decodeURIComponent(token ?? ""),
+  });
   check("the confirmation answers 200", confirmed.status === 200, confirmed.status);
   signIn = await post("/api/auth/sign-in/email", { email, password });
 }
 const signedIn = signIn.status === 200;
 if (mail !== undefined || signedIn) {
   check("sign-in answers 200", signedIn, signIn.status);
-  check("sign-in sets the last sign-in cookie", cookieOf(signIn).includes("peal.last-sign-in=email"));
+  check(
+    "sign-in sets the last sign-in cookie",
+    cookieOf(signIn).includes("peal.last-sign-in=email"),
+  );
 } else if (signIn.status !== 403) {
   check("sign-in is refused before the address is confirmed", false, signIn.status);
 }
 if (!signedIn && givenKey === undefined) {
-  console.log("skipped: the workspace, the key and the file (no mail catcher to confirm the address, and no PEAL_SMOKE_KEY)");
+  console.log(
+    "skipped: the workspace, the key and the file (no mail catcher to confirm the address, and no PEAL_SMOKE_KEY)",
+  );
   console.log(failures === 0 ? "all checks passed" : `${failures} check(s) failed`);
   process.exit(failures === 0 ? 0 : 1);
 }
@@ -147,7 +168,9 @@ const opened = signedIn ? await openWorkspace() : "given";
 if (signedIn) check("a workspace is opened", opened === "opened", opened);
 const key = signedIn ? await issueKey() : givenKey;
 if (!signedIn) {
-  const workspace = await json(await fetch(`${url}/api/v1/workspace`, { headers: { authorization: `Bearer ${givenKey}` } }));
+  const workspace = await json(
+    await fetch(`${url}/api/v1/workspace`, { headers: { authorization: `Bearer ${givenKey}` } }),
+  );
   check("the given key reads its workspace", typeof workspace?.id === "string", workspace?.code);
   workspaceId = String(workspace?.id ?? "");
 }
@@ -157,17 +180,28 @@ async function openWorkspace() {
   // Over the Domain protocol, as the web app sends it: the cookie on the HTTP request.
   const asBrowser = Layer.effect(
     HttpClient.HttpClient,
-    Effect.map(HttpClient.HttpClient, (client) => client.pipe(HttpClient.mapRequest(HttpClientRequest.setHeaders({ cookie, origin })))),
+    Effect.map(HttpClient.HttpClient, (client) =>
+      client.pipe(HttpClient.mapRequest(HttpClientRequest.setHeaders({ cookie, origin }))),
+    ),
   ).pipe(Layer.provide(FetchHttpClient.layer));
   return Effect.runPromise(
     Effect.gen(function* () {
       const access = yield* AccessApi.Client;
       yield* access.CreateWorkspace(
-        { workspaceId: WorkspaceId.make(workspaceId), name: `Workspace ${run}`, slug: Slug.make(`ws-${run}`) },
+        {
+          workspaceId: WorkspaceId.make(workspaceId),
+          name: `Workspace ${run}`,
+          slug: Slug.make(`ws-${run}`),
+        },
         { consistency: "strong" },
       );
     }).pipe(
-      Effect.provide(AccessApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/access`)), Layer.provide(asBrowser))),
+      Effect.provide(
+        AccessApi.layerClient.pipe(
+          Layer.provide(Domain.protocolHttp(`${url}/rpc/access`)),
+          Layer.provide(asBrowser),
+        ),
+      ),
       Effect.match({ onFailure: (error) => String(error), onSuccess: () => "opened" }),
     ),
   );
@@ -186,21 +220,32 @@ async function issueKey(): Promise<string | undefined> {
 
 // 3. An image through the public API, into the stage's bucket, then deleted.
 const png = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  ),
   (char) => char.charCodeAt(0),
 );
-const made = await post("/api/v1/media", { contentType: "image/png", byteSize: png.byteLength, fileName: "synthetic.png" }, bearer);
+const made = await post(
+  "/api/v1/media",
+  { contentType: "image/png", byteSize: png.byteLength, fileName: "synthetic.png" },
+  bearer,
+);
 const media = await json(made);
 check("a file is created", made.status === 200 || made.status === 201, made.status);
 const mediaId: string = media?.media?.id ?? "";
 const request = media?.upload?.requests?.[0]?.request;
-const sent = await fetch(request?.url ?? `${url}/missing`, { method: "PUT", headers: request?.headers ?? {}, body: png });
+const sent = await fetch(request?.url ?? `${url}/missing`, {
+  method: "PUT",
+  headers: request?.headers ?? {},
+  body: png,
+});
 check("the image is sent to its signed address", sent.ok, sent.status);
 const completed = await post(`/api/v1/media/${mediaId}/complete`, {}, bearer);
 check("the upload is completed", completed.ok, completed.status);
 let status = "";
 for (let attempt = 0; attempt < 60 && status !== "ready"; attempt++) {
-  status = (await json(await fetch(`${url}/api/v1/media/${mediaId}`, { headers: bearer })))?.status ?? "";
+  status =
+    (await json(await fetch(`${url}/api/v1/media/${mediaId}`, { headers: bearer })))?.status ?? "";
   if (status !== "ready") await sleep(500);
 }
 check("the file is probed from the bucket and ready", status === "ready", status);
@@ -213,7 +258,10 @@ const inBucket =
     ? undefined
     : (present: boolean) =>
         Effect.runPromise(
-          S3.listObjectsV2({ Bucket: bucket, Prefix: `${env["PEAL_S3_KEY_PREFIX"] ?? ""}media/${workspaceId}/` }).pipe(
+          S3.listObjectsV2({
+            Bucket: bucket,
+            Prefix: `${env["PEAL_S3_KEY_PREFIX"] ?? ""}media/${workspaceId}/`,
+          }).pipe(
             Effect.map((listed) => (listed.KeyCount ?? 0) > 0 === present),
             Effect.provide(
               Layer.mergeAll(
@@ -232,9 +280,13 @@ const inBucket =
             ),
           ),
         );
-if (inBucket !== undefined) check("the object is in the bucket under the stage's prefix", await inBucket(true));
+if (inBucket !== undefined)
+  check("the object is in the bucket under the stage's prefix", await inBucket(true));
 
-const deleted = await fetch(`${url}/api/v1/media/${mediaId}`, { method: "DELETE", headers: bearer });
+const deleted = await fetch(`${url}/api/v1/media/${mediaId}`, {
+  method: "DELETE",
+  headers: bearer,
+});
 check("the file is deleted", deleted.status === 204, deleted.status);
 const gone = await fetch(`${url}/api/v1/media/${mediaId}`, { headers: bearer });
 check("the file then reads as not found", gone.status === 404, gone.status);

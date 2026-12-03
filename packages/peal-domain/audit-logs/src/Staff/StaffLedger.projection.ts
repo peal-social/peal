@@ -38,7 +38,9 @@ export const StaffLedgerLive = StaffLedger.toLayer(
         );
       }),
       rewrite: Effect.fn(function* (batch) {
-        const removed = new Set(batch.filter(({ after }) => after === undefined).map(({ key }) => key.id));
+        const removed = new Set(
+          batch.filter(({ after }) => after === undefined).map(({ key }) => key.id),
+        );
         for (const day of removed) yield* index.removeDay(day);
       }),
     };

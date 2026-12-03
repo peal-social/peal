@@ -54,7 +54,11 @@ export const instantOf = (when: When, now: DateTime.Utc, next: DateTime.Utc = no
  * The schedule a time asked for at `now` gives: itself, `now` for a time up
  * to `grace` before it, and none for an earlier one.
  */
-export const scheduleOf = (when: When, now: DateTime.Utc, next?: Schedule): Schedule | undefined => {
+export const scheduleOf = (
+  when: When,
+  now: DateTime.Utc,
+  next?: Schedule,
+): Schedule | undefined => {
   if (when._tag === "NextSlot") return next;
   const at = instantOf(when, now);
   if (DateTime.isLessThan(at, DateTime.subtractDuration(now, grace))) return undefined;
@@ -73,8 +77,11 @@ export const isTooLate = (at: DateTime.Utc, now: DateTime.Utc): boolean =>
  * A calendar month in UTC, as `2026-11`: the period a plan counts the posts
  * going out in, wherever the workspace's members are.
  */
-export const Month = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)).pipe(Schema.brand("Month"));
+export const Month = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)).pipe(
+  Schema.brand("Month"),
+);
 export type Month = typeof Month.Type;
 
 /** The month (UTC) an instant falls in. */
-export const monthOf = (at: DateTime.Utc): Month => Month.make(DateTime.formatIsoDateUtc(at).slice(0, 7));
+export const monthOf = (at: DateTime.Utc): Month =>
+  Month.make(DateTime.formatIsoDateUtc(at).slice(0, 7));

@@ -23,13 +23,14 @@ export class Disconnection extends Domain.Decision(DisconnectAdAccount, {
   decide: Effect.fn(function* ({ account, ceiling }, cmd) {
     const workspaceId = workspaceOf(cmd.adAccountId);
     yield* memberWith(manageAds, workspaceId);
-    if (account.state._tag !== "Connected") return yield* new AdAccountNotFound({ adAccountId: cmd.adAccountId });
-    if (heldBy(ceiling.state, workspaceId)) return yield* new BoostsRunning();
+    if (account.state._tag !== "Connected")
+      return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
+    if (heldBy(ceiling.state, workspaceId)) return yield* BoostsRunning.make();
     const spending = ceiling.state.spending;
     return [
-      account.record(new AdAccountDisconnected({ workspaceId })),
+      account.record(AdAccountDisconnected.make({ workspaceId })),
       ...(spending._tag === "On" && spending.workspaceId === workspaceId
-        ? [ceiling.record(new SpendingStopped({ cause: "disconnected" }))]
+        ? [ceiling.record(SpendingStopped.make({ cause: "disconnected" }))]
         : []),
     ];
   }),

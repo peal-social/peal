@@ -14,10 +14,10 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import { ProductAnalyticsErasureFailed } from "./ProductAnalyticsErasureFailed.ts";
-import type { ProductAnalyticsSettings } from "./ProductAnalyticsSettings.ts";
 import { type CapturedEvent, captureBatch } from "./Capture.ts";
 import { type ErasureOutcome, ProductAnalytics } from "./ProductAnalytics.ts";
+import { ProductAnalyticsErasureFailed } from "./ProductAnalyticsErasureFailed.ts";
+import type { ProductAnalyticsSettings } from "./ProductAnalyticsSettings.ts";
 import { ProductEvent } from "./ProductEvent.ts";
 
 /** Events waiting to be sent at most: past it, an event is dropped. */
@@ -39,7 +39,14 @@ export const maxErasureBatch = 1000;
 export const sdkInfo = "peal-server/2.0.0";
 
 /** What became of an event. */
-export type EventOutcome = "queued" | "skipped" | "invalid" | "sent" | "dropped" | "failed" | "rejected";
+export type EventOutcome =
+  | "queued"
+  | "skipped"
+  | "invalid"
+  | "sent"
+  | "dropped"
+  | "failed"
+  | "rejected";
 
 /**
  * Product analytics events, by what became of them: `queued`, `skipped`
@@ -54,14 +61,19 @@ export const productAnalyticsEvents = Metric.counter("peal.product_analytics.eve
 });
 
 const count = (outcome: EventOutcome, amount = 1) =>
-  amount === 0 ? Effect.void : Metric.update(Metric.withAttributes(productAnalyticsEvents, { outcome }), amount);
+  amount === 0
+    ? Effect.void
+    : Metric.update(Metric.withAttributes(productAnalyticsEvents, { outcome }), amount);
 
 const decodeEvent = Schema.decodeUnknownOption(ProductEvent);
 
 // A request to PostHog is not Peal's to trace: no span of Peal's trace and
 // no trace context in its headers.
 const untraced = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(Effect.provideService(HttpClient.TracerPropagationEnabled, false), Effect.withTracerEnabled(false));
+  effect.pipe(
+    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+    Effect.withTracerEnabled(false),
+  );
 
 /**
  * Product analytics to a PostHog project, through `@distilled.cloud/posthog`:
@@ -113,14 +125,18 @@ export const PostHogProductAnalytics = (
             yield* count(outcome, outcomes.filter((each) => each === outcome).length);
           }
           if (outcomes.some((each) => each !== "sent")) {
-            yield* warn("PostHog did not keep every product analytics event", { "peal.product_analytics.batch": batch.length });
+            yield* warn("PostHog did not keep every product analytics event", {
+              "peal.product_analytics.batch": batch.length,
+            });
           }
         }).pipe(
           // Never the error's text, which could quote what was sent: its tag alone.
           Effect.catch((error: { readonly _tag: string }) =>
             count("failed", batch.length).pipe(
               Effect.andThen(
-                warn("PostHog did not take product analytics events", { "peal.product_analytics.error": error._tag }),
+                warn("PostHog did not take product analytics events", {
+                  "peal.product_analytics.error": error._tag,
+                }),
               ),
             ),
           ),
@@ -153,7 +169,9 @@ export const PostHogProductAnalytics = (
         Effect.gen(function* () {
           yield* Fiber.interrupt(running);
           yield* count("dropped", yield* Ref.get(inFlight));
-          const waiting = yield* Queue.clear(queue).pipe(Effect.orElseSucceed((): CapturedEvent[] => []));
+          const waiting = yield* Queue.clear(queue).pipe(
+            Effect.orElseSucceed((): CapturedEvent[] => []),
+          );
           const left = yield* Ref.make(waiting.length);
           yield* Effect.forEach(
             Arr.chunksOf(waiting, maxBatch),
@@ -168,7 +186,11 @@ export const PostHogProductAnalytics = (
       );
 
       const leftOut = (event: ProductEvent, gone: ReadonlySet<string>) => {
-        const ids = [event.distinctId, event.distinctId.replace(/^workspace:/u, ""), event.groups?.workspace];
+        const ids = [
+          event.distinctId,
+          event.distinctId.replace(/^workspace:/u, ""),
+          event.groups?.workspace,
+        ];
         return ids.some((id) => id !== undefined && (settings.excluded.has(id) || gone.has(id)));
       };
 
@@ -177,10 +199,14 @@ export const PostHogProductAnalytics = (
           const decoded = decodeEvent(input);
           if (Option.isNone(decoded)) {
             // By the event's name alone, when it has one: never a value.
-            const name = typeof input === "object" && input !== null ? (input as { name?: unknown }).name : undefined;
+            const name =
+              typeof input === "object" && input !== null
+                ? (input as { name?: unknown }).name
+                : undefined;
             yield* count("invalid");
             return yield* warn("Left out a product analytics event that may not leave", {
-              "peal.product_analytics.event": typeof name === "string" ? name.slice(0, 64) : "unknown",
+              "peal.product_analytics.event":
+                typeof name === "string" ? name.slice(0, 64) : "unknown",
             });
           }
           const event = decoded.value;
@@ -195,7 +221,9 @@ export const PostHogProductAnalytics = (
                 : {
                     $groups: event.groups,
                     // Beside the groups, for a project without group analytics.
-                    ...(event.groups.workspace === undefined ? {} : { workspace_id: event.groups.workspace }),
+                    ...(event.groups.workspace === undefined
+                      ? {}
+                      : { workspace_id: event.groups.workspace }),
                     ...(event.groups.billing_account === undefined
                       ? {}
                       : { billing_account_id: event.groups.billing_account }),
@@ -214,7 +242,9 @@ export const PostHogProductAnalytics = (
         Effect.gen(function* () {
           yield* Ref.update(forgotten, (gone) => new Set([...gone, ...distinctIds]));
           const leaving = new Set(distinctIds);
-          const waiting = yield* Queue.clear(queue).pipe(Effect.orElseSucceed((): CapturedEvent[] => []));
+          const waiting = yield* Queue.clear(queue).pipe(
+            Effect.orElseSucceed((): CapturedEvent[] => []),
+          );
           const kept = waiting.filter((event) => !leaving.has(event.distinct_id));
           yield* count("dropped", waiting.length - kept.length);
           const refused = yield* Queue.offerAll(queue, kept);
@@ -250,7 +280,7 @@ export const PostHogProductAnalytics = (
               }).pipe(Effect.timeout(requestTimeout)),
             { discard: true },
           ).pipe(
-            Effect.mapError((cause) => new ProductAnalyticsErasureFailed({ cause })),
+            Effect.mapError((cause) => ProductAnalyticsErasureFailed.make({ cause })),
             Effect.provide(
               Layer.merge(
                 credentialsOf({ apiKey: personalKey, apiBaseUrl: appHost }),

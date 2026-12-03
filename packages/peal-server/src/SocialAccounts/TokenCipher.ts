@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { secretOrStandIn } from "../DeployStandIns.ts";
 
 /** A keyring entry: its id, and the 32-byte AES key. */
@@ -12,9 +13,9 @@ interface Key {
 }
 
 /** A sealed value that could not be opened: a key no longer in the keyring, or bytes changed. */
-export class Unreadable extends Error {
-  override readonly name = "Unreadable";
-}
+export class Unreadable extends Schema.TaggedError<Unreadable>()("Unreadable", {
+  reason: Schema.String,
+}) {}
 
 /**
  * Seals and opens social accounts' tokens, as the old server's `TokenCipher` did:
@@ -34,10 +35,13 @@ export class TokenCipher extends Context.Service<
 >()("Peal/SocialAccounts/TokenCipher") {}
 
 const toBase64Url = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64url");
-const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> => new Uint8Array(Buffer.from(text, "base64url"));
+const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> =>
+  new Uint8Array(Buffer.from(text, "base64url"));
 
 const importKey = (raw: Uint8Array<ArrayBuffer>) =>
-  Effect.promise(() => crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]));
+  Effect.promise(() =>
+    crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]),
+  );
 
 /** The keyring from `PEAL_TOKEN_KEYS`; a malformed one stops the server, as before. */
 const parseKeyring = (value: string) =>
@@ -48,9 +52,18 @@ const parseKeyring = (value: string) =>
       .filter((entry) => entry !== ""),
     (entry) => {
       const [id, encoded, ...rest] = entry.split(":");
-      const raw: Uint8Array<ArrayBuffer> = encoded === undefined ? new Uint8Array() : new Uint8Array(Buffer.from(encoded, "base64"));
-      if (id === undefined || id === "" || rest.length > 0 || raw.byteLength !== 32 || id.includes(".")) {
-        return Effect.die(new Error("PEAL_TOKEN_KEYS holds an entry that is not `keyId:base64 of 32 bytes`"));
+      const raw: Uint8Array<ArrayBuffer> =
+        encoded === undefined ? new Uint8Array() : new Uint8Array(Buffer.from(encoded, "base64"));
+      if (
+        id === undefined ||
+        id === "" ||
+        rest.length > 0 ||
+        raw.byteLength !== 32 ||
+        id.includes(".")
+      ) {
+        return Effect.die(
+          new Error("PEAL_TOKEN_KEYS holds an entry that is not `keyId:base64 of 32 bytes`"),
+        );
       }
       return Effect.map(importKey(raw), (key): Key => ({ id, key }));
     },
@@ -79,7 +92,8 @@ const cipherOf = (keys: ReadonlyArray<Key>) => {
           try: async () => {
             const [id, iv, body] = sealed.split(".");
             const key = id === undefined ? undefined : byId.get(id);
-            if (key === undefined || iv === undefined || body === undefined) throw new Unreadable("no key opens it");
+            if (key === undefined || iv === undefined || body === undefined)
+              throw Unreadable.make({ reason: "no key opens it" });
             const plain = await crypto.subtle.decrypt(
               { name: "AES-GCM", iv: fromBase64Url(iv), additionalData: aad(context) },
               key,
@@ -87,7 +101,7 @@ const cipherOf = (keys: ReadonlyArray<Key>) => {
             );
             return new TextDecoder().decode(plain);
           },
-          catch: () => new Unreadable("the sealed value does not open"),
+          catch: () => Unreadable.make({ reason: "the sealed value does not open" }),
         }),
     }),
   );
@@ -107,8 +121,11 @@ export const TokenCipherLive = Layer.effect(
   TokenCipher,
   Effect.gen(function* () {
     const keyring = yield* secretOrStandIn("PEAL_TOKEN_KEYS");
-    if (Option.isSome(keyring)) return yield* Effect.flatMap(parseKeyring(Redacted.value(keyring.value)), cipherOf);
-    yield* Effect.logWarning("PEAL_TOKEN_KEYS is not set: social accounts' tokens are sealed with a key that lives as long as this process");
+    if (Option.isSome(keyring))
+      return yield* keyring.value.pipe(Redacted.value, parseKeyring, Effect.flatMap(cipherOf));
+    yield* Effect.logWarning(
+      "PEAL_TOKEN_KEYS is not set: social accounts' tokens are sealed with a key that lives as long as this process",
+    );
     const key = yield* importKey(crypto.getRandomValues(new Uint8Array(32)));
     return yield* cipherOf([{ id: "process", key }]);
   }),

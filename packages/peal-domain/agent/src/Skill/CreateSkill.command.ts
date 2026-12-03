@@ -18,7 +18,9 @@ export class TooManySkills extends Domain.Rejection(
 ) {}
 
 /** The skills a person sees after a change: their own and the workspace's, by id and name. */
-export const SkillsReply = { skills: Schema.Array(Schema.Struct({ skillId: SkillId, name: SkillName, scope: Scope })) };
+export const SkillsReply = {
+  skills: Schema.Array(Schema.Struct({ skillId: SkillId, name: SkillName, scope: Scope })),
+};
 
 /**
  * Save a skill: a name and instructions for a task the person repeats,

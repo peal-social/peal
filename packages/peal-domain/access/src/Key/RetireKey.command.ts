@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { KeyRevoked } from "./RevokeKey.command.ts";
 import { KeyId } from "./Key.id.ts";
 import { KeyNotFound } from "./KeyNotFound.rejection.ts";
+import { KeyRevoked } from "./RevokeKey.command.ts";
 
 /**
  * Revoke a key whose maker no longer stands behind it: they left the

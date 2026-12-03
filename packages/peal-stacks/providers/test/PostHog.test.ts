@@ -31,7 +31,10 @@ const fakePostHog = () => {
   };
   const handle = ({ method, path: requested, body }: Received): Answer => {
     if (requested.split("?")[0] !== path) {
-      return { status: 404, body: { type: "invalid_request", code: "not_found", detail: "Not found." } };
+      return {
+        status: 404,
+        body: { type: "invalid_request", code: "not_found", detail: "Not found." },
+      };
     }
     if (method === "PATCH") Object.assign(project, body);
     return { status: 200, body: project };
@@ -57,7 +60,8 @@ const setup = Effect.gen(function* () {
   return { posthog, api, stack, program };
 });
 
-const patches = (received: ReadonlyArray<Received>) => received.filter((request) => request.method === "PATCH");
+const patches = (received: ReadonlyArray<Received>) =>
+  received.filter((request) => request.method === "PATCH");
 
 describe("PostHog.ProjectSettings", () => {
   it.live("writes only the settings that differ, and nothing when none does", () =>

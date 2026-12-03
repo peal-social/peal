@@ -24,7 +24,10 @@ export class EraseWorkspace extends Domain.Command(
     events: [WorkspaceErasing],
     reply: { erased: Schema.Boolean },
   },
-  { description: "Erases a deleted workspace's automations, saved things, posts and their review threads." },
+  {
+    description:
+      "Erases a deleted workspace's automations, saved things, posts and their review threads.",
+  },
 ) {}
 
 /** Record that a workspace's publishing is erased. Sent by its erasure's run; never refused. */

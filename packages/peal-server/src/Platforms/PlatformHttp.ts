@@ -63,7 +63,11 @@ export interface NoAnswer {
  */
 export class PlatformHttp extends Context.Service<
   PlatformHttp,
-  { readonly send: <E = never>(request: PlatformRequest<E>) => Effect.Effect<PlatformAnswer, NoAnswer | E> }
+  {
+    readonly send: <E = never>(
+      request: PlatformRequest<E>,
+    ) => Effect.Effect<PlatformAnswer, NoAnswer | E>;
+  }
 >()("Peal/Platforms/PlatformHttp") {}
 
 const defaultTimeout = Duration.seconds(20);
@@ -107,7 +111,11 @@ export const PlatformHttpLive = Layer.effect(
               timeout: timeout ?? defaultTimeout,
             })
             .pipe(
-              Effect.map(({ status, headers: answered, body: bytes }) => ({ status, headers: answered, body: bytes })),
+              Effect.map(({ status, headers: answered, body: bytes }) => ({
+                status,
+                headers: answered,
+                body: bytes,
+              })),
               Effect.mapError((failure): NoAnswer | E => {
                 if (cut !== undefined) return cut.error;
                 return failure._tag === "OutboundRefused"

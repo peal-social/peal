@@ -1,5 +1,4 @@
 import { isIPv4, isIPv6 } from "node:net";
-
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -58,21 +57,12 @@ export const accountSettings: AccountSettings = {
   domain: "peal.social",
   linkDomain: "peal.link",
   ownerName: "Maxime",
-  forwardedLocals: [
-    "developers",
-    "hello",
-    "maxime",
-    "notifications",
-    "sandbox",
-    "security",
-  ],
+  forwardedLocals: ["developers", "hello", "maxime", "notifications", "sandbox", "security"],
   uptime: { hostname: "uptime", statusHostname: "status" },
   blueskyDid: "did:plc:jttprfxjasemw7ebuk7g4pp4",
   domainVerifications: {
-    google:
-      "google-site-verification=0gyfRTApb84oQ70oMMZwW_NdQOU15S0fvTqQ8Xl0pOs",
-    tiktok:
-      "tiktok-developers-site-verification=uaLiK7ir8LCIzfP1Q6gwHzDtMsCn2L8x",
+    google: "google-site-verification=0gyfRTApb84oQ70oMMZwW_NdQOU15S0fvTqQ8Xl0pOs",
+    tiktok: "tiktok-developers-site-verification=uaLiK7ir8LCIzfP1Q6gwHzDtMsCn2L8x",
   },
   blogImageEdgeTtl: 86_400,
 };
@@ -88,12 +78,8 @@ export interface AccountSecrets {
   readonly uptimeIpv6: string | undefined;
 }
 
-const Ipv4Schema = Schema.String.check(
-  Schema.makeFilter((address) => isIPv4(address))
-);
-const Ipv6Schema = Schema.String.check(
-  Schema.makeFilter((address) => isIPv6(address))
-);
+const Ipv4Schema = Schema.String.check(Schema.makeFilter((address) => isIPv4(address)));
+const Ipv6Schema = Schema.String.check(Schema.makeFilter((address) => isIPv6(address)));
 
 /**
  * The secrets, from the stack's `secrets` providers: `.env` (Git-ignored)
@@ -104,9 +90,7 @@ const Ipv6Schema = Schema.String.check(
 export const readAccountSecrets = Effect.gen(function* () {
   const ownerEmail = yield* Config.NonEmptyString("PEAL_OWNER_EMAIL");
   const uptimeIpv4 = yield* Config.schema(Ipv4Schema, "PEAL_UPTIME_IPV4");
-  const uptimeIpv6 = yield* Config.option(
-    Config.schema(Ipv6Schema, "PEAL_UPTIME_IPV6")
-  );
+  const uptimeIpv6 = yield* Config.option(Config.schema(Ipv6Schema, "PEAL_UPTIME_IPV6"));
 
   return {
     ownerEmail,

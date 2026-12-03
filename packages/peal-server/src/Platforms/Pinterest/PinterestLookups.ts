@@ -28,9 +28,21 @@ export interface Listed<A> {
 }
 
 // What the lookups read of Pinterest's pages (`answerAs`).
-const page = <S extends Schema.Top>(item: S) => Schema.Struct({ bookmark: Schema.optional(Schema.NullOr(Schema.String)), items: Schema.Array(item) });
-const Boards = page(Schema.Struct({ id: Schema.String, name: Schema.String, privacy: Schema.optional(Schema.NullOr(Schema.String)) }));
-const Sections = page(Schema.Struct({ id: Schema.optional(Schema.NullOr(Schema.String)), name: Schema.String }));
+const page = <S extends Schema.Top>(item: S) =>
+  Schema.Struct({
+    bookmark: Schema.String.pipe(Schema.NullOr, Schema.optional),
+    items: Schema.Array(item),
+  });
+const Boards = page(
+  Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    privacy: Schema.String.pipe(Schema.NullOr, Schema.optional),
+  }),
+);
+const Sections = page(
+  Schema.Struct({ id: Schema.String.pipe(Schema.NullOr, Schema.optional), name: Schema.String }),
+);
 
 export const pinterestLookups = (settings: PinterestSettings) =>
   Effect.gen(function* () {
@@ -38,19 +50,34 @@ export const pinterestLookups = (settings: PinterestSettings) =>
     /** What a lookup's failure means: a bookmark Pinterest never gave, or a board that is not the account's, is the input's. */
     const refused = (failed: Failed) => {
       if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-      if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
-      if (tokenRefused(failed)) return new TokenRefused();
-      if (failed.status === 429) return new RateLimited({ code: null, retryAfterMillis: null });
-      if (failed.status === 400 || failed.status === 404) return new ContentRefused({ code: "lookupInputRejected" });
-      return new Unavailable({ code: `http${failed.status}` });
+      if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
+      if (tokenRefused(failed)) return TokenRefused.make();
+      if (failed.status === 429) return RateLimited.make({ code: null, retryAfterMillis: null });
+      if (failed.status === 400 || failed.status === 404)
+        return ContentRefused.make({ code: "lookupInputRejected" });
+      return Unavailable.make({ code: `http${failed.status}` });
     };
     const read = <A, E, R>(grant: Grant, call: Effect.Effect<A, E, R>) =>
-      call.pipe(onPinterest(settings, grant.secret.accessToken), Effect.mapError(refused), Effect.provideService(PlatformHttp, http));
-    const paging = (bookmark: string | null) => ({ page_size: 100, ...(bookmark === null ? {} : { bookmark }) });
-    const nextOf = (bookmark: string | null | undefined) => (bookmark === undefined || bookmark === null || bookmark === "" ? null : bookmark);
+      call.pipe(
+        onPinterest(settings, grant.secret.accessToken),
+        Effect.mapError(refused),
+        Effect.provideService(PlatformHttp, http),
+      );
+    const paging = (bookmark: string | null) => ({
+      page_size: 100,
+      ...(bookmark === null ? {} : { bookmark }),
+    });
+    const nextOf = (bookmark: string | null | undefined) =>
+      bookmark === undefined || bookmark === null || bookmark === "" ? null : bookmark;
 
     /** The account's boards, as publishing's `Lookups` answers `PinterestBoards`: `privacy` as Pinterest says it. */
-    const boards = (grant: Grant, bookmark: string | null): Effect.Effect<Listed<{ readonly id: string; readonly name: string; readonly privacy: string | null }>, ReadRefusal | ContentRefused> =>
+    const boards = (
+      grant: Grant,
+      bookmark: string | null,
+    ): Effect.Effect<
+      Listed<{ readonly id: string; readonly name: string; readonly privacy: string | null }>,
+      ReadRefusal | ContentRefused
+    > =>
       read(grant, listBoards(paging(bookmark)).pipe(answerAs(Boards))).pipe(
         Effect.map(({ items, bookmark: next }) => ({
           items: items.map(({ id, name, privacy }) => ({ id, name, privacy: privacy ?? null })),
@@ -59,11 +86,23 @@ export const pinterestLookups = (settings: PinterestSettings) =>
       );
 
     /** A board's sections, as publishing's `Lookups` answers `PinterestBoardSections`. */
-    const sections = (grant: Grant, boardId: string, bookmark: string | null): Effect.Effect<Listed<{ readonly id: string; readonly name: string }>, ReadRefusal | ContentRefused> =>
-      read(grant, listBoardSections({ board_id: boardId, ...paging(bookmark) }).pipe(answerAs(Sections))).pipe(
+    const sections = (
+      grant: Grant,
+      boardId: string,
+      bookmark: string | null,
+    ): Effect.Effect<
+      Listed<{ readonly id: string; readonly name: string }>,
+      ReadRefusal | ContentRefused
+    > =>
+      read(
+        grant,
+        listBoardSections({ board_id: boardId, ...paging(bookmark) }).pipe(answerAs(Sections)),
+      ).pipe(
         Effect.map(({ items, bookmark: next }) => ({
           // A section may come without an id, which nothing could refer to.
-          items: items.flatMap(({ id, name }) => (id === undefined || id === null ? [] : [{ id, name }])),
+          items: items.flatMap(({ id, name }) =>
+            id === undefined || id === null ? [] : [{ id, name }],
+          ),
           next: nextOf(next),
         })),
       );
@@ -79,15 +118,26 @@ export const pinterestLookups = (settings: PinterestSettings) =>
 export const pinterestLookup = (settings: PinterestSettings) =>
   Effect.gen(function* () {
     const { boards, sections } = yield* pinterestLookups(settings);
-    return (grant: Grant, ask: Ask): Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused> => {
+    return (
+      grant: Grant,
+      ask: Ask,
+    ): Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused> => {
       switch (ask._tag) {
         case "PinterestBoards":
           return boards(grant, ask.cursor).pipe(
-            Effect.map(({ items, next }): Answer => ({ _tag: "PinterestBoards", boards: items, cursor: next })),
+            Effect.map(({ items, next }): Answer => ({
+              _tag: "PinterestBoards",
+              boards: items,
+              cursor: next,
+            })),
           );
         case "PinterestBoardSections":
           return sections(grant, ask.boardId, ask.cursor).pipe(
-            Effect.map(({ items, next }): Answer => ({ _tag: "PinterestBoardSections", sections: items, cursor: next })),
+            Effect.map(({ items, next }): Answer => ({
+              _tag: "PinterestBoardSections",
+              sections: items,
+              cursor: next,
+            })),
           );
         default:
           return Effect.succeed(undefined);

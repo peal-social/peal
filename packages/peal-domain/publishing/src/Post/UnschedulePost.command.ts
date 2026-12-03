@@ -13,7 +13,10 @@ import { Standing } from "./Standing.ts";
  * The post is a draft again, under a new revision: its deadline does
  * nothing, and an approval it waited for is no longer asked.
  */
-export class PostUnscheduled extends Domain.Event("PostUnscheduled", { revision: Schema.Int, freed: Freed }) {}
+export class PostUnscheduled extends Domain.Event("PostUnscheduled", {
+  revision: Schema.Int,
+  freed: Freed,
+}) {}
 
 /** Take a post that waits for its time, or for an approval, back to draft. */
 export class UnschedulePost extends Domain.Command(

@@ -32,14 +32,18 @@ const linkAddress = /^(?:https?:\/\/[^\s/?#]+[^\s]*|mailto:[^\s]+)$/iu;
 // Text Postgres and JSON store as written: no NUL, no half of a surrogate pair.
 const isStorable = (text: string) => !text.includes("\u0000") && text.isWellFormed();
 
-const Text = Schema.String.check(Schema.makeFilter(isStorable, { expected: "text without NUL or lone surrogates" }));
+const Text = Schema.String.check(
+  Schema.makeFilter(isStorable, { expected: "text without NUL or lone surrogates" }),
+);
 
 const Link = Schema.Struct({
   type: Schema.Literal("link"),
   attrs: Schema.Struct({
     href: Schema.String.check(
       Schema.isMaxLength(maxLinkLength),
-      Schema.makeFilter((href: string) => linkAddress.test(href), { expected: "an http, https or mailto address" }),
+      Schema.makeFilter((href: string) => linkAddress.test(href), {
+        expected: "an http, https or mailto address",
+      }),
     ),
   }),
 });
@@ -57,7 +61,7 @@ export type Mark = typeof Mark.Type;
 const TextNode = Schema.Struct({
   type: Schema.Literal("text"),
   text: Text,
-  marks: Schema.optionalKey(Schema.Array(Mark)),
+  marks: Mark.pipe(Schema.Array, Schema.optionalKey),
 });
 
 const HardBreak = Schema.Struct({ type: Schema.Literal("hardBreak") });
@@ -67,7 +71,7 @@ export type Inline = typeof Inline.Type;
 
 const Paragraph = Schema.Struct({
   type: Schema.Literal("paragraph"),
-  content: Schema.optionalKey(Schema.Array(Inline)),
+  content: Inline.pipe(Schema.Array, Schema.optionalKey),
 });
 export type Paragraph = typeof Paragraph.Type;
 
@@ -75,7 +79,7 @@ export type Paragraph = typeof Paragraph.Type;
 const Heading = Schema.Struct({
   type: Schema.Literal("heading"),
   attrs: Schema.Struct({ level: Schema.Literals([2, 3, 4]) }),
-  content: Schema.optionalKey(Schema.Array(Inline)),
+  content: Inline.pipe(Schema.Array, Schema.optionalKey),
 });
 export type Heading = typeof Heading.Type;
 
@@ -85,13 +89,19 @@ export type HorizontalRule = typeof HorizontalRule.Type;
 /** A file of the workspace's library, shown in the body. */
 const Image = Schema.Struct({
   type: Schema.Literal("image"),
-  attrs: Schema.Struct({ alt: Text.check(Schema.isMaxLength(maxAltTextLength)), assetId: MediaAssetId }),
+  attrs: Schema.Struct({
+    alt: Text.check(Schema.isMaxLength(maxAltTextLength)),
+    assetId: MediaAssetId,
+  }),
 });
 export type Image = typeof Image.Type;
 
 const CodeBlock = Schema.Struct({
   type: Schema.Literal("codeBlock"),
-  content: Schema.optionalKey(Schema.Array(Schema.Struct({ type: Schema.Literal("text"), text: Text }))),
+  content: Schema.Struct({ type: Schema.Literal("text"), text: Text }).pipe(
+    Schema.Array,
+    Schema.optionalKey,
+  ),
 });
 export type CodeBlock = typeof CodeBlock.Type;
 
@@ -136,7 +146,16 @@ export type Block = BlockOf<Image>;
 type EncodedImage = typeof Image.Encoded;
 
 const BlockSchema: Schema.Codec<Block, BlockOf<EncodedImage>> = Schema.suspend(() =>
-  Schema.Union([Paragraph, Heading, BulletList, OrderedList, Blockquote, HorizontalRule, Image, CodeBlock]),
+  Schema.Union([
+    Paragraph,
+    Heading,
+    BulletList,
+    OrderedList,
+    Blockquote,
+    HorizontalRule,
+    Image,
+    CodeBlock,
+  ]),
 );
 
 const ListItemSchema: Schema.Codec<ListItem, ListItemOf<EncodedImage>> = Schema.Struct({
@@ -153,7 +172,9 @@ const OrderedList: Schema.Codec<OrderedListOf<Image>, OrderedListOf<EncodedImage
   type: Schema.Literal("orderedList"),
   attrs: Schema.optionalKey(
     Schema.Struct({
-      start: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))),
+      start: Schema.optionalKey(
+        Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 })),
+      ),
     }),
   ),
   content: Schema.Array(ListItemSchema),
@@ -180,7 +201,9 @@ const childrenOf: (block: Block) => ReadonlyArray<Block> = Match.type<Block>().p
   }),
 );
 
-const lengthOf = (content: ReadonlyArray<{ readonly type: string; readonly text?: string }> | undefined) => {
+const lengthOf = (
+  content: ReadonlyArray<{ readonly type: string; readonly text?: string }> | undefined,
+) => {
   let length = 0;
   for (const node of content ?? []) length += node.text?.length ?? 0;
   return length;
@@ -214,12 +237,16 @@ const measure = (blocks: ReadonlyArray<Block>): Measure => {
   let nodes = 0;
   let text = 0;
   let depth = 0;
-  const waiting: Array<{ readonly block: Block; readonly depth: number }> = blocks.map((block) => ({ block, depth: 1 }));
+  const waiting: Array<{ readonly block: Block; readonly depth: number }> = blocks.map((block) => ({
+    block,
+    depth: 1,
+  }));
   for (let next = waiting.pop(); next !== undefined; next = waiting.pop()) {
     nodes += 1;
     text += textOf(next.block);
     depth = Math.max(depth, next.depth);
-    for (const child of childrenOf(next.block)) waiting.push({ block: child, depth: next.depth + 1 });
+    for (const child of childrenOf(next.block))
+      waiting.push({ block: child, depth: next.depth + 1 });
   }
   return { depth, nodes, text };
 };
@@ -237,7 +264,9 @@ export const Body = Schema.Struct({
       const { depth, nodes, text } = measure(content);
       return depth <= maxBodyDepth && nodes <= maxBodyNodes && text <= maxBodyText;
     },
-    { expected: `a body of at most ${maxBodyText} characters, ${maxBodyNodes} nodes and ${maxBodyDepth} levels` },
+    {
+      expected: `a body of at most ${maxBodyText} characters, ${maxBodyNodes} nodes and ${maxBodyDepth} levels`,
+    },
   ),
 );
 export type Body = typeof Body.Type;
@@ -253,7 +282,8 @@ export const assetsOf = (body: Body): ReadonlyArray<MediaAssetId> => {
   const found: Array<MediaAssetId> = [];
   const waiting = body.content.toReversed();
   for (let next = waiting.pop(); next !== undefined; next = waiting.pop()) {
-    if (next.type === "image" && !found.includes(next.attrs.assetId)) found.push(next.attrs.assetId);
+    if (next.type === "image" && !found.includes(next.attrs.assetId))
+      found.push(next.attrs.assetId);
     waiting.push(...childrenOf(next).toReversed());
   }
   return found;
@@ -269,7 +299,8 @@ const emptyParagraph: Block = { type: "paragraph" };
  * `maxBodyDepth`, so the walk may recurse.
  */
 export const bodyWithout = (body: Body, assetId: MediaAssetId): Body => {
-  const blocks = (content: ReadonlyArray<Block>): Array<Block> => content.map((block) => blockWithout(block));
+  const blocks = (content: ReadonlyArray<Block>): Array<Block> =>
+    content.map((block) => blockWithout(block));
   const items = (content: ReadonlyArray<ListItem>): Array<ListItem> =>
     content.map((item) => ({ ...item, content: blocks(item.content) }));
   const blockWithout: (block: Block) => Block = Match.type<Block>().pipe(

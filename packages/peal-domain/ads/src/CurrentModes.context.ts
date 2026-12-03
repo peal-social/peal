@@ -6,4 +6,7 @@ import { Modes } from "./Mode.ts";
  * `Operator` provides it from the server's settings, so `decide` reads the
  * operator's choice as data, never a constant of the model.
  */
-export class CurrentModes extends Domain.RequestContext<CurrentModes>()("Peal/Ads/CurrentModes", Modes) {}
+export class CurrentModes extends Domain.RequestContext<CurrentModes>()(
+  "Peal/Ads/CurrentModes",
+  Modes,
+) {}

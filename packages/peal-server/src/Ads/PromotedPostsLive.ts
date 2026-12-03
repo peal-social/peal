@@ -1,14 +1,15 @@
-import { NetworkUnavailable } from "peal-domain-ads/Placement/NetworkErrors";
-import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { NetworkUnavailable } from "peal-domain-ads/Placement/NetworkErrors";
+import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { type Promoted, PromotedPosts } from "./Placings.ts";
 import { promotableOf } from "./PostsLive.ts";
 
-const unavailable = () => Effect.fail(new NetworkUnavailable({ code: "postsUnavailable", retryAfterMillis: null }));
+const unavailable = () =>
+  Effect.fail(NetworkUnavailable.make({ code: "postsUnavailable", retryAfterMillis: null }));
 
 /**
  * The post a boost's ad shows, over publishing's `Outgoing` view (the
@@ -28,16 +29,29 @@ export const PromotedPostsLive = Layer.effect(
     return PromotedPosts.of({
       of: (order) =>
         Effect.gen(function* () {
-          const post = yield* publishing.Outgoing.get(order.postId, { atLeast: [] }).pipe(Effect.catch(unavailable));
+          const post = yield* publishing.Outgoing.get(order.postId, { atLeast: [] }).pipe(
+            Effect.catch(unavailable),
+          );
           const found = promotableOf(post ?? { _tag: "Absent" }, order.workspaceId, order.targetId);
           if (found._tag === "Refused") return null;
-          const access = yield* socialAccounts.Access.get(found.socialAccountId, { atLeast: [] }).pipe(Effect.catch(unavailable));
-          if (access === null || access._tag !== "Connected" || access.workspaceId !== order.workspaceId) return null;
+          const access = yield* socialAccounts.Access.get(found.socialAccountId, {
+            atLeast: [],
+          }).pipe(Effect.catch(unavailable));
+          if (
+            access === null ||
+            access._tag !== "Connected" ||
+            access.workspaceId !== order.workspaceId
+          )
+            return null;
           if (access.platform !== "facebook" && access.platform !== "instagram") return null;
           const set = yield* vault.current(found.socialAccountId);
           const platformAccountId = Option.getOrUndefined(set)?.secret.account?.id;
           if (platformAccountId === undefined) return null;
-          const promoted: Promoted = { platform: access.platform, platformPostId: found.platformPostId, platformAccountId };
+          const promoted: Promoted = {
+            platform: access.platform,
+            platformPostId: found.platformPostId,
+            platformAccountId,
+          };
           return promoted;
         }),
     });

@@ -9,14 +9,22 @@ import * as Schema from "effect/Schema";
  * `<domain>.<command>` in camelCase (`shortLinks.chooseDefault`), the
  * dotted form Peal already keeps its operations in.
  */
-export const Action = Schema.String.check(Schema.isPattern(/^[a-z][A-Za-z\d]*(?:\.[a-z][A-Za-z\d]*)+$/u));
+export const Action = Schema.String.check(
+  Schema.isPattern(/^[a-z][A-Za-z\d]*(?:\.[a-z][A-Za-z\d]*)+$/u),
+);
 export type Action = typeof Action.Type;
 
 const camel = (words: ReadonlyArray<string>) =>
-  words.map((word, i) => (i === 0 ? word.charAt(0).toLowerCase() : word.charAt(0).toUpperCase()) + word.slice(1)).join("");
+  words
+    .map(
+      (word, i) =>
+        (i === 0 ? word.charAt(0).toLowerCase() : word.charAt(0).toUpperCase()) + word.slice(1),
+    )
+    .join("");
 
 /** The action a command of an Api is: `short-links` and `ChooseDefault` make `shortLinks.chooseDefault`. */
-export const actionOf = (apiName: string, command: string): string => `${camel(apiName.split("-"))}.${camel([command])}`;
+export const actionOf = (apiName: string, command: string): string =>
+  `${camel(apiName.split("-"))}.${camel([command])}`;
 
 /** How it ended: `success`, or `failure` with the reason in `reason`. */
 export const EntryResult = Schema.Literals(["success", "failure"]);
@@ -60,7 +68,11 @@ export const Targets = Schema.Array(Target);
 export type Targets = typeof Targets.Type;
 
 // The fields whose type is not their name without `Id`. `accountId` is the social accounts model's own name for its account.
-const typeByField: Readonly<Record<string, string>> = { code: "link", targetId: "postTarget", accountId: "socialAccount" };
+const typeByField: Readonly<Record<string, string>> = {
+  code: "link",
+  targetId: "postTarget",
+  accountId: "socialAccount",
+};
 
 /**
  * What a command acted on, from its input, by field name: `code` is a
@@ -73,7 +85,10 @@ const typeByField: Readonly<Record<string, string>> = { code: "link", targetId: 
 export const targetsOf = (input: Readonly<Record<string, unknown>>): Targets =>
   Object.entries(input).flatMap(([field, value]) => {
     const type = typeByField[field] ?? (field.endsWith("Id") ? field.slice(0, -2) : undefined);
-    return type !== undefined && targetType.test(type) && typeof value === "string" && targetId.test(value)
+    return type !== undefined &&
+      targetType.test(type) &&
+      typeof value === "string" &&
+      targetId.test(value)
       ? [{ type, id: value }]
       : [];
   });

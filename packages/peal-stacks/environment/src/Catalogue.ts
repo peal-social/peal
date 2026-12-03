@@ -1,7 +1,13 @@
 import * as Stripe from "@alchemy.run/stripe";
-import { type Meter, type RateCard, catalogueLookupKeysOf, rateCard, stripeTiersOf, stripeUnitAmountOf } from "peal-contract/rate-card";
 import * as Effect from "effect/Effect";
-
+import {
+  type Meter,
+  type RateCard,
+  catalogueLookupKeysOf,
+  rateCard,
+  stripeTiersOf,
+  stripeUnitAmountOf,
+} from "peal-contract/rate-card";
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 
 /**
@@ -56,14 +62,20 @@ export const webhookEvents = [
 ] as const;
 
 /** The thin events of the meters' errors, read on their own destination. */
-export const meterErrorEvents = ["v1.billing.meter.error_report_triggered", "v1.billing.meter.no_meter_found"] as const;
+export const meterErrorEvents = [
+  "v1.billing.meter.error_report_triggered",
+  "v1.billing.meter.no_meter_found",
+] as const;
 
 /** One line's price: the account ladder as graduated tiers on account-days, each meter at its unit price past what is included. */
 const priceOf = (card: RateCard, line: "accounts" | Meter) =>
   line === "accounts"
     ? {
         tiersMode: "graduated" as const,
-        tiers: stripeTiersOf(card).map(({ unitAmountDecimal, upTo }) => ({ upTo: upTo ?? ("inf" as const), unitAmountDecimal })),
+        tiers: stripeTiersOf(card).map(({ unitAmountDecimal, upTo }) => ({
+          upTo: upTo ?? ("inf" as const),
+          unitAmountDecimal,
+        })),
       }
     : { unitAmountDecimal: stripeUnitAmountOf(line, card) };
 

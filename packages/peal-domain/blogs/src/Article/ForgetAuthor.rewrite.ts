@@ -14,7 +14,15 @@ export class ForgetAuthor extends Domain.Rewrite(
     input: { userId: UserId },
     events: {
       ArticleCreated: (event, { userId }) =>
-        event.authorId === userId ? new ArticleCreated({ ...event, authorId: null }) : event,
+        event.authorId === userId
+          ? ArticleCreated.make({
+              workspaceId: event.workspaceId,
+              socialAccountId: event.socialAccountId,
+              platform: event.platform,
+              authorId: null,
+              content: event.content,
+            })
+          : event,
     },
   },
   { description: "Forgets a member who left as the author of an article." },

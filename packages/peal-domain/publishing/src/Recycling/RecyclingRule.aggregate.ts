@@ -29,7 +29,9 @@ export const plannedAt = (rule: Kept, now: DateTime.Utc): DateTime.Utc =>
     : nextDueAfter(rule.interval, rule.anchorAt, rule.timeZone, now);
 
 const ended = (rule: Kept, ruleId: RecyclingRuleId) =>
-  rule.status._tag === "Ended" ? new RecyclingRuleEnded({ ruleId, reason: rule.status.reason }) : undefined;
+  rule.status._tag === "Ended"
+    ? RecyclingRuleEnded.make({ ruleId, reason: rule.status.reason })
+    : undefined;
 
 /**
  * A recycling rule: it makes a source post repeat, a new post one interval
@@ -48,57 +50,69 @@ export class RecyclingRule extends Domain.Aggregate(
     state: RuleState,
     initial: { _tag: "Absent" },
     events: [RecyclingStarted, RecyclingResumed],
-    commands: [ChangeRecycling, PauseRecycling, StopRecycling, MakeOccurrence, RecordOccurrence, EndRecycling],
+    commands: [
+      ChangeRecycling,
+      PauseRecycling,
+      StopRecycling,
+      MakeOccurrence,
+      RecordOccurrence,
+      EndRecycling,
+    ],
     keyOf: (command) => command.ruleId,
     decide: {
       ChangeRecycling: Effect.fn(function* (s, cmd) {
-        if (s._tag !== "Kept") return yield* new RecyclingRuleNotFound({ ruleId: cmd.ruleId });
+        if (s._tag !== "Kept") return yield* RecyclingRuleNotFound.make({ ruleId: cmd.ruleId });
         yield* mayChange(s.workspaceId, s.starter);
         const over = ended(s, cmd.ruleId);
         if (over !== undefined) return yield* over;
-        if (s.nextDueAt !== null && !isWithinEnding(cmd.ending, s.timeZone, s.made + 1, s.nextDueAt)) {
-          return yield* new RecyclingEndsTooSoon({ firstDueAt: s.nextDueAt });
+        if (
+          s.nextDueAt !== null &&
+          !isWithinEnding(cmd.ending, s.timeZone, s.made + 1, s.nextDueAt)
+        ) {
+          return yield* RecyclingEndsTooSoon.make({ firstDueAt: s.nextDueAt });
         }
-        return [new RecyclingChanged({ ending: cmd.ending, variants: cmd.variants })];
+        return [RecyclingChanged.make({ ending: cmd.ending, variants: cmd.variants })];
       }),
       PauseRecycling: Effect.fn(function* (s, cmd) {
-        if (s._tag !== "Kept") return yield* new RecyclingRuleNotFound({ ruleId: cmd.ruleId });
+        if (s._tag !== "Kept") return yield* RecyclingRuleNotFound.make({ ruleId: cmd.ruleId });
         yield* mayChange(s.workspaceId, s.starter);
         const over = ended(s, cmd.ruleId);
         if (over !== undefined) return yield* over;
-        return s.status._tag === "Paused" ? [] : [new RecyclingPaused()];
+        return s.status._tag === "Paused" ? [] : [RecyclingPaused.make()];
       }),
       StopRecycling: Effect.fn(function* (s, cmd) {
-        if (s._tag !== "Kept") return yield* new RecyclingRuleNotFound({ ruleId: cmd.ruleId });
+        if (s._tag !== "Kept") return yield* RecyclingRuleNotFound.make({ ruleId: cmd.ruleId });
         yield* mayChange(s.workspaceId, s.starter);
-        return s.status._tag === "Ended" ? [] : [new RecyclingEnded({ reason: "stopped" })];
+        return s.status._tag === "Ended" ? [] : [RecyclingEnded.make({ reason: "stopped" })];
       }),
       MakeOccurrence: (s, cmd, { now }) => {
-        if (s._tag !== "Kept" || s.status._tag !== "Active" || cmd.occurrence !== s.made + 1) return [];
+        if (s._tag !== "Kept" || s.status._tag !== "Active" || cmd.occurrence !== s.made + 1)
+          return [];
         const dueAt = plannedAt(s, now);
         // Missed until past its ending: nothing more to make.
         return isWithinEnding(s.ending, s.timeZone, cmd.occurrence, dueAt)
-          ? [new OccurrenceDue({ occurrence: cmd.occurrence, dueAt })]
-          : [new RecyclingEnded({ reason: "completed" })];
+          ? [OccurrenceDue.make({ occurrence: cmd.occurrence, dueAt })]
+          : [RecyclingEnded.make({ reason: "completed" })];
       },
       RecordOccurrence: (s, cmd) => {
-        if (s._tag !== "Kept" || s.status._tag !== "Active" || s.due?.occurrence !== cmd.occurrence) return [];
+        if (s._tag !== "Kept" || s.status._tag !== "Active" || s.due?.occurrence !== cmd.occurrence)
+          return [];
         const next = nextDueAfter(s.interval, s.anchorAt, s.timeZone, s.due.dueAt);
         const goesOn = isWithinEnding(s.ending, s.timeZone, cmd.occurrence + 1, next);
         return [
-          new OccurrenceMade({
+          OccurrenceMade.make({
             occurrence: cmd.occurrence,
             postId: cmd.postId,
             dueAt: s.due.dueAt,
             at: cmd.at,
             nextDueAt: goesOn ? next : null,
           }),
-          ...(goesOn ? [] : [new RecyclingEnded({ reason: "completed" })]),
+          ...(goesOn ? [] : [RecyclingEnded.make({ reason: "completed" })]),
         ];
       },
       EndRecycling: (s, cmd) =>
         s._tag === "Kept" && s.status._tag === "Active" && cmd.occurrence === s.made + 1
-          ? [new RecyclingEnded({ reason: cmd.reason })]
+          ? [RecyclingEnded.make({ reason: cmd.reason })]
           : [],
     },
     evolve: {

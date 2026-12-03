@@ -22,7 +22,10 @@ export const JournalDayExpiryLive = JournalDayExpiry.toLayer(
     const days = yield* JournalDay;
     return Effect.fn(function* ({ source }) {
       const day = CalendarDay.make(source.id);
-      yield* days.schedule(new ExpireJournalDay({ day }), { at: journalDayTermOf(day), commandId: `expire:${day}` });
+      yield* days.schedule(ExpireJournalDay.make({ day }), {
+        at: journalDayTermOf(day),
+        commandId: `expire:${day}`,
+      });
     });
   }),
 );

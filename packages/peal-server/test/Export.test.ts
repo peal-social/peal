@@ -34,7 +34,12 @@ const served = () => {
   const host = hostPeal(
     Domain.InMemory,
     MemoryStores,
-    AuthLive(MemoryAuthDatabase, { secret: inMemorySecret, mail, requireEmailVerification: false, rateLimit: false }),
+    AuthLive(MemoryAuthDatabase, {
+      secret: inMemorySecret,
+      mail,
+      requireEmailVerification: false,
+      rateLimit: false,
+    }),
     outsideInMemory(),
   );
   return servePeal(host).pipe(
@@ -49,11 +54,18 @@ const Connected = Schema.Struct({ socialAccountId: SocialAccountId });
 /** A fake Mastodon account connected in `workspaceId` by `owner`, through the test route. */
 const connect = (owner: Person, workspaceId: string) =>
   Effect.gen(function* () {
-    const key = yield* secretOf(owner, workspaceId, ["social-accounts:read", "social-accounts:connect"]);
+    const key = yield* secretOf(owner, workspaceId, [
+      "social-accounts:read",
+      "social-accounts:connect",
+    ]);
     const tag = unique();
     const response = yield* HttpClient.execute(
       HttpClientRequest.post("/test/connect").pipe(
-        HttpClientRequest.setHeaders({ authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin }),
+        HttpClientRequest.setHeaders({
+          authorization: `Bearer ${key}`,
+          "peal-workspace": workspaceId,
+          origin,
+        }),
         HttpClientRequest.bodyJsonUnsafe({
           workspaceId,
           platform: "mastodon",
@@ -66,7 +78,12 @@ const connect = (owner: Person, workspaceId: string) =>
   }).pipe(Effect.orDie);
 
 /** A draft by `author` in `workspaceId`, on `socialAccountId`. */
-const draft = (author: Person, workspaceId: string, socialAccountId: SocialAccountId, text: string) =>
+const draft = (
+  author: Person,
+  workspaceId: string,
+  socialAccountId: SocialAccountId,
+  text: string,
+) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     const postId = PostId.make(`post-${unique()}`);
@@ -84,8 +101,12 @@ const draft = (author: Person, workspaceId: string, socialAccountId: SocialAccou
 
 const exported = (person: Person) => {
   const { origin: _, ...headers } = browser(person);
-  return HttpClient.execute(HttpClientRequest.get("/api/me/export").pipe(HttpClientRequest.setHeaders(headers))).pipe(
-    Effect.flatMap((response) => Effect.map(response.json, (body) => ({ status: response.status, body: body as any }))),
+  return HttpClient.execute(
+    HttpClientRequest.get("/api/me/export").pipe(HttpClientRequest.setHeaders(headers)),
+  ).pipe(
+    Effect.flatMap((response) =>
+      Effect.map(response.json, (body) => ({ status: response.status, body: body as any })),
+    ),
     Effect.orDie,
   );
 };
@@ -100,7 +121,9 @@ const settledCopy = (person: Person) =>
     const taken = yield* Ref.make(0);
     const copy = yield* until(
       Ref.update(taken, (n) => n + 1).pipe(Effect.andThen(exported(person))),
-      (r) => r.status !== 200 || (r.body.auditLogs.entries.length > 0 && r.body.publishing.posts.length > 0),
+      (r) =>
+        r.status !== 200 ||
+        (r.body.auditLogs.entries.length > 0 && r.body.publishing.posts.length > 0),
     );
     return { ...copy, copies: yield* Ref.get(taken) };
   });
@@ -108,7 +131,10 @@ const settledCopy = (person: Person) =>
 const mailsTo = (email: string) =>
   Effect.flatMap(Outbox, (outbox) => outbox.messages).pipe(
     Effect.map((all) =>
-      all.filter((m): m is Extract<AuthMessage, { _tag: "DataExported" }> => m._tag === "DataExported" && m.to === email),
+      all.filter(
+        (m): m is Extract<AuthMessage, { _tag: "DataExported" }> =>
+          m._tag === "DataExported" && m.to === email,
+      ),
     ),
   );
 
@@ -142,14 +168,20 @@ describe("a person's copy of their data", () => {
           mine.body.socialAccounts.accounts.map((a: any) => [a.workspaceId, a.socialAccountId]),
           [[own, ownAccount]],
         );
-        assert.deepStrictEqual(mine.body.webhooks.workspaces, [{ workspaceId: own, endpoints: [] }]);
+        assert.deepStrictEqual(mine.body.webhooks.workspaces, [
+          { workspaceId: own, endpoints: [] },
+        ]);
         assert.isArray(mine.body.media.files);
         assert.isArray(mine.body.notifications.notices);
         assert.isBoolean(mine.body.notifications.preferences.everyPost);
         assert.isTrue(mine.body.auditLogs.entries.every((e: any) => e.workspaceId === own));
         // The inbox's conversations, the ads, the assistant's counts of the workspace of one; the agent's skills; the hold.
-        assert.deepStrictEqual(mine.body.inbox.workspaces, [{ workspaceId: own, conversations: [] }]);
-        assert.deepStrictEqual(mine.body.ads.workspaces, [{ workspaceId: own, accounts: [], boosts: [] }]);
+        assert.deepStrictEqual(mine.body.inbox.workspaces, [
+          { workspaceId: own, conversations: [] },
+        ]);
+        assert.deepStrictEqual(mine.body.ads.workspaces, [
+          { workspaceId: own, accounts: [], boosts: [] },
+        ]);
         assert.deepStrictEqual(mine.body.assistant.workspaces, [{ workspaceId: own, days: [] }]);
         assert.deepStrictEqual(mine.body.agent.skills, []);
         assert.deepStrictEqual(mine.body.legal, { hold: { held: false, closedAt: null } });
@@ -164,9 +196,14 @@ describe("a person's copy of their data", () => {
         assert.deepStrictEqual(theirs.body.ads.workspaces, []);
         assert.deepStrictEqual(theirs.body.assistant.workspaces, []);
         // Only what the editor did, never the lead's.
-        assert.isTrue(theirs.body.auditLogs.entries.every((e: any) => e.actor.id === editor.userId));
+        assert.isTrue(
+          theirs.body.auditLogs.entries.every((e: any) => e.actor.id === editor.userId),
+        );
         // No secret.
-        assert.notMatch(JSON.stringify(theirs.body), /"password":|accessToken|refreshToken|"secret"/u);
+        assert.notMatch(
+          JSON.stringify(theirs.body),
+          /"password":|accessToken|refreshToken|"secret"/u,
+        );
 
         // Each copy is told to the account's address: one email per copy taken.
         const address = `${editorName}@example.test`;
@@ -175,14 +212,19 @@ describe("a person's copy of their data", () => {
         assert.strictEqual(told.length, copies);
         assert.strictEqual(told[0]?.via, "web");
         yield* exported(editor);
-        assert.strictEqual((yield* until(mailsTo(address), (all) => all.length > copies)).length, copies + 1);
+        assert.strictEqual(
+          (yield* until(mailsTo(address), (all) => all.length > copies)).length,
+          copies + 1,
+        );
       }).pipe(Effect.provide(served())),
     60_000,
   );
 
   it.live("nobody without a session of their own gets a copy", () =>
     Effect.gen(function* () {
-      const response = yield* HttpClient.execute(HttpClientRequest.get("/api/me/export")).pipe(Effect.orDie);
+      const response = yield* HttpClient.execute(HttpClientRequest.get("/api/me/export")).pipe(
+        Effect.orDie,
+      );
       assert.strictEqual(response.status, 401);
     }).pipe(Effect.provide(served())),
   );

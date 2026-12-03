@@ -24,7 +24,9 @@ export type StopId = typeof StopId.Type;
 export class Stopping extends Domain.Saga(
   "Stopping",
   { key: StopId, input: { boostId: BoostId } },
-  { description: "Holds a boost's campaign paused at the network, once a member asked to stop it." },
+  {
+    description: "Holds a boost's campaign paused at the network, once a member asked to stop it.",
+  },
 ) {}
 
 export const StoppingLive = Stopping.toLayer(
@@ -34,7 +36,11 @@ export const StoppingLive = Stopping.toLayer(
     const gate = yield* Gate;
 
     return Effect.fn(function* ({ key, boostId }) {
-      const { settlePending, start, sent } = callsOf(boostId, `Stopping/${key}`, { boosts, network, gate });
+      const { settlePending, start, sent } = callsOf(boostId, `Stopping/${key}`, {
+        boosts,
+        network,
+        gate,
+      });
       yield* Activity.make({
         name: "pause",
         execute: Effect.gen(function* () {
@@ -46,7 +52,12 @@ export const StoppingLive = Stopping.toLayer(
           const call = yield* start(s, "pause");
           if (call._tag === "Stop") return;
           const account = networkAccountOf(s.order.adAccountId);
-          const pause = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: false });
+          const pause = network.setRunning({
+            networkAccountId: account,
+            adAccountId: s.order.adAccountId,
+            objectId: campaignId,
+            running: false,
+          });
           yield* sent(s, call.seq, "pause", pause, () => campaignId);
         }).pipe(
           // A command applied before under its id: the boost is where that left it.

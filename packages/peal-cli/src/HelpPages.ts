@@ -15,10 +15,17 @@ export const commandPaths: ReadonlyArray<ReadonlyArray<string>> = [
     [domain],
     ...calls.flatMap((call: string) => {
       const [name = call, operation] = call.split(".");
-      return operation === undefined ? [[domain, kebab(name)]] : [[domain, kebab(name)], [domain, kebab(name), operation]];
+      return operation === undefined
+        ? [[domain, kebab(name)]]
+        : [
+            [domain, kebab(name)],
+            [domain, kebab(name), operation],
+          ];
     }),
   ]),
-].filter((path, index, all) => all.findIndex((other) => other.join(" ") === path.join(" ")) === index);
+].filter(
+  (path, index, all) => all.findIndex((other) => other.join(" ") === path.join(" ")) === index,
+);
 
 /** Every help page of `peal`, as `out/help.txt` holds them. */
 export const helpPages = Effect.gen(function* () {
@@ -27,11 +34,17 @@ export const helpPages = Effect.gen(function* () {
   const capture = CliOutput.layerPresenter({
     present: (event) =>
       Effect.sync(() => {
-        if (event._tag === "Help") pages.push(`$ ${event.commandPath.join(" ")} --help\n${formatter.formatHelpDoc(event.helpDoc)}`);
+        if (event._tag === "Help")
+          pages.push(
+            `$ ${event.commandPath.join(" ")} --help\n${formatter.formatHelpDoc(event.helpDoc)}`,
+          );
       }),
   });
   for (const path of commandPaths) {
-    yield* Command.runWith(peal, { version: "0.0.0" })([...path, "--help"]).pipe(Effect.provide(capture), Effect.ignore);
+    yield* Command.runWith(peal, { version: "0.0.0" })([...path, "--help"]).pipe(
+      Effect.provide(capture),
+      Effect.ignore,
+    );
   }
   return `${pages.join("\n\n")}\n`;
 });

@@ -7,8 +7,17 @@ import type { LimitReason } from "./LimitReached.rejection.ts";
 import type { PeriodState } from "./PeriodState.ts";
 
 /** Units of `meter` included this period: with a payment method, without one, or none once staff required one. */
-export const includedOf = (card: RateCard, meter: Meter, standing: Standing, freeTier: boolean): number =>
-  standing !== "free" ? termsOf(card, meter).included : freeTier ? termsOf(card, meter).includedWithout : 0;
+export const includedOf = (
+  card: RateCard,
+  meter: Meter,
+  standing: Standing,
+  freeTier: boolean,
+): number =>
+  standing !== "free"
+    ? termsOf(card, meter).included
+    : freeTier
+      ? termsOf(card, meter).includedWithout
+      : 0;
 
 /** The most units of a meter this period, and what set it. */
 export interface Bound {
@@ -37,17 +46,22 @@ export const boundOf = (
     return most === null ? undefined : { most, by: "included" };
   }
   const included = includedOf(card, meter, standing, customer.freeTier);
-  if (standing !== "payAsYouGo" || !card.meters[meter].confirmed) return { most: included, by: "included" };
+  if (standing !== "payAsYouGo" || !card.meters[meter].confirmed)
+    return { most: included, by: "included" };
   const others = MeterSchema.literals.filter((other) => other !== meter);
   const group = groupOf(meter);
   const byCap =
     group === undefined
       ? undefined
       : (customer.spendCaps[group] ?? defaultSpendCap(card, group)) -
-        others.filter((other) => groupOf(other) === group).reduce((sum, other) => sum + period.meters[other].charge, 0);
+        others
+          .filter((other) => groupOf(other) === group)
+          .reduce((sum, other) => sum + period.meters[other].charge, 0);
   const byThreshold = customer.paid
     ? undefined
-    : card.threshold - customer.unpaid - others.reduce((sum, other) => sum + period.meters[other].charge, 0);
+    : card.threshold -
+      customer.unpaid -
+      others.reduce((sum, other) => sum + period.meters[other].charge, 0);
   const tightest =
     byThreshold === undefined
       ? byCap === undefined
@@ -58,7 +72,10 @@ export const boundOf = (
         : { room: byThreshold, by: "threshold" as const };
   return tightest === undefined
     ? undefined
-    : { most: card.meters[meter].included + unitsWithin(card.meters[meter], tightest.room), by: tightest.by };
+    : {
+        most: card.meters[meter].included + unitsWithin(card.meters[meter], tightest.room),
+        by: tightest.by,
+      };
 };
 
 /** Why a meter refuses past its bound: the threshold in words of its own, else the standing's. */

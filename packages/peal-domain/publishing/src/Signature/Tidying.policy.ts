@@ -14,7 +14,10 @@ import { Signature } from "./Signature.aggregate.ts";
 export class SignatureTidying extends Domain.Policy(
   "SignatureTidying",
   { from: Signature, on: [SignatureChanged, SignatureRemoved] },
-  { description: "Lets a renamed or removed signature's name go, and stops counting a removed signature." },
+  {
+    description:
+      "Lets a renamed or removed signature's name go, and stops counting a removed signature.",
+  },
 ) {}
 
 export const SignatureTidyingLive = SignatureTidying.toLayer(
@@ -23,11 +26,14 @@ export const SignatureTidyingLive = SignatureTidying.toLayer(
     const saved = yield* Saved;
     const signatures = yield* Signature;
     return Effect.fn(function* ({ source, event }) {
-      if (event.freedName !== null) yield* names.send(new FreeName({ nameKey: event.freedName, itemId: source.id }));
+      if (event.freedName !== null)
+        yield* names.send(FreeName.make({ nameKey: event.freedName, itemId: source.id }));
       if (event._tag !== "SignatureRemoved") return;
       const signature = yield* signatures.get(source);
       if (signature._tag !== "Removed") return;
-      yield* saved.send(new Unshelve({ workspaceId: signature.workspaceId, kind: "signature", itemId: source.id }));
+      yield* saved.send(
+        Unshelve.make({ workspaceId: signature.workspaceId, kind: "signature", itemId: source.id }),
+      );
     });
   }),
 );

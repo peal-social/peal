@@ -12,12 +12,15 @@ export class SecondFactorRequired extends Domain.Rejection(
   {},
   {
     httpApiStatus: 403,
-    description: "Turn two-step verification on for your own account before requiring it of every member.",
+    description:
+      "Turn two-step verification on for your own account before requiring it of every member.",
   },
 ) {}
 
 /** The workspace now requires two-step verification of its members, or no longer does. */
-export class TwoStepRequirementSet extends Domain.Event("TwoStepRequirementSet", { required: Schema.Boolean }) {}
+export class TwoStepRequirementSet extends Domain.Event("TwoStepRequirementSet", {
+  required: Schema.Boolean,
+}) {}
 
 /**
  * Require two-step verification of every member, or stop. An owner in

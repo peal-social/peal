@@ -7,7 +7,9 @@ import { SocialAccountSetId } from "./SocialAccountSet.id.ts";
 import { SocialAccountSetNotFound } from "./SocialAccountSetNotFound.rejection.ts";
 
 /** A member removed a social account set. `SocialAccountSetTidying` lets its name go and stops counting it. */
-export class SocialAccountSetRemoved extends Domain.Event("SocialAccountSetRemoved", { freedName: NameKey }) {}
+export class SocialAccountSetRemoved extends Domain.Event("SocialAccountSetRemoved", {
+  freedName: NameKey,
+}) {}
 
 /** Remove a social account set. Posts started from it keep what they took. */
 export class RemoveSocialAccountSet extends Domain.Command(
@@ -18,5 +20,8 @@ export class RemoveSocialAccountSet extends Domain.Command(
     events: [SocialAccountSetRemoved],
     rejects: [MissingPermission, SocialAccountSetNotFound],
   },
-  { description: "Removes a social account set. Posts started from it keep what they took. Needs post:update." },
+  {
+    description:
+      "Removes a social account set. Posts started from it keep what they took. Needs post:update.",
+  },
 ) {}

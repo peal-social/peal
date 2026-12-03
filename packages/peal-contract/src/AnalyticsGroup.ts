@@ -1,9 +1,9 @@
-import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { docsLink } from "./docs-link.ts";
 import { InvalidDateRange, workspaceErrors, workspaceHeaders } from "./Errors.ts";
 
@@ -14,13 +14,17 @@ import { InvalidDateRange, workspaceErrors, workspaceHeaders } from "./Errors.ts
 export const maxExportRangeDays = 366;
 
 /** An export as CSV (RFC 4180), its first line the columns. */
-export const AnalyticsCsvSchema = Schema.String.pipe(HttpApiSchema.asText({ contentType: "text/csv" })).annotate({
+export const AnalyticsCsvSchema = Schema.String.pipe(
+  HttpApiSchema.asText({ contentType: "text/csv" }),
+).annotate({
   identifier: "AnalyticsCsv",
   description: "One line a post or a social account's day, after a line of the columns.",
 });
 
 /** An export as one JSON object a line, keyed by the columns. */
-export const AnalyticsNdjsonSchema = Schema.String.pipe(HttpApiSchema.asText({ contentType: "application/x-ndjson" })).annotate({
+export const AnalyticsNdjsonSchema = Schema.String.pipe(
+  HttpApiSchema.asText({ contentType: "application/x-ndjson" }),
+).annotate({
   identifier: "AnalyticsNdjson",
   description: "One JSON object a line, a post or a social account's day, keyed by the columns.",
 });
@@ -31,7 +35,8 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
       headers: workspaceHeaders,
       query: {
         kind: Schema.Literals(["posts", "days"]).annotate({
-          description: "`posts`: each post published over the range, with its counts. `days`: each social account's days.",
+          description:
+            "`posts`: each post published over the range, with its counts. `days`: each social account's days.",
         }),
         format: Schema.Literals(["csv", "ndjson"]).annotate({
           description: "`csv`, or `ndjson`: one JSON object a line.",
@@ -48,5 +53,7 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
       }),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/engage/analytics#api", "Analytics") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/guides/engage/analytics#api", "Analytics") }),
+  )
   .prefix("/api/v1/analytics") {}

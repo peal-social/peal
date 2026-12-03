@@ -4,5 +4,8 @@ import * as Domain from "@alchemy.run/domain";
 export class MessagesOff extends Domain.Rejection(
   "MessagesOff",
   {},
-  { httpApiStatus: 409, description: "This social account's messages are off. A member turns them on first." },
+  {
+    httpApiStatus: 409,
+    description: "This social account's messages are off. A member turns them on first.",
+  },
 ) {}

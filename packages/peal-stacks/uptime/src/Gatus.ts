@@ -7,20 +7,31 @@ import type { AlertingSetting, Check, UptimeSettings, WatchedEnvironment } from 
  * with its container's environment, which the stack fills at deploy.
  */
 
-type Json = string | number | boolean | null | ReadonlyArray<Json> | { readonly [key: string]: Json };
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | ReadonlyArray<Json>
+  | { readonly [key: string]: Json };
 
 /** A secret Gatus reads from its environment. */
 const fromEnvironment = (name: string) => `\${${name}}`;
 
-const secretOf = (environment: WatchedEnvironment, name: string) => `${environment.name.toUpperCase()}_${name}`;
+const secretOf = (environment: WatchedEnvironment, name: string) =>
+  `${environment.name.toUpperCase()}_${name}`;
 
 /** The secret settings an environment's checks read, by name. */
 export const accessSecretsOf = (environment: WatchedEnvironment) =>
   environment.access
-    ? { id: secretOf(environment, "ACCESS_CLIENT_ID"), secret: secretOf(environment, "ACCESS_CLIENT_SECRET") }
+    ? {
+        id: secretOf(environment, "ACCESS_CLIENT_ID"),
+        secret: secretOf(environment, "ACCESS_CLIENT_SECRET"),
+      }
     : undefined;
 
-export const heartbeatSecretOf = (environment: WatchedEnvironment) => secretOf(environment, "HEARTBEAT_TOKEN");
+export const heartbeatSecretOf = (environment: WatchedEnvironment) =>
+  secretOf(environment, "HEARTBEAT_TOKEN");
 
 /**
  * Where alerts go, from the alerting settings that hold a value: Telegram
@@ -36,7 +47,10 @@ export interface Alerting {
   readonly slack: Readonly<Record<string, AlertingSetting>>;
 }
 
-export const alertingOf = (settings: UptimeSettings, set: ReadonlySet<AlertingSetting>): Alerting => {
+export const alertingOf = (
+  settings: UptimeSettings,
+  set: ReadonlySet<AlertingSetting>,
+): Alerting => {
   const telegram = set.has("TELEGRAM_BOT_TOKEN") && set.has("TELEGRAM_CHAT_ID");
   const ownChats = telegram
     ? settings.environments
@@ -61,8 +75,11 @@ const alertTypesOf = (alerting: Alerting, group: string): ReadonlyArray<string> 
   ...(alerting.slack[group] === undefined ? [] : ["slack"]),
 ];
 
-const alertsOf = (alerting: Alerting, group: string, extra: Readonly<Record<string, Json>>): ReadonlyArray<Json> =>
-  alertTypesOf(alerting, group).map((type) => ({ type, ...extra }));
+const alertsOf = (
+  alerting: Alerting,
+  group: string,
+  extra: Readonly<Record<string, Json>>,
+): ReadonlyArray<Json> => alertTypesOf(alerting, group).map((type) => ({ type, ...extra }));
 
 const conditionsOf = (check: Check): ReadonlyArray<string> => [
   `[STATUS] == ${check.status}`,
@@ -96,20 +113,33 @@ const alertingSection = (settings: UptimeSettings, alerting: Alerting): Json => 
   const webhooks = Object.entries(alerting.slack);
   const first = webhooks[0];
   if (first !== undefined) {
-    const fallback = webhooks.some(([, name]) => name === "SLACK_ALERTS_WEBHOOK_URL") ? "SLACK_ALERTS_WEBHOOK_URL" : first[1];
+    const fallback = webhooks.some(([, name]) => name === "SLACK_ALERTS_WEBHOOK_URL")
+      ? "SLACK_ALERTS_WEBHOOK_URL"
+      : first[1];
     const overrides = webhooks.filter(([, name]) => name !== fallback);
     section["slack"] = {
       "webhook-url": fromEnvironment(fallback),
       "default-alert": defaultAlert,
       ...(overrides.length === 0
         ? {}
-        : { overrides: overrides.map(([group, name]) => ({ group, "webhook-url": fromEnvironment(name) })) }),
+        : {
+            overrides: overrides.map(([group, name]) => ({
+              group,
+              "webhook-url": fromEnvironment(name),
+            })),
+          }),
     };
   }
   return section;
 };
 
-const certificateCheck = (settings: UptimeSettings, alerting: Alerting, group: string, host: string, why: string): Json => ({
+const certificateCheck = (
+  settings: UptimeSettings,
+  alerting: Alerting,
+  group: string,
+  host: string,
+  why: string,
+): Json => ({
   name: `certificate of ${host}`,
   group,
   url: `https://${host}/`,
@@ -185,19 +215,17 @@ export const monitorConfig = (settings: UptimeSettings, alerting: Alerting): str
   }
   const externalEndpoints = settings.environments
     .filter((environment) => environment.heartbeat)
-    .map(
-      (environment): Json => ({
-        name: "alerting heartbeat",
-        group: environment.name,
-        token: fromEnvironment(heartbeatSecretOf(environment)),
-        heartbeat: { interval: settings.heartbeatInterval },
-        alerts: alertsOf(alerting, environment.name, {
-          "failure-threshold": 1,
-          "success-threshold": 1,
-          description: `${environment.name}'s alerting has sent no heartbeat for ${settings.heartbeatInterval}: its own alerts may not reach anyone. Check that it runs and reaches ${settings.hostname}.`,
-        }),
+    .map((environment): Json => ({
+      name: "alerting heartbeat",
+      group: environment.name,
+      token: fromEnvironment(heartbeatSecretOf(environment)),
+      heartbeat: { interval: settings.heartbeatInterval },
+      alerts: alertsOf(alerting, environment.name, {
+        "failure-threshold": 1,
+        "success-threshold": 1,
+        description: `${environment.name}'s alerting has sent no heartbeat for ${settings.heartbeatInterval}: its own alerts may not reach anyone. Check that it runs and reaches ${settings.hostname}.`,
       }),
-    );
+    }));
   const config: Json = {
     storage: { type: "sqlite", path: "/data/data.db" },
     web: { port: 8080 },
@@ -248,29 +276,28 @@ export const statusConfig = (settings: UptimeSettings, css: string): string => {
             ],
           }),
       "dashboard-heading": "Is Peal up?",
-      "dashboard-subheading": "The website, the docs, the web app, the API and short links, checked from outside every minute",
+      "dashboard-subheading":
+        "The website, the docs, the web app, the API and short links, checked from outside every minute",
       "default-sort-by": "name",
       "dark-mode": false,
       "custom-css": css,
     },
     endpoints: shown.flatMap((environment) =>
-      settings.checks.map(
-        (check): Json => ({
-          name: check.title,
-          group: `Peal ${environment.name}`,
-          url: `https://${environment.hostnames[check.host]}${check.path}`,
-          interval: settings.checkInterval,
-          client: { "ignore-redirect": true },
-          conditions: conditionsOf(check),
-          ui: {
-            "hide-conditions": true,
-            "hide-errors": true,
-            "hide-hostname": true,
-            "hide-port": true,
-            "hide-url": true,
-          },
-        }),
-      ),
+      settings.checks.map((check): Json => ({
+        name: check.title,
+        group: `Peal ${environment.name}`,
+        url: `https://${environment.hostnames[check.host]}${check.path}`,
+        interval: settings.checkInterval,
+        client: { "ignore-redirect": true },
+        conditions: conditionsOf(check),
+        ui: {
+          "hide-conditions": true,
+          "hide-errors": true,
+          "hide-hostname": true,
+          "hide-port": true,
+          "hide-url": true,
+        },
+      })),
     ),
   };
   // Gatus reads `$` as the start of a variable: the page's text has none to

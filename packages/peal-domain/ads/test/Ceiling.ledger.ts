@@ -88,5 +88,8 @@ export class Ledger extends Domain.Aggregate(
       CommitmentsOnlyGoDown: commitmentsOnlyGoDown,
     },
   },
-  { description: "The ceiling's state and rules, with the steps other decisions take on it, for its proof." },
+  {
+    description:
+      "The ceiling's state and rules, with the steps other decisions take on it, for its proof.",
+  },
 ) {}

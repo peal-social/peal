@@ -7,14 +7,21 @@ import { MessageId } from "./Message.id.ts";
 
 const settled = (v: MessageOutgoingState, messageId: MessageId): MessageOutgoingState => ({
   ...v,
-  messages: v.messages.map((message) => (message.messageId === messageId ? { ...message, pending: false } : message)),
+  messages: v.messages.map((message) =>
+    message.messageId === messageId ? { ...message, pending: false } : message,
+  ),
 });
 
 const MessageOutgoingState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),
   socialAccountId: Schema.NullOr(SocialAccountId),
   messages: Schema.Array(
-    Schema.Struct({ messageId: MessageId, text: Schema.String, pending: Schema.Boolean, humanAgent: Schema.Boolean }),
+    Schema.Struct({
+      messageId: MessageId,
+      text: Schema.String,
+      pending: Schema.Boolean,
+      humanAgent: Schema.Boolean,
+    }),
   ),
 });
 type MessageOutgoingState = typeof MessageOutgoingState.Type;
@@ -36,12 +43,23 @@ export class MessageOutgoing extends Domain.View(
       MessageWritten: (v, e) => ({
         workspaceId: e.workspaceId,
         socialAccountId: e.socialAccountId,
-        messages: [...v.messages, { messageId: e.messageId, text: e.text, pending: true, humanAgent: e.humanAgent ?? false }],
+        messages: [
+          ...v.messages,
+          {
+            messageId: e.messageId,
+            text: e.text,
+            pending: true,
+            humanAgent: e.humanAgent ?? false,
+          },
+        ],
       }),
       MessageSent: (v, e) => settled(v, e.messageId),
       MessageFailed: (v, e) => settled(v, e.messageId),
       MessageUnconfirmed: (v, e) => settled(v, e.messageId),
     },
   },
-  { description: "A conversation's messages sent from Peal, for the platforms' gate, in process only." },
+  {
+    description:
+      "A conversation's messages sent from Peal, for the platforms' gate, in process only.",
+  },
 ) {}

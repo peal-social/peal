@@ -71,7 +71,9 @@ export interface TransportOptions {
 const headersOf = (incoming: http.IncomingHttpHeaders): Record<string, string> =>
   Object.fromEntries(
     Object.entries(incoming).flatMap(([name, value]) =>
-      value === undefined ? [] : [[name.toLowerCase(), Array.isArray(value) ? value.join(", ") : value]],
+      value === undefined
+        ? []
+        : [[name.toLowerCase(), Array.isArray(value) ? value.join(", ") : value]],
     ),
   );
 
@@ -84,18 +86,26 @@ export const nodeTransport = (options: TransportOptions) =>
         Effect.suspend(() => {
           const { url } = destination;
           const hostname = url.hostname.replace(/^\[|\]$/gu, "");
-          const length = stream === undefined ? (body === null ? null : body.byteLength) : stream.length;
+          const length =
+            stream === undefined ? (body === null ? null : body.byteLength) : stream.length;
           const answered = Deferred.makeUnsafe<Answer, TransportFailed>();
-          const open = () => (options.secure ? https.request : http.request)({
-            host: destination.address,
-            family: destination.family,
-            port: options.port ?? (options.secure ? 443 : 80),
-            method,
-            path: `${url.pathname}${url.search}`,
-            headers: { ...headers, host: url.host, ...(length === null ? {} : { "content-length": String(length) }) },
-            ...(options.secure ? { servername: hostname, ...(options.ca === undefined ? {} : { ca: options.ca }) } : {}),
-            agent: false,
-          });
+          const open = () =>
+            (options.secure ? https.request : http.request)({
+              host: destination.address,
+              family: destination.family,
+              port: options.port ?? (options.secure ? 443 : 80),
+              method,
+              path: `${url.pathname}${url.search}`,
+              headers: {
+                ...headers,
+                host: url.host,
+                ...(length === null ? {} : { "content-length": String(length) }),
+              },
+              ...(options.secure
+                ? { servername: hostname, ...(options.ca === undefined ? {} : { ca: options.ca }) }
+                : {}),
+              agent: false,
+            });
           // Node refuses a header it cannot send (a line break in a value) by throwing, before anything leaves.
           let request: http.ClientRequest;
           try {
@@ -143,7 +153,9 @@ export const nodeTransport = (options: TransportOptions) =>
           // One chunk at a time: the next is read once this one left, so a slow host holds one chunk, not the file.
           const write = (chunk: Uint8Array) =>
             Effect.callback<void, TransportFailed>((resume) => {
-              request.write(chunk, (error) => resume(error ? Effect.fail(new TransportFailed()) : Effect.void));
+              request.write(chunk, (error) =>
+                resume(error ? Effect.fail(new TransportFailed()) : Effect.void),
+              );
             });
           let written = 0;
           const sending =
@@ -152,14 +164,21 @@ export const nodeTransport = (options: TransportOptions) =>
               : stream.chunks.pipe(
                   Stream.runForEach((chunk) => {
                     written += chunk.byteLength;
-                    return written > stream.length ? Effect.fail(new TransportFailed()) : write(chunk);
+                    return written > stream.length
+                      ? Effect.fail(new TransportFailed())
+                      : write(chunk);
                   }),
                   Effect.flatMap(() =>
-                    written === stream.length ? Effect.sync(() => request.end()) : Effect.fail(new TransportFailed()),
+                    written === stream.length
+                      ? Effect.sync(() => request.end())
+                      : Effect.fail(new TransportFailed()),
                   ),
                 );
           // The answer may come before the body is whole (a host refusing it early): it wins, the rest is not sent.
-          return Effect.raceFirst(Deferred.await(answered), Effect.andThen(sending, Effect.never)).pipe(
+          return Effect.raceFirst(
+            Deferred.await(answered),
+            Effect.andThen(sending, Effect.never),
+          ).pipe(
             Effect.ensuring(
               Effect.sync(() => {
                 settled = true;

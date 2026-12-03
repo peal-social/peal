@@ -4,7 +4,10 @@ import { RecyclingEnded } from "./EndRecycling.command.ts";
 import { RecyclingRuleId } from "./RecyclingRule.id.ts";
 
 /** The rule's occurrence `occurrence` is to be made, for `dueAt`: `Recycler` makes its post. */
-export class OccurrenceDue extends Domain.Event("OccurrenceDue", { occurrence: Schema.Int, dueAt: Schema.DateTimeUtc }) {}
+export class OccurrenceDue extends Domain.Event("OccurrenceDue", {
+  occurrence: Schema.Int,
+  dueAt: Schema.DateTimeUtc,
+}) {}
 
 /**
  * The rule's deadline, armed at its latest occurrence's time, so there is
@@ -15,6 +18,11 @@ export class OccurrenceDue extends Domain.Event("OccurrenceDue", { occurrence: S
  */
 export class MakeOccurrence extends Domain.Command(
   "MakeOccurrence",
-  { input: { ruleId: RecyclingRuleId, occurrence: Schema.Int }, events: [OccurrenceDue, RecyclingEnded] },
-  { description: "Marks a recycling rule's next occurrence due, or ends the rule past its ending." },
+  {
+    input: { ruleId: RecyclingRuleId, occurrence: Schema.Int },
+    events: [OccurrenceDue, RecyclingEnded],
+  },
+  {
+    description: "Marks a recycling rule's next occurrence due, or ends the rule past its ending.",
+  },
 ) {}

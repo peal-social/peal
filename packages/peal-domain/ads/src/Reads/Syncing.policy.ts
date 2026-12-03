@@ -14,14 +14,16 @@ import { Insights } from "./Insights.ts";
 export class Syncing extends Domain.Policy(
   "Syncing",
   { from: AdAccount, on: [AdAccountConnected] },
-  { description: "Puts each ad account on the sweep that reads its campaigns once it is connected." },
+  {
+    description: "Puts each ad account on the sweep that reads its campaigns once it is connected.",
+  },
 ) {}
 
 export const SyncingLive = Syncing.toLayer(
   Effect.gen(function* () {
     const insights = yield* Insights;
     return Effect.fn(function* ({ source, event, envelope }) {
-      yield* insights.schedule(event.workspaceId, source.id, new Date(DateTime.toEpochMillis(envelope.at)));
+      yield* insights.schedule(event.workspaceId, source.id, DateTime.toDate(envelope.at));
     });
   }),
 );

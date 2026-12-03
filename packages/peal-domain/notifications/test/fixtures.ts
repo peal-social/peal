@@ -1,13 +1,13 @@
 import { Story } from "@alchemy.run/domain/Story";
+import * as DateTime from "effect/DateTime";
+import * as Layer from "effect/Layer";
 import { member, person } from "peal-domain-shared/Actor";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as DateTime from "effect/DateTime";
-import * as Layer from "effect/Layer";
 import { MemoryNoticeIndex } from "../src/Inbox/NoticeIndex.ts";
 import { NoticeAddressed, type Reader } from "../src/Notice/AddressNotice.command.ts";
 import { type Audience, nobodyNamed } from "../src/Notice/Audience.ts";
@@ -41,20 +41,33 @@ export const at = (iso: string) => DateTime.makeUnsafe(iso);
 export const noticeId = NoticeId.make("publishing:settled:target-1:1");
 export const notice = Notice.ref(noticeId);
 
-export const failed: Kind = { _tag: "PostFailed", postId, socialAccountId, reason: "contentRejected" };
-export const tokenExpired: Kind = { _tag: "PostFailed", postId, socialAccountId, reason: "tokenExpired" };
+export const failed: Kind = {
+  _tag: "PostFailed",
+  postId,
+  socialAccountId,
+  reason: "contentRejected",
+};
+export const tokenExpired: Kind = {
+  _tag: "PostFailed",
+  postId,
+  socialAccountId,
+  reason: "tokenExpired",
+};
 export const published: Kind = { _tag: "PostPublished", postId, socialAccountId };
 export const reconnect: Kind = { _tag: "SocialAccountReconnectRequired", socialAccountId };
 
 export const byAuthor: Audience = { ...nobodyNamed, author };
 
-export const issue = (kind: Kind = failed, audience: Audience = byAuthor, id: NoticeId = noticeId) =>
-  new IssueNotice({ noticeId: id, workspaceId: ws, kind, audience });
+export const issue = (
+  kind: Kind = failed,
+  audience: Audience = byAuthor,
+  id: NoticeId = noticeId,
+) => IssueNotice.make({ noticeId: id, workspaceId: ws, kind, audience });
 
 export const issued = (iso: string, kind: Kind = failed, audience: Audience = byAuthor) =>
-  new NoticeIssued({ workspaceId: ws, kind, audience, issuedAt: at(iso) });
+  NoticeIssued.make({ workspaceId: ws, kind, audience, issuedAt: at(iso) });
 
-export const addressed = (...readers: ReadonlyArray<Reader>) => new NoticeAddressed({ readers });
+export const addressed = (...readers: ReadonlyArray<Reader>) => NoticeAddressed.make({ readers });
 
 /** The members' directory's answer: each member with the permissions asked about that they hold. */
 export const holding = (...members: ReadonlyArray<readonly [UserId, ReadonlyArray<string>]>) => ({
@@ -67,4 +80,7 @@ export const as = (userId: UserId, via?: Credential) =>
 
 /** An API key's member. */
 export const asKey = (userId: UserId) =>
-  Story.provide(CurrentActor, member(ws, ["post:read"], userId, { _tag: "ApiKey", keyId: "key-1" }));
+  Story.provide(
+    CurrentActor,
+    member(ws, ["post:read"], userId, { _tag: "ApiKey", keyId: "key-1" }),
+  );

@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { ArticleId } from "../Article/Article.id.ts";
 import { After, Outcome, Settlement } from "./Call.ts";
 

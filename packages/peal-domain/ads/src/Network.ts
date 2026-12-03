@@ -23,9 +23,9 @@ export const traits = {
  * counted by it, and survives a disconnection, a reconnection and a second
  * workspace connecting the same account.
  */
-export const NetworkAccountId = Schema.String.check(Schema.isPattern(/^(meta|google):[0-9]+$/u)).pipe(
-  Schema.brand("NetworkAccountId"),
-);
+export const NetworkAccountId = Schema.String.check(
+  Schema.isPattern(/^(meta|google):[0-9]+$/u),
+).pipe(Schema.brand("NetworkAccountId"));
 export type NetworkAccountId = typeof NetworkAccountId.Type;
 
 /** The network a network account is on. */

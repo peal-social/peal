@@ -24,7 +24,11 @@ export const assets = mediaSchema.table(
   },
   (table) => [
     // A workspace's files, newest first, paged by (created_at, asset_id).
-    index("assets_workspace_newest").on(table.workspaceId, table.createdAt.desc(), table.assetId.desc()),
+    index("assets_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.assetId.desc(),
+    ),
   ],
 );
 

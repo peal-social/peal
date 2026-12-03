@@ -34,7 +34,10 @@ export class Announcing extends Domain.Policy(
       ChangeFailed,
     ],
   },
-  { description: "Tells the webhooks, notifications, the inbox and analytics what became of a post." },
+  {
+    description:
+      "Tells the webhooks, notifications, the inbox and analytics what became of a post.",
+  },
 ) {}
 
 export const AnnouncingLive = Announcing.toLayer(
@@ -44,7 +47,11 @@ export const AnnouncingLive = Announcing.toLayer(
     return Effect.fn(function* ({ source, event, envelope }) {
       const post = yield* posts.get(source);
       if (post._tag !== "Created") return;
-      const told = { eventId: `${envelope.stream}:${envelope.seq}`, workspaceId: post.workspaceId, occurredAt: envelope.at };
+      const told = {
+        eventId: `${envelope.stream}:${envelope.seq}`,
+        workspaceId: post.workspaceId,
+        occurredAt: envelope.at,
+      };
       const targets: ReadonlyArray<OnSocialAccount> = post.targets.map((each) => ({
         targetId: each.targetId,
         socialAccountId: each.socialAccountId,
@@ -101,30 +108,70 @@ export const AnnouncingLive = Announcing.toLayer(
           const on = target(event.targetId);
           if (on === undefined) return;
           if (event.settlement._tag === "Published") {
-            return yield* announcements.announce({ ...told, _tag: "Live", postId, authorId, target: on, round: event.round });
+            return yield* announcements.announce({
+              ...told,
+              _tag: "Live",
+              postId,
+              authorId,
+              target: on,
+              round: event.round,
+            });
           }
           if (event.settlement._tag === "Unconfirmed") {
-            return yield* announcements.announce({ ...told, _tag: "Unconfirmed", postId, authorId, target: on, round: event.round });
+            return yield* announcements.announce({
+              ...told,
+              _tag: "Unconfirmed",
+              postId,
+              authorId,
+              target: on,
+              round: event.round,
+            });
           }
           return;
         }
         case "TargetRemoved": {
           const on = target(event.targetId);
           if (on === undefined) return;
-          return yield* announcements.announce({ ...told, _tag: "Unpublished", postId, target: on, alreadyGone: event.alreadyGone });
+          return yield* announcements.announce({
+            ...told,
+            _tag: "Unpublished",
+            postId,
+            target: on,
+            alreadyGone: event.alreadyGone,
+          });
         }
         case "TargetEdited": {
           const on = target(event.targetId);
           if (on === undefined) return;
-          return yield* announcements.announce({ ...told, _tag: "Edited", postId, target: on, part: event.part });
+          return yield* announcements.announce({
+            ...told,
+            _tag: "Edited",
+            postId,
+            target: on,
+            part: event.part,
+          });
         }
         case "ChangeFailed": {
           const on = target(event.targetId);
           const change = post.targets.find((each) => each.targetId === event.targetId)?.change;
-          if (on === undefined || change === undefined || change.changeId !== event.changeId) return;
+          if (on === undefined || change === undefined || change.changeId !== event.changeId)
+            return;
           return yield* change.kind === "unpublish"
-            ? announcements.announce({ ...told, _tag: "UnpublishFailed", postId, target: on, code: event.code })
-            : announcements.announce({ ...told, _tag: "EditFailed", postId, target: on, code: event.code, part: change.part ?? 0 });
+            ? announcements.announce({
+                ...told,
+                _tag: "UnpublishFailed",
+                postId,
+                target: on,
+                code: event.code,
+              })
+            : announcements.announce({
+                ...told,
+                _tag: "EditFailed",
+                postId,
+                target: on,
+                code: event.code,
+                part: change.part ?? 0,
+              });
         }
       }
     });

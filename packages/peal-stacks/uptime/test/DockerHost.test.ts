@@ -11,7 +11,10 @@ const sandboxTarget = sshTargetOf(serverSettings.sandbox.ssh, address);
 
 describe("the monitor's Docker host", () => {
   it("reaches the sandbox's engine through SSH's own tunnel, as the Servers stack says", () => {
-    assert.strictEqual(dockerHostOf(Option.none(), sandboxTarget), "ssh://ops@sandbox-ssh.peal.social");
+    assert.strictEqual(
+      dockerHostOf(Option.none(), sandboxTarget),
+      "ssh://ops@sandbox-ssh.peal.social",
+    );
   });
 
   it("never names the server's address while the sandbox's SSH rides the tunnel", () => {
@@ -19,6 +22,9 @@ describe("the monitor's Docker host", () => {
   });
 
   it("takes PEAL_UPTIME_DOCKER_HOST over it when the operator sets one", () => {
-    assert.strictEqual(dockerHostOf(Option.some("ssh://ops@peal-sandbox"), sandboxTarget), "ssh://ops@peal-sandbox");
+    assert.strictEqual(
+      dockerHostOf(Option.some("ssh://ops@peal-sandbox"), sandboxTarget),
+      "ssh://ops@peal-sandbox",
+    );
   });
 });

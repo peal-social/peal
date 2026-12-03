@@ -3,9 +3,17 @@ import * as Telegram from "@distilled.cloud/telegram/telegram";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { Attached, ChangeCall, File, Outcome, PlatformAdapter, PublishCall, Reached } from "../Adapter.ts";
-import { bodyAs, unknownOutcome } from "../Exchange.ts";
+import type {
+  Attached,
+  ChangeCall,
+  File,
+  Outcome,
+  PlatformAdapter,
+  PublishCall,
+  Reached,
+} from "../Adapter.ts";
 import { CallNotes } from "../CallNotes.ts";
+import { bodyAs, unknownOutcome } from "../Exchange.ts";
 import { MediaFiles, streamOf } from "../MediaFiles.ts";
 import { streamedForm } from "../Multipart.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
@@ -45,7 +53,10 @@ export interface TelegramSettings {
 const chatPattern = /^(?:@[A-Za-z]\w{3,31}|-?\d{1,20})$/u;
 
 // How a file goes out alone, and in an album.
-const kinds: ReadonlyMap<string, { readonly method: "photo" | "video" | "animation"; readonly album: "photo" | "video" | null }> = new Map([
+const kinds: ReadonlyMap<
+  string,
+  { readonly method: "photo" | "video" | "animation"; readonly album: "photo" | "video" | null }
+> = new Map([
   ["image/jpeg", { method: "photo", album: "photo" }],
   ["image/png", { method: "photo", album: "photo" }],
   ["image/gif", { method: "animation", album: null }],
@@ -63,21 +74,32 @@ export const sentOf = (platformPostId: string): Option.Option<Sent> => {
   const text = textPattern.exec(platformPostId)?.groups?.["id"];
   if (text !== undefined) return Option.some({ kind: "text", ids: [Number(text)] });
   const media = mediaPattern.exec(platformPostId)?.groups?.["ids"];
-  return media === undefined ? Option.none() : Option.some({ kind: "media", ids: media.split(",").map(Number) });
+  return media === undefined
+    ? Option.none()
+    : Option.some({ kind: "media", ids: media.split(",").map(Number) });
 };
 
 const MessageAnswer = Schema.Struct({
   message_id: Schema.Number,
   chat: Schema.Struct({ username: Schema.optionalKey(Schema.String) }),
 });
-type MessageAnswer = { readonly message_id: number; readonly chat: { readonly username?: string | undefined } };
-const AlbumAnswer = Schema.Struct({ ok: Schema.Literal(true), result: Schema.NonEmptyArray(MessageAnswer) });
+type MessageAnswer = {
+  readonly message_id: number;
+  readonly chat: { readonly username?: string | undefined };
+};
+const AlbumAnswer = Schema.Struct({
+  ok: Schema.Literal(true),
+  result: Schema.NonEmptyArray(MessageAnswer),
+});
 const OneAnswer = Schema.Struct({ ok: Schema.Literal(true), result: MessageAnswer });
 const ErrorAnswer = Schema.Struct({
   ok: Schema.Literal(false),
   error_code: Schema.Number,
   parameters: Schema.optionalKey(
-    Schema.Struct({ retry_after: Schema.optionalKey(Schema.Number), migrate_to_chat_id: Schema.optionalKey(Schema.Number) }),
+    Schema.Struct({
+      retry_after: Schema.optionalKey(Schema.Number),
+      migrate_to_chat_id: Schema.optionalKey(Schema.Number),
+    }),
   ),
 });
 
@@ -106,18 +128,29 @@ const readOwn =
     call.pipe(
       Effect.provide(ResponseValidation.lenient),
       Effect.flatMap((answer) =>
-        Option.match(Schema.decodeUnknownOption(schema)(answer), {
-          onNone: () => Effect.fail({ _tag: "TelegramParseError" as const }),
-          onSome: Effect.succeed,
-        }),
+        Effect.fromOption(Schema.decodeUnknownOption(schema)(answer), () => ({
+          _tag: "TelegramParseError" as const,
+        })),
       ),
     );
 
 /** Whether the bot may post in the chat: an administrator allowed to post in a channel; in a group, any member still allowed to send. */
-const mayPost = (chatType: string, member: { readonly status: string; readonly can_post_messages?: boolean | undefined; readonly can_send_messages?: boolean | undefined }) => {
+const mayPost = (
+  chatType: string,
+  member: {
+    readonly status: string;
+    readonly can_post_messages?: boolean | undefined;
+    readonly can_send_messages?: boolean | undefined;
+  },
+) => {
   if (member.status === "creator") return true;
-  if (chatType === "channel") return member.status === "administrator" && member.can_post_messages === true;
-  return member.status === "administrator" || member.status === "member" || (member.status === "restricted" && member.can_send_messages === true);
+  if (chatType === "channel")
+    return member.status === "administrator" && member.can_post_messages === true;
+  return (
+    member.status === "administrator" ||
+    member.status === "member" ||
+    (member.status === "restricted" && member.can_send_messages === true)
+  );
 };
 
 export const telegramAdapter = (settings: TelegramSettings) =>
@@ -133,40 +166,66 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     const signInFailure = (failure: SdkFailure, refused: (status: number) => SignInRefused) =>
       failure._tag === "Answered" && failure.status < 500 && failure.status !== 429
         ? refused(failure.status)
-        : new Unavailable({ code: failure._tag === "Answered" ? `http${failure.status}` : failure._tag === "NoAnswer" ? (failure.noAnswer.reason ?? "noAnswer") : "unreadableAnswer" });
+        : Unavailable.make({
+            code:
+              failure._tag === "Answered"
+                ? `http${failure.status}`
+                : failure._tag === "NoAnswer"
+                  ? (failure.noAnswer.reason ?? "noAnswer")
+                  : "unreadableAnswer",
+          });
 
-    const connect = ({ identifier, secret }: { readonly identifier: string; readonly secret: string }) =>
+    const connect = ({
+      identifier,
+      secret,
+    }: {
+      readonly identifier: string;
+      readonly secret: string;
+    }) =>
       Effect.gen(function* () {
         const token = secret.trim();
         const asked = identifier.trim();
-        if (!isBotToken(token)) return yield* new SignInRefused({ reason: "credentialsRefused" });
-        if (!chatPattern.test(asked)) return yield* new SignInRefused({ reason: "chatNotFound" });
+        if (!isBotToken(token)) return yield* SignInRefused.make({ reason: "credentialsRefused" });
+        if (!chatPattern.test(asked)) return yield* SignInRefused.make({ reason: "chatNotFound" });
         const bot = yield* Telegram.getMe({}).pipe(
           readOwn(BotAnswer),
           onBot(http, api, token),
-          Effect.mapError((failure) => signInFailure(failure, () => new SignInRefused({ reason: "credentialsRefused" }))),
+          Effect.mapError((failure) =>
+            signInFailure(failure, () => SignInRefused.make({ reason: "credentialsRefused" })),
+          ),
         );
         const chat = yield* Telegram.getChat({ chat_id: asked }).pipe(
           readOwn(ChatAnswer),
           onBot(http, api, token),
           Effect.mapError((failure) =>
-            signInFailure(failure, (status) => new SignInRefused({ reason: status === 401 ? "credentialsRefused" : "chatNotFound" })),
+            signInFailure(failure, (status) =>
+              SignInRefused.make({
+                reason: status === 401 ? "credentialsRefused" : "chatNotFound",
+              }),
+            ),
           ),
         );
-        if (chat.type === "private") return yield* new SignInRefused({ reason: "chatKindNotSupported" });
+        if (chat.type === "private")
+          return yield* SignInRefused.make({ reason: "chatKindNotSupported" });
         const member = yield* Telegram.getChatMember({ chat_id: chat.id, user_id: bot.id }).pipe(
           readOwn(MemberAnswer),
           onBot(http, api, token),
-          Effect.mapError((failure) => signInFailure(failure, () => new SignInRefused({ reason: "cannotPost" }))),
+          Effect.mapError((failure) =>
+            signInFailure(failure, () => SignInRefused.make({ reason: "cannotPost" })),
+          ),
         );
-        if (!mayPost(chat.type, member)) return yield* new SignInRefused({ reason: "cannotPost" });
+        if (!mayPost(chat.type, member)) return yield* SignInRefused.make({ reason: "cannotPost" });
         const title = chat.title === undefined || chat.title.trim() === "" ? null : chat.title;
         const reached: Reached = {
           platformAccountId: String(chat.id),
           handle: chat.username === undefined ? (title ?? String(chat.id)) : `@${chat.username}`,
           displayName: title,
           avatarUrl: null,
-          secret: { accessToken: token, refreshToken: null, account: { id: String(chat.id), server: null } },
+          secret: {
+            accessToken: token,
+            refreshToken: null,
+            account: { id: String(chat.id), server: null },
+          },
           lifetime: { _tag: "Lasting" },
           scopes: [],
         };
@@ -177,7 +236,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
 
     const chatOf = (call: { readonly grant: PublishCall["grant"] }) =>
       call.grant.secret.account?.id === undefined || call.grant.secret.account.id === ""
-        ? Effect.fail(new TokenRefused())
+        ? Effect.fail(TokenRefused.make())
         : Effect.succeed(call.grant.secret.account.id);
 
     /** What every send takes: silence, and the message it replies to (the first of the part before). */
@@ -186,14 +245,19 @@ export const telegramAdapter = (settings: TelegramSettings) =>
       const parent = call.replyTo === null ? Option.none() : sentOf(call.replyTo.parent);
       return {
         ...(options?.silent === true ? { disable_notification: true } : {}),
-        ...(Option.isSome(parent) && parent.value.ids[0] !== undefined ? { reply_parameters: { message_id: parent.value.ids[0] } } : {}),
+        ...(Option.isSome(parent) && parent.value.ids[0] !== undefined
+          ? { reply_parameters: { message_id: parent.value.ids[0] } }
+          : {}),
       };
     };
 
     const live = (id: string, first: MessageAnswer): Outcome => ({
       _tag: "Live",
       platformPostId: id,
-      permalink: first.chat.username === undefined ? null : `https://t.me/${first.chat.username}/${first.message_id}`,
+      permalink:
+        first.chat.username === undefined
+          ? null
+          : `https://t.me/${first.chat.username}/${first.message_id}`,
     });
 
     const caption = (text: string) => (text.trim() === "" ? {} : { caption: text });
@@ -202,10 +266,13 @@ export const telegramAdapter = (settings: TelegramSettings) =>
       supports_streaming: true,
       ...(file.metadata.width === null ? {} : { width: file.metadata.width }),
       ...(file.metadata.height === null ? {} : { height: file.metadata.height }),
-      ...(file.metadata.durationMs === null ? {} : { duration: Math.round(file.metadata.durationMs / 1000) }),
+      ...(file.metadata.durationMs === null
+        ? {}
+        : { duration: Math.round(file.metadata.durationMs / 1000) }),
     });
 
-    const asFile = (file: File, bytes: Uint8Array) => new globalThis.File([new Uint8Array(bytes)], file.fileName, { type: file.contentType });
+    const asFile = (file: File, bytes: Uint8Array) =>
+      new globalThis.File([new Uint8Array(bytes)], file.fileName, { type: file.contentType });
 
     // Uploads take longer than the API's calls.
     const upload = { timeout: "5 minutes" } as const;
@@ -226,7 +293,12 @@ export const telegramAdapter = (settings: TelegramSettings) =>
 
     /** A photo, through the SDK's form: an image is read whole (the Bot API takes 10 MB of one at most). */
     const sendPhoto = (call: PublishCall, chatId: string, file: File, bytes: Uint8Array) =>
-      Telegram.sendPhoto({ chat_id: chatId, ...caption(call.text), ...commonOf(call), photo: asFile(file, bytes) }).pipe(
+      Telegram.sendPhoto({
+        chat_id: chatId,
+        ...caption(call.text),
+        ...commonOf(call),
+        photo: asFile(file, bytes),
+      }).pipe(
         onBot(http, api, call.grant.secret.accessToken, upload),
         Effect.map((message) => live(`m:${message.message_id}`, message)),
         Effect.catch(sendFailure),
@@ -249,8 +321,16 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     ) =>
       Effect.gen(function* () {
         const form = streamedForm(
-          Object.entries(fields).map(([name, value]) => ({ name, value: typeof value === "string" ? value : JSON.stringify(value) })),
-          parts.map(({ name, file }) => ({ name, fileName: file.fileName, contentType: file.contentType, upload: streamOf(files, file) })),
+          Object.entries(fields).map(([name, value]) => ({
+            name,
+            value: typeof value === "string" ? value : JSON.stringify(value),
+          })),
+          parts.map(({ name, file }) => ({
+            name,
+            fileName: file.fileName,
+            contentType: file.contentType,
+            upload: streamOf(files, file),
+          })),
         );
         const answer = yield* http
           .send({
@@ -262,18 +342,28 @@ export const telegramAdapter = (settings: TelegramSettings) =>
             timeout: upload.timeout,
           })
           .pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)));
-        if ("_tag" in answer) return { _tag: "Ended" as const, outcome: yield* unknownOutcome(answer) };
+        if ("_tag" in answer)
+          return { _tag: "Ended" as const, outcome: yield* unknownOutcome(answer) };
         if (answer.status === 200) return { _tag: "Answered" as const, answer };
         const refused = bodyAs(ErrorAnswer)(answer);
         const outcome = yield* sendFailure(
           Option.isNone(refused)
-            ? { _tag: "Answered", status: answer.status >= 500 ? answer.status : 502, code: null, body: undefined, retryAfterMillis: null }
+            ? {
+                _tag: "Answered",
+                status: answer.status >= 500 ? answer.status : 502,
+                code: null,
+                body: undefined,
+                retryAfterMillis: null,
+              }
             : {
                 _tag: "Answered",
                 status: refused.value.error_code,
                 code: null,
                 body: refused.value,
-                retryAfterMillis: refused.value.parameters?.retry_after === undefined ? null : refused.value.parameters.retry_after * 1000,
+                retryAfterMillis:
+                  refused.value.parameters?.retry_after === undefined
+                    ? null
+                    : refused.value.parameters.retry_after * 1000,
               },
         );
         return { _tag: "Ended" as const, outcome };
@@ -283,26 +373,37 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     const sendOne = (call: PublishCall, chatId: string, file: File) =>
       Effect.gen(function* () {
         const method = kinds.get(file.contentType)?.method;
-        if (method !== "video" && method !== "animation") return yield* new MediaRefused({ code: "unsupportedType" });
+        if (method !== "video" && method !== "animation")
+          return yield* MediaRefused.make({ code: "unsupportedType" });
         const sent = yield* sendStreamed(
           call,
           method === "video" ? "sendVideo" : "sendAnimation",
-          { chat_id: chatId, ...caption(call.text), ...commonOf(call), ...(method === "video" ? videoFacts(file) : {}) },
+          {
+            chat_id: chatId,
+            ...caption(call.text),
+            ...commonOf(call),
+            ...(method === "video" ? videoFacts(file) : {}),
+          },
           [{ name: method, file }],
         );
         if (sent._tag === "Ended") return sent.outcome;
         const message = bodyAs(OneAnswer)(sent.answer);
-        if (Option.isNone(message)) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
+        if (Option.isNone(message))
+          return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         return live(`m:${message.value.result.message_id}`, message.value.result);
       });
 
     /** An album: two to ten photos and videos in one request, streamed (an album may hold ten videos). */
-    const sendAlbum = (call: PublishCall, chatId: string, held: ReadonlyArray<{ readonly file: File }>) =>
+    const sendAlbum = (
+      call: PublishCall,
+      chatId: string,
+      held: ReadonlyArray<{ readonly file: File }>,
+    ) =>
       Effect.gen(function* () {
         const items: Array<Record<string, unknown>> = [];
         for (const [index, { file }] of held.entries()) {
           const type = kinds.get(file.contentType)?.album ?? null;
-          if (type === null) return yield* new MediaRefused({ code: "unsupportedType" });
+          if (type === null) return yield* MediaRefused.make({ code: "unsupportedType" });
           items.push({
             type,
             media: `attach://file${index}`,
@@ -318,15 +419,23 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         );
         if (sent._tag === "Ended") return sent.outcome;
         const album = bodyAs(AlbumAnswer)(sent.answer);
-        if (Option.isNone(album)) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
+        if (Option.isNone(album))
+          return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         const [first] = album.value.result;
-        return live(`m:${album.value.result.map((message) => message.message_id).join(",")}`, first);
+        return live(
+          `m:${album.value.result.map((message) => message.message_id).join(",")}`,
+          first,
+        );
       });
 
     const delivered = (call: PublishCall, attached: Attached) =>
       Effect.gen(function* () {
-        const file = yield* files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId });
-        if (!kinds.has(file.contentType)) return yield* new MediaRefused({ code: "unsupportedType" });
+        const file = yield* files.deliver({
+          workspaceId: call.workspaceId,
+          assetId: attached.assetId,
+        });
+        if (!kinds.has(file.contentType))
+          return yield* MediaRefused.make({ code: "unsupportedType" });
         return { file };
       });
 
@@ -337,17 +446,28 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         return yield* Effect.scoped(
           Effect.gen(function* () {
             // One of the process's upload slots for the request when a file is large: it reads them one after another.
-            const largest = held.reduce<File | undefined>((found, { file }) => (found === undefined || file.byteSize > found.byteSize ? file : found), undefined);
+            const largest = held.reduce<File | undefined>(
+              (found, { file }) =>
+                found === undefined || file.byteSize > found.byteSize ? file : found,
+              undefined,
+            );
             if (largest !== undefined) yield* files.hold(largest);
             const [only] = held;
             // One photo goes through the SDK's form, read before the note (10 MB at most, the Bot API's bound for one).
-            const photo = held.length === 1 && only !== undefined && kinds.get(only.file.contentType)?.method === "photo" ? only.file : null;
+            const photo =
+              held.length === 1 &&
+              only !== undefined &&
+              kinds.get(only.file.contentType)?.method === "photo"
+                ? only.file
+                : null;
             const bytes = photo === null ? null : yield* files.bytes(photo);
             // The send that makes the post visible goes next: noted first, or nothing is sent.
             yield* notes.note(call.idempotencyKey, "send");
             if (held.length === 0) return yield* sendText(call, chatId);
-            if (photo !== null && bytes !== null) return yield* sendPhoto(call, chatId, photo, bytes);
-            if (held.length === 1 && only !== undefined) return yield* sendOne(call, chatId, only.file);
+            if (photo !== null && bytes !== null)
+              return yield* sendPhoto(call, chatId, photo, bytes);
+            if (held.length === 1 && only !== undefined)
+              return yield* sendOne(call, chatId, only.file);
             return yield* sendAlbum(call, chatId, held);
           }),
         );
@@ -362,7 +482,9 @@ export const telegramAdapter = (settings: TelegramSettings) =>
      */
     const resume = (call: PublishCall) =>
       Effect.flatMap(notes.read(call.idempotencyKey), (note) =>
-        Option.isNone(note) ? publish(call) : Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
+        Option.isNone(note)
+          ? publish(call)
+          : Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
       );
 
     // --- Changing -------------------------------------------------------
@@ -371,7 +493,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
       Effect.gen(function* () {
         const chatId = yield* chatOf(call);
         const sent = sentOf(call.platformPostId);
-        if (Option.isNone(sent)) return yield* new ContentRefused({ code: "invalidPlatformId" });
+        if (Option.isNone(sent)) return yield* ContentRefused.make({ code: "invalidPlatformId" });
         return { chatId, sent: sent.value };
       });
 
@@ -402,13 +524,17 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         const { chatId, sent } = yield* sentIn(call);
         const target = { chat_id: chatId, message_id: sent.ids[0] ?? 0 };
         const changed =
-          sent.kind === "text" ? Telegram.editMessageText({ ...target, text: call.text }) : Telegram.editMessageCaption({ ...target, caption: call.text });
+          sent.kind === "text"
+            ? Telegram.editMessageText({ ...target, text: call.text })
+            : Telegram.editMessageCaption({ ...target, caption: call.text });
         yield* changed.pipe(
           onBot(http, api, call.grant.secret.accessToken),
           Effect.asVoid,
           Effect.catch((failure) => {
             if (failure._tag === "Answered" && failure.status === 400) {
-              return call.resumed ? Effect.void : Effect.fail(new ContentRefused({ code: "editRefusedOrSame" }));
+              return call.resumed
+                ? Effect.void
+                : Effect.fail(ContentRefused.make({ code: "editRefusedOrSame" }));
             }
             return Effect.fail(plainFailure(failure));
           }),
@@ -426,4 +552,3 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     };
     return adapter;
   });
-

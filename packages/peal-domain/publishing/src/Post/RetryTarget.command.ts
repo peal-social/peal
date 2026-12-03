@@ -21,7 +21,10 @@ export class TargetNotFound extends Domain.Rejection(
  * sends now, from the part after the last that is live, and the post is
  * publishing again until it settles.
  */
-export class TargetRetried extends Domain.Event("TargetRetried", { targetId: PostTargetId, round: Schema.Int }) {}
+export class TargetRetried extends Domain.Event("TargetRetried", {
+  targetId: PostTargetId,
+  round: Schema.Int,
+}) {}
 
 /**
  * Send a failed or unconfirmed target again. An unconfirmed one may be live

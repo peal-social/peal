@@ -29,7 +29,14 @@ export class Media extends Domain.ExternalSystem(
   "Media",
   {
     release: { args: { assetId: MediaAssetId, holder: Holder, occurrence: Schema.String } },
-    hold: { args: { assetId: MediaAssetId, holder: Holder, workspaceId: WorkspaceId, occurrence: Schema.String } },
+    hold: {
+      args: {
+        assetId: MediaAssetId,
+        holder: Holder,
+        workspaceId: WorkspaceId,
+        occurrence: Schema.String,
+      },
+    },
   },
   { description: "The media library's holds, given back once an article is no longer on its way." },
 ) {}

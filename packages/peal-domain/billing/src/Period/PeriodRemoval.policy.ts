@@ -15,7 +15,9 @@ export const PeriodRemovalLive = PeriodRemoval.toLayer(
   Effect.gen(function* () {
     const periods = yield* Period;
     return Effect.fn(function* ({ source }) {
-      yield* periods.rewrite(source, new DropPeriod(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* periods
+        .rewrite(source, DropPeriod.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

@@ -12,7 +12,10 @@ import { StatusName } from "./BoostState.ts";
 export class CallInFlight extends Domain.Rejection(
   "CallInFlight",
   {},
-  { httpApiStatus: 409, description: "A request to the ad network is under way for this boost. Ask again in a moment." },
+  {
+    httpApiStatus: 409,
+    description: "A request to the ad network is under way for this boost. Ask again in a moment.",
+  },
 ) {}
 
 /**

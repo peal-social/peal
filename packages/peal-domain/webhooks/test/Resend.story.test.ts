@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { DeliveryCreated } from "../src/Delivery/CreateDelivery.command.ts";
 import { Delivery } from "../src/Delivery/Delivery.aggregate.ts";
@@ -12,10 +13,10 @@ import { DeliveryPending, ResendDelivery } from "../src/Delivery/ResendDelivery.
 import { EndpointNotEnabled } from "../src/Endpoint/EndpointNotEnabled.rejection.ts";
 import { EndpointNotFound } from "../src/Endpoint/EndpointNotFound.rejection.ts";
 import { EndpointUpdated } from "../src/Endpoint/UpdateEndpoint.command.ts";
-import { bodyOf } from "../src/Event/Body.ts";
-import { EventPublished } from "../src/Event/PublishEvent.command.ts";
-import { EventId } from "../src/Event/Event.id.ts";
+import { bodyOf as writeBody, type Published } from "../src/Event/Body.ts";
 import { Event } from "../src/Event/Event.aggregate.ts";
+import { EventId } from "../src/Event/Event.id.ts";
+import { EventPublished } from "../src/Event/PublishEvent.command.ts";
 import { type Outcome, Receivers } from "../src/Receivers.external.ts";
 import {
   as,
@@ -39,6 +40,9 @@ import {
   ws,
 } from "./fixtures.ts";
 
+// The body an event is sent with.
+const bodyOf = (event: Published): string => Effect.runSync(writeBody(event));
+
 const failed: Outcome = { _tag: "Answered", status: 500, excerpt: "Synthetic refusal" };
 const ok: Outcome = { _tag: "Answered", status: 200, excerpt: null };
 
@@ -48,12 +52,25 @@ const failedDelivery = (eventId = evt1) => {
   return [
     Story.given(
       Event.ref(eventId),
-      new EventPublished({ workspaceId: ws, occurredAt: at(t0), resourceId: postId, payload: published, sample: false, endpointIds: [ep1] }),
+      EventPublished.make({
+        workspaceId: ws,
+        occurredAt: at(t0),
+        resourceId: postId,
+        payload: published,
+        sample: false,
+        endpointIds: [ep1],
+      }),
     ),
     Story.given(
       Delivery.ref(deliveryId),
-      new DeliveryCreated({ workspaceId: ws, endpointId: ep1, eventId, type: "post.published", resourceId: postId }),
-      new AttemptRecorded({
+      DeliveryCreated.make({
+        workspaceId: ws,
+        endpointId: ep1,
+        eventId,
+        type: "post.published",
+        resourceId: postId,
+      }),
+      AttemptRecorded.make({
         attempt: { run: 1, number: 8, at: at(t0), durationMs: 30, outcome: failed },
         status: { _tag: "Failed", at: at(t0), reason: "exhausted" },
       }),
@@ -61,7 +78,13 @@ const failedDelivery = (eventId = evt1) => {
   ] as const;
 };
 
-const body = bodyOf({ eventId: evt1, workspaceId: ws, occurredAt: at(t0), payload: published, sample: false });
+const body = bodyOf({
+  eventId: evt1,
+  workspaceId: ws,
+  occurredAt: at(t0),
+  payload: published,
+  sample: false,
+});
 const later = "2026-12-01T09:00:00.000Z";
 
 describe("resending a delivery", () => {
@@ -71,13 +94,23 @@ describe("resending a delivery", () => {
       ...failedDelivery(),
       Story.clock(later),
       as(manager),
-      Story.when(new ResendDelivery({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws })),
-      Story.then(delivery1, new DeliveryResent({ deliveryId: deliveryId1, run: 2, delayMillis: 0 })),
-      Story.call(Receivers.send, { url: url1, eventId: evt1, body, secret: { current: secret1, previous: null } }),
+      Story.when(
+        ResendDelivery.make({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws }),
+      ),
+      Story.then(
+        delivery1,
+        DeliveryResent.make({ deliveryId: deliveryId1, run: 2, delayMillis: 0 }),
+      ),
+      Story.call(Receivers.send, {
+        url: url1,
+        eventId: evt1,
+        body,
+        secret: { current: secret1, previous: null },
+      }),
       Story.succeed(Receivers.send, { at: at(later), durationMs: 40, outcome: ok }),
       Story.then(
         delivery1,
-        new AttemptRecorded({
+        AttemptRecorded.make({
           attempt: { run: 2, number: 1, at: at(later), durationMs: 40, outcome: ok },
           status: { _tag: "Succeeded", at: at(later) },
         }),
@@ -90,15 +123,22 @@ describe("resending a delivery", () => {
       ...registered(),
       ...failedDelivery(),
       as(manager),
-      Story.when(new ResendDelivery({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws })),
-      Story.then(delivery1, new DeliveryResent({ deliveryId: deliveryId1, run: 2, delayMillis: 0 })),
+      Story.when(
+        ResendDelivery.make({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws }),
+      ),
+      Story.then(
+        delivery1,
+        DeliveryResent.make({ deliveryId: deliveryId1, run: 2, delayMillis: 0 }),
+      ),
       Story.call(Receivers.send, { eventId: evt1 }),
-      Story.when(new ResendDelivery({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws })),
-      Story.rejected(new DeliveryPending({ deliveryId: deliveryId1 })),
+      Story.when(
+        ResendDelivery.make({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws }),
+      ),
+      Story.rejected(DeliveryPending.make({ deliveryId: deliveryId1 })),
       Story.succeed(Receivers.send, { at: at(t0), durationMs: 40, outcome: ok }),
       Story.then(
         delivery1,
-        new AttemptRecorded({
+        AttemptRecorded.make({
           attempt: { run: 2, number: 1, at: at(t0), durationMs: 40, outcome: ok },
           status: { _tag: "Succeeded", at: at(t0) },
         }),
@@ -112,11 +152,17 @@ describe("resending a delivery", () => {
       ...failedDelivery(),
       Story.given(
         endpoint1,
-        new EndpointUpdated({ listing: listing({ status: { _tag: "Disabled", reason: "manual", at: at(t0) } }), headers: null, failingSince: null }),
+        EndpointUpdated.make({
+          listing: listing({ status: { _tag: "Disabled", reason: "manual", at: at(t0) } }),
+          headers: null,
+          failingSince: null,
+        }),
       ),
       as(manager),
-      Story.when(new ResendDelivery({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws })),
-      Story.rejected(new EndpointNotEnabled({ endpointId: ep1 })),
+      Story.when(
+        ResendDelivery.make({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws }),
+      ),
+      Story.rejected(EndpointNotEnabled.make({ endpointId: ep1 })),
     ),
   );
 
@@ -126,8 +172,10 @@ describe("resending a delivery", () => {
       ...registered(listing({ endpointId: ep2 })),
       ...failedDelivery(),
       as(manager),
-      Story.when(new ResendDelivery({ deliveryId: deliveryId1, endpointId: ep2, workspaceId: ws })),
-      Story.rejected(new DeliveryNotFound({ deliveryId: deliveryId1 })),
+      Story.when(
+        ResendDelivery.make({ deliveryId: deliveryId1, endpointId: ep2, workspaceId: ws }),
+      ),
+      Story.rejected(DeliveryNotFound.make({ deliveryId: deliveryId1 })),
     ),
   );
 
@@ -136,8 +184,14 @@ describe("resending a delivery", () => {
       ...registered(),
       ...failedDelivery(),
       as(manager, "ws-2"),
-      Story.when(new ResendDelivery({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: "ws-2" as typeof ws })),
-      Story.rejected(new EndpointNotFound({ endpointId: ep1 })),
+      Story.when(
+        ResendDelivery.make({
+          deliveryId: deliveryId1,
+          endpointId: ep1,
+          workspaceId: "ws-2" as typeof ws,
+        }),
+      ),
+      Story.rejected(EndpointNotFound.make({ endpointId: ep1 })),
     ),
   );
 
@@ -146,8 +200,10 @@ describe("resending a delivery", () => {
       ...registered(),
       ...failedDelivery(),
       as(reader),
-      Story.when(new ResendDelivery({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws })),
-      Story.rejected(new MissingPermission({ permission: "webhooks:manage" })),
+      Story.when(
+        ResendDelivery.make({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws }),
+      ),
+      Story.rejected(MissingPermission.make({ permission: "webhooks:manage" })),
     ),
   );
 });
@@ -164,15 +220,27 @@ describe("resending many deliveries", () => {
       ...failedDelivery(evt2),
       Story.clock(later),
       as(manager),
-      Story.when(new ResendDeliveries({ endpointId: ep1, workspaceId: ws, deliveryIds: [deliveryId1, missing, deliveryId2] })),
-      Story.then(delivery1, new DeliveryResent({ deliveryId: deliveryId1, run: 2, delayMillis: 0 })),
-      Story.then(Delivery.ref(deliveryId2), new DeliveryResent({ deliveryId: deliveryId2, run: 2, delayMillis: 250 })),
+      Story.when(
+        ResendDeliveries.make({
+          endpointId: ep1,
+          workspaceId: ws,
+          deliveryIds: [deliveryId1, missing, deliveryId2],
+        }),
+      ),
+      Story.then(
+        delivery1,
+        DeliveryResent.make({ deliveryId: deliveryId1, run: 2, delayMillis: 0 }),
+      ),
+      Story.then(
+        Delivery.ref(deliveryId2),
+        DeliveryResent.make({ deliveryId: deliveryId2, run: 2, delayMillis: 250 }),
+      ),
       Story.replied({ resent: [deliveryId1, deliveryId2] }),
       Story.call("first", Receivers.send, { eventId: evt1 }),
       Story.succeed("first", Receivers.send, { at: at(later), durationMs: 40, outcome: ok }),
       Story.then(
         delivery1,
-        new AttemptRecorded({
+        AttemptRecorded.make({
           attempt: { run: 2, number: 1, at: at(later), durationMs: 40, outcome: ok },
           status: { _tag: "Succeeded", at: at(later) },
         }),
@@ -182,7 +250,7 @@ describe("resending many deliveries", () => {
       Story.succeed("second", Receivers.send, { at: at(later), durationMs: 40, outcome: ok }),
       Story.then(
         Delivery.ref(deliveryId2),
-        new AttemptRecorded({
+        AttemptRecorded.make({
           attempt: { run: 2, number: 1, at: at(later), durationMs: 40, outcome: ok },
           status: { _tag: "Succeeded", at: at(later) },
         }),
@@ -196,12 +264,17 @@ describe("resending many deliveries", () => {
       ...failedDelivery(),
       Story.given(
         endpoint1,
-        new EndpointUpdated({ listing: listing({ status: { _tag: "Disabled", reason: "gone", at: at(t0) } }), headers: null, failingSince: null }),
+        EndpointUpdated.make({
+          listing: listing({ status: { _tag: "Disabled", reason: "gone", at: at(t0) } }),
+          headers: null,
+          failingSince: null,
+        }),
       ),
       as(manager),
-      Story.when(new ResendDeliveries({ endpointId: ep1, workspaceId: ws, deliveryIds: [deliveryId1] })),
-      Story.rejected(new EndpointNotEnabled({ endpointId: ep1 })),
+      Story.when(
+        ResendDeliveries.make({ endpointId: ep1, workspaceId: ws, deliveryIds: [deliveryId1] }),
+      ),
+      Story.rejected(EndpointNotEnabled.make({ endpointId: ep1 })),
     ),
   );
 });
-

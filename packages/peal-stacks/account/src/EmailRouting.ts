@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import type { Input } from "alchemy/Input";
 import * as Effect from "effect/Effect";
-
 import type { AccountSecrets, AccountSettings } from "./Settings.ts";
 
 /**
@@ -11,7 +10,7 @@ import type { AccountSecrets, AccountSettings } from "./Settings.ts";
 export const emailRouting = (
   settings: AccountSettings,
   secrets: AccountSecrets,
-  zoneId: Input<string>
+  zoneId: Input<string>,
 ) =>
   Effect.forEach(
     settings.forwardedLocals,
@@ -29,5 +28,5 @@ export const emailRouting = (
         ],
         actions: [{ type: "forward", value: [secrets.ownerEmail] }],
       }),
-    { discard: true }
+    { discard: true },
   );

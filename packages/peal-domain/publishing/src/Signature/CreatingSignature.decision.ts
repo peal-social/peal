@@ -4,8 +4,20 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { updatePosts } from "../Permissions.ts";
 import { isFreeFor, Name, NameInUse, NameTaken } from "../Saved/Name.aggregate.ts";
 import { nameKeyOf } from "../Saved/Name.id.ts";
-import { DefaultSignatureChosen, hasRoom, LimitReached, limits, Saved, Shelved } from "../Saved/Saved.aggregate.ts";
-import { CreateSignature, scopeKeyOf, SignatureCreated, SignatureExists } from "./CreateSignature.command.ts";
+import {
+  DefaultSignatureChosen,
+  hasRoom,
+  LimitReached,
+  limits,
+  Saved,
+  Shelved,
+} from "../Saved/Saved.aggregate.ts";
+import {
+  CreateSignature,
+  scopeKeyOf,
+  SignatureCreated,
+  SignatureExists,
+} from "./CreateSignature.command.ts";
 import { nameOfSignature, Signature } from "./Signature.aggregate.ts";
 
 /**
@@ -22,19 +34,33 @@ export class CreatingSignature extends Domain.Decision(CreateSignature, {
   }),
   decide: Effect.fn(function* ({ signature, name, saved }, cmd) {
     yield* memberWith(updatePosts, cmd.workspaceId);
-    if (signature.state._tag !== "Absent") return yield* new SignatureExists({ signatureId: cmd.signatureId });
-    if (!isFreeFor(name.state, cmd.signatureId)) return yield* new NameInUse({ name: cmd.name });
+    if (signature.state._tag !== "Absent")
+      return yield* SignatureExists.make({ signatureId: cmd.signatureId });
+    if (!isFreeFor(name.state, cmd.signatureId)) return yield* NameInUse.make({ name: cmd.name });
     if (!hasRoom(saved.state, "signature", cmd.signatureId)) {
-      return yield* new LimitReached({ kind: "signature", maximum: limits.signature });
+      return yield* LimitReached.make({ kind: "signature", maximum: limits.signature });
     }
     return [
       signature.record(
-        new SignatureCreated({ workspaceId: cmd.workspaceId, name: cmd.name, text: cmd.text, scope: cmd.scope }),
+        SignatureCreated.make({
+          workspaceId: cmd.workspaceId,
+          name: cmd.name,
+          text: cmd.text,
+          scope: cmd.scope,
+        }),
       ),
-      name.record(new NameTaken({ itemId: cmd.signatureId })),
-      saved.record(new Shelved({ kind: "signature", itemId: cmd.signatureId })),
+      name.record(NameTaken.make({ itemId: cmd.signatureId })),
+      saved.record(Shelved.make({ kind: "signature", itemId: cmd.signatureId })),
       ...(cmd.isDefault
-        ? [saved.record(new DefaultSignatureChosen({ scope: scopeKeyOf(cmd.scope), signatureId: cmd.signatureId, text: cmd.text }))]
+        ? [
+            saved.record(
+              DefaultSignatureChosen.make({
+                scope: scopeKeyOf(cmd.scope),
+                signatureId: cmd.signatureId,
+                text: cmd.text,
+              }),
+            ),
+          ]
         : []),
     ];
   }),

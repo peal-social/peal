@@ -1,15 +1,19 @@
 import type * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import type { Audience } from "peal-domain-notifications/Notice/Audience";
 import { Kind } from "peal-domain-notifications/Notice/Kind";
-import { Announcements, type Fact, type OnSocialAccount } from "peal-domain-publishing/Announcements";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import {
+  Announcements,
+  type Fact,
+  type OnSocialAccount,
+} from "peal-domain-publishing/Announcements";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { untrackRemoved } from "../Analytics/Reactions.ts";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
@@ -19,7 +23,9 @@ const platformOf = (socialAccountId: SocialAccountId) =>
   Effect.flatMap(SocialAccountsInternalApi.Client, (accounts) =>
     accounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
       Effect.orDie,
-      Effect.map((access) => (access === null || access._tag === "Unknown" ? null : access.platform)),
+      Effect.map((access) =>
+        access === null || access._tag === "Unknown" ? null : access.platform,
+      ),
     ),
   );
 
@@ -72,7 +78,13 @@ export const AnnouncementsLive = Layer.effect(
       | typeof SocialAccountsInternalApi.Client.Identifier
     >();
 
-    const tell = (fact: Fact, type: string, resourceId: string, socialAccountIds: ReadonlyArray<SocialAccountId>, data: Record<string, unknown>) =>
+    const tell = (
+      fact: Fact,
+      type: string,
+      resourceId: string,
+      socialAccountIds: ReadonlyArray<SocialAccountId>,
+      data: Record<string, unknown>,
+    ) =>
       publishEvent({
         eventId: fact.eventId,
         workspaceId: fact.workspaceId,
@@ -93,7 +105,8 @@ export const AnnouncementsLive = Layer.effect(
         }),
       );
 
-    const ids = (targets: ReadonlyArray<OnSocialAccount>) => targets.map((each) => each.socialAccountId);
+    const ids = (targets: ReadonlyArray<OnSocialAccount>) =>
+      targets.map((each) => each.socialAccountId);
 
     const announce = Effect.fn("Publishing.announce")(function* (fact: Fact) {
       switch (fact._tag) {
@@ -105,7 +118,9 @@ export const AnnouncementsLive = Layer.effect(
             targets: yield* Effect.forEach(fact.targets, withPlatform),
           });
         case "Unscheduled":
-          return yield* tell(fact, "post.unscheduled", fact.postId, ids(fact.targets), { postId: fact.postId });
+          return yield* tell(fact, "post.unscheduled", fact.postId, ids(fact.targets), {
+            postId: fact.postId,
+          });
         case "Cancelled":
           return yield* tell(fact, "post.cancelled", fact.postId, ids(fact.targets), {
             postId: fact.postId,
@@ -125,7 +140,11 @@ export const AnnouncementsLive = Layer.effect(
             { author: fact.authorId, except: fact.requestedBy },
           );
         case "Approved":
-          yield* tell(fact, "post.approved", fact.postId, ids(fact.targets), { postId: fact.postId, by: fact.by, late: fact.late });
+          yield* tell(fact, "post.approved", fact.postId, ids(fact.targets), {
+            postId: fact.postId,
+            by: fact.by,
+            late: fact.late,
+          });
           return yield* notice(
             fact,
             "approved",
@@ -133,7 +152,10 @@ export const AnnouncementsLive = Layer.effect(
             { author: fact.authorId, except: fact.decidedBy },
           );
         case "ChangesRequested":
-          yield* tell(fact, "post.changes_requested", fact.postId, ids(fact.targets), { postId: fact.postId, by: fact.by });
+          yield* tell(fact, "post.changes_requested", fact.postId, ids(fact.targets), {
+            postId: fact.postId,
+            by: fact.by,
+          });
           return yield* notice(
             fact,
             "changesRequested",
@@ -151,14 +173,22 @@ export const AnnouncementsLive = Layer.effect(
           return yield* notice(
             fact,
             "live",
-            { _tag: "PostPublished", postId: fact.postId, socialAccountId: fact.target.socialAccountId },
+            {
+              _tag: "PostPublished",
+              postId: fact.postId,
+              socialAccountId: fact.target.socialAccountId,
+            },
             { author: fact.authorId },
           );
         case "Unconfirmed":
           return yield* notice(
             fact,
             "unconfirmed",
-            { _tag: "PostUnconfirmed", postId: fact.postId, socialAccountId: fact.target.socialAccountId },
+            {
+              _tag: "PostUnconfirmed",
+              postId: fact.postId,
+              socialAccountId: fact.target.socialAccountId,
+            },
             { author: fact.authorId },
           );
         case "Unpublished": {
@@ -170,17 +200,26 @@ export const AnnouncementsLive = Layer.effect(
             removedAt: fact.occurredAt,
           });
           yield* inbox
-            .EndThread({ threadId: ThreadId.make(fact.target.targetId), reason: "removed" }, { commandId: `removed:${fact.eventId}` })
+            .EndThread(
+              { threadId: ThreadId.make(fact.target.targetId), reason: "removed" },
+              { commandId: `removed:${fact.eventId}` },
+            )
             .pipe(Effect.orDie);
           return yield* untrackRemoved(fact.target.targetId);
         }
         case "UnpublishFailed":
-          return yield* tell(fact, "post.unpublish_failed", fact.postId, [fact.target.socialAccountId], {
-            postId: fact.postId,
-            ...(yield* withPlatform(fact.target)),
-            code: fact.code,
-            failedAt: fact.occurredAt,
-          });
+          return yield* tell(
+            fact,
+            "post.unpublish_failed",
+            fact.postId,
+            [fact.target.socialAccountId],
+            {
+              postId: fact.postId,
+              ...(yield* withPlatform(fact.target)),
+              code: fact.code,
+              failedAt: fact.occurredAt,
+            },
+          );
         case "Edited":
           return yield* tell(fact, "post.edited", fact.postId, [fact.target.socialAccountId], {
             postId: fact.postId,
@@ -204,7 +243,11 @@ export const AnnouncementsLive = Layer.effect(
             reason: fact.reason,
           });
         case "FeedStopped":
-          return yield* notice(fact, "feedStopped", { _tag: "FeedStopped", feedId: fact.feedId, reason: fact.reason });
+          return yield* notice(fact, "feedStopped", {
+            _tag: "FeedStopped",
+            feedId: fact.feedId,
+            reason: fact.reason,
+          });
         case "FollowUpRuleStopped":
           return yield* notice(fact, "followUpRuleStopped", {
             _tag: "FollowUpRuleStopped",

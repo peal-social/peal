@@ -8,10 +8,13 @@ import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import { storage } from "./StorageSchema.ts";
 
-const failed = (cause: unknown) => new BetterAuthStorageError({ message: "Sign-in's storage failed", cause });
+const failed = (cause: unknown) =>
+  new BetterAuthStorageError({ message: "Sign-in's storage failed", cause });
 
 const expiry = (ttlSeconds: number | undefined) =>
-  ttlSeconds === undefined || ttlSeconds <= 0 ? null : sql`now() + make_interval(secs => ${ttlSeconds})`;
+  ttlSeconds === undefined || ttlSeconds <= 0
+    ? null
+    : sql`now() + make_interval(secs => ${ttlSeconds})`;
 
 /**
  * Better Auth's secondary storage on Postgres, in `auth.storage`: strongly
@@ -28,20 +31,26 @@ export const PostgresAuthStorage = <E, R>(url: Effect.Effect<Redacted.Redacted<s
       const db = yield* Drizzle.Postgres(url);
       const scope = yield* Effect.scope;
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
-        query.pipe(Scope.provide(scope), Effect.mapError(failed)) as Effect.Effect<A, BetterAuthStorageError>;
+        query.pipe(Scope.provide(scope), Effect.mapError(failed));
       const live = or(isNull(storage.expiresAt), gt(storage.expiresAt, sql`now()`));
 
       return SecondaryStorage.of({
         get: (key) =>
-          run(db.select({ value: storage.value }).from(storage).where(and(eq(storage.key, key), live))).pipe(
-            Effect.map((rows) => rows[0]?.value ?? null),
-          ),
+          run(
+            db
+              .select({ value: storage.value })
+              .from(storage)
+              .where(and(eq(storage.key, key), live)),
+          ).pipe(Effect.map((rows) => rows[0]?.value ?? null)),
         set: (key, value, ttlSeconds) =>
           run(
             db
               .insert(storage)
               .values({ key, value, expiresAt: expiry(ttlSeconds) })
-              .onConflictDoUpdate({ target: storage.key, set: { value, expiresAt: expiry(ttlSeconds) } }),
+              .onConflictDoUpdate({
+                target: storage.key,
+                set: { value, expiresAt: expiry(ttlSeconds) },
+              }),
           ).pipe(
             // A few expired keys go with each write, so the table keeps no more than what counts.
             Effect.andThen(
@@ -96,7 +105,9 @@ export const MemoryAuthStorage = Layer.effect(
     const entries = yield* Ref.make(new Map<string, Entry>());
     const now = () => Date.now();
     const alive = (entry: Entry | undefined) =>
-      entry !== undefined && (entry.expiresAt === null || entry.expiresAt > now()) ? entry : undefined;
+      entry !== undefined && (entry.expiresAt === null || entry.expiresAt > now())
+        ? entry
+        : undefined;
     const until = (ttlSeconds: number | undefined) =>
       ttlSeconds === undefined || ttlSeconds <= 0 ? null : now() + ttlSeconds * 1000;
     const change = <A>(f: (map: Map<string, Entry>) => A) =>
@@ -107,7 +118,8 @@ export const MemoryAuthStorage = Layer.effect(
 
     return SecondaryStorage.of({
       get: (key) => Effect.map(Ref.get(entries), (map) => alive(map.get(key))?.value ?? null),
-      set: (key, value, ttlSeconds) => change((map) => void map.set(key, { value, expiresAt: until(ttlSeconds) })),
+      set: (key, value, ttlSeconds) =>
+        change((map) => void map.set(key, { value, expiresAt: until(ttlSeconds) })),
       delete: (key) => change((map) => void map.delete(key)),
       getAndDelete: (key) =>
         change((map) => {

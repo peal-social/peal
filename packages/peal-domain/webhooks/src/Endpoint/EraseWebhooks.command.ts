@@ -9,7 +9,9 @@ import { EndpointId } from "./Endpoint.id.ts";
  * endpoints it had (`endpointIds`), their secrets, their deliveries and
  * the events those carried.
  */
-export class WebhooksErased extends Domain.Event("WebhooksErased", { endpointIds: Schema.Array(EndpointId) }) {}
+export class WebhooksErased extends Domain.Event("WebhooksErased", {
+  endpointIds: Schema.Array(EndpointId),
+}) {}
 
 /**
  * Erase everything the workspace has of webhooks. Sent by the workspace's
@@ -20,5 +22,8 @@ export class WebhooksErased extends Domain.Event("WebhooksErased", { endpointIds
 export class EraseWebhooks extends Domain.Command(
   "EraseWebhooks",
   { input: { workspaceId: WorkspaceId }, events: [WebhooksErased] },
-  { description: "Removes a workspace's endpoints, their secrets, their deliveries and their events." },
+  {
+    description:
+      "Removes a workspace's endpoints, their secrets, their deliveries and their events.",
+  },
 ) {}

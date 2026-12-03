@@ -13,7 +13,10 @@ export class InvalidRange extends Domain.Rejection(
 ) {}
 
 /** The refusal of a range, if it has one. */
-export const checkRange = (range: { readonly since: Day; readonly until: Day }): InvalidRange | undefined => {
+export const checkRange = (range: {
+  readonly since: Day;
+  readonly until: Day;
+}): InvalidRange | undefined => {
   const days = daysBetween(range.since, range.until);
-  return days < 1 || days > maxRangeDays ? new InvalidRange({ maxDays: maxRangeDays }) : undefined;
+  return days < 1 || days > maxRangeDays ? InvalidRange.make({ maxDays: maxRangeDays }) : undefined;
 };

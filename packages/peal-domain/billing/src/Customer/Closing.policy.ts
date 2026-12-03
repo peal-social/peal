@@ -22,7 +22,8 @@ export const ClosingLive = Closing.toLayer(
     return Effect.fn(function* ({ event }) {
       yield* Effect.forEach(
         event.subscriptions,
-        (subscriptionId) => payments.endSubscription({ subscriptionId, idempotencyKey: `close-${subscriptionId}` }),
+        (subscriptionId) =>
+          payments.endSubscription({ subscriptionId, idempotencyKey: `close-${subscriptionId}` }),
         { discard: true },
       );
     });

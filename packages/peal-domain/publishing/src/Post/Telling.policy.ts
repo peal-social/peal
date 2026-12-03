@@ -12,7 +12,10 @@ import { Webhooks } from "./Webhooks.ts";
 export class Telling extends Domain.Policy(
   "Telling",
   { from: Post, on: [TargetSettled] },
-  { description: "Tells the workspace's webhook endpoints how a post's round ended on each social account." },
+  {
+    description:
+      "Tells the workspace's webhook endpoints how a post's round ended on each social account.",
+  },
 ) {}
 
 export const TellingLive = Telling.toLayer(

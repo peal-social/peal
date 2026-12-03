@@ -16,7 +16,8 @@ import { type TimeZone, zoneOf } from "./TimeZone.ts";
 //   the earlier offset: 02:30 on 25 October 2026 in Paris is 02:30 CEST
 //   (00:30 UTC), so a daily post goes out once that day.
 
-const between = (minimum: number, maximum: number) => Schema.Int.check(Schema.isBetween({ minimum, maximum }));
+const between = (minimum: number, maximum: number) =>
+  Schema.Int.check(Schema.isBetween({ minimum, maximum }));
 
 interface CalendarParts {
   readonly year: number;
@@ -26,7 +27,10 @@ interface CalendarParts {
 
 // The day must exist in that month: 30 February rolls over to March.
 const isCalendarDate = (date: CalendarParts): boolean =>
-  Option.exists(DateTime.make(date), (midnight) => DateTime.getPartUtc(midnight, "day") === date.day);
+  Option.exists(
+    DateTime.make(date),
+    (midnight) => DateTime.getPartUtc(midnight, "day") === date.day,
+  );
 
 /** A calendar date, such as 29 March 2026, in no zone. */
 export const LocalDate = Schema.Struct({
@@ -72,14 +76,24 @@ const transitionBetween = (before: DateTime.Zoned, after: DateTime.Zoned): DateT
  * The instant a wall-clock date and time names in a zone, by the rule above
  * for times the clocks skip or repeat.
  */
-export const fromWallClock = (date: LocalDate, time: LocalTime, timeZone: TimeZone): DateTime.Utc => {
+export const fromWallClock = (
+  date: LocalDate,
+  time: LocalTime,
+  timeZone: TimeZone,
+): DateTime.Utc => {
   const zone = zoneOf(timeZone);
   const wallClock = DateTime.makeUnsafe({ ...date, ...time });
   // "earlier" takes the first of two repeated times. In a gap it lands
   // before the jump, on another wall clock.
-  const earlier = DateTime.setZone(wallClock, zone, { adjustForTimeZone: true, disambiguation: "earlier" });
+  const earlier = DateTime.setZone(wallClock, zone, {
+    adjustForTimeZone: true,
+    disambiguation: "earlier",
+  });
   if (showsWallClock(earlier, date, time)) return DateTime.toUtc(earlier);
   // In a gap, "later" lands after the jump, so the transition lies between.
-  const later = DateTime.setZone(wallClock, zone, { adjustForTimeZone: true, disambiguation: "later" });
+  const later = DateTime.setZone(wallClock, zone, {
+    adjustForTimeZone: true,
+    disambiguation: "later",
+  });
   return DateTime.toUtc(transitionBetween(earlier, later));
 };

@@ -12,11 +12,39 @@ import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Proto
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type CommentsRead, type InboxAdapter, type ReadComment, type Sending, type CommentCalls, InboxRefused } from "../../Inbox/InboxPlatforms.ts";
+import {
+  type CommentsRead,
+  type InboxAdapter,
+  type ReadComment,
+  type Sending,
+  type CommentCalls,
+  InboxRefused,
+} from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
+import {
+  type As,
+  decoded,
+  graph,
+  type GraphUsage,
+  IdText,
+  instantOf,
+  type MetaApp,
+  type MetaHosts,
+  nextCursor,
+  Paging,
+  refusalOf,
+} from "../Meta/Graph.ts";
+import {
+  foundAmong,
+  inboxUsage,
+  type MessagingSettings,
+  metaMessages,
+  moderated,
+  readFailed,
+  replyCodes,
+  sendFailed,
+} from "../Meta/MetaInbox.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
-import { type As, decoded, graph, type GraphUsage, IdText, instantOf, type MetaApp, type MetaHosts, nextCursor, Paging, refusalOf } from "../Meta/Graph.ts";
-import { foundAmong, inboxUsage, type MessagingSettings, metaMessages, moderated, readFailed, replyCodes, sendFailed } from "../Meta/MetaInbox.ts";
 import { instagramLoginMessageScope, instagramPageMessageScopes } from "./InstagramAdapter.ts";
 
 // An Instagram account's comments and messages, by either way in (old
@@ -50,14 +78,22 @@ const Made = Schema.Struct({ id: Schema.String });
 
 const maxPages = 20;
 
-export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; readonly hosts: MetaHosts; readonly messaging?: MessagingSettings }) =>
+export const instagramInbox = (settings: {
+  readonly metaApp: MetaApp | null;
+  readonly hosts: MetaHosts;
+  readonly messaging?: MessagingSettings;
+}) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
     const viaLogin = (secret: Secret) => secret.account?.server === "instagramLogin";
     const as = (secret: Secret): As =>
       viaLogin(secret)
         ? { token: secret.accessToken, origin: settings.hosts.instagramGraph, proofOf: null }
-        : { token: secret.accessToken, origin: settings.hosts.facebookGraph, proofOf: settings.metaApp };
+        : {
+            token: secret.accessToken,
+            origin: settings.hosts.facebookGraph,
+            proofOf: settings.metaApp,
+          };
     const on = <A, E extends { readonly _tag: string }>(
       secret: Secret,
       effect: Effect.Effect<A, E, MetaBusinessOpContext>,
@@ -67,7 +103,13 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
 
     const readOf = (
       secret: Secret,
-      comment: { readonly id: string; readonly text?: string | undefined; readonly timestamp: string; readonly username?: string | undefined; readonly from?: typeof Author.Type | undefined },
+      comment: {
+        readonly id: string;
+        readonly text?: string | undefined;
+        readonly timestamp: string;
+        readonly username?: string | undefined;
+        readonly from?: typeof Author.Type | undefined;
+      },
       parentId: string | null,
     ): ReadComment | null => {
       const written = instantOf(comment.timestamp);
@@ -77,7 +119,14 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
       return {
         platformCommentId: comment.id,
         parentId,
-        author: authorId === null ? null : { platformId: authorId, handle: username === undefined ? "" : `@${username}`, displayName: null },
+        author:
+          authorId === null
+            ? null
+            : {
+                platformId: authorId,
+                handle: username === undefined ? "" : `@${username}`,
+                displayName: null,
+              },
         fromSocialAccount: authorId === accountOf(secret),
         text: comment.text ?? "",
         permalink: null,
@@ -92,12 +141,25 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
         let after: string | null = null;
         for (let page = 0; page < maxPages; page += 1) {
           // Meta's limits near: what was read is kept, the rest waits for the next run.
-          if (usage.past()) return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
+          if (usage.past())
+            return {
+              _tag: "Read",
+              complete: false,
+              comments,
+              refreshBy: null,
+            } satisfies CommentsRead;
           const listed = yield* on(
             secret,
             listIGMediaComments({
               ig_media_id: platformPostId,
-              fields: ["id", "text", "timestamp", "username", "from", "replies{id,text,timestamp,username,from}"],
+              fields: [
+                "id",
+                "text",
+                "timestamp",
+                "username",
+                "from",
+                "replies{id,text,timestamp,username,from}",
+              ],
               limit: 25,
               ...(after === null ? {} : { after }),
             }),
@@ -112,16 +174,22 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
             }
           }
           after = nextCursor(listed.paging);
-          if (after === null) return { _tag: "Read", complete: true, comments, refreshBy: null } satisfies CommentsRead;
+          if (after === null)
+            return {
+              _tag: "Read",
+              complete: true,
+              comments,
+              refreshBy: null,
+            } satisfies CommentsRead;
         }
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       }).pipe(
         Effect.catch((failed) => {
           if (failed._tag === "Answered" && refusalOf(failed)._tag === "gone") {
             return on(secret, getIGUser({ ig_user_id: accountOf(secret), fields: ["id"] })).pipe(
-              Effect.matchEffect({
-                onFailure: () => Effect.succeed<CommentsRead>({ _tag: "PutOff", until: null }),
-                onSuccess: () => Effect.succeed<CommentsRead>({ _tag: "Missing" }),
+              Effect.match({
+                onFailure: (): CommentsRead => ({ _tag: "PutOff", until: null }),
+                onSuccess: (): CommentsRead => ({ _tag: "Missing" }),
               }),
             );
           }
@@ -134,12 +202,20 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
         Effect.flatMap(decoded(Made)),
         Effect.matchEffect({
           onFailure: (failed) => sendFailed(failed, replyCodes),
-          onSuccess: ({ id }) => Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
+          onSuccess: ({ id }) =>
+            Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
         }),
       );
 
     const findReply: CommentCalls["findReply"] = ({ secret, platformCommentId, text, startedAt }) =>
-      on(secret, listIGCommentReplies({ ig_comment_id: platformCommentId, fields: ["id", "text", "timestamp", "from"], limit: 100 })).pipe(
+      on(
+        secret,
+        listIGCommentReplies({
+          ig_comment_id: platformCommentId,
+          fields: ["id", "text", "timestamp", "from"],
+          limit: 100,
+        }),
+      ).pipe(
         Effect.flatMap(decoded(Replies)),
         Effect.map(({ data, paging }) =>
           nextCursor(paging) !== null
@@ -147,7 +223,8 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
             : foundAmong(
                 data.map((each) => ({
                   id: each.id,
-                  fromAccount: each.from !== undefined && String(each.from.id) === accountOf(secret),
+                  fromAccount:
+                    each.from !== undefined && String(each.from.id) === accountOf(secret),
                   text: each.text ?? "",
                   at: instantOf(each.timestamp),
                 })),
@@ -158,12 +235,16 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
         Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
       );
 
-    const messages = metaMessages(http, as, "instagram", (secret) =>
-      secret.scopes === undefined
-        ? true
-        : viaLogin(secret)
-          ? secret.scopes.includes(instagramLoginMessageScope)
-          : instagramPageMessageScopes.every((scope) => secret.scopes?.includes(scope)),
+    const messages = metaMessages(
+      http,
+      as,
+      "instagram",
+      (secret) =>
+        secret.scopes === undefined
+          ? true
+          : viaLogin(secret)
+            ? secret.scopes.includes(instagramLoginMessageScope)
+            : instagramPageMessageScopes.every((scope) => secret.scopes?.includes(scope)),
       settings.messaging,
     );
 
@@ -175,7 +256,10 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
           action,
           action === "delete"
             ? on(secret, deleteIGComment({ ig_comment_id: platformCommentId }))
-            : on(secret, updateIGComment({ ig_comment_id: platformCommentId, hide: action === "hide" })),
+            : on(
+                secret,
+                updateIGComment({ ig_comment_id: platformCommentId, hide: action === "hide" }),
+              ),
         ),
       messages: {
         ...messages.messages,
@@ -183,16 +267,25 @@ export const instagramInbox = (settings: { readonly metaApp: MetaApp | null; rea
         // once they are off. An account reached through its Page has its events carried by the Page's subscription.
         follow: ({ secret }) =>
           viaLogin(secret)
-            ? on(secret, createIGUserForIGOnlyAPISubscribedApps({ ig_user_for_ig_only_api_id: "me", subscribed_fields: ["messages"] })).pipe(
+            ? on(
+                secret,
+                createIGUserForIGOnlyAPISubscribedApps({
+                  ig_user_for_ig_only_api_id: "me",
+                  subscribed_fields: ["messages"],
+                }),
+              ).pipe(
                 Effect.asVoid,
-                Effect.mapError(() => new InboxRefused({ reason: "platformUnavailable" })),
+                Effect.mapError(() => InboxRefused.make({ reason: "platformUnavailable" })),
               )
             : Effect.void,
         unfollow: ({ secret }) =>
           viaLogin(secret)
-            ? on(secret, deleteIGUserForIGOnlyAPISubscribedApps({ ig_user_for_ig_only_api_id: "me" })).pipe(
+            ? on(
+                secret,
+                deleteIGUserForIGOnlyAPISubscribedApps({ ig_user_for_ig_only_api_id: "me" }),
+              ).pipe(
                 Effect.asVoid,
-                Effect.mapError(() => new InboxRefused({ reason: "platformUnavailable" })),
+                Effect.mapError(() => InboxRefused.make({ reason: "platformUnavailable" })),
               )
             : Effect.void,
       },

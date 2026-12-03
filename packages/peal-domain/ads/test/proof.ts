@@ -14,7 +14,10 @@ export const holdsFor = (
   commands: ReadonlyArray<string>,
 ): ReadonlyArray<string> => {
   const problems: Array<string> = [];
-  const verdicts = new Map<string, ReadonlyArray<{ readonly command: string; readonly verdict: Prove.Verdict }>>();
+  const verdicts = new Map<
+    string,
+    ReadonlyArray<{ readonly command: string; readonly verdict: Prove.Verdict }>
+  >();
   for (const invariant of report.invariants) {
     verdicts.set(invariant.name, invariant.commands);
     if (!invariant.initial) problems.push(`${invariant.name} does not hold on the initial state`);
@@ -34,8 +37,14 @@ export const holdsFor = (
     }
   }
   for (const row of report.commands)
-    if (commands.includes(row.command) && row.schema._tag !== "Proved" && row.schema._tag !== "Bounded")
-      problems.push(`${row.command} may leave the state outside its schema: ${JSON.stringify(row.schema)}`);
+    if (
+      commands.includes(row.command) &&
+      row.schema._tag !== "Proved" &&
+      row.schema._tag !== "Bounded"
+    )
+      problems.push(
+        `${row.command} may leave the state outside its schema: ${JSON.stringify(row.schema)}`,
+      );
   return problems;
 };
 

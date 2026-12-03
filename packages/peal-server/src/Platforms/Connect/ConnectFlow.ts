@@ -1,9 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { AttemptId } from "peal-domain-social-accounts/Attempt/Attempt.id";
-import { ChoiceId } from "peal-domain-social-accounts/Choice/Choice.id";
-import { Login, type Platform } from "peal-domain-social-accounts/Platform";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { WorkspaceId, WorkspaceId as WorkspaceIdSchema } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -12,18 +7,27 @@ import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { claimOf, connectReached, type SocialAccountsClient } from "../../SocialAccounts/Connect.ts";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId, WorkspaceId as WorkspaceIdSchema } from "peal-domain-shared/Workspace.id";
+import { AttemptId } from "peal-domain-social-accounts/Attempt/Attempt.id";
+import { ChoiceId } from "peal-domain-social-accounts/Choice/Choice.id";
+import { Login, type Platform } from "peal-domain-social-accounts/Platform";
+import { publicUrlConfig } from "../../PublicUrl.ts";
+import {
+  claimOf,
+  connectReached,
+  type SocialAccountsClient,
+} from "../../SocialAccounts/Connect.ts";
 import { TokenCipher } from "../../SocialAccounts/TokenCipher.ts";
 import { Secret, TokenVault } from "../../SocialAccounts/TokenVault.ts";
 import type { Reached, RedirectSignIn } from "../Adapter.ts";
+import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
+// The server's quota ledger (`platforms.quota_days`), which counts LinkedIn's and Google's calls too.
+import { QuotaLedger } from "../Google/Quota.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import type { Unavailable } from "../Refusal/Unavailable.ts";
 import { PlatformAdapters } from "../Registry.ts";
 import { SignInStore } from "./SignInStore.ts";
-import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
-// The server's quota ledger (`platforms.quota_days`), which counts LinkedIn's and Google's calls too.
-import { QuotaLedger } from "../Google/Quota.ts";
-import { publicUrlConfig } from "../../PublicUrl.ts";
 
 /** The server has no sign-in of this kind for the platform: nothing is offered. */
 
@@ -32,7 +36,11 @@ import { publicUrlConfig } from "../../PublicUrl.ts";
  * there: RFC 6749's `access_denied`, and LinkedIn's own for a sign-in or a
  * consent cancelled.
  */
-const declined: ReadonlySet<string> = new Set(["access_denied", "user_cancelled_login", "user_cancelled_authorize"]);
+const declined: ReadonlySet<string> = new Set([
+  "access_denied",
+  "user_cancelled_login",
+  "user_cancelled_authorize",
+]);
 
 /**
  * What a callback's OAuth error says: `denied` for the person's own
@@ -42,10 +50,13 @@ const declined: ReadonlySet<string> = new Set(["access_denied", "user_cancelled_
  */
 const refusedOnPage = (platform: string, error: string) =>
   declined.has(error)
-    ? Effect.fail(new SignInRefused({ reason: "denied" }))
+    ? Effect.fail(SignInRefused.make({ reason: "denied" }))
     : Effect.logWarning("The platform's page refused the sign-in").pipe(
-        Effect.annotateLogs({ "peal.platform": platform, "oauth.error": /^[a-z_]{1,64}$/u.test(error) ? error : "unreadable" }),
-        Effect.andThen(Effect.fail(new SignInRefused({ reason: "failed" }))),
+        Effect.annotateLogs({
+          "peal.platform": platform,
+          "oauth.error": /^[a-z_]{1,64}$/u.test(error) ? error : "unreadable",
+        }),
+        Effect.andThen(Effect.fail(SignInRefused.make({ reason: "failed" }))),
       );
 
 export class NotConnectable extends Schema.TaggedError<NotConnectable>()("NotConnectable", {}) {}
@@ -80,15 +91,13 @@ const drawn = () => {
 const digestOf = (value: string) => createHash("sha256").update(value).digest("hex");
 
 /** One account offered in a choice, as kept: its profile and token set. */
-const KeptReached = Schema.fromJsonString(
-  Schema.toCodecJson(Schema.Struct({
-    platformAccountId: Schema.String,
-    handle: Schema.String,
-    displayName: Schema.NullOr(Schema.String),
-    avatarUrl: Schema.NullOr(Schema.String),
-    secret: Secret,
-  })),
-);
+const KeptReached = Schema.Struct({
+  platformAccountId: Schema.String,
+  handle: Schema.String,
+  displayName: Schema.NullOr(Schema.String),
+  avatarUrl: Schema.NullOr(Schema.String),
+  secret: Secret,
+}).pipe(Schema.toCodecJson, Schema.fromJsonString);
 
 /** Where a choice's picks go, kept with it. */
 const ChoiceKept = Schema.fromJsonString(
@@ -114,13 +123,21 @@ export type Ended =
       /** What the browser sends back with its pick; the server keeps only its digest. */
       readonly selection: string;
       readonly expiresAt: DateTime.Utc;
-      readonly options: ReadonlyArray<{ readonly platformAccountId: string; readonly handle: string; readonly displayName: string | null }>;
+      readonly options: ReadonlyArray<{
+        readonly platformAccountId: string;
+        readonly handle: string;
+        readonly displayName: string | null;
+      }>;
     };
 
 const connectedOf = (
   socialAccountId: SocialAccountId,
   reached: Pick<Reached, "handle" | "displayName">,
-): ConnectedAccount => ({ socialAccountId, handle: reached.handle, displayName: reached.displayName });
+): ConnectedAccount => ({
+  socialAccountId,
+  handle: reached.handle,
+  displayName: reached.displayName,
+});
 
 const endedWith = (accounts: ReadonlyArray<ConnectedAccount>): Ended => ({
   _tag: "Connected",
@@ -181,7 +198,11 @@ export class ConnectFlow extends Context.Service<
     readonly choose: (
       client: SocialAccountsClient,
       headers: Headers.Headers,
-      request: { readonly platform: Platform; readonly selection: string; readonly picked: ReadonlyArray<string> },
+      request: {
+        readonly platform: Platform;
+        readonly selection: string;
+        readonly picked: ReadonlyArray<string>;
+      },
     ) => Effect.Effect<Ended, ConnectFailure>;
     readonly secret: (
       client: SocialAccountsClient,
@@ -209,7 +230,6 @@ export type ConnectFailure =
   | ConnectLimited
   | Effect.Error<ReturnType<SocialAccountsClient["StartAttempt"]>>
   | Effect.Error<ReturnType<SocialAccountsClient["CompleteAttempt"]>>
-  | Effect.Error<ReturnType<SocialAccountsClient["OfferChoice"]>>
   | Effect.Error<ReturnType<SocialAccountsClient["MakeChoice"]>>
   | Effect.Error<ReturnType<SocialAccountsClient["ConnectAccount"]>>
   | Effect.Error<ReturnType<SocialAccountsClient["ReconnectAccount"]>>;
@@ -230,7 +250,9 @@ const ConnectFlowOverLedger = Layer.effect(
 
     const redirectOf = (platform: Platform): Effect.Effect<RedirectSignIn, NotConnectable> => {
       const signIn = adapters.of(platform)?.signIn;
-      return signIn?._tag === "Redirect" ? Effect.succeed(signIn) : Effect.fail(new NotConnectable());
+      return signIn?._tag === "Redirect"
+        ? Effect.succeed(signIn)
+        : Effect.fail(NotConnectable.make());
     };
 
     /**
@@ -238,10 +260,13 @@ const ConnectFlowOverLedger = Layer.effect(
      * one the adapter offers, else the first it offers; none where the
      * platform has one way in.
      */
-    const loginOf = (platform: Platform, chosen: Login | null): Effect.Effect<Login | null, NotConnectable> => {
+    const loginOf = (
+      platform: Platform,
+      chosen: Login | null,
+    ): Effect.Effect<Login | null, NotConnectable> => {
       const offered = adapters.of(platform)?.capabilities.logins ?? [];
       if (chosen === null) return Effect.succeed(offered[0] ?? null);
-      return offered.includes(chosen) ? Effect.succeed(chosen) : Effect.fail(new NotConnectable());
+      return offered.includes(chosen) ? Effect.succeed(chosen) : Effect.fail(NotConnectable.make());
     };
 
     const keep = (key: string, plain: string) =>
@@ -268,7 +293,7 @@ const ConnectFlowOverLedger = Layer.effect(
     ): Effect.Effect<Ended, ConnectFailure, never> =>
       Effect.gen(function* () {
         const [only, ...rest] = reached;
-        if (only === undefined) return yield* new SignInRefused({ reason: "denied" });
+        if (only === undefined) return yield* SignInRefused.make({ reason: "denied" });
         const connect = (each: Reached) =>
           connectReached(client, headers, destination, each).pipe(
             Effect.map((socialAccountId) => connectedOf(socialAccountId, each)),
@@ -277,7 +302,8 @@ const ConnectFlowOverLedger = Layer.effect(
         if (destination.accountId !== null) {
           // Connecting one account again: the one of those reached that it is.
           let account = yield* connect(only).pipe(Effect.option);
-          for (const each of rest) if (Option.isNone(account)) account = yield* connect(each).pipe(Effect.option);
+          for (const each of rest)
+            if (Option.isNone(account)) account = yield* connect(each).pipe(Effect.option);
           if (Option.isSome(account)) return endedWith([account.value]);
           // None was it: the first one's refusal says why.
           return endedWith([yield* connect(only)]);
@@ -290,7 +316,10 @@ const ConnectFlowOverLedger = Layer.effect(
           JSON.stringify({ workspaceId: destination.workspaceId, login: destination.login }),
         );
         for (const each of reached) {
-          yield* keep(`choice:${choiceId}:${digestOf(each.platformAccountId)}`, Schema.encodeSync(KeptReached)(each));
+          yield* keep(
+            `choice:${choiceId}:${digestOf(each.platformAccountId)}`,
+            yield* Schema.encodeEffect(KeptReached)(each).pipe(Effect.orDie),
+          );
         }
         const offered = yield* client.OfferChoice(
           {
@@ -301,14 +330,22 @@ const ConnectFlowOverLedger = Layer.effect(
             options: [
               {
                 platformAccountId: only.platformAccountId,
-                claim: claimOf(destination.workspaceId, destination.platform, only.platformAccountId),
+                claim: claimOf(
+                  destination.workspaceId,
+                  destination.platform,
+                  only.platformAccountId,
+                ),
                 handle: only.handle,
                 displayName: only.displayName,
                 avatarUrl: only.avatarUrl,
               },
               ...rest.map((each) => ({
                 platformAccountId: each.platformAccountId,
-                claim: claimOf(destination.workspaceId, destination.platform, each.platformAccountId),
+                claim: claimOf(
+                  destination.workspaceId,
+                  destination.platform,
+                  each.platformAccountId,
+                ),
                 handle: each.handle,
                 displayName: each.displayName,
                 avatarUrl: each.avatarUrl,
@@ -340,22 +377,35 @@ const ConnectFlowOverLedger = Layer.effect(
             { attemptId, workspaceId, platform, login, instance: server, accountId },
             { headers, consistency: "strong" },
           );
-          const answer = yield* signIn.start({ state: state.value, redirectUri: redirectUriOf(platform), server, login });
-          yield* keep(`attempt:${attemptId}`, JSON.stringify({ kept: answer.kept, server: answer.server }));
+          const answer = yield* signIn.start({
+            state: state.value,
+            redirectUri: redirectUriOf(platform),
+            server,
+            login,
+          });
+          yield* keep(
+            `attempt:${attemptId}`,
+            JSON.stringify({ kept: answer.kept, server: answer.server }),
+          );
           return { url: answer.url, expiresAt: started.reply.expiresAt };
         }),
       callback: (client, headers, { platform, state, code, error, issuer }) =>
         Effect.gen(function* () {
           const signIn = yield* redirectOf(platform);
           const attemptId = AttemptId.make(digestOf(state));
-          const attempt = yield* client.CompleteAttempt({ attemptId, platform }, { headers, consistency: "strong" });
+          const attempt = yield* client.CompleteAttempt(
+            { attemptId, platform },
+            { headers, consistency: "strong" },
+          );
           const kept = yield* taken(`attempt:${attemptId}`);
           if (error !== null) return yield* refusedOnPage(platform, error);
-          if (code === null) return yield* new SignInRefused({ reason: "denied" });
-          if (Option.isNone(kept)) return yield* new SignInRefused({ reason: "failed" });
-          const { kept: value, server } = Schema.decodeUnknownSync(
-            Schema.fromJsonString(Schema.Struct({ kept: Schema.String, server: Schema.NullOr(Schema.String) })),
-          )(kept.value);
+          if (code === null) return yield* SignInRefused.make({ reason: "denied" });
+          if (Option.isNone(kept)) return yield* SignInRefused.make({ reason: "failed" });
+          const { kept: value, server } = yield* Schema.decodeEffect(
+            Schema.fromJsonString(
+              Schema.Struct({ kept: Schema.String, server: Schema.NullOr(Schema.String) }),
+            ),
+          )(kept.value).pipe(Effect.orDie);
           const { reply } = attempt;
           const reached = yield* signIn.complete({
             code,
@@ -368,7 +418,12 @@ const ConnectFlowOverLedger = Layer.effect(
           return yield* ended(
             client,
             headers,
-            { workspaceId: reply.workspaceId, platform: reply.platform, login: reply.login, accountId: reply.accountId },
+            {
+              workspaceId: reply.workspaceId,
+              platform: reply.platform,
+              login: reply.login,
+              accountId: reply.accountId,
+            },
             reached,
           );
         }),
@@ -376,16 +431,21 @@ const ConnectFlowOverLedger = Layer.effect(
         Effect.gen(function* () {
           const choiceId = ChoiceId.make(digestOf(selection));
           const [first, ...others] = picked;
-          if (first === undefined) return yield* new SignInRefused({ reason: "denied" });
-          const made = yield* client.MakeChoice({ choiceId, platform, picked: [first, ...others] }, { headers, consistency: "strong" });
+          if (first === undefined) return yield* SignInRefused.make({ reason: "denied" });
+          const made = yield* client.MakeChoice(
+            { choiceId, platform, picked: [first, ...others] },
+            { headers, consistency: "strong" },
+          );
           const kept = yield* taken(`choice:${choiceId}`);
-          if (Option.isNone(kept)) return yield* new SignInRefused({ reason: "failed" });
-          const { workspaceId, login } = Schema.decodeUnknownSync(ChoiceKept)(kept.value);
+          if (Option.isNone(kept)) return yield* SignInRefused.make({ reason: "failed" });
+          const { workspaceId, login } = yield* Schema.decodeEffect(ChoiceKept)(kept.value).pipe(
+            Effect.orDie,
+          );
           const accounts: Array<ConnectedAccount> = [];
           for (const option of made.reply.picked) {
             const plain = yield* taken(`choice:${choiceId}:${digestOf(option.platformAccountId)}`);
             if (Option.isNone(plain)) continue;
-            const each = Schema.decodeUnknownSync(KeptReached)(plain.value);
+            const each = yield* Schema.decodeEffect(KeptReached)(plain.value).pipe(Effect.orDie);
             const id = yield* connectReached(
               client,
               headers,
@@ -404,10 +464,14 @@ const ConnectFlowOverLedger = Layer.effect(
           }
           return endedWith(accounts);
         }),
-      secret: (client, headers, { workspaceId, platform, identifier, secret, server, accountId, login: chosen }) =>
+      secret: (
+        client,
+        headers,
+        { workspaceId, platform, identifier, secret, server, accountId, login: chosen },
+      ) =>
         Effect.gen(function* () {
           const signIn = adapters.of(platform)?.signIn;
-          if (signIn?._tag !== "Secret") return yield* new NotConnectable();
+          if (signIn?._tag !== "Secret") return yield* NotConnectable.make();
           const login = yield* loginOf(platform, chosen ?? null);
           // The attempt is the sign-in's record and its permission check, before the platform sees the secret.
           const attemptId = AttemptId.make(drawn().digest);
@@ -415,7 +479,10 @@ const ConnectFlowOverLedger = Layer.effect(
             { attemptId, workspaceId, platform, login, instance: null, accountId },
             { headers, consistency: "strong" },
           );
-          const attempt = yield* client.CompleteAttempt({ attemptId, platform }, { headers, consistency: "strong" });
+          const attempt = yield* client.CompleteAttempt(
+            { attemptId, platform },
+            { headers, consistency: "strong" },
+          );
           // One try of the workspace's hour, counted where every runner counts alike, before the platform sees the secret.
           const tried = yield* ledger.spend({
             bucket: `connect.secret:${attempt.reply.workspaceId}`,
@@ -423,13 +490,18 @@ const ConnectFlowOverLedger = Layer.effect(
             units: 1,
             allowance: secretTriesPerHour,
           });
-          if (!tried) return yield* new ConnectLimited();
+          if (!tried) return yield* ConnectLimited.make();
           const reached = yield* signIn.connect({ identifier, secret, server });
           const { reply } = attempt;
           return yield* ended(
             client,
             headers,
-            { workspaceId: reply.workspaceId, platform: reply.platform, login: reply.login, accountId: reply.accountId },
+            {
+              workspaceId: reply.workspaceId,
+              platform: reply.platform,
+              login: reply.login,
+              accountId: reply.accountId,
+            },
             [reached],
           );
         }),

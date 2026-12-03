@@ -3,10 +3,15 @@
 // `whsec_`, over `<id>.<timestamp>.<body>`. Ported from the old server.
 
 /** The text the signature covers: the event's id, the attempt's time in seconds, and the body byte for byte. */
-export const signedContent = (id: string, timestamp: number, body: string): string => `${id}.${timestamp}.${body}`;
+export const signedContent = (id: string, timestamp: number, body: string): string =>
+  `${id}.${timestamp}.${body}`;
 
 /** The headers of an attempt, with one signature per secret that signs at its time, which a receiver checks against any. */
-export const signedHeaders = (id: string, timestamp: number, macs: ReadonlyArray<string>): Record<string, string> => ({
+export const signedHeaders = (
+  id: string,
+  timestamp: number,
+  macs: ReadonlyArray<string>,
+): Record<string, string> => ({
   "webhook-id": id,
   "webhook-timestamp": timestamp.toString(),
   "webhook-signature": macs.map((mac) => `v1,${mac}`).join(" "),
@@ -32,5 +37,5 @@ export const excerptOf = (body: string): string | null => {
     .replaceAll(unprintable, " ")
     .replaceAll(/\s+/gu, " ")
     .trim();
-  return cleaned === "" ? null : [...cleaned].slice(0, maxExcerptLength).join("");
+  return cleaned === "" ? null : Array.from(cleaned).slice(0, maxExcerptLength).join("");
 };

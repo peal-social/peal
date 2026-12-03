@@ -5,10 +5,10 @@ import { PostId } from "peal-domain-shared/Post.id";
 import type { PostState } from "../Post/PostState.ts";
 import { type Access, allows } from "./Access.ts";
 import { CommentRejected } from "./AddComment.command.ts";
+import { type LinkState, standingOf } from "./Link.aggregate.ts";
+import { LinkId } from "./Link.id.ts";
 import { LinkAccessDenied } from "./LinkAccessDenied.rejection.ts";
 import { LinkClosed } from "./LinkClosed.rejection.ts";
-import { LinkId } from "./Link.id.ts";
-import { type LinkState, standingOf } from "./Link.aggregate.ts";
 import { LinkNotFound } from "./LinkNotFound.rejection.ts";
 import { visitorName } from "./PlainText.ts";
 import { closureOf, reviewable } from "./Reviewable.ts";
@@ -41,24 +41,30 @@ export const admitted = Effect.fn(function* (
   link: LinkState,
   post: PostState,
   windows: ReadonlyArray<{ readonly id: WindowKey; readonly state: { readonly writes: number } }>,
-  cmd: { readonly postId: PostId; readonly addressDigest: string; readonly window: string; readonly name: string },
+  cmd: {
+    readonly postId: PostId;
+    readonly addressDigest: string;
+    readonly window: string;
+    readonly name: string;
+  },
   now: DateTime.Utc,
   needed: Access,
 ) {
   const standing = standingOf(link, now);
-  if (link._tag === "Absent" || link.postId !== cmd.postId) return yield* new LinkNotFound();
-  if (standing === "expired" || standing === "revoked") return yield* new LinkClosed({ reason: standing });
-  if (post._tag !== "Created") return yield* new LinkClosed({ reason: "deleted" });
-  if (!reviewable(post)) return yield* new LinkClosed({ reason: closureOf(post) });
-  if (!allows(link.access, needed)) return yield* new LinkAccessDenied({ needed });
+  if (link._tag === "Absent" || link.postId !== cmd.postId) return yield* LinkNotFound.make();
+  if (standing === "expired" || standing === "revoked")
+    return yield* LinkClosed.make({ reason: standing });
+  if (post._tag !== "Created") return yield* LinkClosed.make({ reason: "deleted" });
+  if (!reviewable(post)) return yield* LinkClosed.make({ reason: closureOf(post) });
+  if (!allows(link.access, needed)) return yield* LinkAccessDenied.make({ needed });
   const name = visitorName(cmd.name);
-  if (name === undefined) return yield* new CommentRejected({ problem: "name" });
+  if (name === undefined) return yield* CommentRejected.make({ problem: "name" });
   const visitor = yield* Visitor;
   if (visitor.addressDigest !== cmd.addressDigest || cmd.window !== windowOf(now)) {
-    return yield* new VisitorRefused({ reason: "unverified" });
+    return yield* VisitorRefused.make({ reason: "unverified" });
   }
   if (windows.some((window) => window.state.writes >= limitOf(window.id))) {
-    return yield* new VisitorRefused({ reason: "tooManyRequests" });
+    return yield* VisitorRefused.make({ reason: "tooManyRequests" });
   }
   return { link, post, name };
 });

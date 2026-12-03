@@ -27,9 +27,14 @@ export class Erasure extends Domain.ExternalSystem(
   "Erasure",
   {
     erase: { args: { step: WorkspaceStep, workspaceId: WorkspaceId }, success: Outcome },
-    forget: { args: { step: PersonStep, userId: UserId, workspaceIds: Schema.Array(WorkspaceId) }, success: Outcome },
+    forget: {
+      args: { step: PersonStep, userId: UserId, workspaceIds: Schema.Array(WorkspaceId) },
+      success: Outcome,
+    },
     hold: { args: { userId: UserId } },
     close: { args: { userId: UserId } },
   },
-  { description: "Every model, and sign-in, as a workspace's or an account's erasure reaches them." },
+  {
+    description: "Every model, and sign-in, as a workspace's or an account's erasure reaches them.",
+  },
 ) {}

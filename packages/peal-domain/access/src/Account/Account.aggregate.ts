@@ -46,16 +46,18 @@ export class Account extends Domain.Aggregate(
     decide: {
       CloseAccount: Effect.fn(function* (s, cmd) {
         const person = yield* signedIn();
-        if (person.userId !== cmd.userId) return yield* new NotYourAccount();
-        if (!isInPerson(person.via)) return yield* new PersonRequired();
-        return s._tag === "Open" || (s._tag === "Closing" && s.closing === undefined) ? [new AccountClosing()] : [];
+        if (person.userId !== cmd.userId) return yield* NotYourAccount.make();
+        if (!isInPerson(person.via)) return yield* PersonRequired.make();
+        return s._tag === "Open" || (s._tag === "Closing" && s.closing === undefined)
+          ? [AccountClosing.make()]
+          : [];
       }),
       EndClosing: (s, cmd) =>
         s._tag !== "Closing"
           ? []
           : cmd.outcome === "closed"
-            ? [new AccountClosed()]
-            : [new ClosureRefused({ reason: cmd.outcome, workspaceIds: cmd.workspaceIds })],
+            ? [AccountClosed.make()]
+            : [ClosureRefused.make({ reason: cmd.outcome, workspaceIds: cmd.workspaceIds })],
     },
     evolve: {
       AccountClosing: (_, __, { seq }) => ({ _tag: "Closing" as const, closing: seq }),

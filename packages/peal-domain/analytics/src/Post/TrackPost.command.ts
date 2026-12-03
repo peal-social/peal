@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform } from "../Platform.ts";
 
@@ -18,7 +18,10 @@ export const Live = {
 };
 
 /** Peal tracks a post that went live: refreshed first at `next`, its social account's first slot. */
-export class PostTracked extends Domain.Event("PostTracked", { ...Live, next: Schema.DateTimeUtc }) {}
+export class PostTracked extends Domain.Event("PostTracked", {
+  ...Live,
+  next: Schema.DateTimeUtc,
+}) {}
 
 /**
  * Track a post that went live on one social account. The server sends it when

@@ -36,5 +36,8 @@ export class RecordCreditProblem extends Domain.Command(
     },
     events: [CreditProblemRecorded],
   },
-  { description: "Records money owed back that the payment provider did not give, for staff. Never refused." },
+  {
+    description:
+      "Records money owed back that the payment provider did not give, for staff. Never refused.",
+  },
 ) {}

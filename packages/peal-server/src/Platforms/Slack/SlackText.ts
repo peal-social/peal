@@ -13,7 +13,9 @@ import * as Option from "effect/Option";
  * formatting (`*bold*`, `_italic_`) stays.
  */
 export const escapedForSlack = (text: string): string =>
-  text.replaceAll(/[&<>]/gu, (character) => (character === "&" ? "&amp;" : character === "<" ? "&lt;" : "&gt;"));
+  text.replaceAll(/[&<>]/gu, (character) =>
+    character === "&" ? "&amp;" : character === "<" ? "&lt;" : "&gt;",
+  );
 
 // An address in a text already escaped: up to a space, a `|` or an escaped `<` or `>`.
 const addresses = /https?:\/\/(?:(?!&lt;|&gt;)[^\s|])+/gu;
@@ -50,20 +52,37 @@ export interface UploadedFile {
 const maxSectionText = 3000;
 
 /** A message's blocks: the escaped text as a verbatim section, then each image. */
-export const blocksOf = (escaped: string, files: ReadonlyArray<UploadedFile>): Array<Record<string, unknown>> => {
+export const blocksOf = (
+  escaped: string,
+  files: ReadonlyArray<UploadedFile>,
+): Array<Record<string, unknown>> => {
   const linked = linkedForSlack(escaped);
   return [
     ...(escaped.trim() === ""
       ? []
-      : [{ type: "section", text: { type: "mrkdwn", verbatim: true, text: linked.length <= maxSectionText ? linked : escaped } }]),
+      : [
+          {
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              verbatim: true,
+              text: linked.length <= maxSectionText ? linked : escaped,
+            },
+          },
+        ]),
     ...files.map(({ id, altText }) => ({ type: "image", alt_text: altText, slack_file: { id } })),
   ];
 };
 
 /** A message's top-level `text`, escaped: its text, or its images' alt texts for notifications; none for neither. */
-export const fallbackTextOf = (escaped: string, files: ReadonlyArray<UploadedFile>): Option.Option<string> => {
+export const fallbackTextOf = (
+  escaped: string,
+  files: ReadonlyArray<UploadedFile>,
+): Option.Option<string> => {
   if (escaped.trim() !== "") return Option.some(escaped);
-  return files.length === 0 ? Option.none() : Option.some(escapedForSlack(files.map(({ altText }) => altText).join(", ")));
+  return files.length === 0
+    ? Option.none()
+    : Option.some(escapedForSlack(files.map(({ altText }) => altText).join(", ")));
 };
 
 /** A message the app posted: its channel and `ts`, and the files it shows, in order. */
@@ -73,20 +92,27 @@ export interface SlackMessage {
   readonly files: ReadonlyArray<string>;
 }
 
-const pattern = /^(?<channel>[CDG][A-Z0-9]{2,30})\/(?<ts>\d{1,12}\.\d{1,9})(?:\/(?<files>F[A-Z0-9]{2,30}(?:,F[A-Z0-9]{2,30}){0,9}))?$/u;
+const pattern =
+  /^(?<channel>[CDG][A-Z0-9]{2,30})\/(?<ts>\d{1,12}\.\d{1,9})(?:\/(?<files>F[A-Z0-9]{2,30}(?:,F[A-Z0-9]{2,30}){0,9}))?$/u;
 
 /** The post id of a message: `<channel>/<ts>[/<file>,<file>…]`, so an edit sends its images again and a deletion deletes them. */
 export const postIdOf = (message: SlackMessage): string =>
-  message.files.length === 0 ? `${message.channel}/${message.ts}` : `${message.channel}/${message.ts}/${message.files.join(",")}`;
+  message.files.length === 0
+    ? `${message.channel}/${message.ts}`
+    : `${message.channel}/${message.ts}/${message.files.join(",")}`;
 
 /** The message a post id names, if it is one of Peal's. */
 export const messageOf = (id: string): Option.Option<SlackMessage> => {
   const groups = pattern.exec(id)?.groups;
   const channel = groups?.["channel"];
   const ts = groups?.["ts"];
-  return channel === undefined || ts === undefined ? Option.none() : Option.some({ channel, ts, files: groups?.["files"]?.split(",") ?? [] });
+  return channel === undefined || ts === undefined
+    ? Option.none()
+    : Option.some({ channel, ts, files: groups?.["files"]?.split(",") ?? [] });
 };
 
 /** The channel an account id names: `<team>/<channel>`, picked on Slack's page when the app was installed. */
 export const channelOf = (accountId: string): Option.Option<string> =>
-  Option.fromNullishOr(/^T[A-Z0-9]{2,30}\/(?<channel>[CDG][A-Z0-9]{2,30})$/u.exec(accountId)?.groups?.["channel"]);
+  Option.fromNullishOr(
+    /^T[A-Z0-9]{2,30}\/(?<channel>[CDG][A-Z0-9]{2,30})$/u.exec(accountId)?.groups?.["channel"],
+  );

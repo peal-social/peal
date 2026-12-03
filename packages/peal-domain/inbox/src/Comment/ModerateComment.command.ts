@@ -50,11 +50,16 @@ export class ModerateComment extends Domain.Command(
     middleware: [Session, Audited, Lookup],
     input: { commentId: CommentId, action: ModerationAction },
     events: [ModerationRequested],
-    rejects: [MissingPermission, CommentNotFound, CommentGone, ModerationUnavailable, ModerationPending],
+    rejects: [
+      MissingPermission,
+      CommentNotFound,
+      CommentGone,
+      ModerationUnavailable,
+      ModerationPending,
+    ],
   },
   {
     description:
       "Hides someone's comment under the social account's post, shows it again, or deletes it, where the platform lets an app do it (Facebook Pages and Instagram hide and delete, YouTube and Bluesky hide). Needs inbox:reply.",
   },
 ) {}
-

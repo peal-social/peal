@@ -6,7 +6,14 @@ import * as Layer from "effect/Layer";
 import { OutboundGuard, OutboundGuardLive } from "./OutboundGuard.ts";
 import type { OutboundRefused } from "./OutboundRefused.ts";
 import { SystemDns } from "./SystemDns.ts";
-import { type Answer, type Method, NodeTransport, type StreamedBody, Transport, type TransportFailed } from "./Transport.ts";
+import {
+  type Answer,
+  type Method,
+  NodeTransport,
+  type StreamedBody,
+  Transport,
+  type TransportFailed,
+} from "./Transport.ts";
 
 /** No answer came in the time allowed, the check of the address included. */
 export class OutboundTimedOut extends Data.TaggedError("OutboundTimedOut")<{}> {}
@@ -54,9 +61,19 @@ export const PublicHttpOver = Layer.effect(
       send: ({ url, method, headers, body, stream, maxBytes, timeout }) =>
         guard.check(url).pipe(
           Effect.flatMap((destination) =>
-            transport.exchange({ destination, method, headers, body, maxBytes, ...(stream === undefined ? {} : { stream }) }),
+            transport.exchange({
+              destination,
+              method,
+              headers,
+              body,
+              maxBytes,
+              ...(stream === undefined ? {} : { stream }),
+            }),
           ),
-          Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(new OutboundTimedOut()) }),
+          Effect.timeoutOrElse({
+            duration: timeout,
+            orElse: () => Effect.fail(new OutboundTimedOut()),
+          }),
           Effect.withTracerEnabled(false),
         ),
     });

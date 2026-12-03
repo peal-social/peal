@@ -1,19 +1,23 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
+import { Credential } from "peal-domain-shared/Credential";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
-import { Credential } from "peal-domain-shared/Credential";
 import { UserId } from "peal-domain-shared/User.id";
 import { SlotFreed } from "./FreeSlot.command.ts";
-import { SlotHeld } from "./SlotHeld.event.ts";
 import { QueueHasNoRoom } from "./QueueHasNoRoom.rejection.ts";
 import { QueueNotFound } from "./QueueNotFound.rejection.ts";
 import { QueueId } from "./Slot.id.ts";
+import { SlotHeld } from "./SlotHeld.event.ts";
 
 /** A waiting post of the queue, and the time a reshuffle gives it. */
-export const Move = Schema.Struct({ postId: PostId, from: Schema.DateTimeUtc, to: Schema.DateTimeUtc });
+export const Move = Schema.Struct({
+  postId: PostId,
+  from: Schema.DateTimeUtc,
+  to: Schema.DateTimeUtc,
+});
 export type Move = typeof Move.Type;
 
 /**
@@ -64,5 +68,8 @@ export class PutBack extends Domain.Command(
     input: { queueId: QueueId, moves: Schema.Array(Move) },
     events: [SlotFreed, SlotHeld],
   },
-  { description: "Gives posts back the queue's times they held before a reshuffle that could not move them." },
+  {
+    description:
+      "Gives posts back the queue's times they held before a reshuffle that could not move them.",
+  },
 ) {}

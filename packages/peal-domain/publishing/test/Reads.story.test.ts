@@ -30,8 +30,10 @@ import { Files } from "../src/Post/Files.external.ts";
 import { Members } from "../src/Post/Members.external.ts";
 import { MemoryPostIndex } from "../src/Post/PostIndex.ts";
 import { ApprovalRequested } from "../src/Post/SchedulePost.command.ts";
+import type { Destination } from "../src/Post/Target.ts";
 import { Validation } from "../src/Post/Validation.query.ts";
 import { Publishing, PublishingHandlers } from "../src/Publishing.model.ts";
+import type { QueueId } from "../src/Queue/Slot.id.ts";
 import { ThreadStarted } from "../src/Review/AddComment.command.ts";
 import { Link } from "../src/Review/Link.aggregate.ts";
 import { linkIdOf } from "../src/Review/Link.id.ts";
@@ -44,12 +46,10 @@ import { ThreadId } from "../src/Review/Thread.id.ts";
 import { Visit } from "../src/Review/Visit.query.ts";
 import { Visitor } from "../src/Review/Visitor.context.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
+import { Reach } from "../src/Rules/Reach.external.ts";
 import { UnknownSocialAccounts } from "../src/Rules/UnknownSocialAccounts.rejection.ts";
 import type { When } from "../src/Schedule/Schedule.ts";
-import type { QueueId } from "../src/Queue/Slot.id.ts";
-import type { Destination } from "../src/Post/Target.ts";
 import { Platform } from "../src/Send/Platform.external.ts";
-import { Reach } from "../src/Rules/Reach.external.ts";
 import {
   as,
   at,
@@ -147,31 +147,57 @@ describe("checking a post without saving it", () => {
       known(),
       Story.query(
         Validation,
-        check({ content, targets: [...oneTarget, { targetId: "target-9" as never, socialAccountId: stranger }], when: instant("2026-11-30T08:00:00Z") }),
+        check({
+          content,
+          targets: [...oneTarget, { targetId: "target-9" as never, socialAccountId: stranger }],
+          when: instant("2026-11-30T08:00:00Z"),
+        }),
         (verdict) => {
           assert.isFalse(verdict.sendable);
           assert.deepStrictEqual(verdict.emptyParts, [2]);
           assert.deepStrictEqual(verdict.unknownSocialAccounts, [stranger]);
           assert.deepStrictEqual(verdict.unknownMedia, [missing]);
-          assert.isTrue(verdict.violations.some((each) => each._tag === "textTooLong" && each.socialAccountId === mastodon));
+          assert.isTrue(
+            verdict.violations.some(
+              (each) => each._tag === "textTooLong" && each.socialAccountId === mastodon,
+            ),
+          );
           assert.strictEqual(verdict.time?._tag, "InPast");
         },
       ),
     );
   });
 
-  it.effect("another post sending the same words near the time is named, unless duplicates are allowed", () =>
-    story(
-      Story.clock(nine),
-      queriedAt(nine),
-      Story.given(Fingerprints.ref(mastodon), new FingerprintKept({ postId: PostId.make("post-0"), digest: digestOf(hello), at: at(ten) })),
-      as(scheduler),
-      known(),
-      Story.query(Validation, check(), { sendable: false, duplicates: [{ socialAccountId: mastodon, postId: PostId.make("post-0") }] }),
-      Story.query(Validation, check({ allowDuplicate: true }), { sendable: true, duplicates: [] }),
-      // A post never clashes with itself.
-      Story.query(Validation, check({ postId: PostId.make("post-0") }), { sendable: true, duplicates: [] }),
-    ),
+  it.effect(
+    "another post sending the same words near the time is named, unless duplicates are allowed",
+    () =>
+      story(
+        Story.clock(nine),
+        queriedAt(nine),
+        Story.given(
+          Fingerprints.ref(mastodon),
+          FingerprintKept.make({
+            postId: PostId.make("post-0"),
+            digest: digestOf(hello),
+            at: at(ten),
+          }),
+        ),
+        as(scheduler),
+        known(),
+        Story.query(Validation, check(), {
+          sendable: false,
+          duplicates: [{ socialAccountId: mastodon, postId: PostId.make("post-0") }],
+        }),
+        Story.query(Validation, check({ allowDuplicate: true }), {
+          sendable: true,
+          duplicates: [],
+        }),
+        // A post never clashes with itself.
+        Story.query(Validation, check({ postId: PostId.make("post-0") }), {
+          sendable: true,
+          duplicates: [],
+        }),
+      ),
   );
 
   it.effect("a queue's slot needs a time, and a queue the workspace does not have is named", () =>
@@ -180,8 +206,15 @@ describe("checking a post without saving it", () => {
       queriedAt(nine),
       as(scheduler),
       known(),
-      Story.query(Validation, check({ queueId: "queue-unknown" as never }), { sendable: false, queue: { _tag: "NotFound" } }),
-      Story.query(Validation, check({ when: { _tag: "NextSlot" } }), { sendable: true, queue: null, time: null }),
+      Story.query(Validation, check({ queueId: "queue-unknown" as never }), {
+        sendable: false,
+        queue: { _tag: "NotFound" },
+      }),
+      Story.query(Validation, check({ when: { _tag: "NextSlot" } }), {
+        sendable: true,
+        queue: null,
+        time: null,
+      }),
     ),
   );
 
@@ -189,7 +222,7 @@ describe("checking a post without saving it", () => {
     story(
       Story.clock(nine),
       queriedAt(nine),
-      Story.given(Settings.ref(ws), new ApprovalsChosen({ approvals: "always" })),
+      Story.given(Settings.ref(ws), ApprovalsChosen.make({ approvals: "always" })),
       as(scheduler),
       known(),
       Story.query(Validation, check(), {
@@ -205,7 +238,7 @@ describe("checking a post without saving it", () => {
       as(["post:read"]),
       known(),
       Story.query(Validation, check()),
-      Story.rejected(new MissingPermission({ permission: "post:create" })),
+      Story.rejected(MissingPermission.make({ permission: "post:create" })),
     ),
   );
 });
@@ -214,9 +247,23 @@ describe("an import's rows against each other", () => {
   it("a row sending what an earlier row sends to the same social account near its time is named", () => {
     const now = DateTime.makeUnsafe(nine);
     const row = (accounts: ReadonlyArray<string>, allowDuplicate = false) =>
-      itemOf({ text: "Hello", socialAccountIds: accounts, media: [], when: instant(ten), allowDuplicate, key: null });
-    const items = [row(["social-account-mastodon"]), row(["social-account-bluesky"]), row(["social-account-bluesky", "social-account-mastodon"]), row(["social-account-mastodon"], true)];
-    assert.deepStrictEqual(repeatsWithin(items, now), [{ index: 2, earlier: 0, socialAccountIds: [mastodon] }]);
+      itemOf({
+        text: "Hello",
+        socialAccountIds: accounts,
+        media: [],
+        when: instant(ten),
+        allowDuplicate,
+        key: null,
+      });
+    const items = [
+      row(["social-account-mastodon"]),
+      row(["social-account-bluesky"]),
+      row(["social-account-bluesky", "social-account-mastodon"]),
+      row(["social-account-mastodon"], true),
+    ];
+    assert.deepStrictEqual(repeatsWithin(items, now), [
+      { index: 2, earlier: 0, socialAccountIds: [mastodon] },
+    ]);
     // Each row's post is checked as any post is (`Validation`), under the id its key makes.
     assert.strictEqual(commandOf(ws, "import-1#1", items[0]!).postId.startsWith("post-"), true);
   });
@@ -228,9 +275,10 @@ describe("a visitor opening a review link", () => {
   const link = Link.ref(linkId);
   const maker = UserId.make("user-of-ws-1");
   const expiresAt = DateTime.makeUnsafe("2026-12-14T09:00:00Z");
-  const made = (access: "view" | "comment" | "approve") => new LinkMade({ workspaceId: ws, postId, access, madeBy: maker, expiresAt });
+  const made = (access: "view" | "comment" | "approve") =>
+    LinkMade.make({ workspaceId: ws, postId, access, madeBy: maker, expiresAt });
   const asVisitor = Story.provide(Visitor, { addressDigest: "address-digest-synthetic" });
-  const waiting = new ApprovalRequested({
+  const waiting = ApprovalRequested.make({
     requestId: requestIdOf(postId, 1),
     subjectHash: subjectOf(hello, oneTarget),
     requestedBy: author,
@@ -249,47 +297,87 @@ describe("a visitor opening a review link", () => {
       lookUp: ({ socialAccountIds }) =>
         Effect.succeed({
           socialAccounts: socialAccountIds.includes(mastodon)
-            ? [{ socialAccountId: mastodon, platform: "mastodon" as const, login: null, name: "Synthetic Mastodon" }]
+            ? [
+                {
+                  socialAccountId: mastodon,
+                  platform: "mastodon" as const,
+                  login: null,
+                  name: "Synthetic Mastodon",
+                },
+              ]
             : [],
           files: [],
         }),
     }),
   );
   const visiting = Story.make(Publishing, {
-    layer: PublishingHandlers.pipe(Layer.provide(named), Layer.provide(MemoryPostIndex), Layer.provide(told)),
+    layer: PublishingHandlers.pipe(
+      Layer.provide(named),
+      Layer.provide(MemoryPostIndex),
+      Layer.provide(told),
+    ),
     stub: [Platform, Allowance, Files, Members, Reader, Likes, Responder, Lookups, Reach],
   });
 
-  it.effect("a link that approves shows the post, the approval to decide on, the threads, and what the visitor's writes repeat", () =>
-    visiting(
-      Story.clock(nine),
-      queriedAt(nine),
-      Story.given(post, created(), waiting),
-      Story.given(link, made("approve")),
-      Story.given(
-        Thread.ref(threadId),
-        new ThreadStarted({ workspaceId: ws, postId, anchor: null, author: { _tag: "Visitor", linkId: other, name: "Sam" }, text: "Lovely" }),
+  it.effect(
+    "a link that approves shows the post, the approval to decide on, the threads, and what the visitor's writes repeat",
+    () =>
+      visiting(
+        Story.clock(nine),
+        queriedAt(nine),
+        Story.given(post, created(), waiting),
+        Story.given(link, made("approve")),
+        Story.given(
+          Thread.ref(threadId),
+          ThreadStarted.make({
+            workspaceId: ws,
+            postId,
+            anchor: null,
+            author: { _tag: "Visitor", linkId: other, name: "Sam" },
+            text: "Lovely",
+          }),
+        ),
+        asVisitor,
+        Story.query(Visit, { linkId }, (visited) => {
+          assert.strictEqual(visited.postId, postId);
+          assert.strictEqual(visited.access, "approve");
+          assert.deepStrictEqual(visited.content, hello);
+          assert.deepStrictEqual(visited.socialAccountIds, [mastodon]);
+          assert.deepStrictEqual(visited.accounts, [
+            {
+              socialAccountId: mastodon,
+              platform: "mastodon",
+              name: "Synthetic Mastodon",
+              options: null,
+            },
+          ]);
+          assert.strictEqual(visited.status, "PendingApproval");
+          assert.deepStrictEqual(visited.approval, {
+            requestId: requestIdOf(postId, 1),
+            subjectHash: subjectOf(hello, oneTarget),
+          });
+          assert.strictEqual(visited.addressDigest, "address-digest-synthetic");
+          assert.strictEqual(visited.window, "2026-11-30T09:00");
+          // Another visitor's link is never shown: only the name they gave.
+          assert.deepStrictEqual(
+            visited.threads.map((thread) => thread.comments.map((comment) => comment.author)),
+            [[{ _tag: "Visitor", name: "Sam" }]],
+          );
+          assert.isFalse(JSON.stringify(visited).includes(other));
+        }),
+        Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
+        Story.returned(Directory.lookUp, {
+          socialAccounts: [
+            {
+              socialAccountId: mastodon,
+              platform: "mastodon",
+              login: null,
+              name: "Synthetic Mastodon",
+            },
+          ],
+          files: [],
+        }),
       ),
-      asVisitor,
-      Story.query(Visit, { linkId }, (visited) => {
-        assert.strictEqual(visited.postId, postId);
-        assert.strictEqual(visited.access, "approve");
-        assert.deepStrictEqual(visited.content, hello);
-        assert.deepStrictEqual(visited.socialAccountIds, [mastodon]);
-        assert.deepStrictEqual(visited.accounts, [{ socialAccountId: mastodon, platform: "mastodon", name: "Synthetic Mastodon", options: null }]);
-        assert.strictEqual(visited.status, "PendingApproval");
-        assert.deepStrictEqual(visited.approval, { requestId: requestIdOf(postId, 1), subjectHash: subjectOf(hello, oneTarget) });
-        assert.strictEqual(visited.addressDigest, "address-digest-synthetic");
-        assert.strictEqual(visited.window, "2026-11-30T09:00");
-        // Another visitor's link is never shown: only the name they gave.
-        assert.deepStrictEqual(visited.threads.map((thread) => thread.comments.map((comment) => comment.author)), [
-          [{ _tag: "Visitor", name: "Sam" }],
-        ]);
-        assert.isFalse(JSON.stringify(visited).includes(other));
-      }),
-      Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [{ socialAccountId: mastodon, platform: "mastodon", login: null, name: "Synthetic Mastodon" }], files: [] }),
-    ),
   );
 
   it.effect("a link that only shows the post shows neither the threads nor the approval", () =>
@@ -301,29 +389,44 @@ describe("a visitor opening a review link", () => {
       asVisitor,
       Story.query(Visit, { linkId }, { access: "view", approval: null, threads: [] }),
       Story.call(Directory.lookUp, { socialAccountIds: [mastodon] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [{ socialAccountId: mastodon, platform: "mastodon", login: null, name: "Synthetic Mastodon" }], files: [] }),
+      Story.returned(Directory.lookUp, {
+        socialAccounts: [
+          {
+            socialAccountId: mastodon,
+            platform: "mastodon",
+            login: null,
+            name: "Synthetic Mastodon",
+          },
+        ],
+        files: [],
+      }),
     ),
   );
 
-  it.effect("a link never made is not found; one revoked, or whose post went out, was cancelled or deleted, is closed", () =>
-    story(
-      Story.clock(nine),
-      queriedAt(nine),
-      Story.given(post, created(), scheduled(ten)),
-      asVisitor,
-      Story.query(Visit, { linkId }),
-      Story.rejected(new LinkNotFound()),
-      Story.given(link, made("view"), new LinkRevoked()),
-      Story.query(Visit, { linkId }),
-      Story.rejected(new LinkClosed({ reason: "revoked" })),
-      Story.given(Link.ref(other), new LinkMade({ workspaceId: ws, postId, access: "view", madeBy: maker, expiresAt })),
-      Story.given(post, new PostCancelled({ freed: { slot: null, month: null } })),
-      Story.query(Visit, { linkId: other }),
-      Story.rejected(new LinkClosed({ reason: "cancelled" })),
-      Story.given(post, new PostDeleted()),
-      Story.query(Visit, { linkId: other }),
-      Story.rejected(new LinkClosed({ reason: "deleted" })),
-    ),
+  it.effect(
+    "a link never made is not found; one revoked, or whose post went out, was cancelled or deleted, is closed",
+    () =>
+      story(
+        Story.clock(nine),
+        queriedAt(nine),
+        Story.given(post, created(), scheduled(ten)),
+        asVisitor,
+        Story.query(Visit, { linkId }),
+        Story.rejected(LinkNotFound.make()),
+        Story.given(link, made("view"), LinkRevoked.make()),
+        Story.query(Visit, { linkId }),
+        Story.rejected(LinkClosed.make({ reason: "revoked" })),
+        Story.given(
+          Link.ref(other),
+          LinkMade.make({ workspaceId: ws, postId, access: "view", madeBy: maker, expiresAt }),
+        ),
+        Story.given(post, PostCancelled.make({ freed: { slot: null, month: null } })),
+        Story.query(Visit, { linkId: other }),
+        Story.rejected(LinkClosed.make({ reason: "cancelled" })),
+        Story.given(post, PostDeleted.make()),
+        Story.query(Visit, { linkId: other }),
+        Story.rejected(LinkClosed.make({ reason: "deleted" })),
+      ),
   );
 });
 
@@ -332,7 +435,11 @@ describe("asking a social account's platform", () => {
   const youtube = SocialAccountId.make("social-account-youtube");
   const linkedin = SocialAccountId.make("social-account-linkedin");
   const playlists = [{ id: "PLsynthetic", title: "Synthetic list", privacy: "public" }];
-  const page = { name: "Synthetic Page", urn: "urn:li:organization:1", vanityName: "synthetic-page" };
+  const page = {
+    name: "Synthetic Page",
+    urn: "urn:li:organization:1",
+    vanityName: "synthetic-page",
+  };
   const directory = Directory.toLayer(
     Effect.succeed({
       lookUp: ({ socialAccountIds }) =>
@@ -341,10 +448,12 @@ describe("asking a social account's platform", () => {
             ...socialAccounts,
             { socialAccountId: pinterest, platform: "pinterest" as const, login: null },
             { socialAccountId: youtube, platform: "youtube" as const, login: null },
-            { socialAccountId: linkedin, platform: "linkedin" as const, login: "linkedinPage" as const },
-          ].filter(
-            (account) => socialAccountIds.includes(account.socialAccountId),
-          ),
+            {
+              socialAccountId: linkedin,
+              platform: "linkedin" as const,
+              login: "linkedinPage" as const,
+            },
+          ].filter((account) => socialAccountIds.includes(account.socialAccountId)),
           files: [],
         }),
     }),
@@ -353,118 +462,220 @@ describe("asking a social account's platform", () => {
     Effect.succeed({
       look: ({ ask }) =>
         ask._tag === "PinterestBoards"
-          ? Effect.succeed({ _tag: "PinterestBoards" as const, boards: [{ id: "1", name: "Synthetic board", privacy: "PUBLIC" }], cursor: null })
+          ? Effect.succeed({
+              _tag: "PinterestBoards" as const,
+              boards: [{ id: "1", name: "Synthetic board", privacy: "PUBLIC" }],
+              cursor: null,
+            })
           : ask._tag === "YouTubePlaylists"
-            ? Effect.succeed({ _tag: "YouTubePlaylists" as const, playlists, cursor: "synthetic-next" })
+            ? Effect.succeed({
+                _tag: "YouTubePlaylists" as const,
+                playlists,
+                cursor: "synthetic-next",
+              })
             : ask._tag === "YouTubeVideoCategories"
-              ? Effect.succeed({ _tag: "YouTubeVideoCategories" as const, categories: [{ id: "22", title: "People & Blogs" }] })
+              ? Effect.succeed({
+                  _tag: "YouTubeVideoCategories" as const,
+                  categories: [{ id: "22", title: "People & Blogs" }],
+                })
               : ask._tag === "LinkedInOrganizations"
                 ? Effect.succeed({ _tag: "LinkedInOrganizations" as const, organizations: [page] })
-                : Effect.fail(new LookupFailed({ reason: "notSupported" })),
+                : Effect.fail(LookupFailed.make({ reason: "notSupported" })),
     }),
   );
   const asking = Story.make(Publishing, {
-    layer: PublishingHandlers.pipe(Layer.provide(Layer.mergeAll(directory, lookups)), Layer.provide(MemoryPostIndex), Layer.provide(told)),
+    layer: PublishingHandlers.pipe(
+      Layer.provide(Layer.mergeAll(directory, lookups)),
+      Layer.provide(MemoryPostIndex),
+      Layer.provide(told),
+    ),
     stub: [Platform, Allowance, Files, Members, Reader, Likes, Responder, Reach],
   });
 
   it.effect("a Pinterest account's boards come from its platform, through the account's port", () =>
     asking(
       as(scheduler),
-      Story.query(Lookup, { socialAccountId: pinterest, ask: { _tag: "PinterestBoards", cursor: null } }, {
+      Story.query(
+        Lookup,
+        { socialAccountId: pinterest, ask: { _tag: "PinterestBoards", cursor: null } },
+        {
+          _tag: "PinterestBoards",
+          boards: [{ id: "1", name: "Synthetic board", privacy: "PUBLIC" }],
+          cursor: null,
+        },
+      ),
+      Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [pinterest] }),
+      Story.returned(Directory.lookUp, {
+        socialAccounts: [{ socialAccountId: pinterest, platform: "pinterest", login: null }],
+        files: [],
+      }),
+      Story.call(Lookups.look, { socialAccountId: pinterest, platform: "pinterest" }),
+      Story.returned(Lookups.look, {
         _tag: "PinterestBoards",
         boards: [{ id: "1", name: "Synthetic board", privacy: "PUBLIC" }],
         cursor: null,
       }),
-      Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [pinterest] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [{ socialAccountId: pinterest, platform: "pinterest", login: null }], files: [] }),
-      Story.call(Lookups.look, { socialAccountId: pinterest, platform: "pinterest" }),
-      Story.returned(Lookups.look, { _tag: "PinterestBoards", boards: [{ id: "1", name: "Synthetic board", privacy: "PUBLIC" }], cursor: null }),
     ),
   );
 
-  it.effect("an ask of another platform's is not supported, and an account the workspace lacks is unknown", () =>
-    asking(
-      as(scheduler),
-      Story.query(Lookup, { socialAccountId: mastodon, ask: { _tag: "PinterestBoards", cursor: null } }),
-      Story.rejected(new LookupFailed({ reason: "notSupported" })),
-      Story.call(Directory.lookUp, { socialAccountIds: [mastodon] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [socialAccounts[0]!], files: [] }),
-      Story.query(Lookup, { socialAccountId: SocialAccountId.make("social-account-stranger"), ask: { _tag: "Restrictions" } }),
-      Story.rejected(new UnknownSocialAccounts({ socialAccountIds: [SocialAccountId.make("social-account-stranger")] })),
-      Story.call(Directory.lookUp, {}),
-      Story.returned(Directory.lookUp, { socialAccounts: [], files: [] }),
-    ),
+  it.effect(
+    "an ask of another platform's is not supported, and an account the workspace lacks is unknown",
+    () =>
+      asking(
+        as(scheduler),
+        Story.query(Lookup, {
+          socialAccountId: mastodon,
+          ask: { _tag: "PinterestBoards", cursor: null },
+        }),
+        Story.rejected(LookupFailed.make({ reason: "notSupported" })),
+        Story.call(Directory.lookUp, { socialAccountIds: [mastodon] }),
+        Story.returned(Directory.lookUp, { socialAccounts: [socialAccounts[0]!], files: [] }),
+        Story.query(Lookup, {
+          socialAccountId: SocialAccountId.make("social-account-stranger"),
+          ask: { _tag: "Restrictions" },
+        }),
+        Story.rejected(
+          UnknownSocialAccounts.make({
+            socialAccountIds: [SocialAccountId.make("social-account-stranger")],
+          }),
+        ),
+        Story.call(Directory.lookUp, {}),
+        Story.returned(Directory.lookUp, { socialAccounts: [], files: [] }),
+      ),
   );
 
   it.effect("a YouTube channel's playlists come from its platform", () =>
     asking(
       as(scheduler),
-      Story.query(Lookup, { socialAccountId: youtube, ask: { _tag: "YouTubePlaylists", cursor: null } }, {
+      Story.query(
+        Lookup,
+        { socialAccountId: youtube, ask: { _tag: "YouTubePlaylists", cursor: null } },
+        {
+          _tag: "YouTubePlaylists",
+          playlists,
+          cursor: "synthetic-next",
+        },
+      ),
+      Story.call(Directory.lookUp, { socialAccountIds: [youtube] }),
+      Story.returned(Directory.lookUp, {
+        socialAccounts: [{ socialAccountId: youtube, platform: "youtube", login: null }],
+        files: [],
+      }),
+      Story.call(Lookups.look, {
+        socialAccountId: youtube,
+        platform: "youtube",
+        ask: { _tag: "YouTubePlaylists", cursor: null },
+      }),
+      Story.returned(Lookups.look, {
         _tag: "YouTubePlaylists",
         playlists,
         cursor: "synthetic-next",
       }),
-      Story.call(Directory.lookUp, { socialAccountIds: [youtube] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [{ socialAccountId: youtube, platform: "youtube", login: null }], files: [] }),
-      Story.call(Lookups.look, { socialAccountId: youtube, platform: "youtube", ask: { _tag: "YouTubePlaylists", cursor: null } }),
-      Story.returned(Lookups.look, { _tag: "YouTubePlaylists", playlists, cursor: "synthetic-next" }),
     ),
   );
 
-  it.effect("the categories a YouTube video can be filed under come from its platform, for the country and language asked", () =>
-    asking(
-      as(scheduler),
-      Story.query(Lookup, { socialAccountId: youtube, ask: { _tag: "YouTubeVideoCategories", regionCode: "FR", language: "fr" } }, {
-        _tag: "YouTubeVideoCategories",
-        categories: [{ id: "22", title: "People & Blogs" }],
-      }),
-      Story.call(Directory.lookUp, { socialAccountIds: [youtube] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [{ socialAccountId: youtube, platform: "youtube", login: null }], files: [] }),
-      Story.call(Lookups.look, { platform: "youtube", ask: { _tag: "YouTubeVideoCategories", regionCode: "FR", language: "fr" } }),
-      Story.returned(Lookups.look, { _tag: "YouTubeVideoCategories", categories: [{ id: "22", title: "People & Blogs" }] }),
-    ),
+  it.effect(
+    "the categories a YouTube video can be filed under come from its platform, for the country and language asked",
+    () =>
+      asking(
+        as(scheduler),
+        Story.query(
+          Lookup,
+          {
+            socialAccountId: youtube,
+            ask: { _tag: "YouTubeVideoCategories", regionCode: "FR", language: "fr" },
+          },
+          {
+            _tag: "YouTubeVideoCategories",
+            categories: [{ id: "22", title: "People & Blogs" }],
+          },
+        ),
+        Story.call(Directory.lookUp, { socialAccountIds: [youtube] }),
+        Story.returned(Directory.lookUp, {
+          socialAccounts: [{ socialAccountId: youtube, platform: "youtube", login: null }],
+          files: [],
+        }),
+        Story.call(Lookups.look, {
+          platform: "youtube",
+          ask: { _tag: "YouTubeVideoCategories", regionCode: "FR", language: "fr" },
+        }),
+        Story.returned(Lookups.look, {
+          _tag: "YouTubeVideoCategories",
+          categories: [{ id: "22", title: "People & Blogs" }],
+        }),
+      ),
   );
 
   it.effect("a LinkedIn page, by the name in its address, comes from its platform", () =>
     asking(
       as(scheduler),
-      Story.query(Lookup, { socialAccountId: linkedin, ask: { _tag: "LinkedInOrganizations", vanityName: "synthetic-page" } }, {
-        _tag: "LinkedInOrganizations",
-        organizations: [page],
-      }),
+      Story.query(
+        Lookup,
+        {
+          socialAccountId: linkedin,
+          ask: { _tag: "LinkedInOrganizations", vanityName: "synthetic-page" },
+        },
+        {
+          _tag: "LinkedInOrganizations",
+          organizations: [page],
+        },
+      ),
       Story.call(Directory.lookUp, { socialAccountIds: [linkedin] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [{ socialAccountId: linkedin, platform: "linkedin", login: "linkedinPage" }], files: [] }),
-      Story.call(Lookups.look, { platform: "linkedin", ask: { _tag: "LinkedInOrganizations", vanityName: "synthetic-page" } }),
+      Story.returned(Directory.lookUp, {
+        socialAccounts: [
+          { socialAccountId: linkedin, platform: "linkedin", login: "linkedinPage" },
+        ],
+        files: [],
+      }),
+      Story.call(Lookups.look, {
+        platform: "linkedin",
+        ask: { _tag: "LinkedInOrganizations", vanityName: "synthetic-page" },
+      }),
       Story.returned(Lookups.look, { _tag: "LinkedInOrganizations", organizations: [page] }),
     ),
   );
 
-  it.effect("a YouTube ask of another platform's account is not supported, and the platform is never asked", () =>
-    asking(
-      as(scheduler),
-      Story.query(Lookup, { socialAccountId: pinterest, ask: { _tag: "YouTubePlaylists", cursor: null } }),
-      Story.rejected(new LookupFailed({ reason: "notSupported" })),
-      Story.call(Directory.lookUp, { socialAccountIds: [pinterest] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [{ socialAccountId: pinterest, platform: "pinterest", login: null }], files: [] }),
-    ),
+  it.effect(
+    "a YouTube ask of another platform's account is not supported, and the platform is never asked",
+    () =>
+      asking(
+        as(scheduler),
+        Story.query(Lookup, {
+          socialAccountId: pinterest,
+          ask: { _tag: "YouTubePlaylists", cursor: null },
+        }),
+        Story.rejected(LookupFailed.make({ reason: "notSupported" })),
+        Story.call(Directory.lookUp, { socialAccountIds: [pinterest] }),
+        Story.returned(Directory.lookUp, {
+          socialAccounts: [{ socialAccountId: pinterest, platform: "pinterest", login: null }],
+          files: [],
+        }),
+      ),
   );
 
-  it.effect("a LinkedIn ask of another platform's account is not supported, and the platform is never asked", () =>
-    asking(
-      as(scheduler),
-      Story.query(Lookup, { socialAccountId: youtube, ask: { _tag: "LinkedInOrganizations", vanityName: "synthetic-page" } }),
-      Story.rejected(new LookupFailed({ reason: "notSupported" })),
-      Story.call(Directory.lookUp, { socialAccountIds: [youtube] }),
-      Story.returned(Directory.lookUp, { socialAccounts: [{ socialAccountId: youtube, platform: "youtube", login: null }], files: [] }),
-    ),
+  it.effect(
+    "a LinkedIn ask of another platform's account is not supported, and the platform is never asked",
+    () =>
+      asking(
+        as(scheduler),
+        Story.query(Lookup, {
+          socialAccountId: youtube,
+          ask: { _tag: "LinkedInOrganizations", vanityName: "synthetic-page" },
+        }),
+        Story.rejected(LookupFailed.make({ reason: "notSupported" })),
+        Story.call(Directory.lookUp, { socialAccountIds: [youtube] }),
+        Story.returned(Directory.lookUp, {
+          socialAccounts: [{ socialAccountId: youtube, platform: "youtube", login: null }],
+          files: [],
+        }),
+      ),
   );
 
   it.effect("one who may not write posts is refused", () =>
     asking(
       as(["post:read"]),
       Story.query(Lookup, { socialAccountId: pinterest, ask: { _tag: "TikTokCreator" } }),
-      Story.rejected(new MissingPermission({ permission: "post:create" })),
+      Story.rejected(MissingPermission.make({ permission: "post:create" })),
     ),
   );
 });

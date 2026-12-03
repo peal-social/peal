@@ -19,12 +19,15 @@ export class Applications extends Domain.View(
     initial: { applications: [] },
     evolve: {
       ApplicationAllowed: (s, e) => ({ applications: [...s.applications, e.clientId] }),
-      ApplicationDisallowed: (s, e) => ({ applications: s.applications.filter((id) => id !== e.clientId) }),
+      ApplicationDisallowed: (s, e) => ({
+        applications: s.applications.filter((id) => id !== e.clientId),
+      }),
       WorkspaceErased: () => ({ applications: [] }),
     },
   },
   {
-    description: "The applications, by client id, the workspace allowed to read and send its direct messages. Needs messages:manage.",
+    description:
+      "The applications, by client id, the workspace allowed to read and send its direct messages. Needs messages:manage.",
   },
 ) {}
 

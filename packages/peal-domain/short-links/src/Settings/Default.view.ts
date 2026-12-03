@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { memberWith } from "peal-domain-shared/Permission";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { Settings } from "./Settings.aggregate.ts";
 

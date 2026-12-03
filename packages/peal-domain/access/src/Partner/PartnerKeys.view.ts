@@ -60,7 +60,9 @@ export class PartnerKeys extends Domain.View(
       }),
       PartnerKeyRevoked: (v, _, { at, source }) => {
         const key = v.keys[source.id];
-        return key === undefined ? v : { keys: { ...v.keys, [source.id]: { ...key, revokedAt: at } } };
+        return key === undefined
+          ? v
+          : { keys: { ...v.keys, [source.id]: { ...key, revokedAt: at } } };
       },
     },
   },

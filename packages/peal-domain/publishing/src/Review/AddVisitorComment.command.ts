@@ -1,13 +1,19 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { Anchor, CommentAdded, CommentRejected, ThreadNotFound, ThreadStarted } from "./AddComment.command.ts";
+import {
+  Anchor,
+  CommentAdded,
+  CommentRejected,
+  ThreadNotFound,
+  ThreadStarted,
+} from "./AddComment.command.ts";
 import { LinkAccessDenied } from "./LinkAccessDenied.rejection.ts";
 import { LinkClosed } from "./LinkClosed.rejection.ts";
 import { LinkNotFound } from "./LinkNotFound.rejection.ts";
 import { ThreadId } from "./Thread.id.ts";
+import { VisitorWrite } from "./Visiting.ts";
 import { VisitorCheck } from "./VisitorCheck.middleware.ts";
 import { VisitorRefused } from "./VisitorRefused.rejection.ts";
-import { VisitorWrite } from "./Visiting.ts";
 import { WriteCounted } from "./VisitorWindow.aggregate.ts";
 
 /**
@@ -19,9 +25,21 @@ export class AddVisitorComment extends Domain.Command(
   "AddVisitorComment",
   {
     middleware: [VisitorCheck],
-    input: { ...VisitorWrite, threadId: ThreadId, anchor: Schema.NullOr(Anchor), text: Schema.String },
+    input: {
+      ...VisitorWrite,
+      threadId: ThreadId,
+      anchor: Schema.NullOr(Anchor),
+      text: Schema.String,
+    },
     events: [ThreadStarted, CommentAdded, WriteCounted],
-    rejects: [LinkNotFound, LinkClosed, LinkAccessDenied, CommentRejected, ThreadNotFound, VisitorRefused],
+    rejects: [
+      LinkNotFound,
+      LinkClosed,
+      LinkAccessDenied,
+      CommentRejected,
+      ThreadNotFound,
+      VisitorRefused,
+    ],
     reply: { comments: Schema.Int },
   },
   {

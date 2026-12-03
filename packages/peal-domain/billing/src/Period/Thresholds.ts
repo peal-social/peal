@@ -23,14 +23,23 @@ export const allowanceReached = (
   usedBefore: number,
   usedAfter: number,
 ): number | undefined => {
-  if (!isBilled(meter) || standing !== "free" || card.meters[meter].includedWithout <= 0) return undefined;
+  if (!isBilled(meter) || standing !== "free" || card.meters[meter].includedWithout <= 0)
+    return undefined;
   const included = includedOf(card, meter, standing, customer.freeTier);
   return included > 0 && usedBefore < included && usedAfter >= included ? included : undefined;
 };
 
 /** What a group's meters charge in a period, the meter claimed counted at `chargeAfter`. */
-const groupCharge = (period: PeriodState, group: SpendGroup, meter: Meter, chargeAfter: number): number =>
-  metersOf[group].reduce((sum, other) => sum + (other === meter ? chargeAfter : period.meters[other].charge), 0);
+const groupCharge = (
+  period: PeriodState,
+  group: SpendGroup,
+  meter: Meter,
+  chargeAfter: number,
+): number =>
+  metersOf[group].reduce(
+    (sum, other) => sum + (other === meter ? chargeAfter : period.meters[other].charge),
+    0,
+  );
 
 /**
  * The shares of its group's spend cap a claim crossed, from what the group
@@ -45,13 +54,17 @@ export const capCrossings = (
   customer: CustomerState,
   period: PeriodState,
   chargeAfter: number,
-): { readonly group: SpendGroup; readonly cap: number; readonly shares: ReadonlyArray<CapShare> } | undefined => {
+):
+  | { readonly group: SpendGroup; readonly cap: number; readonly shares: ReadonlyArray<CapShare> }
+  | undefined => {
   const group = groupOf(meter);
   if (group === undefined || standing !== "payAsYouGo") return undefined;
   const cap = customer.spendCaps[group] ?? defaultSpendCap(card, group);
   if (cap <= 0) return undefined;
   const before = groupCharge(period, group, meter, period.meters[meter].charge);
   const after = groupCharge(period, group, meter, chargeAfter);
-  const shares = capShares.filter((share) => before * 100 < share * cap && after * 100 >= share * cap);
+  const shares = capShares.filter(
+    (share) => before * 100 < share * cap && after * 100 >= share * cap,
+  );
   return shares.length === 0 ? undefined : { group, cap, shares };
 };

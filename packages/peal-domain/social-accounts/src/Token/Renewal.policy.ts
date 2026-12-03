@@ -23,7 +23,10 @@ export const retryAfter = "1 hour";
 export class Renewal extends Domain.Policy(
   "Renewal",
   { from: Account, on: [RenewalDue] },
-  { description: "Renews a token due for renewal through the Tokens store, and records the outcome." },
+  {
+    description:
+      "Renews a token due for renewal through the Tokens store, and records the outcome.",
+  },
 ) {}
 
 export const RenewalLive = Renewal.toLayer(
@@ -34,20 +37,22 @@ export const RenewalLive = Renewal.toLayer(
       const accountId = source.id;
       const { generation } = event;
       yield* tokens.renew({ accountId, generation }).pipe(
-        Effect.flatMap((renewed) => accounts.send(new RecordRenewal({ accountId, ...renewed }))),
-        Effect.catchTag("RenewalRefused", () =>
-          accounts.send(new RejectToken({ accountId, generation, cause: "renewalRefused", issuedAt: null })),
-        ),
-        // A sign-in's newer set: the account records it with the sign-in.
-        Effect.catchTag("Superseded", () => Effect.void),
-        // Under its own name: `renew:` may hold a newer set's deadline by now
-        // (a sign-in meanwhile), which this retry must not replace.
-        Effect.catchTag("PlatformUnavailable", () =>
-          accounts.schedule(new RenewToken({ accountId, generation }), {
-            after: retryAfter,
-            commandId: `renew-retry:${accountId}`,
-          }),
-        ),
+        Effect.flatMap((renewed) => accounts.send(RecordRenewal.make({ accountId, ...renewed }))),
+        Effect.catchTags({
+          RenewalRefused: () =>
+            accounts.send(
+              RejectToken.make({ accountId, generation, cause: "renewalRefused", issuedAt: null }),
+            ),
+          // A sign-in's newer set: the account records it with the sign-in.
+          Superseded: () => Effect.void,
+          // Under its own name: `renew:` may hold a newer set's deadline by now
+          // (a sign-in meanwhile), which this retry must not replace.
+          PlatformUnavailable: () =>
+            accounts.schedule(RenewToken.make({ accountId, generation }), {
+              after: retryAfter,
+              commandId: `renew-retry:${accountId}`,
+            }),
+        }),
       );
     });
   }),

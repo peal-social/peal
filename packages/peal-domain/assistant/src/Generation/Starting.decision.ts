@@ -19,11 +19,13 @@ export class Starting extends Domain.Decision(StartGeneration, {
     if (state._tag === "Running") return [generation.record(failed("interrupted"))];
     if (state._tag !== "Queued") return [];
     const choice = choiceOf(setup.state, useOf(state.kind));
-    const connection = choice === undefined ? undefined : connectionOf(setup.state, choice.provider);
-    if (choice === undefined || connection === undefined) return [generation.record(failed("unavailable"))];
+    const connection =
+      choice === undefined ? undefined : connectionOf(setup.state, choice.provider);
+    if (choice === undefined || connection === undefined)
+      return [generation.record(failed("unavailable"))];
     return [
       generation.record(
-        new GenerationStarted({
+        GenerationStarted.make({
           provider: choice.provider,
           model: choice.model,
           address: connection.address,

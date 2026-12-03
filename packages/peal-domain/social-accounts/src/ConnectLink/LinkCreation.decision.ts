@@ -5,7 +5,13 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { connectSocialAccounts } from "../Permissions.ts";
 import { isChat, type SocialPlatform } from "../Platform.ts";
 import { ConnectLink } from "./ConnectLink.aggregate.ts";
-import { CreateLink, LinkCreated, LinkSlotTaken, NotSupported, TooManyLinks } from "./CreateLink.command.ts";
+import {
+  CreateLink,
+  LinkCreated,
+  LinkSlotTaken,
+  NotSupported,
+  TooManyLinks,
+} from "./CreateLink.command.ts";
 import { LinkSlots } from "./LinkSlots.aggregate.ts";
 import { CurrentReturnOrigins } from "./ReturnOrigins.context.ts";
 import { ReturnUrlRefused } from "./ReturnUrlRefused.rejection.ts";
@@ -31,16 +37,17 @@ export class LinkCreation extends Domain.Decision(CreateLink, {
   decide: Effect.fn(function* ({ link, slots }, cmd, { now }) {
     const actor = yield* memberWith(connectSocialAccounts, cmd.workspaceId);
     const chat = cmd.platforms.find(isChat);
-    if (chat !== undefined) return yield* new NotSupported({ platform: chat });
+    if (chat !== undefined) return yield* NotSupported.make({ platform: chat });
     if (cmd.returnUrl !== null && !allowsReturnTo(yield* CurrentReturnOrigins, cmd.returnUrl)) {
-      return yield* new ReturnUrlRefused({ returnUrl: cmd.returnUrl });
+      return yield* ReturnUrlRefused.make({ returnUrl: cmd.returnUrl });
     }
     // A token's digest is never drawn twice; this is the same command again.
     if (link.state._tag !== "Absent") return [];
-    if (slots.state.pending.length >= maxPending) return yield* new TooManyLinks({ max: maxPending });
+    if (slots.state.pending.length >= maxPending)
+      return yield* TooManyLinks.make({ max: maxPending });
     return [
       link.record(
-        new LinkCreated({
+        LinkCreated.make({
           workspaceId: cmd.workspaceId,
           platforms: eachOnce(cmd.platforms),
           accountId: cmd.accountId,
@@ -51,11 +58,14 @@ export class LinkCreation extends Domain.Decision(CreateLink, {
           createdBy: actor.userId,
         }),
       ),
-      slots.record(new LinkSlotTaken({ linkId: link.id })),
+      slots.record(LinkSlotTaken.make({ linkId: link.id })),
     ];
   }),
   reply: ({ link }) => {
     const [state] = Array.isArray(link) ? link : [link];
-    return { expiresAt: state !== undefined && state._tag !== "Absent" ? state.expiresAt : DateTime.makeUnsafe(0) };
+    return {
+      expiresAt:
+        state !== undefined && state._tag !== "Absent" ? state.expiresAt : DateTime.makeUnsafe(0),
+    };
   },
 }) {}

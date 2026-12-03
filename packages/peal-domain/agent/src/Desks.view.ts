@@ -27,9 +27,18 @@ export class Desks extends Domain.View(
     }),
     initial: { conversations: {}, shelves: {} },
     evolve: {
-      ConversationStarted: (v, e, { source }) => ({ ...v, conversations: { ...v.conversations, [source.id]: e.userId } }),
-      SkillAdded: (v, _, { source }) => ({ ...v, shelves: { ...v.shelves, [deskOf(source.id).userId]: true } }),
+      ConversationStarted: (v, e, { source }) => ({
+        ...v,
+        conversations: { ...v.conversations, [source.id]: e.userId },
+      }),
+      SkillAdded: (v, _, { source }) => ({
+        ...v,
+        shelves: { ...v.shelves, [deskOf(source.id).userId]: true },
+      }),
     },
   },
-  { description: "Each conversation and each person's own skills the agent keeps in a workspace, ids only." },
+  {
+    description:
+      "Each conversation and each person's own skills the agent keeps in a workspace, ids only.",
+  },
 ) {}

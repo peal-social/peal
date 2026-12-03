@@ -16,7 +16,9 @@ export interface Taken {
  * `failWith` when told to (an outage, or a refusal with `code`), and keeps every request it took. Nothing
  * leaves the machine.
  */
-export const fakeProvider = async (mode: { readonly failWith?: number; readonly code?: string } = {}) => {
+export const fakeProvider = async (
+  mode: { readonly failWith?: number; readonly code?: string } = {},
+) => {
   const taken: Array<Taken> = [];
   const server: Server = createServer((request, response) => {
     const chunks: Array<Buffer> = [];
@@ -51,14 +53,21 @@ export const fakeProvider = async (mode: { readonly failWith?: number; readonly 
             event_name: form.get("event_name"),
             identifier: form.get("identifier"),
             livemode: false,
-            payload: { stripe_customer_id: form.get("payload[stripe_customer_id]"), value: form.get("payload[value]") },
+            payload: {
+              stripe_customer_id: form.get("payload[stripe_customer_id]"),
+              value: form.get("payload[value]"),
+            },
             timestamp: Number(form.get("timestamp")),
           }),
         );
         return;
       }
       response.statusCode = 404;
-      response.end(JSON.stringify({ error: { type: "invalid_request_error", code: "resource_missing", message: "synthetic" } }));
+      response.end(
+        JSON.stringify({
+          error: { type: "invalid_request_error", code: "resource_missing", message: "synthetic" },
+        }),
+      );
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -1,11 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { SignedRequest, Signer } from "../Systems/Signer.ts";
 import { Asset } from "./Asset.aggregate.ts";
 import { AssetNotFound } from "./AssetNotFound.rejection.ts";
@@ -24,7 +24,10 @@ export class NotPending extends Domain.Rejection(
 export class PartsNotOpen extends Domain.Rejection(
   "PartsNotOpen",
   { assetId: MediaAssetId },
-  { httpApiStatus: 409, description: "The file's parts cannot be signed yet. Ask again in a moment." },
+  {
+    httpApiStatus: 409,
+    description: "The file's parts cannot be signed yet. Ask again in a moment.",
+  },
 ) {}
 
 /** Where the client sends a pending file's bytes: one signed request, or one per part. */
@@ -32,7 +35,9 @@ export const UploadTarget = Schema.Union([
   Schema.TaggedStruct("Single", { request: SignedRequest }),
   Schema.TaggedStruct("Multipart", {
     partSize: Schema.Int,
-    parts: Schema.Array(Schema.Struct({ partNumber: Schema.Int, byteSize: Schema.Int, request: SignedRequest })),
+    parts: Schema.Array(
+      Schema.Struct({ partNumber: Schema.Int, byteSize: Schema.Int, request: SignedRequest }),
+    ),
   }),
 ]);
 export type UploadTarget = typeof UploadTarget.Type;
@@ -67,21 +72,33 @@ export const TargetLive = Target.toLayer(
     return Effect.fn(function* ({ assetId }) {
       const actor = yield* memberWith("media:upload");
       const s = yield* assets.get(assetId);
-      if (s._tag === "Absent" || s._tag === "Deleted" || s.facts.workspaceId !== actor.workspaceId) {
-        return yield* new AssetNotFound({ assetId });
+      if (
+        s._tag === "Absent" ||
+        s._tag === "Deleted" ||
+        s.facts.workspaceId !== actor.workspaceId
+      ) {
+        return yield* AssetNotFound.make({ assetId });
       }
       const now = yield* DateTime.now;
-      if (s._tag === "Expired" || (s._tag === "Pending" && DateTime.isGreaterThanOrEqualTo(now, lastSignature(s.windowEndsAt)))) {
-        return yield* new AssetExpired({ assetId });
+      if (
+        s._tag === "Expired" ||
+        (s._tag === "Pending" &&
+          DateTime.isGreaterThanOrEqualTo(now, lastSignature(s.windowEndsAt)))
+      ) {
+        return yield* AssetExpired.make({ assetId });
       }
-      if (s._tag !== "Pending" || s.checking) return yield* new NotPending({ assetId, status: statusOf(s) });
+      if (s._tag !== "Pending" || s.checking)
+        return yield* NotPending.make({ assetId, status: statusOf(s) });
       const { key, contentType, byteSize } = s.facts;
       const expiresAt = signedUntil(s.plan, now, s.windowEndsAt);
       if (s.plan._tag === "Single") {
-        return { _tag: "Single" as const, request: yield* signer.upload({ key, contentType, byteSize, expiresAt }) };
+        return {
+          _tag: "Single" as const,
+          request: yield* signer.upload({ key, contentType, byteSize, expiresAt }),
+        };
       }
       const { uploadId } = s;
-      if (uploadId === null) return yield* new PartsNotOpen({ assetId });
+      if (uploadId === null) return yield* PartsNotOpen.make({ assetId });
       const parts = yield* Effect.forEach(partsOf(byteSize, s.plan.partSize), (part) =>
         signer
           .part({ key, uploadId, partNumber: part.partNumber, byteSize: part.byteSize, expiresAt })

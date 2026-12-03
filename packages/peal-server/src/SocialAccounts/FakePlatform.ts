@@ -1,11 +1,11 @@
 import { hostname } from "node:os";
-import { type Login, Platform } from "peal-domain-social-accounts/Platform";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { type Login, Platform } from "peal-domain-social-accounts/Platform";
 import type { CallRefusal, Outcome, PlatformAdapter } from "../Platforms/Adapter.ts";
 import { ContentRefused } from "../Platforms/Refusal/ContentRefused.ts";
 import { Unavailable } from "../Platforms/Refusal/Unavailable.ts";
@@ -130,7 +130,12 @@ const changePost =
 const take =
   (post: Omit<FakePost, "platformPostId" | "removed" | "edits">) =>
   (state: FakeState): readonly [FakePost, FakeState] => {
-    const made: FakePost = { ...post, platformPostId: `fake-${state.posts.length + 1}`, removed: false, edits: 0 };
+    const made: FakePost = {
+      ...post,
+      platformPostId: `fake-${state.posts.length + 1}`,
+      removed: false,
+      edits: 0,
+    };
     return [made, { ...state, posts: [...state.posts, made] }];
   };
 
@@ -154,10 +159,14 @@ const lostAfterChange = () => Effect.die(new Error("the fake platform's answer w
  * defect after the change was made, as a connection cut after the
  * platform acted. Its sign-in takes any identifier as the account's id.
  */
-export const fakePlatform = (registered: boolean) => fakePlatformOver(registered, Effect.sync(memoryFakeStore));
+export const fakePlatform = (registered: boolean) =>
+  fakePlatformOver(registered, Effect.sync(memoryFakeStore));
 
 /** The fake platform over a store of its state (`FakeStore`). */
-export const fakePlatformOver = <E, R>(registered: boolean, makeStore: Effect.Effect<FakeStore, E, R>) =>
+export const fakePlatformOver = <E, R>(
+  registered: boolean,
+  makeStore: Effect.Effect<FakeStore, E, R>,
+) =>
   Layer.effectContext(
     Effect.gen(function* () {
       const store = yield* makeStore;
@@ -181,7 +190,10 @@ export const fakePlatformOver = <E, R>(registered: boolean, makeStore: Effect.Ef
             {
               ...state,
               calls: { ...state.calls, [kind]: state.calls[kind] + 1 },
-              intervals: [...state.intervals, { kind, socialAccountId, host, startedAt, endedAt: null }],
+              intervals: [
+                ...state.intervals,
+                { kind, socialAccountId, host, startedAt, endedAt: null },
+              ],
             },
           ]);
           const answer = Effect.gen(function* () {
@@ -191,16 +203,18 @@ export const fakePlatformOver = <E, R>(registered: boolean, makeStore: Effect.Ef
               const interval = state.intervals[index];
               return [
                 undefined,
-                interval === undefined ? state : { ...state, intervals: state.intervals.with(index, { ...interval, endedAt }) },
+                interval === undefined
+                  ? state
+                  : { ...state, intervals: state.intervals.with(index, { ...interval, endedAt }) },
               ];
             });
             return made;
           });
           switch (mode._tag) {
             case "refuse":
-              return yield* new ContentRefused({ code: "fakeRefused" });
+              return yield* ContentRefused.make({ code: "fakeRefused" });
             case "unavailable":
-              return yield* new Unavailable({ code: "fakeDown" });
+              return yield* Unavailable.make({ code: "fakeDown" });
             case "late":
               yield* wait(mode.millis);
               return yield* answer;
@@ -273,8 +287,11 @@ export const fakePlatformOver = <E, R>(registered: boolean, makeStore: Effect.Ef
             "remove",
             request.grant.socialAccountId,
             (state) => {
-              const post = state.posts.find((each) => each.platformPostId === request.platformPostId);
-              if (post === undefined || post.removed) return [{ alreadyGone: true }, state] as const;
+              const post = state.posts.find(
+                (each) => each.platformPostId === request.platformPostId,
+              );
+              if (post === undefined || post.removed)
+                return [{ alreadyGone: true }, state] as const;
               return [
                 { alreadyGone: false },
                 changePost(request.platformPostId, (each) => ({ ...each, removed: true }))(state),
@@ -290,7 +307,9 @@ export const fakePlatformOver = <E, R>(registered: boolean, makeStore: Effect.Ef
               [
                 undefined,
                 changePost(request.platformPostId, (post) =>
-                  post.removed || post.text === request.text ? undefined : { ...post, text: request.text, edits: post.edits + 1 },
+                  post.removed || post.text === request.text
+                    ? undefined
+                    : { ...post, text: request.text, edits: post.edits + 1 },
                 )(state),
               ] as const,
             lostAfterChange,
@@ -323,7 +342,8 @@ export const fakePlatformOver = <E, R>(registered: boolean, makeStore: Effect.Ef
         intervals: store.update(reading((state) => state.intervals)),
       }).pipe(
         Context.add(PlatformAdapters, {
-          of: (platform) => (registered ? every.find((adapter) => adapter.platform === platform) : undefined),
+          of: (platform) =>
+            registered ? every.find((adapter) => adapter.platform === platform) : undefined,
           platforms: registered ? Platform.literals : [],
         }),
       );

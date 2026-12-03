@@ -8,6 +8,10 @@ export class WebhooksSettle extends Cluster.Cron<WebhooksSettle>()("WebhooksSett
 
 /** Once per scheduled time across the cluster. The App stack deploys it (`Crons.ts`). */
 export default WebhooksSettle.make(
-  { main: import.meta.url, cron: jobs.webhooksSettle.cron, skipIfOlderThan: jobs.webhooksSettle.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.webhooksSettle.cron,
+    skipIfOlderThan: jobs.webhooksSettle.skipIfOlderThan,
+  },
   cronJob("webhooksSettle", jobs.webhooksSettle).pipe(Effect.orDie),
 );

@@ -17,7 +17,8 @@ export class Pool extends Domain.View(
     state: Schema.Struct({ workspaces: Schema.Array(WorkspaceId) }),
     initial: { workspaces: [] },
     evolve: {
-      WorkspaceAdded: (v, e) => (v.workspaces.includes(e.workspaceId) ? v : { workspaces: [...v.workspaces, e.workspaceId] }),
+      WorkspaceAdded: (v, e) =>
+        v.workspaces.includes(e.workspaceId) ? v : { workspaces: [...v.workspaces, e.workspaceId] },
     },
   },
   { description: "The workspaces a customer pays for, whose limits it pools." },

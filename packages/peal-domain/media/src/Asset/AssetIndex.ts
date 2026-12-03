@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { pageCursor } from "peal-domain-shared/PageCursor";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ContentType, Kind, kindOf } from "./Format.ts";
 
@@ -33,7 +34,7 @@ export type AssetRow = typeof AssetRow.Type;
 /** Where a page ends, newest first: the last file's time, then its id. */
 const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+const PageCursor = pageCursor(PageEnd);
 
 /**
  * What a page is narrowed to beyond its status: the files of one kind, and
@@ -53,16 +54,23 @@ export interface Search {
 export type Indexed = AssetRow & { readonly fileName?: string | null };
 
 /** Whether a file's kind and name match a search. */
-export const matches = (search: Search, contentType: ContentType, fileName: string | null | undefined): boolean =>
+export const matches = (
+  search: Search,
+  contentType: ContentType,
+  fileName: string | null | undefined,
+): boolean =>
   (search.kind === undefined || kindOf(contentType) === search.kind) &&
   (search.name === undefined ||
     (fileName ?? "").toLocaleLowerCase("en").includes(search.name.toLocaleLowerCase("en")));
 
 export const cursorOf = (row: AssetRow): string =>
-  Schema.encodeSync(PageCursor)({ createdAt: DateTime.toEpochMillis(row.createdAt), id: row.assetId });
+  PageCursor.encode({
+    createdAt: DateTime.toEpochMillis(row.createdAt),
+    id: row.assetId,
+  });
 
 /** Where the next page starts; none for a string that is no cursor of this list. */
-export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /**
  * Every workspace's files, outside the model: the `AssetLedger` projection
@@ -90,7 +98,9 @@ export class AssetIndex extends Context.Service<
      * Where each of these files stands, for those the index has: what the
      * bucket's orphan sweep asks before it deletes a key no file names.
      */
-    readonly statuses: (assetIds: ReadonlyArray<MediaAssetId>) => Effect.Effect<ReadonlyMap<MediaAssetId, Listed>>;
+    readonly statuses: (
+      assetIds: ReadonlyArray<MediaAssetId>,
+    ) => Effect.Effect<ReadonlyMap<MediaAssetId, Listed>>;
     /** One page of a workspace's files, newest first, of one status or all, narrowed by `search`. */
     readonly page: (
       workspaceId: WorkspaceId,
@@ -105,16 +115,21 @@ const newestFirst = (a: AssetRow, b: AssetRow): number =>
   DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
   (a.assetId < b.assetId ? 1 : a.assetId > b.assetId ? -1 : 0);
 
-const after = (end: PageEnd) => (row: AssetRow): boolean => {
-  const at = DateTime.toEpochMillis(row.createdAt);
-  return at < end.createdAt || (at === end.createdAt && row.assetId < end.id);
-};
+const after =
+  (end: PageEnd) =>
+  (row: AssetRow): boolean => {
+    const at = DateTime.toEpochMillis(row.createdAt);
+    return at < end.createdAt || (at === end.createdAt && row.assetId < end.id);
+  };
 
 /** An index in memory, for stories and tests. */
 export const memoryAssetIndex = () => {
   const rows = new Map<string, Indexed>();
   return Layer.succeed(AssetIndex, {
-    insert: (row) => Effect.sync(() => void (rows.has(row.assetId) ? undefined : rows.set(row.assetId, row))),
+    insert: (row) =>
+      Effect.sync(() => {
+        if (!rows.has(row.assetId)) rows.set(row.assetId, row);
+      }),
     setStatus: (assetId, status) =>
       Effect.sync(() => {
         const row = rows.get(assetId);
@@ -148,14 +163,20 @@ export const memoryAssetIndex = () => {
           .filter(
             (row) =>
               row.workspaceId === workspaceId &&
-              Option.match(status, { onNone: () => true, onSome: (wanted) => wanted === row.status }) &&
+              Option.match(status, {
+                onNone: () => true,
+                onSome: (wanted) => wanted === row.status,
+              }) &&
               matches(search, row.contentType, row.fileName),
           )
           .sort(newestFirst)
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
         const entries = found.slice(0, page.take).map(({ fileName: _name, ...row }) => row);
         const last = entries.at(-1);
-        return { entries, cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null };
+        return {
+          entries,
+          cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
       }),
   });
 };

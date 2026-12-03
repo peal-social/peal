@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform } from "../Platform.ts";
 import { UntrackReason } from "./UntrackPost.command.ts";
@@ -32,9 +32,16 @@ export const Tracked = Schema.TaggedStruct("Tracked", {
 });
 // `settled`: set once it settled, for `Settling` to drop it; whatever it records after clears it, and it settles
 // again later. `since`: the event that untracked it, which only its own settle deadline names.
-const settled = { settled: Schema.optionalKey(Schema.Boolean), since: Schema.optionalKey(Schema.Int) };
+const settled = {
+  settled: Schema.optionalKey(Schema.Boolean),
+  since: Schema.optionalKey(Schema.Int),
+};
 
-export const Untracked = Schema.TaggedStruct("Untracked", { ...held, reason: UntrackReason, ...settled });
+export const Untracked = Schema.TaggedStruct("Untracked", {
+  ...held,
+  reason: UntrackReason,
+  ...settled,
+});
 export type Tracked = typeof Tracked.Type;
 export type Untracked = typeof Untracked.Type;
 
@@ -48,12 +55,15 @@ export const PostState = Schema.Union([
 export type PostState = typeof PostState.Type;
 
 /** Whether the post is gone from its platform: it is never tracked again. */
-export const isRemoved = (s: PostState): boolean => s._tag === "Removed" || (s._tag === "Untracked" && s.reason === "removed");
+export const isRemoved = (s: PostState): boolean =>
+  s._tag === "Removed" || (s._tag === "Untracked" && s.reason === "removed");
 
 /** Whether the post settled and nothing changed it since: `Settling` drops only such a post. */
-export const isSettled = (s: PostState): boolean => (s._tag === "Untracked" || s._tag === "Removed") && s.settled === true;
+export const isSettled = (s: PostState): boolean =>
+  (s._tag === "Untracked" || s._tag === "Removed") && s.settled === true;
 
-export const isHeld = (s: PostState): s is Tracked | Untracked => s._tag === "Tracked" || s._tag === "Untracked";
+export const isHeld = (s: PostState): s is Tracked | Untracked =>
+  s._tag === "Tracked" || s._tag === "Untracked";
 
 export const fieldsOf = (s: Tracked | Untracked) => ({
   workspaceId: s.workspaceId,
@@ -65,4 +75,3 @@ export const fieldsOf = (s: Tracked | Untracked) => ({
   publishedAt: s.publishedAt,
   refreshedAt: s.refreshedAt,
 });
-

@@ -5,9 +5,15 @@ import { dueBefore, messagesReadRefused } from "../src/Inbox/Sweeps.ts";
 
 describe("the inbox's sweeps", () => {
   it("record a refused sign-in apart from the platform's hold, which alone keeps the platform's events from reading", () => {
-    const of = (reason: InboxRefused["reason"]) => messagesReadRefused(new InboxRefused({ reason }))._tag;
+    const of = (reason: InboxRefused["reason"]) =>
+      messagesReadRefused(InboxRefused.make({ reason }))._tag;
     assert.deepStrictEqual(
-      [of("reconnectNeeded"), of("socialAccountUnavailable"), of("rateLimited"), of("platformUnavailable")],
+      [
+        of("reconnectNeeded"),
+        of("socialAccountUnavailable"),
+        of("rateLimited"),
+        of("platformUnavailable"),
+      ],
       ["Refused", "Refused", "PutOff", "PutOff"],
     );
   });
@@ -16,7 +22,10 @@ describe("the inbox's sweeps", () => {
     // Read at 14:22:04 by the run of 14:22, due again at 14:32:04: the run of 14:32 reads it.
     const run = DateTime.makeUnsafe("2026-12-02T14:32:00Z");
     const due = DateTime.makeUnsafe("2026-12-02T14:32:04.161Z");
-    assert.isTrue(DateTime.toEpochMillis(due) < DateTime.toEpochMillis(dueBefore(run)));
-    assert.isFalse(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-02T14:42:00Z")) < DateTime.toEpochMillis(dueBefore(run)));
+    assert.isTrue(DateTime.toEpochMillis(due) < run.pipe(dueBefore, DateTime.toEpochMillis));
+    assert.isFalse(
+      DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-02T14:42:00Z")) <
+        run.pipe(dueBefore, DateTime.toEpochMillis),
+    );
   });
 });

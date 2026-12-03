@@ -11,6 +11,7 @@ export class ReturnUrlRefused extends Domain.Rejection(
   { returnUrl: Schema.String },
   {
     httpApiStatus: 400,
-    description: "The return address is not on one of the origins the workspace's partner registered.",
+    description:
+      "The return address is not on one of the origins the workspace's partner registered.",
   },
 ) {}

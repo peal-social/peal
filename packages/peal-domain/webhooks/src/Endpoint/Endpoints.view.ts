@@ -28,7 +28,9 @@ export class Endpoints extends Domain.View(
     evolve: {
       EndpointListed: (v, e) => ({ endpoints: { ...v.endpoints, [e.endpointId]: e.listing } }),
       EndpointUnlisted: (v, e) => ({
-        endpoints: Object.fromEntries(Object.entries(v.endpoints).filter(([id]) => id !== e.endpointId)),
+        endpoints: Object.fromEntries(
+          Object.entries(v.endpoints).filter(([id]) => id !== e.endpointId),
+        ),
       }),
       WebhooksErased: () => ({ endpoints: {} }),
     },

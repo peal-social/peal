@@ -24,7 +24,7 @@ export const DispatchLive = Dispatch.toLayer(
     const runs = yield* Generate;
     return Effect.fn(function* ({ source, event, envelope }) {
       const until = DateTime.addDuration(envelope.at, staleAfter[kindOf(event.brief)]);
-      yield* generations.schedule(new ExpireGeneration({ generationId: source.id }), {
+      yield* generations.schedule(ExpireGeneration.make({ generationId: source.id }), {
         at: until,
         commandId: `expire:${source.id}`,
       });

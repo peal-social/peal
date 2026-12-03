@@ -1,3 +1,4 @@
+import * as Data from "effect/Data";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import sax from "sax";
@@ -38,7 +39,8 @@ interface Building {
   readonly uri: string;
 }
 
-class Refused extends Error {}
+/** Why sax was stopped: the document is refused, and reads as none. */
+class Refused extends Data.TaggedError("Refused")<{ readonly reason: string }> {}
 
 /**
  * The document's root element, or none when it is not well-formed XML, or
@@ -70,8 +72,9 @@ export const parseXml = (text: string): Option.Option<XmlElement> => {
   };
   parser.onopentag = (tag) => {
     elements += 1;
-    if (elements > maxXmlElements || open.length >= maxXmlDepth) throw new Refused("too large or too deep");
-    if (!("uri" in tag)) throw new Refused("no namespaces");
+    if (elements > maxXmlElements || open.length >= maxXmlDepth)
+      throw new Refused({ reason: "too large or too deep" });
+    if (!("uri" in tag)) throw new Refused({ reason: "no namespaces" });
     const attributes = new Map<string, Attribute>();
     for (const attribute of Object.values(tag.attributes)) {
       attributes.set(attribute.local, { uri: attribute.uri, value: attribute.value });
@@ -100,12 +103,19 @@ export const parseXml = (text: string): Option.Option<XmlElement> => {
 };
 
 /** The element's children named `name` in the namespace `uri`. */
-export const childrenNamed = (element: XmlElement, name: string, uri = ""): ReadonlyArray<XmlElement> =>
+export const childrenNamed = (
+  element: XmlElement,
+  name: string,
+  uri = "",
+): ReadonlyArray<XmlElement> =>
   element.children.filter((child) => child.name === name && child.uri === uri);
 
 /** The element's first child named `name` in the namespace `uri`. */
-export const childNamed = (element: XmlElement, name: string, uri = ""): Option.Option<XmlElement> =>
-  Option.fromUndefinedOr(childrenNamed(element, name, uri)[0]);
+export const childNamed = (
+  element: XmlElement,
+  name: string,
+  uri = "",
+): Option.Option<XmlElement> => Option.fromUndefinedOr(childrenNamed(element, name, uri)[0]);
 
 /** The value of the element's attribute `name`, of no namespace. */
 export const attributeOf = (element: XmlElement, name: string): Option.Option<string> =>

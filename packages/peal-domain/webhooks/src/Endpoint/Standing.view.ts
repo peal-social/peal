@@ -22,8 +22,10 @@ export const StandingState = Schema.Struct({
 });
 export type StandingState = typeof StandingState.Type;
 
-const whileKnown = (s: StandingState | null, f: (known: StandingState) => StandingState): StandingState | null =>
-  s === null ? null : f(s);
+const whileKnown = (
+  s: StandingState | null,
+  f: (known: StandingState) => StandingState,
+): StandingState | null => (s === null ? null : f(s));
 
 /** One endpoint's standing, as its workspace's members read it to warn about it. */
 export class Standing extends Domain.View(
@@ -36,12 +38,20 @@ export class Standing extends Domain.View(
     state: Schema.NullOr(StandingState),
     initial: null,
     evolve: {
-      EndpointCreated: (_, e) => ({ workspaceId: e.workspaceId, failingSince: null, previousSecretExpiresAt: null }),
-      EndpointUpdated: (s, e) => whileKnown(s, (known) => ({ ...known, failingSince: e.failingSince })),
+      EndpointCreated: (_, e) => ({
+        workspaceId: e.workspaceId,
+        failingSince: null,
+        previousSecretExpiresAt: null,
+      }),
+      EndpointUpdated: (s, e) =>
+        whileKnown(s, (known) => ({ ...known, failingSince: e.failingSince })),
       EndpointFailing: (s, e) => whileKnown(s, (known) => ({ ...known, failingSince: e.since })),
       EndpointRecovered: (s) => whileKnown(s, (known) => ({ ...known, failingSince: null })),
       SecretRotated: (s, e) =>
-        whileKnown(s, (known) => ({ ...known, previousSecretExpiresAt: e.secret.previous?.until ?? null })),
+        whileKnown(s, (known) => ({
+          ...known,
+          previousSecretExpiresAt: e.secret.previous?.until ?? null,
+        })),
       EndpointDeleted: () => null,
     },
   },
@@ -55,7 +65,7 @@ export class Standing extends Domain.View(
 export const StandingLive = Standing.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null) return yield* new EndpointNotFound({ endpointId: request.key.id });
+      if (state === null) return yield* EndpointNotFound.make({ endpointId: request.key.id });
       yield* memberWith(readWebhooks, state.workspaceId);
     }),
   ),

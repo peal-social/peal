@@ -4,5 +4,8 @@ import * as Domain from "@alchemy.run/domain";
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description: "The cursor is not one this list gave. Start again from the first page.",
+  },
 ) {}

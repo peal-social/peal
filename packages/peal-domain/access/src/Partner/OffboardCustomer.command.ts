@@ -10,7 +10,9 @@ export class CustomerNotFound extends Domain.Rejection(
 ) {}
 
 /** The partner let one of its customers' workspaces go: it is deleted, with everything it holds. */
-export class CustomerOffboarded extends Domain.Event("CustomerOffboarded", { workspaceId: WorkspaceId }) {}
+export class CustomerOffboarded extends Domain.Event("CustomerOffboarded", {
+  workspaceId: WorkspaceId,
+}) {}
 
 /**
  * Offboard one of a partner's customers: the partner no longer owns the

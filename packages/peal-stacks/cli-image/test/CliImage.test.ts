@@ -2,12 +2,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { afterAll } from "vitest";
-
 import { dockerfile, executables, writeBuildContext } from "../src/BuildContext.ts";
 import { baseImage } from "../src/Settings.ts";
 
@@ -49,17 +47,17 @@ describe("the command line's image", () => {
 
       assert.strictEqual(
         readFileSync(path.join(context, "peal-linux-amd64"), "utf-8"),
-        "synthetic peal-linux-x64\n"
+        "synthetic peal-linux-x64\n",
       );
       assert.strictEqual(
         readFileSync(path.join(context, "peal-linux-arm64"), "utf-8"),
-        "synthetic peal-linux-arm64\n"
+        "synthetic peal-linux-arm64\n",
       );
       assert.strictEqual(
         readFileSync(path.join(context, "Dockerfile"), "utf-8"),
-        dockerfile("1.2.3", "abc123")
+        dockerfile("1.2.3", "abc123"),
       );
-    }).pipe(Effect.provide(NodeServices.layer))
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect("refuses an executable that is not the release's", () =>
@@ -72,10 +70,10 @@ describe("the command line's image", () => {
           context: path.join(work, "context-tampered"),
           version: "1.2.3",
           revision: "abc123",
-        })
+        }),
       );
 
       assert.strictEqual(error._tag, "ChecksumMismatch");
-    }).pipe(Effect.provide(NodeServices.layer))
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

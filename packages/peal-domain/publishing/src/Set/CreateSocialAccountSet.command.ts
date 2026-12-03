@@ -1,16 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { NameInUse, NameTaken } from "../Saved/Name.aggregate.ts";
 import { nameOf } from "../Saved/Name.id.ts";
 import { LimitReached, Shelved } from "../Saved/Saved.aggregate.ts";
-import { SocialAccountSetId } from "./SocialAccountSet.id.ts";
 import { SocialAccountOptions } from "./SavedOptions.ts";
+import { SocialAccountSetId } from "./SocialAccountSet.id.ts";
 
 // The old server's limits (`domain/channel-set.ts` on main).
 
@@ -32,13 +32,21 @@ export const SetSocialAccounts = Schema.Array(SocialAccountId).check(
 /** The options posts take on some of a set's accounts: one entry per social account at most. */
 export const SetOptions = Schema.Array(SocialAccountOptions).check(
   Schema.isMaxLength(maxSocialAccountsPerSet),
-  Schema.makeFilter((entries: ReadonlyArray<SocialAccountOptions>) => eachOnce(entries.map((entry) => entry.socialAccountId)), {
-    expected: "options for each social account once",
-  }),
+  Schema.makeFilter(
+    (entries: ReadonlyArray<SocialAccountOptions>) =>
+      eachOnce(entries.map((entry) => entry.socialAccountId)),
+    {
+      expected: "options for each social account once",
+    },
+  ),
 );
 
 /** What a member writes of a social account set. */
-export const SetDetails = { name: nameOf(maxSetNameLength), socialAccountIds: SetSocialAccounts, options: SetOptions };
+export const SetDetails = {
+  name: nameOf(maxSetNameLength),
+  socialAccountIds: SetSocialAccounts,
+  options: SetOptions,
+};
 
 /** Another social account set already has this id. */
 export class SocialAccountSetExists extends Domain.Rejection(
@@ -51,14 +59,20 @@ export class SocialAccountSetExists extends Domain.Rejection(
 export class OptionsWithoutSocialAccount extends Domain.Rejection(
   "OptionsWithoutSocialAccount",
   { socialAccountId: SocialAccountId },
-  { httpApiStatus: 422, description: "The set gives options for a social account it does not hold." },
+  {
+    httpApiStatus: 422,
+    description: "The set gives options for a social account it does not hold.",
+  },
 ) {}
 
 /**
  * A member saved a social account set: social accounts picked together under a name,
  * with the options posts take on some of them.
  */
-export class SocialAccountSetCreated extends Domain.Event("SocialAccountSetCreated", { workspaceId: WorkspaceId, ...SetDetails }) {}
+export class SocialAccountSetCreated extends Domain.Event("SocialAccountSetCreated", {
+  workspaceId: WorkspaceId,
+  ...SetDetails,
+}) {}
 
 /** Save a social account set, under a name no other set of the workspace has. */
 export class CreateSocialAccountSet extends Domain.Command(
@@ -67,7 +81,14 @@ export class CreateSocialAccountSet extends Domain.Command(
     middleware: [Session, Audited],
     input: { setId: SocialAccountSetId, workspaceId: WorkspaceId, ...SetDetails },
     events: [SocialAccountSetCreated, NameTaken, Shelved],
-    rejects: [MissingPermission, NameInUse, LimitReached, SocialAccountSetExists, OptionsWithoutSocialAccount, ContentRejected],
+    rejects: [
+      MissingPermission,
+      NameInUse,
+      LimitReached,
+      SocialAccountSetExists,
+      OptionsWithoutSocialAccount,
+      ContentRejected,
+    ],
     reply: { name: Schema.String },
   },
   {

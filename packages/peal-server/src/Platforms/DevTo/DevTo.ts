@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -6,15 +7,32 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type { Content } from "peal-domain-blogs/Article/Content";
-import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { BadRequest } from "peal-domain-blogs/Send/BadRequest.rejection";
 import type { Live, Unknown } from "peal-domain-blogs/Send/Call";
 import { MediaRejected } from "peal-domain-blogs/Send/MediaRejected.rejection";
 import { PlatformUnavailable } from "peal-domain-blogs/Send/PlatformUnavailable.rejection";
 import { TokenExpired } from "peal-domain-blogs/Send/TokenExpired.rejection";
+import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { articleMarkdown } from "../../Blogs/ArticleMarkdown.ts";
-import type { Granted, Refusal, SiteAdapter, SiteCall, SiteChange } from "../../Blogs/SiteAdapters.ts";
-import { asFind, inWindow, outageOf, type Search, searched, settledBy, siteFilesOf, unreached, urlsOf, webAddress } from "../../Blogs/SiteExchange.ts";
+import type {
+  Granted,
+  Refusal,
+  SiteAdapter,
+  SiteCall,
+  SiteChange,
+} from "../../Blogs/SiteAdapters.ts";
+import {
+  asFind,
+  inWindow,
+  outageOf,
+  type Search,
+  searched,
+  settledBy,
+  siteFilesOf,
+  unreached,
+  urlsOf,
+  webAddress,
+} from "../../Blogs/SiteExchange.ts";
 import type { SiteFile } from "../../Blogs/SiteFiles.ts";
 import type { Reached, SiteAccountAdapter } from "../Adapter.ts";
 import { bodyAs, json, retryAfterMillis, unanswered } from "../Exchange.ts";
@@ -63,18 +81,21 @@ const maxSearchPages = 5;
 const Me = Schema.Struct({
   id: Schema.Number,
   username: Schema.String,
-  name: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  profile_image: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  name: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  profile_image: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 });
-const Created = Schema.Struct({ id: Schema.Number, url: Schema.optionalKey(Schema.NullOr(Schema.String)) });
+const Created = Schema.Struct({
+  id: Schema.Number,
+  url: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+});
 const Image = Schema.Struct({ url: Schema.String });
 const Listed = Schema.Struct({
   id: Schema.Number,
   title: Schema.String,
-  body_markdown: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  body_markdown: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   published: Schema.optionalKey(Schema.Boolean),
-  published_at: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  url: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  published_at: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  url: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 });
 const DevError = Schema.Struct({ error: Schema.String });
 
@@ -102,18 +123,23 @@ export const devtoAccount = (settings: DevToSettings) =>
     const connect = ({ secret }: { readonly identifier: string; readonly secret: string }) =>
       Effect.gen(function* () {
         const key = secret.trim();
-        if (key === "") return yield* new SignInRefused({ reason: "credentialsRefused" });
+        if (key === "") return yield* SignInRefused.make({ reason: "credentialsRefused" });
         const answer = yield* http
-          .send({ url: new URL("/api/users/me", settings.api), method: "GET", headers: headersOf(key), body: null })
+          .send({
+            url: new URL("/api/users/me", settings.api),
+            method: "GET",
+            headers: headersOf(key),
+            body: null,
+          })
           .pipe(Effect.mapError(unanswered));
         // Only DEV's own 401 refuses the key; anything a server on the way says is DEV unavailable.
         if (answer.status === 401) {
           return yield* Option.isSome(bodyAs(DevError)(answer))
-            ? new SignInRefused({ reason: "credentialsRefused" })
-            : new Unavailable({ code: "http401" });
+            ? SignInRefused.make({ reason: "credentialsRefused" })
+            : Unavailable.make({ code: "http401" });
         }
         const me = answer.status === 200 ? bodyAs(Me)(answer) : Option.none();
-        if (Option.isNone(me)) return yield* new Unavailable({ code: `http${answer.status}` });
+        if (Option.isNone(me)) return yield* Unavailable.make({ code: `http${answer.status}` });
         const name = me.value.name?.trim() ?? "";
         const image = me.value.profile_image ?? "";
         const reached: Reached = {
@@ -121,7 +147,11 @@ export const devtoAccount = (settings: DevToSettings) =>
           handle: `dev.to/${me.value.username}`,
           displayName: name === "" ? null : name,
           avatarUrl: image.startsWith("https://") ? image : null,
-          secret: { accessToken: key, refreshToken: null, account: { id: String(me.value.id), server: null } },
+          secret: {
+            accessToken: key,
+            refreshToken: null,
+            account: { id: String(me.value.id), server: null },
+          },
           lifetime: { _tag: "Lasting" },
           scopes: [],
         };
@@ -146,19 +176,26 @@ export const devtoSite = (settings: DevToSettings) =>
     const nextWrite = yield* Ref.make(0);
     const slot = Effect.gen(function* () {
       const at = yield* Ref.get(nextWrite);
-      const now = Date.now();
+      const now = yield* Clock.currentTimeMillis;
       if (at > now) yield* Effect.sleep(Duration.millis(at - now));
     });
-    const ended = Ref.update(nextWrite, (next) => Math.max(next, Date.now() + Duration.toMillis(spacing)));
+    const ended = Clock.currentTimeMillis.pipe(
+      Effect.flatMap((now) =>
+        Ref.update(nextWrite, (next) => Math.max(next, now + Duration.toMillis(spacing))),
+      ),
+    );
 
     /** How DEV refused: only its own 401 is the key's; anything a proxy says, or a 5xx, is DEV unreachable. */
     const refusalOf = (answer: PlatformAnswer, upload: boolean): Refusal => {
       const down = outageOf(answer, Date.now());
       if (down !== null) return down;
-      if (Option.isNone(bodyAs(DevError)(answer))) return new PlatformUnavailable({ code: `http${answer.status}` });
-      if (answer.status === 401) return new TokenExpired();
+      if (Option.isNone(bodyAs(DevError)(answer)))
+        return PlatformUnavailable.make({ code: `http${answer.status}` });
+      if (answer.status === 401) return TokenExpired.make();
       const code = statusCodes.get(answer.status) ?? `http_${answer.status}`;
-      return upload || answer.status === 413 ? new MediaRejected({ code }) : new BadRequest({ code });
+      return upload || answer.status === 413
+        ? MediaRejected.make({ code })
+        : BadRequest.make({ code });
     };
 
     const keyOf = (granted: Granted) => granted.secret.accessToken;
@@ -168,43 +205,83 @@ export const devtoSite = (settings: DevToSettings) =>
      * short `Retry-After`, waits it out and goes again: nothing was made.
      * An upload holds the process's turn to its start only.
      */
-    const paced = <A extends PlatformAnswer | NoAnswer, E>(write: Effect.Effect<A, E>, long: boolean): Effect.Effect<A, E> =>
+    const paced = <A extends PlatformAnswer | NoAnswer, E>(
+      write: Effect.Effect<A, E>,
+      long: boolean,
+    ): Effect.Effect<A, E> =>
       Effect.gen(function* () {
         for (let tries = 1; ; tries += 1) {
           const answer = long
-            ? yield* writes.withPermits(1)(slot.pipe(Effect.andThen(ended))).pipe(Effect.andThen(write.pipe(Effect.ensuring(ended))))
-            : yield* writes.withPermits(1)(slot.pipe(Effect.andThen(write.pipe(Effect.ensuring(ended)))));
-          const wait = "status" in answer && answer.status === 429 ? retryAfterMillis(answer, Date.now()) : null;
-          if (wait === null || tries >= maxShortWaits || wait > Duration.toMillis(shortWaitLimit)) return answer;
+            ? yield* writes
+                .withPermits(1)(slot.pipe(Effect.andThen(ended)))
+                .pipe(Effect.andThen(write.pipe(Effect.ensuring(ended))))
+            : yield* writes.withPermits(1)(
+                slot.pipe(Effect.andThen(write.pipe(Effect.ensuring(ended)))),
+              );
+          const wait =
+            "status" in answer && answer.status === 429
+              ? retryAfterMillis(answer, yield* Clock.currentTimeMillis)
+              : null;
+          if (wait === null || tries >= maxShortWaits || wait > Duration.toMillis(shortWaitLimit))
+            return answer;
           yield* Effect.sleep(Duration.millis(wait));
         }
       });
 
-    const request = (granted: Granted, method: "GET" | "POST" | "PUT", path: string, body: { readonly body: Uint8Array; readonly headers: Readonly<Record<string, string>> } | null, query: Readonly<Record<string, string>> = {}, more: { readonly maxBytes?: number; readonly timeout?: "10 minutes" } = {}) => {
+    const request = (
+      granted: Granted,
+      method: "GET" | "POST" | "PUT",
+      path: string,
+      body: {
+        readonly body: Uint8Array;
+        readonly headers: Readonly<Record<string, string>>;
+      } | null,
+      query: Readonly<Record<string, string>> = {},
+      more: { readonly maxBytes?: number; readonly timeout?: "10 minutes" } = {},
+    ) => {
       const url = new URL(path, settings.api);
       for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
-      return http.send({ url, method, headers: { ...body?.headers, ...headersOf(keyOf(granted)) }, body: body?.body ?? null, ...more });
+      return http.send({
+        url,
+        method,
+        headers: { ...body?.headers, ...headersOf(keyOf(granted)) },
+        body: body?.body ?? null,
+        ...more,
+      });
     };
 
     const read =
       <A>(schema: Schema.Codec<A, unknown>, ok: ReadonlyArray<number>, upload = false) =>
       (answer: PlatformAnswer): Effect.Effect<A, Refusal> =>
         ok.includes(answer.status)
-          ? Option.match(bodyAs(schema)(answer), { onNone: () => Effect.fail(new PlatformUnavailable({ code: "unreadableAnswer" })), onSome: Effect.succeed })
+          ? Effect.fromOption(bodyAs(schema)(answer), () =>
+              PlatformUnavailable.make({ code: "unreadableAnswer" }),
+            )
           : Effect.fail(refusalOf(answer, upload));
 
-    const upload = (granted: Granted) => (file: Parameters<typeof media.bytes>[0], bytes: Uint8Array) =>
-      Effect.gen(function* () {
-        const form = multipart([], [{ name: "image", fileName: file.fileName, contentType: file.contentType, bytes }]);
-        const answer = yield* paced(
-          request(granted, "POST", "/api/images", { body: form.body, headers: { "content-type": form.contentType } }, {}, { timeout: "10 minutes" }).pipe(Effect.mapError(unreached)),
-          true,
-        );
-        const image = yield* read(Image, [200, 201], true)(answer);
-        // DEV gives a file no id of its own: its address names it.
-        const taken: SiteFile = { siteMediaId: image.url, url: image.url };
-        return taken;
-      });
+    const upload =
+      (granted: Granted) => (file: Parameters<typeof media.bytes>[0], bytes: Uint8Array) =>
+        Effect.gen(function* () {
+          const form = multipart(
+            [],
+            [{ name: "image", fileName: file.fileName, contentType: file.contentType, bytes }],
+          );
+          const answer = yield* paced(
+            request(
+              granted,
+              "POST",
+              "/api/images",
+              { body: form.body, headers: { "content-type": form.contentType } },
+              {},
+              { timeout: "10 minutes" },
+            ).pipe(Effect.mapError(unreached)),
+            true,
+          );
+          const image = yield* read(Image, [200, 201], true)(answer);
+          // DEV gives a file no id of its own: its address names it.
+          const taken: SiteFile = { siteMediaId: image.url, url: image.url };
+          return taken;
+        });
 
     const fieldsOf = (content: Content, addresses: ReadonlyMap<MediaAssetId, SiteFile>) => {
       const cover = content.coverId === null ? undefined : addresses.get(content.coverId);
@@ -229,33 +306,63 @@ export const devtoSite = (settings: DevToSettings) =>
     /** The post a call made: the member's, of its body (its title while a file is not known), within the call's window when published. */
     const lookUp = (call: SiteCall, startedAt: DateTime.Utc): Effect.Effect<Search, Refusal> =>
       Effect.gen(function* () {
-        const { addresses, complete } = yield* siteFilesOf(call, call.content, media, upload(call), false);
+        const { addresses, complete } = yield* siteFilesOf(
+          call,
+          call.content,
+          media,
+          upload(call),
+          false,
+        );
         const expected = fieldsOf(call.content, addresses);
         const draft = call.content.siteStatus === "draft";
         const scheduled = call.content.siteStatus === "future" && call.scheduledAt !== null;
-        const listing = draft ? "/api/articles/me/unpublished" : scheduled ? "/api/articles/me/all" : "/api/articles/me/published";
+        const listing = draft
+          ? "/api/articles/me/unpublished"
+          : scheduled
+            ? "/api/articles/me/all"
+            : "/api/articles/me/published";
         const candidates: Array<typeof Listed.Type> = [];
         for (let page = 1; page <= maxSearchPages; page += 1) {
-          const posts = yield* request(call, "GET", listing, null, { page: String(page), per_page: String(searchPageSize) }, { maxBytes: listingBytes }).pipe(
-            Effect.mapError(unreached),
-            Effect.flatMap(read(Schema.Array(Listed), [200])),
-          );
-          const plannedAt = scheduled && call.scheduledAt !== null ? DateTime.toEpochMillis(call.scheduledAt) : null;
+          const posts = yield* request(
+            call,
+            "GET",
+            listing,
+            null,
+            { page: String(page), per_page: String(searchPageSize) },
+            { maxBytes: listingBytes },
+          ).pipe(Effect.mapError(unreached), Effect.flatMap(read(Schema.Array(Listed), [200])));
+          const plannedAt =
+            scheduled && call.scheduledAt !== null
+              ? DateTime.toEpochMillis(call.scheduledAt)
+              : null;
           candidates.push(
             ...posts.filter((post) =>
               post.published === true
                 ? !draft &&
                   (inWindow(startedAt, post.published_at) ||
-                    (plannedAt !== null && post.published_at != null && Math.abs(Date.parse(post.published_at) - plannedAt) < 1000))
+                    (plannedAt !== null &&
+                      post.published_at != null &&
+                      Math.abs(Date.parse(post.published_at) - plannedAt) < 1000))
                 : draft,
             ),
           );
           if (posts.length < searchPageSize) break;
         }
-        const titled = candidates.filter((post) => titleKey(post.title) === titleKey(expected.title));
+        const titled = candidates.filter(
+          (post) => titleKey(post.title) === titleKey(expected.title),
+        );
         // DEV keeps the body as sent: with every file's address known, the title's letters and the body say which post it is.
-        const matching = complete ? titled.filter((post) => (post.body_markdown ?? "").trim() === expected.body_markdown.trim()) : titled;
-        const found = searched(matching.map((post) => ({ platformPostId: String(post.id), permalink: webAddress(post.url) })));
+        const matching = complete
+          ? titled.filter(
+              (post) => (post.body_markdown ?? "").trim() === expected.body_markdown.trim(),
+            )
+          : titled;
+        const found = searched(
+          matching.map((post) => ({
+            platformPostId: String(post.id),
+            permalink: webAddress(post.url),
+          })),
+        );
         // One of the title with another body may be it, rewritten there, or another: never sent again.
         return found._tag === "None" && titled.length > 0 ? { _tag: "Several" } : found;
       });
@@ -266,35 +373,50 @@ export const devtoSite = (settings: DevToSettings) =>
         const fields = { ...fieldsOf(call.content, addresses), ...statusOf(call) };
         // The step that makes the post: once it may have reached DEV, it is looked for, never sent again.
         const answer = yield* paced(
-          request(call, "POST", "/api/articles", json({ article: fields })).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer))),
+          request(call, "POST", "/api/articles", json({ article: fields })).pipe(
+            Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)),
+          ),
           false,
         );
         if (!("status" in answer)) {
           if (answer.sent === "unsent") return yield* unreached(answer);
           return yield* settledBy(lookUp(call, call.startedAt), "noResponse");
         }
-        if (answer.status >= 500) return yield* settledBy(lookUp(call, call.startedAt), "noResponse");
+        if (answer.status >= 500)
+          return yield* settledBy(lookUp(call, call.startedAt), "noResponse");
         if (answer.status !== 201 && answer.status !== 200) return yield* refusalOf(answer, false);
         const post = bodyAs(Created)(answer);
-        if (Option.isNone(post)) return yield* settledBy(lookUp(call, call.startedAt), "unreadableResponse");
-        const live: Live = { _tag: "Live", platformPostId: String(post.value.id), permalink: webAddress(post.value.url), found: false };
+        if (Option.isNone(post))
+          return yield* settledBy(lookUp(call, call.startedAt), "unreadableResponse");
+        const live: Live = {
+          _tag: "Live",
+          platformPostId: String(post.value.id),
+          permalink: webAddress(post.value.url),
+          found: false,
+        };
         return live;
       });
 
-    const resume = (call: SiteCall): Effect.Effect<Live | Unknown, Refusal> => settledBy(lookUp(call, call.startedAt), "interrupted");
+    const resume = (call: SiteCall): Effect.Effect<Live | Unknown, Refusal> =>
+      settledBy(lookUp(call, call.startedAt), "interrupted");
 
     const find = (call: SiteCall) => Effect.map(lookUp(call, call.since), asFind);
 
     const put = (call: SiteChange, fields: Record<string, unknown>) =>
       paced(
-        request(call, "PUT", `/api/articles/${encodeURIComponent(call.platformPostId)}`, json({ article: fields })).pipe(Effect.mapError(unreached)),
+        request(
+          call,
+          "PUT",
+          `/api/articles/${encodeURIComponent(call.platformPostId)}`,
+          json({ article: fields }),
+        ).pipe(Effect.mapError(unreached)),
         false,
       );
 
     /** What the article says, sent over its post; DEV keeps its status. */
     const update = (call: SiteChange) =>
       Effect.gen(function* () {
-        if (call.content === null) return yield* new BadRequest({ code: "noPendingUpdate" });
+        if (call.content === null) return yield* BadRequest.make({ code: "noPendingUpdate" });
         const { addresses } = yield* siteFilesOf(call, call.content, media, upload(call), true);
         const answer = yield* put(call, fieldsOf(call.content, addresses));
         if (answer.status !== 200) return yield* refusalOf(answer, false);

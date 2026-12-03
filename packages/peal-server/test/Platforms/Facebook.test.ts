@@ -26,7 +26,12 @@ const setUp = (options: Parameters<typeof fakeFacebook>[0] = {}) =>
     const signIn = adapter.signIn;
     if (signIn._tag !== "Redirect") return yield* Effect.die("Facebook signs in on a page");
     const started = yield* signIn.start({ state: "synthetic-state", redirectUri, server: null });
-    const reached = yield* signIn.complete({ code: graph.approve(), redirectUri, kept: started.kept, server: null });
+    const reached = yield* signIn.complete({
+      code: graph.approve(),
+      redirectUri,
+      kept: started.kept,
+      server: null,
+    });
     const [page] = reached;
     if (page === undefined) return yield* Effect.die("one Page reached");
     const grant = { socialAccountId, secret: page.secret };
@@ -45,17 +50,30 @@ describe("Facebook Pages", () => {
       assert.strictEqual(page.secret.accessToken, graph.pageToken);
       assert.deepStrictEqual(page.lifetime, { _tag: "Lasting" });
       // Every Graph call but the code exchange carried the app's proof.
-      assert.isTrue(graph.requests().filter((each) => !each.path.endsWith("/oauth/access_token")).every((each) => each.query.has("appsecret_proof")));
+      assert.isTrue(
+        graph
+          .requests()
+          .filter((each) => !each.path.endsWith("/oauth/access_token"))
+          .every((each) => each.query.has("appsecret_proof")),
+      );
     }),
   );
 
   it.effect("a declined permission refuses the sign-in, and a code used twice fails it", () =>
     Effect.gen(function* () {
       const { signIn } = yield* setUp();
-      const reused = yield* signIn.complete({ code: "synthetic-fb-code-1", redirectUri, kept: "", server: null }).pipe(Effect.flip);
-      assert.deepStrictEqual(reused._tag === "SignInRefused" ? reused.reason : reused._tag, "failed");
+      const reused = yield* signIn
+        .complete({ code: "synthetic-fb-code-1", redirectUri, kept: "", server: null })
+        .pipe(Effect.flip);
+      assert.deepStrictEqual(
+        reused._tag === "SignInRefused" ? reused.reason : reused._tag,
+        "failed",
+      );
       const declined = yield* setUp({ declined: ["pages_manage_posts"] }).pipe(Effect.flip);
-      assert.deepStrictEqual(declined._tag === "SignInRefused" ? declined.reason : declined._tag, "denied");
+      assert.deepStrictEqual(
+        declined._tag === "SignInRefused" ? declined.reason : declined._tag,
+        "denied",
+      );
     }),
   );
 
@@ -70,77 +88,130 @@ describe("Facebook Pages", () => {
     }),
   );
 
-  it.effect("one photo goes with its caption and alt text; several are uploaded unpublished, then attached to one post", () =>
-    Effect.gen(function* () {
-      const { graph, adapter, page } = yield* setUp();
-      yield* adapter.publish(yield* callOf(page.secret, "key-photo", { media: [{ assetId: jpeg, altText: "A synthetic pixel" }] }));
-      assert.strictEqual(graph.posts()[0]?.kind, "photo");
-      yield* adapter.publish(
-        yield* callOf(page.secret, "key-photos", { media: [{ assetId: jpeg, altText: "" }, { assetId: jpegToo, altText: "" }] }),
-      );
-      const feed = graph.posts()[1];
-      assert.strictEqual(feed?.kind, "feed");
-      assert.strictEqual(feed?.attached.length, 2);
-      assert.isTrue(graph.photos().every(([, photo]) => photo.published));
-    }),
+  it.effect(
+    "one photo goes with its caption and alt text; several are uploaded unpublished, then attached to one post",
+    () =>
+      Effect.gen(function* () {
+        const { graph, adapter, page } = yield* setUp();
+        yield* adapter.publish(
+          yield* callOf(page.secret, "key-photo", {
+            media: [{ assetId: jpeg, altText: "A synthetic pixel" }],
+          }),
+        );
+        assert.strictEqual(graph.posts()[0]?.kind, "photo");
+        yield* adapter.publish(
+          yield* callOf(page.secret, "key-photos", {
+            media: [
+              { assetId: jpeg, altText: "" },
+              { assetId: jpegToo, altText: "" },
+            ],
+          }),
+        );
+        const feed = graph.posts()[1];
+        assert.strictEqual(feed?.kind, "feed");
+        assert.strictEqual(feed?.attached.length, 2);
+        assert.isTrue(graph.photos().every(([, photo]) => photo.published));
+      }),
   );
 
-  it.effect("a video goes by its address; a video among photos is refused before anything is posted", () =>
-    Effect.gen(function* () {
-      const { graph, adapter, page } = yield* setUp();
-      yield* adapter.publish(yield* callOf(page.secret, "key-video", { media: [{ assetId: video, altText: "" }] }));
-      assert.strictEqual(graph.posts()[0]?.attached[0], `https://bucket.test/synthetic/${video}`);
-      const mixed = yield* adapter
-        .publish(yield* callOf(page.secret, "key-mixed", { media: [{ assetId: jpeg, altText: "" }, { assetId: video, altText: "" }] }))
-        .pipe(Effect.flip);
-      assert.strictEqual(mixed._tag, "ContentRefused");
-      assert.strictEqual(graph.posts().length, 1);
-    }),
+  it.effect(
+    "a video goes by its address; a video among photos is refused before anything is posted",
+    () =>
+      Effect.gen(function* () {
+        const { graph, adapter, page } = yield* setUp();
+        yield* adapter.publish(
+          yield* callOf(page.secret, "key-video", { media: [{ assetId: video, altText: "" }] }),
+        );
+        assert.strictEqual(graph.posts()[0]?.attached[0], `https://bucket.test/synthetic/${video}`);
+        const mixed = yield* adapter
+          .publish(
+            yield* callOf(page.secret, "key-mixed", {
+              media: [
+                { assetId: jpeg, altText: "" },
+                { assetId: video, altText: "" },
+              ],
+            }),
+          )
+          .pipe(Effect.flip);
+        assert.strictEqual(mixed._tag, "ContentRefused");
+        assert.strictEqual(graph.posts().length, 1);
+      }),
   );
 
-  it.effect("a reel is started, uploaded from its address, finished, and live once Meta has published it", () =>
-    Effect.gen(function* () {
-      const { graph, adapter, page } = yield* setUp({ processingReads: 2 });
-      const outcome = yield* adapter.publish(
-        yield* callOf(page.secret, "key-reel", { media: [{ assetId: video, altText: "" }], options: { platform: "facebook", format: "reel" } }),
-      );
-      assert.strictEqual(outcome._tag, "Live");
-      assert.include(outcome._tag === "Live" ? (outcome.permalink ?? "") : "", "/reel/");
-      assert.strictEqual(graph.posts()[0]?.kind, "reel");
-    }),
+  it.effect(
+    "a reel is started, uploaded from its address, finished, and live once Meta has published it",
+    () =>
+      Effect.gen(function* () {
+        const { graph, adapter, page } = yield* setUp({ processingReads: 2 });
+        const outcome = yield* adapter.publish(
+          yield* callOf(page.secret, "key-reel", {
+            media: [{ assetId: video, altText: "" }],
+            options: { platform: "facebook", format: "reel" },
+          }),
+        );
+        assert.strictEqual(outcome._tag, "Live");
+        assert.include(outcome._tag === "Live" ? (outcome.permalink ?? "") : "", "/reel/");
+        assert.strictEqual(graph.posts()[0]?.kind, "reel");
+      }),
   );
 
   it.effect("a photo story attaches an unpublished photo, and is found again by it", () =>
     Effect.gen(function* () {
       const { graph, http, adapter, page } = yield* setUp();
-      const call = yield* callOf(page.secret, "key-story", { media: [{ assetId: jpeg, altText: "" }], options: { platform: "facebook", format: "story" } });
-      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith("/photo_stories"), "loseAnswer");
-      assert.deepStrictEqual(yield* adapter.publish(call), { _tag: "Unknown", reason: "noResponse" });
+      const call = yield* callOf(page.secret, "key-story", {
+        media: [{ assetId: jpeg, altText: "" }],
+        options: { platform: "facebook", format: "story" },
+      });
+      yield* http.next(
+        hosts.facebookGraph,
+        (request) => request.path.endsWith("/photo_stories"),
+        "loseAnswer",
+      );
+      assert.deepStrictEqual(yield* adapter.publish(call), {
+        _tag: "Unknown",
+        reason: "noResponse",
+      });
       const resumed = yield* adapter.resume(call);
       assert.strictEqual(resumed._tag, "Live");
       assert.strictEqual(graph.posts().filter((post) => post.kind === "story").length, 1);
     }),
   );
 
-  it.effect("an answer lost after the post was made is found among the Page's posts by its text, never doubled", () =>
-    Effect.gen(function* () {
-      const { graph, http, adapter, page } = yield* setUp();
-      const call = yield* callOf(page.secret, "key-lost", { media: [] });
-      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith("/feed"), "loseAnswer");
-      assert.deepStrictEqual(yield* adapter.publish(call), { _tag: "Unknown", reason: "noResponse" });
-      const resumed = yield* adapter.resume(call);
-      assert.strictEqual(resumed._tag, "Live");
-      assert.strictEqual(graph.posts().length, 1);
-    }),
+  it.effect(
+    "an answer lost after the post was made is found among the Page's posts by its text, never doubled",
+    () =>
+      Effect.gen(function* () {
+        const { graph, http, adapter, page } = yield* setUp();
+        const call = yield* callOf(page.secret, "key-lost", { media: [] });
+        yield* http.next(
+          hosts.facebookGraph,
+          (request) => request.path.endsWith("/feed"),
+          "loseAnswer",
+        );
+        assert.deepStrictEqual(yield* adapter.publish(call), {
+          _tag: "Unknown",
+          reason: "noResponse",
+        });
+        const resumed = yield* adapter.resume(call);
+        assert.strictEqual(resumed._tag, "Live");
+        assert.strictEqual(graph.posts().length, 1);
+      }),
   );
 
   it.effect("a call that never reached Meta is not found, and never sent again by resume", () =>
     Effect.gen(function* () {
       const { graph, http, adapter, page } = yield* setUp();
       const call = yield* callOf(page.secret, "key-unreached", { media: [] });
-      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith("/feed"), "unreachable");
+      yield* http.next(
+        hosts.facebookGraph,
+        (request) => request.path.endsWith("/feed"),
+        "unreachable",
+      );
       assert.strictEqual((yield* adapter.publish(call))._tag, "Unknown");
-      assert.deepStrictEqual(yield* adapter.resume(call), { _tag: "Unknown", reason: "noResponse" });
+      assert.deepStrictEqual(yield* adapter.resume(call), {
+        _tag: "Unknown",
+        reason: "noResponse",
+      });
       assert.strictEqual(graph.posts().length, 0);
     }),
   );
@@ -158,7 +229,9 @@ describe("Facebook Pages", () => {
     Effect.gen(function* () {
       const { graph, adapter, page } = yield* setUp();
       graph.refuseTokens();
-      const refused = yield* adapter.publish(yield* callOf(page.secret, "key-refused", { media: [] })).pipe(Effect.flip);
+      const refused = yield* adapter
+        .publish(yield* callOf(page.secret, "key-refused", { media: [] }))
+        .pipe(Effect.flip);
       assert.strictEqual(refused._tag, "TokenRefused");
       assert.isUndefined(adapter.renew);
     }),
@@ -169,23 +242,50 @@ describe("Facebook Pages", () => {
       const { graph, adapter, page, grant } = yield* setUp();
       const live = yield* adapter.publish(yield* callOf(page.secret, "key-change", { media: [] }));
       const platformPostId = live._tag === "Live" ? live.platformPostId : "";
-      yield* adapter.edit!({ grant, platformPostId, resumed: false, text: "Edited synthetic text" });
+      yield* adapter.edit!({
+        grant,
+        platformPostId,
+        resumed: false,
+        text: "Edited synthetic text",
+      });
       assert.strictEqual(graph.posts()[0]?.message, "Edited synthetic text");
-      assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: false }), { alreadyGone: false });
-      assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: true }), { alreadyGone: true });
+      assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: false }), {
+        alreadyGone: false,
+      });
+      assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: true }), {
+        alreadyGone: true,
+      });
     }),
   );
 
-  it.effect("the Page's first comment goes under its post, and a lost one is found by its text", () =>
-    Effect.gen(function* () {
-      const { graph, http, adapter, page, grant } = yield* setUp();
-      const live = yield* adapter.publish(yield* callOf(page.secret, "key-commented", { media: [] }));
-      const platformPostId = live._tag === "Live" ? live.platformPostId : "";
-      const call = { grant, platformPostId, kind: "comment" as const, text: "A synthetic first comment", idempotencyKey: "key-comment", startedAt: (yield* callOf(page.secret, "x")).startedAt };
-      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith("/comments") && request.method === "POST", "loseAnswer");
-      assert.deepStrictEqual(yield* adapter.reply!(call), { _tag: "Unknown", reason: "noResponse" });
-      assert.strictEqual((yield* adapter.findReply!(call))._tag, "Live");
-      assert.strictEqual(graph.comments().length, 1);
-    }),
+  it.effect(
+    "the Page's first comment goes under its post, and a lost one is found by its text",
+    () =>
+      Effect.gen(function* () {
+        const { graph, http, adapter, page, grant } = yield* setUp();
+        const live = yield* adapter.publish(
+          yield* callOf(page.secret, "key-commented", { media: [] }),
+        );
+        const platformPostId = live._tag === "Live" ? live.platformPostId : "";
+        const call = {
+          grant,
+          platformPostId,
+          kind: "comment" as const,
+          text: "A synthetic first comment",
+          idempotencyKey: "key-comment",
+          startedAt: (yield* callOf(page.secret, "x")).startedAt,
+        };
+        yield* http.next(
+          hosts.facebookGraph,
+          (request) => request.path.endsWith("/comments") && request.method === "POST",
+          "loseAnswer",
+        );
+        assert.deepStrictEqual(yield* adapter.reply!(call), {
+          _tag: "Unknown",
+          reason: "noResponse",
+        });
+        assert.strictEqual((yield* adapter.findReply!(call))._tag, "Live");
+        assert.strictEqual(graph.comments().length, 1);
+      }),
   );
 });

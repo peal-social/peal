@@ -1,50 +1,55 @@
-import { MemoryGate } from "peal-domain-social-accounts/Gate";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { MemoryGate as AdsMemoryGate } from "peal-domain-ads/Placement/Gate";
+import { MemoryGate } from "peal-domain-social-accounts/Gate";
+import { AdGateLive } from "./Ads/AdGate.ts";
 import { AdsModesFromConfig, fixedModes } from "./Ads/AdsSettings.ts";
 import { FakeNetwork, FakeNetworkLive } from "./Ads/FakeNetwork.ts";
 import { NetworkAdapters } from "./Ads/NetworkAdapter.ts";
+import { RealNetworks } from "./Ads/RealNetworks.ts";
 import { fakeMetrics } from "./Analytics/FakeMetrics.ts";
-import { ServerModelsFromConfig } from "./Assistant/ServerModels.ts";
+import { RealMetrics } from "./Analytics/RealMetrics.ts";
 import { FakeMakers } from "./Assistant/Makers.ts";
 import { MakersLive } from "./Assistant/Providers.ts";
+import { ServerModelsFromConfig } from "./Assistant/ServerModels.ts";
 import { MemoryPayments } from "./Billing/MemoryPayments.ts";
 import { PaymentsLive } from "./Billing/PaymentsLive.ts";
 import { fakeSite, fakeSiteOnPostgres, fakeSiteOver } from "./Blogs/FakeSite.ts";
+import { RealSites } from "./Blogs/RealSites.ts";
+import { MemoryClusterHealth, PostgresClusterHealth } from "./ClusterHealth.ts";
 import { indexDatabaseUrl } from "./DrizzleStores.ts";
 import { MemoryReadiness, PostgresReadiness } from "./Health.ts";
-import { MemoryClusterHealth, PostgresClusterHealth } from "./ClusterHealth.ts";
 import { FakeInbox, FakeInboxLive, fakeInboxOnPostgres, fakeInboxOver } from "./Inbox/FakeInbox.ts";
 import { InboxPlatforms } from "./Inbox/InboxPlatforms.ts";
-import { RealInboxPlatforms } from "./Inbox/RealInbox.ts";
-import { RealMetrics } from "./Analytics/RealMetrics.ts";
-import { RealNetworks } from "./Ads/RealNetworks.ts";
-import { RealSites } from "./Blogs/RealSites.ts";
 import { inboxSettingsFor, InboxSettingsLive } from "./Inbox/InboxSettings.ts";
-import { mediaOutside } from "./Media/MediaOutside.ts";
-import { s3Settings } from "./Media/S3Bucket.ts";
-import { NoFakeReceivers, PublicHttpWithFakeReceivers, publicHttpWithFakeReceivers, ReceivedList } from "./Outbound/FakeReceivers.ts";
-import { fakeStateOnPostgres } from "./SharedFakeState.ts";
+import { RealInboxPlatforms } from "./Inbox/RealInbox.ts";
 import type { Mailer } from "./Mail/Mailer.ts";
 import { MailerLive } from "./Mail/MailerLive.ts";
 import { MemoryMailer, SentMail } from "./Mail/MemoryMailer.ts";
+import { mediaOutside } from "./Media/MediaOutside.ts";
+import { s3Settings } from "./Media/S3Bucket.ts";
+import {
+  NoFakeReceivers,
+  PublicHttpWithFakeReceivers,
+  publicHttpWithFakeReceivers,
+  ReceivedList,
+} from "./Outbound/FakeReceivers.ts";
 import { PublicHttpLive } from "./Outbound/PublicHttp.ts";
 import { RealPlatforms } from "./Platforms/Adapters.ts";
-import { SocialAccountGateLive } from "./Platforms/Gate/SocialAccountGate.ts";
-import { MemoryMastodonApps } from "./Platforms/Mastodon/MastodonApps.ts";
 import { MemoryCallNotes } from "./Platforms/CallNotes.ts";
 import { DrizzleCallNotes } from "./Platforms/DrizzleCallNotes.ts";
+import { SocialAccountGateLive } from "./Platforms/Gate/SocialAccountGate.ts";
+import { MemoryMastodonApps } from "./Platforms/Mastodon/MastodonApps.ts";
 import { BucketBytes, MediaFilesSlot, MemoryBytes } from "./Platforms/MediaFiles.ts";
 import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
+import { fakeStateOnPostgres } from "./SharedFakeState.ts";
 import { DrizzleMastodonApps } from "./SocialAccounts/DrizzleStores.ts";
 import { fakePlatform, fakePlatformOver } from "./SocialAccounts/FakePlatform.ts";
 import { fakeStoreOnPostgres } from "./SocialAccounts/FakeStoreOnPostgres.ts";
 import { TokenCipherLive } from "./SocialAccounts/TokenCipher.ts";
-import { MemoryGate as AdsMemoryGate } from "peal-domain-ads/Placement/Gate";
-import { AdGateLive } from "./Ads/AdGate.ts";
 
 /** The inbox's adapters: the fake inbox's for every platform, with the fake itself for the test routes. */
 const fakeInboxWith = <E, R>(fake: Layer.Layer<FakeInbox, E, R>) =>
@@ -116,7 +121,9 @@ const inMemory = () => {
 export type OutsideServices = Layer.Success<ReturnType<typeof inMemory>>;
 
 /** Everything in memory, with the fakes: what the tests and the local entry run. */
-export const outsideInMemory = (options: { readonly mailer?: Layer.Layer<Mailer> } = {}): Layer.Layer<OutsideServices> =>
+export const outsideInMemory = (
+  options: { readonly mailer?: Layer.Layer<Mailer> } = {},
+): Layer.Layer<OutsideServices> =>
   Layer.merge(inMemory(), options.mailer ?? Layer.empty).pipe(Layer.orDie);
 
 /**
@@ -124,17 +131,23 @@ export const outsideInMemory = (options: { readonly mailer?: Layer.Layer<Mailer>
  * where the server has one (each secret sealed with the token cipher),
  * in memory otherwise.
  */
-const mastodonApps = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
-    Option.isSome(url) ? DrizzleMastodonApps(Effect.succeed(url.value)).pipe(Layer.provide(TokenCipherLive)) : MemoryMastodonApps,
+const mastodonApps = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
+    Option.isSome(url)
+      ? url.value.pipe(Effect.succeed, DrizzleMastodonApps, Layer.provide(TokenCipherLive))
+      : MemoryMastodonApps,
   ),
+  Layer.unwrap,
 );
 
 /** What the adapters note of a call in progress (`CallNotes`): on the index's Postgres where the server has one, in memory otherwise. */
-const callNotes = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
-    Option.isSome(url) ? DrizzleCallNotes(Effect.succeed(url.value)) : MemoryCallNotes,
+const callNotes = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
+    Option.isSome(url) ? url.value.pipe(Effect.succeed, DrizzleCallNotes) : MemoryCallNotes,
   ),
+  Layer.unwrap,
 );
 
 /**
@@ -142,17 +155,25 @@ const callNotes = Layer.unwrap(
  * answers and a runner of the cluster is registered, where it has an index
  * database; always, in memory.
  */
-const readiness = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
-    Option.isSome(url) ? PostgresReadiness(Effect.succeed(url.value), { runners: true }) : MemoryReadiness,
+const readiness = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
+    Option.isSome(url)
+      ? PostgresReadiness(Effect.succeed(url.value), { runners: true })
+      : MemoryReadiness,
   ),
+  Layer.unwrap,
 );
 
 /** What the staff's health page reads of the cluster: its own tables in the index database, nothing in memory. */
-const clusterHealth = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
-    Option.isSome(url) ? PostgresClusterHealth(Effect.succeed(url.value)) : MemoryClusterHealth,
+const clusterHealth = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
+    Option.isSome(url)
+      ? url.value.pipe(Effect.succeed, PostgresClusterHealth)
+      : MemoryClusterHealth,
   ),
+  Layer.unwrap,
 );
 
 /**
@@ -161,10 +182,14 @@ const clusterHealth = Layer.unwrap(
  * the fake's mode and reads its calls while the runners make them), in
  * memory otherwise.
  */
-const sharedFakePlatform = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
-    Option.isSome(url) ? fakePlatformOver(true, fakeStoreOnPostgres(Effect.succeed(url.value))) : fakePlatform(true),
+const sharedFakePlatform = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
+    Option.isSome(url)
+      ? fakePlatformOver(true, url.value.pipe(Effect.succeed, fakeStoreOnPostgres))
+      : fakePlatform(true),
   ),
+  Layer.unwrap,
 );
 
 /**
@@ -172,12 +197,16 @@ const sharedFakePlatform = Layer.unwrap(
  * host kept in the index database where the server has one (a developer's
  * stage: the runners deliver, the Api's test route reads what arrived).
  */
-const sharedFakeReceivers = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+const sharedFakeReceivers = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
     Option.isSome(url)
-      ? publicHttpWithFakeReceivers(fakeStateOnPostgres(Effect.succeed(url.value), "receivers", ReceivedList, []))
+      ? publicHttpWithFakeReceivers(
+          fakeStateOnPostgres(Effect.succeed(url.value), "receivers", ReceivedList, []),
+        )
       : PublicHttpWithFakeReceivers,
   ),
+  Layer.unwrap,
 );
 
 /**
@@ -186,36 +215,54 @@ const sharedFakeReceivers = Layer.unwrap(
  * plants a comment and reads what was sent, the runners' sweeps read and
  * their sagas reply), in memory otherwise.
  */
-const sharedFakeInbox = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
-    Option.isSome(url) ? fakeInboxWith(fakeInboxOver(fakeInboxOnPostgres(Effect.succeed(url.value)))) : fakeInbox,
+const sharedFakeInbox = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
+    Option.isSome(url)
+      ? url.value.pipe(Effect.succeed, fakeInboxOnPostgres, fakeInboxOver, fakeInboxWith)
+      : fakeInbox,
   ),
+  Layer.unwrap,
 );
 
 /**
  * The fake site where the fakes are on, shared the same way: the runners'
  * sagas publish an article, the Api's test route reads the site.
  */
-const sharedFakeSite = Layer.unwrap(
-  Effect.map(Config.option(indexDatabaseUrl), (url) =>
-    Option.isSome(url) ? fakeSiteOver(true, fakeSiteOnPostgres(Effect.succeed(url.value))) : fakeSite(true),
+const sharedFakeSite = indexDatabaseUrl.pipe(
+  Config.option,
+  Effect.map((url) =>
+    Option.isSome(url)
+      ? fakeSiteOver(true, url.value.pipe(Effect.succeed, fakeSiteOnPostgres))
+      : fakeSite(true),
   ),
+  Layer.unwrap,
 );
 
 /** From the server's settings: see {@link inMemory}. */
 export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
   Effect.gen(function* () {
-    const fake = (yield* Config.String("PEAL_FAKE_PLATFORM").pipe(Config.withDefault("off"))) === "on";
+    const fake =
+      (yield* Config.String("PEAL_FAKE_PLATFORM").pipe(Config.withDefault("off"))) === "on";
     const s3 = yield* s3Settings;
     const files = mediaOutside(s3);
     const bytes = MediaFilesSlot.pipe(
-      Layer.provide(Option.isSome(s3) ? BucketBytes.pipe(Layer.provide(FetchHttpClient.layer)) : MemoryBytes),
+      Layer.provide(
+        Option.isSome(s3) ? BucketBytes.pipe(Layer.provide(FetchHttpClient.layer)) : MemoryBytes,
+      ),
       Layer.provide(files),
     );
     const outbound = PublicHttpLive;
     // The real adapters take the registry's place after the fake's (which registers none unless `fake`).
     const real = RealPlatforms.pipe(
-      Layer.provide(Layer.mergeAll(bytes, mastodonApps, callNotes, PlatformHttpLive.pipe(Layer.provide(outbound)))),
+      Layer.provide(
+        Layer.mergeAll(
+          bytes,
+          mastodonApps,
+          callNotes,
+          PlatformHttpLive.pipe(Layer.provide(outbound)),
+        ),
+      ),
     );
     // The real inbox, metrics, ads and site registries, over the same guarded client and files:
     // each takes its registry's place after the fake's, which then registers none.

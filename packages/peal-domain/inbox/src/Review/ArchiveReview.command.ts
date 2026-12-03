@@ -4,8 +4,8 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { Session } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { ReviewId } from "./Review.id.ts";
 import { ReviewNotFound } from "./ReplyToReview.command.ts";
+import { ReviewId } from "./Review.id.ts";
 import { ReviewLookup } from "./ReviewLookup.middleware.ts";
 
 /**

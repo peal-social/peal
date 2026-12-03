@@ -10,6 +10,7 @@ export class StillShared extends Domain.Rejection(
   {},
   {
     httpApiStatus: 409,
-    description: "Someone else is a member of the workspace now: a closing account leaves it instead of deleting it.",
+    description:
+      "Someone else is a member of the workspace now: a closing account leaves it instead of deleting it.",
   },
 ) {}

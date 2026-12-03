@@ -46,7 +46,9 @@ const ended = (
 ): PostChangesState => ({
   ...s,
   changes: s.changes.map((entry) =>
-    entry.changeId === changeId && entry.status === "pending" ? { ...entry, ...f(entry), endedAt: at } : entry,
+    entry.changeId === changeId && entry.status === "pending"
+      ? { ...entry, ...f(entry), endedAt: at }
+      : entry,
   ),
 });
 
@@ -88,9 +90,11 @@ export class PostChanges extends Domain.View(
                 ...s.changes,
               ],
             },
-      TargetRemoved: (s, e, { at }) => ended(s, e.changeId, at, () => ({ status: "done", alreadyGone: e.alreadyGone })),
+      TargetRemoved: (s, e, { at }) =>
+        ended(s, e.changeId, at, () => ({ status: "done", alreadyGone: e.alreadyGone })),
       TargetEdited: (s, e, { at }) => ended(s, e.changeId, at, () => ({ status: "done" })),
-      ChangeFailed: (s, e, { at }) => ended(s, e.changeId, at, () => ({ status: "failed", code: e.code })),
+      ChangeFailed: (s, e, { at }) =>
+        ended(s, e.changeId, at, () => ({ status: "failed", code: e.code })),
       PostDeleted: () => ({ workspaceId: null, changes: [] }),
     },
   },
@@ -104,7 +108,8 @@ export class PostChanges extends Domain.View(
 export const PostChangesLive = PostChanges.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state.workspaceId === null) return yield* new PostNotFound({ postId: request.key.id });
+      if (state === null || state.workspaceId === null)
+        return yield* PostNotFound.make({ postId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

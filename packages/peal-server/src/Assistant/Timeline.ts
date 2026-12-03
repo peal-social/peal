@@ -89,7 +89,15 @@ export const slideTimelineOf = (
         ],
   );
   const voiceOver =
-    voiceOverUrl === null ? [] : [{ asset: { type: "audio", src: voiceOverUrl, effect: "fadeOut" }, start: 0, length: rounded(total) }];
+    voiceOverUrl === null
+      ? []
+      : [
+          {
+            asset: { type: "audio", src: voiceOverUrl, effect: "fadeOut" },
+            start: 0,
+            length: rounded(total),
+          },
+        ];
   // The first track is drawn on top: the captions over the images.
   const tracks = [
     ...(captions.length === 0 ? [] : [{ clips: captions }]),

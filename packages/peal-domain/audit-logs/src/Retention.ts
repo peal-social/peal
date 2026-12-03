@@ -1,5 +1,5 @@
-import { type CalendarDay, instantOf } from "peal-domain-shared/CalendarDay";
 import * as DateTime from "effect/DateTime";
+import { type CalendarDay, instantOf } from "peal-domain-shared/CalendarDay";
 
 /**
  * How many days a workspace's audit logs are kept: 90, as today's log is
@@ -50,4 +50,7 @@ export const liftedKeptUntil = (liftedOn: CalendarDay): DateTime.Utc =>
   DateTime.add(instantOf(liftedOn), { years: banRetentionYears });
 
 /** The staff's actions kept as long as bans are (`StaffBook`). */
-export const keptAsBans: ReadonlySet<string> = new Set(["accountsStaff.ban", "accountsStaff.unban"]);
+export const keptAsBans: ReadonlySet<string> = new Set([
+  "accountsStaff.ban",
+  "accountsStaff.unban",
+]);

@@ -5,13 +5,13 @@ import { Activity } from "effect/workflow";
 import { networkAccountOf } from "../AdAccount/AdAccount.id.ts";
 import { Boost } from "../Boost/Boost.aggregate.ts";
 import { BoostId } from "../Boost/Boost.id.ts";
+import { CurrentModes } from "../CurrentModes.context.ts";
 import { callsOf } from "./Calls.ts";
 import { Gate } from "./Gate.ts";
 import { Network } from "./Network.external.ts";
 import { Resumption } from "./Resumption.decision.ts";
 import { Settings } from "./Settings.ts";
 import { StartResume } from "./StartResume.command.ts";
-import { CurrentModes } from "../CurrentModes.context.ts";
 
 /** One resume a member asked: `<boost>@<the position of its ResumeAsked>`. */
 export const ResumeId = Schema.String.pipe(Schema.brand("ResumeId"));
@@ -28,7 +28,10 @@ export type ResumeId = typeof ResumeId.Type;
 export class Resuming extends Domain.Saga(
   "Resuming",
   { key: ResumeId, input: { boostId: BoostId } },
-  { description: "Turns a paused boost's campaign back on, once a member asked and the ceiling still allows it." },
+  {
+    description:
+      "Turns a paused boost's campaign back on, once a member asked and the ceiling still allows it.",
+  },
 ) {}
 
 export const ResumingLive = Resuming.toLayer(
@@ -39,7 +42,11 @@ export const ResumingLive = Resuming.toLayer(
     const gate = yield* Gate;
     const settings = yield* Settings;
     return Effect.fn(function* ({ key, boostId }) {
-      const { ids, settlePending, sent } = callsOf(boostId, `Resuming/${key}`, { boosts, network, gate });
+      const { ids, settlePending, sent } = callsOf(boostId, `Resuming/${key}`, {
+        boosts,
+        network,
+        gate,
+      });
       yield* Activity.make({
         name: "resume",
         execute: Effect.gen(function* () {
@@ -52,10 +59,17 @@ export const ResumingLive = Resuming.toLayer(
           // The operator's modes as they are now, read again before the request that spends.
           const modes = yield* settings.modes;
           const { reply } = yield* resumption
-            .send(new StartResume({ boostId, networkAccountId: account }), { commandId: ids.start(s) })
+            .send(StartResume.make({ boostId, networkAccountId: account }), {
+              commandId: ids.start(s),
+            })
             .pipe(Effect.provideService(CurrentModes, modes));
           if (reply.call._tag === "Stop") return;
-          const resume = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: true });
+          const resume = network.setRunning({
+            networkAccountId: account,
+            adAccountId: s.order.adAccountId,
+            objectId: campaignId,
+            running: true,
+          });
           yield* sent(s, reply.call.seq, "resume", resume, () => campaignId);
         }).pipe(
           // A command applied before under its id: the boost is where that left it.
@@ -65,4 +79,3 @@ export const ResumingLive = Resuming.toLayer(
     });
   }),
 );
-

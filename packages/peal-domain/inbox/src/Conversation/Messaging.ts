@@ -16,8 +16,12 @@ export const messagesActing = Effect.fn(function* (
   applications: ReadonlyArray<string>,
 ) {
   const actor = yield* memberActing(permission, workspaceId);
-  if (actor._tag === "Member" && actor.via?._tag === "OAuth" && !applications.includes(actor.via.clientId)) {
-    return yield* new ConsentNeeded({ clientId: actor.via.clientId });
+  if (
+    actor._tag === "Member" &&
+    actor.via?._tag === "OAuth" &&
+    !applications.includes(actor.via.clientId)
+  ) {
+    return yield* ConsentNeeded.make({ clientId: actor.via.clientId });
   }
   return actor;
 });

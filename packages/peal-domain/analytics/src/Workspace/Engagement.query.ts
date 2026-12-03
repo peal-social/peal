@@ -32,7 +32,9 @@ const dayMillis = 24 * 60 * 60_000;
 
 /** The day `by` days after `day` (before, when negative). */
 const shifted = (day: CalendarDay, by: number): CalendarDay =>
-  CalendarDay.make(new Date(DateTime.toEpochMillis(instantOf(day)) + by * dayMillis).toISOString().slice(0, 10));
+  CalendarDay.make(
+    new Date(DateTime.toEpochMillis(instantOf(day)) + by * dayMillis).toISOString().slice(0, 10),
+  );
 
 /** Every day of the range, oldest first. */
 export const daysOf = (range: Range): ReadonlyArray<CalendarDay> => {
@@ -53,7 +55,10 @@ const lastBy = (series: ReadonlyArray<Snapshot>, day: string): Counted =>
  * counts of its last snapshot by the day's end, less those by the end of
  * the day before (nothing before its first).
  */
-export const gainsOf = (range: Range, posts: ReadonlyArray<ReadonlyArray<Snapshot>>): ReadonlyArray<EngagementDay> =>
+export const gainsOf = (
+  range: Range,
+  posts: ReadonlyArray<ReadonlyArray<Snapshot>>,
+): ReadonlyArray<EngagementDay> =>
   daysOf(range).map((day) => {
     const before = shifted(day, -1);
     const sum = { likes: 0, comments: 0, shares: 0, quotes: 0 };
@@ -94,7 +99,11 @@ export const EngagementLive = Engagement.toLayer(
       const series: Array<ReadonlyArray<Snapshot>> = [];
       let after: Cursor | null = null;
       do {
-        const page: PostPage = yield* snapshots.published(actor.workspaceId, { socialAccountId: null, range }, { after, take: maxPage });
+        const page: PostPage = yield* snapshots.published(
+          actor.workspaceId,
+          { socialAccountId: null, range },
+          { after, take: maxPage },
+        );
         for (const post of page.posts) {
           const history = yield* snapshots.post(actor.workspaceId, post.targetId);
           if (Option.isSome(history)) series.push(history.value.snapshots);

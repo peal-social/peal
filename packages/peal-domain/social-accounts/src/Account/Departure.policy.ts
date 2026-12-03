@@ -26,7 +26,10 @@ export const forgetAfter = "1 day";
 export class Departure extends Domain.Policy(
   "Departure",
   { from: Account, on: [AccountRefused, AccountDisconnected] },
-  { description: "Frees what an account that left held: its claim, its tokens and its place in the plan." },
+  {
+    description:
+      "Frees what an account that left held: its claim, its tokens and its place in the plan.",
+  },
 ) {}
 
 export const DepartureLive = Departure.toLayer(
@@ -37,7 +40,7 @@ export const DepartureLive = Departure.toLayer(
     const allowance = yield* Allowance;
     return Effect.fn(function* ({ source, event }) {
       const accountId = source.id;
-      yield* claims.send(new ReleaseClaim({ claim: event.claim, accountId }));
+      yield* claims.send(ReleaseClaim.make({ claim: event.claim, accountId }));
       const movedTo = event._tag === "AccountDisconnected" ? event.movedTo : null;
       if (movedTo !== null) {
         // Its tokens and its place follow it to the account it became.
@@ -54,16 +57,23 @@ export const DepartureLive = Departure.toLayer(
         const arrived = yield* accounts.get(movedTo.accountId);
         if (arrived._tag === "Gone") {
           yield* tokens.discard({ accountId: movedTo.accountId });
-          yield* allowance.release({ reservation: reservationOf(movedTo.accountId), workspaceId: movedTo.workspaceId });
+          yield* allowance.release({
+            reservation: reservationOf(movedTo.accountId),
+            workspaceId: movedTo.workspaceId,
+          });
         }
       } else {
         yield* tokens.discard({ accountId });
         // A refused account never got a place.
-        if (event._tag === "AccountDisconnected") yield* allowance.release({ reservation: reservationOf(accountId), workspaceId: event.workspaceId });
+        if (event._tag === "AccountDisconnected")
+          yield* allowance.release({
+            reservation: reservationOf(accountId),
+            workspaceId: event.workspaceId,
+          });
       }
       // A workspace's erasure forgets its accounts at once: the other models erase it themselves.
       const erased = event._tag === "AccountDisconnected" && event.cause === "workspaceErased";
-      yield* accounts.schedule(new ForgetAccount({ accountId }), {
+      yield* accounts.schedule(ForgetAccount.make({ accountId }), {
         after: erased ? "0 seconds" : forgetAfter,
         commandId: `forget:${accountId}`,
       });

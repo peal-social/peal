@@ -3,7 +3,9 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { ConversationId } from "./Conversation.id.ts";
 
 /** A conversation's 30 days passed since anything happened in it: its history goes (`ConversationRemoval`). */
-export class ConversationRemoved extends Domain.Event("ConversationRemoved", { socialAccountId: SocialAccountId }) {}
+export class ConversationRemoved extends Domain.Event("ConversationRemoved", {
+  socialAccountId: SocialAccountId,
+}) {}
 
 /**
  * A conversation's retention is due. Scheduled by `ConversationRetention`
@@ -13,5 +15,7 @@ export class ConversationRemoved extends Domain.Event("ConversationRemoved", { s
 export class RemoveConversation extends Domain.Command(
   "RemoveConversation",
   { input: { conversationId: ConversationId }, events: [ConversationRemoved] },
-  { description: "Removes what the workspace did in a conversation, 30 days after the last of it." },
+  {
+    description: "Removes what the workspace did in a conversation, 30 days after the last of it.",
+  },
 ) {}

@@ -55,9 +55,13 @@ export class Oversight extends Domain.View(
     state: Schema.Struct({ endpoints: Schema.Record(Schema.String, Overseen) }),
     initial: { endpoints: {} },
     evolve: {
-      EndpointListed: (v, e) => ({ endpoints: { ...v.endpoints, [e.endpointId]: overseenOf(e.listing) } }),
+      EndpointListed: (v, e) => ({
+        endpoints: { ...v.endpoints, [e.endpointId]: overseenOf(e.listing) },
+      }),
       EndpointUnlisted: (v, e) => ({
-        endpoints: Object.fromEntries(Object.entries(v.endpoints).filter(([id]) => id !== e.endpointId)),
+        endpoints: Object.fromEntries(
+          Object.entries(v.endpoints).filter(([id]) => id !== e.endpointId),
+        ),
       }),
       WebhooksErased: () => ({ endpoints: {} }),
     },

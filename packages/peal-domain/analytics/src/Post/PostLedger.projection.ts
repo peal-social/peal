@@ -50,7 +50,9 @@ export const PostLedgerLive = PostLedger.toLayer(
         }
       }),
       rewrite: Effect.fn(function* (batch) {
-        const removed = new Set(batch.filter(({ after }) => after === undefined).map(({ key }) => key.id));
+        const removed = new Set(
+          batch.filter(({ after }) => after === undefined).map(({ key }) => key.id),
+        );
         for (const targetId of removed) yield* snapshots.releasePost(targetId);
       }),
     };

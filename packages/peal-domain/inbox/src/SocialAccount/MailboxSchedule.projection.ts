@@ -19,7 +19,14 @@ export class MailboxSchedule extends Domain.Projection(
   {
     from: [SocialAccount],
     key: SocialAccount,
-    on: [MessagesTurnedOn, MessagesRead, MessagesReadPutOff, MessagesNudged, MessagesTurnedOff, SocialAccountGone],
+    on: [
+      MessagesTurnedOn,
+      MessagesRead,
+      MessagesReadPutOff,
+      MessagesNudged,
+      MessagesTurnedOff,
+      SocialAccountGone,
+    ],
   },
   { description: "When each social account's messages are next due, for the messages sweep." },
 ) {}

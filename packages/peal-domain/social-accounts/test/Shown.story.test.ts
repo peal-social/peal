@@ -10,11 +10,15 @@ import { account1, profile, story } from "./fixtures.ts";
 describe("how an account shows in another model's screen", () => {
   it.effect("its display name, then the workspace's name for it once given", () =>
     story(
-      Story.given(account1, new ProfileReceived(profile)),
+      Story.given(account1, ProfileReceived.make(profile)),
       Story.view(Shown, account1, (v) => shownName(v) === "Peal Example"),
-      Story.given(account1, new AccountRenamed({ label: "Main" })),
+      Story.given(account1, AccountRenamed.make({ label: "Main" })),
       Story.view(Shown, account1, (v) => shownName(v) === "Main"),
-      Story.given(account1, new AccountRenamed({ label: null }), new ProfileReceived({ ...profile, displayName: null })),
+      Story.given(
+        account1,
+        AccountRenamed.make({ label: null }),
+        ProfileReceived.make({ ...profile, displayName: null }),
+      ),
       Story.view(Shown, account1, (v) => shownName(v) === "@peal_example"),
     ),
   );

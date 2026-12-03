@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { memberWith, type Permission } from "peal-domain-shared/Permission";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Effect from "effect/Effect";
 import { AltTextTooLong } from "./AltTextTooLong.rejection.ts";
 import { AssetNotFound } from "./AssetNotFound.rejection.ts";
 import { CloseUpload, UploadExpired, UploadWindowClosed } from "./CloseUpload.command.ts";
@@ -16,11 +16,16 @@ import {
 import { UploadCreated } from "./CreateUpload.command.ts";
 import { AssetDeleted, DeleteAsset, InUse } from "./DeleteAsset.command.ts";
 import { AssetDescribed, DescribeAsset } from "./DescribeAsset.command.ts";
-import { AiGeneratedMarked, MarkAiGenerated } from "./MarkAiGenerated.command.ts";
 import { contentTypeOf, kindOf, maxPages } from "./Format.ts";
 import { AssetHeld, HoldAsset, NotPublishable } from "./HoldAsset.command.ts";
 import { sameHolder } from "./Holder.ts";
-import { RecordArrival, UploadIncomplete, UploadRejected, UploadStored } from "./RecordArrival.command.ts";
+import { AiGeneratedMarked, MarkAiGenerated } from "./MarkAiGenerated.command.ts";
+import {
+  RecordArrival,
+  UploadIncomplete,
+  UploadRejected,
+  UploadStored,
+} from "./RecordArrival.command.ts";
 import { PartsOpened, RecordParts } from "./RecordParts.command.ts";
 import { AssetReady, ProbeFailed, RecordProbe } from "./RecordProbe.command.ts";
 import { AssetReleased, ReleaseAsset } from "./ReleaseAsset.command.ts";
@@ -40,8 +45,14 @@ const memberOn = Effect.fn(function* (
   return yield* ownedBy(s, assetId, workspaceId);
 });
 
-const ownedBy = (s: AssetState, assetId: MediaAssetId, workspaceId: WorkspaceId): Effect.Effect<Live, AssetNotFound> =>
-  isLive(s) && s.facts.workspaceId === workspaceId ? Effect.succeed(s) : Effect.fail(new AssetNotFound({ assetId }));
+const ownedBy = (
+  s: AssetState,
+  assetId: MediaAssetId,
+  workspaceId: WorkspaceId,
+): Effect.Effect<Live, AssetNotFound> =>
+  isLive(s) && s.facts.workspaceId === workspaceId
+    ? Effect.succeed(s)
+    : Effect.fail(AssetNotFound.make({ assetId }));
 
 const withFacts = (s: AssetState, f: (facts: Facts) => Facts): AssetState =>
   isLive(s) ? { ...s, facts: f(s.facts) } : s;
@@ -82,16 +93,17 @@ export class Asset extends Domain.Aggregate(
     decide: {
       RecordParts: (s, cmd) =>
         s._tag === "Pending" && s.plan._tag === "Multipart" && s.uploadId === null
-          ? [new PartsOpened({ uploadId: cmd.uploadId })]
+          ? [PartsOpened.make({ uploadId: cmd.uploadId })]
           : [],
 
       CompleteUpload: Effect.fn(function* (s, cmd) {
         yield* memberWith("media:upload", cmd.workspaceId);
         if (s._tag === "Expired" && s.facts.workspaceId === cmd.workspaceId) {
-          return yield* new AssetExpired({ assetId: cmd.assetId });
+          return yield* AssetExpired.make({ assetId: cmd.assetId });
         }
         const file = yield* ownedBy(s, cmd.assetId, cmd.workspaceId);
-        if (file._tag === "Rejected") return yield* new AssetRejected({ assetId: cmd.assetId, reason: file.reason });
+        if (file._tag === "Rejected")
+          return yield* AssetRejected.make({ assetId: cmd.assetId, reason: file.reason });
         if (file._tag === "Pending") {
           if (file.checking) return [];
           const parts =
@@ -99,10 +111,16 @@ export class Asset extends Domain.Aggregate(
               ? { uploadId: file.uploadId, partSize: file.plan.partSize }
               : null;
           const { key, contentType, byteSize } = file.facts;
-          return [new UploadFinished({ key, contentType, byteSize, parts })];
+          return [UploadFinished.make({ key, contentType, byteSize, parts })];
         }
-        if (file._tag === "Uploaded" && file.probe !== "pending" && !isFinal(kindOf(file.facts.contentType), file.probe, file.unreadable)) {
-          return [new ProbeRequested({ key: file.facts.key, contentType: file.facts.contentType })];
+        if (
+          file._tag === "Uploaded" &&
+          file.probe !== "pending" &&
+          !isFinal(kindOf(file.facts.contentType), file.probe, file.unreadable)
+        ) {
+          return [
+            ProbeRequested.make({ key: file.facts.key, contentType: file.facts.contentType }),
+          ];
         }
         return [];
       }),
@@ -110,7 +128,7 @@ export class Asset extends Domain.Aggregate(
       RecordArrival: (s, cmd) => {
         if (s._tag !== "Pending" || !s.checking) return [];
         const { arrival } = cmd;
-        if (arrival._tag === "Missing") return [new UploadIncomplete()];
+        if (arrival._tag === "Missing") return [UploadIncomplete.make()];
         const { facts } = s;
         const reason =
           arrival.byteSize !== facts.byteSize
@@ -119,8 +137,15 @@ export class Asset extends Domain.Aggregate(
               ? ("typeMismatch" as const)
               : null;
         return reason === null
-          ? [new UploadStored({ key: facts.key, contentType: facts.contentType })]
-          : [new UploadRejected({ workspaceId: facts.workspaceId, reason, key: facts.key, released: facts.byteSize })];
+          ? [UploadStored.make({ key: facts.key, contentType: facts.contentType })]
+          : [
+              UploadRejected.make({
+                workspaceId: facts.workspaceId,
+                reason,
+                key: facts.key,
+                released: facts.byteSize,
+              }),
+            ];
       },
 
       RecordProbe: (s, cmd) => {
@@ -129,7 +154,7 @@ export class Asset extends Domain.Aggregate(
         const { facts } = s;
         if (reading._tag === "Contradicted") {
           return [
-            new UploadRejected({
+            UploadRejected.make({
               workspaceId: facts.workspaceId,
               reason: "typeMismatch",
               key: facts.key,
@@ -139,12 +164,12 @@ export class Asset extends Domain.Aggregate(
         }
         if (reading._tag === "Read") {
           return reading.metadata.pages !== null && reading.metadata.pages > maxPages
-            ? [new ProbeFailed({ reason: "tooManyPages", unreadable: s.unreadable, final: true })]
-            : [new AssetReady({ metadata: reading.metadata })];
+            ? [ProbeFailed.make({ reason: "tooManyPages", unreadable: s.unreadable, final: true })]
+            : [AssetReady.make({ metadata: reading.metadata })];
         }
         const unreadable = reading.reason === "unreadable" ? s.unreadable + 1 : s.unreadable;
         return [
-          new ProbeFailed({
+          ProbeFailed.make({
             reason: reading.reason,
             unreadable,
             final: isFinal(kindOf(facts.contentType), reading.reason, unreadable),
@@ -156,29 +181,31 @@ export class Asset extends Domain.Aggregate(
         const file = yield* memberOn("media:upload", s, cmd.assetId, cmd.workspaceId);
         const altText = altTextOf(cmd.altText);
         if (altText !== null && altText.length > maxAltTextLength) {
-          return yield* new AltTextTooLong({ length: altText.length, maxLength: maxAltTextLength });
+          return yield* AltTextTooLong.make({
+            length: altText.length,
+            maxLength: maxAltTextLength,
+          });
         }
-        return altText === file.facts.altText ? [] : [new AssetDescribed({ altText })];
+        return altText === file.facts.altText ? [] : [AssetDescribed.make({ altText })];
       }),
 
       MarkAiGenerated: Effect.fn(function* (s, cmd) {
         const file = yield* memberOn("media:upload", s, cmd.assetId, cmd.workspaceId);
         return (file.facts.aiGenerated === true) === cmd.aiGenerated
           ? []
-          : [new AiGeneratedMarked({ aiGenerated: cmd.aiGenerated })];
+          : [AiGeneratedMarked.make({ aiGenerated: cmd.aiGenerated })];
       }),
 
       DeleteAsset: Effect.fn(function* (s, cmd) {
         const file = yield* memberOn("media:delete", s, cmd.assetId, cmd.workspaceId);
         if (file._tag === "Ready" && file.holders.length > 0) {
-          return yield* new InUse({ assetId: cmd.assetId, holders: file.holders });
+          return yield* InUse.make({ assetId: cmd.assetId, holders: file.holders });
         }
         return [
-          new AssetDeleted({
+          AssetDeleted.make({
             workspaceId: file.facts.workspaceId,
             key: file.facts.key,
             uploadId: file._tag === "Pending" ? file.uploadId : null,
-            // A refused file gave its room back already.
             released: file._tag === "Rejected" ? 0 : file.facts.byteSize,
           }),
         ];
@@ -187,23 +214,33 @@ export class Asset extends Domain.Aggregate(
       HoldAsset: Effect.fn(function* (s, cmd) {
         const file = yield* ownedBy(s, cmd.assetId, cmd.workspaceId);
         if (file._tag !== "Ready") {
-          return yield* new NotPublishable({ assetId: cmd.assetId, reason: "notReady", status: statusOf(file) });
+          return yield* NotPublishable.make({
+            assetId: cmd.assetId,
+            reason: "notReady",
+            status: statusOf(file),
+          });
         }
         if (kindOf(file.facts.contentType) === "audio") {
-          return yield* new NotPublishable({ assetId: cmd.assetId, reason: "audio", status: "ready" });
+          return yield* NotPublishable.make({
+            assetId: cmd.assetId,
+            reason: "audio",
+            status: "ready",
+          });
         }
-        return file.holders.some((holder) => sameHolder(holder, cmd.holder)) ? [] : [new AssetHeld({ holder: cmd.holder })];
+        return file.holders.some((holder) => sameHolder(holder, cmd.holder))
+          ? []
+          : [AssetHeld.make({ holder: cmd.holder })];
       }),
 
       ReleaseAsset: (s, cmd) =>
         s._tag === "Ready" && s.holders.some((holder) => sameHolder(holder, cmd.holder))
-          ? [new AssetReleased({ holder: cmd.holder })]
+          ? [AssetReleased.make({ holder: cmd.holder })]
           : [],
 
       CloseUpload: (s) =>
         s._tag === "Pending"
           ? [
-              new UploadExpired({
+              UploadExpired.make({
                 workspaceId: s.facts.workspaceId,
                 key: s.facts.key,
                 uploadId: s.uploadId,
@@ -211,7 +248,7 @@ export class Asset extends Domain.Aggregate(
               }),
             ]
           : s._tag === "Rejected" || s._tag === "Deleted"
-            ? [new UploadWindowClosed({ key: s.facts.key })]
+            ? [UploadWindowClosed.make({ key: s.facts.key })]
             : [],
     },
     evolve: {
@@ -236,20 +273,31 @@ export class Asset extends Domain.Aggregate(
       UploadFinished: (s) => (s._tag === "Pending" ? { ...s, checking: true } : s),
       UploadIncomplete: (s) => (s._tag === "Pending" ? { ...s, checking: false } : s),
       UploadStored: (s) =>
-        s._tag === "Pending" ? { _tag: "Uploaded" as const, facts: s.facts, probe: "pending" as const, unreadable: 0 } : s,
+        s._tag === "Pending"
+          ? { _tag: "Uploaded" as const, facts: s.facts, probe: "pending" as const, unreadable: 0 }
+          : s,
       UploadRejected: (s, e) =>
-        s._tag === "Pending" || s._tag === "Uploaded" ? { _tag: "Rejected" as const, facts: s.facts, reason: e.reason } : s,
+        s._tag === "Pending" || s._tag === "Uploaded"
+          ? { _tag: "Rejected" as const, facts: s.facts, reason: e.reason }
+          : s,
       ProbeRequested: (s) => (s._tag === "Uploaded" ? { ...s, probe: "pending" as const } : s),
       AssetReady: (s, e) =>
-        s._tag === "Uploaded" ? { _tag: "Ready" as const, facts: s.facts, metadata: e.metadata, holders: [] } : s,
-      ProbeFailed: (s, e) => (s._tag === "Uploaded" ? { ...s, probe: e.reason, unreadable: e.unreadable } : s),
+        s._tag === "Uploaded"
+          ? { _tag: "Ready" as const, facts: s.facts, metadata: e.metadata, holders: [] }
+          : s,
+      ProbeFailed: (s, e) =>
+        s._tag === "Uploaded" ? { ...s, probe: e.reason, unreadable: e.unreadable } : s,
       AssetDescribed: (s, e) => withFacts(s, (facts) => ({ ...facts, altText: e.altText })),
-      AiGeneratedMarked: (s, e) => withFacts(s, (facts) => ({ ...facts, aiGenerated: e.aiGenerated })),
+      AiGeneratedMarked: (s, e) =>
+        withFacts(s, (facts) => ({ ...facts, aiGenerated: e.aiGenerated })),
       AssetDeleted: (s) => (isLive(s) ? { _tag: "Deleted" as const, facts: s.facts } : s),
       AssetHeld: (s, e) => (s._tag === "Ready" ? { ...s, holders: [...s.holders, e.holder] } : s),
       AssetReleased: (s, e) =>
-        s._tag === "Ready" ? { ...s, holders: s.holders.filter((holder) => !sameHolder(holder, e.holder)) } : s,
-      UploadExpired: (s) => (s._tag === "Pending" ? { _tag: "Expired" as const, facts: s.facts } : s),
+        s._tag === "Ready"
+          ? { ...s, holders: s.holders.filter((holder) => !sameHolder(holder, e.holder)) }
+          : s,
+      UploadExpired: (s) =>
+        s._tag === "Pending" ? { _tag: "Expired" as const, facts: s.facts } : s,
       UploadWindowClosed: (s) => s,
     },
     reply: {
@@ -261,7 +309,8 @@ export class Asset extends Domain.Aggregate(
     invariants: {
       /** A holder holds a file once, so one release lets it go. */
       EachHolderOnce: (s) =>
-        s._tag !== "Ready" || new Set(s.holders.map((holder) => `${holder.type}:${holder.id}`)).size === s.holders.length,
+        s._tag !== "Ready" ||
+        new Set(s.holders.map((holder) => `${holder.type}:${holder.id}`)).size === s.holders.length,
     },
   },
   {

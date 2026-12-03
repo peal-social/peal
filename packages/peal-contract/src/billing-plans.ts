@@ -85,10 +85,7 @@ export const PlanLimitSchema = Schema.Literals([
 
 export type PlanLimit = typeof PlanLimitSchema.Type;
 
-export const BillingIntervalSchema = Schema.Literals([
-  "month",
-  "year",
-]).annotate({
+export const BillingIntervalSchema = Schema.Literals(["month", "year"]).annotate({
   description:
     "How often a subscription is paid for: each `month`, or each `year`. `year` is legacy: only the plans priced by tiers of connected channels had it.",
   identifier: "BillingInterval",
@@ -115,10 +112,7 @@ export interface PlanPrices {
  * (`peal-contract/rate-card`), and `payAsYouGo` has no entry here.
  */
 export const planCatalogue: Readonly<
-  Record<
-    LegacyPlan,
-    { readonly limits: PlanLimits; readonly price: PlanPrices | null }
-  >
+  Record<LegacyPlan, { readonly limits: PlanLimits; readonly price: PlanPrices | null }>
 > = {
   agency: {
     limits: {

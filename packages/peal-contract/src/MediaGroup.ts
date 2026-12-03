@@ -32,13 +32,21 @@ export const defaultMediaPageSize = 30;
 /** The longest description a file keeps, in characters. */
 export const maxAltTextLength = 2000;
 
-export const MediaStatusSchema = Schema.Literals(["pending", "checking", "uploaded", "ready", "rejected"]).annotate({
+export const MediaStatusSchema = Schema.Literals([
+  "pending",
+  "checking",
+  "uploaded",
+  "ready",
+  "rejected",
+]).annotate({
   identifier: "MediaStatus",
   description:
     "`pending` until its bytes are sent and the upload completed, `checking` while the bucket is read, `uploaded` while it is probed, then `ready`, or `rejected` when the bucket held another size or type than declared.",
 });
 
-export const MediaKindSchema = Schema.Literals(["image", "video", "document", "audio"]).annotate({ identifier: "MediaKind" });
+export const MediaKindSchema = Schema.Literals(["image", "video", "document", "audio"]).annotate({
+  identifier: "MediaKind",
+});
 
 /** What the probe read of a file. */
 export const MediaMetadataSchema = Schema.Struct({
@@ -66,7 +74,9 @@ export const MediaSchema = Schema.Struct({
   /** Why it was rejected; null otherwise. */
   rejection: Schema.NullOr(Schema.Literals(["sizeMismatch", "typeMismatch"])),
   /** The posts and articles on their way with it, which keep it from being deleted. */
-  usedBy: Schema.Array(Schema.Struct({ type: Schema.Literals(["post", "article"]), id: Schema.String })),
+  usedBy: Schema.Array(
+    Schema.Struct({ type: Schema.Literals(["post", "article"]), id: Schema.String }),
+  ),
 }).annotate({ identifier: "Media" });
 
 /** One file on the list: never its name or its description. */
@@ -105,16 +115,20 @@ export const UploadSchema = Schema.Struct({
 
 export const NewMediaSchema = Schema.Struct({
   contentType: Schema.String.check(Schema.isMaxLength(255)).annotate({
-    description: "The file's content type, as browsers name it: `image/png`, `video/mp4`, `application/pdf`…",
+    description:
+      "The file's content type, as browsers name it: `image/png`, `video/mp4`, `application/pdf`…",
   }),
-  byteSize: Schema.Int.check(Schema.isGreaterThan(0)).annotate({ description: "Its exact size in bytes." }),
+  byteSize: Schema.Int.check(Schema.isGreaterThan(0)).annotate({
+    description: "Its exact size in bytes.",
+  }),
   fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
   altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
 }).annotate({ identifier: "NewMedia" });
 
 export const ImportMediaSchema = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(2048)).annotate({
-    description: "The file's public HTTPS address. Peal fetches it once, from its own servers, and stores what it answers.",
+    description:
+      "The file's public HTTPS address. Peal fetches it once, from its own servers, and stores what it answers.",
   }),
   fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
   altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
@@ -156,7 +170,14 @@ export class MediaGroup extends HttpApiGroup.make("media")
       headers: commandHeaders,
       payload: NewMediaSchema,
       success: CreatedMediaSchema,
-      error: [...workspaceErrors, IdempotencyKeyReused, UnsupportedMediaType, MediaTooLarge, AltTextTooLong, StorageFull],
+      error: [
+        ...workspaceErrors,
+        IdempotencyKeyReused,
+        UnsupportedMediaType,
+        MediaTooLarge,
+        AltTextTooLong,
+        StorageFull,
+      ],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Create a file",
@@ -170,7 +191,15 @@ export class MediaGroup extends HttpApiGroup.make("media")
       headers: commandHeaders,
       payload: ImportMediaSchema,
       success: MediaSchema,
-      error: [...workspaceErrors, IdempotencyKeyReused, ImportFailed, UnsupportedMediaType, MediaTooLarge, AltTextTooLong, StorageFull],
+      error: [
+        ...workspaceErrors,
+        IdempotencyKeyReused,
+        ImportFailed,
+        UnsupportedMediaType,
+        MediaTooLarge,
+        AltTextTooLong,
+        StorageFull,
+      ],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Import a file from an address",

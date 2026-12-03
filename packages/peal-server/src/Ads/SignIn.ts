@@ -1,20 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
-import { type AdAccountId, adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
-import { AccountName } from "peal-domain-ads/AdAccount/ConnectAdAccount.command";
-import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
-import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
-import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
-import { Currency } from "peal-domain-ads/Money";
-import { Network, NetworkAccountId } from "peal-domain-ads/Network";
-import type { NetworkUnavailable } from "peal-domain-ads/Placement/NetworkErrors";
-import { ListingPace } from "peal-domain-ads/Reads/ListingPace";
-import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
-import { Gate } from "peal-domain-ads/Placement/Gate";
-import { holdingAccounts } from "./PlatformUsers.ts";
-import { TimeZone } from "peal-domain-ads/TimeZone";
-import { UserId } from "peal-domain-shared/User.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -24,18 +8,39 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
+import { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
+import { type AdAccountId, adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { AccountName } from "peal-domain-ads/AdAccount/ConnectAdAccount.command";
+import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { Currency } from "peal-domain-ads/Money";
+import { Network, NetworkAccountId } from "peal-domain-ads/Network";
+import { Gate } from "peal-domain-ads/Placement/Gate";
+import type { NetworkUnavailable } from "peal-domain-ads/Placement/NetworkErrors";
+import { ListingPace } from "peal-domain-ads/Reads/ListingPace";
+import { TimeZone } from "peal-domain-ads/TimeZone";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SignInStore } from "../Platforms/Connect/SignInStore.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
 import { TokenCipher } from "../SocialAccounts/TokenCipher.ts";
 import { ConnectionTokens } from "./ConnectionTokens.ts";
 import { NetworkAdapters, type NetworkSignIn } from "./NetworkAdapter.ts";
+import { holdingAccounts } from "./PlatformUsers.ts";
 import { SignInFailed } from "./SignInFailed.ts";
 
 /** The server has no adapter for this network: nothing is offered. */
-export class NetworkNotConnectable extends Schema.TaggedError<NetworkNotConnectable>()("NetworkNotConnectable", {}) {}
+export class NetworkNotConnectable extends Schema.TaggedError<NetworkNotConnectable>()(
+  "NetworkNotConnectable",
+  {},
+) {}
 
 /** The connection listed what it reaches too often lately: the next listing is allowed at `until`. */
-export class ListingLimited extends Schema.TaggedError<ListingLimited>()("ListingLimited", { until: Schema.String }) {}
+export class ListingLimited extends Schema.TaggedError<ListingLimited>()("ListingLimited", {
+  until: Schema.String,
+}) {}
 
 /** An account picked that the listing did not offer, or offered without a time zone Peal counts days in. */
 export class NotOffered extends Schema.TaggedError<NotOffered>()("NotOffered", {}) {}
@@ -46,7 +51,8 @@ const keptFor = Duration.minutes(15);
 /** Where the network sends the member back: the web app's page, which posts what came back to the callback route. */
 export const adsCallbackPath = (network: Network): string => `/connect/ads/${network}/callback`;
 
-const digestOf = (...parts: ReadonlyArray<string>) => createHash("sha256").update(parts.join("\u0000")).digest("hex");
+const digestOf = (...parts: ReadonlyArray<string>) =>
+  createHash("sha256").update(parts.join("\u0000")).digest("hex");
 
 /** A random secret a browser holds, and the digest the server keeps it under. */
 const drawn = () => {
@@ -55,7 +61,12 @@ const drawn = () => {
 };
 
 const Started = Schema.fromJsonString(
-  Schema.Struct({ workspaceId: WorkspaceId, userId: UserId, network: Network, verifier: Schema.String }),
+  Schema.Struct({
+    workspaceId: WorkspaceId,
+    userId: UserId,
+    network: Network,
+    verifier: Schema.String,
+  }),
 );
 
 const Offered = Schema.Struct({
@@ -88,9 +99,7 @@ export interface Listing {
 type AdsClient = typeof AdsApi.Client.Service;
 type SignerFailure = Effect.Error<ReturnType<AdsClient["Signer"]>>;
 type InternalClient = typeof AdsInternalApi.Client.Service;
-type InternalFailure =
-  | Effect.Error<ReturnType<InternalClient["RecordSignIn"]>>
-  | Effect.Error<ReturnType<InternalClient["ConnectAdAccount"]>>;
+type InternalFailure = Effect.Error<ReturnType<InternalClient["RecordSignIn"]>>;
 
 export type SignInFailure =
   | SignerFailure
@@ -132,7 +141,11 @@ export class AdsSignIn extends Context.Service<
     readonly callback: (
       headers: Headers.Headers,
       network: Network,
-      returned: { readonly state: string; readonly code: string | null; readonly error: string | null },
+      returned: {
+        readonly state: string;
+        readonly code: string | null;
+        readonly error: string | null;
+      },
     ) => Effect.Effect<Listing, SignInFailure>;
     readonly choose: (
       headers: Headers.Headers,
@@ -149,7 +162,10 @@ export class AdsSignIn extends Context.Service<
     readonly remove: (
       headers: Headers.Headers,
       connectionId: ConnectionId,
-    ) => Effect.Effect<{ readonly adAccountIds: ReadonlyArray<AdAccountId> }, { readonly _tag: string }>;
+    ) => Effect.Effect<
+      { readonly adAccountIds: ReadonlyArray<AdAccountId> },
+      { readonly _tag: string }
+    >;
   }
 >()("Peal/Ads/AdsSignIn") {}
 
@@ -170,7 +186,9 @@ export const AdsSignInLive = Layer.effect(
 
     const signInOf = (network: Network) => {
       const adapter = adapters.of(network);
-      return adapter === undefined ? Effect.fail(new NetworkNotConnectable()) : Effect.succeed(adapter.signIn);
+      return adapter === undefined
+        ? Effect.fail(NetworkNotConnectable.make())
+        : Effect.succeed(adapter.signIn);
     };
     const keep = (key: string, plain: string) =>
       Effect.gen(function* () {
@@ -184,21 +202,33 @@ export const AdsSignInLive = Layer.effect(
           Option.match({
             onNone: () => Effect.succeed(Option.none<A>()),
             onSome: (sealed) =>
-              cipher.open(sealed, key).pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)), Effect.option),
+              cipher
+                .open(sealed, key)
+                .pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)), Effect.option),
           }),
         ),
-        Effect.flatMap(Option.match({ onNone: () => Effect.fail(new SignInFailed({ reason: "expired" })), onSome: Effect.succeed })),
+        Effect.flatMap(
+          Option.match({
+            onNone: () => Effect.fail(SignInFailed.make({ reason: "expired" })),
+            onSome: Effect.succeed,
+          }),
+        ),
       );
     /** The member asking, checked by the model, who must be the one who started. */
-    const signer = (headers: Headers.Headers, network: Network) => ads.Signer({ network }, { headers });
+    const signer = (headers: Headers.Headers, network: Network) =>
+      ads.Signer({ network }, { headers });
     const same = (
       who: { readonly workspaceId: WorkspaceId; readonly userId: UserId },
-      kept: { readonly workspaceId: WorkspaceId; readonly userId: UserId; readonly network: Network },
+      kept: {
+        readonly workspaceId: WorkspaceId;
+        readonly userId: UserId;
+        readonly network: Network;
+      },
       network: Network,
     ) =>
       who.workspaceId === kept.workspaceId && who.userId === kept.userId && kept.network === network
         ? Effect.void
-        : Effect.fail(new SignInFailed({ reason: "notYours" }));
+        : Effect.fail(SignInFailed.make({ reason: "notYours" }));
 
     return AdsSignIn.of({
       start: (headers, network) =>
@@ -209,17 +239,30 @@ export const AdsSignInLive = Layer.effect(
           const verifier = randomBytes(32).toString("base64url");
           const expiresAt = yield* keep(
             `ads-sign-in:${state.digest}`,
-            Schema.encodeSync(Started)({ workspaceId: who.workspaceId, userId: who.userId, network, verifier }),
+            yield* Schema.encodeEffect(Started)({
+              workspaceId: who.workspaceId,
+              userId: who.userId,
+              network,
+              verifier,
+            }).pipe(Effect.orDie),
           );
           const codeChallenge = createHash("sha256").update(verifier).digest("base64url");
-          return { url: signIn.authorizationUrl({ state: state.value, codeChallenge, redirectUri: redirectUriOf(network) }), expiresAt };
+          return {
+            url: signIn.authorizationUrl({
+              state: state.value,
+              codeChallenge,
+              redirectUri: redirectUriOf(network),
+            }),
+            expiresAt,
+          };
         }),
       callback: (headers, network, returned) =>
         Effect.gen(function* () {
           const kept = yield* taken(`ads-sign-in:${digestOf(returned.state)}`, Started);
           const who = yield* signer(headers, network);
           yield* same(who, kept, network);
-          if (returned.error !== null || returned.code === null) return yield* new SignInFailed({ reason: "refused" });
+          if (returned.error !== null || returned.code === null)
+            return yield* SignInFailed.make({ reason: "refused" });
           const signIn = yield* signInOf(network);
           const { person, token } = yield* signIn.exchange({
             code: returned.code,
@@ -229,15 +272,34 @@ export const AdsSignInLive = Layer.effect(
           const connectionId = ConnectionId.make(digestOf(who.workspaceId, network, person));
           // The person kept with the token: a network's deauthorize and data deletion callbacks name them.
           yield* tokens.save(connectionId, network, token, person);
-          yield* internal.RecordSignIn({ connectionId, workspaceId: who.workspaceId, network, userId: who.userId });
-          const paced = yield* pace.take(who.workspaceId, connectionId, network, new Date(DateTime.toEpochMillis(yield* DateTime.now)));
-          if (paced._tag === "Limited") return yield* new ListingLimited({ until: paced.until.toISOString() });
+          yield* internal.RecordSignIn({
+            connectionId,
+            workspaceId: who.workspaceId,
+            network,
+            userId: who.userId,
+          });
+          const paced = yield* pace.take(
+            who.workspaceId,
+            connectionId,
+            network,
+            yield* DateTime.nowAsDate,
+          );
+          if (paced._tag === "Limited")
+            return yield* ListingLimited.make({ until: paced.until.toISOString() });
           const listing = yield* signIn.accounts(token);
-          const accounts = listing.accounts.filter((each) => each.networkAccountId.startsWith(`${network}:`));
+          const accounts = listing.accounts.filter((each) =>
+            each.networkAccountId.startsWith(`${network}:`),
+          );
           const selection = drawn();
           const expiresAt = yield* keep(
             `ads-choice:${selection.digest}`,
-            Schema.encodeSync(Choosing)({ workspaceId: who.workspaceId, userId: who.userId, network, connectionId, accounts }),
+            yield* Schema.encodeEffect(Choosing)({
+              workspaceId: who.workspaceId,
+              userId: who.userId,
+              network,
+              connectionId,
+              accounts,
+            }).pipe(Effect.orDie),
           );
           return {
             selection: selection.value,
@@ -253,7 +315,7 @@ export const AdsSignInLive = Layer.effect(
           const picked: Array<Offered & { readonly timeZone: TimeZone }> = [];
           for (const id of new Set(request.picked)) {
             const offered = kept.accounts.find((each) => each.networkAccountId === id);
-            if (offered === undefined || offered.timeZone === null) return yield* new NotOffered();
+            if (offered === undefined || offered.timeZone === null) return yield* NotOffered.make();
             picked.push({ ...offered, timeZone: offered.timeZone });
           }
           const adAccountIds: Array<AdAccountId> = [];
@@ -280,7 +342,10 @@ export const AdsSignInLive = Layer.effect(
           const reached = (yield* index.ofConnection(connectionId)).filter((row) => row.connected);
           for (const row of reached) {
             yield* ads
-              .DisconnectAdAccount({ adAccountId: row.adAccountId }, { headers, consistency: "strong" })
+              .DisconnectAdAccount(
+                { adAccountId: row.adAccountId },
+                { headers, consistency: "strong" },
+              )
               .pipe(Effect.catchTag("AdAccountNotFound", () => Effect.void));
           }
           yield* ads.RemoveSignIn({ connectionId }, { headers, consistency: "strong" });

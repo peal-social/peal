@@ -2,8 +2,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import * as Ads from "peal-domain-ads/PersonalData";
+import * as Agent from "peal-domain-agent/PersonalData";
+import * as Assistant from "peal-domain-assistant/PersonalData";
 import * as AuditLogs from "peal-domain-audit-logs/PersonalData";
 import * as Blogs from "peal-domain-blogs/PersonalData";
+import * as Inbox from "peal-domain-inbox/PersonalData";
+import { InternalApi as LegalInternalApi } from "peal-domain-legal/InternalApi.api";
 import * as Media from "peal-domain-media/PersonalData";
 import * as Notifications from "peal-domain-notifications/PersonalData";
 import * as Publishing from "peal-domain-publishing/PersonalData";
@@ -12,12 +17,6 @@ import type { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as SocialAccounts from "peal-domain-social-accounts/PersonalData";
 import * as Webhooks from "peal-domain-webhooks/PersonalData";
-import * as Ads from "peal-domain-ads/PersonalData";
-import * as Agent from "peal-domain-agent/PersonalData";
-import * as Assistant from "peal-domain-assistant/PersonalData";
-import * as Inbox from "peal-domain-inbox/PersonalData";
-import { InternalApi as LegalInternalApi } from "peal-domain-legal/InternalApi.api";
-import { AdsPersonalDataLive, AgentPersonalDataLive, AssistantPersonalDataLive, InboxPersonalDataLive } from "./MorePersonalData.ts";
 import { BlogsPersonalDataLive } from "../Blogs/PersonalDataLive.ts";
 import { MediaPersonalDataLive } from "../Media/PersonalDataLive.ts";
 import { NotificationsPersonalDataLive } from "../Notifications/PersonalDataLive.ts";
@@ -25,6 +24,12 @@ import { PublishingPersonalDataLive } from "../Publishing/PersonalDataLive.ts";
 import { SocialAccountsPersonalDataLive } from "../SocialAccounts/PersonalDataLive.ts";
 import { WebhooksPersonalDataLive } from "../Webhooks/PersonalDataLive.ts";
 import { AsPerson, asPerson } from "./AsPerson.ts";
+import {
+  AdsPersonalDataLive,
+  AgentPersonalDataLive,
+  AssistantPersonalDataLive,
+  InboxPersonalDataLive,
+} from "./MorePersonalData.ts";
 
 // What each model keeps of a person, for their copy of their data (the
 // right of access): each model's own port (`PersonalData` in its package),
@@ -46,7 +51,9 @@ export const ModelsData = Schema.Struct({
   agent: Agent.Section,
   assistant: Assistant.Section,
   /** Whether a legal hold keeps the account's identification, never what it holds. */
-  legal: Schema.Struct({ hold: Schema.Struct({ held: Schema.Boolean, closedAt: Schema.NullOr(Schema.DateTimeUtc) }) }),
+  legal: Schema.Struct({
+    hold: Schema.Struct({ held: Schema.Boolean, closedAt: Schema.NullOr(Schema.DateTimeUtc) }),
+  }),
 });
 export type ModelsData = typeof ModelsData.Type;
 
@@ -84,7 +91,10 @@ const subjectOf = (userId: UserId, workspaceIds: ReadonlyArray<string>) =>
       workspaceIds,
       (id) =>
         access.Members.get(WorkspaceId.make(id), { headers: person.headers(id) }).pipe(
-          Effect.map((roster) => ({ workspaceId: WorkspaceId.make(id), alone: Object.keys(roster?.members ?? {}).length === 1 })),
+          Effect.map((roster) => ({
+            workspaceId: WorkspaceId.make(id),
+            alone: Object.keys(roster?.members ?? {}).length === 1,
+          })),
           Effect.orElseSucceed(() => ({ workspaceId: WorkspaceId.make(id), alone: false })),
         ),
       { concurrency: 8 },

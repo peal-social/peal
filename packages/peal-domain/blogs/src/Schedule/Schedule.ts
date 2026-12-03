@@ -42,7 +42,11 @@ export const latenessLimit = Duration.hours(1);
 
 /** The instant a caller asked for, before it is judged against now. */
 export const instantOf = (when: When, now: DateTime.Utc): DateTime.Utc =>
-  when._tag === "Now" ? now : when._tag === "Instant" ? when.at : fromWallClock(when.date, when.time, when.timeZone);
+  when._tag === "Now"
+    ? now
+    : when._tag === "Instant"
+      ? when.at
+      : fromWallClock(when.date, when.time, when.timeZone);
 
 /**
  * The schedule a time asked for at `now` gives: itself, `now` for a time up

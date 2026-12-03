@@ -3,7 +3,13 @@ import * as Schema from "effect/Schema";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { UserId } from "peal-domain-shared/User.id";
 // The ways a platform refuses a call, as `Target.ts` names them (not imported: `Target.ts` imports this file).
-const RefusalKind = Schema.Literals(["PlatformUnavailable", "RateLimited", "TokenExpired", "MediaRejected", "BadRequest"]);
+const RefusalKind = Schema.Literals([
+  "PlatformUnavailable",
+  "RateLimited",
+  "TokenExpired",
+  "MediaRejected",
+  "BadRequest",
+]);
 import { rateLimit, unavailableBackoff } from "../Send/Retries.ts";
 
 // From packages/peal-server/src/publishing/domain/live-post-change.ts and
@@ -13,7 +19,8 @@ import { rateLimit, unavailableBackoff } from "../Send/Retries.ts";
 export const ChangeId = Schema.String.pipe(Schema.brand("ChangeId"));
 export type ChangeId = typeof ChangeId.Type;
 
-export const changeIdOf = (targetId: PostTargetId, n: number): ChangeId => ChangeId.make(`${targetId}/change/${n}`);
+export const changeIdOf = (targetId: PostTargetId, n: number): ChangeId =>
+  ChangeId.make(`${targetId}/change/${n}`);
 
 /**
  * What a change does to a post live on a social account: `unpublish` deletes it
@@ -163,7 +170,10 @@ export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided 
       if (code === editRefusedOrSame && earlier.reached > 0) return { _tag: "Edited" };
       return {
         _tag: "Failed",
-        code: code === "socialAccountDisconnected" || code === "socialAccountDisabled" ? changeFailureCodes.socialAccountUnavailable : (code ?? "badRequest"),
+        code:
+          code === "socialAccountDisconnected" || code === "socialAccountDisabled"
+            ? changeFailureCodes.socialAccountUnavailable
+            : (code ?? "badRequest"),
       };
     case "TokenExpired":
       return { _tag: "Failed", code: changeFailureCodes.socialAccountUnavailable };
@@ -172,12 +182,26 @@ export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided 
     case "PlatformUnavailable": {
       const delay = unavailableBackoff[earlier.unavailable];
       if (delay !== undefined) return { _tag: "Retry", delay };
-      return { _tag: "Failed", code: code === null || code === unansweredAfterSending ? changeFailureCodes.unavailable : code };
+      return {
+        _tag: "Failed",
+        code:
+          code === null || code === unansweredAfterSending ? changeFailureCodes.unavailable : code,
+      };
     }
     case "RateLimited": {
-      if (earlier.rateLimited + 1 >= rateLimit.maxAttempts) return { _tag: "Failed", code: code ?? changeFailureCodes.rateLimited };
-      const asked = outcome.retryAfterMillis === null ? rateLimit.fallbackDelay : Duration.millis(outcome.retryAfterMillis);
-      return { _tag: "Retry", delay: Duration.clamp(asked, { minimum: rateLimit.minimumDelay, maximum: rateLimit.maximumDelay }) };
+      if (earlier.rateLimited + 1 >= rateLimit.maxAttempts)
+        return { _tag: "Failed", code: code ?? changeFailureCodes.rateLimited };
+      const asked =
+        outcome.retryAfterMillis === null
+          ? rateLimit.fallbackDelay
+          : Duration.millis(outcome.retryAfterMillis);
+      return {
+        _tag: "Retry",
+        delay: Duration.clamp(asked, {
+          minimum: rateLimit.minimumDelay,
+          maximum: rateLimit.maximumDelay,
+        }),
+      };
     }
   }
 };

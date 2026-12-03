@@ -10,7 +10,11 @@ import { ResolveThread, ThreadReopened, ThreadResolved } from "./ResolveThread.c
 import { Reviewer } from "./Reviewer.ts";
 import { ThreadId } from "./Thread.id.ts";
 
-export const Comment = Schema.Struct({ author: Reviewer, text: Schema.String, at: Schema.DateTimeUtc });
+export const Comment = Schema.Struct({
+  author: Reviewer,
+  text: Schema.String,
+  at: Schema.DateTimeUtc,
+});
 
 export const ThreadState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
@@ -35,10 +39,13 @@ export const threadFold = {
     resolution: null,
   }),
   CommentAdded: (s: ThreadState, e: CommentAdded, at: DateTime.Utc): ThreadState =>
-    s._tag === "Open" ? { ...s, comments: [...s.comments, { author: e.author, text: e.text, at }] } : s,
+    s._tag === "Open"
+      ? { ...s, comments: [...s.comments, { author: e.author, text: e.text, at }] }
+      : s,
   ThreadResolved: (s: ThreadState, e: ThreadResolved, at: DateTime.Utc): ThreadState =>
     s._tag === "Open" ? { ...s, resolution: { by: e.by, at } } : s,
-  ThreadReopened: (s: ThreadState, _: ThreadReopened): ThreadState => (s._tag === "Open" ? { ...s, resolution: null } : s),
+  ThreadReopened: (s: ThreadState, _: ThreadReopened): ThreadState =>
+    s._tag === "Open" ? { ...s, resolution: null } : s,
 };
 
 /**
@@ -58,11 +65,11 @@ export class Thread extends Domain.Aggregate(
     keyOf: (command) => command.threadId,
     decide: {
       ResolveThread: Effect.fn(function* (s, cmd) {
-        if (s._tag !== "Open") return yield* new ThreadNotFound({ threadId: cmd.threadId });
+        if (s._tag !== "Open") return yield* ThreadNotFound.make({ threadId: cmd.threadId });
         const actor = yield* commenter(s.workspaceId);
         const by = { _tag: "Member" as const, userId: actor.userId };
-        if (cmd.resolved) return s.resolution === null ? [new ThreadResolved({ by })] : [];
-        return s.resolution === null ? [] : [new ThreadReopened({ by })];
+        if (cmd.resolved) return s.resolution === null ? [ThreadResolved.make({ by })] : [];
+        return s.resolution === null ? [] : [ThreadReopened.make({ by })];
       }),
     },
     evolve: {

@@ -5,5 +5,8 @@ import { Request } from "./Request.aggregate.ts";
 export class DropRequest extends Domain.Rewrite(
   "DropRequest",
   { of: Request, delete: true },
-  { description: "Removes the record of an answer to an authority's request once its five years are over." },
+  {
+    description:
+      "Removes the record of an answer to an authority's request once its five years are over.",
+  },
 ) {}

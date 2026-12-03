@@ -1,10 +1,10 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
-import type { AppInputs } from "./Inputs.ts";
 import { EdgeNetwork, type EdgeNetworkId } from "peal-server/Docker/Edge";
 import { Swarm } from "peal-server/Docker/Engine";
-import { ConfigImage } from "./ConfigImage.ts";
 import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
+import { ConfigImage } from "./ConfigImage.ts";
+import type { AppInputs } from "./Inputs.ts";
 
 /**
  * The tunnel's connector, the one way in on a server: a swarm service fed

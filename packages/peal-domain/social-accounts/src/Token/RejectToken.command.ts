@@ -17,7 +17,12 @@ import { Generation } from "./Generation.ts";
  * - `deauthorized`: the platform told Peal its user took the app's access
  *   back.
  */
-export const RejectionCause = Schema.Literals(["tokenRefused", "renewalRefused", "unreadable", "deauthorized"]);
+export const RejectionCause = Schema.Literals([
+  "tokenRefused",
+  "renewalRefused",
+  "unreadable",
+  "deauthorized",
+]);
 export type RejectionCause = typeof RejectionCause.Type;
 
 /**
@@ -52,5 +57,8 @@ export class RejectToken extends Domain.Command(
     },
     events: [TokenRejected],
   },
-  { description: "Records that an account's token stopped working, so a member must connect it again." },
+  {
+    description:
+      "Records that an account's token stopped working, so a member must connect it again.",
+  },
 ) {}

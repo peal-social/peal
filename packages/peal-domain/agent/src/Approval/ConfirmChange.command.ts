@@ -10,7 +10,10 @@ import { ApprovalId } from "./Approval.id.ts";
  * shown again: making it moves what it acts on, so a second check would
  * call a change made "changed".
  */
-export class ChangeConfirmed extends Domain.Event("ChangeConfirmed", { approvalId: ApprovalId, version: Schema.Int }) {}
+export class ChangeConfirmed extends Domain.Event("ChangeConfirmed", {
+  approvalId: ApprovalId,
+  version: Schema.Int,
+}) {}
 
 /** Record that an approved change still reads as shown, before it is made. Sent by the `Application` policy; never refused. */
 export class ConfirmChange extends Domain.Command(
@@ -19,5 +22,8 @@ export class ConfirmChange extends Domain.Command(
     input: { conversationId: ConversationId, approvalId: ApprovalId, version: Schema.Int },
     events: [ChangeConfirmed],
   },
-  { description: "Records that an approved change still reads as its person saw it, before it is made." },
+  {
+    description:
+      "Records that an approved change still reads as its person saw it, before it is made.",
+  },
 ) {}

@@ -54,8 +54,7 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # The root scripts' tests: the plan's, and the daily update's
-      # (upstream-builds.yml).
+      # The root scripts' tests (the plan's among them).
       - run: bun test ./scripts/
       - id: plan
         run: bun scripts/ci-plan.ts
@@ -409,9 +408,7 @@ jobs:
           PGPORT: "5432"
 
   # The n8n node in a real n8n (n8nio/n8n, pinned by digest, in Docker),
-  # against the server's local entry: packages/peal-n8n-e2e/src/n8n.ts. It
-  # skips, saying why, while distilled's registry does not serve
-  # @distilled.cloud/n8n at the pinned commit.
+  # against the server's local entry: packages/peal-n8n-e2e/src/n8n.ts.
   n8n:
     needs: plan
     if: needs.plan.outputs.n8n == 'true'

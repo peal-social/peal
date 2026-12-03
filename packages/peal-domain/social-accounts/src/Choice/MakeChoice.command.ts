@@ -11,7 +11,10 @@ import { Option } from "./Option.ts";
 export class NotOffered extends Domain.Rejection(
   "NotOffered",
   { platformAccountId: Schema.String },
-  { httpApiStatus: 400, description: "The sign-in did not reach this account: pick among those offered." },
+  {
+    httpApiStatus: 400,
+    description: "The sign-in did not reach this account: pick among those offered.",
+  },
 ) {}
 
 /** The member picked the accounts to connect: the choice is used, and removed. */
@@ -29,7 +32,11 @@ export class MakeChoice extends Domain.Command(
   "MakeChoice",
   {
     middleware: [Session, Audited],
-    input: { choiceId: ChoiceId, platform: Platform, picked: Schema.NonEmptyArray(Schema.NonEmptyString) },
+    input: {
+      choiceId: ChoiceId,
+      platform: Platform,
+      picked: Schema.NonEmptyArray(Schema.NonEmptyString),
+    },
     events: [ChoiceMade],
     rejects: [InvalidConnectState, NotOffered],
     reply: { picked: Schema.Array(Option) },

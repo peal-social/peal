@@ -1,14 +1,14 @@
 import * as Docker from "@alchemy.run/docker";
 import { makeRandom } from "alchemy";
+import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Output from "alchemy/Output";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
-import { alias as postgresAlias, Postgres } from "peal-server/Docker/Postgres";
 import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
+import { alias as postgresAlias, Postgres } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import type { AppInputs } from "./Inputs.ts";
 import { RepositoryImage } from "./RepositoryImage.ts";
@@ -33,7 +33,8 @@ SQL
 `;
 
 /** EmDash's key from 32 random bytes as hex: `emdash_enc_v1_` and the bytes in base64url. */
-export const emdashKeyOf = (hex: string): string => `emdash_enc_v1_${Buffer.from(hex, "hex").toString("base64url")}`;
+export const emdashKeyOf = (hex: string): string =>
+  `emdash_enc_v1_${Buffer.from(hex, "hex").toString("base64url")}`;
 
 /**
  * Peal's own blog (`packages/peal-docker/blog.Dockerfile`): EmDash on
@@ -53,7 +54,9 @@ export const Blog = (inputs: AppInputs) =>
     const budget = yield* MemoryBudget;
     const postgres = yield* Postgres;
     if (postgres.blogNetwork === undefined) {
-      return yield* Effect.die(new Error("The blog needs its database network: the stage's settings turn the blog off."));
+      return yield* Effect.die(
+        new Error("The blog needs its database network: the stage's settings turn the blog off."),
+      );
     }
     const password = yield* makeRandom("BlogDatabasePassword", { bytes: 24 });
     // EmDash's key for the secrets saved in its admin, `emdash_enc_v1_` and
@@ -64,7 +67,7 @@ export const Blog = (inputs: AppInputs) =>
     const encryptionKey = Option.isSome(givenKey)
       ? givenKey.value
       : Output.map(yield* makeRandom("BlogEncryptionKey", { bytes: 32 }), (hex) =>
-          Redacted.make(emdashKeyOf(Redacted.value(hex))),
+          hex.pipe(Redacted.value, emdashKeyOf, Redacted.make),
         );
     const mailKey = yield* Config.option(Config.Redacted("PEAL_BLOG_RESEND_API_KEY"));
 
@@ -124,7 +127,10 @@ export const Blog = (inputs: AppInputs) =>
       ],
       volumes: [
         // Signed-in editors' sessions, kept across releases.
-        { hostPath: sessions.name, containerPath: "/app/packages/peal-blog/node_modules/.astro/sessions" },
+        {
+          hostPath: sessions.name,
+          containerPath: "/app/packages/peal-blog/node_modules/.astro/sessions",
+        },
         { hostPath: scratch.name, containerPath: "/tmp" },
       ],
       readOnlyRootFs: true,

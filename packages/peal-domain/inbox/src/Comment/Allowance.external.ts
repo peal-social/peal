@@ -33,5 +33,8 @@ export class Allowance extends Domain.ExternalSystem(
       success: {},
     },
   },
-  { description: "Billing's outbound messages: one claimed for each reply, given back when it never goes out." },
+  {
+    description:
+      "Billing's outbound messages: one claimed for each reply, given back when it never goes out.",
+  },
 ) {}

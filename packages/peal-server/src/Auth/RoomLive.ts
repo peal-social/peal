@@ -1,13 +1,13 @@
-import { Allowance } from "peal-domain-access/Invitation/Allowance.context";
-import { Room } from "peal-domain-access/Invitation/Room.middleware";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { Allowance } from "peal-domain-access/Invitation/Allowance.context";
+import { Room } from "peal-domain-access/Invitation/Room.middleware";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 type Billing = typeof BillingInternalApi.Client.Service;
 
@@ -19,7 +19,10 @@ type Billing = typeof BillingInternalApi.Client.Service;
  */
 export class BillingForRoom extends Context.Service<
   BillingForRoom,
-  { readonly client: Effect.Effect<Billing>; readonly fill: (client: Billing) => Effect.Effect<void> }
+  {
+    readonly client: Effect.Effect<Billing>;
+    readonly fill: (client: Billing) => Effect.Effect<void>;
+  }
 >()("Peal/Auth/BillingForRoom") {}
 
 /** An empty slot: one per build, as Layers are shared by reference. */
@@ -57,9 +60,12 @@ export const RoomLive = Layer.effect(
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const named = namedOf(payload);
-        if (Option.isNone(named)) return yield* Effect.provideService(effect, Allowance, { members: null });
+        if (Option.isNone(named))
+          return yield* Effect.provideService(effect, Allowance, { members: null });
         const billing = yield* slot.client;
-        const limits = yield* billing.Limits({ workspaceId: named.value.input.workspaceId, socialAccounts: 0 }).pipe(Effect.orDie);
+        const limits = yield* billing
+          .Limits({ workspaceId: named.value.input.workspaceId, socialAccounts: 0 })
+          .pipe(Effect.orDie);
         return yield* Effect.provideService(effect, Allowance, { members: limits.limits.members });
       });
   }),

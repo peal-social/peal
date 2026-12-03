@@ -3,7 +3,12 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { docsLink } from "./docs-link.ts";
-import { errorEnvelope, SocialAccountNotFound, workspaceErrors, workspaceHeaders } from "./Errors.ts";
+import {
+  errorEnvelope,
+  SocialAccountNotFound,
+  workspaceErrors,
+  workspaceHeaders,
+} from "./Errors.ts";
 
 // What a social account's platform tells about the account that a post's
 // options refer to, read from the platform when asked:
@@ -32,7 +37,13 @@ export const LookupNameSchema = Schema.Literals([
 export type LookupName = typeof LookupNameSchema.Type;
 
 /** The fields a lookup's input may hold. */
-export const LookupFieldSchema = Schema.Literals(["cursor", "boardId", "regionCode", "language", "vanityName"]).annotate({
+export const LookupFieldSchema = Schema.Literals([
+  "cursor",
+  "boardId",
+  "regionCode",
+  "language",
+  "vanityName",
+]).annotate({
   identifier: "LookupField",
 });
 export type LookupField = typeof LookupFieldSchema.Type;
@@ -72,7 +83,13 @@ export const lookupDescriptions: ReadonlyArray<LookupDescription> = [
     paged: true,
     fills: ["boardSectionId"],
   },
-  { name: "youtubePlaylists", platform: "youtube", input: [{ field: "cursor", required: false }], paged: true, fills: [] },
+  {
+    name: "youtubePlaylists",
+    platform: "youtube",
+    input: [{ field: "cursor", required: false }],
+    paged: true,
+    fills: [],
+  },
   {
     name: "youtubeVideoCategories",
     platform: "youtube",
@@ -94,9 +111,14 @@ export const lookupDescriptions: ReadonlyArray<LookupDescription> = [
 ];
 
 /** The lookups of a social account: its platform's, and `linkedinOrganizations` on a LinkedIn page's only. */
-export const lookupsOf = (platform: string, login: string | null): ReadonlyArray<LookupDescription> =>
+export const lookupsOf = (
+  platform: string,
+  login: string | null,
+): ReadonlyArray<LookupDescription> =>
   lookupDescriptions.filter(
-    (lookup) => lookup.platform === platform && (lookup.name !== "linkedinOrganizations" || login === "linkedinPage"),
+    (lookup) =>
+      lookup.platform === platform &&
+      (lookup.name !== "linkedinOrganizations" || login === "linkedinPage"),
   );
 
 /** What a lookup is asked: only the fields its description lists, the required ones among them. */
@@ -104,20 +126,30 @@ export const LookupQuerySchema = Schema.Struct({
   /** The page to read, as the page before named it in `nextCursor`. */
   cursor: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
   /** The Pinterest board whose sections are listed, by its id: digits. */
-  boardId: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^\d{1,64}$/u, { expected: "a board id: digits" }))),
+  boardId: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/^\d{1,64}$/u, { expected: "a board id: digits" })),
+  ),
   /** A country, as two capital letters (ISO 3166-1 alpha-2): "US" when left out. */
   regionCode: Schema.optionalKey(
-    Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u, { expected: "a country as two capital letters, such as US" })),
+    Schema.String.check(
+      Schema.isPattern(/^[A-Z]{2}$/u, { expected: "a country as two capital letters, such as US" }),
+    ),
   ),
   /** The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR". */
   language: Schema.optionalKey(
     Schema.String.check(
-      Schema.isPattern(/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/u, { expected: "a language tag, such as fr or pt-BR" }),
+      Schema.isPattern(/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/u, {
+        expected: "a language tag, such as fr or pt-BR",
+      }),
     ),
   ),
   /** The name in a LinkedIn page's address: linkedin.com/company/<name>. */
   vanityName: Schema.optionalKey(
-    Schema.String.check(Schema.isPattern(/^[^\s/?#]{1,100}$/u, { expected: "the name in a page's address, without spaces, / ? or #" })),
+    Schema.String.check(
+      Schema.isPattern(/^[^\s/?#]{1,100}$/u, {
+        expected: "the name in a page's address, without spaces, / ? or #",
+      }),
+    ),
   ),
 }).annotate({ identifier: "LookupQuery" });
 export type LookupQuery = typeof LookupQuerySchema.Type;
@@ -143,7 +175,9 @@ export const TikTokCreatorSchema = Schema.Struct({
  * (`postLimit`), they are banned from posting (`banned`), or this
  * server's app reached its count of creators for the day (`clientLimit`).
  */
-export const TikTokBlockSchema = Schema.Literals(["postLimit", "banned", "clientLimit"]).annotate({ identifier: "TikTokBlock" });
+export const TikTokBlockSchema = Schema.Literals(["postLimit", "banned", "clientLimit"]).annotate({
+  identifier: "TikTokBlock",
+});
 
 /** A TikTok social account's creator, as the composer shows them. */
 export const TikTokAccountSchema = Schema.Struct({
@@ -177,7 +211,11 @@ export const LookupResultSchema = Schema.Union([
   ),
   Schema.TaggedStruct(
     "pinterestBoardSections",
-    page(Schema.Struct({ id: Schema.String, name: Schema.String }).annotate({ identifier: "PinterestBoardSection" })),
+    page(
+      Schema.Struct({ id: Schema.String, name: Schema.String }).annotate({
+        identifier: "PinterestBoardSection",
+      }),
+    ),
   ),
   Schema.TaggedStruct(
     "youtubePlaylists",
@@ -192,7 +230,11 @@ export const LookupResultSchema = Schema.Union([
   ),
   Schema.TaggedStruct(
     "youtubeVideoCategories",
-    page(Schema.Struct({ id: Schema.String, title: Schema.String }).annotate({ identifier: "YouTubeVideoCategory" })),
+    page(
+      Schema.Struct({ id: Schema.String, title: Schema.String }).annotate({
+        identifier: "YouTubeVideoCategory",
+      }),
+    ),
   ),
   Schema.TaggedStruct(
     "linkedinOrganizations",
@@ -213,7 +255,11 @@ export type LookupResult = typeof LookupResultSchema.Type;
 export class LookupNotFound extends Schema.TaggedError<LookupNotFound>()(
   "LookupNotFound",
   { ...errorEnvelope },
-  { httpApiStatus: 404, description: "The social account's platform has no lookup of this name: list its lookups for those it has." },
+  {
+    httpApiStatus: 404,
+    description:
+      "The social account's platform has no lookup of this name: list its lookups for those it has.",
+  },
 ) {}
 
 /** The lookup refused its input: a field it does not take or needs, or a value the platform does not have. */
@@ -231,7 +277,11 @@ export class LookupInputInvalid extends Schema.TaggedError<LookupInputInvalid>()
 export class SocialAccountCannotPost extends Schema.TaggedError<SocialAccountCannotPost>()(
   "SocialAccountCannotPost",
   { ...errorEnvelope },
-  { httpApiStatus: 409, description: "The social account is turned off, or its platform refused its token: reconnect it in the web app." },
+  {
+    httpApiStatus: 409,
+    description:
+      "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+  },
 ) {}
 
 /** The platform did not answer. */
@@ -245,7 +295,10 @@ export class PlatformUnreachable extends Schema.TaggedError<PlatformUnreachable>
 export class PlatformRateLimited extends Schema.TaggedError<PlatformRateLimited>()(
   "PlatformRateLimited",
   { ...errorEnvelope },
-  { httpApiStatus: 429, description: "The platform asked to slow down for this account: ask again in a few minutes." },
+  {
+    httpApiStatus: 429,
+    description: "The platform asked to slow down for this account: ask again in a few minutes.",
+  },
 ) {}
 
 const socialAccountId = { socialAccountId: Schema.String };
@@ -256,7 +309,9 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
     HttpApiEndpoint.get("list", "/:socialAccountId/lookups", {
       headers: workspaceHeaders,
       params: socialAccountId,
-      success: Schema.Struct({ items: Schema.Array(LookupDescriptionSchema) }).annotate({ identifier: "LookupList" }),
+      success: Schema.Struct({ items: Schema.Array(LookupDescriptionSchema) }).annotate({
+        identifier: "LookupList",
+      }),
       error: [...workspaceErrors, SocialAccountNotFound],
     }).annotateMerge(
       OpenApi.annotations({
@@ -272,7 +327,13 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
       params: { ...socialAccountId, name: Schema.String },
       query: LookupQuerySchema,
       success: LookupResultSchema,
-      error: [...workspaceErrors, SocialAccountNotFound, LookupNotFound, LookupInputInvalid, ...platformErrors],
+      error: [
+        ...workspaceErrors,
+        SocialAccountNotFound,
+        LookupNotFound,
+        LookupInputInvalid,
+        ...platformErrors,
+      ],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Run a social account's lookup",
@@ -295,5 +356,7 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
       }),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/channels", "Social accounts") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/guides/channels", "Social accounts") }),
+  )
   .prefix("/api/v1/social-accounts") {}

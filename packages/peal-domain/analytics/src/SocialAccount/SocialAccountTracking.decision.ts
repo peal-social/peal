@@ -1,9 +1,13 @@
 import * as Domain from "@alchemy.run/domain";
 import { firstSocialAccountRefresh } from "../Schedule.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
-import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { Claim, returningFrom } from "./Claim.aggregate.ts";
-import { SocialAccountTracked, ClaimTaken, TrackSocialAccount } from "./TrackSocialAccount.command.ts";
+import { SocialAccount } from "./SocialAccount.aggregate.ts";
+import {
+  SocialAccountTracked,
+  ClaimTaken,
+  TrackSocialAccount,
+} from "./TrackSocialAccount.command.ts";
 
 /**
  * Track a social account with its claim and its workspace: nothing of an erased
@@ -13,13 +17,17 @@ import { SocialAccountTracked, ClaimTaken, TrackSocialAccount } from "./TrackSoc
  */
 export class SocialAccountTracking extends Domain.Decision(TrackSocialAccount, {
   reads: { socialAccount: SocialAccount, claim: Claim, workspace: Workspace },
-  keyOf: (cmd) => ({ socialAccount: cmd.socialAccountId, claim: cmd.claim, workspace: cmd.workspaceId }),
+  keyOf: (cmd) => ({
+    socialAccount: cmd.socialAccountId,
+    claim: cmd.claim,
+    workspace: cmd.workspaceId,
+  }),
   decide: ({ socialAccount, claim, workspace }, cmd, { now }) =>
     socialAccount.state._tag !== "Absent" || workspace.state._tag === "Erased"
       ? []
       : [
           socialAccount.record(
-            new SocialAccountTracked({
+            SocialAccountTracked.make({
               workspaceId: cmd.workspaceId,
               platform: cmd.platform,
               claim: cmd.claim,
@@ -27,7 +35,7 @@ export class SocialAccountTracking extends Domain.Decision(TrackSocialAccount, {
               from: returningFrom(claim.state, now),
             }),
           ),
-          claim.record(new ClaimTaken({ socialAccountId: socialAccount.id })),
+          claim.record(ClaimTaken.make({ socialAccountId: socialAccount.id })),
         ],
   transitions: {
     /** Nothing of an erased workspace is tracked. */

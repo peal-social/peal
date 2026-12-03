@@ -11,11 +11,19 @@ import { ClaimKey } from "./Claim.id.ts";
  * workspace (`workspaceErased`), or moved to another workspace of its plan
  * (`moved`: a new social account there, which starts afresh).
  */
-export const LeaveCause = Schema.Literals(["disconnected", "dataDeletion", "workspaceErased", "moved"]);
+export const LeaveCause = Schema.Literals([
+  "disconnected",
+  "dataDeletion",
+  "workspaceErased",
+  "moved",
+]);
 export type LeaveCause = typeof LeaveCause.Type;
 
 /** The social account left its workspace: neither refreshed nor reported, and forgotten when `Departure` says. */
-export class SocialAccountUntracked extends Domain.Event("SocialAccountUntracked", { cause: LeaveCause, claim: ClaimKey }) {}
+export class SocialAccountUntracked extends Domain.Event("SocialAccountUntracked", {
+  cause: LeaveCause,
+  claim: ClaimKey,
+}) {}
 
 /**
  * Stop tracking a social account that left its workspace. The server sends it on

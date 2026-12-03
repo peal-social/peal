@@ -16,8 +16,8 @@ import { KeyId } from "../Key/Key.id.ts";
 import { Keys } from "../Key/Keys.view.ts";
 import { DropSlug } from "./DropSlug.rewrite.ts";
 import { DropWorkspace } from "./DropWorkspace.rewrite.ts";
-import { SlugClaim } from "./SlugClaim.aggregate.ts";
 import { Slug } from "./Slug.id.ts";
+import { SlugClaim } from "./SlugClaim.aggregate.ts";
 import { Workspace } from "./Workspace.aggregate.ts";
 
 /** How long a model that answered `wait` is left before it is asked again. */
@@ -26,7 +26,7 @@ export const waitBetween = Duration.minutes(1);
 /** What the run reads before it removes anything: the slug, the slugs it left and the keys, ids only. */
 const Found = Schema.Struct({
   slug: Schema.NullOr(Slug),
-  formerSlugs: Schema.optionalKey(Schema.Array(Slug)),
+  formerSlugs: Slug.pipe(Schema.Array, Schema.optionalKey),
   keys: Schema.Array(Schema.Struct({ keyId: KeyId, digest: Schema.NullOr(KeyDigest) })),
 });
 
@@ -53,7 +53,10 @@ const Found = Schema.Struct({
 export class EraseWorkspace extends Domain.Saga(
   "EraseWorkspace",
   { key: WorkspaceId, input: {} },
-  { description: "Erases a deleted workspace from every model, what sends first, then from access itself." },
+  {
+    description:
+      "Erases a deleted workspace from every model, what sends first, then from access itself.",
+  },
 ) {}
 
 export const EraseWorkspaceLive = EraseWorkspace.toLayer(
@@ -74,7 +77,10 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
           const kept = Option.getOrUndefined(yield* listed.get(key).pipe(Effect.orDie));
           const ids = Object.keys(kept?.keys ?? {}).map((id) => KeyId.make(id));
           const withDigests = yield* Effect.forEach(ids, (keyId) =>
-            Effect.map(keys.get(keyId), (state) => ({ keyId, digest: state._tag === "Created" ? state.digest : null })),
+            Effect.map(keys.get(keyId), (state) => ({
+              keyId,
+              digest: state._tag === "Created" ? state.digest : null,
+            })),
           );
           const known = workspace._tag === "Active" || workspace._tag === "Deleted";
           return {
@@ -93,20 +99,28 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
             execute: erasure.erase({ step, workspaceId: key }).pipe(Effect.orDie),
           });
           if (outcome === "done") break;
-          yield* DurableClock.sleep({ name: `wait/${step}/${n}`, duration: waitBetween, inMemoryThreshold: Duration.zero });
+          yield* DurableClock.sleep({
+            name: `wait/${step}/${n}`,
+            duration: waitBetween,
+            inMemoryThreshold: Duration.zero,
+          });
         }
       }
 
       for (const each of found.keys) {
         yield* Activity.make({
           name: `drop-key/${each.keyId}`,
-          execute: keys.rewrite(each.keyId, new DropKey()).pipe(Effect.flatMap(keys.rewritten), Effect.orDie),
+          execute: keys
+            .rewrite(each.keyId, DropKey.make())
+            .pipe(Effect.flatMap(keys.rewritten), Effect.orDie),
         });
         const digest = each.digest;
         if (digest !== null) {
           yield* Activity.make({
             name: `drop-digest/${each.keyId}`,
-            execute: digests.rewrite(digest, new DropDigest()).pipe(Effect.flatMap(digests.rewritten), Effect.orDie),
+            execute: digests
+              .rewrite(digest, DropDigest.make())
+              .pipe(Effect.flatMap(digests.rewritten), Effect.orDie),
           });
         }
       }
@@ -115,7 +129,7 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
         Effect.gen(function* () {
           const claim = yield* claims.get(SlugClaim.ref(slug));
           if (claim._tag !== "Held" || claim.workspaceId !== key) return;
-          yield* claims.rewrite(slug, new DropSlug()).pipe(Effect.flatMap(claims.rewritten));
+          yield* claims.rewrite(slug, DropSlug.make()).pipe(Effect.flatMap(claims.rewritten));
         }).pipe(Effect.orDie);
       const slug = found.slug;
       if (slug !== null) yield* Activity.make({ name: "drop-slug", execute: freed(slug) });
@@ -124,7 +138,9 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
       }
       yield* Activity.make({
         name: "drop-workspace",
-        execute: workspaces.rewrite(key, new DropWorkspace()).pipe(Effect.flatMap(workspaces.rewritten), Effect.orDie),
+        execute: workspaces
+          .rewrite(key, DropWorkspace.make())
+          .pipe(Effect.flatMap(workspaces.rewritten), Effect.orDie),
       });
     });
   }),

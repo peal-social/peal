@@ -21,4 +21,10 @@ export type MediaType = typeof MediaType.Type;
 export type MediaKind = "image" | "video" | "document" | "audio";
 
 export const kindOf = (type: MediaType): MediaKind =>
-  type.startsWith("image/") ? "image" : type.startsWith("video/") ? "video" : type === "application/pdf" ? "document" : "audio";
+  type.startsWith("image/")
+    ? "image"
+    : type.startsWith("video/")
+      ? "video"
+      : type === "application/pdf"
+        ? "document"
+        : "audio";

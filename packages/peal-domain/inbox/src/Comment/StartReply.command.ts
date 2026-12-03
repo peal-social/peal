@@ -34,5 +34,8 @@ export class StartReply extends Domain.Command(
     events: [ReplyAttempted],
     reply: { call: Call },
   },
-  { description: "Records that a reply is about to be sent, or answers that it must be looked up, or not sent." },
+  {
+    description:
+      "Records that a reply is about to be sent, or answers that it must be looked up, or not sent.",
+  },
 ) {}

@@ -10,7 +10,9 @@ import { NoticeId } from "./Notice.id.ts";
 export const keep = Duration.days(180);
 
 /** The notice's time is up: what it told and to whom is gone; its id stays, so it is never told again. */
-export class NoticeExpired extends Domain.Event("NoticeExpired", { expiredAt: Schema.DateTimeUtc }) {}
+export class NoticeExpired extends Domain.Event("NoticeExpired", {
+  expiredAt: Schema.DateTimeUtc,
+}) {}
 
 /**
  * The notice was kept `keep`: forget what it told and to whom, and keep
@@ -20,5 +22,8 @@ export class NoticeExpired extends Domain.Event("NoticeExpired", { expiredAt: Sc
 export class ExpireNotice extends Domain.Command(
   "ExpireNotice",
   { input: { noticeId: NoticeId }, events: [NoticeExpired] },
-  { description: "Ends a notice's retention: it leaves every list, and only its id is kept, so it is told once." },
+  {
+    description:
+      "Ends a notice's retention: it leaves every list, and only its id is kept, so it is told once.",
+  },
 ) {}

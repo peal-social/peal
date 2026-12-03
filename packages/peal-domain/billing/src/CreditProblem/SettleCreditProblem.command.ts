@@ -24,10 +24,17 @@ export class SettleCreditProblem extends Domain.Command(
   "SettleCreditProblem",
   {
     middleware: [Session, Audited],
-    input: { key: Schema.NonEmptyString, reason: StaffReason, refundId: Schema.NullOr(Schema.NonEmptyString) },
+    input: {
+      key: Schema.NonEmptyString,
+      reason: StaffReason,
+      refundId: Schema.NullOr(Schema.NonEmptyString),
+    },
     events: [CreditProblemSettled],
     rejects: [StaffOnly, CreditProblemNotFound],
     reply: { settled: Schema.Boolean },
   },
-  { description: "Settles money owed back that the payment provider did not give, once staff paid it by hand. Staff only." },
+  {
+    description:
+      "Settles money owed back that the payment provider did not give, once staff paid it by hand. Staff only.",
+  },
 ) {}

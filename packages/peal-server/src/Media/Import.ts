@@ -1,6 +1,11 @@
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import { type ContentType, contentTypeOf, formats, maxByteSize } from "peal-domain-media/Asset/Format";
+import {
+  type ContentType,
+  contentTypeOf,
+  formats,
+  maxByteSize,
+} from "peal-domain-media/Asset/Format";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
 
 /**
@@ -32,10 +37,20 @@ export interface Fetched {
  */
 export const fetchForImport = (address: string) =>
   Effect.gen(function* () {
-    const url = yield* Effect.try({ try: () => new URL(address), catch: () => new ImportRefused({ reason: "refused" }) });
+    const url = yield* Effect.try({
+      try: () => new URL(address),
+      catch: () => new ImportRefused({ reason: "refused" }),
+    });
     const http = yield* PublicHttp;
     const answer = yield* http
-      .send({ url, method: "GET", headers: { accept: "*/*" }, body: null, maxBytes: maxImportBytes + 1, timeout: "1 minute" })
+      .send({
+        url,
+        method: "GET",
+        headers: { accept: "*/*" },
+        body: null,
+        maxBytes: maxImportBytes + 1,
+        timeout: "1 minute",
+      })
       .pipe(
         Effect.catchTags({
           OutboundRefused: () => Effect.fail(new ImportRefused({ reason: "refused" })),
@@ -44,11 +59,14 @@ export const fetchForImport = (address: string) =>
         }),
       );
     if (answer.status !== 200) return yield* new ImportRefused({ reason: "unreachable" });
-    if (answer.overflowed || answer.body.byteLength > maxImportBytes) return yield* new ImportRefused({ reason: "tooLarge" });
+    if (answer.overflowed || answer.body.byteLength > maxImportBytes)
+      return yield* new ImportRefused({ reason: "tooLarge" });
     const named = (answer.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
     const contentType = contentTypeOf(named);
-    if (contentType === undefined) return yield* new ImportRefused({ reason: "unsupportedType", contentType: named });
+    if (contentType === undefined)
+      return yield* new ImportRefused({ reason: "unsupportedType", contentType: named });
     if (answer.body.byteLength === 0) return yield* new ImportRefused({ reason: "unreachable" });
-    if (answer.body.byteLength > maxByteSize[formats[contentType].kind]) return yield* new ImportRefused({ reason: "tooLarge" });
+    if (answer.body.byteLength > maxByteSize[formats[contentType].kind])
+      return yield* new ImportRefused({ reason: "tooLarge" });
     return { contentType, bytes: answer.body } satisfies Fetched;
   });

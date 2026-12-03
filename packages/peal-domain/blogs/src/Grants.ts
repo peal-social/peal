@@ -8,7 +8,14 @@ import {
   updateArticles,
 } from "./Permissions.ts";
 
-const every = [readArticles, createArticles, updateArticles, deleteArticles, scheduleArticles, changeLiveArticles];
+const every = [
+  readArticles,
+  createArticles,
+  updateArticles,
+  deleteArticles,
+  scheduleArticles,
+  changeLiveArticles,
+];
 
 /**
  * What each role holds of the permissions this model checks: the posts'

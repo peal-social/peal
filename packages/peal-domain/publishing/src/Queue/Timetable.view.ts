@@ -41,7 +41,8 @@ export class Timetable extends Domain.View(
 export const TimetableLive = Timetable.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Kept") return yield* new QueueNotFound({ queueId: request.key.id });
+      if (state === null || state._tag !== "Kept")
+        return yield* QueueNotFound.make({ queueId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

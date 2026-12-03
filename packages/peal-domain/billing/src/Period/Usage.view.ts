@@ -1,14 +1,14 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { Cents } from "../Meter.ts";
 import { Period } from "./Period.aggregate.ts";
 import { periodOf } from "./Period.id.ts";
 import { PeriodState, chargeOf, initialPeriod, withCount } from "./PeriodState.ts";
 import { applied } from "./Report.ts";
-import * as Schema from "effect/Schema";
-import { Cents } from "../Meter.ts";
 
 /**
  * A customer's usage of one month, meter by meter, and what it bills past
@@ -35,7 +35,10 @@ export class Usage extends Domain.View(
         return { ...next, charge: chargeOf(next) };
       },
       UsageForgiven: (v, e) => {
-        const next = withCount(v, e.meter, { ...applied(v.meters[e.meter], e), forgiven: e.forgivenAfter });
+        const next = withCount(v, e.meter, {
+          ...applied(v.meters[e.meter], e),
+          forgiven: e.forgivenAfter,
+        });
         return { ...next, charge: chargeOf(next) };
       },
       PeriodClosed: (v) => ({ ...v, closed: true }),

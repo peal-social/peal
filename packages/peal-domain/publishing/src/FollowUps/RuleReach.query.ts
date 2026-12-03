@@ -52,14 +52,19 @@ export const RuleReachLive = RuleReach.toLayer(
     return Effect.fn(function* ({ ruleId }) {
       const actor = yield* memberWith(readPosts);
       const rule = yield* rules.get(FollowUpRule.ref(ruleId));
-      if (rule._tag !== "Kept" || rule.workspaceId !== actor.workspaceId) return yield* new FollowUpRuleNotFound({ ruleId });
+      if (rule._tag !== "Kept" || rule.workspaceId !== actor.workspaceId)
+        return yield* FollowUpRuleNotFound.make({ ruleId });
       const socialAccountIds =
         rule.scope._tag === "Account"
           ? [rule.scope.socialAccountId]
           : yield* Effect.map(posts.get(Post.ref(rule.scope.postId)), (post) =>
               post._tag === "Created" ? post.targets.map((target) => target.socialAccountId) : [],
             );
-      const facts = yield* directory.lookUp({ workspaceId: rule.workspaceId, socialAccountIds, assetIds: [] });
+      const facts = yield* directory.lookUp({
+        workspaceId: rule.workspaceId,
+        socialAccountIds,
+        assetIds: [],
+      });
       return {
         accounts: facts.socialAccounts.map((account) => ({
           socialAccountId: account.socialAccountId,

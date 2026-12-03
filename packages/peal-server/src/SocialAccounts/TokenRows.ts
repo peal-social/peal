@@ -3,8 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
-import type { Platform } from "peal-domain-social-accounts/Platform";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { Platform } from "peal-domain-social-accounts/Platform";
 
 /** Where a token set came from: a member's sign-in, or a renewal. */
 export type TokenSource = "signIn" | "renewal";
@@ -37,7 +37,10 @@ export class TokenRows extends Context.Service<
     /** Every set of the account, oldest first. */
     readonly all: (accountId: SocialAccountId) => Effect.Effect<ReadonlyArray<TokenRow>>;
     /** The newest set of every other account on the platform: whether another holds the same grant. */
-    readonly othersOn: (platform: Platform, except: SocialAccountId) => Effect.Effect<ReadonlyArray<TokenRow>>;
+    readonly othersOn: (
+      platform: Platform,
+      except: SocialAccountId,
+    ) => Effect.Effect<ReadonlyArray<TokenRow>>;
     /** Deletes every set of the account. */
     readonly remove: (accountId: SocialAccountId) => Effect.Effect<void>;
     /** Deletes one set of the account, by its generation. */
@@ -49,7 +52,10 @@ export class TokenRows extends Context.Service<
      * set from both spending its refresh token, even once the gate's turn
      * that began the first has ended.
      */
-    readonly exclusive: <A, E>(accountId: SocialAccountId, effect: Effect.Effect<A, E>) => Effect.Effect<A, E>;
+    readonly exclusive: <A, E>(
+      accountId: SocialAccountId,
+      effect: Effect.Effect<A, E>,
+    ) => Effect.Effect<A, E>;
   }
 >()("Peal/SocialAccounts/TokenRows") {}
 
@@ -69,7 +75,10 @@ export const MemoryTokenRows = Layer.sync(TokenRows, () => {
       Effect.sync(() => {
         const sets = of(row.accountId);
         if (sets.some((set) => set.generation === row.generation)) return false;
-        rows.set(row.accountId, [...sets, row].sort((a, b) => a.generation - b.generation));
+        rows.set(
+          row.accountId,
+          [...sets, row].sort((a, b) => a.generation - b.generation),
+        );
         return true;
       }),
     latest: (accountId) => Effect.sync(() => Option.fromUndefinedOr(of(accountId).at(-1))),
@@ -78,11 +87,19 @@ export const MemoryTokenRows = Layer.sync(TokenRows, () => {
       Effect.sync(() =>
         [...rows.entries()].flatMap(([accountId, sets]) => {
           const newest = sets.at(-1);
-          return accountId === except || newest === undefined || newest.platform !== platform ? [] : [newest];
+          return accountId === except || newest === undefined || newest.platform !== platform
+            ? []
+            : [newest];
         }),
       ),
     remove: (accountId) => Effect.sync(() => void rows.delete(accountId)),
     removeOne: (accountId, generation) =>
-      Effect.sync(() => void rows.set(accountId, of(accountId).filter((set) => set.generation !== generation))),
+      Effect.sync(
+        () =>
+          void rows.set(
+            accountId,
+            of(accountId).filter((set) => set.generation !== generation),
+          ),
+      ),
   };
 });

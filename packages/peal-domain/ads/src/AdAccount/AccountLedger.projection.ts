@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { AccountIndex } from "./AccountIndex.ts";
 import { AdAccount } from "./AdAccount.aggregate.ts";
 import { networkAccountOf } from "./AdAccount.id.ts";
-import { AccountIndex } from "./AccountIndex.ts";
 import { AdAccountConnected } from "./ConnectAdAccount.command.ts";
 import { AdAccountDisconnected } from "./DisconnectAdAccount.command.ts";
 import { AccountFactsRecorded } from "./RecordAccountFacts.command.ts";
@@ -10,8 +10,15 @@ import { AccountFactsRecorded } from "./RecordAccountFacts.command.ts";
 /** Every workspace's ad accounts, one row each, in the index outside the model. */
 export class AccountLedger extends Domain.Projection(
   "AccountLedger",
-  { from: [AdAccount], key: AdAccount, on: [AdAccountConnected, AccountFactsRecorded, AdAccountDisconnected] },
-  { description: "Every workspace's ad accounts, for their list and for the network adapter's connection lookup." },
+  {
+    from: [AdAccount],
+    key: AdAccount,
+    on: [AdAccountConnected, AccountFactsRecorded, AdAccountDisconnected],
+  },
+  {
+    description:
+      "Every workspace's ad accounts, for their list and for the network adapter's connection lookup.",
+  },
 ) {}
 
 /**

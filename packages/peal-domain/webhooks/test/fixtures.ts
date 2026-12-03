@@ -1,17 +1,17 @@
-import * as Effect from "effect/Effect";
-import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { MemoryDeliveryIndex } from "../src/Delivery/DeliveryIndex.ts";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Delivery } from "../src/Delivery/Delivery.aggregate.ts";
 import { deliveryIdOf } from "../src/Delivery/Delivery.id.ts";
+import { MemoryDeliveryIndex } from "../src/Delivery/DeliveryIndex.ts";
 import { EndpointCreated } from "../src/Endpoint/CreateEndpoint.command.ts";
 import { Endpoint } from "../src/Endpoint/Endpoint.aggregate.ts";
 import { EndpointId } from "../src/Endpoint/Endpoint.id.ts";
@@ -37,7 +37,12 @@ export const told: Array<Fact> = [];
 export const story = Story.make(Webhooks, {
   layer: WebhooksHandlers.pipe(
     Layer.provide(MemoryDeliveryIndex),
-    Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }))),
+    Layer.provide(
+      Layer.succeed(
+        Announcements,
+        Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }),
+      ),
+    ),
   ),
   stub: [Receivers, Secrets],
 });
@@ -85,13 +90,21 @@ export const listing = (overrides: Partial<Listing> = {}): Listing => ({
 });
 
 /** An endpoint created, and the roster listing it: what `Registration` records. */
-export const registered = (l: Listing = listing(), headers: { setId: HeaderSetId; names: ReadonlyArray<string>; origin: string } | null = null) =>
+export const registered = (
+  l: Listing = listing(),
+  headers: { setId: HeaderSetId; names: ReadonlyArray<string>; origin: string } | null = null,
+) =>
   [
     Story.given(
       Endpoint.ref(l.endpointId),
-      new EndpointCreated({ workspaceId: ws, listing: l, secret: { current: secret1, previous: null }, headers }),
+      EndpointCreated.make({
+        workspaceId: ws,
+        listing: l,
+        secret: { current: secret1, previous: null },
+        headers,
+      }),
     ),
-    Story.given(roster, new EndpointListed({ endpointId: l.endpointId, listing: l })),
+    Story.given(roster, EndpointListed.make({ endpointId: l.endpointId, listing: l })),
   ] as const;
 
 export const evt1 = EventId.make("Post/post-1:7");
@@ -114,7 +127,18 @@ export const published: Told = {
   },
 };
 
-export const publish = (payload: Told = published, socialAccountIds: ReadonlyArray<SocialAccountId> | null = [mastodon], eventId = evt1) =>
-  new PublishEvent({ eventId, workspaceId: ws, occurredAt: at(t0), resourceId: postId, socialAccountIds, payload });
+export const publish = (
+  payload: Told = published,
+  socialAccountIds: ReadonlyArray<SocialAccountId> | null = [mastodon],
+  eventId = evt1,
+) =>
+  PublishEvent.make({
+    eventId,
+    workspaceId: ws,
+    occurredAt: at(t0),
+    resourceId: postId,
+    socialAccountIds,
+    payload,
+  });
 
 export const types = (...list: ReadonlyArray<SubscribableType>) => list;

@@ -33,7 +33,7 @@ export const maxSigningSecrets = 10;
 export const Secret = Schema.Struct({
   current: SecretId,
   previous: Schema.NullOr(Retiring),
-  earlier: Schema.optionalKey(Schema.Array(Retiring)),
+  earlier: Retiring.pipe(Schema.Array, Schema.optionalKey),
 });
 export type Secret = typeof Secret.Type;
 

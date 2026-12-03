@@ -25,5 +25,7 @@ export class UnscheduleArticle extends Domain.Command(
     rejects: [MissingPermission, ArticleNotFound, InvalidTransition],
     reply: Standing,
   },
-  { description: "Takes a scheduled article back to draft before it is sent. Needs post:schedule." },
+  {
+    description: "Takes a scheduled article back to draft before it is sent. Needs post:schedule.",
+  },
 ) {}

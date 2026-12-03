@@ -1,4 +1,14 @@
-import { bigint, boolean, index, integer, pgSchema, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  pgSchema,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 // The ads model's stores, in a Postgres schema of their own: the indexes
 // its projections write and its lists read, what the sweep read from the
@@ -41,7 +51,13 @@ export const boosts = adsSchema.table(
     endsAt: timestamp("ends_at", { withTimezone: true, mode: "date" }).notNull(),
     requestedAt: timestamp("requested_at", { withTimezone: true, mode: "date" }).notNull(),
   },
-  (table) => [index("boosts_workspace_newest").on(table.workspaceId, table.requestedAt.desc(), table.boostId.desc())],
+  (table) => [
+    index("boosts_workspace_newest").on(
+      table.workspaceId,
+      table.requestedAt.desc(),
+      table.boostId.desc(),
+    ),
+  ],
 );
 
 /** When each account is next read by the sweep: where a sweep stopped. */
@@ -92,7 +108,10 @@ export const insightDays = adsSchema.table(
     clicks: integer("clicks").notNull(),
     results: integer("results"),
   },
-  (table) => [primaryKey({ columns: [table.adAccountId, table.objectId, table.day] }), index("insight_days_day").on(table.day)],
+  (table) => [
+    primaryKey({ columns: [table.adAccountId, table.objectId, table.day] }),
+    index("insight_days_day").on(table.day),
+  ],
 );
 
 /** Each listing a member took of what a connection reaches, kept a day. */

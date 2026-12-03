@@ -1,18 +1,20 @@
-import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
-import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { StaffReason } from "peal-domain-shared/StaffReason";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
-import * as Option from "effect/Option";
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { rateCard } from "peal-contract/rate-card";
+import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
+import { calendarDayOf } from "peal-domain-shared/CalendarDay";
+import { StaffReason } from "peal-domain-shared/StaffReason";
 import { Authenticator } from "../Auth/Authenticator.ts";
+import { dateAt } from "../Dates.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { RateWindows, requestsPerMinuteConfig, windowOf } from "./RateLimit.ts";
 import { maxWorkspacePerMinute, WorkspaceLimits } from "./WorkspaceLimits.ts";
 
@@ -33,8 +35,15 @@ export const callersListed = 50;
 /** A caller as the windows name it: `key:<id>`, or `app:<client id>:<user id>`. */
 export const callerOf = (subject: string) => {
   const [kind = "", ...rest] = subject.split(":");
-  if (kind === "key") return { kind: "key" as const, keyId: rest.join(":"), clientId: null, userId: null };
-  if (kind === "app") return { kind: "application" as const, keyId: null, clientId: rest[0] ?? "", userId: rest.slice(1).join(":") || null };
+  if (kind === "key")
+    return { kind: "key" as const, keyId: rest.join(":"), clientId: null, userId: null };
+  if (kind === "app")
+    return {
+      kind: "application" as const,
+      keyId: null,
+      clientId: rest[0] ?? "",
+      userId: rest.slice(1).join(":") || null,
+    };
   return { kind: "other" as const, keyId: null, clientId: null, userId: null };
 };
 
@@ -66,7 +75,9 @@ const rateLimits = (perMinute: number) =>
     const staff = yield* staffOf(false);
     if (Result.isFailure(staff)) return staff.failure;
     const windows = yield* RateWindows;
-    const since = new Date(windowOf(yield* Clock.currentTimeMillis).getTime() - (minutesRead - 1) * 60_000);
+    const since = dateAt(
+      windowOf(yield* Clock.currentTimeMillis).getTime() - (minutesRead - 1) * 60_000,
+    );
     const busiest = yield* windows.busiest(since, callersListed);
     const own = yield* (yield* WorkspaceLimits).list;
     return answer(200, {
@@ -86,7 +97,9 @@ const rateLimits = (perMinute: number) =>
 const LimitBody = Schema.Struct({
   reason: StaffReason,
   /** What each key and application of the workspace may send a minute; null gives it the server's again. */
-  requestsPerMinute: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxWorkspacePerMinute }))),
+  requestsPerMinute: Schema.NullOr(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxWorkspacePerMinute })),
+  ),
 });
 
 /**
@@ -100,15 +113,21 @@ const setLimit = Effect.gen(function* () {
   const staff = yield* staffOf(true);
   if (Result.isFailure(staff)) return staff.failure;
   const request = yield* HttpServerRequest;
-  const body = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(LimitBody)), Effect.option);
+  const body = yield* request.json.pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(LimitBody)),
+    Effect.option,
+  );
   if (Option.isNone(body)) {
-    return answer(400, { _tag: "BadRequest", message: `Say why, and give a limit from 1 to ${maxWorkspacePerMinute} a minute, or null.` });
+    return answer(400, {
+      _tag: "BadRequest",
+      message: `Say why, and give a limit from 1 to ${maxWorkspacePerMinute} a minute, or null.`,
+    });
   }
   const workspaceId = (yield* HttpRouter.params)["workspaceId"] ?? "";
   if (workspaceId === "") return answer(404, { _tag: "WorkspaceNotFound" });
   const now = yield* DateTime.now;
   const auditLogs = yield* AuditLogsInternalApi.Client;
-  const requestId = request.headers["x-request-id"] ?? crypto.randomUUID();
+  const requestId = request.headers["x-request-id"] ?? (yield* randomUuid);
   yield* auditLogs
     .RecordStaffEntry(
       {
@@ -122,14 +141,18 @@ const setLimit = Effect.gen(function* () {
         targets: [{ type: "workspace", id: workspaceId }],
         requestId,
       },
-      { commandId: `staff:${crypto.randomUUID()}` },
+      { commandId: `staff:${yield* randomUuid}` },
     )
-    .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a rate limit staff set in the staff's audit log", cause)));
+    .pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not keep a rate limit staff set in the staff's audit log", cause),
+      ),
+    );
   yield* (yield* WorkspaceLimits).set(workspaceId, {
     perMinute: body.value.requestsPerMinute,
     reason: body.value.reason,
     setBy: staff.success,
-    setAt: new Date(DateTime.toEpochMillis(now)),
+    setAt: DateTime.toDateUtc(now),
   });
   return answer(200, { workspaceId, requestsPerMinute: body.value.requestsPerMinute });
 });

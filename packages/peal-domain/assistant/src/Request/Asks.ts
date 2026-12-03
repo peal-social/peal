@@ -63,7 +63,11 @@ export const problemOfImage = (prompt: string): AskProblem | undefined => {
  * A voice-over's text (1 to 4,000 characters once trimmed) and its voice:
  * one line of at most 100, named only for a provider that takes one.
  */
-export const problemOfVoiceOver = (text: string, voice: string | null, provider: ProviderId): AskProblem | undefined => {
+export const problemOfVoiceOver = (
+  text: string,
+  voice: string | null,
+  provider: ProviderId,
+): AskProblem | undefined => {
   const length = text.trim().length;
   if (length < 1 || length > maxVoiceOverTextLength) return "text";
   if (voice === null) return undefined;

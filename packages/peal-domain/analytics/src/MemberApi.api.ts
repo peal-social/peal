@@ -14,7 +14,17 @@ export class MemberApi extends Domain.Api(
     commands: [],
     views: [],
     streams: [],
-    queries: ["PostSnapshots", "SocialAccountSnapshots", "Summary", "Comparison", "BestTimes", "Posts", "Days", "Engagement", "CountedPlatforms"],
+    queries: [
+      "PostSnapshots",
+      "SocialAccountSnapshots",
+      "Summary",
+      "Comparison",
+      "BestTimes",
+      "Posts",
+      "Days",
+      "Engagement",
+      "CountedPlatforms",
+    ],
   },
   {
     description:

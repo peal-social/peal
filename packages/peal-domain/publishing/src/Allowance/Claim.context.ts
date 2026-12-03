@@ -11,7 +11,10 @@ import { Month } from "../Schedule/Schedule.ts";
  */
 export const ClaimAnswer = Schema.Union([
   Schema.TaggedStruct("Granted", { month: Month }),
-  Schema.TaggedStruct("Refused", { month: Month, reason: Schema.Literals(["monthFull", "overPlan"]) }),
+  Schema.TaggedStruct("Refused", {
+    month: Month,
+    reason: Schema.Literals(["monthFull", "overPlan"]),
+  }),
 ]);
 export type ClaimAnswer = typeof ClaimAnswer.Type;
 

@@ -43,8 +43,17 @@ export class PlaceOrder extends Domain.Command(
       consentVersion: Schema.NonEmptyString,
     },
     events: [OrderPlaced],
-    rejects: [MissingPermission, PersonRequired, NotBillingWorkspace, AlreadySubscribed, BillingOff],
-    reply: { orderId: Schema.NonEmptyString, providerCustomerId: Schema.NullOr(Schema.NonEmptyString) },
+    rejects: [
+      MissingPermission,
+      PersonRequired,
+      NotBillingWorkspace,
+      AlreadySubscribed,
+      BillingOff,
+    ],
+    reply: {
+      orderId: Schema.NonEmptyString,
+      providerCustomerId: Schema.NullOr(Schema.NonEmptyString),
+    },
   },
   {
     description:

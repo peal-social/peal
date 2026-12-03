@@ -24,7 +24,10 @@ export class Keys extends Domain.ExternalSystem(
   "Keys",
   {
     /** Delete the keys of the provider in the workspace up to generation `upTo`, or every one. Deleting none does nothing. */
-    discard: { args: { workspaceId: WorkspaceId, provider: ProviderId, upTo: Schema.NullOr(Schema.Int) }, success: {} },
+    discard: {
+      args: { workspaceId: WorkspaceId, provider: ProviderId, upTo: Schema.NullOr(Schema.Int) },
+      success: {},
+    },
   },
   { description: "The encrypted store of the keys of the providers each workspace connected." },
 ) {}

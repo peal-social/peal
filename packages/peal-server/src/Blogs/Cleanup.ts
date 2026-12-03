@@ -20,7 +20,12 @@ export const forgetInArticles = Effect.fn("Peal.Blogs.forgetInArticles")(functio
   const blogs = yield* BlogsInternalApi.Client;
   const articleIds = yield* index.showing(args.workspaceId, args.assetId);
   yield* Effect.forEach(articleIds, (articleId) =>
-    blogs.ForgetAsset({ articleId, assetId: args.assetId }, { commandId: `forget:${args.assetId}:${articleId}` }).pipe(Effect.orDie),
+    blogs
+      .ForgetAsset(
+        { articleId, assetId: args.assetId },
+        { commandId: `forget:${args.assetId}:${articleId}` },
+      )
+      .pipe(Effect.orDie),
   );
 });
 
@@ -32,17 +37,21 @@ export const forgetInArticles = Effect.fn("Peal.Blogs.forgetInArticles")(functio
  * only a policy or saga of the model can run: the workspace erasure's
  * saga, which is not built.
  */
-export const eraseArticles = Effect.fn("Peal.Blogs.eraseArticles")(function* (workspaceId: WorkspaceId) {
+export const eraseArticles = Effect.fn("Peal.Blogs.eraseArticles")(function* (
+  workspaceId: WorkspaceId,
+) {
   const index = yield* ArticleIndex;
   const blogs = yield* BlogsInternalApi.Client;
   const articleIds = yield* index.ofWorkspace(workspaceId);
   const kept: Array<ArticleId> = [];
   for (const articleId of articleIds) {
-    const erased = yield* blogs.EraseArticle({ articleId }, { commandId: `erase:${articleId}`, consistency: "strong" }).pipe(
-      Effect.as(true),
-      Effect.catchTag("CallInFlight", () => Effect.succeed(false)),
-      Effect.orDie,
-    );
+    const erased = yield* blogs
+      .EraseArticle({ articleId }, { commandId: `erase:${articleId}`, consistency: "strong" })
+      .pipe(
+        Effect.as(true),
+        Effect.catchTag("CallInFlight", () => Effect.succeed(false)),
+        Effect.orDie,
+      );
     if (erased) yield* index.remove(articleId);
     else kept.push(articleId);
   }

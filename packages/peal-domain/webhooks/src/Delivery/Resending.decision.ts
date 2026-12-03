@@ -19,10 +19,16 @@ export class Resending extends Domain.Decision(ResendDelivery, {
     if (target._tag !== "Registered") return yield* target;
     const s = delivery.state;
     if (s._tag !== "Open" || s.endpointId !== cmd.endpointId || s.expired) {
-      return yield* new DeliveryNotFound({ deliveryId: cmd.deliveryId });
+      return yield* DeliveryNotFound.make({ deliveryId: cmd.deliveryId });
     }
-    if (target.listing.status._tag !== "Enabled") return yield* new EndpointNotEnabled({ endpointId: cmd.endpointId });
-    if (s.status._tag === "Pending") return yield* new DeliveryPending({ deliveryId: cmd.deliveryId });
-    return [delivery.record(new DeliveryResent({ deliveryId: cmd.deliveryId, run: s.run + 1, delayMillis: 0 }))];
+    if (target.listing.status._tag !== "Enabled")
+      return yield* EndpointNotEnabled.make({ endpointId: cmd.endpointId });
+    if (s.status._tag === "Pending")
+      return yield* DeliveryPending.make({ deliveryId: cmd.deliveryId });
+    return [
+      delivery.record(
+        DeliveryResent.make({ deliveryId: cmd.deliveryId, run: s.run + 1, delayMillis: 0 }),
+      ),
+    ];
   }),
 }) {}

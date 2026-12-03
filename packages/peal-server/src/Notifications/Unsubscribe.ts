@@ -1,10 +1,10 @@
-import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { AppLinks } from "./AppLinks.ts";
 import { DigestLinks } from "./DigestLinks.ts";
 import { unsubscribePath } from "./MailerLive.ts";
@@ -30,7 +30,10 @@ export const unsubscribe = Effect.fn("Notifications.unsubscribe")(function* (tok
   const { userId, generation } = holder.value;
   const notifications = yield* NotificationsInternalApi.Client;
   yield* notifications
-    .StopDigest({ userId, generation }, { commandId: `stop-digest:${userId}:${String(generation)}` })
+    .StopDigest(
+      { userId, generation },
+      { commandId: `stop-digest:${userId}:${String(generation)}` },
+    )
     .pipe(Effect.orDie);
   return true;
 });
@@ -60,7 +63,10 @@ export const UnsubscribeRoutes = Layer.mergeAll(
     `${unsubscribePath}*`,
     Effect.gen(function* () {
       const links = yield* AppLinks;
-      return HttpServerResponse.empty({ headers: { ...kept, location: links.page("/", "en") }, status: 302 });
+      return HttpServerResponse.empty({
+        headers: { ...kept, location: links.page("/", "en") },
+        status: 302,
+      });
     }),
   ),
 );

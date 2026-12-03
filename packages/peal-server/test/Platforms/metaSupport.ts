@@ -1,10 +1,10 @@
-import { Key } from "peal-domain-media/Asset/Key";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { Key } from "peal-domain-media/Asset/Key";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MediaFiles } from "../../src/Platforms/MediaFiles.ts";
 import type { MetaApp, Polling } from "../../src/Platforms/Meta/Graph.ts";
 import { MediaRefused } from "../../src/Platforms/Refusal/MediaRefused.ts";
@@ -31,11 +31,22 @@ const delivered = (assetId: MediaAssetId) => {
     contentType: isVideo ? ("video/mp4" as const) : ("image/jpeg" as const),
     kind: isVideo ? ("video" as const) : ("image" as const),
     byteSize: png.byteLength,
-    metadata: { width: 1080, height: 1920, durationMs: isVideo ? 8000 : null, codec: null, pages: null },
+    metadata: {
+      width: 1080,
+      height: 1920,
+      durationMs: isVideo ? 8000 : null,
+      codec: null,
+      pages: null,
+    },
     altText: null,
     fileName: `${assetId}.${isVideo ? "mp4" : "jpg"}`,
     key: Key.make(`media/${workspaceId}/${assetId}`),
-    download: { method: "GET" as const, url: `https://bucket.test/synthetic/${assetId}`, headers: {}, expiresAt: DateTime.makeUnsafe(0) },
+    download: {
+      method: "GET" as const,
+      url: `https://bucket.test/synthetic/${assetId}`,
+      headers: {},
+      expiresAt: DateTime.makeUnsafe(0),
+    },
   };
 };
 
@@ -45,7 +56,7 @@ export const MetaFiles = Layer.succeed(MediaFiles, {
   deliver: ({ assetId }) =>
     assetId === jpeg || assetId === jpegToo || assetId === video
       ? Effect.succeed(delivered(assetId))
-      : Effect.fail(new MediaRefused({ code: "mediaUnavailable" })),
+      : Effect.fail(MediaRefused.make({ code: "mediaUnavailable" })),
   bytes: () => Effect.succeed(png),
   slice: (_, { start, end }) => Effect.succeed(png.subarray(start, end)),
 });

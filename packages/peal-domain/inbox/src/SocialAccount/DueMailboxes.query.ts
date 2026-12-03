@@ -14,11 +14,17 @@ import { MailboxSchedule } from "./MailboxSchedule.projection.ts";
 export class DueMailboxes extends Domain.Query(
   "DueMailboxes",
   {
-    input: { before: Schema.DateTimeUtc, limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxDue })) },
+    input: {
+      before: Schema.DateTimeUtc,
+      limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxDue })),
+    },
     success: Schema.Array(MailboxRow),
     waitsFor: [MailboxSchedule],
   },
-  { description: "The social accounts whose messages are due for a read, those that waited longest first." },
+  {
+    description:
+      "The social accounts whose messages are due for a read, those that waited longest first.",
+  },
 ) {}
 
 export const DueMailboxesLive = DueMailboxes.toLayer(

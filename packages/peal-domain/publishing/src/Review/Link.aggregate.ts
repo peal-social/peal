@@ -7,14 +7,14 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { PostId } from "peal-domain-shared/Post.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { RequestId } from "../Approval/Request.id.ts";
 import { isImpersonated } from "../Approval/Admission.ts";
+import { RequestId } from "../Approval/Request.id.ts";
 import { approvePosts } from "../Permissions.ts";
 import { Access } from "./Access.ts";
 import { ExpireLink, LinkExpired } from "./ExpireLink.command.ts";
 import { LinkId } from "./Link.id.ts";
-import { LinkMade } from "./MakeLink.command.ts";
 import { LinkNotFound } from "./LinkNotFound.rejection.ts";
+import { LinkMade } from "./MakeLink.command.ts";
 import { LinkRevoked, RevokeLink } from "./RevokeLink.command.ts";
 
 /**
@@ -65,13 +65,14 @@ export class Link extends Domain.Aggregate(
     keyOf: (command) => command.linkId,
     decide: {
       RevokeLink: Effect.fn(function* (s) {
-        if (s._tag === "Absent") return yield* new LinkNotFound();
+        if (s._tag === "Absent") return yield* LinkNotFound.make();
         const actor = yield* memberWith(approvePosts, s.workspaceId);
-        if (isImpersonated(actor.via)) return yield* new MissingPermission({ permission: approvePosts });
-        return s._tag === "Open" ? [new LinkRevoked()] : [];
+        if (isImpersonated(actor.via))
+          return yield* MissingPermission.make({ permission: approvePosts });
+        return s._tag === "Open" ? [LinkRevoked.make()] : [];
       }),
       ExpireLink: (s, _, { now }) =>
-        s._tag === "Open" && !DateTime.isLessThan(now, s.expiresAt) ? [new LinkExpired()] : [],
+        s._tag === "Open" && !DateTime.isLessThan(now, s.expiresAt) ? [LinkExpired.make()] : [],
     },
     evolve: {
       LinkMade: (_, e) => ({
@@ -87,7 +88,10 @@ export class Link extends Domain.Aggregate(
       DecidedThroughLink: (s) => s,
     },
   },
-  { description: "A link to one post for someone without a social account, by its token's digest, and when it ends." },
+  {
+    description:
+      "A link to one post for someone without a social account, by its token's digest, and when it ends.",
+  },
 ) {}
 
 const closed = (s: Extract<LinkState, { readonly _tag: "Open" }>) => ({
@@ -99,7 +103,10 @@ const closed = (s: Extract<LinkState, { readonly _tag: "Open" }>) => ({
 });
 
 /** Where a link stands at `now`: working, or ended and why. */
-export const standingOf = (s: LinkState, now: DateTime.Utc): "absent" | "open" | "expired" | "revoked" =>
+export const standingOf = (
+  s: LinkState,
+  now: DateTime.Utc,
+): "absent" | "open" | "expired" | "revoked" =>
   s._tag === "Absent"
     ? "absent"
     : s._tag === "Closed"

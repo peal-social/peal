@@ -1,15 +1,3 @@
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.command";
-import { RequestId } from "peal-domain-publishing/Approval/Request.id";
-import { Content } from "peal-domain-publishing/Post/Content";
-import { type PostState } from "peal-domain-publishing/Post/PostState";
-import { Destination, isRetryable, type Target } from "peal-domain-publishing/Post/Target";
-import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
-import { When } from "peal-domain-publishing/Schedule/Schedule";
-import { TagId } from "peal-domain-publishing/Tag/Tag.id";
-import { PostId } from "peal-domain-shared/Post.id";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Schema from "effect/Schema";
@@ -38,8 +26,25 @@ import {
   UnknownMedia,
   UnknownSocialAccounts,
 } from "peal-contract/Errors";
-import type { ContentSchema, NewTargetSchema, PostSchema, ScheduleSchema } from "peal-contract/PostsGroup";
+import type {
+  ContentSchema,
+  NewTargetSchema,
+  PostSchema,
+  ScheduleSchema,
+} from "peal-contract/PostsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
+import { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.command";
+import { RequestId } from "peal-domain-publishing/Approval/Request.id";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { Content } from "peal-domain-publishing/Post/Content";
+import { type PostState } from "peal-domain-publishing/Post/PostState";
+import { Destination, isRetryable, type Target } from "peal-domain-publishing/Post/Target";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
+import { When } from "peal-domain-publishing/Schedule/Schedule";
+import { TagId } from "peal-domain-publishing/Tag/Tag.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PostAnswers } from "./Answering.ts";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 
@@ -58,9 +63,12 @@ const scheduling = {
   PlanLimitReached,
   EmptyPart,
   UnknownSocialAccounts,
-  UnknownMedia: (rejection: { readonly assetIds: ReadonlyArray<string> }) => new UnknownMedia({ mediaIds: [...rejection.assetIds] }),
+  UnknownMedia: (rejection: { readonly assetIds: ReadonlyArray<string> }) =>
+    UnknownMedia.make({ mediaIds: [...rejection.assetIds] }),
   ContentRejected: (rejection: { readonly violations: ReadonlyArray<object> }) =>
-    new ContentRejected({ violations: rejection.violations.map((violation) => ({ ...violation })) }),
+    ContentRejected.make({
+      violations: rejection.violations.map((violation) => ({ ...violation })),
+    }),
 } as const;
 
 /** What a request says a post says, in the model's own shape. */
@@ -94,22 +102,37 @@ const whenOf = (schedule: PublicSchedule) =>
     const decode = decodeWith(When, ["body", "schedule"]);
     switch (schedule.type) {
       case "now":
-        return { when: yield* decode({ _tag: "Now", timeZone: schedule.timeZone ?? "UTC" }), queueId: null };
+        return {
+          when: yield* decode({ _tag: "Now", timeZone: schedule.timeZone ?? "UTC" }),
+          queueId: null,
+        };
       case "at":
         return {
-          when: yield* decode({ _tag: "Instant", at: schedule.at, timeZone: schedule.timeZone ?? "UTC" }),
+          when: yield* decode({
+            _tag: "Instant",
+            at: schedule.at,
+            timeZone: schedule.timeZone ?? "UTC",
+          }),
           queueId: schedule.queueId === undefined ? null : QueueId.make(schedule.queueId),
         };
       case "wallClock": {
         const [year, month, day] = schedule.date.split("-").map(Number);
         const [hour, minute] = schedule.time.split(":").map(Number);
         return {
-          when: yield* decode({ _tag: "WallClock", date: { year, month, day }, time: { hour, minute }, timeZone: schedule.timeZone }),
+          when: yield* decode({
+            _tag: "WallClock",
+            date: { year, month, day },
+            time: { hour, minute },
+            timeZone: schedule.timeZone,
+          }),
           queueId: schedule.queueId === undefined ? null : QueueId.make(schedule.queueId),
         };
       }
       case "nextSlot":
-        return { when: yield* decode({ _tag: "NextSlot" }), queueId: QueueId.make(schedule.queueId) };
+        return {
+          when: yield* decode({ _tag: "NextSlot" }),
+          queueId: QueueId.make(schedule.queueId),
+        };
     }
   });
 
@@ -160,7 +183,10 @@ const targetOf = (target: Target): PublicPost["targets"][number] => {
 };
 
 /** A post as the contract shows it. */
-export const postOf = (postId: string, state: Extract<PostState, { readonly _tag: "Created" }>): PublicPost => {
+export const postOf = (
+  postId: string,
+  state: Extract<PostState, { readonly _tag: "Created" }>,
+): PublicPost => {
   const { status } = state;
   const schedule = "schedule" in status ? status.schedule : null;
   return {
@@ -174,15 +200,30 @@ export const postOf = (postId: string, state: Extract<PostState, { readonly _tag
         text: part.text,
         media: [...part.media],
         delaySeconds: part.delaySeconds,
-        ...(part.overrides === undefined ? {} : { overrides: part.overrides.map((override) => ({ ...override, ...(override.media === undefined ? {} : { media: [...override.media] }) })) }),
-        ...(part.altTexts === undefined ? {} : { altTexts: part.altTexts.map(({ assetId, text }) => ({ mediaId: assetId, text })) }),
+        ...(part.overrides === undefined
+          ? {}
+          : {
+              overrides: part.overrides.map((override) => ({
+                ...override,
+                ...(override.media === undefined ? {} : { media: [...override.media] }),
+              })),
+            }),
+        ...(part.altTexts === undefined
+          ? {}
+          : { altTexts: part.altTexts.map(({ assetId, text }) => ({ mediaId: assetId, text })) }),
       })),
-      ...(state.content.poll === undefined ? {} : { poll: { ...state.content.poll, choices: [...state.content.poll.choices] } }),
+      ...(state.content.poll === undefined
+        ? {}
+        : { poll: { ...state.content.poll, choices: [...state.content.poll.choices] } }),
     },
     targets: state.targets.map(targetOf),
     approval:
       status._tag === "PendingApproval"
-        ? { requestId: status.requestId, subjectHash: status.subjectHash, requestedBy: status.requestedBy }
+        ? {
+            requestId: status.requestId,
+            subjectHash: status.subjectHash,
+            requestedBy: status.requestedBy,
+          }
         : null,
     authorId: state.authorId,
     revision: state.revision,
@@ -204,11 +245,17 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
      * consistency: as the caller reads it, or through `answers` as the
      * command they just made answers it (`Answering.ts`).
      */
-    const read = (postId: string, headers: Parameters<typeof atSurface>[1], from: typeof publishing = publishing) =>
+    const read = (
+      postId: string,
+      headers: Parameters<typeof atSurface>[1],
+      from: typeof publishing = publishing,
+    ) =>
       from.Details.get(PostId.make(postId), { headers: atSurface("api", headers) }).pipe(
         answer({ PostNotFound }),
         Effect.flatMap((state) =>
-          state === null || state._tag !== "Created" ? Effect.fail(new PostNotFound({ postId })) : Effect.succeed(postOf(postId, state)),
+          state === null || state._tag !== "Created"
+            ? Effect.fail(PostNotFound.make({ postId }))
+            : Effect.succeed(postOf(postId, state)),
         ),
       );
 
@@ -220,7 +267,10 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       body: unknown,
       within?: string,
     ) {
-      const workspaceId: WorkspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+      const workspaceId: WorkspaceId = yield* workspaceOf(
+        request.headers,
+        headers["peal-workspace"],
+      );
       const keys = idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
       const options = {
         headers: atSurface("api", request.headers),
@@ -257,24 +307,41 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "create",
         Effect.fn(function* ({ headers, payload, request }) {
-          const { workspaceId, keys, options } = yield* prepare(request, headers, "posts.create", payload);
+          const { workspaceId, keys, options } = yield* prepare(
+            request,
+            headers,
+            "posts.create",
+            payload,
+          );
           const postId = PostId.make(keys.idOf("post"));
           const content = yield* contentOf(payload.content);
           const targets = yield* destinationsOf(payload.targets, keys.idOf);
           const exists = { PostExists: IdempotencyKeyReused, DuplicateSocialAccount };
           if (payload.schedule === undefined) {
-            yield* publishing.CreatePost({ postId, workspaceId, content, targets }, options).pipe(answer({ ...exists, ContentRejected: scheduling.ContentRejected }));
+            yield* publishing
+              .CreatePost({ postId, workspaceId, content, targets }, options)
+              .pipe(answer({ ...exists, ContentRejected: scheduling.ContentRejected }));
           } else {
             const { when, queueId } = yield* whenOf(payload.schedule);
             yield* publishing
               .SendPost(
-                { postId, workspaceId, content, targets, when, queueId, allowDuplicate: payload.allowDuplicate ?? false },
+                {
+                  postId,
+                  workspaceId,
+                  content,
+                  targets,
+                  when,
+                  queueId,
+                  allowDuplicate: payload.allowDuplicate ?? false,
+                },
                 options,
               )
               .pipe(answer({ ...exists, ...scheduling, DuplicatePost }));
           }
           // Just written with strong consistency: a post not found now is the server's fault.
-          return yield* read(postId, request.headers, answers).pipe(Effect.catchTag("PostNotFound", Effect.die));
+          return yield* read(postId, request.headers, answers).pipe(
+            Effect.catchTag("PostNotFound", Effect.die),
+          );
         }),
       )
       .handle(
@@ -288,12 +355,25 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         "edit",
         Effect.fn(function* ({ headers, params, payload, request }) {
           // The post's own targets: one key on edits of two posts names two sets.
-          const { keys, options } = yield* prepare(request, headers, "posts.edit", { params, payload }, params.postId);
+          const { keys, options } = yield* prepare(
+            request,
+            headers,
+            "posts.edit",
+            { params, payload },
+            params.postId,
+          );
           const content = yield* contentOf(payload.content);
           const targets = yield* destinationsOf(payload.targets, keys.idOf);
           yield* publishing
             .EditPost({ postId: PostId.make(params.postId), content, targets }, options)
-            .pipe(answer({ PostNotFound, InvalidTransition, DuplicateSocialAccount, ContentRejected: scheduling.ContentRejected }));
+            .pipe(
+              answer({
+                PostNotFound,
+                InvalidTransition,
+                DuplicateSocialAccount,
+                ContentRejected: scheduling.ContentRejected,
+              }),
+            );
           return yield* read(params.postId, request.headers, answers);
         }),
       )
@@ -309,10 +389,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "schedule",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { workspaceId, options } = yield* prepare(request, headers, "posts.schedule", { params, payload });
+          const { workspaceId, options } = yield* prepare(request, headers, "posts.schedule", {
+            params,
+            payload,
+          });
           const { when, queueId } = yield* whenOf(payload.schedule);
           yield* publishing
-            .SchedulePost({ postId: PostId.make(params.postId), workspaceId, when, queueId }, options)
+            .SchedulePost(
+              { postId: PostId.make(params.postId), workspaceId, when, queueId },
+              options,
+            )
             .pipe(answer({ PostNotFound, InvalidTransition, ...scheduling }));
           return yield* read(params.postId, request.headers, answers);
         }),
@@ -323,7 +409,10 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           const { workspaceId, options } = yield* prepare(request, headers, "posts.send", params);
           const { when, queueId } = yield* whenOf({ type: "now" });
           yield* publishing
-            .SchedulePost({ postId: PostId.make(params.postId), workspaceId, when, queueId }, options)
+            .SchedulePost(
+              { postId: PostId.make(params.postId), workspaceId, when, queueId },
+              options,
+            )
             .pipe(answer({ PostNotFound, InvalidTransition, ...scheduling }));
           return yield* read(params.postId, request.headers, answers);
         }),
@@ -351,9 +440,19 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "tag",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { workspaceId, options } = yield* prepare(request, headers, "posts.tag", { params, payload });
+          const { workspaceId, options } = yield* prepare(request, headers, "posts.tag", {
+            params,
+            payload,
+          });
           const receipt = yield* publishing
-            .TagPost({ postId: PostId.make(params.postId), workspaceId, tagIds: payload.tagIds.map((id) => TagId.make(id)) }, options)
+            .TagPost(
+              {
+                postId: PostId.make(params.postId),
+                workspaceId,
+                tagIds: payload.tagIds.map((id) => TagId.make(id)),
+              },
+              options,
+            )
             .pipe(answer({ PostNotFound, TagNotFound, TooManyTags }));
           return { tagIds: [...receipt.reply.tagIds] };
         }),
@@ -362,9 +461,9 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         "tags",
         Effect.fn(function* ({ headers, params, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const state = yield* publishing.PostTagList.get(PostId.make(params.postId), { headers: atSurface("api", request.headers) }).pipe(
-            answer({ PostNotFound }),
-          );
+          const state = yield* publishing.PostTagList.get(PostId.make(params.postId), {
+            headers: atSurface("api", request.headers),
+          }).pipe(answer({ PostNotFound }));
           return { tagIds: [...(state?.tagIds ?? [])] };
         }),
       )
@@ -373,7 +472,10 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         Effect.fn(function* ({ headers, params, request }) {
           const { options } = yield* prepare(request, headers, "posts.retryTarget", params);
           yield* publishing
-            .RetryTarget({ postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) }, options)
+            .RetryTarget(
+              { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
+              options,
+            )
             .pipe(answer({ PostNotFound, TargetNotFound, InvalidTransition }));
           return yield* read(params.postId, request.headers, answers);
         }),
@@ -381,7 +483,10 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "confirmTarget",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { options } = yield* prepare(request, headers, "posts.confirmTarget", { params, payload });
+          const { options } = yield* prepare(request, headers, "posts.confirmTarget", {
+            params,
+            payload,
+          });
           yield* publishing
             .ConfirmTarget(
               {
@@ -402,7 +507,10 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         Effect.fn(function* ({ headers, params, request }) {
           const { options } = yield* prepare(request, headers, "posts.dropTarget", params);
           yield* publishing
-            .DropTarget({ postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) }, options)
+            .DropTarget(
+              { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
+              options,
+            )
             .pipe(answer({ PostNotFound, TargetNotFound, InvalidTransition, LastTargetLeft }));
           return yield* read(params.postId, request.headers, answers);
         }),
@@ -410,7 +518,10 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "editLive",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { workspaceId, options } = yield* prepare(request, headers, "posts.editLive", { params, payload });
+          const { workspaceId, options } = yield* prepare(request, headers, "posts.editLive", {
+            params,
+            payload,
+          });
           yield* publishing
             .EditTarget(
               {
@@ -422,7 +533,14 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               },
               options,
             )
-            .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable, ContentRejected: scheduling.ContentRejected }));
+            .pipe(
+              answer({
+                PostNotFound,
+                TargetNotFound,
+                NotChangeable,
+                ContentRejected: scheduling.ContentRejected,
+              }),
+            );
           return yield* read(params.postId, request.headers, answers);
         }),
       )
@@ -431,7 +549,10 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         Effect.fn(function* ({ headers, params, request }) {
           const { options } = yield* prepare(request, headers, "posts.unpublish", params);
           yield* publishing
-            .UnpublishTarget({ postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) }, options)
+            .UnpublishTarget(
+              { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
+              options,
+            )
             .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable }));
           return yield* read(params.postId, request.headers, answers);
         }),
@@ -439,10 +560,17 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "approve",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { options } = yield* prepare(request, headers, "posts.approve", { params, payload });
+          const { options } = yield* prepare(request, headers, "posts.approve", {
+            params,
+            payload,
+          });
           yield* publishing
             .ApprovePost(
-              { postId: PostId.make(params.postId), requestId: RequestId.make(payload.requestId), subjectHash: payload.subjectHash },
+              {
+                postId: PostId.make(params.postId),
+                requestId: RequestId.make(payload.requestId),
+                subjectHash: payload.subjectHash,
+              },
               options,
             )
             .pipe(answer({ PostNotFound, ApprovalChanged, PlanLimitReached }));
@@ -455,7 +583,11 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           const { options } = yield* prepare(request, headers, "posts.reject", { params, payload });
           yield* publishing
             .RejectPost(
-              { postId: PostId.make(params.postId), requestId: RequestId.make(payload.requestId), subjectHash: payload.subjectHash },
+              {
+                postId: PostId.make(params.postId),
+                requestId: RequestId.make(payload.requestId),
+                subjectHash: payload.subjectHash,
+              },
               options,
             )
             .pipe(answer({ PostNotFound, ApprovalChanged }));
@@ -466,40 +598,43 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
 );
 
 /** The posts waiting for an approval: the posts' list, of that status. */
-export const PendingApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "pendingApprovals", (handlers) =>
-  Effect.gen(function* () {
-    const publishing = yield* PublishingApi.Client;
-    return handlers.handle(
-      "list",
-      Effect.fn(function* ({ headers, query, request }) {
-        yield* workspaceOf(request.headers, headers["peal-workspace"]);
-        const page = yield* publishing
-          .List(
-            { status: "pendingApproval" },
-            {
-              headers: atSurface("api", request.headers),
-              ...(query.limit === undefined ? {} : { take: query.limit }),
-              ...(query.cursor === undefined ? {} : { after: query.cursor }),
-            },
-          )
-          .pipe(answer({ InvalidCursor }));
-        return {
-          items: page.entries.map((row) => ({
-            id: row.postId,
-            status: row.status,
-            result: row.result,
-            scheduledAt: row.scheduledAt,
-            createdAt: row.createdAt,
-          })),
-          nextCursor: page.cursor,
-        };
-      }),
-    );
-  }),
+export const PendingApprovalsGroupLive = HttpApiBuilder.group(
+  PublicApi,
+  "pendingApprovals",
+  (handlers) =>
+    Effect.gen(function* () {
+      const publishing = yield* PublishingApi.Client;
+      return handlers.handle(
+        "list",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const page = yield* publishing
+            .List(
+              { status: "pendingApproval" },
+              {
+                headers: atSurface("api", request.headers),
+                ...(query.limit === undefined ? {} : { take: query.limit }),
+                ...(query.cursor === undefined ? {} : { after: query.cursor }),
+              },
+            )
+            .pipe(answer({ InvalidCursor }));
+          return {
+            items: page.entries.map((row) => ({
+              id: row.postId,
+              status: row.status,
+              result: row.result,
+              scheduledAt: row.scheduledAt,
+              createdAt: row.createdAt,
+            })),
+            nextCursor: page.cursor,
+          };
+        }),
+      );
+    }),
 );
 
 /** Which of a workspace's posts wait for an approval. */
-export const ApprovalsGroupLive =HttpApiBuilder.group(PublicApi, "approvals", (handlers) =>
+export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     return handlers
@@ -507,7 +642,9 @@ export const ApprovalsGroupLive =HttpApiBuilder.group(PublicApi, "approvals", (h
         "get",
         Effect.fn(function* ({ headers, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const state = yield* publishing.Approvals.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(answer({}));
+          const state = yield* publishing.Approvals.get(workspaceId, {
+            headers: atSurface("api", request.headers),
+          }).pipe(answer({}));
           return { approvals: state?.approvals ?? "never" };
         }),
       )
@@ -515,7 +652,12 @@ export const ApprovalsGroupLive =HttpApiBuilder.group(PublicApi, "approvals", (h
         "set",
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const keys = idempotency(workspaceId, "approvals.set", headers["idempotency-key"], payload);
+          const keys = idempotency(
+            workspaceId,
+            "approvals.set",
+            headers["idempotency-key"],
+            payload,
+          );
           const approvals = yield* decodeWith(Approvals, ["body", "approvals"])(payload.approvals);
           const receipt = yield* publishing
             .ChooseApprovals(

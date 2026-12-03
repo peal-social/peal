@@ -9,10 +9,17 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
  * words, which staff never read or answer (the old server withheld the
  * inbox's permissions while impersonating). MissingPermission otherwise.
  */
-export const memberActing = Effect.fn(function* (permission: Permission, workspaceId?: WorkspaceId) {
+export const memberActing = Effect.fn(function* (
+  permission: Permission,
+  workspaceId?: WorkspaceId,
+) {
   const actor = yield* memberWith(permission, workspaceId);
-  if (actor._tag === "Member" && actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined) {
-    return yield* new MissingPermission({ permission });
+  if (
+    actor._tag === "Member" &&
+    actor.via?._tag === "Session" &&
+    actor.via.impersonatedBy !== undefined
+  ) {
+    return yield* MissingPermission.make({ permission });
   }
   return actor;
 });

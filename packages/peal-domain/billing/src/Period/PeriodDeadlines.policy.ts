@@ -18,7 +18,9 @@ export const retentionDays = 400;
 export class PeriodDeadlines extends Domain.Policy(
   "PeriodDeadlines",
   { from: Period, on: [PeriodOpened] },
-  { description: "Schedules a book's close at the end of its month and its removal 400 days later." },
+  {
+    description: "Schedules a book's close at the end of its month and its removal 400 days later.",
+  },
 ) {}
 
 export const PeriodDeadlinesLive = PeriodDeadlines.toLayer(
@@ -26,8 +28,11 @@ export const PeriodDeadlinesLive = PeriodDeadlines.toLayer(
     const periods = yield* Period;
     return Effect.fn(function* ({ source }) {
       const { customerId, month } = periodOf(source.id);
-      yield* periods.schedule(new ClosePeriod({ customerId, month }), { at: endOf(month), commandId: `close:${source.id}` });
-      yield* periods.schedule(new ExpirePeriod({ customerId, month }), {
+      yield* periods.schedule(ClosePeriod.make({ customerId, month }), {
+        at: endOf(month),
+        commandId: `close:${source.id}`,
+      });
+      yield* periods.schedule(ExpirePeriod.make({ customerId, month }), {
         at: DateTime.add(endOf(month), { days: retentionDays }),
         commandId: `expire:${source.id}`,
       });

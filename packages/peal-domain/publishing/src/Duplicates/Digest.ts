@@ -18,7 +18,9 @@ export const duplicateWindow = Duration.hours(23);
  */
 export const digestOf = (content: Content): string =>
   sha256(
-    JSON.stringify(content.parts.map((part) => ({ text: part.text.normalize("NFC").trim(), media: part.media }))),
+    JSON.stringify(
+      content.parts.map((part) => ({ text: part.text.normalize("NFC").trim(), media: part.media })),
+    ),
   );
 
 /** Whether two posts' times are closer than the window. */

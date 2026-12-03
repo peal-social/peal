@@ -8,4 +8,5 @@ export type SlotsId = typeof SlotsId.Type;
 /** The slots every workspace shares: what the old server counted in its memory, now for every runner. */
 export const serverSlots: SlotsId = SlotsId.make("server");
 
-export const workspaceSlots = (workspaceId: WorkspaceId): SlotsId => SlotsId.make(`workspace:${workspaceId}`);
+export const workspaceSlots = (workspaceId: WorkspaceId): SlotsId =>
+  SlotsId.make(`workspace:${workspaceId}`);

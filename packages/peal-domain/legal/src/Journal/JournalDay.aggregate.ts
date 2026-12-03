@@ -18,8 +18,8 @@ export class JournalDay extends Domain.Aggregate(
     commands: [OpenJournalDay, ExpireJournalDay],
     keyOf: (command) => command.day,
     decide: {
-      OpenJournalDay: (s) => (s.opened ? [] : [new JournalDayOpened()]),
-      ExpireJournalDay: (s) => (s.opened && !s.expired ? [new JournalDayExpired()] : []),
+      OpenJournalDay: (s) => (s.opened ? [] : [JournalDayOpened.make()]),
+      ExpireJournalDay: (s) => (s.opened && !s.expired ? [JournalDayExpired.make()] : []),
     },
     evolve: {
       JournalDayOpened: (s) => ({ ...s, opened: true }),

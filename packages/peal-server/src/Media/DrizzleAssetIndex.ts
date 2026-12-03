@@ -1,7 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { AssetIndex, AssetRow, cursorOf } from "peal-domain-media/Asset/AssetIndex";
-import { formats } from "peal-domain-media/Asset/Format";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,6 +7,8 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import { AssetIndex, AssetRow, cursorOf } from "peal-domain-media/Asset/AssetIndex";
+import { formats } from "peal-domain-media/Asset/Format";
 import { assets } from "./schema.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(AssetRow);
@@ -27,7 +27,8 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const scope = yield* Effect.scope;
-      const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) => query.pipe(Scope.provide(scope), Effect.orDie);
+      const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
+        query.pipe(Scope.provide(scope), Effect.orDie);
       return {
         insert: (row) =>
           run(
@@ -41,15 +42,23 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 status: row.status,
                 aiGenerated: row.aiGenerated,
                 createdAt: new Date(DateTime.toEpochMillis(row.createdAt)),
-                fileName: row.fileName === undefined || row.fileName === null ? null : row.fileName.toLocaleLowerCase("en"),
+                fileName:
+                  row.fileName === undefined || row.fileName === null
+                    ? null
+                    : row.fileName.toLocaleLowerCase("en"),
               })
               .onConflictDoNothing({ target: assets.assetId }),
           ).pipe(Effect.asVoid),
         setStatus: (assetId, status) =>
-          run(db.update(assets).set({ status }).where(eq(assets.assetId, assetId))).pipe(Effect.asVoid),
+          run(db.update(assets).set({ status }).where(eq(assets.assetId, assetId))).pipe(
+            Effect.asVoid,
+          ),
         setAiGenerated: (assetId, aiGenerated) =>
-          run(db.update(assets).set({ aiGenerated }).where(eq(assets.assetId, assetId))).pipe(Effect.asVoid),
-        remove: (assetId) => run(db.delete(assets).where(eq(assets.assetId, assetId))).pipe(Effect.asVoid),
+          run(db.update(assets).set({ aiGenerated }).where(eq(assets.assetId, assetId))).pipe(
+            Effect.asVoid,
+          ),
+        remove: (assetId) =>
+          run(db.delete(assets).where(eq(assets.assetId, assetId))).pipe(Effect.asVoid),
         bytes: (workspaces) =>
           workspaces.length === 0
             ? Effect.succeed(0)
@@ -57,7 +66,12 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 db
                   .select({ bytes: sql<string>`COALESCE(SUM(${assets.byteSize}), 0)` })
                   .from(assets)
-                  .where(and(inArray(assets.workspaceId, [...workspaces]), ne(assets.status, "rejected"))),
+                  .where(
+                    and(
+                      inArray(assets.workspaceId, [...workspaces]),
+                      ne(assets.status, "rejected"),
+                    ),
+                  ),
               ).pipe(Effect.map((rows) => Number(rows[0]?.bytes ?? 0))),
         statuses: (assetIds) =>
           assetIds.length === 0
@@ -98,11 +112,16 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .where(
                   and(
                     eq(assets.workspaceId, workspaceId),
-                    ...Option.match(status, { onNone: () => [], onSome: (wanted) => [eq(assets.status, wanted)] }),
+                    ...Option.match(status, {
+                      onNone: () => [],
+                      onSome: (wanted) => [eq(assets.status, wanted)],
+                    }),
                     ...(search.kind === undefined ? [] : [inArray(assets.contentType, kindTypes)]),
                     ...(search.name === undefined
                       ? []
-                      : [sql`strpos(${assets.fileName}, ${search.name.toLocaleLowerCase("en")}) > 0`]),
+                      : [
+                          sql`strpos(${assets.fileName}, ${search.name.toLocaleLowerCase("en")}) > 0`,
+                        ]),
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
@@ -115,10 +134,15 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .limit(page.take + 1),
             );
             const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              decodeRow({ ...row, createdAt: DateTime.makeUnsafe(row.createdAt) }).pipe(Effect.orDie),
+              decodeRow({ ...row, createdAt: DateTime.makeUnsafe(row.createdAt) }).pipe(
+                Effect.orDie,
+              ),
             );
             const last = entries.at(-1);
-            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+            return {
+              entries,
+              cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
+            };
           }),
       };
     }),

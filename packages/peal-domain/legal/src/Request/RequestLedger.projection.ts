@@ -26,7 +26,10 @@ export const RequestLedgerLive = RequestLedger.toLayer(
         for (const { key, event, envelope } of batch) {
           const requestId = RequestId.make(key.id);
           if (event._tag === "AnswerCounted") {
-            yield* index.count(requestId, { accounts: event.accounts, connections: event.connections });
+            yield* index.count(requestId, {
+              accounts: event.accounts,
+              connections: event.connections,
+            });
             continue;
           }
           yield* index.put({
@@ -46,7 +49,8 @@ export const RequestLedgerLive = RequestLedger.toLayer(
         }
       }),
       rewrite: Effect.fn(function* (batch) {
-        for (const { key, after } of batch) if (after === undefined) yield* index.remove(RequestId.make(key.id));
+        for (const { key, after } of batch)
+          if (after === undefined) yield* index.remove(RequestId.make(key.id));
       }),
     };
   }),

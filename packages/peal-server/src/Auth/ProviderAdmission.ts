@@ -1,8 +1,8 @@
 import type { BetterAuthOptions } from "better-auth";
 import { getOAuthState } from "better-auth/api";
 import type { AuthHooks } from "./AuthOptions.ts";
-import { admitsSignUp } from "./SignUpGate.ts";
 import type { SignUpMode } from "./AuthSettings.ts";
+import { admitsSignUp } from "./SignUpGate.ts";
 
 type ValidateUserInfo = NonNullable<NonNullable<BetterAuthOptions["user"]>["validateUserInfo"]>;
 
@@ -34,10 +34,13 @@ export const providerRefusals = {
 export const googleVouchesFor = (email: string, hd: unknown) => {
   const address = email.trim().toLowerCase();
   const domain = address.slice(address.lastIndexOf("@") + 1);
-  return address.endsWith("@gmail.com") || (typeof hd === "string" && hd.trim().toLowerCase() === domain);
+  return (
+    address.endsWith("@gmail.com") || (typeof hd === "string" && hd.trim().toLowerCase() === domain)
+  );
 };
 
-const isAddress = (email: string) => email.length <= 254 && /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email);
+const isAddress = (email: string) =>
+  email.length <= 254 && /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email);
 
 const refusal = (error: string) => ({ error });
 
@@ -60,21 +63,32 @@ export const admitProviderUser =
     if (user.emailVerified !== true) return refusal(providerRefusals.unverified);
     const email = typeof user.email === "string" ? user.email : undefined;
     if (email === undefined || !isAddress(email)) return refusal(providerRefusals.invalid);
-    if (source.oauth?.providerId === "google" && !googleVouchesFor(email, source.oauth.profile?.["hd"])) {
+    if (
+      source.oauth?.providerId === "google" &&
+      !googleVouchesFor(email, source.oauth.profile?.["hd"])
+    ) {
       return refusal(providerRefusals.notAuthoritative);
     }
     if (source.action === "create-user") {
-      const state = (await getOAuthState().catch(() => null)) as { readonly invitationId?: unknown } | null;
+      const state = (await getOAuthState().catch(() => null)) as {
+        readonly invitationId?: unknown;
+      } | null;
       const invitationId = typeof state?.invitationId === "string" ? state.invitationId : undefined;
       const admitted = await admitsSignUp(ctx, mode, hooks, email, invitationId).catch(() => false);
       return admitted ? undefined : refusal(providerRefusals.invitationOnly);
     }
     if (typeof user.id !== "string") return refusal(providerRefusals.banned);
-    const account = (await ctx.context.internalAdapter.findUserById(user.id).catch(() => null)) as
-      | { readonly banned?: boolean | null; readonly banExpires?: Date | null; readonly twoFactorEnabled?: boolean | null }
-      | null;
+    const account = (await ctx.context.internalAdapter.findUserById(user.id).catch(() => null)) as {
+      readonly banned?: boolean | null;
+      readonly banExpires?: Date | null;
+      readonly twoFactorEnabled?: boolean | null;
+    } | null;
     if (account === null) return refusal(providerRefusals.banned);
-    const banned = account.banned === true && (account.banExpires == null || account.banExpires.getTime() > Date.now());
+    const banned =
+      account.banned === true &&
+      (account.banExpires == null || account.banExpires.getTime() > Date.now());
     if (banned) return refusal(providerRefusals.banned);
-    return account.twoFactorEnabled === true ? refusal(providerRefusals.twoStepPassword) : undefined;
+    return account.twoFactorEnabled === true
+      ? refusal(providerRefusals.twoStepPassword)
+      : undefined;
   };

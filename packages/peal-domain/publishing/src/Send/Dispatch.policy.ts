@@ -14,7 +14,10 @@ import { SendTarget } from "./SendTarget.saga.ts";
 export class Dispatch extends Domain.Policy(
   "Dispatch",
   { from: Post, on: [PublishingStarted, TargetRetried] },
-  { description: "Starts sending each target of a post whose time came, and each target a member retried." },
+  {
+    description:
+      "Starts sending each target of a post whose time came, and each target a member retried.",
+  },
 ) {}
 
 export const DispatchLive = Dispatch.toLayer(

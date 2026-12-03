@@ -21,8 +21,18 @@ export const ApprovalStep = Schema.Union([
     schedule: Schedule,
     at: Schema.DateTimeUtc,
   }),
-  Schema.TaggedStruct("Approved", { requestId: RequestId, by: UserId, late: Schema.Boolean, at: Schema.DateTimeUtc }),
-  Schema.TaggedStruct("Rejected", { requestId: RequestId, by: UserId, comment: Schema.NullOr(Schema.String), at: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("Approved", {
+    requestId: RequestId,
+    by: UserId,
+    late: Schema.Boolean,
+    at: Schema.DateTimeUtc,
+  }),
+  Schema.TaggedStruct("Rejected", {
+    requestId: RequestId,
+    by: UserId,
+    comment: Schema.NullOr(Schema.String),
+    at: Schema.DateTimeUtc,
+  }),
   Schema.TaggedStruct("Withdrawn", { requestId: RequestId, at: Schema.DateTimeUtc }),
 ]);
 export type ApprovalStep = typeof ApprovalStep.Type;
@@ -57,26 +67,63 @@ export class ApprovalHistory extends Domain.View(
           ...s.steps,
           // Asked again for another subject or time: the request before it ends.
           ...(s.pending === null ? [] : [{ _tag: "Withdrawn" as const, requestId: s.pending, at }]),
-          { _tag: "Requested" as const, requestId: e.requestId, by: e.requestedBy, asker: e.asker, schedule: e.schedule, at },
+          {
+            _tag: "Requested" as const,
+            requestId: e.requestId,
+            by: e.requestedBy,
+            asker: e.asker,
+            schedule: e.schedule,
+            at,
+          },
         ],
       }),
       PostApproved: (s, e, { at }) => ({
         ...s,
         pending: null,
-        steps: [...s.steps, { _tag: "Approved" as const, requestId: e.requestId, by: e.by, late: e.late, at }],
+        steps: [
+          ...s.steps,
+          { _tag: "Approved" as const, requestId: e.requestId, by: e.by, late: e.late, at },
+        ],
       }),
       PostRejected: (s, e, { at }) => ({
         ...s,
         pending: null,
-        steps: [...s.steps, { _tag: "Rejected" as const, requestId: e.requestId, by: e.by, comment: e.comment ?? null, at }],
+        steps: [
+          ...s.steps,
+          {
+            _tag: "Rejected" as const,
+            requestId: e.requestId,
+            by: e.by,
+            comment: e.comment ?? null,
+            at,
+          },
+        ],
       }),
       // Taken back, or moved to a time that needs no approval: the request that waited ends.
       PostUnscheduled: (s, _e, { at }) =>
-        s.pending === null ? s : { ...s, pending: null, steps: [...s.steps, { _tag: "Withdrawn" as const, requestId: s.pending, at }] },
+        s.pending === null
+          ? s
+          : {
+              ...s,
+              pending: null,
+              steps: [...s.steps, { _tag: "Withdrawn" as const, requestId: s.pending, at }],
+            },
       PostScheduled: (s, _e, { at }) =>
-        s.pending === null ? s : { ...s, pending: null, steps: [...s.steps, { _tag: "Withdrawn" as const, requestId: s.pending, at }] },
+        s.pending === null
+          ? s
+          : {
+              ...s,
+              pending: null,
+              steps: [...s.steps, { _tag: "Withdrawn" as const, requestId: s.pending, at }],
+            },
       PostCancelled: (s, _e, { at }) =>
-        s.pending === null ? s : { ...s, pending: null, steps: [...s.steps, { _tag: "Withdrawn" as const, requestId: s.pending, at }] },
+        s.pending === null
+          ? s
+          : {
+              ...s,
+              pending: null,
+              steps: [...s.steps, { _tag: "Withdrawn" as const, requestId: s.pending, at }],
+            },
     },
   },
   {
@@ -89,7 +136,8 @@ export class ApprovalHistory extends Domain.View(
 export const ApprovalHistoryLive = ApprovalHistory.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state.workspaceId === null) return yield* new PostNotFound({ postId: request.key.id });
+      if (state === null || state.workspaceId === null)
+        return yield* PostNotFound.make({ postId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

@@ -91,7 +91,9 @@ const toAttributes = (domain: Resend.Domain): DomainAttributes => ({
 const allDomains = Resend.listDomains.items({}).pipe(Stream.runCollect);
 
 const findByName = (name: string) =>
-  allDomains.pipe(Effect.map((domains) => Array.from(domains).find((domain) => domain.name === name)));
+  allDomains.pipe(
+    Effect.map((domains) => Array.from(domains).find((domain) => domain.name === name)),
+  );
 
 export const DomainProvider = () =>
   Provider.succeed(Domain, {
@@ -106,7 +108,8 @@ export const DomainProvider = () =>
 
     diff: Effect.fn(function* ({ news, olds, output }) {
       if (!isResolved(news)) return undefined;
-      if (output !== undefined && news.name !== output.name) return { action: "replace", deleteFirst: true } as const;
+      if (output !== undefined && news.name !== output.name)
+        return { action: "replace", deleteFirst: true } as const;
       if (news.region !== undefined && output !== undefined && news.region !== output.region) {
         return { action: "replace", deleteFirst: true } as const;
       }
@@ -158,7 +161,9 @@ export const DomainProvider = () =>
         (yield* Resend.createDomain({
           name: news.name,
           ...(news.region === undefined ? {} : { region: news.region }),
-          ...(news.customReturnPath === undefined ? {} : { custom_return_path: news.customReturnPath }),
+          ...(news.customReturnPath === undefined
+            ? {}
+            : { custom_return_path: news.customReturnPath }),
           ...desired,
         }).pipe(Effect.flatMap((created) => Resend.getDomain({ domain_id: created.id }))));
 

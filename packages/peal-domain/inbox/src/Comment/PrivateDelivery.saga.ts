@@ -10,8 +10,8 @@ import { Allowance } from "./Allowance.external.ts";
 import { Comment, privateReplyOf } from "./Comment.aggregate.ts";
 import { CommentId } from "./Comment.id.ts";
 import { EndPrivateReply } from "./EndPrivateReply.command.ts";
-import { Outcome } from "./Reply.ts";
 import { claimIdOf, ReplyId } from "./Reply.id.ts";
+import { Outcome } from "./Reply.ts";
 import { StartPrivateReply } from "./StartPrivateReply.command.ts";
 
 const Plan = Schema.Union([
@@ -19,7 +19,10 @@ const Plan = Schema.Union([
   Schema.TaggedStruct("Done", {}),
 ]);
 
-const Called = Schema.Union([Schema.TaggedStruct("Called", { outcome: Outcome }), Schema.TaggedStruct("Stopped", {})]);
+const Called = Schema.Union([
+  Schema.TaggedStruct("Called", { outcome: Outcome }),
+  Schema.TaggedStruct("Stopped", {}),
+]);
 type Called = typeof Called.Type;
 
 /**
@@ -32,7 +35,10 @@ type Called = typeof Called.Type;
 export class PrivateDelivery extends Domain.Saga(
   "PrivateDelivery",
   { key: ReplyId, input: { commentId: CommentId, replyId: ReplyId } },
-  { description: "Sends one private reply to a comment's author, once: a call that may have left is looked up, never sent again." },
+  {
+    description:
+      "Sends one private reply to a comment's author, once: a call that may have left is looked up, never sent again.",
+  },
 ) {}
 
 export const PrivateDeliveryLive = PrivateDelivery.toLayer(
@@ -55,7 +61,11 @@ export const PrivateDeliveryLive = PrivateDelivery.toLayer(
         ),
       });
       if (plan._tag === "Done") return;
-      const claim = { claimId: claimIdOf(replyId), workspaceId: plan.workspaceId, at: plan.writtenAt };
+      const claim = {
+        claimId: claimIdOf(replyId),
+        workspaceId: plan.workspaceId,
+        at: plan.writtenAt,
+      };
 
       const granted = yield* Activity.make({
         name: "claim",
@@ -69,20 +79,35 @@ export const PrivateDeliveryLive = PrivateDelivery.toLayer(
         yield* Activity.make({
           name: "refused",
           execute: comments.send(
-            new EndPrivateReply({ commentId, replyId, outcome: { _tag: "Failed", reason: "limitReached" } }),
+            EndPrivateReply.make({
+              commentId,
+              replyId,
+              outcome: { _tag: "Failed", reason: "limitReached" },
+            }),
           ),
         });
         return;
       }
 
       const ask = (lookUp: boolean, socialAccountId: SocialAccountId, startedAt: DateTime.Utc) =>
-        (lookUp ? gate.findPrivateReply : gate.replyPrivately)({ socialAccountId, commentId, replyId, startedAt }).pipe(
+        (lookUp ? gate.findPrivateReply : gate.replyPrivately)({
+          socialAccountId,
+          commentId,
+          replyId,
+          startedAt,
+        }).pipe(
           Effect.map((answer): Called => ({ _tag: "Called", outcome: answer })),
           Effect.catchTag("ReplyRefused", (refused) =>
-            Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Failed", reason: refused.reason } }),
+            Effect.succeed<Called>({
+              _tag: "Called",
+              outcome: { _tag: "Failed", reason: refused.reason },
+            }),
           ),
           Effect.catchDefect(() =>
-            Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Unconfirmed", reason: "adapterFailure" } }),
+            Effect.succeed<Called>({
+              _tag: "Called",
+              outcome: { _tag: "Unconfirmed", reason: "adapterFailure" },
+            }),
           ),
         );
 
@@ -92,9 +117,13 @@ export const PrivateDeliveryLive = PrivateDelivery.toLayer(
         execute: Effect.gen(function* () {
           const s = yield* comments.get(commentId);
           const reply = privateReplyOf(s, replyId);
-          if (s._tag !== "Known" || reply?.status._tag !== "Pending") return { _tag: "Stopped" } as Called;
-          if (reply.status.attemptedAt !== null) return yield* ask(true, s.socialAccountId, reply.status.attemptedAt);
-          const { reply: started } = yield* comments.send(new StartPrivateReply({ commentId, replyId }));
+          if (s._tag !== "Known" || reply?.status._tag !== "Pending")
+            return { _tag: "Stopped" } as Called;
+          if (reply.status.attemptedAt !== null)
+            return yield* ask(true, s.socialAccountId, reply.status.attemptedAt);
+          const { reply: started } = yield* comments.send(
+            StartPrivateReply.make({ commentId, replyId }),
+          );
           return started.call._tag === "Send"
             ? yield* ask(false, started.call.socialAccountId, started.call.startedAt)
             : ({ _tag: "Stopped" } as Called);
@@ -104,16 +133,24 @@ export const PrivateDeliveryLive = PrivateDelivery.toLayer(
       if (called._tag === "Stopped") {
         yield* Activity.make({
           name: "release",
-          execute: comments.get(commentId).pipe(
-            Effect.flatMap((s) => (privateReplyOf(s, replyId)?.status._tag === "Failed" ? allowance.release(claim) : Effect.void)),
-          ),
+          execute: comments
+            .get(commentId)
+            .pipe(
+              Effect.flatMap((s) =>
+                privateReplyOf(s, replyId)?.status._tag === "Failed"
+                  ? allowance.release(claim)
+                  : Effect.void,
+              ),
+            ),
         });
         return;
       }
 
       yield* Activity.make({
         name: "end",
-        execute: comments.send(new EndPrivateReply({ commentId, replyId, outcome: called.outcome })),
+        execute: comments.send(
+          EndPrivateReply.make({ commentId, replyId, outcome: called.outcome }),
+        ),
       });
     });
   }),

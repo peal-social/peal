@@ -25,12 +25,15 @@ export type UrlProblem = typeof UrlProblem.Type;
 /** The address as an endpoint keeps it, or why it is refused. */
 export const parseUrl = (
   input: string,
-): { readonly _tag: "Url"; readonly url: Url } | { readonly _tag: "Refused"; readonly problem: UrlProblem } => {
+):
+  | { readonly _tag: "Url"; readonly url: Url }
+  | { readonly _tag: "Refused"; readonly problem: UrlProblem } => {
   if (input.length > maxUrlLength) return { _tag: "Refused", problem: "tooLong" };
   if (!URL.canParse(input)) return { _tag: "Refused", problem: "malformed" };
   const url = new URL(input);
   if (url.protocol !== "https:" || url.port !== "") return { _tag: "Refused", problem: "notHttps" };
-  if (url.username !== "" || url.password !== "") return { _tag: "Refused", problem: "credentials" };
+  if (url.username !== "" || url.password !== "")
+    return { _tag: "Refused", problem: "credentials" };
   url.hash = "";
   return { _tag: "Url", url: Url.make(url.href) };
 };

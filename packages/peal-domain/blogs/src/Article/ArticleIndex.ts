@@ -6,13 +6,21 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { pageCursor } from "peal-domain-shared/PageCursor";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ArticleId } from "./Article.id.ts";
 import { SitePlatform } from "./SiteRules.ts";
 
 /** Where an article stands on the list, by the names of `Status`. */
-export const Listed = Schema.Literals(["draft", "scheduled", "publishing", "published", "failed", "unconfirmed"]);
+export const Listed = Schema.Literals([
+  "draft",
+  "scheduled",
+  "publishing",
+  "published",
+  "failed",
+  "unconfirmed",
+]);
 export type Listed = typeof Listed.Type;
 
 /**
@@ -36,7 +44,9 @@ export const ArticleRow = Schema.Struct({
 export type ArticleRow = typeof ArticleRow.Type;
 
 /** What a change of an article writes: the fields it moves. */
-export type ArticleChange = Partial<Pick<ArticleRow, "title" | "status" | "scheduledAt" | "unpublished">>;
+export type ArticleChange = Partial<
+  Pick<ArticleRow, "title" | "status" | "scheduledAt" | "unpublished">
+>;
 
 /** What a list asks for: one status, one website, or all. */
 export interface Filter {
@@ -47,13 +57,16 @@ export interface Filter {
 /** Where a page ends, newest first: the last article's time, then its id. */
 const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+const PageCursor = pageCursor(PageEnd);
 
 export const cursorOf = (row: ArticleRow): string =>
-  Schema.encodeSync(PageCursor)({ createdAt: DateTime.toEpochMillis(row.createdAt), id: row.articleId });
+  PageCursor.encode({
+    createdAt: DateTime.toEpochMillis(row.createdAt),
+    id: row.articleId,
+  });
 
 /** Where the next page starts; none for a string that is no cursor of this list. */
-export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /**
  * Every workspace's articles, outside the model: the `ArticleLedger`
@@ -85,11 +98,17 @@ export class ArticleIndex extends Context.Service<
     /** The site took the update: the title kept aside becomes the article's; false drops it. */
     readonly settle: (articleId: ArticleId, taken: boolean) => Effect.Effect<void>;
     /** The article shows these files too. */
-    readonly show: (articleId: ArticleId, assetIds: ReadonlyArray<MediaAssetId>) => Effect.Effect<void>;
+    readonly show: (
+      articleId: ArticleId,
+      assetIds: ReadonlyArray<MediaAssetId>,
+    ) => Effect.Effect<void>;
     /** The article no longer shows this file. */
     readonly hide: (articleId: ArticleId, assetId: MediaAssetId) => Effect.Effect<void>;
     /** The workspace's articles that show the file. */
-    readonly showing: (workspaceId: WorkspaceId, assetId: MediaAssetId) => Effect.Effect<ReadonlyArray<ArticleId>>;
+    readonly showing: (
+      workspaceId: WorkspaceId,
+      assetId: MediaAssetId,
+    ) => Effect.Effect<ReadonlyArray<ArticleId>>;
     /** Every article of the workspace. */
     readonly ofWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<ReadonlyArray<ArticleId>>;
   }
@@ -99,10 +118,12 @@ const newestFirst = (a: ArticleRow, b: ArticleRow): number =>
   DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
   (a.articleId < b.articleId ? 1 : a.articleId > b.articleId ? -1 : 0);
 
-const after = (end: PageEnd) => (row: ArticleRow): boolean => {
-  const at = DateTime.toEpochMillis(row.createdAt);
-  return at < end.createdAt || (at === end.createdAt && row.articleId < end.id);
-};
+const after =
+  (end: PageEnd) =>
+  (row: ArticleRow): boolean => {
+    const at = DateTime.toEpochMillis(row.createdAt);
+    return at < end.createdAt || (at === end.createdAt && row.articleId < end.id);
+  };
 
 const wanted = <A>(option: Option.Option<A>, value: A) =>
   Option.match(option, { onNone: () => true, onSome: (one) => one === value });
@@ -113,7 +134,10 @@ export const memoryArticleIndex = () => {
   const shown = new Map<string, Set<MediaAssetId>>();
   const staged = new Map<string, string>();
   return Layer.succeed(ArticleIndex, {
-    insert: (row) => Effect.sync(() => void (rows.has(row.articleId) ? undefined : rows.set(row.articleId, row))),
+    insert: (row) =>
+      Effect.sync(() => {
+        if (!rows.has(row.articleId)) rows.set(row.articleId, row);
+      }),
     update: (articleId, change) =>
       Effect.sync(() => {
         const row = rows.get(articleId);
@@ -138,15 +162,22 @@ export const memoryArticleIndex = () => {
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
         const entries = found.slice(0, page.take);
         const last = entries.at(-1);
-        return { entries, cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null };
+        return {
+          entries,
+          cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
       }),
-    stage: (articleId, title) => Effect.sync(() => void (rows.has(articleId) ? staged.set(articleId, title) : undefined)),
+    stage: (articleId, title) =>
+      Effect.sync(() => {
+        if (rows.has(articleId)) staged.set(articleId, title);
+      }),
     settle: (articleId, taken) =>
       Effect.sync(() => {
         const title = staged.get(articleId);
         const row = rows.get(articleId);
         staged.delete(articleId);
-        if (taken && title !== undefined && row !== undefined) rows.set(articleId, { ...row, title });
+        if (taken && title !== undefined && row !== undefined)
+          rows.set(articleId, { ...row, title });
       }),
     show: (articleId, assetIds) =>
       Effect.sync(() => {
@@ -158,7 +189,10 @@ export const memoryArticleIndex = () => {
     showing: (workspaceId, assetId) =>
       Effect.sync(() =>
         [...shown.entries()]
-          .filter(([articleId, set]) => set.has(assetId) && rows.get(articleId)?.workspaceId === workspaceId)
+          .filter(
+            ([articleId, set]) =>
+              set.has(assetId) && rows.get(articleId)?.workspaceId === workspaceId,
+          )
           .map(([articleId]) => ArticleId.make(articleId))
           .sort(),
       ),

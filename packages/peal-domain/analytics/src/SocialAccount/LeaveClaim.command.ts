@@ -8,7 +8,10 @@ import { ClaimKey } from "./Claim.id.ts";
  * connected to the workspace again within the week, takes its metrics back,
  * unless `returnable` is false (a data deletion, an erasure, a move).
  */
-export class ClaimLeft extends Domain.Event("ClaimLeft", { socialAccountId: SocialAccountId, returnable: Schema.Boolean }) {}
+export class ClaimLeft extends Domain.Event("ClaimLeft", {
+  socialAccountId: SocialAccountId,
+  returnable: Schema.Boolean,
+}) {}
 
 /** Let go of a claim its social account no longer holds. `Departure` sends it. A claim another social account holds records nothing. */
 export class LeaveClaim extends Domain.Command(

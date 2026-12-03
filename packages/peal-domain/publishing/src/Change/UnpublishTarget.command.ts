@@ -15,7 +15,10 @@ import { ChangeId, ChangeKind, ChangeRefusal, PartToChange } from "./Change.ts";
 export class NotChangeable extends Domain.Rejection(
   "NotChangeable",
   { reason: ChangeRefusal },
-  { httpApiStatus: 409, description: "The post cannot be changed on this social account now: the reason says why." },
+  {
+    httpApiStatus: 409,
+    description: "The post cannot be changed on this social account now: the reason says why.",
+  },
 ) {}
 
 /**

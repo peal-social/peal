@@ -24,21 +24,30 @@ export const Interval = Schema.Struct({
   count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   unit: Unit,
 }).check(
-  Schema.makeFilter((interval: { readonly count: number; readonly unit: Unit }) => interval.count <= maxInterval[interval.unit], {
-    expected: "at most 365 days, 52 weeks or 12 months",
-  }),
+  Schema.makeFilter(
+    (interval: { readonly count: number; readonly unit: Unit }) =>
+      interval.count <= maxInterval[interval.unit],
+    {
+      expected: "at most 365 days, 52 weeks or 12 months",
+    },
+  ),
 );
 export type Interval = typeof Interval.Type;
 
 /** How a rule ends: after so many occurrences, its source counted, on a last day, both, or neither (then `maxOccurrences`). */
 export const Ending = Schema.Struct({
-  count: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: minOccurrences, maximum: maxOccurrences }))),
+  count: Schema.NullOr(
+    Schema.Int.check(Schema.isBetween({ minimum: minOccurrences, maximum: maxOccurrences })),
+  ),
   until: Schema.NullOr(LocalDate),
 });
 export type Ending = typeof Ending.Type;
 
 const daysIn = (year: number, month: number): number =>
-  addDays(month === 12 ? { year: year + 1, month: 1, day: 1 } : { year, month: month + 1, day: 1 }, -1).day;
+  addDays(
+    month === 12 ? { year: year + 1, month: 1, day: 1 } : { year, month: month + 1, day: 1 },
+    -1,
+  ).day;
 
 // `months` months after `date`, on the same day, or the month's last when it
 // is shorter: 31 January and a month is 28 February.
@@ -62,10 +71,18 @@ const timeOf = (at: DateTime.Utc, timeZone: TimeZone): LocalTime => {
  * monthly is 28 February, then 31 March. A time the clocks skip moves to
  * the moment they jump.
  */
-export const dueAt = (interval: Interval, anchor: DateTime.Utc, timeZone: TimeZone, step: number): DateTime.Utc => {
+export const dueAt = (
+  interval: Interval,
+  anchor: DateTime.Utc,
+  timeZone: TimeZone,
+  step: number,
+): DateTime.Utc => {
   const date = localDateOf(anchor, timeZone);
   const span = interval.count * step;
-  const day = interval.unit === "months" ? addMonths(date, span) : addDays(date, interval.unit === "weeks" ? span * 7 : span);
+  const day =
+    interval.unit === "months"
+      ? addMonths(date, span)
+      : addDays(date, interval.unit === "weeks" ? span * 7 : span);
   return fromWallClock(day, timeOf(anchor, timeZone), timeZone);
 };
 
@@ -76,7 +93,12 @@ const dayLength = 86_400_000;
  * after the anchor at the earliest. Missed intervals are skipped, never
  * made up for.
  */
-export const nextDueAfter = (interval: Interval, anchor: DateTime.Utc, timeZone: TimeZone, after: DateTime.Utc): DateTime.Utc => {
+export const nextDueAfter = (
+  interval: Interval,
+  anchor: DateTime.Utc,
+  timeZone: TimeZone,
+  after: DateTime.Utc,
+): DateTime.Utc => {
   const from = localDateOf(anchor, timeZone);
   const to = localDateOf(after, timeZone);
   // A step a little before the answer, so the walk is short: daylight
@@ -97,7 +119,12 @@ export const nextDueAfter = (interval: Interval, anchor: DateTime.Utc, timeZone:
 const dayNumber = (date: LocalDate) => date.year * 10_000 + date.month * 100 + date.day;
 
 /** Whether the `number`-th occurrence, going out at `at`, is one the rule still makes: within its count and its last day. */
-export const isWithinEnding = (ending: Ending, timeZone: TimeZone, number: number, at: DateTime.Utc): boolean =>
+export const isWithinEnding = (
+  ending: Ending,
+  timeZone: TimeZone,
+  number: number,
+  at: DateTime.Utc,
+): boolean =>
   number <= (ending.count ?? maxOccurrences) &&
   number <= maxOccurrences &&
   (ending.until === null || dayNumber(localDateOf(at, timeZone)) <= dayNumber(ending.until));

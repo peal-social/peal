@@ -5,13 +5,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { Part } from "../Link/Part.ts";
+import { type CalendarDay } from "peal-domain-shared/CalendarDay";
+import { pageCursor } from "peal-domain-shared/PageCursor";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "../Link/Link.id.ts";
-import { type CalendarDay } from "peal-domain-shared/CalendarDay";
+import { Part } from "../Link/Part.ts";
 import { type ClickRange, inRange } from "./ClickRange.ts";
 
 /** One short link as the index keeps it. In production: today's `short-links.links` row. */
@@ -35,14 +36,17 @@ export type ListedLink = typeof ListedLink.Type;
 /** Where a page ends, newest first: the last link's create time, then its code. */
 const PageEnd = Schema.Struct({ createdAt: Schema.Number, code: ShortCode });
 type PageEnd = typeof PageEnd.Type;
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+const PageCursor = pageCursor(PageEnd);
 
 /** The `after` a page's last row gives the next page. */
 export const cursorOf = (row: LinkRow): string =>
-  Schema.encodeSync(PageCursor)({ createdAt: DateTime.toEpochMillis(row.createdAt), code: row.code });
+  PageCursor.encode({
+    createdAt: DateTime.toEpochMillis(row.createdAt),
+    code: row.code,
+  });
 
 /** Where the next page starts; none for a string that is no cursor of this order. */
-export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Which of a workspace's links the list shows. */
 export interface LinkFilter {
@@ -77,10 +81,12 @@ const newestFirst = (a: LinkRow, b: LinkRow): number =>
   DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
   (a.code < b.code ? 1 : a.code > b.code ? -1 : 0);
 
-const after = (end: PageEnd) => (row: LinkRow): boolean => {
-  const at = DateTime.toEpochMillis(row.createdAt);
-  return at < end.createdAt || (at === end.createdAt && row.code < end.code);
-};
+const after =
+  (end: PageEnd) =>
+  (row: LinkRow): boolean => {
+    const at = DateTime.toEpochMillis(row.createdAt);
+    return at < end.createdAt || (at === end.createdAt && row.code < end.code);
+  };
 
 /** An index in memory, for stories and tests. */
 export const memoryLinkIndex = () => {
@@ -108,8 +114,14 @@ export const memoryLinkIndex = () => {
           .filter(
             (row) =>
               row.workspaceId === workspaceId &&
-              Option.match(filter.socialAccountId, { onNone: () => true, onSome: (id) => id === row.socialAccountId }) &&
-              Option.match(filter.postId, { onNone: () => true, onSome: (id) => id === row.postId }),
+              Option.match(filter.socialAccountId, {
+                onNone: () => true,
+                onSome: (id) => id === row.socialAccountId,
+              }) &&
+              Option.match(filter.postId, {
+                onNone: () => true,
+                onSome: (id) => id === row.postId,
+              }),
           )
           .sort(newestFirst)
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
@@ -121,7 +133,10 @@ export const memoryLinkIndex = () => {
           return { ...row, clicks };
         });
         const last = entries.at(-1);
-        return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+        return {
+          entries,
+          cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
       }),
   });
 };

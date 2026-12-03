@@ -21,8 +21,6 @@ export interface AccountOutputs {
 export const accountStage = "peal";
 
 /** The typed handle of the Account stack (`yield* Account.stage.peal`). */
-export class Account extends Alchemy.Stack<
-  Account,
-  AccountOutputs,
-  typeof accountStage
->()("Account") {}
+export class Account extends Alchemy.Stack<Account, AccountOutputs, typeof accountStage>()(
+  "Account",
+) {}

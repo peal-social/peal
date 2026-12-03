@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SignedRequest, Signer } from "../Systems/Signer.ts";
 import { Asset } from "./Asset.aggregate.ts";
 import { AssetNotFound } from "./AssetNotFound.rejection.ts";
@@ -49,7 +49,9 @@ export class Delivery extends Domain.Query(
     input: {
       workspaceId: WorkspaceId,
       assetId: MediaAssetId,
-      minutes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxDownloadMinutes }))),
+      minutes: Schema.optionalKey(
+        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxDownloadMinutes })),
+      ),
     },
     success: Delivered,
     rejects: [AssetNotFound, NotPublishable],
@@ -67,16 +69,26 @@ export const DeliveryLive = Delivery.toLayer(
     return Effect.fn(function* ({ workspaceId, assetId, minutes }) {
       const s = yield* assets.get(assetId);
       if (
-        !(s._tag === "Pending" || s._tag === "Uploaded" || s._tag === "Ready" || s._tag === "Rejected") ||
+        !(
+          s._tag === "Pending" ||
+          s._tag === "Uploaded" ||
+          s._tag === "Ready" ||
+          s._tag === "Rejected"
+        ) ||
         s.facts.workspaceId !== workspaceId
       ) {
-        return yield* new AssetNotFound({ assetId });
+        return yield* AssetNotFound.make({ assetId });
       }
-      if (s._tag !== "Ready") return yield* new NotPublishable({ assetId, reason: "notReady", status: statusOf(s) });
+      if (s._tag !== "Ready")
+        return yield* NotPublishable.make({ assetId, reason: "notReady", status: statusOf(s) });
       const { facts } = s;
       const kind = kindOf(facts.contentType);
-      if (kind === "audio") return yield* new NotPublishable({ assetId, reason: "audio", status: "ready" });
-      const expiresAt = DateTime.addDuration(yield* DateTime.now, Duration.minutes(minutes ?? defaultDownloadMinutes));
+      if (kind === "audio")
+        return yield* NotPublishable.make({ assetId, reason: "audio", status: "ready" });
+      const expiresAt = DateTime.addDuration(
+        yield* DateTime.now,
+        Duration.minutes(minutes ?? defaultDownloadMinutes),
+      );
       return {
         assetId,
         contentType: facts.contentType,

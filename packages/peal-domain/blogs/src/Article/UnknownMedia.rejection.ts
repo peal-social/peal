@@ -6,5 +6,8 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 export class UnknownMedia extends Domain.Rejection(
   "UnknownMedia",
   { assetIds: Schema.NonEmptyArray(MediaAssetId) },
-  { httpApiStatus: 422, description: "The article shows files the library does not have ready as images." },
+  {
+    httpApiStatus: 422,
+    description: "The article shows files the library does not have ready as images.",
+  },
 ) {}

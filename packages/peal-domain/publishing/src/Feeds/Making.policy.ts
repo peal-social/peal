@@ -1,26 +1,26 @@
-import type * as DateTime from "effect/DateTime";
 import * as Domain from "@alchemy.run/domain";
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { sendOnBehalf } from "../Post/Behalf.ts";
 import type { Content } from "../Post/Content.ts";
 import { CreatePost } from "../Post/CreatePost.command.ts";
 import { Creating } from "../Post/Creating.decision.ts";
-import { Known } from "../Rules/Known.context.ts";
 import { Members } from "../Post/Members.external.ts";
 import { SendPost } from "../Post/SendPost.command.ts";
 import type { Destination } from "../Post/Target.ts";
 import { QueueId } from "../Queue/Slot.id.ts";
+import { Known } from "../Rules/Known.context.ts";
 import { Saved } from "../Saved/Saved.aggregate.ts";
-import type { Entry, ItemReason } from "./Entry.ts";
-import type { FeedId } from "./Feed.id.ts";
-import { Feed } from "./Feed.aggregate.ts";
-import type { Following } from "./FeedState.ts";
-import { ClaimItem } from "./ClaimItem.command.ts";
 import { ClaimingItem } from "./ClaimingItem.decision.ts";
+import { ClaimItem } from "./ClaimItem.command.ts";
+import type { Entry, ItemReason } from "./Entry.ts";
+import { Feed } from "./Feed.aggregate.ts";
+import type { FeedId } from "./Feed.id.ts";
+import type { Following } from "./FeedState.ts";
 import { Item, RecordItem } from "./Item.aggregate.ts";
 import { commandIdOf, itemKeyOf, postIdOf } from "./Item.id.ts";
 import { ItemsFound } from "./RecordRead.command.ts";
@@ -75,7 +75,10 @@ const targetsOf = (feed: Following, postId: PostId): ReadonlyArray<Destination> 
 export class Making extends Domain.Policy(
   "Making",
   { from: Feed, on: [ItemsFound] },
-  { description: "Makes a post of each new item a feed's read found, as whoever started the feed, each item once." },
+  {
+    description:
+      "Makes a post of each new item a feed's read found, as whoever started the feed, each item once.",
+  },
 ) {}
 
 /** The runtime's context, which every external system's call needs and the platform provides each run. */
@@ -91,11 +94,20 @@ export const MakingLive = Making.toLayer(
     const saved = yield* Saved;
     // What sending a post on the starter's behalf reaches, provided to each run.
     // Less the runtime's own context, which the platform gives each run.
-    const reach = yield* Effect.context<Exclude<Effect.Services<ReturnType<typeof sendOnBehalf>>, Runtime>>();
+    const reach =
+      yield* Effect.context<Exclude<Effect.Services<ReturnType<typeof sendOnBehalf>>, Runtime>>();
 
     // A draft, made as the starter is now; `false` when they are gone or may not write posts.
-    const draft = Effect.fn(function* (feed: Following, postId: PostId, content: Content, commandId: string) {
-      const member = yield* members.now({ workspaceId: feed.workspaceId, userId: feed.starter.userId });
+    const draft = Effect.fn(function* (
+      feed: Following,
+      postId: PostId,
+      content: Content,
+      commandId: string,
+    ) {
+      const member = yield* members.now({
+        workspaceId: feed.workspaceId,
+        userId: feed.starter.userId,
+      });
       if (member._tag === "Gone") return false;
       const actor = {
         _tag: "Member" as const,
@@ -105,17 +117,38 @@ export const MakingLive = Making.toLayer(
         ...(feed.starter.via === undefined ? {} : { via: feed.starter.via }),
       };
       const made = yield* creating
-        .send(new CreatePost({ postId, workspaceId: feed.workspaceId, content, targets: targetsOf(feed, postId) }), { commandId })
-        .pipe(Effect.provideService(CurrentActor, actor), Effect.provideService(Known, { socialAccounts: [], files: [] }), Effect.result);
+        .send(
+          CreatePost.make({
+            postId,
+            workspaceId: feed.workspaceId,
+            content,
+            targets: targetsOf(feed, postId),
+          }),
+          { commandId },
+        )
+        .pipe(
+          Effect.provideService(CurrentActor, actor),
+          Effect.provideService(Known, { socialAccounts: [], files: [] }),
+          Effect.result,
+        );
       return Result.isSuccess(made) || made.failure._tag === "PostExists";
     });
 
-    const make = Effect.fn(function* (feedId: FeedId, feed: Following, entry: Entry, at: DateTime.Utc) {
+    const make = Effect.fn(function* (
+      feedId: FeedId,
+      feed: Following,
+      entry: Entry,
+      at: DateTime.Utc,
+    ) {
       const itemKey = itemKeyOf(feedId, entry.digest);
-      const record = (outcome: "made" | "heldBack" | "skipped", reason: ItemReason | null, postId: PostId | null) =>
-        items.send(new RecordItem({ itemKey, outcome, reason, postId }));
-      const stop = (reason: "starterGone" | "queueGone") => feeds.send(new StopFeed({ feedId, reason }));
-      const { reply } = yield* claiming.send(new ClaimItem({ feedId, itemKey }));
+      const record = (
+        outcome: "made" | "heldBack" | "skipped",
+        reason: ItemReason | null,
+        postId: PostId | null,
+      ) => items.send(RecordItem.make({ itemKey, outcome, reason, postId }));
+      const stop = (reason: "starterGone" | "queueGone") =>
+        feeds.send(StopFeed.make({ feedId, reason }));
+      const { reply } = yield* claiming.send(ClaimItem.make({ feedId, itemKey }));
       if (!reply.go) return "on" as const;
       const text = writtenFrom(feed.template, entry);
       if (text === undefined) {
@@ -142,7 +175,7 @@ export const MakingLive = Making.toLayer(
           : yield* sendOnBehalf(
               feed.workspaceId,
               feed.starter,
-              new SendPost({
+              SendPost.make({
                 postId,
                 workspaceId: feed.workspaceId,
                 content,

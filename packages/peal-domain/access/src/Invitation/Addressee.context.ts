@@ -7,6 +7,7 @@ import type { AddressDigest } from "./AddressDigest.id.ts";
  * `null` when the address did not come plain. Asked on each invitation,
  * never kept apart from the invitation.
  */
-export class Addressee extends Context.Service<Addressee, { readonly digest: AddressDigest | null }>()(
-  "Peal/Access/Addressee",
-) {}
+export class Addressee extends Context.Service<
+  Addressee,
+  { readonly digest: AddressDigest | null }
+>()("Peal/Access/Addressee") {}

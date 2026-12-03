@@ -70,7 +70,10 @@ export class ThreadIndex extends Context.Service<
   ThreadIndex,
   {
     readonly follow: (row: DueRow) => Effect.Effect<void>;
-    readonly reschedule: (threadId: ThreadId, nextReadAt: DateTime.Utc | null) => Effect.Effect<void>;
+    readonly reschedule: (
+      threadId: ThreadId,
+      nextReadAt: DateTime.Utc | null,
+    ) => Effect.Effect<void>;
     readonly remove: (threadId: ThreadId) => Effect.Effect<void>;
     /** The threads due at `before`, those that waited longest first, at most `limit`. */
     readonly due: (before: DateTime.Utc, limit: number) => Effect.Effect<ReadonlyArray<DueRow>>;
@@ -110,10 +113,15 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
         const all = [...rows.values()]
           .filter((row) => row.workspaceId === workspaceId)
           .map((row): ThreadRow => {
-            const own = [...comments.facts.values()].filter((fact) => fact.threadId === row.threadId);
-            const others = own.filter((fact) => fact.shown && fact.expiredAt === null && !fact.fromSocialAccount);
+            const own = [...comments.facts.values()].filter(
+              (fact) => fact.threadId === row.threadId,
+            );
+            const others = own.filter(
+              (fact) => fact.shown && fact.expiredAt === null && !fact.fromSocialAccount,
+            );
             let last: DateTime.Utc | null = null;
-            for (const fact of others) if (last === null || ms(fact.writtenAt) > ms(last)) last = fact.writtenAt;
+            for (const fact of others)
+              if (last === null || ms(fact.writtenAt) > ms(last)) last = fact.writtenAt;
             return {
               threadId: row.threadId,
               socialAccountId: row.socialAccountId,
@@ -122,20 +130,25 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
               publishedAt: row.publishedAt,
               status: row.nextReadAt === null ? "ended" : "reading",
               comments: others.length,
-              unanswered: others.filter((fact) => unanswered(fact, own, comments.marks.get(fact.commentId))).length,
+              unanswered: others.filter((fact) =>
+                unanswered(fact, own, comments.marks.get(fact.commentId)),
+              ).length,
               lastCommentAt: last,
             };
           })
           .filter(
             (row) =>
               (filter.status === undefined || row.status === filter.status) &&
-              (filter.socialAccountId === undefined || row.socialAccountId === filter.socialAccountId) &&
+              (filter.socialAccountId === undefined ||
+                row.socialAccountId === filter.socialAccountId) &&
               (filter.threadId === undefined || row.threadId === filter.threadId) &&
               (filter.waiting === undefined || row.unanswered > 0 === filter.waiting),
           )
           .map((row) => ({ at: row.publishedAt, id: row.threadId, row }))
           .sort(newestFirst)
-          .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));
+          .filter((entry) =>
+            Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),
+          );
         const entries = all.slice(0, page.take);
         const last = entries.at(-1);
         return {
@@ -146,4 +159,5 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
   });
 
 /** An index in memory over no comments, for stories that list nothing. */
-export const memoryThreadIndex = () => memoryThreadIndexOf(new Map(), { facts: new Map(), marks: new Map() });
+export const memoryThreadIndex = () =>
+  memoryThreadIndexOf(new Map(), { facts: new Map(), marks: new Map() });

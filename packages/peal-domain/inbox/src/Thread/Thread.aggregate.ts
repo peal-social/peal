@@ -1,20 +1,20 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { Platform } from "../Platform.ts";
+import { nextReadOf, putOffFor } from "./Cadence.ts";
 import { CloseThread } from "./CloseThread.command.ts";
 import { EndThread } from "./EndThread.command.ts";
 import { CommentsExpired, ExpireComments } from "./ExpireComments.command.ts";
 import { ThreadFollowed } from "./FollowThread.command.ts";
 import { ReadPutOff, RecordRead, ThreadRead } from "./RecordRead.command.ts";
 import { RemoveThread, ThreadRemoved } from "./RemoveThread.command.ts";
-import { nextReadOf, putOffFor } from "./Cadence.ts";
-import { EndReason, ThreadEnded } from "./ThreadEnded.event.ts";
 import { ThreadId } from "./Thread.id.ts";
+import { EndReason, ThreadEnded } from "./ThreadEnded.event.ts";
 
 /** Whether a thread is still read, and when next; or why it stopped, and when. */
 export const Reading = Schema.Union([
@@ -71,16 +71,18 @@ export class Thread extends Domain.Aggregate(
         const result = cmd.result;
         switch (result._tag) {
           case "Missing":
-            return [new ThreadEnded({ reason: "missing" })];
+            return [ThreadEnded.make({ reason: "missing" })];
           case "Unsupported":
-            return [new ThreadEnded({ reason: "unsupported" })];
+            return [ThreadEnded.make({ reason: "unsupported" })];
           case "PutOff":
-            return [new ReadPutOff({ nextReadAt: DateTime.addDuration(now, putOffFor) })];
+            return [ReadPutOff.make({ nextReadAt: DateTime.addDuration(now, putOffFor) })];
           case "Read": {
             const known = new Set<string>(s.comments);
-            const received = result.seen.filter((id, i) => !known.has(id) && result.seen.indexOf(id) === i);
+            const received = result.seen.filter(
+              (id, i) => !known.has(id) && result.seen.indexOf(id) === i,
+            );
             return [
-              new ThreadRead({
+              ThreadRead.make({
                 complete: result.complete,
                 received,
                 nextReadAt: nextReadOf(s.publishedAt, now),
@@ -90,19 +92,25 @@ export class Thread extends Domain.Aggregate(
           }
         }
       },
-      CloseThread: (s) => (s._tag === "Followed" && s.reading._tag === "Reading" ? [new ThreadEnded({ reason: "window" })] : []),
+      CloseThread: (s) =>
+        s._tag === "Followed" && s.reading._tag === "Reading"
+          ? [ThreadEnded.make({ reason: "window" })]
+          : [],
       EndThread: (s, cmd) =>
-        s._tag === "Followed" && s.reading._tag === "Reading" ? [new ThreadEnded({ reason: cmd.reason })] : [],
+        s._tag === "Followed" && s.reading._tag === "Reading"
+          ? [ThreadEnded.make({ reason: cmd.reason })]
+          : [],
       ExpireComments: (s, _, { now }) =>
         s._tag === "Followed" &&
         s.refreshBy !== null &&
         DateTime.toEpochMillis(s.refreshBy) <= DateTime.toEpochMillis(now) &&
-        (s.expiredFor === null || DateTime.toEpochMillis(s.expiredFor) !== DateTime.toEpochMillis(s.refreshBy))
-          ? [new CommentsExpired({ refreshBy: s.refreshBy })]
+        (s.expiredFor === null ||
+          DateTime.toEpochMillis(s.expiredFor) !== DateTime.toEpochMillis(s.refreshBy))
+          ? [CommentsExpired.make({ refreshBy: s.refreshBy })]
           : [],
       RemoveThread: (s) =>
         s._tag === "Followed" && s.reading._tag === "Ended"
-          ? [new ThreadRemoved({ socialAccountId: s.socialAccountId, comments: s.comments })]
+          ? [ThreadRemoved.make({ socialAccountId: s.socialAccountId, comments: s.comments })]
           : [],
     },
     evolve: {
@@ -124,7 +132,10 @@ export class Thread extends Domain.Aggregate(
         s._tag === "Followed"
           ? {
               ...s,
-              reading: s.reading._tag === "Reading" ? { _tag: "Reading" as const, nextReadAt: e.nextReadAt } : s.reading,
+              reading:
+                s.reading._tag === "Reading"
+                  ? { _tag: "Reading" as const, nextReadAt: e.nextReadAt }
+                  : s.reading,
               lastReadAt: at,
               refreshBy: e.refreshBy,
               comments: [...s.comments, ...e.received],
@@ -142,5 +153,8 @@ export class Thread extends Domain.Aggregate(
       RecordRead: (s) => ({ kept: s._tag === "Followed" && s.reading._tag === "Reading" }),
     },
   },
-  { description: "The comments under one post on one account: when they are read, and until when they are kept." },
+  {
+    description:
+      "The comments under one post on one account: when they are read, and until when they are kept.",
+  },
 ) {}

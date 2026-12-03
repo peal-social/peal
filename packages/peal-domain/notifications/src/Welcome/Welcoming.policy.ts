@@ -21,7 +21,10 @@ export const welcomeKeyOf = (userId: string): string => `welcome:${userId}`;
 export class Welcoming extends Domain.Policy(
   "Welcoming",
   { from: Welcome, on: [WelcomeDue] },
-  { description: "Sends a new account's welcome at the first check that finds its address confirmed." },
+  {
+    description:
+      "Sends a new account's welcome at the first check that finds its address confirmed.",
+  },
 ) {}
 
 export const WelcomingLive = Welcoming.toLayer(
@@ -37,24 +40,34 @@ export const WelcomingLive = Welcoming.toLayer(
           : !standing.confirmed
             ? { _tag: "Wait" }
             : yield* mailer
-                .welcome({ userId: source.id, locale: standing.locale, idempotencyKey: welcomeKeyOf(source.id) })
+                .welcome({
+                  userId: source.id,
+                  locale: standing.locale,
+                  idempotencyKey: welcomeKeyOf(source.id),
+                })
                 .pipe(
                   Effect.as<WelcomeOutcome>({ _tag: "Sent" }),
-                  Effect.catchTag("WelcomeOff", () => Effect.succeed<WelcomeOutcome>({ _tag: "Skipped", reason: "off" })),
-                  Effect.catchTag("Deferred", () => Effect.succeed<WelcomeOutcome>({ _tag: "Wait" })),
-                  Effect.catchTag("Refused", (refused) =>
-                    Effect.succeed<WelcomeOutcome>(
-                      refused.refusedFor === null ? { _tag: "Wait" } : { _tag: "Skipped", reason: "refused" },
-                    ),
-                  ),
+                  Effect.catchTags({
+                    WelcomeOff: () =>
+                      Effect.succeed<WelcomeOutcome>({ _tag: "Skipped", reason: "off" }),
+                    Deferred: () => Effect.succeed<WelcomeOutcome>({ _tag: "Wait" }),
+                    Refused: (refused) =>
+                      Effect.succeed<WelcomeOutcome>(
+                        refused.refusedFor === null
+                          ? { _tag: "Wait" }
+                          : { _tag: "Skipped", reason: "refused" },
+                      ),
+                  }),
                 );
-      yield* welcomes
-        .send(new RecordWelcome({ userId: source.id, check: event.check, outcome }), {
-          commandId: `welcome:${source.id}:${event.check}`,
-        })
-        // This check's outcome was recorded by an earlier run, which may have
-        // read another one: the first stands.
-        .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
+      yield* (
+        welcomes
+          .send(RecordWelcome.make({ userId: source.id, check: event.check, outcome }), {
+            commandId: `welcome:${source.id}:${event.check}`,
+          })
+          // This check's outcome was recorded by an earlier run, which may have
+          // read another one: the first stands.
+          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void))
+      );
     });
   }),
 );

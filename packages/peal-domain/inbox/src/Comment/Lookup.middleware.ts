@@ -17,4 +17,6 @@ import { Facts } from "./Facts.context.ts";
  * Only ids and flags cross into the command: the comment's text and author
  * stay in the store.
  */
-export class Lookup extends RpcMiddleware.Service<Lookup, { provides: Facts }>()("Peal/Inbox/Lookup") {}
+export class Lookup extends RpcMiddleware.Service<Lookup, { provides: Facts }>()(
+  "Peal/Inbox/Lookup",
+) {}

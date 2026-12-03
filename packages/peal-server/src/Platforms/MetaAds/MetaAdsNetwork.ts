@@ -15,22 +15,32 @@ import {
   updateCampaign,
 } from "@distilled.cloud/meta-business/meta-business";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
-import type { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
-import type { BoostId } from "peal-domain-ads/Boost/Boost.id";
-import { Currency, maxAmount } from "peal-domain-ads/Money";
-import type { Mode } from "peal-domain-ads/Mode";
-import { NetworkAccountId } from "peal-domain-ads/Network";
-import type { AccountFacts, ObjectKind } from "peal-domain-ads/Placement/Network.external";
-import { NetworkRefused, NetworkUnavailable, OutcomeUnknown, TokenRejected } from "peal-domain-ads/Placement/NetworkErrors";
-import type { RefusalKind } from "peal-domain-ads/Placement/Refusal";
-import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
-import { TimeZone } from "peal-domain-ads/TimeZone";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import type { ListedAccount, NetworkAdapter, NetworkSignIn, Reach } from "../../Ads/NetworkAdapter.ts";
+import type { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
+import type { BoostId } from "peal-domain-ads/Boost/Boost.id";
+import type { Mode } from "peal-domain-ads/Mode";
+import { Currency, maxAmount } from "peal-domain-ads/Money";
+import { NetworkAccountId } from "peal-domain-ads/Network";
+import type { AccountFacts, ObjectKind } from "peal-domain-ads/Placement/Network.external";
+import {
+  NetworkRefused,
+  NetworkUnavailable,
+  OutcomeUnknown,
+  TokenRejected,
+} from "peal-domain-ads/Placement/NetworkErrors";
+import type { RefusalKind } from "peal-domain-ads/Placement/Refusal";
+import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
+import { TimeZone } from "peal-domain-ads/TimeZone";
+import type {
+  ListedAccount,
+  NetworkAdapter,
+  NetworkSignIn,
+  Reach,
+} from "../../Ads/NetworkAdapter.ts";
 import type { Placed } from "../../Ads/Placings.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
 import {
@@ -86,7 +96,12 @@ export interface MetaAdsSettings {
 
 /** From Meta's "Authorization" page of the Marketing API: reading, and making ads that show a Page's post. */
 export const readScope = "ads_read";
-export const spendScopes = ["ads_management", "pages_show_list", "pages_read_engagement", "pages_manage_ads"] as const;
+export const spendScopes = [
+  "ads_management",
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_ads",
+] as const;
 
 /** The name Peal gives each object of a boost, which a lookup finds it by. */
 export const nameOf = (boostId: BoostId): string => `Peal boost ${boostId}`;
@@ -125,7 +140,19 @@ const campaignStatuses: Readonly<Record<string, Campaign["status"]>> = {
 
 // Meta's "Currencies" page: amounts in the currency's smallest denomination,
 // a hundredth for most (offset 100) and the unit itself for these (offset 1).
-const wholeUnitCurrencies: ReadonlySet<string> = new Set(["CLP", "COP", "CRC", "HUF", "IDR", "ISK", "JPY", "KRW", "PYG", "TWD", "VND"]);
+const wholeUnitCurrencies: ReadonlySet<string> = new Set([
+  "CLP",
+  "COP",
+  "CRC",
+  "HUF",
+  "IDR",
+  "ISK",
+  "JPY",
+  "KRW",
+  "PYG",
+  "TWD",
+  "VND",
+]);
 const digitsOf = (currency: string) => (wholeUnitCurrencies.has(currency) ? 0 : 2);
 
 const wholeNumber = /^\d{1,15}$/u;
@@ -137,7 +164,9 @@ export const minorUnitsOf = (written: string, currency: string): number | null =
   if (groups === undefined) return null;
   const digits = digitsOf(currency);
   const fraction = (groups["fraction"] ?? "").padEnd(6, "0");
-  const amount = Number(`${groups["whole"] ?? "0"}${fraction.slice(0, digits)}`) + (/[1-9]/u.test(fraction.slice(digits)) ? 1 : 0);
+  const amount =
+    Number(`${groups["whole"] ?? "0"}${fraction.slice(0, digits)}`) +
+    (/[1-9]/u.test(fraction.slice(digits)) ? 1 : 0);
   return amount > maxAmount ? null : amount;
 };
 
@@ -156,9 +185,14 @@ const countOf = (written: string | number | undefined): number | null => {
 
 // --- The answers' shapes, as the Marketing API's reference gives them -----
 
-const Token = Schema.Struct({ access_token: Schema.NonEmptyString, expires_in: Schema.optional(Schema.Number) });
+const Token = Schema.Struct({
+  access_token: Schema.NonEmptyString,
+  expires_in: Schema.optional(Schema.Number),
+});
 const User = Schema.Struct({ id: IdText });
-const Permissions = Schema.Struct({ data: Schema.Array(Schema.Struct({ permission: Schema.String, status: Schema.String })) });
+const Permissions = Schema.Struct({
+  data: Schema.Array(Schema.Struct({ permission: Schema.String, status: Schema.String })),
+});
 const Text = Schema.Union([Schema.String, Schema.Number]);
 const Account = Schema.Struct({
   account_id: IdText,
@@ -172,7 +206,12 @@ const Account = Schema.Struct({
 const Accounts = Schema.Struct({ data: Schema.Array(Schema.Unknown), paging: Paging });
 const Named = Schema.Struct({ id: IdText, name: Schema.optional(Schema.String) });
 const NamedList = Schema.Struct({ data: Schema.Array(Named), paging: Paging });
-const CampaignRow = Schema.Struct({ id: IdText, name: Schema.optional(Schema.String), effective_status: Schema.optional(Schema.String), status: Schema.optional(Schema.String) });
+const CampaignRow = Schema.Struct({
+  id: IdText,
+  name: Schema.optional(Schema.String),
+  effective_status: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.String),
+});
 const Campaigns = Schema.Struct({ data: Schema.Array(CampaignRow), paging: Paging });
 const Status = Schema.Struct({ status: Schema.optional(Schema.String) });
 const InsightRow = Schema.Struct({
@@ -183,13 +222,27 @@ const InsightRow = Schema.Struct({
   impressions: Schema.optional(Text),
   reach: Schema.optional(Text),
   clicks: Schema.optional(Text),
-  actions: Schema.optional(Schema.Array(Schema.Struct({ action_type: Schema.String, value: Text }))),
+  actions: Schema.Struct({ action_type: Schema.String, value: Text }).pipe(
+    Schema.Array,
+    Schema.optional,
+  ),
 });
 const Insights = Schema.Struct({ data: Schema.Array(InsightRow), paging: Paging });
-const LinkedPage = Schema.Struct({ id: IdText, instagram_business_account: Schema.optional(Schema.Struct({ id: IdText })) });
+const LinkedPage = Schema.Struct({
+  id: IdText,
+  instagram_business_account: Schema.optional(Schema.Struct({ id: IdText })),
+});
 const Pages = Schema.Struct({ data: Schema.Array(LinkedPage), paging: Paging });
 
-const accountFields = ["account_id", "name", "currency", "timezone_name", "account_status", "spend_cap", "amount_spent"];
+const accountFields = [
+  "account_id",
+  "name",
+  "currency",
+  "timezone_name",
+  "account_status",
+  "spend_cap",
+  "amount_spent",
+];
 
 // --- How Meta refused ------------------------------------------------------
 
@@ -205,23 +258,34 @@ type Writes = Reads | OutcomeUnknown;
 
 /** What a failed read means: Meta busy or out is for now; its own refusal by code; a refused token signs in again. */
 export const readFailure = (failed: Failed): Reads => {
-  if (failed._tag === "NoAnswer") return new NetworkUnavailable({ code: failed.noAnswer.reason ?? "noAnswer", retryAfterMillis: null });
-  if (failed._tag === "Unreadable") return new NetworkUnavailable({ code: "unreadableAnswer", retryAfterMillis: null });
+  if (failed._tag === "NoAnswer")
+    return NetworkUnavailable.make({
+      code: failed.noAnswer.reason ?? "noAnswer",
+      retryAfterMillis: null,
+    });
+  if (failed._tag === "Unreadable")
+    return NetworkUnavailable.make({ code: "unreadableAnswer", retryAfterMillis: null });
   const refusal = refusalOf(failed);
   switch (refusal._tag) {
     case "token":
       // A permission the token lacks: the same sign-in never gives it, and the token works for the rest.
-      return refusal.permission ? new NetworkRefused({ kind: "permission", code: refusal.code }) : new TokenRejected();
+      return refusal.permission
+        ? NetworkRefused.make({ kind: "permission", code: refusal.code })
+        : TokenRejected.make();
     case "rateLimited":
-      return new NetworkUnavailable({ code: "rateLimited", retryAfterMillis: refusal.retryAfterMillis });
+      return NetworkUnavailable.make({
+        code: "rateLimited",
+        retryAfterMillis: refusal.retryAfterMillis,
+      });
     case "unavailable":
-      return new NetworkUnavailable({ code: refusal.code, retryAfterMillis: null });
+      return NetworkUnavailable.make({ code: refusal.code, retryAfterMillis: null });
     case "duplicate":
     case "gone":
     case "refused": {
       const code = "code" in refusal ? refusal.code : "duplicate";
       const subcode = failed.subcode;
-      if (subcode !== null && blockedSubcodes.has(subcode)) return new NetworkUnavailable({ code, retryAfterMillis: failed.retryAfterMillis });
+      if (subcode !== null && blockedSubcodes.has(subcode))
+        return NetworkUnavailable.make({ code, retryAfterMillis: failed.retryAfterMillis });
       const kind: RefusalKind =
         subcode !== null && budgetSubcodes.has(subcode)
           ? "budgetTooLow"
@@ -230,7 +294,7 @@ export const readFailure = (failed: Failed): Reads => {
             : failed.code === 3
               ? "permission"
               : "other";
-      return new NetworkRefused({ kind, code });
+      return NetworkRefused.make({ kind, code });
     }
   }
 };
@@ -243,15 +307,19 @@ export const readFailure = (failed: Failed): Reads => {
 export const writeFailure = (failed: Failed): Writes => {
   if (failed._tag === "NoAnswer") {
     return failed.noAnswer.sent === "unsent"
-      ? new NetworkUnavailable({ code: failed.noAnswer.reason ?? "unsent", retryAfterMillis: null })
-      : new OutcomeUnknown();
+      ? NetworkUnavailable.make({
+          code: failed.noAnswer.reason ?? "unsent",
+          retryAfterMillis: null,
+        })
+      : OutcomeUnknown.make();
   }
-  if (failed._tag === "Unreadable") return new OutcomeUnknown();
-  if (refusalOf(failed)._tag === "unavailable") return new OutcomeUnknown();
+  if (failed._tag === "Unreadable") return OutcomeUnknown.make();
+  if (refusalOf(failed)._tag === "unavailable") return OutcomeUnknown.make();
   return readFailure(failed);
 };
 
-const actOf = (reach: Pick<Reach, "networkAccountId">) => `act_${reach.networkAccountId.slice(reach.networkAccountId.indexOf(":") + 1)}`;
+const actOf = (reach: Pick<Reach, "networkAccountId">) =>
+  `act_${reach.networkAccountId.slice(reach.networkAccountId.indexOf(":") + 1)}`;
 
 const idOf = (value: string | number) => String(value);
 
@@ -270,7 +338,9 @@ const nameText = (written: string | undefined, fallback: string, max: number) =>
 const shownAlone = {
   contextual_multi_ads: { enroll_status: "OPT_OUT" },
   degrees_of_freedom_spec: {
-    creative_features_spec: { product_extensions: { action_metadata: { type: "MANUAL" }, enroll_status: "OPT_OUT" } },
+    creative_features_spec: {
+      product_extensions: { action_metadata: { type: "MANUAL" }, enroll_status: "OPT_OUT" },
+    },
   },
 } as const;
 
@@ -278,20 +348,29 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
     const { app, hosts } = settings;
-    const asToken = (token: Redacted.Redacted<string>): As => ({ token: Redacted.value(token), origin: hosts.facebookGraph, proofOf: app });
+    const asToken = (token: Redacted.Redacted<string>): As => ({
+      token: Redacted.value(token),
+      origin: hosts.facebookGraph,
+      proofOf: app,
+    });
     const on = <A, E extends { readonly _tag: string }>(
       token: Redacted.Redacted<string>,
       call: Effect.Effect<A, E, MetaBusinessOpContext>,
       observe?: (usage: GraphUsage) => void,
     ) => call.pipe(graph(asToken(token), {}, observe), Effect.provideService(PlatformHttp, http));
 
-    const factsOf = (token: Redacted.Redacted<string>, reach: Reach, observe?: (usage: GraphUsage) => void) =>
+    const factsOf = (
+      token: Redacted.Redacted<string>,
+      reach: Reach,
+      observe?: (usage: GraphUsage) => void,
+    ) =>
       on(token, getAdAccount({ ad_account_id: actOf(reach), fields: accountFields }), observe).pipe(
         Effect.flatMap(decoded(Account)),
         Effect.mapError(readFailure),
         Effect.flatMap((account) => {
-          const currency = Schema.decodeUnknownOption(Currency)(account.currency);
-          if (Option.isNone(currency)) return Effect.fail(new NetworkRefused({ kind: "other", code: "unreadable" }));
+          const currency = Schema.decodeOption(Currency)(account.currency);
+          if (Option.isNone(currency))
+            return Effect.fail(NetworkRefused.make({ kind: "other", code: "unreadable" }));
           const cap = capOf(account.spend_cap, currency.value);
           const facts: AccountFacts = {
             currency: currency.value,
@@ -313,23 +392,35 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         for (let page = 0; page < 10; page += 1) {
           const listed = yield* on(
             token,
-            listUserAccounts({ user_id: "me", fields: ["id", "instagram_business_account{id}"], limit: 100, ...(after === null ? {} : { after }) }),
+            listUserAccounts({
+              user_id: "me",
+              fields: ["id", "instagram_business_account{id}"],
+              limit: 100,
+              ...(after === null ? {} : { after }),
+            }),
           ).pipe(Effect.flatMap(decoded(Pages)), Effect.mapError(readFailure));
-          const found = listed.data.find((each) => each.instagram_business_account !== undefined && idOf(each.instagram_business_account.id) === instagramAccountId);
+          const found = listed.data.find(
+            (each) =>
+              each.instagram_business_account !== undefined &&
+              idOf(each.instagram_business_account.id) === instagramAccountId,
+          );
           if (found !== undefined) return idOf(found.id);
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
-        return yield* new NetworkRefused({ kind: "permission", code: "pageNotReached" });
+        return yield* NetworkRefused.make({ kind: "permission", code: "pageNotReached" });
       });
 
     const creativeOf = (token: Redacted.Redacted<string>, placing: Placed) =>
       Effect.gen(function* () {
         const shown = placing.post;
-        if (shown === null) return yield* new NetworkRefused({ kind: "postNotPromotable", code: "postNotFound" });
+        if (shown === null)
+          return yield* NetworkRefused.make({ kind: "postNotPromotable", code: "postNotFound" });
         if (shown.platform === "facebook") {
           // "ID of a Facebook Page post to use in an ad": `<page>_<post>`.
-          const storyId = shown.platformPostId.includes("_") ? shown.platformPostId : `${shown.platformAccountId}_${shown.platformPostId}`;
+          const storyId = shown.platformPostId.includes("_")
+            ? shown.platformPostId
+            : `${shown.platformAccountId}_${shown.platformPostId}`;
           return { ...shownAlone, object_story_id: storyId };
         }
         return {
@@ -340,7 +431,8 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         };
       });
 
-    const made = (answer: unknown) => decoded(Made)(answer).pipe(Effect.map(({ id }) => ({ objectId: idOf(id) })));
+    const made = (answer: unknown) =>
+      decoded(Made)(answer).pipe(Effect.map(({ id }) => ({ objectId: idOf(id) })));
 
     const create: NetworkAdapter["create"] = (reach) =>
       Effect.gen(function* () {
@@ -364,8 +456,12 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
               }),
             ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
           case "adSet": {
-            if (reach.parentId === null) return yield* new NetworkRefused({ kind: "other", code: "noCampaign" });
-            const budget = order.budget._tag === "Daily" ? { daily_budget: order.budget.amount } : { lifetime_budget: order.budget.amount };
+            if (reach.parentId === null)
+              return yield* NetworkRefused.make({ kind: "other", code: "noCampaign" });
+            const budget =
+              order.budget._tag === "Daily"
+                ? { daily_budget: order.budget.amount }
+                : { lifetime_budget: order.budget.amount };
             return yield* on(
               token,
               createAdAccountAdsets({
@@ -393,12 +489,19 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
           }
           case "ad": {
-            if (reach.parentId === null) return yield* new NetworkRefused({ kind: "other", code: "noAdSet" });
+            if (reach.parentId === null)
+              return yield* NetworkRefused.make({ kind: "other", code: "noAdSet" });
             const creative = yield* creativeOf(token, placing);
-            return yield* on(token, createAdAccountAds({ ad_account_id: actOf(reach), name, adset_id: reach.parentId, creative, status: "PAUSED" })).pipe(
-              Effect.flatMap(made),
-              Effect.mapError(writeFailure),
-            );
+            return yield* on(
+              token,
+              createAdAccountAds({
+                ad_account_id: actOf(reach),
+                name,
+                adset_id: reach.parentId,
+                creative,
+                status: "PAUSED",
+              }),
+            ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
           }
         }
       });
@@ -413,7 +516,12 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
       Effect.gen(function* () {
         const name = nameOf(reach.boostId);
         const listing = (object: ObjectKind, after: string | null) => {
-          const request = { ad_account_id: actOf(reach), fields: ["id", "name"], limit: pageSize, ...(after === null ? {} : { after }) };
+          const request = {
+            ad_account_id: actOf(reach),
+            fields: ["id", "name"],
+            limit: pageSize,
+            ...(after === null ? {} : { after }),
+          };
           return object === "campaign"
             ? on(reach.token, listAdAccountCampaigns(request))
             : object === "adSet"
@@ -422,7 +530,10 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         };
         let after: string | null = null;
         for (let page = 0; page < maxPages; page += 1) {
-          const listed = yield* listing(reach.object, after).pipe(Effect.flatMap(decoded(NamedList)), Effect.mapError(readFailure));
+          const listed = yield* listing(reach.object, after).pipe(
+            Effect.flatMap(decoded(NamedList)),
+            Effect.mapError(readFailure),
+          );
           const found = listed.data.find((each) => each.name === name);
           if (found !== undefined) return { _tag: "Found" as const, objectId: idOf(found.id) };
           after = nextCursor(listed.paging);
@@ -433,10 +544,13 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
 
     /** Sets an object's status, by its id: a state, so it may be sent again. Every kind is `POST /{id}` with `status`. */
     const setRunning: NetworkAdapter["setRunning"] = (reach) =>
-      on(reach.token, updateCampaign({ campaign_id: reach.objectId, status: reach.running ? "ACTIVE" : "PAUSED" })).pipe(
-        Effect.mapError(writeFailure),
-        Effect.asVoid,
-      );
+      on(
+        reach.token,
+        updateCampaign({
+          campaign_id: reach.objectId,
+          status: reach.running ? "ACTIVE" : "PAUSED",
+        }),
+      ).pipe(Effect.mapError(writeFailure), Effect.asVoid);
 
     /** Reads an object's own status back: `ACTIVE` runs, `PAUSED` does not, anything else cannot tell. */
     const isRunning: NetworkAdapter["isRunning"] = (reach) =>
@@ -511,7 +625,14 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
                 level,
                 time_increment: "1",
                 time_range: { since: reach.since, until },
-                fields: [level === "ad" ? "ad_id" : "campaign_id", "spend", "impressions", "reach", "clicks", "actions"],
+                fields: [
+                  level === "ad" ? "ad_id" : "campaign_id",
+                  "spend",
+                  "impressions",
+                  "reach",
+                  "clicks",
+                  "actions",
+                ],
                 limit: insightPageSize,
                 ...(cursor === null ? {} : { after: cursor }),
               }),
@@ -527,7 +648,8 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
               const engaged = row.actions?.find((each) => each.action_type === "post_engagement");
               // A value that cannot be kept as written leaves its row out rather than guessed.
               if (objectId === undefined || !/^\d{4}-\d{2}-\d{2}$/u.test(row.date_start)) continue;
-              if (spend === null || impressions === null || reached === null || clicks === null) continue;
+              if (spend === null || impressions === null || reached === null || clicks === null)
+                continue;
               days.push({
                 objectId: idOf(objectId),
                 day: row.date_start,
@@ -545,7 +667,9 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         const snapshot: Snapshot = {
           campaigns,
           // A day listed twice is kept once, as last listed.
-          days: [...new Map(days.map((day) => [`${day.objectId}/${day.day}`, day] as const)).values()],
+          days: [
+            ...new Map(days.map((day) => [`${day.objectId}/${day.day}`, day] as const)).values(),
+          ],
           complete,
         };
         return snapshot;
@@ -565,7 +689,9 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
     // A sign-in step that fails: Meta busy is for later; any other refusal is the code not traded.
     const signingIn = (failed: Failed) => {
       const failure = readFailure(failed);
-      return failure._tag === "NetworkUnavailable" ? failure : new SignInFailed({ reason: "codeRejected" });
+      return failure._tag === "NetworkUnavailable"
+        ? failure
+        : SignInFailed.make({ reason: "codeRejected" });
     };
 
     /**
@@ -594,14 +720,27 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
       exchange: ({ code, redirectUri }) =>
         Effect.gen(function* () {
           const short = yield* tokenFor({ code, redirect_uri: redirectUri });
-          const long = yield* tokenFor({ grant_type: "fb_exchange_token", fb_exchange_token: short.access_token });
+          const long = yield* tokenFor({
+            grant_type: "fb_exchange_token",
+            fb_exchange_token: short.access_token,
+          });
           const token = Redacted.make(long.access_token);
-          const user = yield* on(token, getUser({ user_id: "me", fields: ["id"] })).pipe(Effect.flatMap(decoded(User)));
-          const permissions = yield* on(token, listUserPermissions({ user_id: "me" })).pipe(Effect.flatMap(decoded(Permissions)));
-          const granted = permissions.data.filter((each) => each.status === "granted").map((each) => each.permission);
-          if (!granted.includes(readScope)) return yield* new SignInFailed({ reason: "refused" });
+          const user = yield* on(token, getUser({ user_id: "me", fields: ["id"] })).pipe(
+            Effect.flatMap(decoded(User)),
+          );
+          const permissions = yield* on(token, listUserPermissions({ user_id: "me" })).pipe(
+            Effect.flatMap(decoded(Permissions)),
+          );
+          const granted = permissions.data
+            .filter((each) => each.status === "granted")
+            .map((each) => each.permission);
+          if (!granted.includes(readScope)) return yield* SignInFailed.make({ reason: "refused" });
           return { person: idOf(user.id), token };
-        }).pipe(Effect.catch((failure) => Effect.fail(failure._tag === "SignInFailed" ? failure : signingIn(failure)))),
+        }).pipe(
+          Effect.mapError((failure) =>
+            failure._tag === "SignInFailed" ? failure : signingIn(failure),
+          ),
+        ),
       accounts: (token) =>
         Effect.gen(function* () {
           const accounts: Array<ListedAccount> = [];
@@ -609,19 +748,33 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
           for (let page = 0; page < maxPages; page += 1) {
             const listed = yield* on(
               token,
-              listUserAdaccounts({ user_id: "me", fields: accountFields, limit: pageSize, ...(after === null ? {} : { after }) }),
+              listUserAdaccounts({
+                user_id: "me",
+                fields: accountFields,
+                limit: pageSize,
+                ...(after === null ? {} : { after }),
+              }),
             ).pipe(Effect.flatMap(decoded(Accounts)), Effect.mapError(readFailure));
             for (const each of listed.data) {
               // An account whose id or currency Peal cannot keep is left out.
               const account = Option.getOrUndefined(Schema.decodeUnknownOption(Account)(each));
               const currency = Schema.decodeUnknownOption(Currency)(account?.currency);
-              const networkAccountId = Schema.decodeUnknownOption(NetworkAccountId)(`meta:${account === undefined ? "" : idOf(account.account_id)}`);
-              if (account === undefined || Option.isNone(currency) || Option.isNone(networkAccountId)) continue;
+              const networkAccountId = Schema.decodeOption(NetworkAccountId)(
+                `meta:${account === undefined ? "" : idOf(account.account_id)}`,
+              );
+              if (
+                account === undefined ||
+                Option.isNone(currency) ||
+                Option.isNone(networkAccountId)
+              )
+                continue;
               accounts.push({
                 networkAccountId: networkAccountId.value,
                 name: nameText(account.name, `Account ${idOf(account.account_id)}`, 512),
                 currency: currency.value,
-                timeZone: Option.getOrNull(Schema.decodeUnknownOption(TimeZone)(account.timezone_name)),
+                timeZone: Option.getOrNull(
+                  Schema.decodeUnknownOption(TimeZone)(account.timezone_name),
+                ),
                 status: accountStatuses.get(account.account_status ?? -1) ?? "unknown",
               });
             }

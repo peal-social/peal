@@ -11,7 +11,15 @@ import { Amount } from "../Money.ts";
  * `archived` is one a complete listing no longer names: kept, never deleted
  * on a listing cut short.
  */
-export const ObjectStatus = Schema.Literals(["active", "paused", "inReview", "rejected", "completed", "archived", "other"]);
+export const ObjectStatus = Schema.Literals([
+  "active",
+  "paused",
+  "inReview",
+  "rejected",
+  "completed",
+  "archived",
+  "other",
+]);
 
 /** A campaign as last read. */
 export const Campaign = Schema.Struct({
@@ -79,7 +87,9 @@ export interface DayRange {
  * campaign's own days, which a network's adapter gives under the
  * campaign's id beside its ads'), or the objects named.
  */
-export type ObjectsRead = { readonly _tag: "Campaigns" } | { readonly _tag: "Objects"; readonly objectIds: ReadonlyArray<string> };
+export type ObjectsRead =
+  | { readonly _tag: "Campaigns" }
+  | { readonly _tag: "Objects"; readonly objectIds: ReadonlyArray<string> };
 
 /** A page of campaigns, by campaign id. */
 export interface CampaignPage {
@@ -112,20 +122,30 @@ export class Insights extends Context.Service<
      * already: a connection is read at once, and a second call moves
      * nothing later.
      */
-    readonly schedule: (workspaceId: WorkspaceId, adAccountId: AdAccountId, at: Date) => Effect.Effect<void>;
+    readonly schedule: (
+      workspaceId: WorkspaceId,
+      adAccountId: AdAccountId,
+      at: Date,
+    ) => Effect.Effect<void>;
     /** The accounts due at `now`, earliest first, at most `take`: the sweep's cursor. */
     readonly due: (now: Date, take: number) => Effect.Effect<ReadonlyArray<AdAccountId>>;
     /** Keeps what the network said of the account's own money on its last read, replacing what was kept. */
     readonly describe: (adAccountId: AdAccountId, described: Described) => Effect.Effect<void>;
     /** What was last kept of each account's own money; an account never read is left out. */
-    readonly described: (adAccountIds: ReadonlyArray<AdAccountId>) => Effect.Effect<ReadonlyMap<AdAccountId, Described>>;
+    readonly described: (
+      adAccountIds: ReadonlyArray<AdAccountId>,
+    ) => Effect.Effect<ReadonlyMap<AdAccountId, Described>>;
     /** One account's campaigns, a page at a time. */
     readonly campaigns: (
       adAccountId: AdAccountId,
       page: { readonly after: string | null; readonly take: number },
     ) => Effect.Effect<CampaignPage>;
     /** The days kept of an account's objects in the range, by object then day. */
-    readonly days: (adAccountId: AdAccountId, range: DayRange, objects: ObjectsRead) => Effect.Effect<ReadonlyArray<InsightDay>>;
+    readonly days: (
+      adAccountId: AdAccountId,
+      range: DayRange,
+      objects: ObjectsRead,
+    ) => Effect.Effect<ReadonlyArray<InsightDay>>;
     /** Forget everything read of an account, its money's facts too: it was disconnected, or its workspace erased. */
     readonly forget: (adAccountId: AdAccountId) => Effect.Effect<void>;
     /** Deletes the days before `day` (`YYYY-MM-DD`), of every account: the retention sweep. Answers how many went. */
@@ -135,7 +155,10 @@ export class Insights extends Context.Service<
 
 /** The store in one process's memory: for stories and the local entry. */
 export const MemoryInsights = Layer.sync(Insights, () => {
-  const accounts = new Map<string, { campaigns: Map<string, Campaign>; days: Map<string, InsightDay>; nextAt: Date }>();
+  const accounts = new Map<
+    string,
+    { campaigns: Map<string, Campaign>; days: Map<string, InsightDay>; nextAt: Date }
+  >();
   const facts = new Map<AdAccountId, Described>();
   return Insights.of({
     describe: (adAccountId, described) => Effect.sync(() => void facts.set(adAccountId, described)),
@@ -159,15 +182,18 @@ export const MemoryInsights = Layer.sync(Insights, () => {
             }
           }
         }
-        for (const campaign of snapshot.campaigns) kept.campaigns.set(campaign.campaignId, campaign);
+        for (const campaign of snapshot.campaigns)
+          kept.campaigns.set(campaign.campaignId, campaign);
         for (const day of snapshot.days) kept.days.set(`${day.objectId}/${day.day}`, day);
         accounts.set(adAccountId, { ...kept, nextAt });
       }),
     schedule: (_, adAccountId, at) =>
       Effect.sync(() => {
         const kept = accounts.get(adAccountId);
-        if (kept === undefined) accounts.set(adAccountId, { campaigns: new Map(), days: new Map(), nextAt: at });
-        else if (at.getTime() < kept.nextAt.getTime()) accounts.set(adAccountId, { ...kept, nextAt: at });
+        if (kept === undefined)
+          accounts.set(adAccountId, { campaigns: new Map(), days: new Map(), nextAt: at });
+        else if (at.getTime() < kept.nextAt.getTime())
+          accounts.set(adAccountId, { ...kept, nextAt: at });
       }),
     due: (now, take) =>
       Effect.sync(() =>
@@ -182,17 +208,27 @@ export const MemoryInsights = Layer.sync(Insights, () => {
         const all = [...(accounts.get(adAccountId)?.campaigns.values() ?? [])].sort((a, b) =>
           a.campaignId.localeCompare(b.campaignId),
         );
-        const rest = page.after === null ? all : all.filter((each) => each.campaignId > (page.after ?? ""));
+        const rest =
+          page.after === null ? all : all.filter((each) => each.campaignId > (page.after ?? ""));
         const entries = rest.slice(0, page.take);
-        return { entries, cursor: rest.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null };
+        return {
+          entries,
+          cursor: rest.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null,
+        };
       }),
     days: (adAccountId, range, objects) =>
       Effect.sync(() => {
         const kept = accounts.get(adAccountId);
         if (kept === undefined) return [];
-        const wanted = objects._tag === "Campaigns" ? new Set(kept.campaigns.keys()) : new Set(objects.objectIds);
+        const wanted =
+          objects._tag === "Campaigns"
+            ? new Set(kept.campaigns.keys())
+            : new Set(objects.objectIds);
         return [...kept.days.values()]
-          .filter((each) => wanted.has(each.objectId) && each.day >= range.since && each.day <= range.until)
+          .filter(
+            (each) =>
+              wanted.has(each.objectId) && each.day >= range.since && each.day <= range.until,
+          )
           .sort((a, b) => a.objectId.localeCompare(b.objectId) || a.day.localeCompare(b.day));
       }),
     forget: (adAccountId) =>

@@ -35,13 +35,20 @@ const Index = Schema.Struct({
   namespaces: Schema.Array(Schema.String),
   site_icon_url: Schema.optionalKey(Schema.String),
 });
-const User = Schema.Struct({ id: Schema.Number, capabilities: Schema.Record(Schema.String, Schema.Unknown) });
+const User = Schema.Struct({
+  id: Schema.Number,
+  capabilities: Schema.Record(Schema.String, Schema.Unknown),
+});
 
 /** The address as typed, with HTTPS when it names no scheme; none without a host, or with a user. */
 const addressOf = (typed: string): Option.Option<URL> => {
   const trimmed = typed.trim();
   const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed) ? trimmed : `https://${trimmed}`);
-  return url !== null && (url.protocol === "https:" || url.protocol === "http:") && url.username === "" && url.password === "" && url.hostname !== ""
+  return url !== null &&
+    (url.protocol === "https:" || url.protocol === "http:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.hostname !== ""
     ? Option.some(url)
     : Option.none();
 };
@@ -55,7 +62,9 @@ const rootFromLink = (header: string | undefined, base: URL): Option.Option<URL>
   const href = header
     .split(",")
     .map((link) => linkPattern.exec(link.trim())?.groups)
-    .find((link) => relationPattern.exec(link?.["params"] ?? "")?.groups?.["rel"] === apiRelation)?.["href"];
+    .find(
+      (link) => relationPattern.exec(link?.["params"] ?? "")?.groups?.["rel"] === apiRelation,
+    )?.["href"];
   return Option.fromNullOr(href === undefined ? null : URL.parse(href, base.href));
 };
 
@@ -65,9 +74,9 @@ const handleOf = (home: URL) => `${home.host}${home.pathname.replace(/\/+$/u, ""
 /** A request the guard refused (the address's fault), the site down, or a name that does not resolve. */
 const unreachable = (noAnswer: NoAnswer) =>
   noAnswer.sent === "unsent" && noAnswer.reason === "unknownHost"
-    ? new SignInRefused({ reason: "notWordPress" })
+    ? SignInRefused.make({ reason: "notWordPress" })
     : noAnswer.sent === "unsent" && noAnswer.reason !== null && noAnswer.reason !== "lookupFailed"
-      ? new SignInRefused({ reason: "serverNotAllowed" })
+      ? SignInRefused.make({ reason: "serverNotAllowed" })
       : unanswered(noAnswer);
 
 const isDown = (status: number) => status >= 500 || status === 429;
@@ -90,59 +99,94 @@ export const wordpressAccount = () =>
         let at = start;
         for (let hop = 0; hop <= maxRedirects; hop += 1) {
           // The headers are all Peal reads of the home page.
-          const answer = yield* http.send({ url: at, method: "GET", headers: {}, body: null, maxBytes: 1 }).pipe(Effect.mapError(unreachable));
+          const answer = yield* http
+            .send({ url: at, method: "GET", headers: {}, body: null, maxBytes: 1 })
+            .pipe(Effect.mapError(unreachable));
           const location = answer.headers["location"];
           if (answer.status >= 300 && answer.status < 400 && location !== undefined) {
             const next = URL.parse(location, at.href);
-            if (next === null) return yield* new SignInRefused({ reason: "notWordPress" });
+            if (next === null) return yield* SignInRefused.make({ reason: "notWordPress" });
             at = next;
             continue;
           }
-          if (isDown(answer.status)) return yield* new Unavailable({ code: `http${answer.status}` });
+          if (isDown(answer.status))
+            return yield* Unavailable.make({ code: `http${answer.status}` });
           return { at, linked: rootFromLink(answer.headers["link"], at) };
         }
-        return yield* new SignInRefused({ reason: "notWordPress" });
+        return yield* SignInRefused.make({ reason: "notWordPress" });
       });
 
-    const connect = ({ identifier, secret, server }: { readonly identifier: string; readonly secret: string; readonly server?: string | null }) =>
+    const connect = ({
+      identifier,
+      secret,
+      server,
+    }: {
+      readonly identifier: string;
+      readonly secret: string;
+      readonly server?: string | null;
+    }) =>
       Effect.gen(function* () {
         const start = addressOf(server ?? "");
-        if (Option.isNone(start)) return yield* new SignInRefused({ reason: "invalidServer" });
+        if (Option.isNone(start)) return yield* SignInRefused.make({ reason: "invalidServer" });
         const user = identifier.trim();
         const password = secret.trim();
-        if (user === "" || password === "" || user.includes(":")) return yield* new SignInRefused({ reason: "credentialsRefused" });
+        if (user === "" || password === "" || user.includes(":"))
+          return yield* SignInRefused.make({ reason: "credentialsRefused" });
         const home = yield* homeOf(start.value);
-        const root = Option.getOrElse(home.linked, () => new URL("wp-json/", home.at.href.replace(/\/*$/u, "/")));
-        if (root.origin !== home.at.origin) return yield* new SignInRefused({ reason: "serverNotAllowed" });
-        if (root.href.length > maxRootLength) return yield* new SignInRefused({ reason: "notWordPress" });
+        const root = Option.getOrElse(
+          home.linked,
+          () => new URL("wp-json/", home.at.href.replace(/\/*$/u, "/")),
+        );
+        if (root.origin !== home.at.origin)
+          return yield* SignInRefused.make({ reason: "serverNotAllowed" });
+        if (root.href.length > maxRootLength)
+          return yield* SignInRefused.make({ reason: "notWordPress" });
         const indexAnswer = yield* http
-          .send({ url: routeUrl(root.href, "/", { _fields: "home,name,namespaces,site_icon_url" }), method: "GET", headers: { accept: "application/json" }, body: null })
-          .pipe(Effect.mapError(unreachable));
-        if (isDown(indexAnswer.status)) return yield* new Unavailable({ code: `http${indexAnswer.status}` });
-        const index = indexAnswer.status === 200 ? bodyAs(Index)(indexAnswer) : Option.none();
-        if (Option.isNone(index) || !index.value.namespaces.includes("wp/v2")) return yield* new SignInRefused({ reason: "notWordPress" });
-        const credential = `${user}:${password}`;
-        const meAnswer = yield* http
           .send({
-            url: routeUrl(root.href, "/wp/v2/users/me", { _fields: "capabilities,id", context: "edit" }),
+            url: routeUrl(root.href, "/", { _fields: "home,name,namespaces,site_icon_url" }),
             method: "GET",
-            headers: { accept: "application/json", authorization: `Basic ${Buffer.from(credential).toString("base64")}` },
+            headers: { accept: "application/json" },
             body: null,
           })
           .pipe(Effect.mapError(unreachable));
-        if (isDown(meAnswer.status)) return yield* new Unavailable({ code: `http${meAnswer.status}` });
+        if (isDown(indexAnswer.status))
+          return yield* Unavailable.make({ code: `http${indexAnswer.status}` });
+        const index = indexAnswer.status === 200 ? bodyAs(Index)(indexAnswer) : Option.none();
+        if (Option.isNone(index) || !index.value.namespaces.includes("wp/v2"))
+          return yield* SignInRefused.make({ reason: "notWordPress" });
+        const credential = `${user}:${password}`;
+        const meAnswer = yield* http
+          .send({
+            url: routeUrl(root.href, "/wp/v2/users/me", {
+              _fields: "capabilities,id",
+              context: "edit",
+            }),
+            method: "GET",
+            headers: {
+              accept: "application/json",
+              authorization: `Basic ${Buffer.from(credential).toString("base64")}`,
+            },
+            body: null,
+          })
+          .pipe(Effect.mapError(unreachable));
+        if (isDown(meAnswer.status))
+          return yield* Unavailable.make({ code: `http${meAnswer.status}` });
         if (meAnswer.status === 401 || meAnswer.status === 403) {
           // A proxy in front of the site answered when the error is not WordPress's: it may let Peal through later.
           return yield* Option.isSome(wordpressCodeOf(meAnswer))
-            ? new SignInRefused({ reason: "credentialsRefused" })
-            : new Unavailable({ code: `http${meAnswer.status}` });
+            ? SignInRefused.make({ reason: "credentialsRefused" })
+            : Unavailable.make({ code: `http${meAnswer.status}` });
         }
         const me = bodyAs(User)(meAnswer);
-        if (meAnswer.status !== 200 || Option.isNone(me)) return yield* new SignInRefused({ reason: "notWordPress" });
+        if (meAnswer.status !== 200 || Option.isNone(me))
+          return yield* SignInRefused.make({ reason: "notWordPress" });
         const granted = kept.filter((capability) => me.value.capabilities[capability] === true);
-        if (!needed.every((capability) => granted.includes(capability))) return yield* new SignInRefused({ reason: "cannotPublish" });
+        if (!needed.every((capability) => granted.includes(capability)))
+          return yield* SignInRefused.make({ reason: "cannotPublish" });
         const homePage = Option.getOrElse(
-          Option.flatMap(Option.fromUndefinedOr(index.value.home), (written) => Option.fromNullOr(URL.parse(written))),
+          Option.flatMap(Option.fromUndefinedOr(index.value.home), (written) =>
+            Option.fromNullOr(URL.parse(written)),
+          ),
           () => home.at,
         );
         const name = index.value.name?.trim() ?? "";
@@ -152,7 +196,11 @@ export const wordpressAccount = () =>
           handle: handleOf(homePage),
           displayName: name === "" ? null : name,
           avatarUrl: icon.startsWith("https://") ? icon : null,
-          secret: { accessToken: credential, refreshToken: null, account: { id: root.href, server: root.href } },
+          secret: {
+            accessToken: credential,
+            refreshToken: null,
+            account: { id: root.href, server: root.href },
+          },
           lifetime: { _tag: "Lasting" },
           scopes: granted,
         };
@@ -173,14 +221,23 @@ export interface WordPressComSettings {
   readonly api: string;
 }
 
-const Token = Schema.Struct({ access_token: Schema.NonEmptyString, blog_id: Schema.Union([Schema.Number, Schema.String]) });
+const Token = Schema.Struct({
+  access_token: Schema.NonEmptyString,
+  blog_id: Schema.Union([Schema.Number, Schema.String]),
+});
 const Site = Schema.Struct({
   ID: Schema.Number,
   URL: Schema.String,
   name: Schema.optionalKey(Schema.String),
-  icon: Schema.optionalKey(Schema.NullOr(Schema.Struct({ img: Schema.optionalKey(Schema.String) }))),
+  icon: Schema.Struct({ img: Schema.optionalKey(Schema.String) }).pipe(
+    Schema.NullOr,
+    Schema.optionalKey,
+  ),
   capabilities: Schema.optionalKey(
-    Schema.Struct({ publish_posts: Schema.optionalKey(Schema.Boolean), upload_files: Schema.optionalKey(Schema.Boolean) }),
+    Schema.Struct({
+      publish_posts: Schema.optionalKey(Schema.Boolean),
+      upload_files: Schema.optionalKey(Schema.Boolean),
+    }),
   ),
 });
 
@@ -196,14 +253,34 @@ export const wordpressComAccount = (settings: WordPressComSettings) =>
     const http = yield* PlatformHttp;
     const api = settings.api;
 
-    const start = ({ state, redirectUri }: { readonly state: string; readonly redirectUri: string; readonly server: string | null }) =>
+    const start = ({
+      state,
+      redirectUri,
+    }: {
+      readonly state: string;
+      readonly redirectUri: string;
+      readonly server: string | null;
+    }) =>
       Effect.sync(() => {
         const url = new URL("/oauth2/authorize", api);
-        url.search = new URLSearchParams({ client_id: settings.client.clientId, redirect_uri: redirectUri, response_type: "code", state }).toString();
+        url.search = new URLSearchParams({
+          client_id: settings.client.clientId,
+          redirect_uri: redirectUri,
+          response_type: "code",
+          state,
+        }).toString();
         return { url: url.href, kept: "", server: null };
       });
 
-    const complete = ({ code, redirectUri }: { readonly code: string; readonly redirectUri: string; readonly kept: string; readonly server: string | null }) =>
+    const complete = ({
+      code,
+      redirectUri,
+    }: {
+      readonly code: string;
+      readonly redirectUri: string;
+      readonly kept: string;
+      readonly server: string | null;
+    }) =>
       Effect.gen(function* () {
         const exchanged = yield* http
           .send({
@@ -218,23 +295,35 @@ export const wordpressComAccount = (settings: WordPressComSettings) =>
             }),
           })
           .pipe(Effect.mapError(unanswered));
-        if (isDown(exchanged.status)) return yield* new Unavailable({ code: `http${exchanged.status}` });
-        if (exchanged.status !== 200) return yield* new SignInRefused({ reason: exchanged.status === 400 ? "denied" : "failed" });
+        if (isDown(exchanged.status))
+          return yield* Unavailable.make({ code: `http${exchanged.status}` });
+        if (exchanged.status !== 200)
+          return yield* SignInRefused.make({
+            reason: exchanged.status === 400 ? "denied" : "failed",
+          });
         const token = bodyAs(Token)(exchanged);
-        if (Option.isNone(token)) return yield* new SignInRefused({ reason: "failed" });
+        if (Option.isNone(token)) return yield* SignInRefused.make({ reason: "failed" });
         const described = yield* http
           .send({
-            url: new URL(`/rest/v1.1/sites/${encodeURIComponent(String(token.value.blog_id))}`, api),
+            url: new URL(
+              `/rest/v1.1/sites/${encodeURIComponent(String(token.value.blog_id))}`,
+              api,
+            ),
             method: "GET",
-            headers: { accept: "application/json", authorization: `Bearer ${token.value.access_token}` },
+            headers: {
+              accept: "application/json",
+              authorization: `Bearer ${token.value.access_token}`,
+            },
             body: null,
           })
           .pipe(Effect.mapError(unanswered));
-        if (described.status !== 200) return yield* new Unavailable({ code: `http${described.status}` });
+        if (described.status !== 200)
+          return yield* Unavailable.make({ code: `http${described.status}` });
         const site = bodyAs(Site)(described);
-        if (Option.isNone(site)) return yield* new Unavailable({ code: "unreadableAnswer" });
+        if (Option.isNone(site)) return yield* Unavailable.make({ code: "unreadableAnswer" });
         const may = site.value.capabilities ?? {};
-        if (may.publish_posts !== true || may.upload_files !== true) return yield* new SignInRefused({ reason: "cannotPublish" });
+        if (may.publish_posts !== true || may.upload_files !== true)
+          return yield* SignInRefused.make({ reason: "cannotPublish" });
         const home = URL.parse(site.value.URL);
         const name = site.value.name?.trim() ?? "";
         const icon = site.value.icon?.img ?? "";
@@ -244,7 +333,11 @@ export const wordpressComAccount = (settings: WordPressComSettings) =>
           handle: home === null ? site.value.URL : handleOf(home),
           displayName: name === "" ? null : name,
           avatarUrl: icon.startsWith("https://") ? icon : null,
-          secret: { accessToken: token.value.access_token, refreshToken: null, account: { id, server: null } },
+          secret: {
+            accessToken: token.value.access_token,
+            refreshToken: null,
+            account: { id, server: null },
+          },
           lifetime: { _tag: "Lasting" },
           scopes: ["publish_posts", "upload_files"],
         };

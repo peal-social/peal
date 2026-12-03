@@ -11,7 +11,14 @@ export class MemberApi extends Domain.Api(
   "social-accounts",
   {
     model: SocialAccounts,
-    commands: ["RenameAccount", "DisableAccount", "EnableAccount", "DisconnectAccount", "CreateLink", "RevokeLink"],
+    commands: [
+      "RenameAccount",
+      "DisableAccount",
+      "EnableAccount",
+      "DisconnectAccount",
+      "CreateLink",
+      "RevokeLink",
+    ],
     views: ["Details", "Roster", "Offer", "LinkStatus", "PendingLinks"],
     streams: [],
     queries: [],

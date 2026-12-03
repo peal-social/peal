@@ -27,5 +27,8 @@ export class MarkConversationRead extends Domain.Command(
     events: [ConversationMarkedRead],
     rejects: [MissingPermission, ConsentNeeded, ConversationNotFound],
   },
-  { description: "Marks a conversation read in Peal, until someone writes in it again. Needs messages:read." },
+  {
+    description:
+      "Marks a conversation read in Peal, until someone writes in it again. Needs messages:read.",
+  },
 ) {}

@@ -1,7 +1,4 @@
 import { RuntimeContext } from "alchemy";
-import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
-import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { StaffReason } from "peal-domain-shared/StaffReason";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Cookies from "effect/http/Cookies";
@@ -10,9 +7,19 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
+import { calendarDayOf } from "peal-domain-shared/CalendarDay";
+import { StaffReason } from "peal-domain-shared/StaffReason";
+import { randomUuid } from "../RandomIds.ts";
 import { Auth } from "./Auth.ts";
 import { Authenticator, holdsStaffRole } from "./Authenticator.ts";
-import { type AccountAction, banHolds, refusalOf, refusalTags, type RuledRequest } from "./StaffAccountRules.ts";
+import {
+  type AccountAction,
+  banHolds,
+  refusalOf,
+  refusalTags,
+  type RuledRequest,
+} from "./StaffAccountRules.ts";
 
 // What staff do to an account from the console: ban it and lift the ban,
 // act as it for an hour, and stop, sign it out everywhere, send its
@@ -53,7 +60,7 @@ const keep = (entry: {
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
     const auditLogs = yield* AuditLogsInternalApi.Client;
-    const requestId = request.headers["x-request-id"] ?? crypto.randomUUID();
+    const requestId = request.headers["x-request-id"] ?? (yield* randomUuid);
     yield* auditLogs.RecordStaffEntry(
       {
         day: calendarDayOf(yield* DateTime.now),
@@ -67,9 +74,16 @@ const keep = (entry: {
         requestId,
         ...(entry.untilLifted === true ? { untilLifted: true } : {}),
       },
-      { commandId: `staff:${crypto.randomUUID()}` },
+      { commandId: `staff:${yield* randomUuid}` },
     );
-  }).pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a staff action on an account in the staff's audit log", cause)));
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning(
+        "Could not keep a staff action on an account in the staff's audit log",
+        cause,
+      ),
+    ),
+  );
 
 const Reasoned = Schema.Struct({ reason: StaffReason });
 const BanBody = Schema.Struct({
@@ -85,12 +99,17 @@ const targetOf = (userId: string) =>
     const instance = yield* inAuth(auth.auth);
     const context = yield* Effect.promise(() => instance.$context);
     const row = yield* Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({ model: "user", where: [{ field: "id", value: userId }] }),
+      context.adapter.findOne<Record<string, unknown>>({
+        model: "user",
+        where: [{ field: "id", value: userId }],
+      }),
     ).pipe(Effect.orElseSucceed(() => null));
     if (row === null) return Option.none();
     const ends = row["banExpires"];
     const expiresAt =
-      ends instanceof Date || typeof ends === "string" ? DateTime.make(ends) : Option.none<DateTime.Utc>();
+      ends instanceof Date || typeof ends === "string"
+        ? DateTime.make(ends)
+        : Option.none<DateTime.Utc>();
     return Option.some({
       userId,
       banned: banHolds(row["banned"] === true, expiresAt, yield* DateTime.now),
@@ -102,7 +121,8 @@ const targetOf = (userId: string) =>
   });
 
 /** The headers of a browser's request, as Better Auth reads them. */
-const headersOf = (request: HttpServerRequest) => new globalThis.Headers(Object.entries(request.headers));
+const headersOf = (request: HttpServerRequest) =>
+  new globalThis.Headers(Object.entries(request.headers));
 
 /** A reply that carries the cookies Better Auth set (an impersonation's start or end). */
 const withCookies = (status: number, body: unknown, headers: globalThis.Headers) =>
@@ -132,12 +152,18 @@ const onAccount = <B extends { readonly reason: StaffReason }, E, R>(
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
     const authenticator = yield* Authenticator;
-    const actor = yield* authenticator.authenticate(request.headers, { write: true }).pipe(Effect.option);
+    const actor = yield* authenticator
+      .authenticate(request.headers, { write: true })
+      .pipe(Effect.option);
     if (actor._tag === "None") return answer(401, { _tag: "Unauthorized" });
     if (actor.value._tag !== "Staff") return answer(403, { _tag: "StaffOnly" });
     const staffId: string = actor.value.staffId;
-    const decoded = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(body)), Effect.option);
-    if (Option.isNone(decoded)) return answer(400, { _tag: "BadRequest", message: "Say why, in 1 to 500 characters." });
+    const decoded = yield* request.json.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(body)),
+      Effect.option,
+    );
+    if (Option.isNone(decoded))
+      return answer(400, { _tag: "BadRequest", message: "Say why, in 1 to 500 characters." });
     const userId = (yield* HttpRouter.params)["userId"] ?? "";
     const target = yield* targetOf(userId);
     if (Option.isNone(target)) return answer(404, { _tag: "UserNotFound" });
@@ -161,33 +187,54 @@ const onAccount = <B extends { readonly reason: StaffReason }, E, R>(
  * any staff acting as it included. The reason is the ban's, which the
  * account is told when it tries to sign in, and the audit log's.
  */
-const ban = onAccount("ban", BanBody, ({ expiresAt }) => ({ action: "ban", expiresAt: Option.fromNullOr(expiresAt) }), ({ userId, body }) =>
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest;
-    const auth = yield* Auth;
-    const instance = yield* inAuth(auth.auth);
-    const now = yield* DateTime.now;
-    const seconds =
-      body.expiresAt === null ? undefined : Math.ceil((DateTime.toEpochMillis(body.expiresAt) - DateTime.toEpochMillis(now)) / 1000);
-    yield* Effect.promise(() =>
-      instance.api.banUser({
-        body: { userId, banReason: body.reason, ...(seconds === undefined ? {} : { banExpiresIn: seconds }) },
-        headers: headersOf(request),
-      }),
-    );
-    return answer(200, { banned: true, expiresAt: body.expiresAt === null ? null : DateTime.formatIso(body.expiresAt) });
-  }),
+const ban = onAccount(
+  "ban",
+  BanBody,
+  ({ expiresAt }) => ({ action: "ban", expiresAt: Option.fromNullOr(expiresAt) }),
+  ({ userId, body }) =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const auth = yield* Auth;
+      const instance = yield* inAuth(auth.auth);
+      const now = yield* DateTime.now;
+      const seconds =
+        body.expiresAt === null
+          ? undefined
+          : Math.ceil(
+              (DateTime.toEpochMillis(body.expiresAt) - DateTime.toEpochMillis(now)) / 1000,
+            );
+      yield* Effect.promise(() =>
+        instance.api.banUser({
+          body: {
+            userId,
+            banReason: body.reason,
+            ...(seconds === undefined ? {} : { banExpiresIn: seconds }),
+          },
+          headers: headersOf(request),
+        }),
+      );
+      return answer(200, {
+        banned: true,
+        expiresAt: body.expiresAt === null ? null : DateTime.formatIso(body.expiresAt),
+      });
+    }),
 );
 
 /** `POST /staff/users/{userId}/unban` `{ reason }`: lifts the ban that holds the account. */
-const unban = onAccount("unban", Reasoned, () => ({ action: "unban" }), ({ userId }) =>
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest;
-    const auth = yield* Auth;
-    const instance = yield* inAuth(auth.auth);
-    yield* Effect.promise(() => instance.api.unbanUser({ body: { userId }, headers: headersOf(request) }));
-    return answer(200, { banned: false });
-  }),
+const unban = onAccount(
+  "unban",
+  Reasoned,
+  () => ({ action: "unban" }),
+  ({ userId }) =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const auth = yield* Auth;
+      const instance = yield* inAuth(auth.auth);
+      yield* Effect.promise(() =>
+        instance.api.unbanUser({ body: { userId }, headers: headersOf(request) }),
+      );
+      return answer(200, { banned: false });
+    }),
 );
 
 /**
@@ -198,30 +245,44 @@ const unban = onAccount("unban", Reasoned, () => ({ action: "unban" }), ({ userI
  * workspaces withhold what staff may not do in someone's name, and each
  * command sent is kept in the staff's audit log too.
  */
-const impersonate = onAccount("impersonate", Reasoned, () => ({ action: "impersonate" }), ({ userId }) =>
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest;
-    const auth = yield* Auth;
-    const instance = yield* inAuth(auth.auth);
-    const { headers } = yield* Effect.promise(() =>
-      instance.api.impersonateUser({ body: { userId }, headers: headersOf(request), returnHeaders: true }),
-    );
-    return withCookies(200, { impersonating: userId }, headers);
-  }),
+const impersonate = onAccount(
+  "impersonate",
+  Reasoned,
+  () => ({ action: "impersonate" }),
+  ({ userId }) =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const auth = yield* Auth;
+      const instance = yield* inAuth(auth.auth);
+      const { headers } = yield* Effect.promise(() =>
+        instance.api.impersonateUser({
+          body: { userId },
+          headers: headersOf(request),
+          returnHeaders: true,
+        }),
+      );
+      return withCookies(200, { impersonating: userId }, headers);
+    }),
 );
 
 /**
  * `POST /staff/users/{userId}/sign-out` `{ reason }`: ends every session of
  * the account, on every device (a stolen session, a shared computer).
  */
-const signOut = onAccount("signOut", Reasoned, () => ({ action: "signOut" }), ({ userId }) =>
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest;
-    const auth = yield* Auth;
-    const instance = yield* inAuth(auth.auth);
-    yield* Effect.promise(() => instance.api.revokeUserSessions({ body: { userId }, headers: headersOf(request) }));
-    return answer(200, { signedOut: true });
-  }),
+const signOut = onAccount(
+  "signOut",
+  Reasoned,
+  () => ({ action: "signOut" }),
+  ({ userId }) =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const auth = yield* Auth;
+      const instance = yield* inAuth(auth.auth);
+      yield* Effect.promise(() =>
+        instance.api.revokeUserSessions({ body: { userId }, headers: headersOf(request) }),
+      );
+      return answer(200, { signedOut: true });
+    }),
 );
 
 /**
@@ -229,16 +290,22 @@ const signOut = onAccount("signOut", Reasoned, () => ({ action: "signOut" }), ({
  * account's address its confirmation link again, for a person whose first
  * one went astray. 409 `AddressConfirmed` once it is confirmed.
  */
-const resendConfirmation = onAccount("resendConfirmation", Reasoned, () => ({ action: "resendConfirmation" }), ({ userId }) =>
-  Effect.gen(function* () {
-    const target = yield* targetOf(userId);
-    const email = Option.flatMap(target, (each) => Option.fromNullOr(each.email));
-    if (Option.isNone(email)) return answer(404, { _tag: "UserNotFound" });
-    const auth = yield* Auth;
-    const instance = yield* inAuth(auth.auth);
-    yield* Effect.promise(() => instance.api.sendVerificationEmail({ body: { email: email.value } }));
-    return answer(200, { sent: true });
-  }),
+const resendConfirmation = onAccount(
+  "resendConfirmation",
+  Reasoned,
+  () => ({ action: "resendConfirmation" }),
+  ({ userId }) =>
+    Effect.gen(function* () {
+      const target = yield* targetOf(userId);
+      const email = Option.flatMap(target, (each) => Option.fromNullOr(each.email));
+      if (Option.isNone(email)) return answer(404, { _tag: "UserNotFound" });
+      const auth = yield* Auth;
+      const instance = yield* inAuth(auth.auth);
+      yield* Effect.promise(() =>
+        instance.api.sendVerificationEmail({ body: { email: email.value } }),
+      );
+      return answer(200, { sent: true });
+    }),
 );
 
 /**
@@ -247,15 +314,26 @@ const resendConfirmation = onAccount("resendConfirmation", Reasoned, () => ({ ac
  * person who lost their device; they sign in with their password alone and
  * may set it up again. Never staff's own, nor another staff member's.
  */
-const resetTwoStep = onAccount("resetTwoStep", Reasoned, () => ({ action: "resetTwoStep" }), ({ userId }) =>
-  Effect.gen(function* () {
-    const auth = yield* Auth;
-    const instance = yield* inAuth(auth.auth);
-    const context = yield* Effect.promise(() => instance.$context);
-    yield* Effect.promise(() => context.adapter.deleteMany({ model: "twoFactor", where: [{ field: "userId", value: userId }] }));
-    yield* Effect.promise(() => context.internalAdapter.updateUser(userId, { twoFactorEnabled: false }));
-    return answer(200, { twoStep: false });
-  }),
+const resetTwoStep = onAccount(
+  "resetTwoStep",
+  Reasoned,
+  () => ({ action: "resetTwoStep" }),
+  ({ userId }) =>
+    Effect.gen(function* () {
+      const auth = yield* Auth;
+      const instance = yield* inAuth(auth.auth);
+      const context = yield* Effect.promise(() => instance.$context);
+      yield* Effect.promise(() =>
+        context.adapter.deleteMany({
+          model: "twoFactor",
+          where: [{ field: "userId", value: userId }],
+        }),
+      );
+      yield* Effect.promise(() =>
+        context.internalAdapter.updateUser(userId, { twoFactorEnabled: false }),
+      );
+      return answer(200, { twoStep: false });
+    }),
 );
 
 /**
@@ -268,16 +346,31 @@ const stop = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
   const auth = yield* Auth;
   const authenticator = yield* Authenticator;
-  const actor = yield* authenticator.authenticate(request.headers, { write: true }).pipe(Effect.option);
-  const via = Option.flatMap(actor, (a) => ("via" in a && a.via._tag === "Session" ? Option.fromUndefinedOr(a.via.impersonatedBy) : Option.none()));
-  const userId = Option.flatMap(actor, (a) => ("userId" in a ? Option.some<string>(a.userId) : Option.none()));
-  if (Option.isNone(via) || Option.isNone(userId)) return answer(401, { _tag: "NotActingAsSomeone" });
-  const instance = yield* inAuth(auth.auth);
-  const ended = yield* Effect.tryPromise(() => instance.api.stopImpersonating({ headers: headersOf(request), returnHeaders: true })).pipe(
-    Effect.option,
+  const actor = yield* authenticator
+    .authenticate(request.headers, { write: true })
+    .pipe(Effect.option);
+  const via = Option.flatMap(actor, (a) =>
+    "via" in a && a.via._tag === "Session"
+      ? Option.fromUndefinedOr(a.via.impersonatedBy)
+      : Option.none(),
   );
+  const userId = Option.flatMap(actor, (a) =>
+    "userId" in a ? Option.some<string>(a.userId) : Option.none(),
+  );
+  if (Option.isNone(via) || Option.isNone(userId))
+    return answer(401, { _tag: "NotActingAsSomeone" });
+  const instance = yield* inAuth(auth.auth);
+  const ended = yield* Effect.tryPromise(() =>
+    instance.api.stopImpersonating({ headers: headersOf(request), returnHeaders: true }),
+  ).pipe(Effect.option);
   if (Option.isNone(ended)) return answer(401, { _tag: "NotActingAsSomeone" });
-  yield* keep({ staffId: via.value, action: "stop", userId: userId.value, reason: null, refusal: null });
+  yield* keep({
+    staffId: via.value,
+    action: "stop",
+    userId: userId.value,
+    reason: null,
+    refusal: null,
+  });
   return withCookies(200, { staffId: via.value }, ended.value.headers);
 });
 

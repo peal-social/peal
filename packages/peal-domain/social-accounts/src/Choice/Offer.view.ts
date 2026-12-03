@@ -43,8 +43,10 @@ export class Offer extends Domain.View(
         expiresAt: e.expiresAt,
         options: e.options,
       }),
-      ChoiceMade: (v) => (v._tag === "Open" ? { _tag: "Closed" as const, offeredTo: v.offeredTo } : v),
-      ChoiceExpired: (v) => (v._tag === "Open" ? { _tag: "Closed" as const, offeredTo: v.offeredTo } : v),
+      ChoiceMade: (v) =>
+        v._tag === "Open" ? { _tag: "Closed" as const, offeredTo: v.offeredTo } : v,
+      ChoiceExpired: (v) =>
+        v._tag === "Open" ? { _tag: "Closed" as const, offeredTo: v.offeredTo } : v,
     },
   },
   {
@@ -59,7 +61,7 @@ export const OfferLive = Offer.toLayer(
     Effect.fn(function* (_request, offer) {
       const actor = yield* CurrentActor;
       if (offer?._tag !== "Open" || actor._tag !== "Member" || actor.userId !== offer.offeredTo) {
-        return yield* new InvalidConnectState();
+        return yield* InvalidConnectState.make();
       }
     }),
   ),

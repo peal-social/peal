@@ -1,11 +1,18 @@
 import { assert, describe, layer } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { AutomationId } from "peal-domain-inbox/Automation/Automation.id";
 import { MatchIndex } from "peal-domain-inbox/Automation/MatchIndex";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { type CommentFact, CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
-import { type ConversationRead, ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
+import {
+  type ConversationRead,
+  ConversationStore,
+} from "peal-domain-inbox/Conversation/ConversationStore";
 import { memoryInbox } from "peal-domain-inbox/Memory";
 import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
@@ -15,18 +22,22 @@ import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import { DrizzleInboxStores } from "../../src/Inbox/DrizzleStores.ts";
 import { MemoryReviewLocations, ReviewLocations } from "../../src/Inbox/ReviewLocations.ts";
+import { byText } from "../order.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
 
 // Every store port of the inbox, one suite run against memory and Postgres.
 // Synthetic ids and text only.
 
-type Stores = CommentStore | ThreadIndex | ReviewStore | ConversationStore | MailboxIndex | MatchIndex | ReviewLocations;
+type Stores =
+  | CommentStore
+  | ThreadIndex
+  | ReviewStore
+  | ConversationStore
+  | MailboxIndex
+  | MatchIndex
+  | ReviewLocations;
 
 const implementations: ReadonlyArray<readonly [string, Layer.Layer<Stores>, boolean]> = [
   ["memory", Layer.suspend(() => Layer.merge(memoryInbox().stores, MemoryReviewLocations)), true],
@@ -67,222 +78,411 @@ const commentOf = (
 });
 
 for (const [name, stores, available] of implementations) {
-  describe.skipIf(!available)(`the inbox's stores: ${name}${available ? "" : ` (${databaseMissing})`}`, () => {
-    layer(stores)((it) => {
-      it.effect("comments: only a complete read forgets what it did not see; a gone comment keeps no text nor author", () =>
-        Effect.gen(function* () {
-          const store = yield* CommentStore;
-          const id = ids();
-          yield* store.write({ threadId: id.thread, at: at("2026-11-30T12:10:00Z"), complete: true, comments: [commentOf(id, "a"), commentOf(id, "b")] });
-          yield* store.write({ threadId: id.thread, at: at("2026-11-30T12:20:00Z"), complete: false, comments: [commentOf(id, "a")] });
-          let [b] = yield* store.facts([id.comment("b")]);
-          assert.strictEqual(b?.shown, true);
-          yield* store.write({ threadId: id.thread, at: at("2026-11-30T12:30:00Z"), complete: true, comments: [commentOf(id, "a")] });
-          [b] = yield* store.facts([id.comment("b")]);
-          assert.deepStrictEqual([b?.shown, b?.text, b?.author], [false, "", null]);
-          const [a] = yield* store.facts([id.comment("a")]);
-          assert.deepStrictEqual(a?.receivedAt, at("2026-11-30T12:10:00Z"));
-        }),
-      );
+  describe.skipIf(!available)(
+    `the inbox's stores: ${name}${available ? "" : ` (${databaseMissing})`}`,
+    () => {
+      layer(stores)((it) => {
+        it.effect(
+          "comments: only a complete read forgets what it did not see; a gone comment keeps no text nor author",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* CommentStore;
+              const id = ids();
+              yield* store.write({
+                threadId: id.thread,
+                at: at("2026-11-30T12:10:00Z"),
+                complete: true,
+                comments: [commentOf(id, "a"), commentOf(id, "b")],
+              });
+              yield* store.write({
+                threadId: id.thread,
+                at: at("2026-11-30T12:20:00Z"),
+                complete: false,
+                comments: [commentOf(id, "a")],
+              });
+              let [b] = yield* store.facts([id.comment("b")]);
+              assert.strictEqual(b?.shown, true);
+              yield* store.write({
+                threadId: id.thread,
+                at: at("2026-11-30T12:30:00Z"),
+                complete: true,
+                comments: [commentOf(id, "a")],
+              });
+              [b] = yield* store.facts([id.comment("b")]);
+              assert.deepStrictEqual([b?.shown, b?.text, b?.author], [false, "", null]);
+              const [a] = yield* store.facts([id.comment("a")]);
+              assert.deepStrictEqual(a?.receivedAt, at("2026-11-30T12:10:00Z"));
+            }),
+        );
 
-      it.effect("comments: a read taken back, the platform's bound, a departure, a removal", () =>
-        Effect.gen(function* () {
-          const store = yield* CommentStore;
-          const id = ids();
-          yield* store.write({ threadId: id.thread, at: at("2026-11-30T12:10:00Z"), complete: true, comments: [commentOf(id, "a")] });
-          yield* store.write({ threadId: id.thread, at: at("2026-11-30T12:20:00Z"), complete: false, comments: [commentOf(id, "a"), commentOf(id, "b")] });
-          yield* store.retract(id.thread, at("2026-11-30T12:20:00Z"));
-          assert.deepStrictEqual((yield* store.facts([id.comment("a"), id.comment("b")])).map((f) => f.commentId), [id.comment("a")]);
-          yield* store.expire(id.thread, at("2026-12-29T00:00:00Z"));
-          const [expired] = yield* store.facts([id.comment("a")]);
-          assert.deepStrictEqual([expired?.text, expired?.expiredAt], ["", at("2026-12-29T00:00:00Z")]);
-          yield* store.write({ threadId: id.thread, at: at("2026-12-30T00:00:00Z"), complete: true, comments: [commentOf(id, "a")] });
-          yield* store.forgetSocialAccount(id.account, false);
-          assert.strictEqual((yield* store.facts([id.comment("a")]))[0]?.text, "Comment a");
-          yield* store.forgetSocialAccount(id.account, true);
-          assert.strictEqual((yield* store.facts([id.comment("a")]))[0]?.text, "");
-          yield* store.removeThread(id.thread);
-          assert.deepStrictEqual(yield* store.facts([id.comment("a")]), []);
-        }),
-      );
+        it.effect("comments: a read taken back, the platform's bound, a departure, a removal", () =>
+          Effect.gen(function* () {
+            const store = yield* CommentStore;
+            const id = ids();
+            yield* store.write({
+              threadId: id.thread,
+              at: at("2026-11-30T12:10:00Z"),
+              complete: true,
+              comments: [commentOf(id, "a")],
+            });
+            yield* store.write({
+              threadId: id.thread,
+              at: at("2026-11-30T12:20:00Z"),
+              complete: false,
+              comments: [commentOf(id, "a"), commentOf(id, "b")],
+            });
+            yield* store.retract(id.thread, at("2026-11-30T12:20:00Z"));
+            assert.deepStrictEqual(
+              (yield* store.facts([id.comment("a"), id.comment("b")])).map((f) => f.commentId),
+              [id.comment("a")],
+            );
+            yield* store.expire(id.thread, at("2026-12-29T00:00:00Z"));
+            const [expired] = yield* store.facts([id.comment("a")]);
+            assert.deepStrictEqual(
+              [expired?.text, expired?.expiredAt],
+              ["", at("2026-12-29T00:00:00Z")],
+            );
+            yield* store.write({
+              threadId: id.thread,
+              at: at("2026-12-30T00:00:00Z"),
+              complete: true,
+              comments: [commentOf(id, "a")],
+            });
+            yield* store.forgetSocialAccount(id.account, false);
+            assert.strictEqual((yield* store.facts([id.comment("a")]))[0]?.text, "Comment a");
+            yield* store.forgetSocialAccount(id.account, true);
+            assert.strictEqual((yield* store.facts([id.comment("a")]))[0]?.text, "");
+            yield* store.removeThread(id.thread);
+            assert.deepStrictEqual(yield* store.facts([id.comment("a")]), []);
+          }),
+        );
 
-      it.effect("threads: due longest waiting first, and listed with what waits; marks and the account's own answer count", () =>
-        Effect.gen(function* () {
-          const index = yield* ThreadIndex;
-          const store = yield* CommentStore;
-          const id = ids();
-          yield* index.follow({
-            threadId: id.thread,
-            workspaceId: id.ws,
-            socialAccountId: id.account,
-            platform: "mastodon",
-            postId: PostId.make("post-1"),
-            platformPostId: "status-1",
-            publishedAt: at("2026-11-30T11:00:00Z"),
-            nextReadAt: at("1990-01-01T00:00:00Z"),
-          });
-          const due = yield* index.due(at("1990-01-01T00:00:00Z"), 1000);
-          assert.isTrue(due.some((row) => row.threadId === id.thread));
-          yield* store.write({
-            threadId: id.thread,
-            at: at("2026-11-30T12:10:00Z"),
-            complete: true,
-            comments: [commentOf(id, "a"), commentOf(id, "b"), commentOf(id, "c"), commentOf(id, "own", { fromSocialAccount: true, parentId: "c" })],
-          });
-          yield* store.mark(id.comment("a"), { answered: true, archived: false });
-          const page = yield* index.page(id.ws, {}, first(10));
-          assert.deepStrictEqual(
-            page.entries.map((row) => [row.threadId, row.status, row.comments, row.unanswered]),
-            [[id.thread, "reading", 3, 1]],
-          );
-          // The filters: by account, by thread, waiting or not.
-          const listedBy = (filter: Parameters<typeof index.page>[1]) =>
-            index.page(id.ws, filter, first(10)).pipe(Effect.map((each) => each.entries.map((row) => row.threadId)));
-          assert.deepStrictEqual(yield* listedBy({ socialAccountId: id.account }), [id.thread]);
-          assert.deepStrictEqual(yield* listedBy({ socialAccountId: SocialAccountId.make(`other-${unique()}`) }), []);
-          assert.deepStrictEqual(yield* listedBy({ threadId: id.thread, waiting: true }), [id.thread]);
-          assert.deepStrictEqual(yield* listedBy({ waiting: false }), []);
-          yield* store.mark(id.comment("b"), { answered: false, archived: true });
-          assert.deepStrictEqual(yield* listedBy({ waiting: true }), []);
-          assert.deepStrictEqual(yield* listedBy({ waiting: false }), [id.thread]);
-          const listed = yield* store.page(id.thread, first(10));
-          assert.deepStrictEqual(
-            listed.entries.map((row) => [row.commentId, row.answered]).sort(),
-            [[id.comment("a"), true], [id.comment("b"), false], [id.comment("c"), true]].sort(),
-          );
-          yield* index.reschedule(id.thread, null);
-          assert.deepStrictEqual((yield* index.page(id.ws, { status: "ended" }, first(10))).entries.length, 1);
-          assert.deepStrictEqual((yield* index.page(id.ws, { status: "reading" }, first(10))).entries.length, 0);
-          yield* index.remove(id.thread);
-          assert.isTrue(Option.isNone(yield* index.get(id.thread)));
-        }),
-      );
+        it.effect(
+          "threads: due longest waiting first, and listed with what waits; marks and the account's own answer count",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* ThreadIndex;
+              const store = yield* CommentStore;
+              const id = ids();
+              yield* index.follow({
+                threadId: id.thread,
+                workspaceId: id.ws,
+                socialAccountId: id.account,
+                platform: "mastodon",
+                postId: PostId.make("post-1"),
+                platformPostId: "status-1",
+                publishedAt: at("2026-11-30T11:00:00Z"),
+                nextReadAt: at("1990-01-01T00:00:00Z"),
+              });
+              const due = yield* index.due(at("1990-01-01T00:00:00Z"), 1000);
+              assert.isTrue(due.some((row) => row.threadId === id.thread));
+              yield* store.write({
+                threadId: id.thread,
+                at: at("2026-11-30T12:10:00Z"),
+                complete: true,
+                comments: [
+                  commentOf(id, "a"),
+                  commentOf(id, "b"),
+                  commentOf(id, "c"),
+                  commentOf(id, "own", { fromSocialAccount: true, parentId: "c" }),
+                ],
+              });
+              yield* store.mark(id.comment("a"), { answered: true, archived: false });
+              const page = yield* index.page(id.ws, {}, first(10));
+              assert.deepStrictEqual(
+                page.entries.map((row) => [row.threadId, row.status, row.comments, row.unanswered]),
+                [[id.thread, "reading", 3, 1]],
+              );
+              // The filters: by account, by thread, waiting or not.
+              const listedBy = (filter: Parameters<typeof index.page>[1]) =>
+                index
+                  .page(id.ws, filter, first(10))
+                  .pipe(Effect.map((each) => each.entries.map((row) => row.threadId)));
+              assert.deepStrictEqual(yield* listedBy({ socialAccountId: id.account }), [id.thread]);
+              assert.deepStrictEqual(
+                yield* listedBy({ socialAccountId: SocialAccountId.make(`other-${unique()}`) }),
+                [],
+              );
+              assert.deepStrictEqual(yield* listedBy({ threadId: id.thread, waiting: true }), [
+                id.thread,
+              ]);
+              assert.deepStrictEqual(yield* listedBy({ waiting: false }), []);
+              yield* store.mark(id.comment("b"), { answered: false, archived: true });
+              assert.deepStrictEqual(yield* listedBy({ waiting: true }), []);
+              assert.deepStrictEqual(yield* listedBy({ waiting: false }), [id.thread]);
+              const listed = yield* store.page(id.thread, first(10));
+              assert.deepStrictEqual(
+                listed.entries.map((row) => [row.commentId, row.answered]).sort(byText),
+                [
+                  [id.comment("a"), true],
+                  [id.comment("b"), false],
+                  [id.comment("c"), true],
+                ].sort(byText),
+              );
+              yield* index.reschedule(id.thread, null);
+              assert.deepStrictEqual(
+                (yield* index.page(id.ws, { status: "ended" }, first(10))).entries.length,
+                1,
+              );
+              assert.deepStrictEqual(
+                (yield* index.page(id.ws, { status: "reading" }, first(10))).entries.length,
+                0,
+              );
+              yield* index.remove(id.thread);
+              assert.isTrue(Option.isNone(yield* index.get(id.thread)));
+            }),
+        );
 
-      it.effect("conversations: one whole listing never deletes, a second does; a complete read and a take-back delete messages", () =>
-        Effect.gen(function* () {
-          const store = yield* ConversationStore;
-          const id = ids();
-          const conversation = (key: string, texts: ReadonlyArray<string>, complete = true): ConversationRead => ({
-            conversation: {
-              conversationId: ConversationId.make(`${id.account}/${key}`),
-              workspaceId: id.ws,
-              socialAccountId: id.account,
-              platform: "mastodon",
-              platformConversationId: key,
-              participants: [{ platformId: "person-1", handle: "@person", displayName: null }],
-              request: false,
-              revision: `r-${texts.length}`,
-            },
-            complete,
-            messages: texts.map((text, i) => ({
-              platformMessageId: `${key}-${text}`,
-              fromSocialAccount: false,
-              senderId: "person-1",
-              text,
-              sentAt: DateTime.makeUnsafe(Date.parse("2026-11-30T12:00:00Z") + i * 1000),
-              files: 0,
-            })),
-            deleted: [],
-          });
-          const read = (n: number, conversations: ReadonlyArray<ConversationRead>, listedWhole = true) =>
-            store.write({ socialAccountId: id.account, at: at(`2026-11-30T13:0${n}:00Z`), since: at("2026-11-30T00:00:00Z"), listedWhole, conversations });
-          const one = ConversationId.make(`${id.account}/one`);
-          const two = ConversationId.make(`${id.account}/two`);
-          const first_ = yield* read(1, [conversation("one", ["hi", "there"]), conversation("two", ["yo"])]);
-          assert.deepStrictEqual([...first_.received].sort(), [one, two].sort());
-          const again = yield* read(2, [conversation("one", ["hi", "there"]), conversation("two", ["yo"])]);
-          assert.deepStrictEqual(again.received, []);
-          yield* read(3, [conversation("one", ["hi"])]);
-          assert.isTrue(Option.isSome(yield* store.facts(two)));
-          assert.deepStrictEqual((yield* store.messages(one, first(10))).entries.map((m) => m.text), ["hi"]);
-          yield* read(4, [conversation("one", ["hi"])]);
-          assert.isTrue(Option.isNone(yield* store.facts(two)));
-          yield* store.takeBack(id.account, ["one-hi"]);
-          assert.deepStrictEqual((yield* store.messages(one, first(10))).entries, []);
-          const listed = yield* store.page(id.ws, {}, first(10));
-          assert.deepStrictEqual(listed.entries.map((row) => [row.conversationId, row.unread]), [[one, true]]);
-          assert.deepStrictEqual((yield* store.page(id.ws, { conversationId: one }, first(10))).entries.length, 1);
-          assert.deepStrictEqual((yield* store.page(id.ws, { conversationId: two }, first(10))).entries.length, 0);
-          assert.deepStrictEqual((yield* store.page(id.ws, { socialAccountId: id.account }, first(10))).entries.length, 1);
-          yield* store.markRead(one, at("2026-11-30T14:00:00Z"));
-          assert.deepStrictEqual((yield* store.page(id.ws, {}, first(10))).entries.map((row) => row.unread), [false]);
-          yield* store.purge(at("2027-01-30T00:00:00Z"));
-          assert.isTrue(Option.isNone(yield* store.facts(one)));
-        }),
-      );
+        it.effect(
+          "conversations: one whole listing never deletes, a second does; a complete read and a take-back delete messages",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* ConversationStore;
+              const id = ids();
+              const conversation = (
+                key: string,
+                texts: ReadonlyArray<string>,
+                complete = true,
+              ): ConversationRead => ({
+                conversation: {
+                  conversationId: ConversationId.make(`${id.account}/${key}`),
+                  workspaceId: id.ws,
+                  socialAccountId: id.account,
+                  platform: "mastodon",
+                  platformConversationId: key,
+                  participants: [{ platformId: "person-1", handle: "@person", displayName: null }],
+                  request: false,
+                  revision: `r-${texts.length}`,
+                },
+                complete,
+                messages: texts.map((text, i) => ({
+                  platformMessageId: `${key}-${text}`,
+                  fromSocialAccount: false,
+                  senderId: "person-1",
+                  text,
+                  sentAt: DateTime.makeUnsafe(Date.parse("2026-11-30T12:00:00Z") + i * 1000),
+                  files: 0,
+                })),
+                deleted: [],
+              });
+              const read = (
+                n: number,
+                conversations: ReadonlyArray<ConversationRead>,
+                listedWhole = true,
+              ) =>
+                store.write({
+                  socialAccountId: id.account,
+                  at: at(`2026-11-30T13:0${n}:00Z`),
+                  since: at("2026-11-30T00:00:00Z"),
+                  listedWhole,
+                  conversations,
+                });
+              const one = ConversationId.make(`${id.account}/one`);
+              const two = ConversationId.make(`${id.account}/two`);
+              const first_ = yield* read(1, [
+                conversation("one", ["hi", "there"]),
+                conversation("two", ["yo"]),
+              ]);
+              assert.deepStrictEqual([...first_.received].sort(), [one, two].sort());
+              const again = yield* read(2, [
+                conversation("one", ["hi", "there"]),
+                conversation("two", ["yo"]),
+              ]);
+              assert.deepStrictEqual(again.received, []);
+              yield* read(3, [conversation("one", ["hi"])]);
+              assert.isTrue(Option.isSome(yield* store.facts(two)));
+              assert.deepStrictEqual(
+                (yield* store.messages(one, first(10))).entries.map((m) => m.text),
+                ["hi"],
+              );
+              yield* read(4, [conversation("one", ["hi"])]);
+              assert.isTrue(Option.isNone(yield* store.facts(two)));
+              yield* store.takeBack(id.account, ["one-hi"]);
+              assert.deepStrictEqual((yield* store.messages(one, first(10))).entries, []);
+              const listed = yield* store.page(id.ws, {}, first(10));
+              assert.deepStrictEqual(
+                listed.entries.map((row) => [row.conversationId, row.unread]),
+                [[one, true]],
+              );
+              assert.deepStrictEqual(
+                (yield* store.page(id.ws, { conversationId: one }, first(10))).entries.length,
+                1,
+              );
+              assert.deepStrictEqual(
+                (yield* store.page(id.ws, { conversationId: two }, first(10))).entries.length,
+                0,
+              );
+              assert.deepStrictEqual(
+                (yield* store.page(id.ws, { socialAccountId: id.account }, first(10))).entries
+                  .length,
+                1,
+              );
+              yield* store.markRead(one, at("2026-11-30T14:00:00Z"));
+              assert.deepStrictEqual(
+                (yield* store.page(id.ws, {}, first(10))).entries.map((row) => row.unread),
+                [false],
+              );
+              yield* store.purge(at("2027-01-30T00:00:00Z"));
+              assert.isTrue(Option.isNone(yield* store.facts(one)));
+            }),
+        );
 
-      it.effect("reviews: kept 29 days from Google's time, deleted by a complete read, doubts kept until settled", () =>
-        Effect.gen(function* () {
-          const store = yield* ReviewStore;
-          const id = ids();
-          const review = (key: string, updated: string) => ({
-            reviewId: ReviewId.make(`${id.account}/${key}`),
-            workspaceId: id.ws,
-            socialAccountId: id.account,
-            platformReviewId: key,
-            reviewer: null,
-            stars: 5,
-            text: `Review ${key}`,
-            photos: 0,
-            updatedAt: at(updated),
-            locationReply: null,
-          });
-          yield* store.write({
-            socialAccountId: id.account,
-            at: at("2026-11-30T12:00:00Z"),
-            complete: false,
-            reviews: [review("a", "2026-11-29T12:00:00Z"), review("old", "2026-10-01T12:00:00Z")],
-          });
-          assert.isTrue(Option.isNone(yield* store.facts(ReviewId.make(`${id.account}/old`))));
-          yield* store.doubt({ reviewId: ReviewId.make(`${id.account}/a`), replyId: ReplyId.make("r#1"), socialAccountId: id.account, text: "Thanks", since: at("2026-11-30T12:00:00Z") });
-          assert.strictEqual((yield* store.doubts(id.account)).length, 1);
-          yield* store.settle(ReplyId.make("r#1"));
-          assert.strictEqual((yield* store.doubts(id.account)).length, 0);
-          // Listed latest first, by location or id; a withdrawal clears the location's reply.
-          yield* store.write({
-            socialAccountId: id.account,
-            at: at("2026-11-30T12:30:00Z"),
-            complete: false,
-            reviews: [{ ...review("b", "2026-11-30T10:00:00Z"), locationReply: "Thank you" }],
-          });
-          const pageOne = yield* store.page(id.ws, {}, first(1));
-          assert.deepStrictEqual(pageOne.entries.map((row) => row.platformReviewId), ["b"]);
-          const pageTwo = yield* store.page(id.ws, {}, { after: Option.some({ at: Date.parse("2026-11-30T10:00:00Z"), id: `${id.account}/b` }), take: 10 });
-          assert.deepStrictEqual(pageTwo.entries.map((row) => row.platformReviewId), ["a"]);
-          assert.isNotNull(pageOne.cursor);
-          assert.deepStrictEqual((yield* store.page(id.ws, { reviewId: ReviewId.make(`${id.account}/a`) }, first(10))).entries.length, 1);
-          assert.deepStrictEqual((yield* store.page(id.ws, { socialAccountId: SocialAccountId.make("elsewhere") }, first(10))).entries, []);
-          yield* store.withdrawn(ReviewId.make(`${id.account}/b`));
-          const withdrawn = yield* store.facts(ReviewId.make(`${id.account}/b`));
-          assert.strictEqual(Option.getOrUndefined(withdrawn)?.locationReply, null);
-          yield* store.write({ socialAccountId: id.account, at: at("2026-11-30T13:00:00Z"), complete: true, reviews: [] });
-          assert.isTrue(Option.isNone(yield* store.facts(ReviewId.make(`${id.account}/a`))));
-        }),
-      );
+        it.effect(
+          "reviews: kept 29 days from Google's time, deleted by a complete read, doubts kept until settled",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* ReviewStore;
+              const id = ids();
+              const review = (key: string, updated: string) => ({
+                reviewId: ReviewId.make(`${id.account}/${key}`),
+                workspaceId: id.ws,
+                socialAccountId: id.account,
+                platformReviewId: key,
+                reviewer: null,
+                stars: 5,
+                text: `Review ${key}`,
+                photos: 0,
+                updatedAt: at(updated),
+                locationReply: null,
+              });
+              yield* store.write({
+                socialAccountId: id.account,
+                at: at("2026-11-30T12:00:00Z"),
+                complete: false,
+                reviews: [
+                  review("a", "2026-11-29T12:00:00Z"),
+                  review("old", "2026-10-01T12:00:00Z"),
+                ],
+              });
+              assert.isTrue(Option.isNone(yield* store.facts(ReviewId.make(`${id.account}/old`))));
+              yield* store.doubt({
+                reviewId: ReviewId.make(`${id.account}/a`),
+                replyId: ReplyId.make("r#1"),
+                socialAccountId: id.account,
+                text: "Thanks",
+                since: at("2026-11-30T12:00:00Z"),
+              });
+              assert.strictEqual((yield* store.doubts(id.account)).length, 1);
+              yield* store.settle(ReplyId.make("r#1"));
+              assert.strictEqual((yield* store.doubts(id.account)).length, 0);
+              // Listed latest first, by location or id; a withdrawal clears the location's reply.
+              yield* store.write({
+                socialAccountId: id.account,
+                at: at("2026-11-30T12:30:00Z"),
+                complete: false,
+                reviews: [{ ...review("b", "2026-11-30T10:00:00Z"), locationReply: "Thank you" }],
+              });
+              const pageOne = yield* store.page(id.ws, {}, first(1));
+              assert.deepStrictEqual(
+                pageOne.entries.map((row) => row.platformReviewId),
+                ["b"],
+              );
+              const pageTwo = yield* store.page(
+                id.ws,
+                {},
+                {
+                  after: Option.some({
+                    at: Date.parse("2026-11-30T10:00:00Z"),
+                    id: `${id.account}/b`,
+                  }),
+                  take: 10,
+                },
+              );
+              assert.deepStrictEqual(
+                pageTwo.entries.map((row) => row.platformReviewId),
+                ["a"],
+              );
+              assert.isNotNull(pageOne.cursor);
+              assert.deepStrictEqual(
+                (yield* store.page(
+                  id.ws,
+                  { reviewId: ReviewId.make(`${id.account}/a`) },
+                  first(10),
+                )).entries.length,
+                1,
+              );
+              assert.deepStrictEqual(
+                (yield* store.page(
+                  id.ws,
+                  { socialAccountId: SocialAccountId.make("elsewhere") },
+                  first(10),
+                )).entries,
+                [],
+              );
+              yield* store.withdrawn(ReviewId.make(`${id.account}/b`));
+              const withdrawn = yield* store.facts(ReviewId.make(`${id.account}/b`));
+              assert.strictEqual(Option.getOrUndefined(withdrawn)?.locationReply, null);
+              yield* store.write({
+                socialAccountId: id.account,
+                at: at("2026-11-30T13:00:00Z"),
+                complete: true,
+                reviews: [],
+              });
+              assert.isTrue(Option.isNone(yield* store.facts(ReviewId.make(`${id.account}/a`))));
+            }),
+        );
 
-      it.effect("mailboxes, matches and review locations: due, latest, rescheduled, removed", () =>
-        Effect.gen(function* () {
-          const mailboxes = yield* MailboxIndex;
-          const matches = yield* MatchIndex;
-          const locations = yield* ReviewLocations;
-          const id = ids();
-          yield* mailboxes.put({ socialAccountId: id.account, workspaceId: id.ws, platform: "mastodon", since: at("1990-01-01T00:00:00Z"), nextReadAt: at("1990-01-01T00:00:00Z") });
-          assert.isTrue((yield* mailboxes.due(at("1990-01-01T00:00:00Z"), 1000)).some((row) => row.socialAccountId === id.account));
-          yield* mailboxes.reschedule(id.account, at("1990-01-02T00:00:00Z"));
-          assert.isFalse((yield* mailboxes.due(at("1990-01-01T00:00:00Z"), 1000)).some((row) => row.socialAccountId === id.account));
-          yield* mailboxes.remove(id.account);
-          const automationId = AutomationId.make(`automation-${unique()}`);
-          yield* matches.record({ automationId, commentId: id.comment("a"), outcome: { _tag: "Skipped", reason: "samePerson" }, at: at("2026-11-30T12:00:00Z") });
-          yield* matches.record({ automationId, commentId: id.comment("b"), outcome: { _tag: "Replied", replyId: ReplyId.make("b#1") }, at: at("2026-11-30T13:00:00Z") });
-          assert.deepStrictEqual((yield* matches.latest(automationId, 10)).map((row) => row.commentId), [id.comment("b"), id.comment("a")]);
-          yield* matches.remove(automationId);
-          assert.deepStrictEqual(yield* matches.latest(automationId, 10), []);
-          yield* locations.follow(id.account, id.ws, at("1990-01-01T00:00:00Z"));
-          assert.isTrue((yield* locations.due(at("1990-01-01T00:00:00Z"), 1000)).some((row) => row.socialAccountId === id.account));
-          yield* locations.forget(id.account);
-          assert.isFalse((yield* locations.due(at("1990-01-01T00:00:00Z"), 1000)).some((row) => row.socialAccountId === id.account));
-        }),
-      );
-    });
-  });
+        it.effect(
+          "mailboxes, matches and review locations: due, latest, rescheduled, removed",
+          () =>
+            Effect.gen(function* () {
+              const mailboxes = yield* MailboxIndex;
+              const matches = yield* MatchIndex;
+              const locations = yield* ReviewLocations;
+              const id = ids();
+              yield* mailboxes.put({
+                socialAccountId: id.account,
+                workspaceId: id.ws,
+                platform: "mastodon",
+                since: at("1990-01-01T00:00:00Z"),
+                nextReadAt: at("1990-01-01T00:00:00Z"),
+              });
+              assert.isTrue(
+                (yield* mailboxes.due(at("1990-01-01T00:00:00Z"), 1000)).some(
+                  (row) => row.socialAccountId === id.account,
+                ),
+              );
+              yield* mailboxes.reschedule(id.account, at("1990-01-02T00:00:00Z"));
+              assert.isFalse(
+                (yield* mailboxes.due(at("1990-01-01T00:00:00Z"), 1000)).some(
+                  (row) => row.socialAccountId === id.account,
+                ),
+              );
+              yield* mailboxes.remove(id.account);
+              const automationId = AutomationId.make(`automation-${unique()}`);
+              yield* matches.record({
+                automationId,
+                commentId: id.comment("a"),
+                outcome: { _tag: "Skipped", reason: "samePerson" },
+                at: at("2026-11-30T12:00:00Z"),
+              });
+              yield* matches.record({
+                automationId,
+                commentId: id.comment("b"),
+                outcome: { _tag: "Replied", replyId: ReplyId.make("b#1") },
+                at: at("2026-11-30T13:00:00Z"),
+              });
+              assert.deepStrictEqual(
+                (yield* matches.latest(automationId, 10)).map((row) => row.commentId),
+                [id.comment("b"), id.comment("a")],
+              );
+              yield* matches.remove(automationId);
+              assert.deepStrictEqual(yield* matches.latest(automationId, 10), []);
+              yield* locations.follow(id.account, id.ws, at("1990-01-01T00:00:00Z"));
+              assert.isTrue(
+                (yield* locations.due(at("1990-01-01T00:00:00Z"), 1000)).some(
+                  (row) => row.socialAccountId === id.account,
+                ),
+              );
+              yield* locations.forget(id.account);
+              assert.isFalse(
+                (yield* locations.due(at("1990-01-01T00:00:00Z"), 1000)).some(
+                  (row) => row.socialAccountId === id.account,
+                ),
+              );
+            }),
+        );
+      });
+    },
+  );
 }

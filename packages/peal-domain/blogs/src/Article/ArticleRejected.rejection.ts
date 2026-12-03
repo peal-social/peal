@@ -6,5 +6,8 @@ import { Violation } from "./SiteRules.ts";
 export class ArticleRejected extends Domain.Rejection(
   "ArticleRejected",
   { violations: Schema.NonEmptyArray(Violation) },
-  { httpApiStatus: 422, description: "What the article says, or when it goes out, is not what its site takes." },
+  {
+    httpApiStatus: 422,
+    description: "What the article says, or when it goes out, is not what its site takes.",
+  },
 ) {}

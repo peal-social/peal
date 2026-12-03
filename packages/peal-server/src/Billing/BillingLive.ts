@@ -1,8 +1,8 @@
-import { Billing, BillingHandlers } from "peal-domain-billing/Billing.model";
-import type { Pricing } from "peal-domain-billing/Pricing.middleware";
-import { Announcements } from "peal-domain-billing/Announcements";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Announcements } from "peal-domain-billing/Announcements";
+import { Billing, BillingHandlers } from "peal-domain-billing/Billing.model";
+import type { Pricing } from "peal-domain-billing/Pricing.middleware";
 import { BillingVault } from "./BillingVault.ts";
 import { contractsInMemory } from "./ContractPorts.ts";
 
@@ -23,7 +23,10 @@ export const hostBilling = <M, EM, RM, S, ES, RS, EP>(
   member: Layer.Layer<M, EM, RM>,
   shared: Layer.Layer<S, ES, RS>,
   pricing: Layer.Layer<Pricing, EP>,
-  announcements: Layer.Layer<Announcements> = Layer.succeed(Announcements, Announcements.of({ announce: () => Effect.void })),
+  announcements: Layer.Layer<Announcements> = Layer.succeed(
+    Announcements,
+    Announcements.of({ announce: () => Effect.void }),
+  ),
   contracts: Layer.Layer<Layer.Success<typeof contractsInMemory>> = contractsInMemory,
 ) =>
   Layer.mergeAll(member, pricing).pipe(

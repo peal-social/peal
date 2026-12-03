@@ -40,7 +40,10 @@ export class MessageWritten extends Domain.Event("MessageWritten", {
 export class MessagePending extends Domain.Rejection(
   "MessagePending",
   { messageId: MessageId },
-  { httpApiStatus: 409, description: "A message in this conversation is on its way or waits to be confirmed." },
+  {
+    httpApiStatus: 409,
+    description: "A message in this conversation is on its way or waits to be confirmed.",
+  },
 ) {}
 
 /**
@@ -53,7 +56,8 @@ export class WindowClosed extends Domain.Rejection(
   { closedAt: Schema.NullOr(Schema.DateTimeUtc) },
   {
     httpApiStatus: 409,
-    description: "The platform no longer lets the account answer in this conversation, or nobody else wrote in it yet.",
+    description:
+      "The platform no longer lets the account answer in this conversation, or nobody else wrote in it yet.",
   },
 ) {}
 

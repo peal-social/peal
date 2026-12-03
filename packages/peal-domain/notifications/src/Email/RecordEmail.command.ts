@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import { NoticeId } from "../Notice/Notice.id.ts";
 import { EmailId } from "./Email.id.ts";
 
@@ -19,13 +19,23 @@ const NoticeIds = Schema.Array(NoticeId);
  */
 export const EmailOutcome = Schema.Union([
   Schema.TaggedStruct("Sent", { sent: NoticeIds, skipped: NoticeIds }),
-  Schema.TaggedStruct("Skipped", { reason: Schema.Literals(["nothingWanted", "readerGone"]), skipped: NoticeIds }),
-  Schema.TaggedStruct("Failed", { reason: Schema.Literals(["refused", "gaveUp"]), noticeIds: NoticeIds }),
+  Schema.TaggedStruct("Skipped", {
+    reason: Schema.Literals(["nothingWanted", "readerGone"]),
+    skipped: NoticeIds,
+  }),
+  Schema.TaggedStruct("Failed", {
+    reason: Schema.Literals(["refused", "gaveUp"]),
+    noticeIds: NoticeIds,
+  }),
 ]);
 export type EmailOutcome = typeof EmailOutcome.Type;
 
 /** The transport took the email, telling `sent`; `skipped` were no longer wanted. */
-export class EmailSent extends Domain.Event("EmailSent", { emailId: EmailId, sent: NoticeIds, skipped: NoticeIds }) {}
+export class EmailSent extends Domain.Event("EmailSent", {
+  emailId: EmailId,
+  sent: NoticeIds,
+  skipped: NoticeIds,
+}) {}
 
 /** The email did not go, and why. */
 export class EmailSkipped extends Domain.Event("EmailSkipped", {

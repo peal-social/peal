@@ -7,5 +7,7 @@ import * as Redacted from "effect/Redacted";
  * Servers stack says SSH reaches the server (its `sshTarget`), which for the
  * sandbox is SSH's own tunnel behind Access, since port 22 is closed there.
  */
-export const dockerHostOf = (configured: Option.Option<string>, sshTarget: Redacted.Redacted<string>): string =>
-  Option.getOrElse(configured, () => Redacted.value(sshTarget));
+export const dockerHostOf = (
+  configured: Option.Option<string>,
+  sshTarget: Redacted.Redacted<string>,
+): string => Option.getOrElse(configured, () => Redacted.value(sshTarget));

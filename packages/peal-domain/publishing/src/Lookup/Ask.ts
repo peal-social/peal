@@ -11,19 +11,27 @@ import { TikTokPrivacyLevelSchema } from "../Rules/TargetOptions.ts";
 const Cursor = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512));
 
 /** A Pinterest board's id: digits. */
-export const BoardId = Schema.String.check(Schema.isPattern(/^\d{1,64}$/u, { expected: "a board id: digits" }));
+export const BoardId = Schema.String.check(
+  Schema.isPattern(/^\d{1,64}$/u, { expected: "a board id: digits" }),
+);
 
 /** A country, as two capital letters (ISO 3166-1 alpha-2). */
-export const RegionCode = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u, { expected: "a country as two capital letters, such as US" }));
+export const RegionCode = Schema.String.check(
+  Schema.isPattern(/^[A-Z]{2}$/u, { expected: "a country as two capital letters, such as US" }),
+);
 
 /** A language, as a BCP 47 tag such as "fr" or "pt-BR". */
 export const LanguageTag = Schema.String.check(
-  Schema.isPattern(/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/u, { expected: "a language tag, such as fr or pt-BR" }),
+  Schema.isPattern(/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/u, {
+    expected: "a language tag, such as fr or pt-BR",
+  }),
 );
 
 /** The name in a LinkedIn page's address: linkedin.com/company/<name>. */
 export const VanityName = Schema.String.check(
-  Schema.isPattern(/^[^\s/?#]{1,100}$/u, { expected: "the name in a page's address, without spaces, / ? or #" }),
+  Schema.isPattern(/^[^\s/?#]{1,100}$/u, {
+    expected: "the name in a page's address, without spaces, / ? or #",
+  }),
 );
 
 /**
@@ -45,9 +53,15 @@ export const VanityName = Schema.String.check(
  */
 export const Ask = Schema.Union([
   Schema.TaggedStruct("PinterestBoards", { cursor: Schema.NullOr(Cursor) }),
-  Schema.TaggedStruct("PinterestBoardSections", { boardId: BoardId, cursor: Schema.NullOr(Cursor) }),
+  Schema.TaggedStruct("PinterestBoardSections", {
+    boardId: BoardId,
+    cursor: Schema.NullOr(Cursor),
+  }),
   Schema.TaggedStruct("YouTubePlaylists", { cursor: Schema.NullOr(Cursor) }),
-  Schema.TaggedStruct("YouTubeVideoCategories", { regionCode: Schema.NullOr(RegionCode), language: Schema.NullOr(LanguageTag) }),
+  Schema.TaggedStruct("YouTubeVideoCategories", {
+    regionCode: Schema.NullOr(RegionCode),
+    language: Schema.NullOr(LanguageTag),
+  }),
   Schema.TaggedStruct("LinkedInOrganizations", { vanityName: VanityName }),
   Schema.TaggedStruct("TikTokCreator", {}),
   Schema.TaggedStruct("Restrictions", {}),
@@ -73,19 +87,31 @@ export const platformOfAsk = (ask: Ask): PlatformName | null => {
 };
 
 /** A board of a Pinterest account. `privacy` as Pinterest says (PUBLIC, PROTECTED, SECRET); null when it does not. */
-export const Board = Schema.Struct({ id: Schema.String, name: Schema.String, privacy: Schema.NullOr(Schema.String) });
+export const Board = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  privacy: Schema.NullOr(Schema.String),
+});
 
 /** A section of a Pinterest board. */
 export const Section = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 /** A playlist of a YouTube channel. `privacy` as YouTube says (public, unlisted, private); null when it does not. */
-export const Playlist = Schema.Struct({ id: Schema.String, title: Schema.String, privacy: Schema.NullOr(Schema.String) });
+export const Playlist = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  privacy: Schema.NullOr(Schema.String),
+});
 
 /** A category a YouTube video can be filed under. */
 export const VideoCategory = Schema.Struct({ id: Schema.String, title: Schema.String });
 
 /** A LinkedIn page a post may name: its full name, exactly as LinkedIn links it, its URN and the name in its address. */
-export const Organization = Schema.Struct({ name: Schema.String, urn: Schema.String, vanityName: Schema.NullOr(Schema.String) });
+export const Organization = Schema.Struct({
+  name: Schema.String,
+  urn: Schema.String,
+  vanityName: Schema.NullOr(Schema.String),
+});
 
 /**
  * A TikTok creator's posting settings, fresh from TikTok: who the post goes
@@ -118,7 +144,10 @@ export const TikTokBlock = Schema.Literals(["postLimit", "banned", "clientLimit"
  * with more scopes.
  */
 export const Restriction = Schema.Union([
-  Schema.TaggedStruct("OptionValues", { field: Schema.String, values: Schema.Array(Schema.String) }),
+  Schema.TaggedStruct("OptionValues", {
+    field: Schema.String,
+    values: Schema.Array(Schema.String),
+  }),
   Schema.TaggedStruct("OptionFixed", { field: Schema.String, value: Schema.Boolean }),
   Schema.TaggedStruct("VideoDuration", { maximumMs: Schema.Int }),
   Schema.TaggedStruct("MediaTypesRefused", { types: Schema.Array(MediaType) }),
@@ -129,9 +158,18 @@ export type Restriction = typeof Restriction.Type;
 
 /** What the platform answered, one member per ask. */
 export const Answer = Schema.Union([
-  Schema.TaggedStruct("PinterestBoards", { boards: Schema.Array(Board), cursor: Schema.NullOr(Schema.String) }),
-  Schema.TaggedStruct("PinterestBoardSections", { sections: Schema.Array(Section), cursor: Schema.NullOr(Schema.String) }),
-  Schema.TaggedStruct("YouTubePlaylists", { playlists: Schema.Array(Playlist), cursor: Schema.NullOr(Schema.String) }),
+  Schema.TaggedStruct("PinterestBoards", {
+    boards: Schema.Array(Board),
+    cursor: Schema.NullOr(Schema.String),
+  }),
+  Schema.TaggedStruct("PinterestBoardSections", {
+    sections: Schema.Array(Section),
+    cursor: Schema.NullOr(Schema.String),
+  }),
+  Schema.TaggedStruct("YouTubePlaylists", {
+    playlists: Schema.Array(Playlist),
+    cursor: Schema.NullOr(Schema.String),
+  }),
   Schema.TaggedStruct("YouTubeVideoCategories", { categories: Schema.Array(VideoCategory) }),
   // None when LinkedIn has no page of that name.
   Schema.TaggedStruct("LinkedInOrganizations", { organizations: Schema.Array(Organization) }),

@@ -8,7 +8,10 @@ import * as Layer from "effect/Layer";
  * Alchemy updated each, and a shipped one was sent to the server again
  * (2026-12-01). Every image a stage declares goes through it.
  */
-export const steadyBuild = (options: ReadonlyArray<string> = []): Array<string> => [...options, "--provenance=false"];
+export const steadyBuild = (options: ReadonlyArray<string> = []): Array<string> => [
+  ...options,
+  "--provenance=false",
+];
 
 /**
  * What Buildx reads to leave the default attestations out of every build,
@@ -27,4 +30,7 @@ export const steadyBuildEnvironment = { BUILDX_NO_DEFAULT_ATTESTATIONS: "1" } as
  * the services its plan and deploy run with, where each provider's call
  * reads `DockerEnvironment`.
  */
-export const SteadyBuilds: Layer.Layer<never> = Layer.succeed(DockerEnvironment, steadyBuildEnvironment);
+export const SteadyBuilds: Layer.Layer<never> = Layer.succeed(
+  DockerEnvironment,
+  steadyBuildEnvironment,
+);

@@ -7,11 +7,17 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ConversationRow, MessageRow } from "./Conversation/ConversationStore.ts";
 
 /** One conversation and its messages, as the workspace's members read them. */
-export const ConversationCopy = Schema.Struct({ conversation: ConversationRow, messages: Schema.Array(MessageRow) });
+export const ConversationCopy = Schema.Struct({
+  conversation: ConversationRow,
+  messages: Schema.Array(MessageRow),
+});
 export type ConversationCopy = typeof ConversationCopy.Type;
 
 /** A workspace's direct conversations. */
-export const WorkspaceMessages = Schema.Struct({ workspaceId: WorkspaceId, conversations: Schema.Array(ConversationCopy) });
+export const WorkspaceMessages = Schema.Struct({
+  workspaceId: WorkspaceId,
+  conversations: Schema.Array(ConversationCopy),
+});
 export type WorkspaceMessages = typeof WorkspaceMessages.Type;
 
 /**
@@ -24,7 +30,10 @@ export const Section = Schema.Struct({ workspaces: Schema.Array(WorkspaceMessage
 export type Section = typeof Section.Type;
 
 /** The conversations of the person's copy, among those read. */
-export const sectionOf = (subject: DataSubject, read: ReadonlyArray<WorkspaceMessages>): Section => {
+export const sectionOf = (
+  subject: DataSubject,
+  read: ReadonlyArray<WorkspaceMessages>,
+): Section => {
   const sole = new Set<string>(soleWorkspaces(subject));
   return { workspaces: read.filter(({ workspaceId }) => sole.has(workspaceId)) };
 };
@@ -37,4 +46,7 @@ export class PersonalData extends Context.Service<
 
 /** Over conversations held in memory, for stories and tests. */
 export const memoryPersonalData = (read: ReadonlyArray<WorkspaceMessages>) =>
-  Layer.succeed(PersonalData, PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }));
+  Layer.succeed(
+    PersonalData,
+    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }),
+  );

@@ -7,7 +7,9 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** The application may no longer read or send the workspace's messages. */
-export class ApplicationDisallowed extends Domain.Event("ApplicationDisallowed", { clientId: Schema.String }) {}
+export class ApplicationDisallowed extends Domain.Event("ApplicationDisallowed", {
+  clientId: Schema.String,
+}) {}
 
 /** Take back an application's consent. In person only (`messages:manage`). One never allowed records nothing. */
 export class DisallowApplication extends Domain.Command(

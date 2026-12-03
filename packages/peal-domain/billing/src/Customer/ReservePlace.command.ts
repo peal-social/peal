@@ -6,20 +6,29 @@ import { Pricing } from "../Pricing.middleware.ts";
 import { PeakRaised } from "./StartDay.command.ts";
 
 /** A connected social account holds one of the customer's places, under its reservation. */
-export class PlaceReserved extends Domain.Event("PlaceReserved", { reservation: Schema.NonEmptyString }) {}
+export class PlaceReserved extends Domain.Event("PlaceReserved", {
+  reservation: Schema.NonEmptyString,
+}) {}
 
 /** The customer's plan holds no more accounts: `limit` across the workspaces it pays for. */
 export class NoPlace extends Domain.Rejection(
   "NoPlace",
   { limit: Units },
-  { httpApiStatus: 402, description: "The plan holds no more social accounts across the workspaces it pays for." },
+  {
+    httpApiStatus: 402,
+    description: "The plan holds no more social accounts across the workspaces it pays for.",
+  },
 ) {}
 
 /** The social account's platform bills each call, which only per-social-account pricing pays for. */
 export class PaymentRequired extends Domain.Rejection(
   "PaymentRequired",
   {},
-  { httpApiStatus: 402, description: "This social account's platform bills each call: it needs per-social-account pricing." },
+  {
+    httpApiStatus: 402,
+    description:
+      "This social account's platform bills each call: it needs per-social-account pricing.",
+  },
 ) {}
 
 /**

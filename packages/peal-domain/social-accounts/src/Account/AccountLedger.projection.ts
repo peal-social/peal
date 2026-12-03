@@ -16,7 +16,10 @@ export class AccountLedger extends Domain.Projection(
     key: Account,
     on: [AccountRequested, AccountConnected, AccountMovedIn, AccountRefused, AccountDisconnected],
   },
-  { description: "Every workspace's accounts and whether each holds its place, for counts across workspaces." },
+  {
+    description:
+      "Every workspace's accounts and whether each holds its place, for counts across workspaces.",
+  },
 ) {}
 
 /**
@@ -42,7 +45,12 @@ export const AccountLedgerLive = AccountLedger.toLayer(
               });
               break;
             case "AccountConnected":
-              yield* index.put({ accountId, workspaceId: event.workspaceId, platform: event.platform, held: "connected" });
+              yield* index.put({
+                accountId,
+                workspaceId: event.workspaceId,
+                platform: event.platform,
+                held: "connected",
+              });
               break;
             case "AccountMovedIn":
               yield* index.put({

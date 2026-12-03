@@ -15,7 +15,10 @@ import { SpendCapUsed } from "./SpendCapUsed.event.ts";
 export class Thresholding extends Domain.Policy(
   "Thresholding",
   { from: Period, on: [AllowanceReached, SpendCapUsed] },
-  { description: "Tells the members who manage billing that an allowance or a spend cap was reached." },
+  {
+    description:
+      "Tells the members who manage billing that an allowance or a spend cap was reached.",
+  },
 ) {}
 
 export const ThresholdingLive = Thresholding.toLayer(

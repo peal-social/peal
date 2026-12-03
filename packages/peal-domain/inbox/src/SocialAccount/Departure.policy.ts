@@ -9,8 +9,8 @@ import { boundsKeeping } from "../Platform.ts";
 import { ReviewStore } from "../Review/ReviewStore.ts";
 import { EndThread } from "../Thread/EndThread.command.ts";
 import { Thread } from "../Thread/Thread.aggregate.ts";
-import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { SocialAccountGone } from "./ForgetSocialAccount.command.ts";
+import { SocialAccount } from "./SocialAccount.aggregate.ts";
 
 /**
  * Whenever a social account leaves, end what the inbox did on it: each thread
@@ -23,7 +23,10 @@ import { SocialAccountGone } from "./ForgetSocialAccount.command.ts";
 export class Departure extends Domain.Policy(
   "Departure",
   { from: SocialAccount, on: [SocialAccountGone] },
-  { description: "Ends the threads and automations of a social account that left, and forgets what its platform bounds." },
+  {
+    description:
+      "Ends the threads and automations of a social account that left, and forgets what its platform bounds.",
+  },
 ) {}
 
 export const DepartureLive = Departure.toLayer(
@@ -36,17 +39,22 @@ export const DepartureLive = Departure.toLayer(
     const conversationStore = yield* ConversationStore;
     return Effect.fn(function* ({ source, event }) {
       for (const threadId of event.threads) {
-        yield* threads.send(new EndThread({ threadId, reason: "disconnected" }));
+        yield* threads.send(EndThread.make({ threadId, reason: "disconnected" }));
       }
       for (const automationId of event.automations) {
         const automation = yield* automations.get(automationId);
         if (automation._tag !== "Live") continue;
         yield* ending.send(
-          new EndAutomation({ automationId, workspaceId: automation.workspaceId, reason: "socialAccountGone" }),
+          EndAutomation.make({
+            automationId,
+            workspaceId: automation.workspaceId,
+            reason: "socialAccountGone",
+          }),
           { commandId: `social-account-gone:${automationId}` },
         );
       }
-      if (event.platform !== null) yield* store.forgetSocialAccount(source.id, boundsKeeping(event.platform));
+      if (event.platform !== null)
+        yield* store.forgetSocialAccount(source.id, boundsKeeping(event.platform));
       // A location's reviews go at once, whichever platform the inbox knew it by.
       yield* reviewStore.forgetSocialAccount(source.id);
       // Its conversations and their messages go at once too, whatever the platform.

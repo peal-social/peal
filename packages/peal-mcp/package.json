@@ -16,8 +16,8 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/29465ef",
-    "effect": "4.1.7",
+    "@alchemy.run/domain": "2.0.0-beta.88",
+    "effect": "4.2.0",
     "peal-domain-social-accounts": "workspace:*",
     "peal-domain-ads": "workspace:*",
     "peal-domain-analytics": "workspace:*",
@@ -33,8 +33,8 @@
     "peal-domain-short-links": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-bun": "4.1.7",
-    "@effect/vitest": "4.1.7",
+    "@effect/platform-bun": "4.2.0",
+    "@effect/vitest": "4.2.0",
     "typescript": "7.0.2",
     "vitest": "5.1.1"
   }

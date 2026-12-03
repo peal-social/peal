@@ -35,7 +35,10 @@ export class Followed extends Domain.Aggregate(
     commands: [FreeScope],
     keyOf: (command) => command.scopeKey,
     decide: {
-      FreeScope: (s, cmd) => (s._tag === "Taken" && s.ruleId === cmd.ruleId ? [new ScopeFreed({ ruleId: cmd.ruleId })] : []),
+      FreeScope: (s, cmd) =>
+        s._tag === "Taken" && s.ruleId === cmd.ruleId
+          ? [ScopeFreed.make({ ruleId: cmd.ruleId })]
+          : [],
     },
     evolve: {
       ScopeTaken: (_, e) => ({ _tag: "Taken" as const, ruleId: e.ruleId }),

@@ -6,7 +6,11 @@ import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
-import { SCALEWAY_AUTH_PROVIDER_NAME, ScalewayAuth, type ScalewayResolvedCredentials } from "./AuthProvider.ts";
+import {
+  SCALEWAY_AUTH_PROVIDER_NAME,
+  ScalewayAuth,
+  type ScalewayResolvedCredentials,
+} from "./AuthProvider.ts";
 import { ReverseDns, ReverseDnsProvider } from "./ReverseDns.ts";
 import { Server, ServerProvider } from "./Server.ts";
 import { ServerTags, ServerTagsProvider } from "./ServerTags.ts";
@@ -39,7 +43,14 @@ const LazyCredentials = Layer.effect(
  */
 export const providers = () =>
   Layer.effect(Providers, Provider.collection([Server, ServerTags, ReverseDns, SshKey])).pipe(
-    Layer.provide(Layer.mergeAll(ServerProvider(), ServerTagsProvider(), ReverseDnsProvider(), SshKeyProvider())),
+    Layer.provide(
+      Layer.mergeAll(
+        ServerProvider(),
+        ServerTagsProvider(),
+        ReverseDnsProvider(),
+        SshKeyProvider(),
+      ),
+    ),
     Layer.provideMerge(LazyCredentials),
     Layer.provideMerge(ScalewayAuth),
     Layer.provideMerge(ProfileStoreLive),

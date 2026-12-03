@@ -5,8 +5,8 @@ import { Comment, privateReplyOf, replyOf } from "./Comment.aggregate.ts";
 import { PrivateReplyConfirmed } from "./ConfirmPrivateReply.command.ts";
 import { ReplyConfirmed } from "./ConfirmReply.command.ts";
 import { PrivateReplyFailed } from "./PrivateReplyFailed.event.ts";
-import { refundsOnFailure } from "./Reply.ts";
 import { claimIdOf } from "./Reply.id.ts";
+import { refundsOnFailure } from "./Reply.ts";
 import { ReplyFailed } from "./ReplyFailed.event.ts";
 
 /**
@@ -28,15 +28,27 @@ export const RefundLive = Refund.toLayer(
     const comments = yield* Comment;
     const allowance = yield* Allowance;
     return Effect.fn(function* ({ source, event }) {
-      if ((event._tag === "ReplyConfirmed" || event._tag === "PrivateReplyConfirmed") && event.found) return;
-      if ((event._tag === "ReplyFailed" || event._tag === "PrivateReplyFailed") && !refundsOnFailure(event.reason)) return;
+      if (
+        (event._tag === "ReplyConfirmed" || event._tag === "PrivateReplyConfirmed") &&
+        event.found
+      )
+        return;
+      if (
+        (event._tag === "ReplyFailed" || event._tag === "PrivateReplyFailed") &&
+        !refundsOnFailure(event.reason)
+      )
+        return;
       const s = yield* comments.get(source);
       const reply =
         event._tag === "ReplyFailed" || event._tag === "ReplyConfirmed"
           ? replyOf(s, event.replyId)
           : privateReplyOf(s, event.replyId);
       if (s._tag !== "Known" || reply === undefined) return;
-      yield* allowance.release({ claimId: claimIdOf(reply.replyId), workspaceId: s.workspaceId, at: reply.writtenAt });
+      yield* allowance.release({
+        claimId: claimIdOf(reply.replyId),
+        workspaceId: s.workspaceId,
+        at: reply.writtenAt,
+      });
     });
   }),
 );

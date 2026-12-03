@@ -29,7 +29,11 @@ export class ModelRequired extends Domain.Rejection(
 ) {}
 
 /** The workspace chose a provider and a model for a use. */
-export class ModelChosen extends Domain.Event("ModelChosen", { use: Use, provider: ProviderId, model: ModelName }) {}
+export class ModelChosen extends Domain.Event("ModelChosen", {
+  use: Use,
+  provider: ProviderId,
+  model: ModelName,
+}) {}
 
 /**
  * Choose which connected provider, and which of its models, a use asks.
@@ -41,9 +45,20 @@ export class ChooseModel extends Domain.Command(
   "ChooseModel",
   {
     middleware: [Session, Audited],
-    input: { workspaceId: WorkspaceId, use: Use, provider: ProviderId, model: Schema.NullOr(ModelName) },
+    input: {
+      workspaceId: WorkspaceId,
+      use: Use,
+      provider: ProviderId,
+      model: Schema.NullOr(ModelName),
+    },
     events: [ModelChosen],
-    rejects: [MissingPermission, ImpersonationRefused, ProviderNotConnected, UseNotOffered, ModelRequired],
+    rejects: [
+      MissingPermission,
+      ImpersonationRefused,
+      ProviderNotConnected,
+      UseNotOffered,
+      ModelRequired,
+    ],
   },
   {
     description:

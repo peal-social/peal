@@ -2,18 +2,18 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { digestOf, isWithinWindow } from "../Duplicates/Digest.ts";
 import { sendAsCaller } from "../Post/Behalf.ts";
 import type { Content } from "../Post/Content.ts";
 import { SendPost } from "../Post/SendPost.command.ts";
 import { sha256 } from "../Post/Sha256.ts";
 import type { QueueId } from "../Queue/Slot.id.ts";
 import type { TargetOptions } from "../Rules/TargetOptions.ts";
-import { digestOf, isWithinWindow } from "../Duplicates/Digest.ts";
 import { scheduleOf, type When } from "../Schedule/Schedule.ts";
 import { type ImportedPost, readImport } from "./Rows.ts";
 
@@ -24,12 +24,17 @@ import { type ImportedPost, readImport } from "./Rows.ts";
 export const maxBatchPosts = 50;
 
 /** More posts than one batch sends. */
-export class BatchTooLarge extends Schema.TaggedError<BatchTooLarge>()("BatchTooLarge", { maximum: Schema.Int }) {}
+export class BatchTooLarge extends Schema.TaggedError<BatchTooLarge>()("BatchTooLarge", {
+  maximum: Schema.Int,
+}) {}
 
 /** One post of a batch: what `SendPost` takes, but its ids, which the batch derives. */
 export interface BatchItem {
   readonly content: Content;
-  readonly targets: ReadonlyArray<{ readonly socialAccountId: SocialAccountId; readonly options?: TargetOptions }>;
+  readonly targets: ReadonlyArray<{
+    readonly socialAccountId: SocialAccountId;
+    readonly options?: TargetOptions;
+  }>;
   readonly when: When;
   readonly queueId: QueueId | null;
   readonly allowDuplicate: boolean;
@@ -38,7 +43,8 @@ export interface BatchItem {
 }
 
 /** The key an item is sent under: its own, or the batch's and its place, from 1. */
-export const keyOf = (batchKey: string, index: number, item: BatchItem): string => item.key ?? `${batchKey}#${index + 1}`;
+export const keyOf = (batchKey: string, index: number, item: BatchItem): string =>
+  item.key ?? `${batchKey}#${index + 1}`;
 
 /**
  * The id of the post an item makes, derived from the workspace and its key:
@@ -48,15 +54,17 @@ export const postIdOf = (workspaceId: WorkspaceId, key: string): PostId =>
   PostId.make(`post-${sha256(`${workspaceId}\u0000${key}`).slice(0, 32)}`);
 
 /** A post's target on one account: one per post and social account. */
-export const targetIdOf = (postId: PostId, socialAccountId: SocialAccountId): PostTargetId => PostTargetId.make(`${postId}/${socialAccountId}`);
+export const targetIdOf = (postId: PostId, socialAccountId: SocialAccountId): PostTargetId =>
+  PostTargetId.make(`${postId}/${socialAccountId}`);
 
 /** The command id an item is sent under: the same key makes the same post, and answers it again. */
-export const commandIdOf = (workspaceId: WorkspaceId, key: string): string => `send:${workspaceId}:${key}`;
+export const commandIdOf = (workspaceId: WorkspaceId, key: string): string =>
+  `send:${workspaceId}:${key}`;
 
 /** The `SendPost` an item of a batch is, with its derived ids. */
 export const commandOf = (workspaceId: WorkspaceId, key: string, item: BatchItem): SendPost => {
   const postId = postIdOf(workspaceId, key);
-  return new SendPost({
+  return SendPost.make({
     postId,
     workspaceId,
     content: item.content,
@@ -73,7 +81,11 @@ export const commandOf = (workspaceId: WorkspaceId, key: string, item: BatchItem
 
 /** A row of an import, as a batch's item: a post of one part, with one text for all its social accounts. */
 export const itemOf = (post: ImportedPost): BatchItem => ({
-  content: { parts: [{ text: post.text, media: post.media.map((id) => MediaAssetId.make(id)), delaySeconds: 0 }] },
+  content: {
+    parts: [
+      { text: post.text, media: post.media.map((id) => MediaAssetId.make(id)), delaySeconds: 0 },
+    ],
+  },
   targets: post.socialAccountIds.map((id) => ({ socialAccountId: SocialAccountId.make(id) })),
   when: post.when,
   queueId: null,
@@ -96,12 +108,15 @@ export const sendBatch = Effect.fn(function* (
   items: ReadonlyArray<BatchItem>,
   limit: number = maxBatchPosts,
 ) {
-  if (items.length > limit) return yield* new BatchTooLarge({ maximum: limit });
+  if (items.length > limit) return yield* BatchTooLarge.make({ maximum: limit });
   const outcomes = [];
   for (const [index, item] of items.entries()) {
     const key = keyOf(batchKey, index, item);
     const command = commandOf(workspaceId, key, item);
-    outcomes.push({ postId: command.postId, outcome: yield* sendAsCaller(workspaceId, command, commandIdOf(workspaceId, key)) });
+    outcomes.push({
+      postId: command.postId,
+      outcome: yield* sendAsCaller(workspaceId, command, commandIdOf(workspaceId, key)),
+    });
   }
   return outcomes;
 });
@@ -118,7 +133,11 @@ export const sendBatch = Effect.fn(function* (
 export const repeatsWithin = (
   items: ReadonlyArray<BatchItem>,
   now: DateTime.Utc,
-): ReadonlyArray<{ readonly index: number; readonly earlier: number; readonly socialAccountIds: ReadonlyArray<SocialAccountId> }> => {
+): ReadonlyArray<{
+  readonly index: number;
+  readonly earlier: number;
+  readonly socialAccountIds: ReadonlyArray<SocialAccountId>;
+}> => {
   const timed = items.map((item) => {
     const schedule = item.when._tag === "NextSlot" ? undefined : scheduleOf(item.when, now);
     return schedule === undefined ? undefined : { at: schedule.at, digest: digestOf(item.content) };
@@ -128,10 +147,17 @@ export const repeatsWithin = (
     if (mine === undefined || item.allowDuplicate) return [];
     for (let earlier = 0; earlier < index; earlier += 1) {
       const theirs = timed[earlier];
-      if (theirs === undefined || theirs.digest !== mine.digest || !isWithinWindow(theirs.at, mine.at)) continue;
+      if (
+        theirs === undefined ||
+        theirs.digest !== mine.digest ||
+        !isWithinWindow(theirs.at, mine.at)
+      )
+        continue;
       const shared = item.targets
         .map((target) => target.socialAccountId)
-        .filter((id) => items[earlier]?.targets.some((target) => target.socialAccountId === id) === true);
+        .filter(
+          (id) => items[earlier]?.targets.some((target) => target.socialAccountId === id) === true,
+        );
       if (shared.length > 0) return [{ index, earlier, socialAccountIds: shared }];
     }
     return [];
@@ -143,7 +169,10 @@ export type PlannedRow =
   | {
       readonly _tag: "Unreadable";
       readonly row: number;
-      readonly problems: ReadonlyArray<{ readonly column: string; readonly problem: "invalid" | "missing" }>;
+      readonly problems: ReadonlyArray<{
+        readonly column: string;
+        readonly problem: "invalid" | "missing";
+      }>;
       readonly cellCount: { readonly expected: number; readonly found: number } | null;
     }
   | {
@@ -177,6 +206,12 @@ export const planOf = (workspaceId: WorkspaceId, importKey: string, file: string
       }
       const item = itemOf(row.post.success);
       const key = keyOf(importKey, index, item);
-      return { _tag: "Read", row: row.row, item, command: commandOf(workspaceId, key, item), commandId: commandIdOf(workspaceId, key) };
+      return {
+        _tag: "Read",
+        row: row.row,
+        item,
+        command: commandOf(workspaceId, key, item),
+        commandId: commandIdOf(workspaceId, key),
+      };
     }),
   );

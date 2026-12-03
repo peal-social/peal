@@ -20,6 +20,10 @@ export class Standing extends Domain.Query(
   },
 ) {}
 
-export const StandingLive = Standing.toLayer(Effect.succeed(Effect.fn(function* () {
-  return { staffId: yield* officerInPerson() };
-})));
+export const StandingLive = Standing.toLayer(
+  Effect.succeed(
+    Effect.fn(function* () {
+      return { staffId: yield* officerInPerson() };
+    }),
+  ),
+);

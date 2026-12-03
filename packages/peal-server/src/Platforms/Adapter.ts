@@ -1,13 +1,13 @@
+import type * as DateTime from "effect/DateTime";
+import type * as Effect from "effect/Effect";
 import type { Delivered } from "peal-domain-media/Asset/Delivery.query";
-import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import type { Poll } from "peal-domain-publishing/Post/Content";
+import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Login, Platform, SitePlatform } from "peal-domain-social-accounts/Platform";
 import type { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
-import type * as DateTime from "effect/DateTime";
-import type * as Effect from "effect/Effect";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 import type { ContentRefused } from "./Refusal/ContentRefused.ts";
 import type { MediaRefused } from "./Refusal/MediaRefused.ts";
@@ -275,20 +275,33 @@ export interface PlatformAdapter {
    */
   readonly resume: (call: PublishCall) => Effect.Effect<Outcome, CallRefusal>;
   /** Deletes a live part; one the platform no longer has is `alreadyGone`. */
-  readonly remove?: (call: ChangeCall) => Effect.Effect<{ readonly alreadyGone: boolean }, CallRefusal>;
+  readonly remove?: (
+    call: ChangeCall,
+  ) => Effect.Effect<{ readonly alreadyGone: boolean }, CallRefusal>;
   /** Replaces a live part's text. */
-  readonly edit?: (call: ChangeCall & { readonly text: string }) => Effect.Effect<void, CallRefusal>;
+  readonly edit?: (
+    call: ChangeCall & { readonly text: string },
+  ) => Effect.Effect<void, CallRefusal>;
   /** The account's own comment under its post, or its repost. */
   readonly reply?: (call: ReplyCall) => Effect.Effect<Outcome, CallRefusal>;
   /** What became of a reply never seen to end: never sends blindly. */
   readonly findReply?: (call: ReplyCall) => Effect.Effect<Outcome, CallRefusal>;
-  readonly postCounts?: (grant: Grant, platformPostId: string) => Effect.Effect<PostRead, ReadRefusal>;
+  readonly postCounts?: (
+    grant: Grant,
+    platformPostId: string,
+  ) => Effect.Effect<PostRead, ReadRefusal>;
   readonly accountCounts?: (grant: Grant) => Effect.Effect<AccountCounts, ReadRefusal>;
-  readonly comments?: (grant: Grant, platformPostId: string) => Effect.Effect<CommentsRead, ReadRefusal>;
+  readonly comments?: (
+    grant: Grant,
+    platformPostId: string,
+  ) => Effect.Effect<CommentsRead, ReadRefusal>;
 }
 
 /** What a website's account adapter leaves out: everything about posts. */
-type PostCalls = Exclude<keyof PlatformAdapter, "platform" | "capabilities" | "signIn" | "renew" | "revoke">;
+type PostCalls = Exclude<
+  keyof PlatformAdapter,
+  "platform" | "capabilities" | "signIn" | "renew" | "revoke"
+>;
 
 /**
  * A website's account (WordPress, WordPress.com, DEV, Hashnode): Peal
@@ -297,7 +310,10 @@ type PostCalls = Exclude<keyof PlatformAdapter, "platform" | "capabilities" | "s
  * no post, so it has no `publish`, and publishing refuses it before any
  * call (`noAdapter`).
  */
-export type SiteAccountAdapter = Pick<PlatformAdapter, "capabilities" | "signIn" | "renew" | "revoke"> & {
+export type SiteAccountAdapter = Pick<
+  PlatformAdapter,
+  "capabilities" | "signIn" | "renew" | "revoke"
+> & {
   readonly platform: SitePlatform;
 } & { readonly [K in PostCalls]?: undefined };
 
@@ -305,4 +321,5 @@ export type SiteAccountAdapter = Pick<PlatformAdapter, "capabilities" | "signIn"
 export type AnyAdapter = PlatformAdapter | SiteAccountAdapter;
 
 /** Whether the adapter makes posts (a social platform's), not a website's account. */
-export const makesPosts = (adapter: AnyAdapter): adapter is PlatformAdapter => adapter.publish !== undefined;
+export const makesPosts = (adapter: AnyAdapter): adapter is PlatformAdapter =>
+  adapter.publish !== undefined;

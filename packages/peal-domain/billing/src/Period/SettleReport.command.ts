@@ -4,7 +4,9 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CalendarMonth } from "./Period.id.ts";
 
 /** The payment provider took the report. */
-export class UsageReported extends Domain.Event("UsageReported", { identifier: Schema.NonEmptyString }) {}
+export class UsageReported extends Domain.Event("UsageReported", {
+  identifier: Schema.NonEmptyString,
+}) {}
 
 /** The payment provider refused the report for good, with its code: kept for the operator, never sent again. */
 export class ReportRefused extends Domain.Event("ReportRefused", {

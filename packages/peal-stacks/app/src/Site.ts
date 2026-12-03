@@ -18,17 +18,13 @@ export const Site = Effect.gen(function* () {
   const swarm = yield* Swarm;
   const settings = yield* Settings;
   const network = yield* EdgeNetwork(edgeOrigins.site.network);
-  const image = yield* RepositoryImage(
-    "SiteImage",
-    "static",
-    {
-      SITE_URL: settings.siteUrl,
-      SITE_APP_URL: settings.publicUrl,
-      SITE_DOCS_URL: settings.docsUrl,
-      DOCS_SITE_URL: settings.docsUrl,
-      DOCS_APP_URL: settings.publicUrl,
-    },
-  );
+  const image = yield* RepositoryImage("SiteImage", "static", {
+    SITE_URL: settings.siteUrl,
+    SITE_APP_URL: settings.publicUrl,
+    SITE_DOCS_URL: settings.docsUrl,
+    DOCS_SITE_URL: settings.docsUrl,
+    DOCS_APP_URL: settings.publicUrl,
+  });
   const scratch = yield* Docker.Volume("SiteScratch", yield* Engine);
   return yield* Docker.Service("Site", {
     context: swarm,
@@ -41,7 +37,15 @@ export const Site = Effect.gen(function* () {
     volumes: [{ hostPath: scratch.name, containerPath: "/tmp" }],
     readOnlyRootFs: true,
     healthcheck: {
-      cmd: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/", "http://127.0.0.1:8081/"],
+      cmd: [
+        "CMD",
+        "wget",
+        "-q",
+        "-O",
+        "/dev/null",
+        "http://127.0.0.1:8080/",
+        "http://127.0.0.1:8081/",
+      ],
       interval: "10s",
       timeout: "5s",
       retries: 3,

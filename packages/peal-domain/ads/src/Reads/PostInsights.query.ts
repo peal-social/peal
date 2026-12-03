@@ -65,7 +65,12 @@ export const PostInsightsLive = PostInsights.toLayer(
       const rows: Array<BoostRow> = [];
       let after: Option.Option<PageEnd> = Option.none();
       while (rows.length < maxBoosts) {
-        const page = yield* index.page(actor.workspaceId, Option.none(), { after, take: maxBoosts - rows.length }, Option.some(postId));
+        const page = yield* index.page(
+          actor.workspaceId,
+          Option.none(),
+          { after, take: maxBoosts - rows.length },
+          Option.some(postId),
+        );
         rows.push(...page.entries);
         if (page.cursor === null) break;
         after = parseCursor(page.cursor);
@@ -77,8 +82,20 @@ export const PostInsightsLive = PostInsights.toLayer(
           const totals =
             campaignId === null
               ? noTotals
-              : totalsOf(yield* insights.days(row.adAccountId, always, { _tag: "Objects", objectIds: [campaignId] }));
-          return { boostId: row.boostId, adAccountId: row.adAccountId, status: row.status, currency: row.currency, campaignId, ...totals };
+              : totalsOf(
+                  yield* insights.days(row.adAccountId, always, {
+                    _tag: "Objects",
+                    objectIds: [campaignId],
+                  }),
+                );
+          return {
+            boostId: row.boostId,
+            adAccountId: row.adAccountId,
+            status: row.status,
+            currency: row.currency,
+            campaignId,
+            ...totals,
+          };
         }),
       );
     });

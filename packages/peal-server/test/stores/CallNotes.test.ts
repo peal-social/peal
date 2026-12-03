@@ -15,19 +15,30 @@ const implementations: ReadonlyArray<readonly [string, Layer.Layer<CallNotes>, b
 ];
 
 for (const [name, notes, available] of implementations) {
-  describe.skipIf(!available)(`CallNotes: ${name}${available ? "" : ` (${databaseMissing})`}`, () => {
-    layer(notes)((it) => {
-      it.effect("keeps a note under its key, the latest replacing the earlier, and nothing under another", () =>
-        Effect.gen(function* () {
-          const store = yield* CallNotes;
-          const key = `call-${unique()}`;
-          assert.deepStrictEqual(yield* store.read(key), Option.none());
-          yield* store.note(key, '{"_tag":"pulling","kind":"video"}');
-          yield* store.note(key, '{"_tag":"pulled","kind":"video","publishId":"v_pub_synthetic~1"}');
-          assert.deepStrictEqual(yield* store.read(key), Option.some('{"_tag":"pulled","kind":"video","publishId":"v_pub_synthetic~1"}'));
-          assert.deepStrictEqual(yield* store.read(`${key}-other`), Option.none());
-        }),
-      );
-    });
-  });
+  describe.skipIf(!available)(
+    `CallNotes: ${name}${available ? "" : ` (${databaseMissing})`}`,
+    () => {
+      layer(notes)((it) => {
+        it.effect(
+          "keeps a note under its key, the latest replacing the earlier, and nothing under another",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* CallNotes;
+              const key = `call-${unique()}`;
+              assert.deepStrictEqual(yield* store.read(key), Option.none());
+              yield* store.note(key, '{"_tag":"pulling","kind":"video"}');
+              yield* store.note(
+                key,
+                '{"_tag":"pulled","kind":"video","publishId":"v_pub_synthetic~1"}',
+              );
+              assert.deepStrictEqual(
+                yield* store.read(key),
+                Option.some('{"_tag":"pulled","kind":"video","publishId":"v_pub_synthetic~1"}'),
+              );
+              assert.deepStrictEqual(yield* store.read(`${key}-other`), Option.none());
+            }),
+        );
+      });
+    },
+  );
 }

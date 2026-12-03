@@ -31,15 +31,25 @@ export interface SnapchatFakeOptions {
   readonly refreshWithoutToken?: boolean;
 }
 
-const success = (rest: Record<string, unknown>): Reply => ({ status: 200, body: { request_status: "SUCCESS", request_id: "synthetic-request", ...rest } });
+const success = (rest: Record<string, unknown>): Reply => ({
+  status: 200,
+  body: { request_status: "SUCCESS", request_id: "synthetic-request", ...rest },
+});
 const error = (status: number, code: string): Reply => ({
   status,
-  body: { request_status: "ERROR", request_id: "synthetic-request", error_code: code, debug_message: "synthetic, never read", display_message: "synthetic" },
+  body: {
+    request_status: "ERROR",
+    request_id: "synthetic-request",
+    error_code: code,
+    debug_message: "synthetic, never read",
+    display_message: "synthetic",
+  },
 });
 
 /** A multipart form's fields and its file, read from the bytes. */
 const formOf = (request: Incoming) => {
-  const boundary = /boundary=(?<b>[^;]+)/u.exec(request.headers["content-type"] ?? "")?.groups?.["b"] ?? "";
+  const boundary =
+    /boundary=(?<b>[^;]+)/u.exec(request.headers["content-type"] ?? "")?.groups?.["b"] ?? "";
   const body = Buffer.from(request.bytes);
   const fields = new Map<string, string>();
   let file: Buffer | null = null;
@@ -69,7 +79,12 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
   const issue = () => {
     issued += 1;
     access = `synthetic-snap-access-${issued}`;
-    const body: Record<string, unknown> = { access_token: access, token_type: "Bearer", expires_in: 3600, scope: "snapchat-profile-api" };
+    const body: Record<string, unknown> = {
+      access_token: access,
+      token_type: "Bearer",
+      expires_in: 3600,
+      scope: "snapchat-profile-api",
+    };
     if (!(issued > 1 && options.refreshWithoutToken === true)) {
       refresh = `synthetic-snap-refresh-${issued}`;
       body["refresh_token"] = refresh;
@@ -80,11 +95,16 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
   const accounts: Handler = (request) => {
     const form = new URLSearchParams(request.text);
     if (request.path !== "/login/oauth2/access_token") return { status: 404 };
-    if (form.get("client_id") !== "synthetic-snap-client") return { status: 401, body: { error: "invalid_client" } };
+    if (form.get("client_id") !== "synthetic-snap-client")
+      return { status: 401, body: { error: "invalid_client" } };
     if (form.get("grant_type") === "authorization_code") {
-      return form.get("code") === "synthetic-code" ? { status: 200, body: issue() } : { status: 400, body: { error: "invalid_grant" } };
+      return form.get("code") === "synthetic-code"
+        ? { status: 200, body: issue() }
+        : { status: 400, body: { error: "invalid_grant" } };
     }
-    return form.get("refresh_token") === refresh ? { status: 200, body: issue() } : { status: 400, body: { error: "invalid_grant" } };
+    return form.get("refresh_token") === refresh
+      ? { status: 200, body: issue() }
+      : { status: 400, body: { error: "invalid_grant" } };
   };
 
   const api: Handler = (request) => {
@@ -104,9 +124,19 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
     }
     const base = `/v1/public_profiles/${profileId}`;
     if (request.path === `${base}/media`) {
-      const body = request.json as { readonly key: string; readonly iv: string; readonly type: string };
+      const body = request.json as {
+        readonly key: string;
+        readonly iv: string;
+        readonly type: string;
+      };
       const mediaId = `00000000-0000-4000-8000-00000000000${media.length + 1}`;
-      media.push({ mediaId, key: Buffer.from(body.key, "base64"), iv: Buffer.from(body.iv, "base64"), parts: [], finalized: false });
+      media.push({
+        mediaId,
+        key: Buffer.from(body.key, "base64"),
+        iv: Buffer.from(body.iv, "base64"),
+        parts: [],
+        finalized: false,
+      });
       const path = `${base}/media/${mediaId}/multipart-upload`;
       return success({
         media_id: mediaId,
@@ -114,7 +144,9 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
         finalize_path: path,
       });
     }
-    const upload = new RegExp(`^${base}/media/(?<id>[\\w-]+)/multipart-upload$`, "u").exec(request.path);
+    const upload = new RegExp(`^${base}/media/(?<id>[\\w-]+)/multipart-upload$`, "u").exec(
+      request.path,
+    );
     if (upload !== null) {
       const object = media.find((each) => each.mediaId === upload.groups?.["id"]);
       if (object === undefined) return error(404, "MEDIA_NOT_FOUND");
@@ -146,7 +178,9 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
     /** A media object's parts, in order, joined and decrypted. */
     decrypted: (object: SnapMedia) => {
       const decipher = createDecipheriv("aes-256-cbc", object.key, object.iv);
-      const joined = Buffer.concat(object.parts.toSorted((a, b) => a.number - b.number).map((part) => part.bytes));
+      const joined = Buffer.concat(
+        object.parts.toSorted((a, b) => a.number - b.number).map((part) => part.bytes),
+      );
       return Buffer.concat([decipher.update(joined), decipher.final()]);
     },
     revoke: () => void (access = "revoked"),

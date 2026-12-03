@@ -7,4 +7,6 @@ import type { CurrentTerms } from "./CurrentTerms.context.ts";
  * implements it from its settings; the caller never chooses the figures.
  * It never refuses.
  */
-export class Pricing extends RpcMiddleware.Service<Pricing, { provides: CurrentTerms }>()("Peal/Billing/Pricing") {}
+export class Pricing extends RpcMiddleware.Service<Pricing, { provides: CurrentTerms }>()(
+  "Peal/Billing/Pricing",
+) {}

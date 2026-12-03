@@ -1,16 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { readSocialAccounts } from "../Permissions.ts";
 import { Login, Platform } from "../Platform.ts";
+import { Details } from "./Details.view.ts";
 import { Label } from "./Profile.ts";
 import { Status } from "./Standing.ts";
-import { Details } from "./Details.view.ts";
 
 /** One account on its workspace's list. */
 export const Entry = Schema.Struct({
@@ -55,7 +55,8 @@ export class Roster extends Domain.View(
     middleware: [Session],
     rejects: [MissingPermission],
     keyOf: {
-      Details: ({ state }) => (state === null || state._tag === "Unknown" ? undefined : state.workspaceId),
+      Details: ({ state }) =>
+        state === null || state._tag === "Unknown" ? undefined : state.workspaceId,
     },
     state: Schema.Struct({ accounts: Schema.Record(SocialAccountId, Entry) }),
     initial: { accounts: {} },

@@ -1,11 +1,13 @@
-import { Probe } from "peal-domain-media/Systems/Probe.external";
 import * as Effect from "effect/Effect";
+import { Probe } from "peal-domain-media/Systems/Probe.external";
 import { MemoryFiles } from "./MemoryBucket.ts";
 
 const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** A PNG's width and height from its header, when the bytes are one. */
-const pngSize = (bytes: Uint8Array): { readonly width: number; readonly height: number } | undefined => {
+const pngSize = (
+  bytes: Uint8Array,
+): { readonly width: number; readonly height: number } | undefined => {
   if (bytes.byteLength < 24 || png.some((byte, index) => bytes[index] !== byte)) return undefined;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const width = view.getUint32(16);
@@ -31,7 +33,8 @@ export const MemoryProbe = Probe.toLayer(
         Effect.gen(function* () {
           if (files._tag === "None") return { _tag: "Read" as const, metadata: nothingKnown };
           const file = yield* files.value.get(key);
-          if (file === undefined || contentType !== "image/png") return { _tag: "Read" as const, metadata: nothingKnown };
+          if (file === undefined || contentType !== "image/png")
+            return { _tag: "Read" as const, metadata: nothingKnown };
           const size = pngSize(file.bytes);
           return size === undefined
             ? { _tag: "Contradicted" as const }

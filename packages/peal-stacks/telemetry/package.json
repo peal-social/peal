@@ -16,14 +16,14 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/axiom": "https://pkg.alchemy.run/@alchemy.run/axiom/29465ef",
-    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/29465ef",
-    "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
-    "effect": "4.1.7",
+    "@alchemy.run/axiom": "2.0.0-beta.88",
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0",
     "peal-contract": "workspace:*"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.7",
+    "@effect/vitest": "4.2.0",
     "@types/node": "26.6.6",
     "@varlock/effect-plugin": "0.1.0",
     "@varlock/proton-pass-plugin": "2.0.3",

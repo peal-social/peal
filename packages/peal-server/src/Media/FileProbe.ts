@@ -1,16 +1,16 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { type ContentType, kindOf, maxByteSize, maxPages } from "peal-domain-media/Asset/Format";
-import type { Key } from "peal-domain-media/Asset/Key";
-import type { Reading } from "peal-domain-media/Asset/RecordProbe.command";
-import type { ProbeFailure } from "peal-domain-media/Asset/State";
-import { Probe } from "peal-domain-media/Systems/Probe.external";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Semaphore from "effect/Semaphore";
 import { ChildProcessSpawner } from "effect/process";
+import * as Semaphore from "effect/Semaphore";
+import { type ContentType, kindOf, maxByteSize, maxPages } from "peal-domain-media/Asset/Format";
+import type { Key } from "peal-domain-media/Asset/Key";
+import type { Reading } from "peal-domain-media/Asset/RecordProbe.command";
+import type { ProbeFailure } from "peal-domain-media/Asset/State";
+import { Probe } from "peal-domain-media/Systems/Probe.external";
 import type Sharp from "sharp";
 import { decodeOutput, ffprobeArguments, metadataFromFfprobe, runFfprobe } from "./Ffprobe.ts";
 import { countPdfPages, isPdf } from "./PdfPages.ts";
@@ -37,8 +37,12 @@ const importImageLibrary = (): Promise<{ readonly default: SharpModule }> => imp
  * lacks it), images are probed as `unavailable` rather than the server
  * failing to start.
  */
-export const loadSharp: Effect.Effect<Option.Option<SharpModule>> = Effect.tryPromise(async () => (await importImageLibrary()).default).pipe(
-  Effect.tapError((cause) => Effect.logWarning("The image library did not load: images are not probed", cause)),
+export const loadSharp: Effect.Effect<Option.Option<SharpModule>> = Effect.tryPromise(
+  async () => (await importImageLibrary()).default,
+).pipe(
+  Effect.tapError((cause) =>
+    Effect.logWarning("The image library did not load: images are not probed", cause),
+  ),
   Effect.option,
 );
 
@@ -111,7 +115,9 @@ export const fileProbe = (settings: ProbeSettings) =>
         if (fetched._tag === "TooLarge") return failed("tooLarge");
         if (!agrees(declared, fetched.bytes)) return contradicted;
         if (Option.isNone(sharp)) return failed("unavailable");
-        const metadata = yield* Effect.tryPromise(() => sharp.value(fetched.bytes).metadata()).pipe(Effect.option);
+        const metadata = yield* Effect.tryPromise(() => sharp.value(fetched.bytes).metadata()).pipe(
+          Effect.option,
+        );
         if (Option.isNone(metadata)) return failed("unreadable");
         if (sharpFormats.get(metadata.value.format) !== declared) return contradicted;
         const { width, height } = metadata.value.autoOrient;
@@ -129,10 +135,17 @@ export const fileProbe = (settings: ProbeSettings) =>
         if (!isPdf(fetched.bytes)) return contradicted;
         const pages = yield* countPdfPages(fetched.bytes);
         if (Option.exists(pages, (count) => count > maxPages)) return failed("tooManyPages");
-        return { _tag: "Read" as const, metadata: { ...nothingKnown, pages: Option.getOrNull(pages) } };
+        return {
+          _tag: "Read" as const,
+          metadata: { ...nothingKnown, pages: Option.getOrNull(pages) },
+        };
       });
 
-      const media = Effect.fn("FileProbe.media")(function* (key: Key, declared: ContentType, kind: "video" | "audio") {
+      const media = Effect.fn("FileProbe.media")(function* (
+        key: Key,
+        declared: ContentType,
+        kind: "video" | "audio",
+      ) {
         // The first bytes first: a file that is not the container declared never reaches the prober.
         const head = yield* files.read(key, { limit: maxByteSize[kind], first: signatureLength });
         if (head._tag === "Missing") return failed("unreadable");
@@ -144,14 +157,20 @@ export const fileProbe = (settings: ProbeSettings) =>
               Effect.map((outcome) => ({ outcome, address })),
             ),
           ),
-        ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner), Effect.option);
+        ).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.option,
+        );
         if (Option.isNone(ran)) return failed("toolFailed");
         const { outcome, address } = ran.value;
         if (outcome === undefined) return failed("unavailable");
         if (outcome.exitCode !== 0) {
           // The address is a signed URL: kept out of the log.
           yield* Effect.logWarning("The media prober could not read a file").pipe(
-            Effect.annotateLogs({ exitCode: outcome.exitCode, stderr: outcome.stderr.replaceAll(address.input, "<address>").trim().slice(0, 2000) }),
+            Effect.annotateLogs({
+              exitCode: outcome.exitCode,
+              stderr: outcome.stderr.replaceAll(address.input, "<address>").trim().slice(0, 2000),
+            }),
           );
           return failed("unreadable");
         }
@@ -177,7 +196,10 @@ export const fileProbe = (settings: ProbeSettings) =>
       return {
         read: ({ key, contentType }) =>
           probe(key, contentType).pipe(
-            Effect.timeoutOrElse({ duration: probeTimeout, orElse: () => Effect.succeed(failed("timedOut")) }),
+            Effect.timeoutOrElse({
+              duration: probeTimeout,
+              orElse: () => Effect.succeed(failed("timedOut")),
+            }),
             slots.withPermits(1),
           ),
       };

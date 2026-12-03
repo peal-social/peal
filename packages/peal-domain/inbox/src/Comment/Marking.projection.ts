@@ -20,7 +20,15 @@ export class Marking extends Domain.Projection(
   {
     from: [Comment],
     key: Comment,
-    on: [ReplyWritten, ReplySent, ReplyFailed, ReplyUnconfirmed, ReplyConfirmed, CommentArchived, CommentOpened],
+    on: [
+      ReplyWritten,
+      ReplySent,
+      ReplyFailed,
+      ReplyUnconfirmed,
+      ReplyConfirmed,
+      CommentArchived,
+      CommentOpened,
+    ],
   },
   { description: "Whether each comment is answered or archived, for the threads' lists." },
 ) {}

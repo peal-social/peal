@@ -61,7 +61,9 @@ const operatorRefusals: ReadonlySet<string> = new Set(Object.values(operatorRefu
 const dailyLimits: ReadonlySet<string> = new Set(Object.values(dailyLimitCodes));
 
 /** Whether an unavailable platform's code is the operator's to fix. */
-export const isOperatorRefusal = (code: string | null): boolean => code !== null && operatorRefusals.has(code);
+export const isOperatorRefusal = (code: string | null): boolean =>
+  code !== null && operatorRefusals.has(code);
 
 /** Whether a rate limit's code names a daily allowance. */
-export const isDailyLimit = (code: string | null): boolean => code !== null && dailyLimits.has(code);
+export const isDailyLimit = (code: string | null): boolean =>
+  code !== null && dailyLimits.has(code);

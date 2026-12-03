@@ -8,10 +8,13 @@ export const CalendarDay = Schema.String.check(
 export type CalendarDay = typeof CalendarDay.Type;
 
 /** The day (UTC) an instant falls in. */
-export const dayOf = (instant: DateTime.Utc): CalendarDay => CalendarDay.make(DateTime.formatIsoDateUtc(instant));
+export const dayOf = (instant: DateTime.Utc): CalendarDay =>
+  CalendarDay.make(DateTime.formatIsoDateUtc(instant));
 
 /** A day's first instant (UTC). */
-export const startOfDay = (day: CalendarDay): DateTime.Utc => DateTime.makeUnsafe(`${day}T00:00:00Z`);
+export const startOfDay = (day: CalendarDay): DateTime.Utc =>
+  DateTime.makeUnsafe(`${day}T00:00:00Z`);
 
 /** The day after. */
-export const nextDay = (day: CalendarDay): CalendarDay => dayOf(DateTime.add(startOfDay(day), { days: 1 }));
+export const nextDay = (day: CalendarDay): CalendarDay =>
+  dayOf(DateTime.add(startOfDay(day), { days: 1 }));

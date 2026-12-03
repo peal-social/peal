@@ -17,19 +17,24 @@ import { tiktokHosts, type TikTokSettings } from "./TikTokApi.ts";
  *   chunks, photo posts are refused. Anything but an HTTPS URL stops the
  *   server.
  */
-export const tiktokSettings: Effect.Effect<TikTokSettings | null, Config.ConfigError> = Effect.gen(function* () {
-  const client = yield* oauthClientOf("TIKTOK", "CLIENT_KEY");
-  if (client === null) return null;
-  const prefix = Option.filter(yield* Config.option(Config.String("TIKTOK_MEDIA_URL_PREFIX")), (value) => value.trim() !== "");
-  const pullFrom = Option.map(prefix, (value) => URL.parse(value.trim()));
-  if (Option.exists(pullFrom, (url) => url === null || url.protocol !== "https:")) {
-    return yield* Effect.die(new Error("TIKTOK_MEDIA_URL_PREFIX is not an HTTPS URL"));
-  }
-  return {
-    clientKey: client.clientId,
-    clientSecret: client.clientSecret,
-    api: tiktokHosts.api,
-    authorization: tiktokHosts.authorization,
-    pullFrom: Option.flatMap(pullFrom, Option.fromNullOr),
-  };
-});
+export const tiktokSettings: Effect.Effect<TikTokSettings | null, Config.ConfigError> = Effect.gen(
+  function* () {
+    const client = yield* oauthClientOf("TIKTOK", "CLIENT_KEY");
+    if (client === null) return null;
+    const prefix = Option.filter(
+      yield* Config.option(Config.String("TIKTOK_MEDIA_URL_PREFIX")),
+      (value) => value.trim() !== "",
+    );
+    const pullFrom = Option.map(prefix, (value) => URL.parse(value.trim()));
+    if (Option.exists(pullFrom, (url) => url === null || url.protocol !== "https:")) {
+      return yield* Effect.die(new Error("TIKTOK_MEDIA_URL_PREFIX is not an HTTPS URL"));
+    }
+    return {
+      clientKey: client.clientId,
+      clientSecret: client.clientSecret,
+      api: tiktokHosts.api,
+      authorization: tiktokHosts.authorization,
+      pullFrom: Option.flatMap(pullFrom, Option.fromNullOr),
+    };
+  },
+);

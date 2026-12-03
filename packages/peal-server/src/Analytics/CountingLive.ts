@@ -1,7 +1,7 @@
-import { Counting } from "peal-domain-analytics/Counting";
-import { countedPlatforms } from "peal-domain-analytics/Platform";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Counting } from "peal-domain-analytics/Counting";
+import { countedPlatforms } from "peal-domain-analytics/Platform";
 import { MetricsAdapters } from "./MetricsAdapters.ts";
 
 /**
@@ -12,6 +12,10 @@ import { MetricsAdapters } from "./MetricsAdapters.ts";
 export const CountingLive = Layer.effect(
   Counting,
   Effect.map(MetricsAdapters, (adapters) =>
-    Counting.of({ platforms: Effect.succeed(countedPlatforms.filter((platform) => adapters.of(platform) !== undefined)) }),
+    Counting.of({
+      platforms: Effect.succeed(
+        countedPlatforms.filter((platform) => adapters.of(platform) !== undefined),
+      ),
+    }),
   ),
 );

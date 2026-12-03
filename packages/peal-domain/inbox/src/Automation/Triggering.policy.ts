@@ -51,9 +51,16 @@ export const TriggeringLive = Triggering.toLayer(
         const automation = yield* automations.get(automationId);
         if (automation._tag !== "Live" || automation.paused) continue;
         if (!covers(automation.scope, thread.postId, thread.socialAccountId)) continue;
-        if (automation.startedBy !== null && !(yield* members.mayReply(thread.workspaceId, automation.startedBy))) {
+        if (
+          automation.startedBy !== null &&
+          !(yield* members.mayReply(thread.workspaceId, automation.startedBy))
+        ) {
           yield* ending.send(
-            new EndAutomation({ automationId, workspaceId: thread.workspaceId, reason: "starterGone" }),
+            EndAutomation.make({
+              automationId,
+              workspaceId: thread.workspaceId,
+              reason: "starterGone",
+            }),
             { commandId: `starter-gone:${automationId}` },
           );
           continue;
@@ -69,7 +76,7 @@ export const TriggeringLive = Triggering.toLayer(
         for (const { automationId, keywords } of running) {
           if (!matches(keywords, fact.text)) continue;
           yield* answering.send(
-            new AnswerComment({
+            AnswerComment.make({
               automationId,
               commentId: fact.commentId,
               threadId: source.id,

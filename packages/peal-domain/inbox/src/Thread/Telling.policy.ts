@@ -11,7 +11,10 @@ import { Thread } from "./Thread.aggregate.ts";
 export class Telling extends Domain.Policy(
   "Telling",
   { from: Thread, on: [ThreadRead] },
-  { description: "Tells the workspace's endpoints and members of the comments a read found for the first time." },
+  {
+    description:
+      "Tells the workspace's endpoints and members of the comments a read found for the first time.",
+  },
 ) {}
 
 export const TellingLive = Telling.toLayer(

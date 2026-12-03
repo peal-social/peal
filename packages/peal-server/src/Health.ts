@@ -18,10 +18,16 @@ export const healthPath = "/api/health";
 export const readyPath = "/api/ready";
 
 /** Whether the server can serve requests now. Never fails: a check that fails or takes too long is "not ready". */
-export class Readiness extends Context.Service<Readiness, { readonly ready: Effect.Effect<boolean> }>()("Peal/Readiness") {}
+export class Readiness extends Context.Service<
+  Readiness,
+  { readonly ready: Effect.Effect<boolean> }
+>()("Peal/Readiness") {}
 
 /** Always ready: a server whose models and stores are in memory. */
-export const MemoryReadiness = Layer.succeed(Readiness, Readiness.of({ ready: Effect.succeed(true) }));
+export const MemoryReadiness = Layer.succeed(
+  Readiness,
+  Readiness.of({ ready: Effect.succeed(true) }),
+);
 
 /** How long a readiness check may take before it counts as not ready: under the uptime monitor's second. */
 const checkTimeout = Duration.millis(800);
@@ -63,7 +69,10 @@ export const PostgresReadiness = <E, R>(
         ready: db.execute(query).pipe(
           Scope.provide(scope),
           Effect.map((result) =>
-            Option.match(decodeAnswer(result), { onNone: () => false, onSome: ({ rows: [row] }) => row.ready }),
+            Option.match(decodeAnswer(result), {
+              onNone: () => false,
+              onSome: ({ rows: [row] }) => row.ready,
+            }),
           ),
           Effect.catchCause(() => Effect.succeed(false)),
           Effect.timeoutOrElse({ duration: checkTimeout, orElse: () => Effect.succeed(false) }),
@@ -80,18 +89,16 @@ export const PostgresReadiness = <E, R>(
  * and traces (`isUntraced` in `Telemetry.ts`).
  */
 export const HealthRoutes = Layer.unwrap(
-  Effect.map(
-    Effect.gen(function* () {
-      return yield* Readiness;
-    }),
-    (readiness) =>
+  Effect.map(Readiness, (readiness) =>
     HttpRouter.addAll([
       HttpRouter.route("GET", healthPath, Effect.succeed(HttpServerResponse.empty())),
       HttpRouter.route(
         "GET",
         readyPath,
         Effect.map(readiness.ready, (ready) =>
-          ready ? HttpServerResponse.empty() : HttpServerResponse.text("not ready", { status: 503 }),
+          ready
+            ? HttpServerResponse.empty()
+            : HttpServerResponse.text("not ready", { status: 503 }),
         ),
       ),
     ]),

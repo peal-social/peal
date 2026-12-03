@@ -22,5 +22,8 @@ export class IdClaim extends Domain.Aggregate(
       IdClaimed: () => ({ _tag: "Held" as const }),
     },
   },
-  { description: "One workspace id, and whether a workspace ever had it: never claimed twice, even after an erasure." },
+  {
+    description:
+      "One workspace id, and whether a workspace ever had it: never claimed twice, even after an erasure.",
+  },
 ) {}

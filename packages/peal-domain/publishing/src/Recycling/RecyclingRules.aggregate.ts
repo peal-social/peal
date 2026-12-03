@@ -7,10 +7,14 @@ import { RecyclingRuleId } from "./RecyclingRule.id.ts";
 export const maxRulesPerWorkspace = 100;
 
 /** A rule was started or resumed: it counts. */
-export class RecyclingRuleCounted extends Domain.Event("RecyclingRuleCounted", { ruleId: RecyclingRuleId }) {}
+export class RecyclingRuleCounted extends Domain.Event("RecyclingRuleCounted", {
+  ruleId: RecyclingRuleId,
+}) {}
 
 /** A rule ended: it no longer counts. */
-export class RecyclingRuleUncounted extends Domain.Event("RecyclingRuleUncounted", { ruleId: RecyclingRuleId }) {}
+export class RecyclingRuleUncounted extends Domain.Event("RecyclingRuleUncounted", {
+  ruleId: RecyclingRuleId,
+}) {}
 
 /**
  * A workspace's rules that have not ended, so it never keeps more than
@@ -24,7 +28,8 @@ export class RecyclingRules extends Domain.Aggregate(
     initial: { ruleIds: [] },
     events: [RecyclingRuleCounted, RecyclingRuleUncounted],
     evolve: {
-      RecyclingRuleCounted: (s, e) => (s.ruleIds.includes(e.ruleId) ? s : { ruleIds: [...s.ruleIds, e.ruleId] }),
+      RecyclingRuleCounted: (s, e) =>
+        s.ruleIds.includes(e.ruleId) ? s : { ruleIds: [...s.ruleIds, e.ruleId] },
       RecyclingRuleUncounted: (s, e) => ({ ruleIds: s.ruleIds.filter((id) => id !== e.ruleId) }),
     },
   },
@@ -32,5 +37,7 @@ export class RecyclingRules extends Domain.Aggregate(
 ) {}
 
 /** Whether one more rule fits, for a rule not already counted. */
-export const hasRoomFor = (ruleIds: ReadonlyArray<RecyclingRuleId>, ruleId: RecyclingRuleId): boolean =>
-  ruleIds.includes(ruleId) || ruleIds.length < maxRulesPerWorkspace;
+export const hasRoomFor = (
+  ruleIds: ReadonlyArray<RecyclingRuleId>,
+  ruleId: RecyclingRuleId,
+): boolean => ruleIds.includes(ruleId) || ruleIds.length < maxRulesPerWorkspace;

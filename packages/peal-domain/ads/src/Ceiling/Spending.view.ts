@@ -31,13 +31,21 @@ export class Spending extends Domain.View(
         ...s,
         commitments: [
           ...s.commitments,
-          { boostId: e.boostId, workspaceId: e.workspaceId, months: e.months, committed: e.committed, standing: "open" as const },
+          {
+            boostId: e.boostId,
+            workspaceId: e.workspaceId,
+            months: e.months,
+            committed: e.committed,
+            standing: "open" as const,
+          },
         ],
       }),
       CommitmentAdjusted: (s, e) => ({
         ...s,
         commitments: s.commitments.map((each) =>
-          each.boostId === e.boostId ? { ...each, committed: e.committed, standing: e.standing } : each,
+          each.boostId === e.boostId
+            ? { ...each, committed: e.committed, standing: e.standing }
+            : each,
         ),
       }),
     },
@@ -52,7 +60,8 @@ export class Spending extends Domain.View(
 export const SpendingLive = Spending.toLayer(
   Effect.succeed(
     Effect.fn(function* (_request, state) {
-      if (state === null || state.spending._tag === "Off") return yield* new MissingPermission({ permission: readAds });
+      if (state === null || state.spending._tag === "Off")
+        return yield* MissingPermission.make({ permission: readAds });
       yield* memberWith(readAds, state.spending.workspaceId);
     }),
   ),

@@ -10,6 +10,7 @@ import { ConversationFacts } from "./ConversationFacts.context.ts";
  * `ConversationFacts`. List it after `Session` and `Audited`. Only ids and
  * flags cross into the command.
  */
-export class ConversationLookup extends RpcMiddleware.Service<ConversationLookup, { provides: ConversationFacts }>()(
-  "Peal/Inbox/ConversationLookup",
-) {}
+export class ConversationLookup extends RpcMiddleware.Service<
+  ConversationLookup,
+  { provides: ConversationFacts }
+>()("Peal/Inbox/ConversationLookup") {}

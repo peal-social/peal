@@ -1,6 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
 import { AllowanceReached } from "./AllowanceReached.event.ts";
-import { SpendCapUsed } from "./SpendCapUsed.event.ts";
 import { PeriodOpened, UsageClaimed } from "./ClaimUsage.command.ts";
 import { ClosePeriod, PeriodClosed } from "./ClosePeriod.command.ts";
 import { ExpirePeriod, PeriodExpired } from "./ExpirePeriod.command.ts";
@@ -10,6 +9,7 @@ import { PeriodState, chargeOf, initialPeriod, withCount } from "./PeriodState.t
 import { applied } from "./Report.ts";
 import { UsageReturned } from "./ReturnUsage.command.ts";
 import { ReportRefused, SettleReport, UsageReported } from "./SettleReport.command.ts";
+import { SpendCapUsed } from "./SpendCapUsed.event.ts";
 
 /**
  * One customer's usage of one calendar month (UTC), across the workspaces
@@ -24,16 +24,23 @@ export class Period extends Domain.Aggregate(
     id: PeriodId,
     state: PeriodState,
     initial: initialPeriod,
-    events: [PeriodOpened, UsageClaimed, UsageReturned, UsageForgiven, AllowanceReached, SpendCapUsed],
+    events: [
+      PeriodOpened,
+      UsageClaimed,
+      UsageReturned,
+      UsageForgiven,
+      AllowanceReached,
+      SpendCapUsed,
+    ],
     commands: [SettleReport, ClosePeriod, ExpirePeriod],
     keyOf: (command) => periodId(command.customerId, command.month),
     decide: {
       SettleReport: (_, cmd) =>
         cmd.refusal === null
-          ? [new UsageReported({ identifier: cmd.identifier })]
-          : [new ReportRefused({ identifier: cmd.identifier, code: cmd.refusal })],
-      ClosePeriod: (s) => (s.closed ? [] : [new PeriodClosed({ charge: chargeOf(s) })]),
-      ExpirePeriod: () => [new PeriodExpired()],
+          ? [UsageReported.make({ identifier: cmd.identifier })]
+          : [ReportRefused.make({ identifier: cmd.identifier, code: cmd.refusal })],
+      ClosePeriod: (s) => (s.closed ? [] : [PeriodClosed.make({ charge: chargeOf(s) })]),
+      ExpirePeriod: () => [PeriodExpired.make()],
     },
     evolve: {
       PeriodOpened: (s) => ({ ...s, opened: true }),
@@ -56,9 +63,12 @@ export class Period extends Domain.Aggregate(
        * by a division the prover does not read: this one is proved for every
        * return and forgiveness (`test/Period.prove.test.ts`).
        */
-      CountsNeverBelowZero: (s) => Object.values(s.meters).every((m) => m.used >= 0 && m.billed >= 0 && m.forgiven >= 0),
+      CountsNeverBelowZero: (s) =>
+        Object.values(s.meters).every((m) => m.used >= 0 && m.billed >= 0 && m.forgiven >= 0),
       NeverBelowZero: (s) =>
-        Object.values(s.meters).every((m) => m.used >= 0 && m.billed >= 0 && m.charge >= 0 && m.forgiven >= 0),
+        Object.values(s.meters).every(
+          (m) => m.used >= 0 && m.billed >= 0 && m.charge >= 0 && m.forgiven >= 0,
+        ),
     },
   },
   { description: "One customer's usage of one calendar month, meter by meter." },

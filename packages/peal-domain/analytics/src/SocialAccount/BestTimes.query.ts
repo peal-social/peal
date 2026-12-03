@@ -11,9 +11,15 @@ import { readAnalytics } from "../Permissions.ts";
 import { PostLedger } from "../Post/PostLedger.projection.ts";
 import { type Cursor, maxPage, type PostRow, Snapshots } from "../Snapshots.ts";
 import { TimeZone } from "../TimeZone.ts";
-import { BestTimes as Times, bestTimesOf, Period, settlingHours, type Weighed } from "./BestTimes.ts";
-import { SocialAccountNotFound } from "./SocialAccountSnapshots.query.ts";
+import {
+  BestTimes as Times,
+  bestTimesOf,
+  Period,
+  settlingHours,
+  type Weighed,
+} from "./BestTimes.ts";
 import { SocialAccountLedger } from "./SocialAccountLedger.projection.ts";
+import { SocialAccountNotFound } from "./SocialAccountSnapshots.query.ts";
 
 const hour = 60 * 60_000;
 const day = 24 * hour;
@@ -45,7 +51,7 @@ export const BestTimesLive = BestTimes.toLayer(
         from: calendarDayOf(now),
         to: calendarDayOf(now),
       });
-      if (Option.isNone(known)) return yield* new SocialAccountNotFound({ socialAccountId });
+      if (Option.isNone(known)) return yield* SocialAccountNotFound.make({ socialAccountId });
       const settled = DateTime.toEpochMillis(now) - settlingHours * hour;
       const range = {
         from: calendarDayOf(DateTime.makeUnsafe(DateTime.toEpochMillis(now) - days * day)),
@@ -54,11 +60,12 @@ export const BestTimesLive = BestTimes.toLayer(
       const weighed: Array<Weighed> = [];
       let after: Cursor | null = null;
       do {
-        const page: { readonly posts: ReadonlyArray<PostRow>; readonly cursor: Cursor | null } = yield* snapshots.published(
-          actor.workspaceId,
-          { socialAccountId, range },
-          { after, take: maxPage },
-        );
+        const page: { readonly posts: ReadonlyArray<PostRow>; readonly cursor: Cursor | null } =
+          yield* snapshots.published(
+            actor.workspaceId,
+            { socialAccountId, range },
+            { after, take: maxPage },
+          );
         for (const row of page.posts) {
           if (row.latest !== null && DateTime.toEpochMillis(row.publishedAt) <= settled) {
             weighed.push({ publishedAt: row.publishedAt, metrics: row.latest });

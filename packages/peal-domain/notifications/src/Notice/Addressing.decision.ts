@@ -39,6 +39,6 @@ export class Addressing extends Domain.Decision(AddressNotice, {
           s.resolvedAt === null &&
           emailedTo(choicesOf(member.userId)?.email ?? defaultEmail, s.kind, member.mayReconnect),
       }));
-    return [notice.record(new NoticeAddressed({ readers }))];
+    return [notice.record(NoticeAddressed.make({ readers }))];
   },
 }) {}

@@ -121,8 +121,8 @@ ported; this guide is how to port the others onto the same pattern.
 - Where `@distilled.cloud` publishes an SDK for the platform, the adapter
   calls it, and writes no request of its own. Bluesky is the example
   (`Bluesky/Xrpc.ts`, `Bluesky/BlueskyAdapter.ts`). The SDK goes in
-  `package.json` pinned to the commit the other distilled packages are on;
-  `scripts/upstream-builds.ts` then moves it with them.
+  `package.json` pinned to the npm release the other distilled packages
+  are on; Dependabot's `alchemy-effect` group then moves it with them.
 - One way to call an SDK: `withSdk` from `SdkHttp.ts`, piped onto every
   SDK call. It gives the SDK the guarded client (`SdkHttp`), its
   `Credentials` with the value you pass, its `Retry` set to none, core's
@@ -421,7 +421,7 @@ context's `AGENTS.md`. Lines are the old code's, to size the work.
 | Snapchat | none | Not on `main`: the app is being made (sandbox first); design from the platform's documentation | M |
 
 The SDKs distilled publishes for them (`@distilled.cloud/<name>`, at the
-pinned commit or pull request build): X `x` (posts, chunked media,
+pinned release or pull request build): X `x` (posts, chunked media,
 messages; no OAuth token calls); Bluesky `bluesky` (the repository, feed,
 actor and identity calls, and the video service's `uploadVideo` and
 `getJobStatus`; the OAuth sign-in and DPoP are Peal's); Facebook Pages,

@@ -19,7 +19,9 @@ export const ForgettingLive = Forgetting.toLayer(
   Effect.gen(function* () {
     const accounts = yield* Account;
     return Effect.fn(function* ({ source }) {
-      yield* accounts.rewrite(source, new DropAccount(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* accounts
+        .rewrite(source, DropAccount.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

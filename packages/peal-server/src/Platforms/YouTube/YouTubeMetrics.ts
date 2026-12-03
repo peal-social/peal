@@ -1,7 +1,7 @@
 import { listChannels, listVideos } from "@distilled.cloud/gcp/youtube_v3";
+import * as Effect from "effect/Effect";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import { PutOff } from "peal-domain-analytics/Reader.external";
-import * as Effect from "effect/Effect";
 import type { MetricsAdapter } from "../../Analytics/MetricsAdapters.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
@@ -27,9 +27,12 @@ import { TokenRefused } from "../Refusal/TokenRefused.ts";
 
 /** A count the API writes as a string; none when hidden, or past what a count holds. */
 const countOf = (written: string | undefined): number | null =>
-  written !== undefined && /^\d{1,10}$/u.test(written) && Number(written) <= maxCount ? Number(written) : null;
+  written !== undefined && /^\d{1,10}$/u.test(written) && Number(written) <= maxCount
+    ? Number(written)
+    : null;
 
-const tokenRefused = (failed: Failed) => failed._tag === "Answered" && failed.status === 401 && failed.own;
+const tokenRefused = (failed: Failed) =>
+  failed._tag === "Answered" && failed.status === 401 && failed.own;
 
 export const youtubeMetrics = Effect.gen(function* () {
   const http = yield* PlatformHttp;
@@ -60,13 +63,19 @@ export const youtubeMetrics = Effect.gen(function* () {
             },
           } as const;
         }),
-        Effect.catch((failed: Failed): Effect.Effect<{ readonly _tag: "Failed" }, PutOff | TokenRefused> => {
-          if (tokenRefused(failed)) return Effect.fail(new TokenRefused());
-          if (failed._tag === "NoAnswer" || (failed._tag === "Answered" && (failed.status === 403 || failed.status === 429 || failed.status >= 500))) {
-            return Effect.fail(new PutOff());
-          }
-          return Effect.succeed({ _tag: "Failed" } as const);
-        }),
+        Effect.catch(
+          (failed: Failed): Effect.Effect<{ readonly _tag: "Failed" }, PutOff | TokenRefused> => {
+            if (tokenRefused(failed)) return Effect.fail(TokenRefused.make());
+            if (
+              failed._tag === "NoAnswer" ||
+              (failed._tag === "Answered" &&
+                (failed.status === 403 || failed.status === 429 || failed.status >= 500))
+            ) {
+              return Effect.fail(PutOff.make());
+            }
+            return Effect.succeed({ _tag: "Failed" } as const);
+          },
+        ),
       ),
     socialAccount: ({ secret }) =>
       listChannels({ id: [secret.account?.id ?? ""], part: ["statistics"] }).pipe(
@@ -75,14 +84,19 @@ export const youtubeMetrics = Effect.gen(function* () {
           const statistics = answer.items?.[0]?.statistics;
           return {
             counters: {
-              followers: statistics?.hiddenSubscriberCount === true ? null : countOf(statistics?.subscriberCount),
+              followers:
+                statistics?.hiddenSubscriberCount === true
+                  ? null
+                  : countOf(statistics?.subscriberCount),
               following: null,
               posts: countOf(statistics?.videoCount),
             },
             days: [],
           };
         }),
-        Effect.catch((failed: Failed): Effect.Effect<never, PutOff | TokenRefused> => (tokenRefused(failed) ? Effect.fail(new TokenRefused()) : Effect.fail(new PutOff()))),
+        Effect.catch((failed: Failed): Effect.Effect<never, PutOff | TokenRefused> =>
+          tokenRefused(failed) ? Effect.fail(TokenRefused.make()) : Effect.fail(PutOff.make()),
+        ),
       ),
   };
   return adapter;

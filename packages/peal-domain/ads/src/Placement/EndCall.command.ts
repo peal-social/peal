@@ -1,12 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { BoostId } from "../Boost/Boost.id.ts";
-import { BoostCompleted } from "../Boost/CompleteBoost.command.ts";
 import { BoostFailed } from "../Boost/BoostFailed.event.ts";
 import { Outcome } from "../Boost/BoostState.ts";
-import { BoostStopped, StopNotConfirmed } from "../Boost/StopBoost.command.ts";
+import { BoostCompleted } from "../Boost/CompleteBoost.command.ts";
 import { BoostPaused, PauseNotConfirmed } from "../Boost/PauseBoost.command.ts";
 import { BoostResumed, ResumeNotConfirmed } from "../Boost/ResumeBoost.command.ts";
+import { BoostStopped, StopNotConfirmed } from "../Boost/StopBoost.command.ts";
 
 /** How call `seq` ended. */
 export class CallEnded extends Domain.Event("CallEnded", { seq: Schema.Int, outcome: Outcome }) {}

@@ -14,10 +14,14 @@ const untilValue = (value: string, now: DateTime.Utc): Option.Option<Duration.Du
   if (numberPattern.test(trimmed)) {
     const seconds = Number(trimmed);
     return Option.some(
-      seconds >= epochSecondsFrom ? DateTime.distance(now, DateTime.makeUnsafe(seconds * 1000)) : Duration.seconds(seconds),
+      seconds >= epochSecondsFrom
+        ? DateTime.distance(now, DateTime.makeUnsafe(seconds * 1000))
+        : Duration.seconds(seconds),
     );
   }
-  return DateTime.make(trimmed).pipe(Option.map((at) => DateTime.distance(now, DateTime.toUtc(at))));
+  return DateTime.make(trimmed).pipe(
+    Option.map((at) => DateTime.distance(now, DateTime.toUtc(at))),
+  );
 };
 
 /**
@@ -31,7 +35,9 @@ export const retryAfterOf = (
   now: DateTime.Utc,
 ): Option.Option<Duration.Duration> => {
   for (const name of ["retry-after", "x-ratelimit-reset", "ratelimit-reset"]) {
-    const wait = Option.fromUndefinedOr(headers[name]).pipe(Option.flatMap((value) => untilValue(value, now)));
+    const wait = Option.fromUndefinedOr(headers[name]).pipe(
+      Option.flatMap((value) => untilValue(value, now)),
+    );
     if (Option.isSome(wait)) return Option.some(Duration.max(wait.value, Duration.zero));
   }
   return Option.none();

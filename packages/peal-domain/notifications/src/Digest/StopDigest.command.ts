@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import { DigestTurnedOff } from "./DigestTurnedOff.event.ts";
 
 /**
@@ -12,5 +12,8 @@ import { DigestTurnedOff } from "./DigestTurnedOff.event.ts";
 export class StopDigest extends Domain.Command(
   "StopDigest",
   { input: { userId: UserId, generation: Schema.Int }, events: [DigestTurnedOff] },
-  { description: "Turns the weekly digest off from its unsubscribe link, for the link's generation only." },
+  {
+    description:
+      "Turns the weekly digest off from its unsubscribe link, for the link's generation only.",
+  },
 ) {}

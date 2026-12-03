@@ -15,12 +15,17 @@ export const DrizzleWorkspaceLimits = <E, R>(url: Effect.Effect<Redacted.Redacte
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const scope = yield* Effect.scope;
-      const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) => query.pipe(Scope.provide(scope), Effect.orDie);
+      const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
+        query.pipe(Scope.provide(scope), Effect.orDie);
       return WorkspaceLimits.of({
         get: (workspaceId) =>
-          run(db.select().from(workspaceLimits).where(eq(workspaceLimits.workspaceId, workspaceId)).limit(1)).pipe(
-            Effect.map((rows) => Option.fromUndefinedOr(rows[0])),
-          ),
+          run(
+            db
+              .select()
+              .from(workspaceLimits)
+              .where(eq(workspaceLimits.workspaceId, workspaceId))
+              .limit(1),
+          ).pipe(Effect.map((rows) => Option.fromUndefinedOr(rows[0]))),
         set: (workspaceId, { perMinute, reason, setBy, setAt }) =>
           (perMinute === null
             ? run(db.delete(workspaceLimits).where(eq(workspaceLimits.workspaceId, workspaceId)))
@@ -28,7 +33,10 @@ export const DrizzleWorkspaceLimits = <E, R>(url: Effect.Effect<Redacted.Redacte
                 db
                   .insert(workspaceLimits)
                   .values({ workspaceId, perMinute, reason, setBy, setAt })
-                  .onConflictDoUpdate({ target: workspaceLimits.workspaceId, set: { perMinute, reason, setBy, setAt } }),
+                  .onConflictDoUpdate({
+                    target: workspaceLimits.workspaceId,
+                    set: { perMinute, reason, setBy, setAt },
+                  }),
               )
           ).pipe(Effect.asVoid),
         list: run(db.select().from(workspaceLimits).orderBy(desc(workspaceLimits.setAt))),

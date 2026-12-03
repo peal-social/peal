@@ -3,7 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { staffOnly } from "peal-domain-shared/Permission";
 import { CreditProblemRecorded, RecordCreditProblem } from "./RecordCreditProblem.command.ts";
-import { CreditProblemNotFound, CreditProblemSettled, SettleCreditProblem } from "./SettleCreditProblem.command.ts";
+import {
+  CreditProblemNotFound,
+  CreditProblemSettled,
+  SettleCreditProblem,
+} from "./SettleCreditProblem.command.ts";
 
 /**
  * Money owed back that the payment provider did not give, keyed by the
@@ -22,7 +26,7 @@ export class CreditProblem extends Domain.Aggregate(
         s.recorded
           ? []
           : [
-              new CreditProblemRecorded({
+              CreditProblemRecorded.make({
                 kind: cmd.kind,
                 amount: cmd.amount,
                 currency: cmd.currency,
@@ -32,8 +36,16 @@ export class CreditProblem extends Domain.Aggregate(
             ],
       SettleCreditProblem: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
-        if (!s.recorded) return yield* new CreditProblemNotFound({ key: cmd.key });
-        return s.settled ? [] : [new CreditProblemSettled({ by: staff.staffId, reason: cmd.reason, refundId: cmd.refundId })];
+        if (!s.recorded) return yield* CreditProblemNotFound.make({ key: cmd.key });
+        return s.settled
+          ? []
+          : [
+              CreditProblemSettled.make({
+                by: staff.staffId,
+                reason: cmd.reason,
+                refundId: cmd.refundId,
+              }),
+            ];
       }),
     },
     evolve: {
@@ -42,5 +54,8 @@ export class CreditProblem extends Domain.Aggregate(
     },
     reply: { SettleCreditProblem: (s) => ({ settled: s.settled }) },
   },
-  { description: "Money owed back that the payment provider did not give, for staff to settle by hand." },
+  {
+    description:
+      "Money owed back that the payment provider did not give, for staff to settle by hand.",
+  },
 ) {}

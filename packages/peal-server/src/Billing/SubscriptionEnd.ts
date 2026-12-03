@@ -36,7 +36,9 @@ export const endSubscriptionAtProvider = (
     Effect.catch((error) => {
       const outcome = outcomeOf(error, gone);
       if (outcome.sort === "refused") {
-        return Effect.logWarning("The payment provider had no subscription to end").pipe(Effect.as({}));
+        return Effect.logWarning("The payment provider had no subscription to end").pipe(
+          Effect.as({}),
+        );
       }
       if (outcome.sort === "unknown" && outcome.tag === "InvalidRequestError") {
         return GetSubscription({ subscription_exposed_id: args.subscriptionId }).pipe(
@@ -44,7 +46,9 @@ export const endSubscriptionAtProvider = (
           Effect.flatMap((read) => {
             const status = Option.flatMap(read, decodeStatus);
             return Option.isSome(status) && ended.has(status.value.status)
-              ? Effect.logWarning("The payment provider had ended the subscription already").pipe(Effect.as({}))
+              ? Effect.logWarning("The payment provider had ended the subscription already").pipe(
+                  Effect.as({}),
+                )
               : Effect.die(new ProviderUnavailable({ operation, outcome }));
           }),
         );

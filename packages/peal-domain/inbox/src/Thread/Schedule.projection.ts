@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { ThreadFollowed } from "./FollowThread.command.ts";
 import { ReadPutOff, ThreadRead } from "./RecordRead.command.ts";
-import { ThreadEnded } from "./ThreadEnded.event.ts";
 import { Thread } from "./Thread.aggregate.ts";
+import { ThreadEnded } from "./ThreadEnded.event.ts";
 import { ThreadIndex } from "./ThreadIndex.ts";
 
 /**

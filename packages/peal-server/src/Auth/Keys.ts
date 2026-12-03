@@ -1,7 +1,7 @@
-import { KeyDigest, keyPrefix, startLength } from "peal-domain-access/Key/Digest.id";
-import { KeyId } from "peal-domain-access/Key/Key.id";
 import * as Effect from "effect/Effect";
 import * as Encoding from "effect/encoding/Base64Url";
+import { KeyDigest, keyPrefix, startLength } from "peal-domain-access/Key/Digest.id";
+import { KeyId } from "peal-domain-access/Key/Key.id";
 
 /** How many random bytes a key's secret carries: 256 bits. */
 const secretBytes = 32;
@@ -24,4 +24,5 @@ export const digestOf = (secret: string) =>
 export const startOf = (secret: string) => secret.slice(0, startLength);
 
 /** Whether a bearer value looks like one of Peal's API keys. */
-export const isApiKey = (value: string) => value.startsWith(keyPrefix) && !value.startsWith(`${keyPrefix}partner_`);
+export const isApiKey = (value: string) =>
+  value.startsWith(keyPrefix) && !value.startsWith(`${keyPrefix}partner_`);

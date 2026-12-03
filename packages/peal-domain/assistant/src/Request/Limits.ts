@@ -27,7 +27,9 @@ export const Lane = Schema.Literals(["serverImage", "ownImage", "ownText", "gene
 export type Lane = typeof Lane.Type;
 
 /** How many slots of a lane a workspace and the whole server hold at once. */
-export const laneLimits: { readonly [L in Lane]: { readonly workspace: number; readonly server: number } } = {
+export const laneLimits: {
+  readonly [L in Lane]: { readonly workspace: number; readonly server: number };
+} = {
   serverImage: { workspace: 2, server: 8 },
   ownImage: { workspace: 2, server: 8 },
   ownText: { workspace: 4, server: 32 },
@@ -36,7 +38,13 @@ export const laneLimits: { readonly [L in Lane]: { readonly workspace: number; r
 
 /** The lane a request of a use takes, on the server's model or the workspace's own; none for the rest. */
 export const laneOf = (use: Use, own: boolean): Lane | undefined =>
-  use === "image" ? (own ? "ownImage" : "serverImage") : use === "text" && own ? "ownText" : undefined;
+  use === "image"
+    ? own
+      ? "ownImage"
+      : "serverImage"
+    : use === "text" && own
+      ? "ownText"
+      : undefined;
 
 /**
  * How long a request stays open at most. Its provider answers within 90

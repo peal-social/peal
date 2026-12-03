@@ -50,10 +50,12 @@ const Envelope = Schema.Struct({
 export type Envelope = typeof Envelope.Type;
 
 /** The answer's envelope when its body is Snap's; none for an empty body, a proxy's page, another shape. */
-export const envelopeOf = (answer: PlatformAnswer): Option.Option<Envelope> => bodyAs(Envelope)(answer);
+export const envelopeOf = (answer: PlatformAnswer): Option.Option<Envelope> =>
+  bodyAs(Envelope)(answer);
 
 /** Whether an envelope says the request succeeded. */
-export const succeeded = (envelope: Envelope) => envelope.request_status.toUpperCase() === "SUCCESS";
+export const succeeded = (envelope: Envelope) =>
+  envelope.request_status.toUpperCase() === "SUCCESS";
 
 // A code such as `AUTHORIZATION_PERMISSION_DENIED`, kept only when it is a plain identifier.
 const identifier = /^[A-Za-z][\w.:-]{0,63}$/u;
@@ -86,15 +88,21 @@ export type SnapchatCall = "createMedia" | "upload" | "spotlight";
  */
 export const refusalOf = (answer: PlatformAnswer, call: SnapchatCall, now: number) => {
   const { status } = answer;
-  if (status >= 500) return new Unavailable({ code: `http${status}` });
-  if (status === 429) return new RateLimited({ code: null, retryAfterMillis: retryAfterMillis(answer, now) });
-  if (status === 401 && (answer.headers["www-authenticate"] ?? "").includes("invalid_token")) return new TokenRefused();
+  if (status >= 500) return Unavailable.make({ code: `http${status}` });
+  if (status === 429)
+    return RateLimited.make({ code: null, retryAfterMillis: retryAfterMillis(answer, now) });
+  if (status === 401 && (answer.headers["www-authenticate"] ?? "").includes("invalid_token"))
+    return TokenRefused.make();
   const envelope = envelopeOf(answer);
   if (Option.isNone(envelope)) {
-    if (status === 401) return new TokenRefused();
-    return status === 403 ? new Unavailable({ code: "http403" }) : new ContentRefused({ code: `http${status}` });
+    if (status === 401) return TokenRefused.make();
+    return status === 403
+      ? Unavailable.make({ code: "http403" })
+      : ContentRefused.make({ code: `http${status}` });
   }
   const code = `snapchat:${Option.getOrElse(plainCodeOf(envelope.value), () => "refused")}`;
-  if (status === 401 || status === 403) return new ContentRefused({ code });
-  return code.startsWith("snapchat:MEDIA_") || call === "upload" ? new MediaRefused({ code }) : new ContentRefused({ code });
+  if (status === 401 || status === 403) return ContentRefused.make({ code });
+  return code.startsWith("snapchat:MEDIA_") || call === "upload"
+    ? MediaRefused.make({ code })
+    : ContentRefused.make({ code });
 };

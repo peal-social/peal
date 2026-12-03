@@ -23,9 +23,9 @@ export class Posts extends Domain.Query(
       from: CalendarDay,
       to: CalendarDay,
       /** One social account's posts only; every one's when left out. */
-      socialAccountId: Schema.optional(Schema.NullOr(SocialAccountId)),
+      socialAccountId: SocialAccountId.pipe(Schema.NullOr, Schema.optional),
       /** The cursor the last page gave, to read the next. */
-      after: Schema.optional(Schema.NullOr(Cursor)),
+      after: Cursor.pipe(Schema.NullOr, Schema.optional),
       /** How many posts a page holds, 500 at most. */
       take: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxPage }))),
     },

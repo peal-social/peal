@@ -17,7 +17,8 @@ const isWrittenAsResolved = (id: string, zone: DateTime.TimeZone.Named) =>
   zone.id === id || zone.id.toLowerCase() !== id.toLowerCase();
 
 const isIanaTimeZone = (id: string): boolean =>
-  ianaName.test(id) && Option.exists(DateTime.zoneMakeNamed(id), (zone) => isWrittenAsResolved(id, zone));
+  ianaName.test(id) &&
+  Option.exists(DateTime.zoneMakeNamed(id), (zone) => isWrittenAsResolved(id, zone));
 
 /**
  * An IANA time zone, such as `Europe/Paris`, kept as written: engines
@@ -30,4 +31,5 @@ export const TimeZone = Schema.String.check(
 export type TimeZone = typeof TimeZone.Type;
 
 /** The zone a `TimeZone` names, which its schema has already checked. */
-export const zoneOf = (timeZone: TimeZone): DateTime.TimeZone.Named => DateTime.zoneMakeNamedUnsafe(timeZone);
+export const zoneOf = (timeZone: TimeZone): DateTime.TimeZone.Named =>
+  DateTime.zoneMakeNamedUnsafe(timeZone);

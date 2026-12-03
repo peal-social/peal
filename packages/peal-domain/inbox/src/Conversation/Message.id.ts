@@ -9,7 +9,8 @@ import * as Schema from "effect/Schema";
 export const MessageId = Schema.String.pipe(Schema.brand("MessageId"));
 export type MessageId = typeof MessageId.Type;
 
-export const messageIdOf = (conversationId: string, n: number): MessageId => MessageId.make(`${conversationId}#${n}`);
+export const messageIdOf = (conversationId: string, n: number): MessageId =>
+  MessageId.make(`${conversationId}#${n}`);
 
 /** The claim a message makes on the workspace's outbound messages, given back if it never went out. */
 export const messageClaimIdOf = (messageId: MessageId): string => `message:${messageId}`;

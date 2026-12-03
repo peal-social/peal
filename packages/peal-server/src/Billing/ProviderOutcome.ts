@@ -34,9 +34,11 @@ const codeOf = (error: unknown): string | undefined =>
  * request is `unknown`.
  */
 export const outcomeOf = (error: unknown, refusals: ReadonlySet<string>): ProviderOutcome => {
-  if (isTransientError(error) || isAuthError(error)) return { sort: "unavailable", tag: tagOf(error) };
+  if (isTransientError(error) || isAuthError(error))
+    return { sort: "unavailable", tag: tagOf(error) };
   const code = codeOf(error);
-  if (tagOf(error) === "InvalidRequestError" && code !== undefined && refusals.has(code)) return { sort: "refused", code };
+  if (tagOf(error) === "InvalidRequestError" && code !== undefined && refusals.has(code))
+    return { sort: "refused", code };
   return { sort: "unknown", tag: tagOf(error), code };
 };
 

@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { NameInUse, NameTaken } from "../Saved/Name.aggregate.ts";
 import { nameOf } from "../Saved/Name.id.ts";
@@ -32,7 +32,9 @@ export const Week = Schema.Array(WeeklyTime).check(
 /** The social accounts a queue is for: possibly none, each once. */
 export const QueueSocialAccounts = Schema.Array(SocialAccountId).check(
   Schema.isMaxLength(maxSocialAccountsPerQueue),
-  Schema.makeFilter((ids: ReadonlyArray<string>) => new Set(ids).size === ids.length, { expected: "each social account once" }),
+  Schema.makeFilter((ids: ReadonlyArray<string>) => new Set(ids).size === ids.length, {
+    expected: "each social account once",
+  }),
 );
 
 /** What a member writes of a queue. */
@@ -65,7 +67,12 @@ export class CreateQueue extends Domain.Command(
   "CreateQueue",
   {
     middleware: [Session, Audited],
-    input: { queueId: QueueId, workspaceId: WorkspaceId, isDefault: Schema.Boolean, ...QueueDetails },
+    input: {
+      queueId: QueueId,
+      workspaceId: WorkspaceId,
+      isDefault: Schema.Boolean,
+      ...QueueDetails,
+    },
     events: [QueueCreated, NameTaken, Shelved, DefaultQueueChosen],
     rejects: [MissingPermission, NameInUse, LimitReached, QueueExists],
     reply: { name: Schema.String },

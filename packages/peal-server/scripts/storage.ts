@@ -43,7 +43,12 @@ const Key = `storage-check/${Date.now()}.txt`;
 const body = `synthetic object ${Key}`;
 
 const program = Effect.gen(function* () {
-  yield* S3.putObject({ Bucket, Key, Body: new TextEncoder().encode(body), ContentType: "text/plain" });
+  yield* S3.putObject({
+    Bucket,
+    Key,
+    Body: new TextEncoder().encode(body),
+    ContentType: "text/plain",
+  });
   const read = yield* S3.getObject({ Bucket, Key });
   const chunks = read.Body === undefined ? [] : Array.from(yield* Stream.runCollect(read.Body));
   const text = chunks.map((chunk) => new TextDecoder().decode(chunk)).join("");
@@ -52,5 +57,7 @@ const program = Effect.gen(function* () {
 });
 
 const text = await Effect.runPromise(program.pipe(Effect.provide(client)));
-console.log(text === body ? `ok   ${Key} read back` : `FAIL ${Key} read back ${JSON.stringify(text)}`);
+console.log(
+  text === body ? `ok   ${Key} read back` : `FAIL ${Key} read back ${JSON.stringify(text)}`,
+);
 process.exit(text === body ? 0 : 1);

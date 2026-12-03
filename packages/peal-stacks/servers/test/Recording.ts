@@ -1,3 +1,4 @@
+import { Providers as HetznerProviders } from "@alchemy.run/hetzner/Providers";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Apply from "alchemy/Apply";
 import { provideFreshArtifactStore } from "alchemy/Artifacts";
@@ -17,10 +18,9 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Providers as HetznerProviders } from "@alchemy.run/hetzner/Providers";
 import { Providers } from "../src/Dedibox/Providers.ts";
-import { Providers as HostProviders } from "../src/Host/Providers.ts";
 import type { ServerAttributes } from "../src/Dedibox/Server.ts";
+import { Providers as HostProviders } from "../src/Host/Providers.ts";
 
 /** A resource the program declared, as the engine persisted it once applied. */
 export interface Recorded {
@@ -55,11 +55,20 @@ const recordingProvider = (type: string) => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
   lookup: (props: Props) =>
-    Effect.succeed(type === "Peal.Dedibox.Server" ? syntheticServer(String(props["hostname"])) : undefined),
+    Effect.succeed(
+      type === "Peal.Dedibox.Server" ? syntheticServer(String(props["hostname"])) : undefined,
+    ),
   reconcile: ({ news }: { readonly news: Props }) =>
     Effect.succeed(
       type === "Hetzner.Server"
-        ? { ...news, id: 3003, serverId: 3003, ipv4: "192.0.2.20", firewallIds: [], labels: news["labels"] }
+        ? {
+            ...news,
+            id: 3003,
+            serverId: 3003,
+            ipv4: "192.0.2.20",
+            firewallIds: [],
+            labels: news["labels"],
+          }
         : type === "Hetzner.Firewall" || type === "Hetzner.SshKey"
           ? { ...news, id: type === "Hetzner.Firewall" ? 4004 : 5005 }
           : news,
@@ -72,7 +81,8 @@ const recordingCollection: ProviderCollectionService = {
   // SAFETY: the engine hands each provider its own resource's props and
   // stores what it answers; a recording provider answers with the props,
   // or the synthetic server for a lookup, which is all the stack reads.
-  get: <R extends ResourceLike>(type: string) => recordingProvider(type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) =>
+    recordingProvider(type) as unknown as ProviderService<R>,
   providers: {},
 };
 
@@ -118,7 +128,11 @@ export const recordStack = <A, E>(
         Layer.succeed(Stage, options.stage),
         Layer.succeed(State, InMemoryService(rows)),
         Layer.succeed(AuthProviders, {}),
-        Layer.succeed(AlchemyContext, { dotAlchemy: "/nonexistent/.alchemy", dev: false, adopt: false }),
+        Layer.succeed(AlchemyContext, {
+          dotAlchemy: "/nonexistent/.alchemy",
+          dev: false,
+          adopt: false,
+        }),
         Interaction.layerNonInteractive(),
         PlatformServices,
         FetchHttpClient.layer,

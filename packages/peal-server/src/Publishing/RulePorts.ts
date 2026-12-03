@@ -1,9 +1,9 @@
+import * as Effect from "effect/Effect";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { Reader } from "peal-domain-publishing/Feeds/Reader.external";
 import { Likes } from "peal-domain-publishing/FollowUps/Likes.external";
 import { Members } from "peal-domain-publishing/Post/Members.external";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Effect from "effect/Effect";
 import { roleTable } from "../Auth/Roles.ts";
 
 /**
@@ -38,7 +38,9 @@ export const MembersLive = Members.toLayer(
  * has a count, and a follow-up waiting for likes waits until its window
  * closes. Replaced by analytics' internal Api once it is hosted.
  */
-export const NoLikes = Likes.toLayer(Effect.succeed({ count: () => Effect.succeed({ _tag: "NotCounted" as const }) }));
+export const NoLikes = Likes.toLayer(
+  Effect.succeed({ count: () => Effect.succeed({ _tag: "NotCounted" as const }) }),
+);
 
 /**
  * The publishing model's `Reader`, until the guarded HTTP reader is
@@ -51,6 +53,11 @@ export const NoLikes = Likes.toLayer(Effect.succeed({ count: () => Effect.succee
  */
 export const RefusingReader = Reader.toLayer(
   Effect.succeed({
-    read: () => Effect.succeed({ _tag: "Failed" as const, failure: "refused" as const, retryAfterMillis: null }),
+    read: () =>
+      Effect.succeed({
+        _tag: "Failed" as const,
+        failure: "refused" as const,
+        retryAfterMillis: null,
+      }),
   }),
 );

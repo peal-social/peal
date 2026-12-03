@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ModelName, ProviderId } from "../Provider/Catalogue.ts";
-import { GenerationEnded } from "./GenerationEnded.event.ts";
 import { GenerationId } from "./Generation.id.ts";
+import { GenerationEnded } from "./GenerationEnded.event.ts";
 
 /** Who a running generation asks: the workspace's provider chosen when it started. */
 export const Caller = Schema.Struct({
@@ -34,7 +34,15 @@ export class StartGeneration extends Domain.Command(
   {
     input: { generationId: GenerationId, workspaceId: WorkspaceId },
     events: [GenerationStarted, GenerationEnded],
-    reply: { call: Schema.Union([Schema.TaggedStruct("Go", Caller.fields), Schema.TaggedStruct("Stop", {})]) },
+    reply: {
+      call: Schema.Union([
+        Schema.TaggedStruct("Go", Caller.fields),
+        Schema.TaggedStruct("Stop", {}),
+      ]),
+    },
   },
-  { description: "Records that a generation's provider is about to be asked, or answers that it must not be." },
+  {
+    description:
+      "Records that a generation's provider is about to be asked, or answers that it must not be.",
+  },
 ) {}

@@ -31,7 +31,11 @@ export const AnnouncingLive = Announcing.toLayer(
       };
       switch (event._tag) {
         case "AssetReady":
-          return yield* announcements.announce({ ...told, _tag: "Ready", contentType: asset.facts.contentType });
+          return yield* announcements.announce({
+            ...told,
+            _tag: "Ready",
+            contentType: asset.facts.contentType,
+          });
         case "UploadRejected":
           return yield* announcements.announce({ ...told, _tag: "Failed", reason: event.reason });
         case "ProbeFailed":

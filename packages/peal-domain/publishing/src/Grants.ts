@@ -9,7 +9,15 @@ import {
   updatePosts,
 } from "./Permissions.ts";
 
-const every = [readPosts, createPosts, updatePosts, deletePosts, schedulePosts, approvePosts, publishPosts];
+const every = [
+  readPosts,
+  createPosts,
+  updatePosts,
+  deletePosts,
+  schedulePosts,
+  approvePosts,
+  publishPosts,
+];
 
 /**
  * What each role holds of this model's permissions, as the former server's

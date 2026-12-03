@@ -1,7 +1,9 @@
 import * as Schema from "effect/Schema";
 
 /** An ISO 4217 currency code as ad networks write them: `EUR`, `USD`. */
-export const Currency = Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)).pipe(Schema.brand("Currency"));
+export const Currency = Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)).pipe(
+  Schema.brand("Currency"),
+);
 export type Currency = typeof Currency.Type;
 
 /** The largest amount kept, in minor units: no budget comes near. */

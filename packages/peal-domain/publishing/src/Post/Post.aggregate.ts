@@ -6,41 +6,67 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith, type Permission } from "peal-domain-shared/Permission";
 import { PostId } from "peal-domain-shared/Post.id";
+import { AllowanceClaim } from "../Allowance/Claim.context.ts";
 import { isApplication, isImpersonated } from "../Approval/Admission.ts";
 import { ApprovalChanged } from "../Approval/ApprovalChanged.rejection.ts";
 import { ApprovePost, PostApproved } from "../Approval/ApprovePost.command.ts";
 import { PostRejected, RejectPost } from "../Approval/RejectPost.command.ts";
-import { approvePosts, createPosts, deletePosts, publishPosts, schedulePosts, updatePosts } from "../Permissions.ts";
 import { hasChangeCallInFlight } from "../Change/Change.ts";
-import { endCall, partsToRemove, refusalOf, releaseHold, requested, startCall, takeHold } from "../Change/Changing.ts";
+import {
+  endCall,
+  partsToRemove,
+  refusalOf,
+  releaseHold,
+  requested,
+  startCall,
+  takeHold,
+} from "../Change/Changing.ts";
 import { EndChangeCall } from "../Change/EndChangeCall.command.ts";
 import { ReleaseHold } from "../Change/ReleaseHold.command.ts";
 import { StartChangeCall } from "../Change/StartChangeCall.command.ts";
 import { TakeHold } from "../Change/TakeHold.command.ts";
-import { ChangeRequested, NotChangeable, UnpublishTarget } from "../Change/UnpublishTarget.command.ts";
-import { DropTarget, LastTargetLeft, TargetDropped } from "./DropTarget.command.ts";
-import { LeaveOutRest } from "./LeaveOutRest.command.ts";
+import {
+  ChangeRequested,
+  NotChangeable,
+  UnpublishTarget,
+} from "../Change/UnpublishTarget.command.ts";
+import {
+  approvePosts,
+  createPosts,
+  deletePosts,
+  publishPosts,
+  schedulePosts,
+  updatePosts,
+} from "../Permissions.ts";
+import { draftViolations } from "../Rules/Check.ts";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { isPast, isTooLate } from "../Schedule/Schedule.ts";
 import { CallDispatched, DispatchCall } from "../Send/DispatchCall.command.ts";
 import { CallEnded, EndCall } from "../Send/EndCall.command.ts";
-import { dispatchStays, mayCall, mayDispatch, quietWhileUnconfirmed, startsOnce, staysOn } from "./Journal.ts";
 import { countsAsRateLimited, countsAsUnavailable, nextAfter } from "../Send/Retries.ts";
 import { CallStarted, idempotencyKeyOf, StartCall } from "../Send/StartCall.command.ts";
 import { CancelPost, PostCancelled } from "./CancelPost.command.ts";
 import { ConfirmTarget } from "./ConfirmTarget.command.ts";
 import { DuplicateSocialAccount, PostCreated, repeats } from "./CreatePost.command.ts";
 import { CallInFlight, DeletePost, PostDeleted } from "./DeletePost.command.ts";
+import { DropTarget, LastTargetLeft, TargetDropped } from "./DropTarget.command.ts";
 import { EditPost, PostEdited } from "./EditPost.command.ts";
 import { type Freed, nothingFreed } from "./Freed.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
+import {
+  dispatchStays,
+  mayCall,
+  mayDispatch,
+  quietWhileUnconfirmed,
+  startsOnce,
+  staysOn,
+} from "./Journal.ts";
+import { LeaveOutRest } from "./LeaveOutRest.command.ts";
 import { PostFinished } from "./PostFinished.event.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 import { applyAll, fold, liveFold, PostState, type Written } from "./PostState.ts";
-import { draftViolations } from "../Rules/Check.ts";
-import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { RetryTarget, TargetNotFound, TargetRetried } from "./RetryTarget.command.ts";
 import { ApprovalRequested, PlanLimitReached, PostScheduled } from "./SchedulePost.command.ts";
-import { AllowanceClaim } from "../Allowance/Claim.context.ts";
 import { PostMissed, PublishingStarted, StartPublishing } from "./StartPublishing.command.ts";
 import {
   type After,
@@ -57,9 +83,10 @@ import { PostUnscheduled, UnschedulePost } from "./UnschedulePost.command.ts";
 
 /** The post, or PostNotFound: deleted or never written. */
 export const found = (s: PostState, postId: PostId): Written | PostNotFound =>
-  s._tag === "Created" ? s : new PostNotFound({ postId });
+  s._tag === "Created" ? s : PostNotFound.make({ postId });
 
-const invalid = (post: Written, action: string) => new InvalidTransition({ status: post.status._tag, action });
+const invalid = (post: Written, action: string) =>
+  InvalidTransition.make({ status: post.status._tag, action });
 
 /** What a post with a time held that it no longer holds once it has none. */
 export const freedBy = (post: Written): Freed =>
@@ -71,7 +98,8 @@ const targetIn = (post: Written, targetId: string): Target | undefined =>
   post.targets.find((target) => target.targetId === targetId);
 
 // The member of the post's workspace with this permission.
-const memberOf = (post: Written, permission: Permission) => memberWith(permission, post.workspaceId);
+const memberOf = (post: Written, permission: Permission) =>
+  memberWith(permission, post.workspaceId);
 
 // Settling a target, and finishing the post when it was the last.
 const settling = (
@@ -81,12 +109,17 @@ const settling = (
   settlement: Settlement,
   now: DateTime.Utc,
 ) => {
-  const settled = new TargetSettled({ targetId: target.targetId, round: target.round, settlement });
+  const settled = TargetSettled.make({
+    targetId: target.targetId,
+    round: target.round,
+    settlement,
+  });
   const after = applyAll(s, [...head, settled], now);
   const targets = after._tag === "Created" ? after.targets : [];
   const done =
-    (s.status._tag === "Publishing" || s.status._tag === "Finished") && targets.every((each) => isSettled(each));
-  return done ? [settled, new PostFinished({ result: resultOf(targets) })] : [settled];
+    (s.status._tag === "Publishing" || s.status._tag === "Finished") &&
+    targets.every((each) => isSettled(each));
+  return done ? [settled, PostFinished.make({ result: resultOf(targets) })] : [settled];
 };
 
 export { startsOnce } from "./Journal.ts";
@@ -110,7 +143,12 @@ export const quiet = (before: PostState, after: PostState): boolean =>
   });
 
 const replyOf = (s: PostState) => ({
-  status: s._tag === "Created" ? s.status._tag : s._tag === "Deleted" ? ("Deleted" as const) : ("Draft" as const),
+  status:
+    s._tag === "Created"
+      ? s.status._tag
+      : s._tag === "Deleted"
+        ? ("Deleted" as const)
+        : ("Draft" as const),
   revision: s._tag === "Created" ? s.revision : 0,
 });
 
@@ -154,7 +192,8 @@ export class Post extends Domain.Aggregate(
     keyOf: (command) => command.postId,
     invariants: {
       /** A call that started is never started again: no target holds two calls of one round, part and attempt. */
-      ACallStartsOnce: (s) => s._tag !== "Created" || s.targets.every((target) => startsOnce(target.calls)),
+      ACallStartsOnce: (s) =>
+        s._tag !== "Created" || s.targets.every((target) => startsOnce(target.calls)),
     },
     transitions: {
       /**
@@ -173,11 +212,11 @@ export class Post extends Domain.Aggregate(
         if (post._tag !== "Created") return yield* post;
         yield* memberOf(post, updatePosts);
         if (post.status._tag !== "Draft") return yield* invalid(post, "edit");
-        if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
+        if (repeats(cmd.targets)) return yield* DuplicateSocialAccount.make();
         const violations = draftViolations(cmd.content, cmd.targets);
-        if (violations.length > 0) return yield* new ContentRejected({ violations });
+        if (violations.length > 0) return yield* ContentRejected.make({ violations });
         return [
-          new PostEdited({
+          PostEdited.make({
             content: cmd.content,
             targets: cmd.targets,
             ...(cmd.shortenLinks === undefined ? {} : { shortenLinks: cmd.shortenLinks }),
@@ -197,12 +236,13 @@ export class Post extends Domain.Aggregate(
         // Whoever may ask for a post to go out may take one that waits back.
         if (post.status._tag === "PendingApproval") {
           const actor = yield* CurrentActor;
-          if (actor._tag !== "Member" || !actor.permissions.includes(createPosts)) yield* memberOf(post, schedulePosts);
+          if (actor._tag !== "Member" || !actor.permissions.includes(createPosts))
+            yield* memberOf(post, schedulePosts);
           else yield* memberOf(post, createPosts);
         } else {
           yield* memberOf(post, schedulePosts);
         }
-        return [new PostUnscheduled({ revision: post.revision + 1, freed: freedBy(post) })];
+        return [PostUnscheduled.make({ revision: post.revision + 1, freed: freedBy(post) })];
       }),
       CancelPost: Effect.fn(function* (s, cmd) {
         const post = found(s, cmd.postId);
@@ -212,10 +252,12 @@ export class Post extends Domain.Aggregate(
           case "Draft":
           case "Scheduled":
           case "PendingApproval":
-            return [new PostCancelled({ freed: freedBy(post) })];
+            return [PostCancelled.make({ freed: freedBy(post) })];
           case "Publishing":
-            return post.targets.some((target) => target.status._tag === "Publishing" && !target.status.cancelRequested)
-              ? [new PostCancelled({ freed: nothingFreed })]
+            return post.targets.some(
+              (target) => target.status._tag === "Publishing" && !target.status.cancelRequested,
+            )
+              ? [PostCancelled.make({ freed: nothingFreed })]
               : [];
           default:
             return yield* invalid(post, "cancel");
@@ -226,39 +268,50 @@ export class Post extends Domain.Aggregate(
         if (post._tag !== "Created") return yield* post;
         const actor = yield* CurrentActor;
         const ownDraft =
-          post.status._tag === "Draft" && actor._tag === "Member" && post.authorId !== null && actor.userId === post.authorId;
-        yield* memberOf(post, ownDraft && !actor.permissions.includes(deletePosts) ? updatePosts : deletePosts);
+          post.status._tag === "Draft" &&
+          actor._tag === "Member" &&
+          post.authorId !== null &&
+          actor.userId === post.authorId;
+        yield* memberOf(
+          post,
+          ownDraft && !actor.permissions.includes(deletePosts) ? updatePosts : deletePosts,
+        );
         switch (post.status._tag) {
           case "Draft":
           case "Cancelled":
-            return [new PostDeleted()];
+            return [PostDeleted.make()];
           case "Publishing":
             // Only waiting (between parts, before another try): it goes, and
             // its sending finds it gone at its next step.
-            return post.targets.some(hasCallInFlight) ? yield* new CallInFlight() : [new PostDeleted()];
+            return post.targets.some(hasCallInFlight)
+              ? yield* CallInFlight.make()
+              : [PostDeleted.make()];
           case "Finished":
             // A change of a live post with a call in flight may have reached the platform.
             return post.targets.some((target) => hasChangeCallInFlight(target.change))
-              ? yield* new CallInFlight()
-              : [new PostDeleted()];
+              ? yield* CallInFlight.make()
+              : [PostDeleted.make()];
           default:
             return yield* invalid(post, "delete");
         }
       }),
       StartPublishing: (s, cmd, { now }) => {
-        if (s._tag !== "Created" || s.status._tag !== "Scheduled" || s.revision !== cmd.revision) return [];
+        if (s._tag !== "Created" || s.status._tag !== "Scheduled" || s.revision !== cmd.revision)
+          return [];
         if (DateTime.isLessThan(now, s.status.schedule.at)) return [];
         return isTooLate(s.status.schedule.at, now)
-          ? [new PostMissed({ revision: cmd.revision })]
-          : [new PublishingStarted({ revision: cmd.revision })];
+          ? [PostMissed.make({ revision: cmd.revision })]
+          : [PublishingStarted.make({ revision: cmd.revision })];
       },
       StartCall: (s, cmd, { now }) => {
         if (s._tag !== "Created") return [];
         const target = targetIn(s, cmd.targetId);
-        if (target === undefined || !mayCall(target, cmd) || target.status._tag !== "Publishing") return [];
-        if (target.status.cancelRequested) return settling(s, [], target, { _tag: "Cancelled" }, now);
+        if (target === undefined || !mayCall(target, cmd) || target.status._tag !== "Publishing")
+          return [];
+        if (target.status.cancelRequested)
+          return settling(s, [], target, { _tag: "Cancelled" }, now);
         return [
-          new CallStarted({
+          CallStarted.make({
             targetId: cmd.targetId,
             round: cmd.round,
             part: cmd.part,
@@ -271,7 +324,14 @@ export class Post extends Domain.Aggregate(
         if (s._tag !== "Created") return [];
         const target = targetIn(s, cmd.targetId);
         if (target === undefined || !mayDispatch(target, cmd)) return [];
-        return [new CallDispatched({ targetId: cmd.targetId, round: cmd.round, part: cmd.part, attempt: cmd.attempt })];
+        return [
+          CallDispatched.make({
+            targetId: cmd.targetId,
+            round: cmd.round,
+            part: cmd.part,
+            attempt: cmd.attempt,
+          }),
+        ];
       },
       EndCall: (s, cmd, { now }) => {
         if (s._tag !== "Created") return [];
@@ -280,7 +340,8 @@ export class Post extends Domain.Aggregate(
         const call = callOf(target, cmd.round, cmd.part, cmd.attempt);
         if (call === undefined || call.outcome !== null) return [];
         const earlier = target.calls.filter(
-          (each) => each.round === cmd.round && each.part === cmd.part && each.attempt !== cmd.attempt,
+          (each) =>
+            each.round === cmd.round && each.part === cmd.part && each.attempt !== cmd.attempt,
         );
         const next = nextAfter(cmd.outcome, {
           rateLimited: earlier.filter((each) => countsAsRateLimited(each.outcome)).length,
@@ -288,7 +349,7 @@ export class Post extends Domain.Aggregate(
           sinceDue: target.dueAt === null ? Duration.zero : DateTime.distance(target.dueAt, now),
         });
         const ended = (after: After) =>
-          new CallEnded({
+          CallEnded.make({
             targetId: cmd.targetId,
             round: cmd.round,
             part: cmd.part,
@@ -309,11 +370,17 @@ export class Post extends Domain.Aggregate(
           case "Failed":
             return stopping({ _tag: "Failed", reason: next.reason, code: next.code });
           case "Unconfirmed":
-            return stopping({ _tag: "Unconfirmed", reason: next.reason, attemptedAt: call.startedAt });
+            return stopping({
+              _tag: "Unconfirmed",
+              reason: next.reason,
+              attemptedAt: call.startedAt,
+            });
           case "Live": {
             const following = s.content.parts[cmd.part + 1];
             if (following !== undefined && !cancelled) {
-              return [ended({ _tag: "Next", part: cmd.part + 1, delaySeconds: following.delaySeconds })];
+              return [
+                ended({ _tag: "Next", part: cmd.part + 1, delaySeconds: following.delaySeconds }),
+              ];
             }
             if (following !== undefined) return stopping({ _tag: "Cancelled" });
             const live = cmd.outcome._tag === "Live" ? cmd.outcome : undefined;
@@ -334,20 +401,23 @@ export class Post extends Domain.Aggregate(
         if (post._tag !== "Created") return yield* post;
         yield* memberOf(post, schedulePosts);
         const target = targetIn(post, cmd.targetId);
-        if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
-        if ((post.status._tag !== "Finished" && post.status._tag !== "Publishing") || !isRetryable(target)) {
-          return yield* new InvalidTransition({ status: target.status._tag, action: "retry" });
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
+        if (
+          (post.status._tag !== "Finished" && post.status._tag !== "Publishing") ||
+          !isRetryable(target)
+        ) {
+          return yield* InvalidTransition.make({ status: target.status._tag, action: "retry" });
         }
-        return [new TargetRetried({ targetId: target.targetId, round: target.round + 1 })];
+        return [TargetRetried.make({ targetId: target.targetId, round: target.round + 1 })];
       }),
       ConfirmTarget: Effect.fn(function* (s, cmd, { now }) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
         yield* memberOf(post, schedulePosts);
         const target = targetIn(post, cmd.targetId);
-        if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
         if (target.status._tag !== "Unconfirmed") {
-          return yield* new InvalidTransition({ status: target.status._tag, action: "confirm" });
+          return yield* InvalidTransition.make({ status: target.status._tag, action: "confirm" });
         }
         const { attemptedAt } = target.status;
         const first = target.liveParts[0];
@@ -369,15 +439,20 @@ export class Post extends Domain.Aggregate(
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
         const actor = yield* memberOf(post, approvePosts);
-        if (isImpersonated(actor.via)) return yield* new MissingPermission({ permission: approvePosts });
+        if (isImpersonated(actor.via))
+          return yield* MissingPermission.make({ permission: approvePosts });
         const pending = post.status;
-        if (pending._tag !== "PendingApproval" || pending.requestId !== cmd.requestId || pending.subjectHash !== cmd.subjectHash) {
-          return yield* new ApprovalChanged();
+        if (
+          pending._tag !== "PendingApproval" ||
+          pending.requestId !== cmd.requestId ||
+          pending.subjectHash !== cmd.subjectHash
+        ) {
+          return yield* ApprovalChanged.make();
         }
         // An application approves only what a member asked for in person:
         // otherwise the application that asked would approve its own post.
         if (isApplication(actor.via) && pending.asker === "application") {
-          return yield* new MissingPermission({ permission: approvePosts });
+          return yield* MissingPermission.make({ permission: approvePosts });
         }
         const late = isPast(pending.schedule, now);
         // The post holds its month's unit since it asked, and billing asks
@@ -385,10 +460,10 @@ export class Post extends Domain.Aggregate(
         // approves nothing that would go out. A late approval sends nothing.
         const claim = yield* AllowanceClaim;
         if (!late && claim._tag === "Refused") {
-          return yield* new PlanLimitReached({ month: claim.month, reason: claim.reason });
+          return yield* PlanLimitReached.make({ month: claim.month, reason: claim.reason });
         }
         return [
-          new PostApproved({
+          PostApproved.make({
             requestId: pending.requestId,
             subjectHash: pending.subjectHash,
             by: actor.userId,
@@ -402,51 +477,71 @@ export class Post extends Domain.Aggregate(
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
         const actor = yield* memberOf(post, publishPosts);
-        if (isImpersonated(actor.via)) return yield* new MissingPermission({ permission: publishPosts });
+        if (isImpersonated(actor.via))
+          return yield* MissingPermission.make({ permission: publishPosts });
         const target = targetIn(post, cmd.targetId);
-        if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
         const refusal = refusalOf(post, target);
-        if (refusal !== undefined) return yield* new NotChangeable({ reason: refusal });
+        if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
         const parts = partsToRemove(target);
-        if (parts === undefined) return yield* new NotChangeable({ reason: "noPlatformId" });
-        return [requested(target, { kind: "unpublish", part: null, text: null }, parts, actor.userId)];
+        if (parts === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+        return [
+          requested(target, { kind: "unpublish", part: null, text: null }, parts, actor.userId),
+        ];
       }),
       DropTarget: Effect.fn(function* (s, cmd) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
         yield* memberOf(post, schedulePosts);
         const target = targetIn(post, cmd.targetId);
-        if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
-        if (post.status._tag !== "Scheduled" && post.status._tag !== "PendingApproval") return yield* invalid(post, "drop");
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
+        if (post.status._tag !== "Scheduled" && post.status._tag !== "PendingApproval")
+          return yield* invalid(post, "drop");
         if (target.status._tag !== "Pending") {
-          return yield* new InvalidTransition({ status: target.status._tag, action: "drop" });
+          return yield* InvalidTransition.make({ status: target.status._tag, action: "drop" });
         }
-        const others = post.targets.filter((each) => each.targetId !== target.targetId && each.status._tag === "Pending");
-        if (others.length === 0) return yield* new LastTargetLeft();
-        return [new TargetDropped({ targetId: target.targetId })];
+        const others = post.targets.filter(
+          (each) => each.targetId !== target.targetId && each.status._tag === "Pending",
+        );
+        if (others.length === 0) return yield* LastTargetLeft.make();
+        return [TargetDropped.make({ targetId: target.targetId })];
       }),
       LeaveOutRest: Effect.fn(function* (s, cmd, { now }) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
         yield* memberOf(post, schedulePosts);
         const target = targetIn(post, cmd.targetId);
-        if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
         const first = target.liveParts[0];
-        if (first === undefined || (target.status._tag !== "Failed" && target.status._tag !== "Unconfirmed")) {
-          return yield* new InvalidTransition({ status: target.status._tag, action: "leaveOutRest" });
+        if (
+          first === undefined ||
+          (target.status._tag !== "Failed" && target.status._tag !== "Unconfirmed")
+        ) {
+          return yield* InvalidTransition.make({
+            status: target.status._tag,
+            action: "leaveOutRest",
+          });
         }
-        return settling(post, [], target, {
-          _tag: "Published",
-          platformPostId: first.platformPostId,
-          permalink: first.permalink,
-          keptPrivate: false,
-          thumbnailNotSet: false,
-          publishedAt: first.publishedAt,
-          partsLeftOut: true,
-        }, now);
+        return settling(
+          post,
+          [],
+          target,
+          {
+            _tag: "Published",
+            platformPostId: first.platformPostId,
+            permalink: first.permalink,
+            keptPrivate: false,
+            thumbnailNotSet: false,
+            publishedAt: first.publishedAt,
+            partsLeftOut: true,
+          },
+          now,
+        );
       }),
-      StartChangeCall: (s, cmd) => (s._tag === "Created" ? startCall(targetIn(s, cmd.targetId), cmd) : []),
-      EndChangeCall: (s, cmd) => (s._tag === "Created" ? endCall(targetIn(s, cmd.targetId), cmd) : []),
+      StartChangeCall: (s, cmd) =>
+        s._tag === "Created" ? startCall(targetIn(s, cmd.targetId), cmd) : [],
+      EndChangeCall: (s, cmd) =>
+        s._tag === "Created" ? endCall(targetIn(s, cmd.targetId), cmd) : [],
       TakeHold: Effect.fn(function* (s, cmd) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
@@ -457,13 +552,18 @@ export class Post extends Domain.Aggregate(
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
         const actor = yield* memberOf(post, approvePosts);
-        if (isImpersonated(actor.via)) return yield* new MissingPermission({ permission: approvePosts });
+        if (isImpersonated(actor.via))
+          return yield* MissingPermission.make({ permission: approvePosts });
         const pending = post.status;
-        if (pending._tag !== "PendingApproval" || pending.requestId !== cmd.requestId || pending.subjectHash !== cmd.subjectHash) {
-          return yield* new ApprovalChanged();
+        if (
+          pending._tag !== "PendingApproval" ||
+          pending.requestId !== cmd.requestId ||
+          pending.subjectHash !== cmd.subjectHash
+        ) {
+          return yield* ApprovalChanged.make();
         }
         return [
-          new PostRejected({
+          PostRejected.make({
             requestId: pending.requestId,
             by: actor.userId,
             revision: post.revision + 1,
@@ -518,29 +618,50 @@ export class Post extends Domain.Aggregate(
         if (started === undefined || started._tag !== "ChangeCallStarted" || s._tag !== "Created") {
           return { call: { _tag: "Stop" as const } };
         }
-        const part = targetIn(s, started.targetId)?.change?.partsLeft.find((each) => each.index === started.part);
+        const part = targetIn(s, started.targetId)?.change?.partsLeft.find(
+          (each) => each.index === started.part,
+        );
         return part === undefined
           ? { call: { _tag: "Stop" as const } }
           : { call: { _tag: "Go" as const, platformPostId: part.platformPostId } };
       },
       EndChangeCall: (_, events) => {
         const ended = events.find((event) => event._tag === "ChangeCallEnded");
-        return { after: ended !== undefined && ended._tag === "ChangeCallEnded" ? ended.after : { _tag: "Stop" as const } };
+        return {
+          after:
+            ended !== undefined && ended._tag === "ChangeCallEnded"
+              ? ended.after
+              : { _tag: "Stop" as const },
+        };
       },
       StartCall: (s, events) => {
         const started = events.find((event) => event._tag === "CallStarted");
         const stop = { call: { _tag: "Stop" as const } };
-        if (started === undefined || started._tag !== "CallStarted" || s._tag !== "Created") return stop;
+        if (started === undefined || started._tag !== "CallStarted" || s._tag !== "Created")
+          return stop;
         const target = targetIn(s, started.targetId);
         const call = target && callOf(target, started.round, started.part, started.attempt);
         return call === undefined
           ? stop
-          : { call: { _tag: "Go" as const, startedAt: call.startedAt, idempotencyKey: started.idempotencyKey } };
+          : {
+              call: {
+                _tag: "Go" as const,
+                startedAt: call.startedAt,
+                idempotencyKey: started.idempotencyKey,
+              },
+            };
       },
-      DispatchCall: (_, events) => ({ go: events.some((event) => event._tag === "CallDispatched") }),
+      DispatchCall: (_, events) => ({
+        go: events.some((event) => event._tag === "CallDispatched"),
+      }),
       EndCall: (_, events) => {
         const ended = events.find((event) => event._tag === "CallEnded");
-        return { after: ended !== undefined && ended._tag === "CallEnded" ? ended.after : { _tag: "Stop" as const } };
+        return {
+          after:
+            ended !== undefined && ended._tag === "CallEnded"
+              ? ended.after
+              : { _tag: "Stop" as const },
+        };
       },
     },
   },

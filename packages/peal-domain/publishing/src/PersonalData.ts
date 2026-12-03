@@ -38,4 +38,7 @@ export class PersonalData extends Context.Service<
 
 /** Over posts held in memory, for stories and tests. */
 export const memoryPersonalData = (posts: ReadonlyArray<PostCopy>) =>
-  Layer.succeed(PersonalData, PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, posts)) }));
+  Layer.succeed(
+    PersonalData,
+    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, posts)) }),
+  );

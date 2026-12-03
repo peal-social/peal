@@ -3,14 +3,22 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Post } from "../Post/Post.aggregate.ts";
 import type { PostState } from "../Post/PostState.ts";
 import type { Target } from "../Post/Target.ts";
 import { Platform } from "../Send/Platform.external.ts";
-import { ChangeAfter, type ChangeCall, ChangeId, ChangeKind, ChangeOutcome, PartToChange, unansweredAfterSending } from "./Change.ts";
+import {
+  ChangeAfter,
+  type ChangeCall,
+  ChangeId,
+  ChangeKind,
+  ChangeOutcome,
+  PartToChange,
+  unansweredAfterSending,
+} from "./Change.ts";
 import { EndChangeCall } from "./EndChangeCall.command.ts";
 import { StartChangeCall } from "./StartChangeCall.command.ts";
 
@@ -34,13 +42,23 @@ const targetOf = (s: PostState, targetId: PostTargetId): Target | undefined =>
 const planOf = (s: PostState, targetId: PostTargetId, changeId: ChangeId): typeof Plan.Type => {
   const target = targetOf(s, targetId);
   const change = target?.change;
-  if (target === undefined || change === undefined || change.changeId !== changeId || change.status !== "pending") {
+  if (
+    target === undefined ||
+    change === undefined ||
+    change.changeId !== changeId ||
+    change.status !== "pending"
+  ) {
     return { socialAccountId: null, kind: "unpublish", parts: [] };
   }
   return { socialAccountId: target.socialAccountId, kind: change.kind, parts: change.partsLeft };
 };
 
-const callOf = (target: Target | undefined, changeId: ChangeId, part: number, attempt: number): ChangeCall | undefined =>
+const callOf = (
+  target: Target | undefined,
+  changeId: ChangeId,
+  part: number,
+  attempt: number,
+): ChangeCall | undefined =>
   target?.change?.changeId === changeId
     ? target.change.calls.find((call) => call.part === part && call.attempt === attempt)
     : undefined;
@@ -66,7 +84,10 @@ export class ChangeTarget extends Domain.Saga(
     key: ChangeId,
     input: { postId: PostId, targetId: PostTargetId, changeId: ChangeId },
   },
-  { description: "Deletes a live post from one social account's platform, or edits one of its parts, each call once." },
+  {
+    description:
+      "Deletes a live post from one social account's platform, or edits one of its parts, each call once.",
+  },
 ) {}
 
 export const ChangeTargetLive = ChangeTarget.toLayer(
@@ -96,7 +117,12 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
         };
         const call =
           plan.kind === "unpublish"
-            ? platform.remove(args).pipe(Effect.map(({ alreadyGone }): ChangeOutcome => ({ _tag: "Removed", alreadyGone })))
+            ? platform.remove(args).pipe(
+                Effect.map(({ alreadyGone }): ChangeOutcome => ({
+                  _tag: "Removed",
+                  alreadyGone,
+                })),
+              )
             : platform.edit(args).pipe(Effect.map((): ChangeOutcome => ({ _tag: "Edited" })));
         return call.pipe(
           Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
@@ -114,7 +140,12 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
           Effect.catchDefect(() =>
             Effect.succeed<Called>({
               _tag: "Called",
-              outcome: { _tag: "Refused", refusal: "PlatformUnavailable", code: unansweredAfterSending, retryAfterMillis: null },
+              outcome: {
+                _tag: "Refused",
+                refusal: "PlatformUnavailable",
+                code: unansweredAfterSending,
+                retryAfterMillis: null,
+              },
             }),
           ),
         );
@@ -130,10 +161,19 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
           const before = targetOf(yield* posts.get(postId), targetId);
           const existing = callOf(before, changeId, part.index, attempt);
           if (existing !== undefined) return yield* found(existing, part, attempt);
-          const { reply } = yield* posts.send(new StartChangeCall({ postId, targetId, changeId, part: part.index, attempt }));
+          const { reply } = yield* posts.send(
+            StartChangeCall.make({ postId, targetId, changeId, part: part.index, attempt }),
+          );
           if (reply.call._tag === "Go") return yield* ask(part, attempt, false);
-          const after = callOf(targetOf(yield* posts.get(postId), targetId), changeId, part.index, attempt);
-          return after === undefined ? ({ _tag: "Stopped" } as Called) : yield* found(after, part, attempt);
+          const after = callOf(
+            targetOf(yield* posts.get(postId), targetId),
+            changeId,
+            part.index,
+            attempt,
+          );
+          return after === undefined
+            ? ({ _tag: "Stopped" } as Called)
+            : yield* found(after, part, attempt);
         });
 
       for (const part of plan.parts) {
@@ -152,7 +192,16 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
                   name: `record/${part.index}/${attempt}`,
                   success: ChangeAfter,
                   execute: posts
-                    .send(new EndChangeCall({ postId, targetId, changeId, part: part.index, attempt, outcome: called.outcome }))
+                    .send(
+                      EndChangeCall.make({
+                        postId,
+                        targetId,
+                        changeId,
+                        part: part.index,
+                        attempt,
+                        outcome: called.outcome,
+                      }),
+                    )
                     .pipe(Effect.map(({ reply }) => reply.after)),
                 });
           if (after._tag === "Stop") return;

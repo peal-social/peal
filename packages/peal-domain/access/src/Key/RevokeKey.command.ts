@@ -9,7 +9,10 @@ import { KeyId } from "./Key.id.ts";
 import { KeyNotFound } from "./KeyNotFound.rejection.ts";
 
 /** The key no longer works. */
-export class KeyRevoked extends Domain.Event("KeyRevoked", { workspaceId: WorkspaceId, digest: KeyDigest }) {}
+export class KeyRevoked extends Domain.Event("KeyRevoked", {
+  workspaceId: WorkspaceId,
+  digest: KeyDigest,
+}) {}
 
 /** Revoke an API key: it stops working at once. Needs apiKey:delete in its workspace. */
 export class RevokeKey extends Domain.Command(

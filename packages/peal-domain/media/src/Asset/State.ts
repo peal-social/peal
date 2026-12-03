@@ -1,5 +1,5 @@
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Schema from "effect/Schema";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ByteSize, ContentType, type Kind, kindOf } from "./Format.ts";
 import { Holder } from "./Holder.ts";
 import { Key } from "./Key.ts";
@@ -51,7 +51,8 @@ export const maxUnreadable = 3;
 export const isFinal = (kind: Kind, failure: ProbeFailure, unreadableReads: number): boolean =>
   failure === "tooLarge" ||
   failure === "tooManyPages" ||
-  (failure === "unreadable" && (kind === "image" || kind === "document" || unreadableReads >= maxUnreadable));
+  (failure === "unreadable" &&
+    (kind === "image" || kind === "document" || unreadableReads >= maxUnreadable));
 
 /** What a file is, from its creation: only its description and whether it was made by AI change. */
 export const Facts = Schema.Struct({
@@ -115,7 +116,10 @@ export const AssetState = Schema.Union([
 export type AssetState = typeof AssetState.Type;
 
 /** A file a member can still see and act on: neither absent, expired nor deleted. */
-export type Live = Extract<AssetState, { readonly _tag: "Pending" | "Uploaded" | "Ready" | "Rejected" }>;
+export type Live = Extract<
+  AssetState,
+  { readonly _tag: "Pending" | "Uploaded" | "Ready" | "Rejected" }
+>;
 
 export const isLive = (s: AssetState): s is Live =>
   s._tag === "Pending" || s._tag === "Uploaded" || s._tag === "Ready" || s._tag === "Rejected";
@@ -125,7 +129,15 @@ export const Status = Schema.Literals(["pending", "checking", "uploaded", "ready
 export type Status = typeof Status.Type;
 
 export const statusOf = (s: Live): Status =>
-  s._tag === "Pending" ? (s.checking ? "checking" : "pending") : s._tag === "Uploaded" ? "uploaded" : s._tag === "Ready" ? "ready" : "rejected";
+  s._tag === "Pending"
+    ? s.checking
+      ? "checking"
+      : "pending"
+    : s._tag === "Uploaded"
+      ? "uploaded"
+      : s._tag === "Ready"
+        ? "ready"
+        : "rejected";
 
 /** The bytes a file counts against its workspace's storage: none once refused, expired or deleted. */
 export const countedBytes = (s: AssetState): number =>

@@ -10,7 +10,10 @@ import { PrivateReplyWritten } from "./ReplyPrivately.command.ts";
 export class PrivateDispatch extends Domain.Policy(
   "PrivateDispatch",
   { from: Comment, on: [PrivateReplyWritten] },
-  { description: "Starts sending each private reply written, and arms the hour after which an unstarted one fails." },
+  {
+    description:
+      "Starts sending each private reply written, and arms the hour after which an unstarted one fails.",
+  },
 ) {}
 
 export const PrivateDispatchLive = PrivateDispatch.toLayer(
@@ -19,10 +22,13 @@ export const PrivateDispatchLive = PrivateDispatch.toLayer(
     const deliveries = yield* PrivateDelivery;
     return Effect.fn(function* ({ source, event }) {
       yield* deliveries.start(event.replyId, { commentId: source.id, replyId: event.replyId });
-      yield* comments.schedule(new HandOverPrivateReply({ commentId: source.id, replyId: event.replyId }), {
-        after: strandedAfter,
-        commandId: `handover:${event.replyId}`,
-      });
+      yield* comments.schedule(
+        HandOverPrivateReply.make({ commentId: source.id, replyId: event.replyId }),
+        {
+          after: strandedAfter,
+          commandId: `handover:${event.replyId}`,
+        },
+      );
     });
   }),
 );

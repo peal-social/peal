@@ -5,8 +5,8 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Brief, Ending, type FailureReason, Kind, kindOf } from "./Brief.ts";
 import { EndGeneration } from "./EndGeneration.command.ts";
 import { ExpireGeneration } from "./ExpireGeneration.command.ts";
-import { GenerationEnded } from "./GenerationEnded.event.ts";
 import { GenerationId } from "./Generation.id.ts";
+import { GenerationEnded } from "./GenerationEnded.event.ts";
 import { GenerationRequested } from "./RequestGeneration.command.ts";
 import { Caller, GenerationStarted } from "./StartGeneration.command.ts";
 
@@ -20,7 +20,8 @@ export const GenerationState = Schema.Union([
 ]);
 export type GenerationState = typeof GenerationState.Type;
 
-export const failed = (reason: FailureReason) => new GenerationEnded({ ending: { _tag: "Failed", reason } });
+export const failed = (reason: FailureReason) =>
+  GenerationEnded.make({ ending: { _tag: "Failed", reason } });
 
 /**
  * One video or slideshow, from asked for to made or failed: queued, then
@@ -37,7 +38,7 @@ export class Generation extends Domain.Aggregate("Generation", {
   keyOf: (cmd) => cmd.generationId,
   decide: {
     EndGeneration: (generation, cmd) =>
-      generation._tag === "Running" ? [new GenerationEnded({ ending: cmd.ending })] : [],
+      generation._tag === "Running" ? [GenerationEnded.make({ ending: cmd.ending })] : [],
     ExpireGeneration: (generation) =>
       generation._tag === "Queued" || generation._tag === "Running" ? [failed("interrupted")] : [],
   },

@@ -5,8 +5,8 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Customer } from "../Customer/Customer.aggregate.ts";
 import type { CustomerState } from "../Customer/CustomerState.ts";
 import { entitles } from "../Customer/Subscription.ts";
-import { Contracts } from "./Contracts.external.ts";
 import { ContractRequest } from "./ContractRequest.aggregate.ts";
+import { Contracts } from "./Contracts.external.ts";
 import { DecideRequest } from "./DecideRequest.command.ts";
 import { RequestReceived } from "./RequestReceived.event.ts";
 import { RequestTied } from "./RequestTied.event.ts";
@@ -21,7 +21,10 @@ const millis = DateTime.toEpochMillis;
  */
 export const contractOf = (customer: CustomerState, receivedAt: DateTime.Utc) => {
   const started = Object.entries(customer.subscriptions)
-    .filter(([, subscription]) => subscription.startedAt === null || millis(subscription.startedAt) <= millis(receivedAt))
+    .filter(
+      ([, subscription]) =>
+        subscription.startedAt === null || millis(subscription.startedAt) <= millis(receivedAt),
+    )
     .toSorted(([, a], [, b]) => millis(b.at) - millis(a.at));
   return started.find(([, { status }]) => entitles(status)) ?? started[0];
 };
@@ -35,7 +38,10 @@ export const contractOf = (customer: CustomerState, receivedAt: DateTime.Utc) =>
 export class RequestDeciding extends Domain.Policy(
   "RequestDeciding",
   { from: ContractRequest, on: [RequestReceived, RequestTied] },
-  { description: "Reads a request's subscription from the payment provider and decides the request on it." },
+  {
+    description:
+      "Reads a request's subscription from the payment provider and decides the request on it.",
+  },
 ) {}
 
 export const RequestDecidingLive = RequestDeciding.toLayer(
@@ -48,12 +54,14 @@ export const RequestDecidingLive = RequestDeciding.toLayer(
       if (customerId === null) return;
       const found = contractOf(yield* customers.get(Customer.ref(customerId)), event.receivedAt);
       if (found === undefined) {
-        yield* requests.send(new DecideRequest({ requestId: source.id, contract: null }));
+        yield* requests.send(DecideRequest.make({ requestId: source.id, contract: null }));
         return;
       }
       const [subscriptionId, { plan }] = found;
       const facts = yield* contracts.describe({ subscriptionId });
-      yield* requests.send(new DecideRequest({ requestId: source.id, contract: { subscriptionId, plan, facts } }));
+      yield* requests.send(
+        DecideRequest.make({ requestId: source.id, contract: { subscriptionId, plan, facts } }),
+      );
     });
   }),
 );

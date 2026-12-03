@@ -23,7 +23,10 @@ export interface ScalewayResolvedCredentials {
   readonly secretKey: Redacted.Redacted<string>;
   readonly zone: string;
   readonly apiUrl: string | undefined;
-  readonly source: { readonly type: ScalewayAuthConfig["method"] | "env"; readonly details?: string };
+  readonly source: {
+    readonly type: ScalewayAuthConfig["method"] | "env";
+    readonly details?: string;
+  };
 }
 
 const scalewayAuth = makeStoredAuthProvider<ScalewayResolvedCredentials>({

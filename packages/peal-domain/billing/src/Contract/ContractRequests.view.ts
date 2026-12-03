@@ -10,7 +10,14 @@ import { ContractRequest } from "./ContractRequest.aggregate.ts";
 import { Money, Refusal, RequestChannel, RequestKind } from "./Request.ts";
 
 /** Where a request about the customer's contract stands, as its members read it. Persisted names. */
-export const RequestStatus = Schema.Literals(["received", "decided", "applied", "refused", "leftToStaff", "closed"]);
+export const RequestStatus = Schema.Literals([
+  "received",
+  "decided",
+  "applied",
+  "refused",
+  "leftToStaff",
+  "closed",
+]);
 export type RequestStatus = typeof RequestStatus.Type;
 
 /** A request about the customer's contract: what was asked, when, and what became of it. */
@@ -48,13 +55,16 @@ export class ContractRequests extends Domain.View(
     from: [ContractRequest],
     key: Customer,
     keyOf: {
-      RequestReceived: ({ event }) => (event.customerId === null ? undefined : Customer.ref(event.customerId)),
+      RequestReceived: ({ event }) =>
+        event.customerId === null ? undefined : Customer.ref(event.customerId),
       RequestTied: ({ event }) => Customer.ref(event.customerId),
       RequestDecided: ({ event }) => Customer.ref(event.customerId),
       RequestRefused: ({ event }) => Customer.ref(event.customerId),
       RequestApplied: ({ event }) => Customer.ref(event.customerId),
-      RequestLeftToStaff: ({ event }) => (event.customerId === null ? undefined : Customer.ref(event.customerId)),
-      RequestClosed: ({ event }) => (event.customerId === null ? undefined : Customer.ref(event.customerId)),
+      RequestLeftToStaff: ({ event }) =>
+        event.customerId === null ? undefined : Customer.ref(event.customerId),
+      RequestClosed: ({ event }) =>
+        event.customerId === null ? undefined : Customer.ref(event.customerId),
     },
     middleware: [Session],
     rejects: [MissingPermission],
@@ -91,8 +101,10 @@ export class ContractRequests extends Domain.View(
           },
         },
       }),
-      RequestDecided: (v, e, { source }) => changed(v, source.id, { status: "decided", endsAt: e.endsAt }),
-      RequestRefused: (v, e, { source }) => changed(v, source.id, { status: "refused", refusal: e.refusal }),
+      RequestDecided: (v, e, { source }) =>
+        changed(v, source.id, { status: "decided", endsAt: e.endsAt }),
+      RequestRefused: (v, e, { source }) =>
+        changed(v, source.id, { status: "refused", refusal: e.refusal }),
       RequestApplied: (v, e, { source }) =>
         changed(v, source.id, { status: "applied", endsAt: e.effectiveAt, refunded: e.refunded }),
       RequestLeftToStaff: (v, _, { source }) => changed(v, source.id, { status: "leftToStaff" }),

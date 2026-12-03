@@ -15,4 +15,7 @@ export const Allowance = Schema.Struct({
 export type Allowance = typeof Allowance.Type;
 
 /** The workspace's managed ads as billing has them, for the boost being decided. */
-export class CurrentAllowance extends Domain.RequestContext<CurrentAllowance>()("Peal/Ads/CurrentAllowance", Allowance) {}
+export class CurrentAllowance extends Domain.RequestContext<CurrentAllowance>()(
+  "Peal/Ads/CurrentAllowance",
+  Allowance,
+) {}

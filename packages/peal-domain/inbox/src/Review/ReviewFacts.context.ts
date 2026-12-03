@@ -22,4 +22,7 @@ export const ReviewFactsValue = Schema.Union([
 export type ReviewFactsValue = typeof ReviewFactsValue.Type;
 
 /** The facts `ReviewLookup` read for the command's review. */
-export class ReviewFacts extends Domain.RequestContext<ReviewFacts>()("Peal/Inbox/ReviewFacts", ReviewFactsValue) {}
+export class ReviewFacts extends Domain.RequestContext<ReviewFacts>()(
+  "Peal/Inbox/ReviewFacts",
+  ReviewFactsValue,
+) {}

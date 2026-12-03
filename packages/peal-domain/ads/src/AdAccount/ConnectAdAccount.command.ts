@@ -58,5 +58,8 @@ export class ConnectAdAccount extends Domain.Command(
     events: [AdAccountConnected],
     rejects: [AdsUnavailable],
   },
-  { description: "Connects an ad account a member picked from their connection's listing, as the network described it." },
+  {
+    description:
+      "Connects an ad account a member picked from their connection's listing, as the network described it.",
+  },
 ) {}

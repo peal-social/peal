@@ -1,16 +1,3 @@
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
-import { Allowance } from "peal-domain-publishing/Allowance/Allowance.external";
-import { AllowanceClaim } from "peal-domain-publishing/Allowance/Claim.context";
-import { MonthlyAllowance } from "peal-domain-publishing/Allowance/MonthlyAllowance.middleware";
-import { claimIdOf, monthClaimed, stillClaims } from "peal-domain-publishing/Allowance/Allowance.external";
-import { type Month, monthOf, When } from "peal-domain-publishing/Schedule/Schedule";
-import { PostId } from "peal-domain-shared/Post.id";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { WorkspaceId as WorkspaceIdSchema } from "peal-domain-shared/Workspace.id";
-import { nextSlotOf } from "peal-domain-publishing/Queue/Queue.aggregate";
-import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
-import { OutgoingReader } from "./OutgoingReader.ts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -18,8 +5,25 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
+import { Allowance } from "peal-domain-publishing/Allowance/Allowance.external";
+import {
+  claimIdOf,
+  monthClaimed,
+  stillClaims,
+} from "peal-domain-publishing/Allowance/Allowance.external";
+import { AllowanceClaim } from "peal-domain-publishing/Allowance/Claim.context";
+import { MonthlyAllowance } from "peal-domain-publishing/Allowance/MonthlyAllowance.middleware";
+import { nextSlotOf } from "peal-domain-publishing/Queue/Queue.aggregate";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
+import { type Month, monthOf, When } from "peal-domain-publishing/Schedule/Schedule";
+import { PostId } from "peal-domain-shared/Post.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { WorkspaceId as WorkspaceIdSchema } from "peal-domain-shared/Workspace.id";
 import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 import { ClaimLedger } from "./ClaimLedger.ts";
+import { OutgoingReader } from "./OutgoingReader.ts";
 
 /**
  * The month's posts a post holds, over billing's `posts` meter: a post
@@ -40,7 +44,11 @@ export class PostClaims extends Context.Service<
   {
     readonly claim: (args: ClaimArgs) => Effect.Effect<
       | { readonly _tag: "Granted"; readonly month: Month; readonly fresh: boolean }
-      | { readonly _tag: "Refused"; readonly month: Month; readonly reason: "monthFull" | "overPlan" }
+      | {
+          readonly _tag: "Refused";
+          readonly month: Month;
+          readonly reason: "monthFull" | "overPlan";
+        }
     >;
     readonly release: (args: ClaimArgs) => Effect.Effect<void>;
   }
@@ -70,7 +78,8 @@ export const PostClaimsLive = Layer.effect(
       claim: ({ claimId, workspaceId, month }) =>
         Effect.gen(function* () {
           const row = yield* ledger.get(claimId);
-          if (Option.isSome(row) && row.value.held) return { _tag: "Granted" as const, month, fresh: false };
+          if (Option.isSome(row) && row.value.held)
+            return { _tag: "Granted" as const, month, fresh: false };
           const round = Option.match(row, { onNone: () => 1, onSome: (held) => held.round + 1 });
           const claimed = yield* billing
             .ClaimUsage(yield* book(workspaceId, month), { commandId: `posts:${claimId}#${round}` })
@@ -88,7 +97,9 @@ export const PostClaimsLive = Layer.effect(
           const row = yield* ledger.get(claimId);
           if (Option.isNone(row) || !row.value.held) return;
           yield* billing
-            .ReturnUsage(yield* book(workspaceId, month), { commandId: `posts:${claimId}#${row.value.round}:return` })
+            .ReturnUsage(yield* book(workspaceId, month), {
+              commandId: `posts:${claimId}#${row.value.round}:return`,
+            })
             .pipe(Effect.orDie);
           yield* ledger.put({ ...row.value, held: false });
         }).pipe(Effect.provide(context)),
@@ -109,7 +120,7 @@ const Asked = Schema.Struct({
     postId: PostId,
     workspaceId: Schema.optional(WorkspaceIdSchema),
     when: Schema.optional(When),
-    queueId: Schema.optional(Schema.NullOr(QueueId)),
+    queueId: QueueId.pipe(Schema.NullOr, Schema.optional),
   }),
 });
 const askedOf = Schema.decodeUnknownOption(Asked);
@@ -140,10 +151,11 @@ export const MonthlyAllowanceLive = Layer.effect(
     return (effect, { payload, headers }) =>
       Effect.gen(function* () {
         const call = askedOf(payload);
-        if (Option.isNone(call)) return yield* Effect.die(new Error("MonthlyAllowance needs the post's id"));
+        if (Option.isNone(call))
+          return yield* Effect.die(new Error("MonthlyAllowance needs the post's id"));
         const { postId, workspaceId, when, queueId } = call.value.input;
         const now = yield* DateTime.now;
-        const asked = yield* Effect.gen(function* () {
+        const asking = Effect.gen(function* () {
           if (when !== undefined && workspaceId !== undefined) {
             let next: DateTime.Utc | undefined;
             if (when._tag === "NextSlot" && queueId !== undefined && queueId !== null) {
@@ -157,21 +169,33 @@ export const MonthlyAllowanceLive = Layer.effect(
             return month === undefined ? Option.none() : Option.some({ workspaceId, month });
           }
           const post = yield* reader.read(postId);
-          return post._tag === "Created" && post.status._tag === "PendingApproval" && stillClaims(post.status.month, now)
+          return post._tag === "Created" &&
+            post.status._tag === "PendingApproval" &&
+            stillClaims(post.status.month, now)
             ? Option.some({ workspaceId: post.workspaceId, month: post.status.month })
             : Option.none();
         });
+        const asked = yield* asking;
         if (Option.isNone(asked)) {
-          return yield* Effect.provideService(effect, AllowanceClaim, { _tag: "Granted", month: monthOf(now) });
+          return yield* Effect.provideService(effect, AllowanceClaim, {
+            _tag: "Granted",
+            month: monthOf(now),
+          });
         }
         const { month } = asked.value;
-        const args = { claimId: claimIdOf(postId, month), workspaceId: asked.value.workspaceId, month };
+        const args = {
+          claimId: claimIdOf(postId, month),
+          workspaceId: asked.value.workspaceId,
+          month,
+        };
         const answer = yield* allowance.claim(args);
         const exit = yield* Effect.exit(
           Effect.provideService(
             effect,
             AllowanceClaim,
-            answer._tag === "Granted" ? { _tag: "Granted", month } : { _tag: "Refused", month, reason: answer.reason },
+            answer._tag === "Granted"
+              ? { _tag: "Granted", month }
+              : { _tag: "Refused", month, reason: answer.reason },
           ),
         );
         if (Exit.isFailure(exit) && answer._tag === "Granted" && answer.fresh) {

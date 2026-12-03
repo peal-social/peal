@@ -10,5 +10,8 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 export class AccountNotFound extends Domain.Rejection(
   "AccountNotFound",
   { accountId: SocialAccountId },
-  { httpApiStatus: 404, description: "No account is connected under this id in the caller's workspace." },
+  {
+    httpApiStatus: 404,
+    description: "No account is connected under this id in the caller's workspace.",
+  },
 ) {}

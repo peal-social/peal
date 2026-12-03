@@ -16,7 +16,9 @@ import { EventId } from "./Event/Event.id.ts";
  */
 export const Outcome = Schema.Union([
   Schema.TaggedStruct("Answered", { status: Schema.Int, excerpt: Schema.NullOr(Schema.String) }),
-  Schema.TaggedStruct("Unanswered", { reason: Schema.Literals(["timeout", "connection", "refused"]) }),
+  Schema.TaggedStruct("Unanswered", {
+    reason: Schema.Literals(["timeout", "connection", "refused"]),
+  }),
 ]);
 export type Outcome = typeof Outcome.Type;
 
@@ -25,7 +27,8 @@ export const isSuccess = (outcome: Outcome): boolean =>
   outcome._tag === "Answered" && outcome.status >= 200 && outcome.status < 300;
 
 /** Whether the receiver asked for no more deliveries: 410 Gone, which disables the endpoint. */
-export const isGone = (outcome: Outcome): boolean => outcome._tag === "Answered" && outcome.status === 410;
+export const isGone = (outcome: Outcome): boolean =>
+  outcome._tag === "Answered" && outcome.status === 410;
 
 /**
  * A secret or a header value of the endpoint no longer opens (its key left
@@ -83,5 +86,7 @@ export class Receivers extends Domain.ExternalSystem(
       error: NotConfigured,
     },
   },
-  { description: "The endpoints' receivers: one signed POST of an event's body, and how it ended." },
+  {
+    description: "The endpoints' receivers: one signed POST of an event's body, and how it ended.",
+  },
 ) {}

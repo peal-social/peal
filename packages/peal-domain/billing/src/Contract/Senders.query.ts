@@ -38,7 +38,10 @@ export const SendersLive = Senders.toLayer(
       const opened = yield* Effect.forEach(requestIds, (requestId) =>
         Effect.gen(function* () {
           const { sender } = yield* requests.get(ContractRequest.ref(requestId));
-          const identity = sender === null ? Option.none() : yield* vault.open(SealedIdentity, sender.identity).pipe(Effect.orDie);
+          const identity =
+            sender === null
+              ? Option.none()
+              : yield* vault.open(SealedIdentity, sender.identity).pipe(Effect.orDie);
           return [requestId, Option.getOrNull(identity)] as const;
         }),
       );

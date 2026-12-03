@@ -1,16 +1,16 @@
-import { ContractRequestId } from "peal-domain-billing/Contract/ContractRequest.id";
-import { RecipientKey } from "peal-domain-billing/Contract/Sender";
-import { linkSecretOr } from "../PublicUrl.ts";
 import * as Context from "effect/Context";
 import { Mac } from "effect/crypto";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import { Base64Url } from "effect/encoding";
 import * as Effect from "effect/Effect";
+import { Base64Url } from "effect/encoding";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { ContractRequestId } from "peal-domain-billing/Contract/ContractRequest.id";
+import { RecipientKey } from "peal-domain-billing/Contract/Sender";
+import { linkSecretOr } from "../PublicUrl.ts";
 
 /**
  * The token of the link emailed to a form's sender, which applies their

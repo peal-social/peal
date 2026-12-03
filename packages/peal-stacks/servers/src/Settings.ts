@@ -17,7 +17,9 @@ export const adminUser = "ops";
  * name the operator's `~/.ssh/config` proxies with `cloudflared access
  * ssh` (no inbound port).
  */
-export type SshRoute = { readonly via: "address" } | { readonly via: "access"; readonly hostname: string };
+export type SshRoute =
+  | { readonly via: "address" }
+  | { readonly via: "access"; readonly hostname: string };
 
 /**
  * How the Servers stack configures a server it does not create, over SSH

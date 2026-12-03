@@ -34,11 +34,16 @@ export class Resumption extends Domain.Decision(StartResume, {
     }
     const modes = yield* CurrentModes;
     const refused = refusalOf(s, ceiling.state, cmd.boostId, modes, now);
-    if (refused !== null) return [boost.record(new ResumeRefused({ reason: refused }))];
-    return [boost.record(new CallStarted({ seq: s.calls.length + 1, step: "resume" }))];
+    if (refused !== null) return [boost.record(ResumeRefused.make({ reason: refused }))];
+    return [boost.record(CallStarted.make({ seq: s.calls.length + 1, step: "resume" }))];
   }),
   reply: (_, events) => {
     const started = events.find((event) => event._tag === "CallStarted");
-    return { call: started === undefined ? { _tag: "Stop" as const } : { _tag: "Go" as const, seq: started.seq } };
+    return {
+      call:
+        started === undefined
+          ? { _tag: "Stop" as const }
+          : { _tag: "Go" as const, seq: started.seq },
+    };
   },
 }) {}

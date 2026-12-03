@@ -24,9 +24,11 @@ const email: Email = {
 };
 
 const resendAt = (url: string) =>
-  ResendMailer({ apiKey: Redacted.make("re_synthetic_server"), from: "Peal <noreply@peal.example>", apiBaseUrl: url }).pipe(
-    Layer.provide(FetchHttpClient.layer),
-  );
+  ResendMailer({
+    apiKey: Redacted.make("re_synthetic_server"),
+    from: "Peal <noreply@peal.example>",
+    apiBaseUrl: url,
+  }).pipe(Layer.provide(FetchHttpClient.layer));
 
 const sendThrough = (layer: Layer.Layer<Mailer>, message: Email) =>
   Effect.gen(function* () {
@@ -35,24 +37,26 @@ const sendThrough = (layer: Layer.Layer<Mailer>, message: Email) =>
   }).pipe(Effect.provide(layer));
 
 describe("ResendMailer", () => {
-  it.live("sends one email through Resend's API with the server's key and the idempotency key", () =>
-    Effect.gen(function* () {
-      const api = yield* fakeHttp(() => ({ status: 200, body: { id: "email-synthetic-1" } }));
-      yield* sendThrough(resendAt(api.url), email);
-      const [request] = api.received;
-      assert.strictEqual(request?.method, "POST");
-      assert.strictEqual(request?.path, "/emails");
-      assert.strictEqual(request?.headers.authorization, "Bearer re_synthetic_server");
-      assert.strictEqual(request?.headers["idempotency-key"], "confirm-synthetic-1");
-      assert.deepStrictEqual(request?.body, {
-        from: "Peal <noreply@peal.example>",
-        to: ["someone@peal.example"],
-        subject: "Confirm your address",
-        text: "Open the link.",
-        html: "<p>Open the link.</p>",
-        headers: { "List-Unsubscribe": "<https://peal.example/unsubscribe>" },
-      });
-    }).pipe(Effect.scoped),
+  it.live(
+    "sends one email through Resend's API with the server's key and the idempotency key",
+    () =>
+      Effect.gen(function* () {
+        const api = yield* fakeHttp(() => ({ status: 200, body: { id: "email-synthetic-1" } }));
+        yield* sendThrough(resendAt(api.url), email);
+        const [request] = api.received;
+        assert.strictEqual(request?.method, "POST");
+        assert.strictEqual(request?.path, "/emails");
+        assert.strictEqual(request?.headers.authorization, "Bearer re_synthetic_server");
+        assert.strictEqual(request?.headers["idempotency-key"], "confirm-synthetic-1");
+        assert.deepStrictEqual(request?.body, {
+          from: "Peal <noreply@peal.example>",
+          to: ["someone@peal.example"],
+          subject: "Confirm your address",
+          text: "Open the link.",
+          html: "<p>Open the link.</p>",
+          headers: { "List-Unsubscribe": "<https://peal.example/unsubscribe>" },
+        });
+      }).pipe(Effect.scoped),
   );
 
   const refusal = (answer: Answer) =>
@@ -65,7 +69,11 @@ describe("ResendMailer", () => {
     Effect.gen(function* () {
       const unverified = yield* refusal({
         status: 403,
-        body: { statusCode: 403, name: "validation_error", message: "The peal.example domain is not verified." },
+        body: {
+          statusCode: 403,
+          name: "validation_error",
+          message: "The peal.example domain is not verified.",
+        },
       });
       assert.strictEqual(unverified._tag, "MailDeliveryFailed");
       assert.isFalse(unverified.retryable);
@@ -73,7 +81,11 @@ describe("ResendMailer", () => {
 
       const quota = yield* refusal({
         status: 429,
-        body: { statusCode: 429, name: "daily_quota_exceeded", message: "You have reached your daily email sending quota." },
+        body: {
+          statusCode: 429,
+          name: "daily_quota_exceeded",
+          message: "You have reached your daily email sending quota.",
+        },
       });
       assert.isTrue(quota.retryable);
       assert.strictEqual((quota.cause as { _tag: string })._tag, "DailyQuotaExceeded");
@@ -138,7 +150,9 @@ describe("SmtpMailer", () => {
       assert.include(message, "To: someone@peal.example");
       assert.include(message, "List-Unsubscribe: <https://peal.example/unsubscribe>");
 
-      const refused = yield* sendThrough(layer, { ...email, to: "refused@peal.example" }).pipe(Effect.flip);
+      const refused = yield* sendThrough(layer, { ...email, to: "refused@peal.example" }).pipe(
+        Effect.flip,
+      );
       assert.isFalse(refused.retryable);
     }).pipe(Effect.scoped),
   );
@@ -146,9 +160,7 @@ describe("SmtpMailer", () => {
 
 describe("MailSettings", () => {
   const read = (env: Record<string, string>) =>
-    Effect.gen(function* () {
-      return yield* MailSettings;
-    }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))));
+    MailSettings.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))));
 
   it.effect("sends through Mailpit outside production, and through Resend when a key is set", () =>
     Effect.gen(function* () {
@@ -156,16 +168,25 @@ describe("MailSettings", () => {
       assert.strictEqual(development.transport._tag, "Smtp");
       assert.strictEqual(development.from, "Peal <noreply@peal.localhost>");
 
-      const resend = yield* read({ RESEND_API_KEY: "re_synthetic_server", MAIL_FROM: "Peal <notifications@peal.example>" });
+      const resend = yield* read({
+        RESEND_API_KEY: "re_synthetic_server",
+        MAIL_FROM: "Peal <notifications@peal.example>",
+      });
       assert.strictEqual(resend.transport._tag, "Resend");
     }),
   );
 
   it.effect("refuses to start in production without a sender or a transport", () =>
     Effect.gen(function* () {
-      const failure = yield* read({ NODE_ENV: "production", RESEND_API_KEY: "re_synthetic_server" }).pipe(Effect.flip);
+      const failure = yield* read({
+        NODE_ENV: "production",
+        RESEND_API_KEY: "re_synthetic_server",
+      }).pipe(Effect.flip);
       assert.include(String(failure), "MAIL_FROM");
-      const noTransport = yield* read({ NODE_ENV: "production", MAIL_FROM: "Peal <n@peal.example>" }).pipe(Effect.flip);
+      const noTransport = yield* read({
+        NODE_ENV: "production",
+        MAIL_FROM: "Peal <n@peal.example>",
+      }).pipe(Effect.flip);
       assert.include(String(noTransport), "SMTP_URL");
     }),
   );
@@ -175,7 +196,10 @@ describe("AuthMailLive", () => {
   it.effect("writes sign-in's message in the reader's language and sends it", () =>
     Effect.gen(function* () {
       const sent: Email[] = [];
-      const recording = Layer.succeed(Mailer, Mailer.of({ send: (message) => Effect.sync(() => void sent.push(message)) }));
+      const recording = Layer.succeed(
+        Mailer,
+        Mailer.of({ send: (message) => Effect.sync(() => void sent.push(message)) }),
+      );
       yield* Effect.gen(function* () {
         const mail = yield* AuthMail;
         yield* mail.send({
@@ -188,7 +212,11 @@ describe("AuthMailLive", () => {
         Effect.provide(
           AuthMailLive.pipe(
             Layer.provide(recording),
-            Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ PUBLIC_URL: "https://app.peal.example" }))),
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({ PUBLIC_URL: "https://app.peal.example" }),
+              ),
+            ),
           ),
         ),
       );

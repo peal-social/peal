@@ -49,9 +49,9 @@ export class Choice extends Domain.Aggregate(
     decide: {
       OfferChoice: Effect.fn(function* (s, cmd, { now }) {
         const actor = yield* memberWith(connectSocialAccounts, cmd.workspaceId);
-        if (s._tag !== "Absent") return yield* new InvalidConnectState();
+        if (s._tag !== "Absent") return yield* InvalidConnectState.make();
         return [
-          new ChoiceOffered({
+          ChoiceOffered.make({
             workspaceId: cmd.workspaceId,
             platform: cmd.platform,
             login: cmd.login,
@@ -71,16 +71,16 @@ export class Choice extends Domain.Aggregate(
           cmd.platform !== s.platform ||
           !DateTime.isLessThan(now, s.expiresAt)
         ) {
-          return yield* new InvalidConnectState();
+          return yield* InvalidConnectState.make();
         }
         for (const id of cmd.picked) {
           if (!s.options.some((option) => option.platformAccountId === id)) {
-            return yield* new NotOffered({ platformAccountId: id });
+            return yield* NotOffered.make({ platformAccountId: id });
           }
         }
-        return [new ChoiceMade({ picked: cmd.picked })];
+        return [ChoiceMade.make({ picked: cmd.picked })];
       }),
-      ExpireChoice: (s) => (s._tag === "Offered" ? [new ChoiceExpired()] : []),
+      ExpireChoice: (s) => (s._tag === "Offered" ? [ChoiceExpired.make()] : []),
     },
     evolve: {
       ChoiceOffered: (_, e) => ({
@@ -92,13 +92,20 @@ export class Choice extends Domain.Aggregate(
         expiresAt: e.expiresAt,
         options: e.options,
       }),
-      ChoiceMade: (s, e) => (s._tag === "Offered" ? { ...s, _tag: "Ended" as const, picked: e.picked } : s),
-      ChoiceExpired: (s) => (s._tag === "Offered" ? { ...s, _tag: "Ended" as const, picked: [] } : s),
+      ChoiceMade: (s, e) =>
+        s._tag === "Offered" ? { ...s, _tag: "Ended" as const, picked: e.picked } : s,
+      ChoiceExpired: (s) =>
+        s._tag === "Offered" ? { ...s, _tag: "Ended" as const, picked: [] } : s,
     },
     reply: {
-      OfferChoice: (s) => ({ expiresAt: s._tag === "Absent" ? DateTime.makeUnsafe(0) : s.expiresAt }),
+      OfferChoice: (s) => ({
+        expiresAt: s._tag === "Absent" ? DateTime.makeUnsafe(0) : s.expiresAt,
+      }),
       MakeChoice: (s) => ({
-        picked: s._tag === "Ended" ? s.options.filter((option) => s.picked.includes(option.platformAccountId)) : [],
+        picked:
+          s._tag === "Ended"
+            ? s.options.filter((option) => s.picked.includes(option.platformAccountId))
+            : [],
       }),
     },
     transitions: {

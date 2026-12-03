@@ -5,5 +5,8 @@ import { SocialAccountSetId } from "./SocialAccountSet.id.ts";
 export class SocialAccountSetNotFound extends Domain.Rejection(
   "SocialAccountSetNotFound",
   { setId: SocialAccountSetId },
-  { httpApiStatus: 404, description: "No social account set of the caller's workspace has this id." },
+  {
+    httpApiStatus: 404,
+    description: "No social account set of the caller's workspace has this id.",
+  },
 ) {}

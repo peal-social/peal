@@ -2,9 +2,9 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { memberWith } from "peal-domain-shared/Permission";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { connectSocialAccounts } from "../Permissions.ts";
 import { Login, Platform } from "../Platform.ts";
@@ -26,7 +26,11 @@ import { AccountForgotten, ForgetAccount } from "./ForgetAccount.command.ts";
 import { AccountMovedIn } from "./MoveAccount.command.ts";
 import { Label } from "./Profile.ts";
 import { ProfileReceived } from "./ProfileReceived.event.ts";
-import { AccountReconnected, ReconnectAccount, ReconnectMismatch } from "./ReconnectAccount.command.ts";
+import {
+  AccountReconnected,
+  ReconnectAccount,
+  ReconnectMismatch,
+} from "./ReconnectAccount.command.ts";
 import { AccountRefused, RefuseAccount } from "./RefuseAccount.command.ts";
 import { RemoveAccount } from "./RemoveAccount.command.ts";
 import { AccountRenamed, RenameAccount } from "./RenameAccount.command.ts";
@@ -86,7 +90,7 @@ const isHeld = (s: AccountState): s is Held => s._tag === "Pending" || s._tag ==
 const changeableBy = Effect.fn(function* (s: AccountState, accountId: SocialAccountId) {
   const actor = yield* CurrentActor;
   if (s._tag !== "Connected" || actor._tag !== "Member" || actor.workspaceId !== s.workspaceId) {
-    return yield* new AccountNotFound({ accountId });
+    return yield* AccountNotFound.make({ accountId });
   }
   yield* memberWith(connectSocialAccounts, s.workspaceId);
   return s;
@@ -98,7 +102,8 @@ const standingOf = (s: AccountState) =>
     ? { status: statusOf(s), reconnectNeeded: s.reconnectNeeded }
     : { status: "pending" as const, reconnectNeeded: false };
 
-const whileHeld = (s: AccountState, f: (account: Held) => Held): AccountState => (isHeld(s) ? f(s) : s);
+const whileHeld = (s: AccountState, f: (account: Held) => Held): AccountState =>
+  isHeld(s) ? f(s) : s;
 
 /**
  * The account's current set, still working: the only one a token fact can
@@ -143,12 +148,19 @@ export class Account extends Domain.Aggregate(
     decide: {
       AdmitAccount: (s) =>
         s._tag === "Pending"
-          ? [new AccountConnected({ workspaceId: s.workspaceId, platform: s.platform, login: s.login, claim: s.claim })]
+          ? [
+              AccountConnected.make({
+                workspaceId: s.workspaceId,
+                platform: s.platform,
+                login: s.login,
+                claim: s.claim,
+              }),
+            ]
           : [],
       RefuseAccount: (s, cmd) =>
         s._tag === "Pending"
           ? [
-              new AccountRefused({
+              AccountRefused.make({
                 workspaceId: s.workspaceId,
                 platform: s.platform,
                 claim: s.claim,
@@ -159,32 +171,45 @@ export class Account extends Domain.Aggregate(
       ReconnectAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
         if (cmd.platformAccountId !== account.platformAccountId) {
-          return yield* new ReconnectMismatch({ accountId: cmd.accountId });
+          return yield* ReconnectMismatch.make({ accountId: cmd.accountId });
         }
         // A set no newer than the one in force: this sign-in was recorded already.
         if (cmd.generation <= account.generation) return [];
         return [
-          new AccountReconnected({
+          AccountReconnected.make({
             workspaceId: account.workspaceId,
             platform: account.platform,
             login: cmd.login,
             claim: account.claim,
           }),
-          new ProfileReceived({ handle: cmd.handle, displayName: cmd.displayName, avatarUrl: cmd.avatarUrl }),
-          new TokenIssued({ generation: cmd.generation, lifetime: cmd.lifetime, scopes: cmd.scopes }),
+          ProfileReceived.make({
+            handle: cmd.handle,
+            displayName: cmd.displayName,
+            avatarUrl: cmd.avatarUrl,
+          }),
+          TokenIssued.make({
+            generation: cmd.generation,
+            lifetime: cmd.lifetime,
+            scopes: cmd.scopes,
+          }),
         ];
       }),
       DisableAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
         return account.disabled
           ? []
-          : [new AccountDisabled({ workspaceId: account.workspaceId, platform: account.platform })];
+          : [
+              AccountDisabled.make({
+                workspaceId: account.workspaceId,
+                platform: account.platform,
+              }),
+            ];
       }),
       EnableAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
         return account.disabled
           ? [
-              new AccountEnabled({
+              AccountEnabled.make({
                 workspaceId: account.workspaceId,
                 platform: account.platform,
                 reconnectNeeded: account.reconnectNeeded,
@@ -194,12 +219,12 @@ export class Account extends Domain.Aggregate(
       }),
       RenameAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
-        return account.label === cmd.label ? [] : [new AccountRenamed({ label: cmd.label })];
+        return account.label === cmd.label ? [] : [AccountRenamed.make({ label: cmd.label })];
       }),
       DisconnectAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
         return [
-          new AccountDisconnected({
+          AccountDisconnected.make({
             workspaceId: account.workspaceId,
             platform: account.platform,
             claim: account.claim,
@@ -211,7 +236,7 @@ export class Account extends Domain.Aggregate(
       RemoveAccount: (s, cmd) =>
         isHeld(s)
           ? [
-              new AccountDisconnected({
+              AccountDisconnected.make({
                 workspaceId: s.workspaceId,
                 platform: s.platform,
                 claim: s.claim,
@@ -220,20 +245,26 @@ export class Account extends Domain.Aggregate(
               }),
             ]
           : [],
-      ForgetAccount: (s) => (s._tag === "Gone" && !s.forgotten ? [new AccountForgotten()] : []),
+      ForgetAccount: (s) => (s._tag === "Gone" && !s.forgotten ? [AccountForgotten.make()] : []),
       RenewToken: (s, cmd) =>
         inForce(s, cmd.generation) && s.lifetime._tag === "Renewable"
-          ? [new RenewalDue({ generation: cmd.generation })]
+          ? [RenewalDue.make({ generation: cmd.generation })]
           : [],
       RecordRenewal: (s, cmd) =>
         isHeld(s) && cmd.generation > s.generation
-          ? [new TokenRenewed({ generation: cmd.generation, lifetime: cmd.lifetime, scopes: cmd.scopes })]
+          ? [
+              TokenRenewed.make({
+                generation: cmd.generation,
+                lifetime: cmd.lifetime,
+                scopes: cmd.scopes,
+              }),
+            ]
           : [],
       RejectToken: (s, cmd) =>
         inForce(s, cmd.generation) &&
         (cmd.issuedAt === null || DateTime.isGreaterThanOrEqualTo(cmd.issuedAt, s.signedInAt))
           ? [
-              new TokenRejected({
+              TokenRejected.make({
                 workspaceId: s.workspaceId,
                 platform: s.platform,
                 generation: cmd.generation,
@@ -244,12 +275,18 @@ export class Account extends Domain.Aggregate(
           : [],
       WarnExpiry: (s, cmd) =>
         inForce(s, cmd.generation) && !s.disabled && s.lifetime._tag === "Expiring"
-          ? [new ExpiryApproaching({ workspaceId: s.workspaceId, platform: s.platform, expiresAt: s.lifetime.expiresAt })]
+          ? [
+              ExpiryApproaching.make({
+                workspaceId: s.workspaceId,
+                platform: s.platform,
+                expiresAt: s.lifetime.expiresAt,
+              }),
+            ]
           : [],
       ExpireToken: (s, cmd) =>
         inForce(s, cmd.generation) && s.lifetime._tag === "Expiring"
           ? [
-              new TokenExpired({
+              TokenExpired.make({
                 workspaceId: s.workspaceId,
                 platform: s.platform,
                 generation: cmd.generation,
@@ -278,9 +315,20 @@ export class Account extends Domain.Aggregate(
         reconnectNeeded: false,
       }),
       ProfileReceived: (s, e) =>
-        whileHeld(s, (a) => ({ ...a, handle: e.handle, displayName: e.displayName, avatarUrl: e.avatarUrl })),
+        whileHeld(s, (a) => ({
+          ...a,
+          handle: e.handle,
+          displayName: e.displayName,
+          avatarUrl: e.avatarUrl,
+        })),
       TokenIssued: (s, e, { at }) =>
-        whileHeld(s, (a) => ({ ...a, generation: e.generation, lifetime: e.lifetime, scopes: e.scopes, signedInAt: at })),
+        whileHeld(s, (a) => ({
+          ...a,
+          generation: e.generation,
+          lifetime: e.lifetime,
+          scopes: e.scopes,
+          signedInAt: at,
+        })),
       AccountConnected: (s) => (s._tag === "Pending" ? { ...s, _tag: "Connected" as const } : s),
       AccountMovedIn: (_, e) => ({
         _tag: "Connected" as const,
@@ -302,20 +350,38 @@ export class Account extends Domain.Aggregate(
       }),
       AccountRefused: (s) =>
         isHeld(s)
-          ? { _tag: "Gone" as const, workspaceId: s.workspaceId, platform: s.platform, claim: s.claim, forgotten: false }
+          ? {
+              _tag: "Gone" as const,
+              workspaceId: s.workspaceId,
+              platform: s.platform,
+              claim: s.claim,
+              forgotten: false,
+            }
           : s,
-      AccountReconnected: (s, e) => whileHeld(s, (a) => ({ ...a, login: e.login, reconnectNeeded: false })),
+      AccountReconnected: (s, e) =>
+        whileHeld(s, (a) => ({ ...a, login: e.login, reconnectNeeded: false })),
       AccountDisabled: (s) => whileHeld(s, (a) => ({ ...a, disabled: true })),
       AccountEnabled: (s) => whileHeld(s, (a) => ({ ...a, disabled: false })),
       AccountRenamed: (s, e) => whileHeld(s, (a) => ({ ...a, label: e.label })),
       AccountDisconnected: (s) =>
         isHeld(s)
-          ? { _tag: "Gone" as const, workspaceId: s.workspaceId, platform: s.platform, claim: s.claim, forgotten: false }
+          ? {
+              _tag: "Gone" as const,
+              workspaceId: s.workspaceId,
+              platform: s.platform,
+              claim: s.claim,
+              forgotten: false,
+            }
           : s,
       AccountForgotten: (s) => (s._tag === "Gone" ? { ...s, forgotten: true } : s),
       RenewalDue: (s) => s,
       TokenRenewed: (s, e) =>
-        whileHeld(s, (a) => ({ ...a, generation: e.generation, lifetime: e.lifetime, scopes: e.scopes })),
+        whileHeld(s, (a) => ({
+          ...a,
+          generation: e.generation,
+          lifetime: e.lifetime,
+          scopes: e.scopes,
+        })),
       TokenRejected: (s) => whileHeld(s, (a) => ({ ...a, reconnectNeeded: true })),
       ExpiryApproaching: (s) => s,
       TokenExpired: (s) => whileHeld(s, (a) => ({ ...a, reconnectNeeded: true })),

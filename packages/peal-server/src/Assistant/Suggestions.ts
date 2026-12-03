@@ -8,7 +8,9 @@ import type { Actor } from "peal-domain-shared/Actor";
 import { Owners, type Refusal } from "./Rounds.ts";
 
 /** The assistant refused the request (quota, no model, busy, permission): its rejection, as the route answers it. */
-export class SuggestionRefused extends Data.TaggedError("SuggestionRefused")<{ readonly refusal: Refusal }> {}
+export class SuggestionRefused extends Data.TaggedError("SuggestionRefused")<{
+  readonly refusal: Refusal;
+}> {}
 
 /**
  * A writing suggestion for `actor`, the member the route judged: the
@@ -31,7 +33,9 @@ export const suggestAs = Effect.fn("Peal.Assistant.suggest")(function* (
   const owners = yield* Owners;
   const key = `request:${requestId}`;
   yield* owners.put(key, { _tag: "Member", actor });
-  const exit = yield* Effect.exit(suggest(requestId, task, text).pipe(Effect.provide(RuntimeContext.phantom)));
+  const exit = yield* Effect.exit(
+    suggest(requestId, task, text).pipe(Effect.provide(RuntimeContext.phantom)),
+  );
   const refusal = yield* owners.take(key);
   yield* owners.forget(key);
   if (Option.isSome(refusal)) return yield* new SuggestionRefused({ refusal: refusal.value });

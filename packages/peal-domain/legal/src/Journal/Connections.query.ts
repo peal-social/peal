@@ -42,7 +42,7 @@ export const ConnectionsLive = Connections.toLayer(
     const journal = yield* Journal;
     return Effect.fn(function* (_, page) {
       const { userId, via } = yield* signedIn();
-      if (!isInPerson(via)) return yield* new PersonRequired();
+      if (!isInPerson(via)) return yield* PersonRequired.make();
       const after = yield* pageEndOf(page.after);
       return yield* journal.page(userId, yield* DateTime.now, { after, take: page.take });
     });

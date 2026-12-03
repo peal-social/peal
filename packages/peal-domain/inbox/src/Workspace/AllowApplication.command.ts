@@ -7,7 +7,9 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** An owner or an admin allowed an application to read and send the workspace's messages. */
-export class ApplicationAllowed extends Domain.Event("ApplicationAllowed", { clientId: Schema.String }) {}
+export class ApplicationAllowed extends Domain.Event("ApplicationAllowed", {
+  clientId: Schema.String,
+}) {}
 
 /**
  * Allow an application (the command line, an MCP client: an OAuth client
@@ -19,7 +21,10 @@ export class AllowApplication extends Domain.Command(
   "AllowApplication",
   {
     middleware: [Session, Audited],
-    input: { workspaceId: WorkspaceId, clientId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)) },
+    input: {
+      workspaceId: WorkspaceId,
+      clientId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+    },
     events: [ApplicationAllowed],
     rejects: [MissingPermission, PersonRequired],
   },

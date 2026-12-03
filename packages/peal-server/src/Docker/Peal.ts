@@ -1,20 +1,20 @@
 import * as DomainCluster from "@alchemy.run/domain/EffectCluster";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import * as ClusterDocker from "@alchemy.run/effect-cluster/Docker";
+import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { AuthLive, inMemorySecret } from "../Auth/Auth.ts";
 import { MemoryAuthDatabase, PostgresAuthDatabase } from "../Auth/AuthDatabase.ts";
 import { DrizzleStores, indexDatabaseUrl } from "../DrizzleStores.ts";
-import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
+import { cronJobOf, cronRun, type Job } from "../Jobs.ts";
 import { AuthMailLive } from "../Mail/AuthMailLive.ts";
 import { MailerLive } from "../Mail/MailerLive.ts";
 import { hostPeal, MemoryStores } from "../PealLive.ts";
+import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
 import { RunnerExporters, RunnerTelemetry } from "../Telemetry.ts";
-import { Stack } from "alchemy/Stack";
 import { contextNameOf, Engine } from "./Engine.ts";
 import { MemoryBudget } from "./Memory.ts";
-import { cronJobOf, cronRun, type Job } from "../Jobs.ts";
 import { oncePerProcess } from "./OncePerProcess.ts";
 import { Database, Network } from "./Postgres.ts";
 import { RunnerSettings, whileDeployingServer } from "./RunnerSettings.ts";
@@ -43,7 +43,7 @@ export const Pool = Layer.unwrap(
       // already stopped the deploy at the swarm.
       network: Network.pipe(Effect.orDie),
       // With each runner's heap, its share of the server (`Memory.ts`).
-      dockerfile: runnerDockerfile(yield* MemoryBudget),
+      dockerfile: yield* runnerDockerfile(yield* MemoryBudget),
     });
   }),
 ).pipe(
@@ -124,15 +124,27 @@ const RunnerProcess = Layer.mergeAll(RunnerHost.models, RunnerHost.jobs).pipe(
  * Construction phase would release them when that phase ends, under every
  * entity and workflow they host.
  */
-export const cronJob = <R extends Layer.Success<typeof RunnerProcess>>(name: string, definition: Job<R>) =>
+export const cronJob = <R extends Layer.Success<typeof RunnerProcess>>(
+  name: string,
+  definition: Job<R>,
+) =>
   globalThis.__ALCHEMY_RUNTIME__
     ? // What the build reads from its Construction phase (the stack, the providers), kept for each run.
       Effect.map(Effect.context<Layer.Services<typeof RunnerProcess>>(), (construction) =>
-        cronRun(name, definition).pipe(Effect.provide(oncePerProcess(RunnerProcess)), Effect.provide(construction)),
+        cronRun(name, definition).pipe(
+          Effect.provide(oncePerProcess(RunnerProcess)),
+          Effect.provide(construction),
+        ),
       )
-    : cronJobOf(name, definition).pipe(Effect.provide(Layer.merge(RunnerHost.jobs, Pool)), whileDeployingServer);
+    : cronJobOf(name, definition).pipe(
+        Effect.provide(Layer.merge(RunnerHost.jobs, Pool)),
+        whileDeployingServer,
+      );
 
 /** What the runners load from `main`: the runner's one build of the models. */
 export default globalThis.__ALCHEMY_RUNTIME__
   ? oncePerProcess(RunnerProcess)
-  : RunnerHost.models.pipe(Layer.provideMerge(ProductAnalyticsLive), Layer.provide(RunnerExporters));
+  : RunnerHost.models.pipe(
+      Layer.provideMerge(ProductAnalyticsLive),
+      Layer.provide(RunnerExporters),
+    );

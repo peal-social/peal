@@ -1,5 +1,11 @@
 import type { Grants } from "peal-domain-shared/Grants";
-import { manageMessages, readInbox, readMessages, replyInInbox, sendMessages } from "./Permissions.ts";
+import {
+  manageMessages,
+  readInbox,
+  readMessages,
+  replyInInbox,
+  sendMessages,
+} from "./Permissions.ts";
 
 /**
  * What each role holds of the inbox's permissions, as the former server's

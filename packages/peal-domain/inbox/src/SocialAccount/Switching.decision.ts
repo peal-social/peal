@@ -7,9 +7,9 @@ import { messagesAllowed } from "../Platform.ts";
 import { SocialAccountAdded } from "../Workspace/SocialAccountAdded.event.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { AccountFacts } from "./AccountFacts.context.ts";
+import { MessagesUnavailable } from "./MessagesUnavailable.rejection.ts";
 import { messagesOnIn, SocialAccount } from "./SocialAccount.aggregate.ts";
 import { SocialAccountNotFound } from "./SocialAccountNotFound.rejection.ts";
-import { MessagesUnavailable } from "./MessagesUnavailable.rejection.ts";
 import { MessagesTurnedOn, TurnOnMessages } from "./TurnOnMessages.command.ts";
 
 /**
@@ -31,7 +31,7 @@ export class Switching extends Domain.Decision(TurnOnMessages, {
       actor.workspaceId !== facts.workspaceId ||
       cmd.workspaceId !== facts.workspaceId
     ) {
-      return yield* new SocialAccountNotFound({ socialAccountId: cmd.socialAccountId });
+      return yield* SocialAccountNotFound.make({ socialAccountId: cmd.socialAccountId });
     }
     const person = yield* memberInPerson(manageMessages, facts.workspaceId);
     const account = socialAccount.state;
@@ -40,18 +40,24 @@ export class Switching extends Domain.Decision(TurnOnMessages, {
       account.status === "gone" ||
       (account.workspaceId !== null && account.workspaceId !== facts.workspaceId)
     ) {
-      return yield* new SocialAccountNotFound({ socialAccountId: cmd.socialAccountId });
+      return yield* SocialAccountNotFound.make({ socialAccountId: cmd.socialAccountId });
     }
-    if (!messagesAllowed(facts.platform)) return yield* new MessagesUnavailable({ standing: "unsupported" });
-    if (facts.messaging !== "available") return yield* new MessagesUnavailable({ standing: facts.messaging });
+    if (!messagesAllowed(facts.platform))
+      return yield* MessagesUnavailable.make({ standing: "unsupported" });
+    if (facts.messaging !== "available")
+      return yield* MessagesUnavailable.make({ standing: facts.messaging });
     if (messagesOnIn(account, facts.workspaceId)) return [];
     return [
       socialAccount.record(
-        new MessagesTurnedOn({ workspaceId: facts.workspaceId, platform: facts.platform, by: person.userId }),
+        MessagesTurnedOn.make({
+          workspaceId: facts.workspaceId,
+          platform: facts.platform,
+          by: person.userId,
+        }),
       ),
       ...(workspace.state.socialAccounts.includes(cmd.socialAccountId)
         ? []
-        : [workspace.record(new SocialAccountAdded({ socialAccountId: cmd.socialAccountId }))]),
+        : [workspace.record(SocialAccountAdded.make({ socialAccountId: cmd.socialAccountId }))]),
     ];
   }),
 }) {}

@@ -2,7 +2,6 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as GitHub from "@alchemy.run/github";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
-
 import { organisation } from "./src/Organisation.ts";
 import { gitHubSettings } from "./src/Settings.ts";
 import { GitHubStack, gitHubStage } from "./src/Stack.ts";
@@ -24,10 +23,10 @@ export default GitHubStack.make(
     if (stage !== gitHubStage) {
       return yield* Effect.die(
         new Error(
-          `The GitHub stack has one stage, "${gitHubStage}", not "${stage}": pass --stage ${gitHubStage}.`
-        )
+          `The GitHub stack has one stage, "${gitHubStage}", not "${stage}": pass --stage ${gitHubStage}.`,
+        ),
       );
     }
     return yield* organisation(gitHubSettings);
-  })
+  }),
 );

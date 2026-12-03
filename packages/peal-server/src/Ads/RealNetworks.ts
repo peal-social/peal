@@ -1,9 +1,9 @@
-import type { Network } from "peal-domain-ads/Network";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
+import type { Network } from "peal-domain-ads/Network";
 import { googleNetworks } from "../Platforms/Google/GoogleRegistries.ts";
 import { metaNetworks } from "../Platforms/MetaAds/MetaNetworks.ts";
+import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
 import { type NetworkAdapter, NetworkAdapters } from "./NetworkAdapter.ts";
 
 /**

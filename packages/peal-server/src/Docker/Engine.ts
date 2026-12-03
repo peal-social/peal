@@ -1,8 +1,8 @@
 import * as Docker from "@alchemy.run/docker";
 import { adopt } from "alchemy/AdoptPolicy";
+import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import { Stack } from "alchemy/Stack";
-import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -16,9 +16,12 @@ export { onServer } from "./Settings.ts";
  * stage; `PEAL_DOCKER_HOST` wins over it, for SSH through the tunnel once
  * port 22 is closed.
  */
-export const ServerHost = Context.Reference<Output.Output<string> | undefined>("peal/Docker/ServerHost", {
-  defaultValue: () => undefined,
-});
+export const ServerHost = Context.Reference<Output.Output<string> | undefined>(
+  "peal/Docker/ServerHost",
+  {
+    defaultValue: () => undefined,
+  },
+);
 
 /** The Docker CLI context a server's stage makes, by name. */
 export const contextNameOf = (stack: { readonly stage: string }): string => `peal-${stack.stage}`;
@@ -53,10 +56,15 @@ export const Engine = Effect.gen(function* () {
     configured._tag === "Some"
       ? configured.value
       : (fromStack ??
-        (yield* Effect.die(new Error(`The ${stage} stage needs PEAL_DOCKER_HOST, or the Servers stack's address.`))));
+        (yield* Effect.die(
+          new Error(`The ${stage} stage needs PEAL_DOCKER_HOST, or the Servers stack's address.`),
+        )));
   const context = yield* Docker.Context("Server", {
     name: contextNameOf(stack),
-    docker: typeof host === "string" ? `host=${host}` : host.pipe(Output.map((address) => `host=${address}`)),
+    docker:
+      typeof host === "string"
+        ? `host=${host}`
+        : host.pipe(Output.map((address) => `host=${address}`)),
     description: `Peal's ${stage} server`,
   });
   return { context } as OnEngine;

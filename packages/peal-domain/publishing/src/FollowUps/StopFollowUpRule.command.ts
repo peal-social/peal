@@ -37,5 +37,8 @@ export class StopFollowUpRule extends Domain.Command(
 export class EndFollowUpRule extends Domain.Command(
   "EndFollowUpRule",
   { input: { ruleId: FollowUpRuleId, reason: EndReason }, events: [FollowUpRuleEnded] },
-  { description: "Ends a follow-up rule its starter can no longer carry out, or that has nothing left to do." },
+  {
+    description:
+      "Ends a follow-up rule its starter can no longer carry out, or that has nothing left to do.",
+  },
 ) {}

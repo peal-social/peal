@@ -5,10 +5,10 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { AutomationAttached } from "../SocialAccount/AutomationAttached.event.ts";
 import { ReplyEmpty } from "../Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
 import { Platform } from "../Platform.ts";
+import { AutomationAttached } from "../SocialAccount/AutomationAttached.event.ts";
 import { AutomationListed } from "../Workspace/AutomationListed.event.ts";
 import { AutomationId } from "./Automation.id.ts";
 import { KeywordProblem } from "./Keywords.ts";
@@ -38,7 +38,10 @@ export class InvalidKeywords extends Domain.Rejection(
 export class TooManyAutomations extends Domain.Rejection(
   "TooManyAutomations",
   { maximum: Schema.Int },
-  { httpApiStatus: 409, description: "The workspace has as many automations as it may keep. Stop one first." },
+  {
+    httpApiStatus: 409,
+    description: "The workspace has as many automations as it may keep. Stop one first.",
+  },
 ) {}
 
 /** An automation with this id was already started, with other settings. */
@@ -56,7 +59,10 @@ export class AutomationExists extends Domain.Rejection(
 export class AutomationNotPossible extends Domain.Rejection(
   "AutomationNotPossible",
   { platform: Platform },
-  { httpApiStatus: 409, description: "This platform does not let an app answer comments by itself." },
+  {
+    httpApiStatus: 409,
+    description: "This platform does not let an app answer comments by itself.",
+  },
 ) {}
 
 /**

@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
 /** The post no longer goes out on the account: it counts for no duplicate. */
 export class FingerprintDropped extends Domain.Event("FingerprintDropped", { postId: PostId }) {}

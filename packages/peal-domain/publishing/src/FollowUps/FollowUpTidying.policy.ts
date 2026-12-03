@@ -25,8 +25,10 @@ export const FollowUpTidyingLive = FollowUpTidying.toLayer(
     return Effect.fn(function* ({ source }) {
       const rule = yield* rules.get(source);
       if (rule._tag !== "Kept") return;
-      yield* followed.send(new FreeScope({ scopeKey: scopeKeyOf(rule.workspaceId, rule.scope), ruleId: source.id }));
-      yield* counts.send(new UncountRule({ workspaceId: rule.workspaceId, ruleId: source.id }));
+      yield* followed.send(
+        FreeScope.make({ scopeKey: scopeKeyOf(rule.workspaceId, rule.scope), ruleId: source.id }),
+      );
+      yield* counts.send(UncountRule.make({ workspaceId: rule.workspaceId, ruleId: source.id }));
     });
   }),
 );

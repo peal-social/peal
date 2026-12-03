@@ -18,10 +18,11 @@ export class Revocation extends Domain.Decision(StopSpending, {
   decide: Effect.fn(function* ({ account, ceiling }, cmd) {
     const workspaceId = workspaceOf(cmd.adAccountId);
     yield* memberInPerson(authorizeAds, workspaceId);
-    if (account.state._tag !== "Connected") return yield* new AdAccountNotFound({ adAccountId: cmd.adAccountId });
+    if (account.state._tag !== "Connected")
+      return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     const spending = ceiling.state.spending;
     if (spending._tag === "Off" || spending.workspaceId !== workspaceId) return [];
-    if (isSpending(ceiling.state)) return yield* new BoostsRunning();
-    return [ceiling.record(new SpendingStopped({ cause: "owner" }))];
+    if (isSpending(ceiling.state)) return yield* BoostsRunning.make();
+    return [ceiling.record(SpendingStopped.make({ cause: "owner" }))];
   }),
 }) {}

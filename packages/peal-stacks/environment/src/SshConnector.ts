@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
-
 import * as Docker from "@alchemy.run/docker";
 import type { Input } from "alchemy/Input";
 import type * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
-
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 
 /**
@@ -41,7 +39,7 @@ const adminUser = "ops";
  */
 export const sshConnectorDigest = (
   image: string = sshConnectorImage,
-  command: ReadonlyArray<string> = sshConnectorCommand
+  command: ReadonlyArray<string> = sshConnectorCommand,
 ): string =>
   createHash("sha256")
     .update(JSON.stringify([image, command]))
@@ -55,7 +53,7 @@ export const sshConnectorEngine = (settings: EnvironmentSettings): string =>
 /** The container's props, but its engine. */
 export const sshConnectorProps = (
   settings: EnvironmentSettings,
-  token: Input<Redacted.Redacted<string>>
+  token: Input<Redacted.Redacted<string>>,
 ) => ({
   name: `peal-${settings.environment}-ssh-connector-${sshConnectorDigest()}`,
   image: sshConnectorImage,
@@ -93,12 +91,12 @@ export const sshConnectorProps = (
  */
 export const sshConnector = (
   settings: EnvironmentSettings,
-  token: Output.Output<Redacted.Redacted<string>> | undefined
+  token: Output.Output<Redacted.Redacted<string>> | undefined,
 ) =>
   Effect.gen(function* () {
     if (token === undefined) {
       return yield* Effect.die(
-        new Error(`The ${settings.environment} environment has no SSH tunnel to connect.`)
+        new Error(`The ${settings.environment} environment has no SSH tunnel to connect.`),
       );
     }
     const engine = yield* Docker.Context("SshConnectorEngine", {

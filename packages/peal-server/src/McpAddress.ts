@@ -17,9 +17,15 @@ export const McpPublicAddress = HttpRouter.middleware(
   (httpEffect) =>
     Effect.flatMap(HttpServerRequest, (request) => {
       const url = request.url;
-      const atPublic = url === publicPath || url.startsWith(`${publicPath}/`) || url.startsWith(`${publicPath}?`);
+      const atPublic =
+        url === publicPath || url.startsWith(`${publicPath}/`) || url.startsWith(`${publicPath}?`);
       return atPublic
-        ? httpEffect.pipe(Effect.provideService(HttpServerRequest, request.modify({ url: `${mcpPath}${url.slice(publicPath.length)}` })))
+        ? httpEffect.pipe(
+            Effect.provideService(
+              HttpServerRequest,
+              request.modify({ url: `${mcpPath}${url.slice(publicPath.length)}` }),
+            ),
+          )
         : httpEffect;
     }),
   { global: true },

@@ -5,12 +5,12 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
+import { everyWorkspace } from "peal-domain-social-accounts/Account/Reconnecting.view";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { Authenticator } from "./Auth/Authenticator.ts";
 import { ClusterHealth } from "./ClusterHealth.ts";
 import { Readiness } from "./Health.ts";
 import { jobs } from "./Jobs.ts";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { everyWorkspace } from "peal-domain-social-accounts/Account/Reconnecting.view";
 
 // The server's health as staff read it on the console's first page, beside
 // publishing's `Due` (`/staff/publishing/Due`): whether it is ready, the
@@ -49,33 +49,41 @@ export const cronsOf = (): ReadonlyArray<{ readonly name: string; readonly cron:
 const health = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
   const authenticator = yield* Authenticator;
-  const actor = yield* authenticator.authenticate(request.headers, { write: false }).pipe(Effect.option);
+  const actor = yield* authenticator
+    .authenticate(request.headers, { write: false })
+    .pipe(Effect.option);
   if (actor._tag === "None") return answer(401, { _tag: "Unauthorized" });
   if (actor.value._tag !== "Staff") return answer(403, { _tag: "StaffOnly" });
   const readiness = yield* Readiness;
   const cluster = yield* ClusterHealth;
   const socialAccounts = yield* SocialAccountsInternalApi.Client;
   const [ready, facts, reconnecting] = yield* Effect.all(
-    [readiness.ready, cluster.read, socialAccounts.Reconnecting.get(everyWorkspace, { atLeast: [] }).pipe(Effect.orDie)],
+    [
+      readiness.ready,
+      cluster.read,
+      socialAccounts.Reconnecting.get(everyWorkspace, { atLeast: [] }).pipe(Effect.orDie),
+    ],
     { concurrency: 3 },
   );
   const waiting = Object.entries(reconnecting?.accounts ?? {});
   return answer(200, {
     ready,
     release: Option.getOrNull(
-      yield* Effect.gen(function* () {
-        return yield* release;
-      }).pipe(Effect.orElseSucceed(() => Option.none<string>())),
+      yield* release.pipe(Effect.orElseSucceed(() => Option.none<string>())),
     ),
     checkedAt: DateTime.formatIso(yield* DateTime.now),
     cluster: facts,
     crons: cronsOf(),
     reconnecting: {
       total: waiting.length,
-      accounts: waiting.slice(0, reconnectingListed).map(([socialAccountId, entry]) => ({ socialAccountId, ...entry })),
+      accounts: waiting
+        .slice(0, reconnectingListed)
+        .map(([socialAccountId, entry]) => ({ socialAccountId, ...entry })),
     },
   });
 });
 
 /** The staff's read of the server's health. */
-export const StaffHealthRoutes = HttpRouter.addAll([HttpRouter.route("GET", "/staff/health", health)]);
+export const StaffHealthRoutes = HttpRouter.addAll([
+  HttpRouter.route("GET", "/staff/health", health),
+]);

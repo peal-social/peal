@@ -29,6 +29,7 @@ export class RotateSecret extends Domain.Command(
     reply: { endpoint: Schema.NullOr(Listing), secretIds: Schema.Array(SecretId) },
   },
   {
-    description: "Replaces an endpoint's signing secret, shown once. The old one still signs beside it for 24 hours. Needs webhooks:manage.",
+    description:
+      "Replaces an endpoint's signing secret, shown once. The old one still signs beside it for 24 hours. Needs webhooks:manage.",
   },
 ) {}

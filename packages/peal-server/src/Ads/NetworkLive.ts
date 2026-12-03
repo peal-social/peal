@@ -1,12 +1,12 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
 import type { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { networkOf, type NetworkAccountId } from "peal-domain-ads/Network";
 import { Network } from "peal-domain-ads/Placement/Network.external";
 import { NetworkUnavailable, TokenRejected } from "peal-domain-ads/Placement/NetworkErrors";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import { ConnectionTokens } from "./ConnectionTokens.ts";
 import { type NetworkAdapter, NetworkAdapters, type Reach } from "./NetworkAdapter.ts";
 import { Placings } from "./Placings.ts";
@@ -27,7 +27,10 @@ export class Reaching extends Context.Service<
     readonly reach: (
       networkAccountId: NetworkAccountId,
       adAccountId: AdAccountId,
-    ) => Effect.Effect<{ readonly adapter: NetworkAdapter; readonly reach: Reach }, NetworkUnavailable | TokenRejected>;
+    ) => Effect.Effect<
+      { readonly adapter: NetworkAdapter; readonly reach: Reach },
+      NetworkUnavailable | TokenRejected
+    >;
   }
 >()("Peal/Ads/Reaching") {}
 
@@ -41,11 +44,18 @@ export const ReachingLive = Layer.effect(
       reach: (networkAccountId, adAccountId) =>
         Effect.gen(function* () {
           const adapter = adapters.of(networkOf(networkAccountId));
-          if (adapter === undefined) return yield* new NetworkUnavailable({ code: "noAdapter", retryAfterMillis: null });
-          const row = (yield* index.reaching(networkAccountId)).find((each) => each.adAccountId === adAccountId);
-          if (row === undefined) return yield* new NetworkUnavailable({ code: "accountNotFound", retryAfterMillis: null });
+          if (adapter === undefined)
+            return yield* NetworkUnavailable.make({ code: "noAdapter", retryAfterMillis: null });
+          const row = (yield* index.reaching(networkAccountId)).find(
+            (each) => each.adAccountId === adAccountId,
+          );
+          if (row === undefined)
+            return yield* NetworkUnavailable.make({
+              code: "accountNotFound",
+              retryAfterMillis: null,
+            });
           const token = yield* tokens.current(row.connectionId);
-          if (Option.isNone(token)) return yield* new TokenRejected();
+          if (Option.isNone(token)) return yield* TokenRejected.make();
           return { adapter, reach: { networkAccountId, token: token.value } };
         }),
     });
@@ -64,7 +74,9 @@ export const NetworkLive = Network.toLayer(
     const placings = yield* Placings;
     return {
       describe: ({ networkAccountId, adAccountId }) =>
-        Effect.flatMap(reaching.reach(networkAccountId, adAccountId), ({ adapter, reach }) => adapter.describe(reach)),
+        Effect.flatMap(reaching.reach(networkAccountId, adAccountId), ({ adapter, reach }) =>
+          adapter.describe(reach),
+        ),
       create: ({ networkAccountId, adAccountId, boostId, object, parentId }) =>
         Effect.gen(function* () {
           const { adapter, reach } = yield* reaching.reach(networkAccountId, adAccountId);

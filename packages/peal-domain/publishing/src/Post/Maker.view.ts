@@ -23,7 +23,8 @@ export const MakerState = Schema.Union([
 export type MakerState = typeof MakerState.Type;
 
 // An item's key is `<feedId>/<digest>`: its feed is what comes before the last slash.
-const feedOfItem = (itemKey: string): FeedId => FeedId.make(itemKey.slice(0, Math.max(0, itemKey.lastIndexOf("/"))));
+const feedOfItem = (itemKey: string): FeedId =>
+  FeedId.make(itemKey.slice(0, Math.max(0, itemKey.lastIndexOf("/"))));
 
 /**
  * The rule that made a post, by the post's id: the recycling rule whose
@@ -49,10 +50,14 @@ export class Maker extends Domain.View(
         ruleId: RecyclingRuleId.make(source.id),
         occurrence: e.occurrence,
       }),
-      ItemRecorded: (s, _e: ItemRecorded, { source }) => (s._tag === "None" ? { _tag: "Feed" as const, feedId: feedOfItem(source.id) } : s),
+      ItemRecorded: (s, _e: ItemRecorded, { source }) =>
+        s._tag === "None" ? { _tag: "Feed" as const, feedId: feedOfItem(source.id) } : s,
     },
   },
-  { description: "The rule that made a post: a recycling rule's occurrence, or a feed's item; none for a post a member wrote. Needs post:read." },
+  {
+    description:
+      "The rule that made a post: a recycling rule's occurrence, or a feed's item; none for a post a member wrote. Needs post:read.",
+  },
 ) {}
 
 /** A member with post:read of the post's workspace; a post deleted or never written is not found. */
@@ -61,7 +66,7 @@ export const MakerLive = Maker.toLayer(
     const posts = yield* Post;
     return Effect.fn(function* (request) {
       const post = yield* posts.get(Post.ref(request.key));
-      if (post._tag !== "Created") return yield* new PostNotFound({ postId: request.key });
+      if (post._tag !== "Created") return yield* PostNotFound.make({ postId: request.key });
       yield* memberWith(readPosts, post.workspaceId);
     });
   }),

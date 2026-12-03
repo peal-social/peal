@@ -1,18 +1,18 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { PostId } from "peal-domain-shared/Post.id";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { cursorOf, LinkIndex, type ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
-import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
+import { calendarDayOf } from "peal-domain-shared/CalendarDay";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { cursorOf, LinkIndex, type ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
+import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import { clicks, higherClicks, links } from "./schema.ts";
 
 /**
@@ -28,7 +28,8 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const scope = yield* Effect.scope;
-      const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) => query.pipe(Scope.provide(scope), Effect.orDie);
+      const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
+        query.pipe(Scope.provide(scope), Effect.orDie);
 
       return {
         putLink: (row) =>
@@ -55,7 +56,10 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             db
               .insert(clicks)
               .values({ code, day, clicks: count })
-              .onConflictDoUpdate({ target: [clicks.code, clicks.day], set: { clicks: higherClicks } }),
+              .onConflictDoUpdate({
+                target: [clicks.code, clicks.day],
+                set: { clicks: higherClicks },
+              }),
           ).pipe(Effect.asVoid),
         list: (workspaceId, filter, range, page) =>
           Effect.gen(function* () {
@@ -81,8 +85,14 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .where(
                   and(
                     eq(links.workspaceId, workspaceId),
-                    ...Option.match(filter.socialAccountId, { onNone: () => [], onSome: (id) => [eq(links.socialAccountId, id)] }),
-                    ...Option.match(filter.postId, { onNone: () => [], onSome: (id) => [eq(links.postId, id)] }),
+                    ...Option.match(filter.socialAccountId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(links.socialAccountId, id)],
+                    }),
+                    ...Option.match(filter.postId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(links.postId, id)],
+                    }),
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
@@ -108,7 +118,10 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               clicks: Number(row.clicks),
             }));
             const last = entries.at(-1);
-            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+            return {
+              entries,
+              cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
+            };
           }),
       };
     }),

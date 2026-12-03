@@ -20,13 +20,14 @@ export class MovingFeed extends Domain.Decision(MoveFeed, {
   keyOf: (cmd) => ({ feed: cmd.feedId, follows: cmd.workspaceId }),
   decide: Effect.fn(function* ({ feed, follows }, cmd, { now }) {
     const s = feed.state;
-    if (s._tag !== "Following" || s.workspaceId !== cmd.workspaceId) return yield* new FeedNotFound({ feedId: cmd.feedId });
+    if (s._tag !== "Following" || s.workspaceId !== cmd.workspaceId)
+      return yield* FeedNotFound.make({ feedId: cmd.feedId });
     yield* memberWith(createPosts, cmd.workspaceId);
     yield* checkAddress(cmd.address);
     yield* checkReads(follows.state, now);
     return [
-      feed.record(new FeedMoved({ address: keptAddress(cmd.address) })),
-      follows.record(new ReadAsked({ hour: hourOf(now) })),
+      feed.record(FeedMoved.make({ address: keptAddress(cmd.address) })),
+      follows.record(ReadAsked.make({ hour: hourOf(now) })),
     ];
   }),
   reply: ({ feed }) => standingOf("_tag" in feed ? feed : (feed[0] ?? { _tag: "Absent" })),

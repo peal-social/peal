@@ -18,18 +18,22 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import type { Login } from "peal-domain-social-accounts/Platform";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import type { ChangeCall, Grant, Outcome, PlatformAdapter, PublishCall, Reached, RedirectSignIn, Renewed, ReplyCall } from "../Adapter.ts";
+import type {
+  ChangeCall,
+  Grant,
+  Outcome,
+  PlatformAdapter,
+  PublishCall,
+  Reached,
+  RedirectSignIn,
+  Renewed,
+  ReplyCall,
+} from "../Adapter.ts";
 import { CallNotes } from "../CallNotes.ts";
 import { unanswered } from "../Exchange.ts";
 import { MediaFiles } from "../MediaFiles.ts";
-import { PlatformHttp } from "../PlatformHttp.ts";
-import { ContentRefused } from "../Refusal/ContentRefused.ts";
-import { MediaRefused } from "../Refusal/MediaRefused.ts";
-import { RateLimited } from "../Refusal/RateLimited.ts";
-import { SignInRefused } from "../Refusal/SignInRefused.ts";
-import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { Unavailable } from "../Refusal/Unavailable.ts";
 import { facebookLogin, type Page } from "../Meta/FacebookLogin.ts";
 import {
   type As,
@@ -61,17 +65,26 @@ import {
   reveal,
   versioned,
 } from "../Meta/Graph.ts";
-import type { Login } from "peal-domain-social-accounts/Platform";
+import { PlatformHttp } from "../PlatformHttp.ts";
+import { ContentRefused } from "../Refusal/ContentRefused.ts";
+import { MediaRefused } from "../Refusal/MediaRefused.ts";
+import { RateLimited } from "../Refusal/RateLimited.ts";
+import { SignInRefused } from "../Refusal/SignInRefused.ts";
+import { TokenRefused } from "../Refusal/TokenRefused.ts";
+import { Unavailable } from "../Refusal/Unavailable.ts";
 
 // Unified login's answers ("Instagram API with Unified Login"): the system
 // user's token, the system user, `debug_token`, the accounts shared.
-const UnifiedToken = Schema.Struct({ access_token: TokenText, expires_in: Schema.optional(Schema.Number) });
+const UnifiedToken = Schema.Struct({
+  access_token: TokenText,
+  expires_in: Schema.optional(Schema.Number),
+});
 const UnifiedUser = Schema.Struct({ id: IdText });
 const DebugToken = Schema.Struct({
   data: Schema.Struct({
     app_id: Schema.optional(Schema.String),
     is_valid: Schema.optional(Schema.Boolean),
-    scopes: Schema.optional(Schema.Array(Schema.String)),
+    scopes: Schema.String.pipe(Schema.Array, Schema.optional),
   }),
 });
 const Assigned = Schema.Struct({
@@ -107,16 +120,28 @@ const Assigned = Schema.Struct({
 export type Way = "instagramLogin" | "facebookLogin";
 
 /** What Instagram Login asks for: reading the account and publishing for it, and its insights. */
-export const instagramLoginScopes = ["instagram_business_basic", "instagram_business_content_publish"] as const;
+export const instagramLoginScopes = [
+  "instagram_business_basic",
+  "instagram_business_content_publish",
+] as const;
 export const instagramLoginInsightsScope = "instagram_business_manage_insights";
 export const instagramLoginCommentScope = "instagram_business_manage_comments";
 export const instagramLoginMessageScope = "instagram_business_manage_messages";
 
 /** What Facebook Login asks for, for an Instagram account through its Page. */
-export const instagramPageScopes = ["instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement"] as const;
+export const instagramPageScopes = [
+  "instagram_basic",
+  "instagram_content_publish",
+  "pages_show_list",
+  "pages_read_engagement",
+] as const;
 export const instagramPageInsightsScope = "instagram_manage_insights";
 export const instagramPageCommentScope = "instagram_manage_comments";
-export const instagramPageMessageScopes = ["instagram_manage_messages", "pages_manage_metadata", "pages_messaging"] as const;
+export const instagramPageMessageScopes = [
+  "instagram_manage_messages",
+  "pages_manage_metadata",
+  "pages_messaging",
+] as const;
 
 /** What the adapter needs to know of the server it runs in. */
 export interface InstagramSettings {
@@ -134,7 +159,10 @@ export interface InstagramSettings {
 }
 
 /** What unified login's configuration must grant for publishing: reading the account and publishing for it. */
-export const instagramUnifiedRequiredScopes = ["instagram_basic", "instagram_content_publish"] as const;
+export const instagramUnifiedRequiredScopes = [
+  "instagram_basic",
+  "instagram_content_publish",
+] as const;
 
 // Instagram takes JPEG images, and MP4 or QuickTime videos.
 const formats: ReadonlySet<string> = new Set(["image/jpeg", "video/mp4", "video/quicktime"]);
@@ -155,7 +183,12 @@ const ContainerStatus = Schema.Struct({
 });
 const MediaList = Schema.Struct({
   data: Schema.Array(
-    Schema.Struct({ id: Schema.String, caption: Schema.optional(Schema.String), permalink: Schema.optional(Schema.String), timestamp: Schema.optional(Schema.String) }),
+    Schema.Struct({
+      id: Schema.String,
+      caption: Schema.optional(Schema.String),
+      permalink: Schema.optional(Schema.String),
+      timestamp: Schema.optional(Schema.String),
+    }),
   ),
 });
 const Permalink = Schema.Struct({ permalink: Schema.optional(Schema.String) });
@@ -170,14 +203,25 @@ const Comments = Schema.Struct({
   ),
 });
 const ShortLived = Schema.Union([
-  Schema.Struct({ access_token: TokenText, user_id: Schema.optional(IdText), permissions: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])) }),
+  Schema.Struct({
+    access_token: TokenText,
+    user_id: Schema.optional(IdText),
+    permissions: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+  }),
   Schema.Struct({
     data: Schema.NonEmptyArray(
-      Schema.Struct({ access_token: TokenText, user_id: Schema.optional(IdText), permissions: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])) }),
+      Schema.Struct({
+        access_token: TokenText,
+        user_id: Schema.optional(IdText),
+        permissions: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+      }),
     ),
   }),
 ]);
-const LongLived = Schema.Struct({ access_token: TokenText, expires_in: Schema.optional(Schema.Number) });
+const LongLived = Schema.Struct({
+  access_token: TokenText,
+  expires_in: Schema.optional(Schema.Number),
+});
 const Profile = Schema.Struct({
   id: IdText,
   user_id: Schema.optional(IdText),
@@ -187,7 +231,9 @@ const Profile = Schema.Struct({
 });
 
 /** What a call notes before its publish: the container that publishes. */
-const Note = Schema.fromJsonString(Schema.Struct({ step: Schema.Literal("publish"), containerId: Schema.String }));
+const Note = Schema.fromJsonString(
+  Schema.Struct({ step: Schema.Literal("publish"), containerId: Schema.String }),
+);
 
 const idText = (id: string | number) => String(id);
 
@@ -198,21 +244,35 @@ const errorCodeOf = (status: string | undefined) => {
 };
 
 const permissionsOf = (value: string | ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
-  value === undefined ? [] : typeof value === "string" ? value.split(",").map((each) => each.trim()).filter((each) => each !== "") : value;
+  value === undefined
+    ? []
+    : typeof value === "string"
+      ? value
+          .split(",")
+          .map((each) => each.trim())
+          .filter((each) => each !== "")
+      : value;
 
 /** A long-lived Instagram Login token: renewed with itself a week before its sixty days run out. */
 const lifetimeOf = (expiresIn: number | undefined, now: DateTime.Utc) => {
-  const lasts = expiresIn === undefined || expiresIn <= 0 ? Duration.days(60) : Duration.seconds(expiresIn);
+  const lasts =
+    expiresIn === undefined || expiresIn <= 0 ? Duration.days(60) : Duration.seconds(expiresIn);
   const expiresAt = DateTime.addDuration(now, lasts);
-  return { _tag: "Renewable" as const, expiresAt, renewAt: DateTime.subtractDuration(expiresAt, Duration.days(7)) };
+  return {
+    _tag: "Renewable" as const,
+    expiresAt,
+    renewAt: DateTime.subtractDuration(expiresAt, Duration.days(7)),
+  };
 };
 
 /** A sign-in step's failure. */
 const signInFailed = (failed: Failed): SignInRefused | Unavailable => {
   if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-  if (failed._tag === "Unreadable") return new SignInRefused({ reason: "failed" });
+  if (failed._tag === "Unreadable") return SignInRefused.make({ reason: "failed" });
   const refusal = refusalOf(failed);
-  return refusal._tag === "rateLimited" || refusal._tag === "unavailable" ? new Unavailable({ code: null }) : new SignInRefused({ reason: "failed" });
+  return refusal._tag === "rateLimited" || refusal._tag === "unavailable"
+    ? Unavailable.make({ code: null })
+    : SignInRefused.make({ reason: "failed" });
 };
 
 export const instagramAdapter = (settings: InstagramSettings) =>
@@ -223,15 +283,26 @@ export const instagramAdapter = (settings: InstagramSettings) =>
     const polling = settings.polling ?? defaultPolling;
     const { hosts } = settings;
 
-    const wayOf = (secret: Secret): Way => (secret.account?.server === "instagramLogin" ? "instagramLogin" : "facebookLogin");
+    const wayOf = (secret: Secret): Way =>
+      secret.account?.server === "instagramLogin" ? "instagramLogin" : "facebookLogin";
     const asAccount = (secret: Secret): As =>
       wayOf(secret) === "instagramLogin"
         ? { token: secret.accessToken, origin: hosts.instagramGraph, proofOf: null }
         : { token: secret.accessToken, origin: hosts.facebookGraph, proofOf: settings.metaApp };
-    const accountOf = (secret: Secret) => (secret.account === undefined ? Effect.fail(new TokenRefused()) : Effect.succeed(secret.account.id));
+    const accountOf = (secret: Secret) =>
+      secret.account === undefined
+        ? Effect.fail(TokenRefused.make())
+        : Effect.succeed(secret.account.id);
 
-    const call = <A, E extends { readonly _tag: string }>(secret: Secret, effect: Effect.Effect<A, E, MetaBusinessOpContext>, timeout?: Duration.Input) =>
-      effect.pipe(graph(asAccount(secret), timeout === undefined ? {} : { timeout }), Effect.provideService(PlatformHttp, http));
+    const call = <A, E extends { readonly _tag: string }>(
+      secret: Secret,
+      effect: Effect.Effect<A, E, MetaBusinessOpContext>,
+      timeout?: Duration.Input,
+    ) =>
+      effect.pipe(
+        graph(asAccount(secret), timeout === undefined ? {} : { timeout }),
+        Effect.provideService(PlatformHttp, http),
+      );
 
     // --- Signing in --------------------------------------------------------
 
@@ -275,40 +346,57 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             );
             const grant = "data" in answered ? answered.data[0] : answered;
             const listed = permissionsOf(grant.permissions);
-            const granted = listed.length === 0 ? kept.split(",").filter((each) => each !== "") : listed;
-            if (!instagramLoginScopes.every((scope) => granted.includes(scope))) return yield* new SignInRefused({ reason: "denied" });
+            const granted =
+              listed.length === 0 ? kept.split(",").filter((each) => each !== "") : listed;
+            if (!instagramLoginScopes.every((scope) => granted.includes(scope)))
+              return yield* SignInRefused.make({ reason: "denied" });
             const long = yield* getQuery(
               new URL("/access_token", hosts.instagramGraph),
-              { grant_type: "ig_exchange_token", client_secret: Redacted.value(app.appSecret), access_token: reveal(grant.access_token) },
+              {
+                grant_type: "ig_exchange_token",
+                client_secret: Redacted.value(app.appSecret),
+                access_token: reveal(grant.access_token),
+              },
               LongLived,
             );
             const token = reveal(long.access_token);
-            const profile = yield* getIGUser({ ig_user_id: "me", fields: ["id", "user_id", "username", "name", "profile_picture_url"] }).pipe(
+            const profile = yield* getIGUser({
+              ig_user_id: "me",
+              fields: ["id", "user_id", "username", "name", "profile_picture_url"],
+            }).pipe(
               graph({ token, origin: hosts.instagramGraph, proofOf: null }),
               Effect.flatMap(decoded(Profile)),
             );
             if (settings.messages) {
               // Best effort: Meta signs an event when a message comes (Instagram Login's webhooks, `POST /me/subscribed_apps`).
-              yield* createIGUserForIGOnlyAPISubscribedApps({ ig_user_for_ig_only_api_id: "me", subscribed_fields: ["messages"] }).pipe(
-                graph({ token, origin: hosts.instagramGraph, proofOf: null }),
-                Effect.ignore,
-              );
+              yield* createIGUserForIGOnlyAPISubscribedApps({
+                ig_user_for_ig_only_api_id: "me",
+                subscribed_fields: ["messages"],
+              }).pipe(graph({ token, origin: hosts.instagramGraph, proofOf: null }), Effect.ignore);
             }
             // `user_id` is the professional account's id the other APIs name it by; `id` the app-scoped user's.
             const accountId = idText(profile.user_id ?? profile.id);
             const reached: Reached = {
               platformAccountId: accountId,
               handle: `@${profile.username}`,
-              displayName: profile.name === undefined || profile.name.trim() === "" ? null : profile.name,
+              displayName:
+                profile.name === undefined || profile.name.trim() === "" ? null : profile.name,
               avatarUrl: profile.profile_picture_url ?? null,
               // `grant`: the app-scoped user Meta's deauthorize and data deletion callbacks name, kept sealed with the set.
-              secret: { accessToken: token, refreshToken: null, account: { id: accountId, server: "instagramLogin" }, grant: idText(profile.id) },
+              secret: {
+                accessToken: token,
+                refreshToken: null,
+                account: { id: accountId, server: "instagramLogin" },
+                grant: idText(profile.id),
+              },
               lifetime: lifetimeOf(long.expires_in, yield* DateTime.now),
               scopes: granted,
             };
             return [reached];
           }).pipe(
-            Effect.catch((failure) => Effect.fail(failure._tag === "SignInRefused" ? failure : signInFailed(failure))),
+            Effect.mapError((failure) =>
+              failure._tag === "SignInRefused" ? failure : signInFailed(failure),
+            ),
             Effect.provideService(PlatformHttp, http),
           ),
       };
@@ -333,7 +421,8 @@ export const instagramAdapter = (settings: InstagramSettings) =>
                 {
                   platformAccountId: linked.id,
                   handle: `@${linked.username}`,
-                  displayName: linked.name === undefined || linked.name.trim() === "" ? null : linked.name,
+                  displayName:
+                    linked.name === undefined || linked.name.trim() === "" ? null : linked.name,
                   avatarUrl: linked.profile_picture_url ?? null,
                 },
               ];
@@ -375,7 +464,12 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         Effect.gen(function* () {
           const issued = yield* getQuery(
             versioned(hosts.facebookGraph, graphVersion, "/oauth/access_token"),
-            { code, redirect_uri: redirectUri, client_id: app.appId, client_secret: Redacted.value(app.appSecret) },
+            {
+              code,
+              redirect_uri: redirectUri,
+              client_id: app.appId,
+              client_secret: Redacted.value(app.appSecret),
+            },
             UnifiedToken,
           );
           const token = reveal(issued.access_token);
@@ -383,40 +477,64 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           const systemUser = yield* graphGet(asSystemUser, "/me", { fields: "id" }, UnifiedUser);
           // The app's own token, which `debug_token` is read with, with its proof.
           const debugged = yield* graphGet(
-            { token: `${app.appId}|${Redacted.value(app.appSecret)}`, origin: hosts.facebookGraph, proofOf: app },
+            {
+              token: `${app.appId}|${Redacted.value(app.appSecret)}`,
+              origin: hosts.facebookGraph,
+              proofOf: app,
+            },
             "/debug_token",
             { input_token: token },
             DebugToken,
           );
-          if (debugged.data.is_valid !== true || debugged.data.app_id !== app.appId) return yield* new SignInRefused({ reason: "failed" });
+          if (debugged.data.is_valid !== true || debugged.data.app_id !== app.appId)
+            return yield* SignInRefused.make({ reason: "failed" });
           const granted = debugged.data.scopes ?? [];
-          if (!instagramUnifiedRequiredScopes.every((scope) => granted.includes(scope))) return yield* new SignInRefused({ reason: "denied" });
+          if (!instagramUnifiedRequiredScopes.every((scope) => granted.includes(scope)))
+            return yield* SignInRefused.make({ reason: "denied" });
           const now = yield* DateTime.now;
           const lifetime: Reached["lifetime"] =
             issued.expires_in === undefined || issued.expires_in <= 0
               ? { _tag: "Lasting" }
-              : { _tag: "Expiring", issuedAt: now, expiresAt: DateTime.addDuration(now, Duration.seconds(issued.expires_in)) };
+              : {
+                  _tag: "Expiring",
+                  issuedAt: now,
+                  expiresAt: DateTime.addDuration(now, Duration.seconds(issued.expires_in)),
+                };
           const reached: Array<Reached> = [];
           let after: string | null = null;
           for (let round = 0; round < 10; round += 1) {
             const listed = yield* graphGet(
               asSystemUser,
               "/me/assigned_instagram_accounts",
-              { fields: "id,username,name,profile_picture_url", limit: "100", ...(after === null ? {} : { after }) },
+              {
+                fields: "id,username,name,profile_picture_url",
+                limit: "100",
+                ...(after === null ? {} : { after }),
+              },
               Assigned,
             );
             for (const account of listed.data) {
               const username = account.username?.trim() ?? "";
               // No handle to show it by: left out.
-              if (username === "" || reached.some((each) => each.platformAccountId === idText(account.id))) continue;
+              if (
+                username === "" ||
+                reached.some((each) => each.platformAccountId === idText(account.id))
+              )
+                continue;
               const accountId = idText(account.id);
               reached.push({
                 platformAccountId: accountId,
                 handle: `@${username}`,
-                displayName: account.name === undefined || account.name.trim() === "" ? null : account.name,
+                displayName:
+                  account.name === undefined || account.name.trim() === "" ? null : account.name,
                 avatarUrl: account.profile_picture_url ?? null,
                 // `grant`: the system user, the app-scoped id Meta's callbacks name for this sign-in.
-                secret: { accessToken: token, refreshToken: null, account: { id: accountId, server: "unifiedLogin" }, grant: idText(systemUser.id) },
+                secret: {
+                  accessToken: token,
+                  refreshToken: null,
+                  account: { id: accountId, server: "unifiedLogin" },
+                  grant: idText(systemUser.id),
+                },
                 lifetime,
                 scopes: granted,
               });
@@ -426,47 +544,55 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           }
           return reached;
         }).pipe(
-          Effect.catch((failure) => Effect.fail(failure._tag === "SignInRefused" ? failure : signInFailed(failure))),
+          Effect.mapError((failure) =>
+            failure._tag === "SignInRefused" ? failure : signInFailed(failure),
+          ),
           Effect.provideService(PlatformHttp, http),
         ),
     });
 
     const ways: Partial<Record<Login, RedirectSignIn>> = {
-      ...(settings.instagramApp === null ? {} : { instagramLogin: instagramLogin(settings.instagramApp) }),
+      ...(settings.instagramApp === null
+        ? {}
+        : { instagramLogin: instagramLogin(settings.instagramApp) }),
       ...(settings.metaApp === null ? {} : { facebookLogin: throughPage(settings.metaApp) }),
       ...(settings.metaApp === null || settings.configId === undefined || settings.configId === null
         ? {}
         : { unifiedLogin: unifiedLogin(settings.metaApp, settings.configId) }),
     };
     // The ways in offered, in the order the docs give: unified login first, then Instagram Login, which need no Page.
-    const logins = (["unifiedLogin", "instagramLogin", "facebookLogin"] as const).filter((login) => ways[login] !== undefined);
+    const logins = (["unifiedLogin", "instagramLogin", "facebookLogin"] as const).filter(
+      (login) => ways[login] !== undefined,
+    );
     // The member's choice (`login`), which the connect flow checked against `logins`; else the first offered.
-    const chosenWay = (login: Login | null | undefined): RedirectSignIn | undefined => ways[login ?? logins[0] ?? "instagramLogin"];
+    const chosenWay = (login: Login | null | undefined): RedirectSignIn | undefined =>
+      ways[login ?? logins[0] ?? "instagramLogin"];
 
     const signIn: RedirectSignIn = {
       _tag: "Redirect",
       start: (request) => {
         const way = chosenWay(request.login);
-        return way === undefined ? Effect.fail(new SignInRefused({ reason: "failed" })) : way.start(request);
+        return way === undefined
+          ? Effect.fail(SignInRefused.make({ reason: "failed" }))
+          : way.start(request);
       },
       complete: (request) => {
         const way = chosenWay(request.login);
-        return way === undefined ? Effect.fail(new SignInRefused({ reason: "failed" })) : way.complete(request);
+        return way === undefined
+          ? Effect.fail(SignInRefused.make({ reason: "failed" }))
+          : way.complete(request);
       },
     };
 
     /** Renews an Instagram Login token with itself; a Page's token is never renewed, only connected again. */
     const renew = (grant: Grant) =>
       Effect.gen(function* () {
-        if (wayOf(grant.secret) !== "instagramLogin") return yield* new TokenRefused();
+        if (wayOf(grant.secret) !== "instagramLogin") return yield* TokenRefused.make();
         const renewed = yield* getQuery(
           new URL("/refresh_access_token", hosts.instagramGraph),
           { grant_type: "ig_refresh_token", access_token: grant.secret.accessToken },
           LongLived,
-        ).pipe(
-          Effect.provideService(PlatformHttp, http),
-          Effect.mapError(renewalRefusal),
-        );
+        ).pipe(Effect.provideService(PlatformHttp, http), Effect.mapError(renewalRefusal));
         const answer: Renewed = {
           secret: { ...grant.secret, accessToken: reveal(renewed.access_token) },
           lifetime: lifetimeOf(renewed.expires_in, yield* DateTime.now),
@@ -477,18 +603,26 @@ export const instagramAdapter = (settings: InstagramSettings) =>
 
     // --- Publishing --------------------------------------------------------
 
-    const optionsOf = (publishCall: PublishCall) => (publishCall.options?.platform === "instagram" ? publishCall.options : undefined);
+    const optionsOf = (publishCall: PublishCall) =>
+      publishCall.options?.platform === "instagram" ? publishCall.options : undefined;
 
     const fileOf = (publishCall: PublishCall, assetId: PublishCall["media"][number]["assetId"]) =>
       Effect.gen(function* () {
         const file = yield* files.deliver({ workspaceId: publishCall.workspaceId, assetId });
-        if (!formats.has(file.contentType)) return yield* new MediaRefused({ code: "unsupportedType" });
+        if (!formats.has(file.contentType))
+          return yield* MediaRefused.make({ code: "unsupportedType" });
         return file;
       });
 
     /** Room in the account's publishing quota over the moving day; a quota Meta will not tell is not one to stop for. */
     const quotaCheck = (secret: Secret, accountId: string) =>
-      call(secret, listIGUserContentPublishingLimit({ ig_user_id: accountId, fields: ["quota_usage", "config"] })).pipe(
+      call(
+        secret,
+        listIGUserContentPublishingLimit({
+          ig_user_id: accountId,
+          fields: ["quota_usage", "config"],
+        }),
+      ).pipe(
         Effect.flatMap(decoded(Quota)),
         Effect.matchEffect({
           onFailure: (failed) => {
@@ -498,39 +632,61 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           onSuccess: ({ data }) => {
             const usage = data[0];
             const total = usage?.config?.quota_total;
-            return usage?.quota_usage !== undefined && total !== undefined && usage.quota_usage >= total
-              ? Effect.fail(new RateLimited({ code: "publishingLimit", retryAfterMillis: null }))
+            return usage?.quota_usage !== undefined &&
+              total !== undefined &&
+              usage.quota_usage >= total
+              ? Effect.fail(RateLimited.make({ code: "publishingLimit", retryAfterMillis: null }))
               : Effect.void;
           },
         }),
       );
 
-    const container = (secret: Secret, accountId: string, params: Omit<Parameters<typeof createIGUserMedia>[0], "ig_user_id">) =>
-      call(secret, createIGUserMedia({ ig_user_id: accountId, ...params }), Duration.minutes(2)).pipe(
+    const container = (
+      secret: Secret,
+      accountId: string,
+      params: Omit<Parameters<typeof createIGUserMedia>[0], "ig_user_id">,
+    ) =>
+      call(
+        secret,
+        createIGUserMedia({ ig_user_id: accountId, ...params }),
+        Duration.minutes(2),
+      ).pipe(
         Effect.flatMap(decoded(Made)),
         Effect.map(({ id }) => idText(id)),
         Effect.mapError((failed) => callRefusal(failed, "media")),
       );
 
     const statusOf = (secret: Secret, containerId: string) =>
-      call(secret, getShadowIGMediaBuilder({ shadow_ig_media_builder_id: containerId, fields: ["status_code", "status"] })).pipe(
-        Effect.flatMap(decoded(ContainerStatus)),
-      );
+      call(
+        secret,
+        getShadowIGMediaBuilder({
+          shadow_ig_media_builder_id: containerId,
+          fields: ["status_code", "status"],
+        }),
+      ).pipe(Effect.flatMap(decoded(ContainerStatus)));
 
     /** Waits until Meta has processed the containers: an error refuses the media, an expired one lets a later call make new ones. */
     const processed = (secret: Secret, containerIds: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         for (let round = 0; round < polling.times; round += 1) {
           const statuses = [];
-          for (const id of containerIds) statuses.push(yield* statusOf(secret, id).pipe(Effect.mapError(readRefusal)));
+          for (const id of containerIds)
+            statuses.push(yield* statusOf(secret, id).pipe(Effect.mapError(readRefusal)));
           const failed = statuses.find((each) => each.status_code === "ERROR");
-          if (failed !== undefined) return yield* new MediaRefused({ code: errorCodeOf(failed.status) });
-          if (statuses.some((each) => each.status_code === "EXPIRED")) return yield* new Unavailable({ code: "containerExpired" });
-          if (statuses.every((each) => each.status_code === "FINISHED" || each.status_code === "PUBLISHED")) return;
+          if (failed !== undefined)
+            return yield* MediaRefused.make({ code: errorCodeOf(failed.status) });
+          if (statuses.some((each) => each.status_code === "EXPIRED"))
+            return yield* Unavailable.make({ code: "containerExpired" });
+          if (
+            statuses.every(
+              (each) => each.status_code === "FINISHED" || each.status_code === "PUBLISHED",
+            )
+          )
+            return;
           yield* pause(polling);
         }
         // Nothing was published: a later call makes new containers.
-        return yield* new Unavailable({ code: "processingTimeout" });
+        return yield* Unavailable.make({ code: "processingTimeout" });
       });
 
     /** The containers of a post, processed, and the one that publishes. */
@@ -539,16 +695,21 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const secret = publishCall.grant.secret;
         const options = optionsOf(publishCall);
         const caption = publishCall.text.trim() === "" ? {} : { caption: publishCall.text };
-        const collaborators = options?.collaborators !== undefined && options.collaborators.length > 0 ? { collaborators: [...options.collaborators] } : {};
+        const collaborators =
+          options?.collaborators !== undefined && options.collaborators.length > 0
+            ? { collaborators: [...options.collaborators] }
+            : {};
         const [first, ...others] = publishCall.media;
-        if (first === undefined) return yield* new ContentRefused({ code: "mediaRequired" });
+        if (first === undefined) return yield* ContentRefused.make({ code: "mediaRequired" });
         if (options?.format === "story") {
-          if (others.length > 0) return yield* new ContentRefused({ code: "tooManyMedia" });
+          if (others.length > 0) return yield* ContentRefused.make({ code: "tooManyMedia" });
           const file = yield* fileOf(publishCall, first.assetId);
           const id = yield* container(
             secret,
             accountId,
-            file.kind === "video" ? { media_type: "STORIES", video_url: file.download.url } : { media_type: "STORIES", image_url: file.download.url },
+            file.kind === "video"
+              ? { media_type: "STORIES", video_url: file.download.url }
+              : { media_type: "STORIES", image_url: file.download.url },
           );
           yield* processed(secret, [id]);
           return id;
@@ -566,16 +727,24 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             return id;
           }
           const cover =
-            options?.coverMediaId === undefined ? undefined : (yield* fileOf(publishCall, options.coverMediaId)).download.url;
+            options?.coverMediaId === undefined
+              ? undefined
+              : (yield* fileOf(publishCall, options.coverMediaId)).download.url;
           const id = yield* container(secret, accountId, {
             media_type: "REELS",
             video_url: file.download.url,
             ...caption,
             ...collaborators,
             ...(options?.shareToFeed === undefined ? {} : { share_to_feed: options.shareToFeed }),
-            ...(cover !== undefined ? { cover_url: cover } : options?.thumbOffsetMs === undefined ? {} : { thumb_offset: String(options.thumbOffsetMs) }),
+            ...(cover !== undefined
+              ? { cover_url: cover }
+              : options?.thumbOffsetMs === undefined
+                ? {}
+                : { thumb_offset: String(options.thumbOffsetMs) }),
             ...(options?.audioName === undefined ? {} : { audio_name: options.audioName }),
-            ...(options?.trialReel === undefined ? {} : { trial_params: { graduation_strategy: graduations[options.trialReel] } }),
+            ...(options?.trialReel === undefined
+              ? {}
+              : { trial_params: { graduation_strategy: graduations[options.trialReel] } }),
           });
           yield* processed(secret, [id]);
           return id;
@@ -589,13 +758,22 @@ export const instagramAdapter = (settings: InstagramSettings) =>
               secret,
               accountId,
               file.kind === "image"
-                ? { image_url: file.download.url, is_carousel_item: true, ...(attached.altText.trim() === "" ? {} : { alt_text: attached.altText }) }
+                ? {
+                    image_url: file.download.url,
+                    is_carousel_item: true,
+                    ...(attached.altText.trim() === "" ? {} : { alt_text: attached.altText }),
+                  }
                 : { media_type: "VIDEO", video_url: file.download.url, is_carousel_item: true },
             ),
           );
         }
         yield* processed(secret, items);
-        const id = yield* container(secret, accountId, { media_type: "CAROUSEL", children: items, ...caption, ...collaborators });
+        const id = yield* container(secret, accountId, {
+          media_type: "CAROUSEL",
+          children: items,
+          ...caption,
+          ...collaborators,
+        });
         yield* processed(secret, [id]);
         return id;
       });
@@ -604,13 +782,25 @@ export const instagramAdapter = (settings: InstagramSettings) =>
 
     /** The account's latest posts, by caption: what finds a post whose publish answer was lost. */
     const lookUp = (publishCall: PublishCall, accountId: string) =>
-      call(publishCall.grant.secret, listIGUserMedia({ ig_user_id: accountId, fields: ["id", "caption", "permalink", "timestamp"], limit: 25 })).pipe(
+      call(
+        publishCall.grant.secret,
+        listIGUserMedia({
+          ig_user_id: accountId,
+          fields: ["id", "caption", "permalink", "timestamp"],
+          limit: 25,
+        }),
+      ).pipe(
         Effect.flatMap(decoded(MediaList)),
         Effect.map(({ data }) =>
           matching(
             publishCall.text,
             DateTime.toEpochMillis(publishCall.startedAt),
-            data.map((each): Listed => ({ id: each.id, text: each.caption ?? "", at: instantOf(each.timestamp), permalink: each.permalink ?? null })),
+            data.map((each): Listed => ({
+              id: each.id,
+              text: each.caption ?? "",
+              at: instantOf(each.timestamp),
+              permalink: each.permalink ?? null,
+            })),
           ),
         ),
         Effect.orElseSucceed(() => null),
@@ -619,17 +809,34 @@ export const instagramAdapter = (settings: InstagramSettings) =>
     const liveWithPermalink = (publishCall: PublishCall, mediaId: string) =>
       isStory(publishCall)
         ? Effect.succeed<Outcome>({ _tag: "Live", platformPostId: mediaId, permalink: null })
-        : call(publishCall.grant.secret, getIGMedia({ ig_media_id: mediaId, fields: ["permalink"] })).pipe(
+        : call(
+            publishCall.grant.secret,
+            getIGMedia({ ig_media_id: mediaId, fields: ["permalink"] }),
+          ).pipe(
             Effect.flatMap(decoded(Permalink)),
-            Effect.map(({ permalink }): Outcome => ({ _tag: "Live", platformPostId: mediaId, permalink: permalink ?? null })),
-            Effect.orElseSucceed((): Outcome => ({ _tag: "Live", platformPostId: mediaId, permalink: null })),
+            Effect.map(({ permalink }): Outcome => ({
+              _tag: "Live",
+              platformPostId: mediaId,
+              permalink: permalink ?? null,
+            })),
+            Effect.orElseSucceed((): Outcome => ({
+              _tag: "Live",
+              platformPostId: mediaId,
+              permalink: null,
+            })),
           );
 
     /** The publish of a container, sent once per call of this function. */
     const publishContainer = (publishCall: PublishCall, accountId: string, containerId: string) =>
-      call(publishCall.grant.secret, createIGUserMediaPublish({ ig_user_id: accountId, creation_id: containerId })).pipe(
+      call(
+        publishCall.grant.secret,
+        createIGUserMediaPublish({ ig_user_id: accountId, creation_id: containerId }),
+      ).pipe(
         Effect.flatMap(decoded(Made)),
-        Effect.matchEffect({ onFailure: commitFailed, onSuccess: ({ id }) => liveWithPermalink(publishCall, idText(id)) }),
+        Effect.matchEffect({
+          onFailure: commitFailed,
+          onSuccess: ({ id }) => liveWithPermalink(publishCall, idText(id)),
+        }),
       );
 
     /**
@@ -639,7 +846,12 @@ export const instagramAdapter = (settings: InstagramSettings) =>
      * was never published, and publishing it again posts it once at most;
      * anything else is not known.
      */
-    const settle = (publishCall: PublishCall, accountId: string, containerId: string, again: boolean) =>
+    const settle = (
+      publishCall: PublishCall,
+      accountId: string,
+      containerId: string,
+      again: boolean,
+    ) =>
       Effect.gen(function* () {
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         const status = yield* statusOf(publishCall.grant.secret, containerId).pipe(Effect.option);
@@ -649,9 +861,16 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           if (isStory(publishCall)) return unknown;
           // Published, but only a post the lookup found is named: a container's id is no post's.
           const found = yield* lookUp(publishCall, accountId);
-          return found === null ? unknown : ({ _tag: "Live", platformPostId: found.id, permalink: found.permalink } satisfies Outcome);
+          return found === null
+            ? unknown
+            : ({
+                _tag: "Live",
+                platformPostId: found.id,
+                permalink: found.permalink,
+              } satisfies Outcome);
         }
-        if (status.value.status_code === "FINISHED" && again) return yield* publishContainer(publishCall, accountId, containerId);
+        if (status.value.status_code === "FINISHED" && again)
+          return yield* publishContainer(publishCall, accountId, containerId);
         return unknown;
       });
 
@@ -660,10 +879,15 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const accountId = yield* accountOf(publishCall.grant.secret);
         yield* quotaCheck(publishCall.grant.secret, accountId);
         const containerId = yield* prepared(publishCall, accountId);
-        yield* notes.note(publishCall.idempotencyKey, Schema.encodeSync(Note)({ step: "publish", containerId }));
+        yield* notes.note(
+          publishCall.idempotencyKey,
+          yield* Schema.encodeEffect(Note)({ step: "publish", containerId }).pipe(Effect.orDie),
+        );
         const outcome = yield* publishContainer(publishCall, accountId, containerId);
         // No answer: the container says whether it went, and is published again only when it did not.
-        return outcome._tag === "Unknown" && outcome.reason === "noResponse" ? yield* settle(publishCall, accountId, containerId, true) : outcome;
+        return outcome._tag === "Unknown" && outcome.reason === "noResponse"
+          ? yield* settle(publishCall, accountId, containerId, true)
+          : outcome;
       });
 
     const resume = (publishCall: PublishCall) =>
@@ -672,7 +896,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const kept = yield* notes.read(publishCall.idempotencyKey);
         // No note: the publish never left, and the post is made anew.
         if (Option.isNone(kept)) return yield* publish(publishCall);
-        const note = Schema.decodeUnknownOption(Note)(kept.value);
+        const note = Schema.decodeOption(Note)(kept.value);
         if (Option.isNone(note)) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
         return yield* settle(publishCall, accountId, note.value.containerId, true);
       });
@@ -691,13 +915,25 @@ export const instagramAdapter = (settings: InstagramSettings) =>
 
     const reply = (replyCall: ReplyCall) =>
       Effect.gen(function* () {
-        if (replyCall.kind === "repost") return yield* new ContentRefused({ code: "repostNotSupported" });
+        if (replyCall.kind === "repost")
+          return yield* ContentRefused.make({ code: "repostNotSupported" });
         yield* notes.note(replyCall.idempotencyKey, "comment");
-        return yield* call(replyCall.grant.secret, createIGMediaComments({ ig_media_id: replyCall.platformPostId, message: replyCall.text ?? "" })).pipe(
+        return yield* call(
+          replyCall.grant.secret,
+          createIGMediaComments({
+            ig_media_id: replyCall.platformPostId,
+            message: replyCall.text ?? "",
+          }),
+        ).pipe(
           Effect.flatMap(decoded(Made)),
           Effect.matchEffect({
             onFailure: commitFailed,
-            onSuccess: ({ id }) => Effect.succeed<Outcome>({ _tag: "Live", platformPostId: idText(id), permalink: null }),
+            onSuccess: ({ id }) =>
+              Effect.succeed<Outcome>({
+                _tag: "Live",
+                platformPostId: idText(id),
+                permalink: null,
+              }),
           }),
         );
       });
@@ -705,17 +941,37 @@ export const instagramAdapter = (settings: InstagramSettings) =>
     /** The account's own comment under its post, by its text since the call began: never sent blindly. */
     const findReply = (replyCall: ReplyCall) =>
       Effect.gen(function* () {
-        if (replyCall.kind === "repost") return yield* new ContentRefused({ code: "repostNotSupported" });
-        if (Option.isNone(yield* notes.read(replyCall.idempotencyKey))) return yield* reply(replyCall);
+        if (replyCall.kind === "repost")
+          return yield* ContentRefused.make({ code: "repostNotSupported" });
+        if (Option.isNone(yield* notes.read(replyCall.idempotencyKey)))
+          return yield* reply(replyCall);
         const accountId = yield* accountOf(replyCall.grant.secret);
-        return yield* call(replyCall.grant.secret, listIGMediaComments({ ig_media_id: replyCall.platformPostId, fields: ["id", "text", "timestamp", "from"], limit: 50 })).pipe(
+        return yield* call(
+          replyCall.grant.secret,
+          listIGMediaComments({
+            ig_media_id: replyCall.platformPostId,
+            fields: ["id", "text", "timestamp", "from"],
+            limit: 50,
+          }),
+        ).pipe(
           Effect.flatMap(decoded(Comments)),
           Effect.map(({ data }): Outcome => {
             const own = data
               .filter((each) => each.from?.id === accountId)
-              .map((each): Listed => ({ id: each.id, text: each.text ?? "", at: instantOf(each.timestamp), permalink: null }));
-            const found = matching(replyCall.text ?? "", DateTime.toEpochMillis(replyCall.startedAt), own);
-            return found === null ? { _tag: "Unknown", reason: "noResponse" } : { _tag: "Live", platformPostId: found.id, permalink: null };
+              .map((each): Listed => ({
+                id: each.id,
+                text: each.text ?? "",
+                at: instantOf(each.timestamp),
+                permalink: null,
+              }));
+            const found = matching(
+              replyCall.text ?? "",
+              DateTime.toEpochMillis(replyCall.startedAt),
+              own,
+            );
+            return found === null
+              ? { _tag: "Unknown", reason: "noResponse" }
+              : { _tag: "Live", platformPostId: found.id, permalink: null };
           }),
           Effect.orElseSucceed((): Outcome => ({ _tag: "Unknown", reason: "noResponse" })),
         );
@@ -726,7 +982,8 @@ export const instagramAdapter = (settings: InstagramSettings) =>
       capabilities: { server: false, threads: false, maxMedia: 10, lookUp: true, logins },
       signIn,
       renew,
-      publish: (publishCall) => publish(publishCall).pipe(Effect.provideService(PlatformHttp, http)),
+      publish: (publishCall) =>
+        publish(publishCall).pipe(Effect.provideService(PlatformHttp, http)),
       resume: (publishCall) => resume(publishCall).pipe(Effect.provideService(PlatformHttp, http)),
       remove,
       reply,
@@ -734,4 +991,3 @@ export const instagramAdapter = (settings: InstagramSettings) =>
     };
     return adapter;
   });
-

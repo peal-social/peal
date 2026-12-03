@@ -1,6 +1,10 @@
-import { Allowance, LimitReached, PaymentRequired } from "peal-domain-social-accounts/Allowance.external";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import * as Effect from "effect/Effect";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import {
+  Allowance,
+  LimitReached,
+  PaymentRequired,
+} from "peal-domain-social-accounts/Allowance.external";
 import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 /**
@@ -20,13 +24,20 @@ export const SocialAccountsAllowanceLive = Allowance.toLayer(
       reserve: ({ reservation, workspaceId, platform }) =>
         Effect.gen(function* () {
           const customerId = yield* payerOf(workspaceId);
-          return yield* billing.ReservePlace({ customerId, reservation, billedPerUse: platform === "x" }).pipe(
-            Effect.as({}),
-            Effect.catchTag("NoPlace", ({ limit }) => Effect.fail(new LimitReached({ limit }))),
-            Effect.catchTag("PaymentRequired", () => Effect.fail(new PaymentRequired())),
-            // Sent without a command id, so never reused.
-            Effect.catchTag(["RpcClientError", "ConsistencyTimeout", "CommandIdReused"], Effect.die),
-          );
+          return yield* billing
+            .ReservePlace({ customerId, reservation, billedPerUse: platform === "x" })
+            .pipe(
+              Effect.as({}),
+              Effect.catchTags({
+                NoPlace: ({ limit }) => Effect.fail(LimitReached.make({ limit })),
+                PaymentRequired: () => Effect.fail(PaymentRequired.make()),
+              }),
+              // Sent without a command id, so never reused.
+              Effect.catchTag(
+                ["RpcClientError", "ConsistencyTimeout", "CommandIdReused"],
+                Effect.die,
+              ),
+            );
         }).pipe(Effect.provide(context)),
       transfer: ({ from, to, workspaceId }) =>
         Effect.gen(function* () {

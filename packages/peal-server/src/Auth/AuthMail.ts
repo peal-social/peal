@@ -51,17 +51,18 @@ export class AuthMail extends Context.Service<
 >()("Peal/AuthMail") {}
 
 /** The messages an in-memory {@link AuthMail} kept, oldest first: what tests read. */
-export class Outbox extends Context.Service<Outbox, { readonly messages: Effect.Effect<ReadonlyArray<AuthMessage>> }>()(
-  "Peal/AuthMail/Outbox",
-) {}
+export class Outbox extends Context.Service<
+  Outbox,
+  { readonly messages: Effect.Effect<ReadonlyArray<AuthMessage>> }
+>()("Peal/AuthMail/Outbox") {}
 
 /** An {@link AuthMail} that keeps every message in memory, with the {@link Outbox} to read them. */
 export const MemoryAuthMail = Layer.effectContext(
   Effect.gen(function* () {
     const sent = yield* Ref.make<ReadonlyArray<AuthMessage>>([]);
-    return Context.make(AuthMail, { send: (message) => Ref.update(sent, (all) => [...all, message]) }).pipe(
-      Context.add(Outbox, { messages: Ref.get(sent) }),
-    );
+    return Context.make(AuthMail, {
+      send: (message) => Ref.update(sent, (all) => [...all, message]),
+    }).pipe(Context.add(Outbox, { messages: Ref.get(sent) }));
   }),
 );
 
@@ -70,5 +71,6 @@ export const MemoryAuthMail = Layer.effectContext(
  * a message was not sent, with its kind only, never its address or its link.
  */
 export const UnsentAuthMail = Layer.succeed(AuthMail, {
-  send: (message) => Effect.logWarning(`Sign-in has no email service: a ${message._tag} message was not sent.`),
+  send: (message) =>
+    Effect.logWarning(`Sign-in has no email service: a ${message._tag} message was not sent.`),
 });

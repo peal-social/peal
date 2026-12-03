@@ -1,8 +1,16 @@
 import * as Effect from "effect/Effect";
 import type { PlatformAdapter } from "../Adapter.ts";
-import { facebookAdapter, facebookCommentScopes, facebookMessageScopes } from "../Facebook/FacebookAdapter.ts";
+import {
+  facebookAdapter,
+  facebookCommentScopes,
+  facebookMessageScopes,
+} from "../Facebook/FacebookAdapter.ts";
 import { instagramAdapter } from "../Instagram/InstagramAdapter.ts";
-import { threadsAdapter, threadsInsightsScope, threadsReadRepliesScope } from "../Threads/ThreadsAdapter.ts";
+import {
+  threadsAdapter,
+  threadsInsightsScope,
+  threadsReadRepliesScope,
+} from "../Threads/ThreadsAdapter.ts";
 import type { MetaSettings } from "./MetaSettings.ts";
 
 /**
@@ -46,7 +54,10 @@ export const metaAdapters = (settings: MetaSettings) =>
         yield* threadsAdapter({
           app: settings.threads,
           hosts,
-          optionalScopes: [threadsInsightsScope, ...(settings.comments.has("threads") ? [threadsReadRepliesScope] : [])],
+          optionalScopes: [
+            threadsInsightsScope,
+            ...(settings.comments.has("threads") ? [threadsReadRepliesScope] : []),
+          ],
         }),
       );
     }

@@ -10,8 +10,16 @@ const mebibyte = 1024 * 1024;
 describe("planOf", () => {
   it("sends up to 16 MiB in one request, and parts of 8 MiB above", () => {
     expect(planOf(16 * mebibyte)).toStrictEqual({ _tag: "Single" });
-    expect(planOf(16 * mebibyte + 1)).toStrictEqual({ _tag: "Multipart", partSize: 8 * mebibyte, parts: 3 });
-    expect(planOf(1024 * mebibyte)).toStrictEqual({ _tag: "Multipart", partSize: 8 * mebibyte, parts: 128 });
+    expect(planOf(16 * mebibyte + 1)).toStrictEqual({
+      _tag: "Multipart",
+      partSize: 8 * mebibyte,
+      parts: 3,
+    });
+    expect(planOf(1024 * mebibyte)).toStrictEqual({
+      _tag: "Multipart",
+      partSize: 8 * mebibyte,
+      parts: 128,
+    });
   });
 
   it("grows the parts by whole mebibytes past what the bucket takes", () => {

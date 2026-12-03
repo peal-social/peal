@@ -1,10 +1,3 @@
-import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { ExternalId } from "peal-domain-access/Partner/Details";
-import { PartnerScope } from "peal-domain-access/Partner/Scope";
-import { Slug, WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
-import { workspaceHeader } from "peal-domain-shared/Session.middleware";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
@@ -12,10 +5,18 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { ExternalId } from "peal-domain-access/Partner/Details";
+import { PartnerScope } from "peal-domain-access/Partner/Scope";
+import { Slug, WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
+import { workspaceHeader } from "peal-domain-shared/Session.middleware";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Authenticator, type PartnerCaller } from "../Auth/Authenticator.ts";
 import { digestOf } from "../Auth/Keys.ts";
 import { payerOf } from "../Billing/Payers.ts";
 import { atSurface } from "../Public/Domain.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { drawPartnerKeyId, drawPartnerSecret, partnerStartOf } from "./PartnerSecrets.ts";
 
 // A partner account's routes: issuing a key, for its people in their own
@@ -51,13 +52,14 @@ const statusOf = (tag: string): number => {
   }
 };
 
-const refused = (failure: { readonly _tag: string }) => Effect.succeed(answer(statusOf(failure._tag), failure));
+const refused = (failure: { readonly _tag: string }) =>
+  Effect.succeed(answer(statusOf(failure._tag), failure));
 
 const KeyBody = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   scopes: Schema.Array(PartnerScope),
   permissions: Schema.Array(Schema.String),
-  expiresAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
+  expiresAt: Schema.DateTimeUtcFromString.pipe(Schema.NullOr, Schema.optional),
 });
 
 /**
@@ -68,10 +70,16 @@ const KeyBody = Schema.Struct({
  */
 const issue = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
-  const body = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(KeyBody)), Effect.option);
+  const body = yield* request.json.pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(KeyBody)),
+    Effect.option,
+  );
   const named = request.headers[workspaceHeader];
   if (Option.isNone(body) || named === undefined) {
-    return answer(400, { _tag: "BadRequest", message: "Send { name, scopes, permissions, expiresAt? } and the Peal-Workspace header." });
+    return answer(400, {
+      _tag: "BadRequest",
+      message: "Send { name, scopes, permissions, expiresAt? } and the Peal-Workspace header.",
+    });
   }
   const access = yield* AccessApi.Client;
   const secret = yield* drawPartnerSecret;
@@ -99,7 +107,10 @@ const issue = Effect.gen(function* () {
 /** The partner key a request presents, holding `scope`; its refusal answered otherwise. */
 const withScope = <E extends { readonly _tag: string }, R>(
   scope: PartnerScope,
-  act: (caller: PartnerCaller, request: HttpServerRequest) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+  act: (
+    caller: PartnerCaller,
+    request: HttpServerRequest,
+  ) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
 ) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
@@ -124,7 +135,7 @@ const list = withScope("workspaces:read", (caller) =>
 
 const NewCustomer = Schema.Struct({
   name: WorkspaceName,
-  externalId: Schema.optional(Schema.NullOr(ExternalId)),
+  externalId: ExternalId.pipe(Schema.NullOr, Schema.optional),
   slug: Schema.optional(Slug),
 });
 
@@ -149,10 +160,14 @@ const slugOf = (name: string) => {
  */
 const create = withScope("workspaces:write", (caller, request) =>
   Effect.gen(function* () {
-    const body = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(NewCustomer)), Effect.option);
-    if (Option.isNone(body)) return answer(400, { _tag: "BadRequest", message: "Send { name, externalId?, slug? }." });
+    const body = yield* request.json.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(NewCustomer)),
+      Effect.option,
+    );
+    if (Option.isNone(body))
+      return answer(400, { _tag: "BadRequest", message: "Send { name, externalId?, slug? }." });
     const access = yield* AccessInternalApi.Client;
-    const workspaceId = WorkspaceId.make(crypto.randomUUID());
+    const workspaceId = WorkspaceId.make(yield* randomUuid);
     yield* access.AddCustomer(
       {
         partnerId: caller.partnerId,
@@ -170,13 +185,20 @@ const create = withScope("workspaces:write", (caller, request) =>
     const partnerPayer = yield* payerOf(caller.partnerId);
     // Only a workspace billed before it was made for the partner (an id staff moved) can differ: it keeps its customer.
     if (billedTo !== partnerPayer) {
-      yield* Effect.logError("A partner's new workspace is billed to another customer than the partner's", {
-        workspaceId,
-        partnerCustomerId: partnerPayer,
-        billedTo,
-      });
+      yield* Effect.logError(
+        "A partner's new workspace is billed to another customer than the partner's",
+        {
+          workspaceId,
+          partnerCustomerId: partnerPayer,
+          billedTo,
+        },
+      );
     }
-    return answer(201, { id: workspaceId, externalId: body.value.externalId ?? null, name: body.value.name });
+    return answer(201, {
+      id: workspaceId,
+      externalId: body.value.externalId ?? null,
+      name: body.value.name,
+    });
   }),
 );
 
@@ -186,7 +208,10 @@ const offboard = withScope("workspaces:delete", (caller) =>
     const params = yield* HttpRouter.params;
     const access = yield* AccessInternalApi.Client;
     const workspaceId = WorkspaceId.make(params["workspaceId"] ?? "");
-    yield* access.OffboardCustomer({ partnerId: caller.partnerId, workspaceId }, { consistency: "strong" });
+    yield* access.OffboardCustomer(
+      { partnerId: caller.partnerId, workspaceId },
+      { consistency: "strong" },
+    );
     return answer(202, { id: workspaceId, offboarding: true });
   }),
 );

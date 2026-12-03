@@ -1,7 +1,7 @@
 import type * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { Likes } from "peal-domain-publishing/FollowUps/Likes.external";
-import * as Effect from "effect/Effect";
 
 /**
  * The publishing model's `Likes`, over analytics' `PostLikes` query: the

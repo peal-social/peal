@@ -14,7 +14,9 @@ import { Standing } from "./Standing.ts";
  * or a step of its sending that comes later finds it gone and does nothing.
  * The files it held are let go.
  */
-export class ArticleDeleted extends Domain.Event("ArticleDeleted", { released: Schema.Array(MediaAssetId) }) {}
+export class ArticleDeleted extends Domain.Event("ArticleDeleted", {
+  released: Schema.Array(MediaAssetId),
+}) {}
 
 /** Delete an article from Peal. */
 export class DeleteArticle extends Domain.Command(

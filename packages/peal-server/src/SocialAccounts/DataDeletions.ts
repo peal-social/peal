@@ -41,7 +41,10 @@ export const MemoryDataDeletions = Layer.sync(DataDeletions, () => {
   const kept = new Map<string, Deletion>();
   return DataDeletions.of({
     // A code is drawn once: a request recorded again under it changes nothing.
-    record: (deletion) => Effect.sync(() => void (kept.has(deletion.code) ? undefined : kept.set(deletion.code, deletion))),
+    record: (deletion) =>
+      Effect.sync(() => {
+        if (!kept.has(deletion.code)) kept.set(deletion.code, deletion);
+      }),
     find: (code) => Effect.sync(() => Option.fromUndefinedOr(kept.get(code))),
   });
 });

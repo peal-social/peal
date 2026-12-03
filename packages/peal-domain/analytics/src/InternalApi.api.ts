@@ -24,7 +24,13 @@ export class InternalApi extends Domain.Api(
   "analytics-internal",
   {
     model: Analytics,
-    commands: ["TrackPost", "UntrackPost", "TrackSocialAccount", "UntrackSocialAccount", "EraseWorkspace"],
+    commands: [
+      "TrackPost",
+      "UntrackPost",
+      "TrackSocialAccount",
+      "UntrackSocialAccount",
+      "EraseWorkspace",
+    ],
     views: [],
     streams: [],
     queries: ["PostLikes"],

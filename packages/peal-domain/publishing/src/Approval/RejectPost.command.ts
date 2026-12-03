@@ -37,7 +37,9 @@ export class RejectPost extends Domain.Command(
       requestId: RequestId,
       subjectHash: Schema.String,
       // What to change, for whoever asked: kept with the decision, in the post's approval history.
-      comment: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxRejectionComment))),
+      comment: Schema.optionalKey(
+        Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxRejectionComment)),
+      ),
     },
     events: [PostRejected],
     rejects: [MissingPermission, PostNotFound, ApprovalChanged],

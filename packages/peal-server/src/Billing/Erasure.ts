@@ -1,7 +1,7 @@
+import * as Effect from "effect/Effect";
 import { ContractRequestId } from "peal-domain-billing/Contract/ContractRequest.id";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Effect from "effect/Effect";
 
 /**
  * Billing's step of a workspace's erasure, over billing's in-process
@@ -21,13 +21,20 @@ import * as Effect from "effect/Effect";
  * run again acts once. Whether the person agreed to end what still bills
  * is the access model's to ask before the erasure starts.
  */
-export const eraseWorkspace = Effect.fn("Peal.billing.eraseWorkspace")(function* (workspaceId: WorkspaceId) {
+export const eraseWorkspace = Effect.fn("Peal.billing.eraseWorkspace")(function* (
+  workspaceId: WorkspaceId,
+) {
   const billing = yield* BillingInternalApi.Client;
   const tied = yield* billing.TiedSenders.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
   for (const requestId of tied?.requestIds ?? []) {
     yield* billing
-      .ReleaseSender({ requestId: ContractRequestId.make(requestId), customerId: workspaceId }, { commandId: `release:${requestId}` })
+      .ReleaseSender(
+        { requestId: ContractRequestId.make(requestId), customerId: workspaceId },
+        { commandId: `release:${requestId}` },
+      )
       .pipe(Effect.orDie);
   }
-  yield* billing.CloseCustomer({ customerId: workspaceId }, { commandId: `erase:${workspaceId}` }).pipe(Effect.orDie);
+  yield* billing
+    .CloseCustomer({ customerId: workspaceId }, { commandId: `erase:${workspaceId}` })
+    .pipe(Effect.orDie);
 });

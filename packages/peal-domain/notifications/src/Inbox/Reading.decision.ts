@@ -18,10 +18,10 @@ export class Reading extends Domain.Decision(MarkRead, {
     yield* owner(cmd.userId, true);
     const s = notice.state;
     if (s._tag !== "Issued" || !isReader(s, cmd.userId)) {
-      return yield* new NoticeNotFound({ noticeId: cmd.noticeId });
+      return yield* NoticeNotFound.make({ noticeId: cmd.noticeId });
     }
     if (hasRead(inbox.state, cmd.noticeId, s.issuedAt)) return [];
-    return [inbox.record(new NoticeRead({ noticeId: cmd.noticeId, issuedAt: s.issuedAt }))];
+    return [inbox.record(NoticeRead.make({ noticeId: cmd.noticeId, issuedAt: s.issuedAt }))];
   }),
   reply: ({ inbox }) => ({ readUpTo: inbox.readUpTo, read: inbox.read }),
 }) {}

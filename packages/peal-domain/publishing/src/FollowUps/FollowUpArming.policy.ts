@@ -53,7 +53,8 @@ export const FollowUpArmingLive = FollowUpArming.toLayer(
         const rule = yield* rules.get(FollowUpRule.ref(holder.ruleId));
         if (rule._tag !== "Kept" || rule.status._tag === "Ended") continue;
         // A social account's rule acts on the posts it publishes after it started.
-        if (scope._tag === "Account" && DateTime.isLessThan(settlement.publishedAt, rule.startedAt)) continue;
+        if (scope._tag === "Account" && DateTime.isLessThan(settlement.publishedAt, rule.startedAt))
+          continue;
         yield* arm(holder.ruleId, rule, live, now);
       }
     });

@@ -55,15 +55,27 @@ const versionSent = (headers: Headers.Headers): string => {
 };
 
 /** The deprecated endpoints, by method and path pattern, read from the contract's annotations. */
-const deprecations = (): ReadonlyArray<{ readonly method: string; readonly path: RegExp; readonly notice: DeprecationNotice }> => {
-  const found: Array<{ readonly method: string; readonly path: RegExp; readonly notice: DeprecationNotice }> = [];
+const deprecations = (): ReadonlyArray<{
+  readonly method: string;
+  readonly path: RegExp;
+  readonly notice: DeprecationNotice;
+}> => {
+  const found: Array<{
+    readonly method: string;
+    readonly path: RegExp;
+    readonly notice: DeprecationNotice;
+  }> = [];
   HttpApi.reflect(PublicApi, {
     onGroup: () => {},
     onEndpoint: ({ endpoint, mergedAnnotations }) => {
       const notice = Context.getOption(mergedAnnotations, Deprecation);
       if (notice._tag === "None") return;
       const pattern = endpoint.path.replaceAll(/:[^/]+/gu, "[^/]+").replace(/\/$/u, "");
-      found.push({ method: endpoint.method, path: new RegExp(`^${pattern}/?$`, "u"), notice: notice.value });
+      found.push({
+        method: endpoint.method,
+        path: new RegExp(`^${pattern}/?$`, "u"),
+        notice: notice.value,
+      });
     },
   });
   return found;
@@ -81,11 +93,15 @@ const deprecationHeaders = (notice: DeprecationNotice): Record<string, string> =
 const decoder = new TextDecoder();
 
 /** A JSON object body of an answer, when it has one. */
-const jsonBodyOf = (response: HttpServerResponse.HttpServerResponse): Record<string, unknown> | undefined => {
+const jsonBodyOf = (
+  response: HttpServerResponse.HttpServerResponse,
+): Record<string, unknown> | undefined => {
   if (response.body._tag !== "Uint8Array") return undefined;
   try {
     const parsed: unknown = JSON.parse(decoder.decode(response.body.body));
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
   } catch {
     return undefined;
   }
@@ -105,18 +121,30 @@ export const enveloped = (
 ): HttpServerResponse.HttpServerResponse => {
   const read = jsonBodyOf(response);
   // An error built without a message is encoded with an empty one: the catalogue's is given instead.
-  const body = read !== undefined && read["message"] === "" ? Object.fromEntries(Object.entries(read).filter(([key]) => key !== "message")) : read;
+  const body =
+    read !== undefined && read["message"] === ""
+      ? Object.fromEntries(Object.entries(read).filter(([key]) => key !== "message"))
+      : read;
   const tag = typeof body?.["_tag"] === "string" ? body["_tag"] : undefined;
   const known = tag === undefined ? undefined : catalogue.get(tag);
   const entry = known ?? (tag === undefined ? generalErrorOf(response.status) : undefined);
   const envelope =
     entry === undefined
-      ? { ...body, _tag: tag, code: errorCodeOf(tag ?? "HttpError"), message: body?.["message"] ?? "The request was not answered as asked.", requestId }
+      ? {
+          ...body,
+          _tag: tag,
+          code: errorCodeOf(tag ?? "HttpError"),
+          message: body?.["message"] ?? "The request was not answered as asked.",
+          requestId,
+        }
       : {
           ...(known === undefined ? {} : body),
           _tag: entry.tag,
           code: entry.code,
-          message: typeof body?.["message"] === "string" && known !== undefined ? body["message"] : entry.message,
+          message:
+            typeof body?.["message"] === "string" && known !== undefined
+              ? body["message"]
+              : entry.message,
           requestId,
         };
   return HttpServerResponse.jsonUnsafe(envelope, {
@@ -133,7 +161,12 @@ const isRouteNotFound = (error: unknown): boolean =>
   (error as { readonly reason?: { readonly _tag?: unknown } }).reason?._tag === "RouteNotFound";
 
 /** What the answers read of the contract, worked out on the first request. */
-let read: { readonly catalogue: ReturnType<typeof errorsByTag>; readonly deprecated: ReturnType<typeof deprecations> } | undefined;
+let read:
+  | {
+      readonly catalogue: ReturnType<typeof errorsByTag>;
+      readonly deprecated: ReturnType<typeof deprecations>;
+    }
+  | undefined;
 const contract = () => {
   read ??= { catalogue: errorsByTag(), deprecated: deprecations() };
   return read;
@@ -166,48 +199,63 @@ const refused = (status: number, requestId: string) => {
  */
 export const AnswersLive = HttpRouter.middleware(
   (httpEffect) =>
-      Effect.flatMap(HttpServerRequest, (request) => {
-        const { catalogue, deprecated } = contract();
-        const requestId = requestIdOf(request.headers);
-        const path = new URL(request.url, "http://localhost").pathname;
-        if (isRefusedPath(request.url)) return Effect.succeed(refused(400, requestId));
-        const withId = (response: HttpServerResponse.HttpServerResponse) =>
-          HttpServerResponse.setHeader(response, "x-request-id", requestId);
-        const annotated = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          effect.pipe(
-            Effect.annotateLogs("peal.request_id", requestId),
-            Effect.tap(() => Effect.annotateCurrentSpan("peal.request_id", requestId)),
-          );
-        // The webhook endpoints' routes, beside the API: their errors in its envelope too.
-        if (path.startsWith(webhookRoutesPrefix)) {
-          return annotated(
-            Effect.map(httpEffect, (response) => withId(response.status >= 400 ? enveloped(response, requestId, catalogue) : response)),
-          );
-        }
-        if (!path.startsWith(publicPrefix)) return annotated(Effect.map(httpEffect, withId));
-
-        const limit = bodyLimitOf(path);
-        const declared = Number(request.headers["content-length"] ?? "0");
-        if (Number.isFinite(declared) && declared > limit) return Effect.succeed(refused(413, requestId));
-        const notice = deprecated.find((each) => each.method === (request.method === "HEAD" ? "GET" : request.method) && each.path.test(path));
+    Effect.flatMap(HttpServerRequest, (request) => {
+      const { catalogue, deprecated } = contract();
+      const requestId = requestIdOf(request.headers);
+      const path = new URL(request.url, "http://localhost").pathname;
+      if (isRefusedPath(request.url)) return Effect.succeed(refused(400, requestId));
+      const withId = (response: HttpServerResponse.HttpServerResponse) =>
+        HttpServerResponse.setHeader(response, "x-request-id", requestId);
+      const annotated = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.annotateLogs("peal.request_id", requestId),
+          Effect.tap(() => Effect.annotateCurrentSpan("peal.request_id", requestId)),
+        );
+      // The webhook endpoints' routes, beside the API: their errors in its envelope too.
+      if (path.startsWith(webhookRoutesPrefix)) {
         return annotated(
-          Metric.update(Metric.withAttributes(versions, { version: versionSent(request.headers) }), 1).pipe(
-            Effect.andThen(httpEffect),
-            // No route of the public API at this address: the general 404, in the envelope below.
-            Effect.catchIf(isRouteNotFound, () => Effect.succeed(HttpServerResponse.empty({ status: 404 }))),
-            Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(limit)),
-            Effect.map((response) => {
-              const answered = response.status >= 400 ? enveloped(response, requestId, catalogue) : response;
-              const headers: Record<string, string> = {
-                "x-request-id": requestId,
-                [apiVersionHeader]: apiVersion,
-                ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
-                ...(answered.headers["cache-control"] === undefined ? { "cache-control": "private, no-store" } : {}),
-              };
-              return HttpServerResponse.setHeaders(answered, headers);
-            }),
+          Effect.map(httpEffect, (response) =>
+            withId(response.status >= 400 ? enveloped(response, requestId, catalogue) : response),
           ),
         );
-      }),
+      }
+      if (!path.startsWith(publicPrefix)) return annotated(Effect.map(httpEffect, withId));
+
+      const limit = bodyLimitOf(path);
+      const declared = Number(request.headers["content-length"] ?? "0");
+      if (Number.isFinite(declared) && declared > limit)
+        return Effect.succeed(refused(413, requestId));
+      const notice = deprecated.find(
+        (each) =>
+          each.method === (request.method === "HEAD" ? "GET" : request.method) &&
+          each.path.test(path),
+      );
+      return annotated(
+        Metric.update(
+          Metric.withAttributes(versions, { version: versionSent(request.headers) }),
+          1,
+        ).pipe(
+          Effect.andThen(httpEffect),
+          // No route of the public API at this address: the general 404, in the envelope below.
+          Effect.catchIf(isRouteNotFound, () =>
+            Effect.succeed(HttpServerResponse.empty({ status: 404 })),
+          ),
+          Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(limit)),
+          Effect.map((response) => {
+            const answered =
+              response.status >= 400 ? enveloped(response, requestId, catalogue) : response;
+            const headers: Record<string, string> = {
+              "x-request-id": requestId,
+              [apiVersionHeader]: apiVersion,
+              ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
+              ...(answered.headers["cache-control"] === undefined
+                ? { "cache-control": "private, no-store" }
+                : {}),
+            };
+            return HttpServerResponse.setHeaders(answered, headers);
+          }),
+        ),
+      );
+    }),
   { global: true },
 );

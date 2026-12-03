@@ -24,7 +24,9 @@ export const ReachableLive = Layer.effect(
   Effect.gen(function* () {
     const guard = yield* OutboundGuard;
     return (effect, { payload }) => {
-      const given = Option.flatMap(urlOf(payload), ({ input }) => Option.fromUndefinedOr(input.url));
+      const given = Option.flatMap(urlOf(payload), ({ input }) =>
+        Option.fromUndefinedOr(input.url),
+      );
       const parsed = Option.flatMap(given, (url) => {
         const result = parseUrl(url);
         return result._tag === "Url" ? Option.some(new URL(result.url)) : Option.none();
@@ -36,7 +38,7 @@ export const ReachableLive = Layer.effect(
             case "ownServer":
             case "notPublic":
             case "unknownHost":
-              return Effect.fail(new UrlNotDeliverable({ reason: refused.reason }));
+              return Effect.fail(UrlNotDeliverable.make({ reason: refused.reason }));
             case "lookupFailed":
             case "notHttps":
               return Effect.void;

@@ -1293,9 +1293,6 @@ export const complaintRight: ProcessingText = {
  * category, its name then how long it is kept.
  */
 export const retentionTable = (
-  locale: ProcessingLocale
+  locale: ProcessingLocale,
 ): readonly (readonly [data: string, keptFor: string])[] =>
-  processingRegister.map(({ name, retention }) => [
-    name[locale],
-    retention[locale],
-  ]);
+  processingRegister.map(({ name, retention }) => [name[locale], retention[locale]]);

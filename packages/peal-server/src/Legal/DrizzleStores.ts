@@ -1,12 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { type Column, and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
-import { HoldIndex, HoldRow, normalizedEmail } from "peal-domain-legal/Hold/HoldIndex";
-import { cursorOf, type PageEnd } from "peal-domain-legal/Cursor";
-import { Connection } from "peal-domain-legal/Journal/Connection";
-import { Journal } from "peal-domain-legal/Journal/Journal";
-import { RequestIndex, RequestRow } from "peal-domain-legal/Request/RequestIndex";
-import { oldestConnectionAt } from "peal-domain-legal/Retention";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,6 +8,12 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import { cursorOf, type PageEnd } from "peal-domain-legal/Cursor";
+import { HoldIndex, HoldRow, normalizedEmail } from "peal-domain-legal/Hold/HoldIndex";
+import { Connection } from "peal-domain-legal/Journal/Connection";
+import { Journal } from "peal-domain-legal/Journal/Journal";
+import { RequestIndex, RequestRow } from "peal-domain-legal/Request/RequestIndex";
+import { oldestConnectionAt } from "peal-domain-legal/Retention";
 import { connections, holds, keys, requests } from "./schema.ts";
 
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
@@ -56,8 +56,12 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
         find: (filter, now) =>
           Effect.gen(function* () {
             const who = [
-              ...(filter.userIds.length === 0 ? [] : [inArray(connections.userId, [...filter.userIds])]),
-              ...(filter.workspaceIds.length === 0 ? [] : [inArray(connections.workspaceId, [...filter.workspaceIds])]),
+              ...(filter.userIds.length === 0
+                ? []
+                : [inArray(connections.userId, [...filter.userIds])]),
+              ...(filter.workspaceIds.length === 0
+                ? []
+                : [inArray(connections.workspaceId, [...filter.workspaceIds])]),
             ];
             if (who.length === 0) return [];
             const rows = yield* run(
@@ -67,8 +71,11 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
                 .where(
                   and(
                     or(...who),
-                    gte(connections.at, toDate(oldestConnectionAt(now))),
-                    ...Option.match(filter.since, { onNone: () => [], onSome: (since) => [gte(connections.at, toDate(since))] }),
+                    gte(connections.at, now.pipe(oldestConnectionAt, toDate)),
+                    ...Option.match(filter.since, {
+                      onNone: () => [],
+                      onSome: (since) => [gte(connections.at, toDate(since))],
+                    }),
                     lte(connections.at, toDate(filter.until)),
                   ),
                 )
@@ -85,7 +92,7 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
                 .where(
                   and(
                     eq(connections.userId, userId),
-                    gte(connections.at, toDate(oldestConnectionAt(now))),
+                    gte(connections.at, now.pipe(oldestConnectionAt, toDate)),
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [before(connections.at, connections.id, end)],
@@ -97,10 +104,16 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
             );
             const entries = yield* Effect.forEach(rows.slice(0, page.take), decode);
             const last = entries.at(-1);
-            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last.at, last.id) : null };
+            return {
+              entries,
+              cursor:
+                rows.length > page.take && last !== undefined ? cursorOf(last.at, last.id) : null,
+            };
           }),
         removeBefore: (instant) =>
-          run(db.delete(connections).where(lt(connections.at, toDate(instant)))).pipe(Effect.asVoid),
+          run(db.delete(connections).where(lt(connections.at, toDate(instant)))).pipe(
+            Effect.asVoid,
+          ),
       };
     }),
   );
@@ -114,22 +127,34 @@ export const DrizzleHoldIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
       const run = yield* runner;
       return {
         put: (row) => {
-          const values = { userId: row.userId, email: normalizedEmail(row.email), closedAt: toDate(row.closedAt) };
+          const values = {
+            userId: row.userId,
+            email: normalizedEmail(row.email),
+            closedAt: toDate(row.closedAt),
+          };
           return run(
             db
               .insert(holds)
               .values(values)
-              .onConflictDoUpdate({ target: holds.userId, set: { email: values.email, closedAt: values.closedAt } }),
+              .onConflictDoUpdate({
+                target: holds.userId,
+                set: { email: values.email, closedAt: values.closedAt },
+              }),
           ).pipe(Effect.asVoid);
         },
-        remove: (userId) => run(db.delete(holds).where(eq(holds.userId, userId))).pipe(Effect.asVoid),
+        remove: (userId) =>
+          run(db.delete(holds).where(eq(holds.userId, userId))).pipe(Effect.asVoid),
         find: (key) =>
           Effect.gen(function* () {
             const rows = yield* run(
               db
                 .select()
                 .from(holds)
-                .where("email" in key ? eq(holds.email, normalizedEmail(key.email)) : eq(holds.userId, key.userId))
+                .where(
+                  "email" in key
+                    ? eq(holds.email, normalizedEmail(key.email))
+                    : eq(holds.userId, key.userId),
+                )
                 .orderBy(asc(holds.closedAt), asc(holds.userId)),
             );
             return yield* Effect.forEach(rows, (row) =>
@@ -167,7 +192,8 @@ export const DrizzleRequestIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
               .set({ accounts: counts.accounts, connections: counts.connections })
               .where(eq(requests.requestId, requestId)),
           ).pipe(Effect.asVoid),
-        remove: (requestId) => run(db.delete(requests).where(eq(requests.requestId, requestId))).pipe(Effect.asVoid),
+        remove: (requestId) =>
+          run(db.delete(requests).where(eq(requests.requestId, requestId))).pipe(Effect.asVoid),
         page: (page) =>
           Effect.gen(function* () {
             const rows = yield* run(
@@ -194,7 +220,10 @@ export const DrizzleRequestIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             const last = entries.at(-1);
             return {
               entries,
-              cursor: rows.length > page.take && last !== undefined ? cursorOf(last.answeredAt, last.requestId) : null,
+              cursor:
+                rows.length > page.take && last !== undefined
+                  ? cursorOf(last.answeredAt, last.requestId)
+                  : null,
             };
           }),
       };
@@ -219,11 +248,11 @@ export const DrizzleLegalKeyStore = <E, R>(url: Effect.Effect<Redacted.Redacted<
       return {
         get,
         create: (subject, key) =>
-          run(db.insert(keys).values({ subject, key }).onConflictDoNothing({ target: keys.subject })).pipe(
-            Effect.andThen(get(subject)),
-            Effect.map(Option.getOrElse(() => key)),
-          ),
-        delete: (subject) => run(db.delete(keys).where(eq(keys.subject, subject))).pipe(Effect.asVoid),
+          run(
+            db.insert(keys).values({ subject, key }).onConflictDoNothing({ target: keys.subject }),
+          ).pipe(Effect.andThen(get(subject)), Effect.map(Option.getOrElse(() => key))),
+        delete: (subject) =>
+          run(db.delete(keys).where(eq(keys.subject, subject))).pipe(Effect.asVoid),
       };
     }),
   );

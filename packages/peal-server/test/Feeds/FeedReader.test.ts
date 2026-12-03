@@ -5,13 +5,18 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Dns from "effect/net/Dns";
 import * as TestClock from "effect/testing/TestClock";
+import { FeedId } from "peal-domain-publishing/Feeds/Feed.id";
 import type { Answer as ReadAnswer } from "peal-domain-publishing/Feeds/Reader.external";
 import { Reader } from "peal-domain-publishing/Feeds/Reader.external";
-import { FeedId } from "peal-domain-publishing/Feeds/Feed.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { outboundGuard } from "../../src/Outbound/OutboundGuard.ts";
 import { PublicHttpOver } from "../../src/Outbound/PublicHttp.ts";
-import { type Answer, type Exchange, Transport, TransportFailed } from "../../src/Outbound/Transport.ts";
+import {
+  type Answer,
+  type Exchange,
+  Transport,
+  TransportFailed,
+} from "../../src/Outbound/Transport.ts";
 import { FeedReaderLive } from "../../src/Publishing/Feeds/FeedReaderLive.ts";
 import { maxFeedBytes } from "../../src/Publishing/Feeds/Limits.ts";
 
@@ -51,7 +56,8 @@ const readerOver = (routes: Record<string, Route>) => {
     Transport.of({
       exchange: (exchange) => {
         sent.push(exchange);
-        const route = routes[`${exchange.destination.url.host}${exchange.destination.url.pathname}`];
+        const route =
+          routes[`${exchange.destination.url.host}${exchange.destination.url.pathname}`];
         if (route === undefined) return Effect.succeed(answer(404));
         if (route === "broken") return Effect.fail(new TransportFailed());
         if (route === "never") return Effect.never;
@@ -67,7 +73,9 @@ const readerOver = (routes: Record<string, Route>) => {
   );
   const layer = FeedReaderLive.pipe(
     Layer.provide(PublicHttpOver),
-    Layer.provide(outboundGuard({ allowedHosts: new Set(), ownOrigin: new URL("https://peal.test") })),
+    Layer.provide(
+      outboundGuard({ allowedHosts: new Set(), ownOrigin: new URL("https://peal.test") }),
+    ),
     Layer.provide(Layer.mergeAll(zone, transport)),
   );
   return { layer, sent };
@@ -84,7 +92,8 @@ const reading = (address: string, validators: { etag?: string; lastModified?: st
     }),
   ).pipe(Effect.provide(RuntimeContext.phantom));
 
-const failureOf = (answered: ReadAnswer) => (answered._tag === "Failed" ? answered.failure : answered._tag);
+const failureOf = (answered: ReadAnswer) =>
+  answered._tag === "Failed" ? answered.failure : answered._tag;
 
 const rssOf = (items: ReadonlyArray<{ guid: string; title: string }>) =>
   `<?xml version="1.0"?><rss version="2.0"><channel><title>Synthetic</title>${items
@@ -102,7 +111,11 @@ const padded = (size: number) => {
 describe("reading a feed", () => {
   it.effect("reads it as a feed reader, at the address checked, and keeps its validators", () => {
     const host = readerOver({
-      "blog.example/feed": serving(oneItem, { "content-type": "text/html", etag: '"v1"', "last-modified": "Mon, 15 Jun 2026 07:00:00 GMT" }),
+      "blog.example/feed": serving(oneItem, {
+        "content-type": "text/html",
+        etag: '"v1"',
+        "last-modified": "Mon, 15 Jun 2026 07:00:00 GMT",
+      }),
     });
     return Effect.gen(function* () {
       const read = yield* reading("https://blog.example/feed");
@@ -132,74 +145,114 @@ describe("reading a feed", () => {
     return Effect.gen(function* () {
       const first = yield* reading("https://blog.example/feed");
       const second = yield* reading("https://blog.example/feed");
-      assert.isTrue(first._tag === "Read" && second._tag === "Read" && first.items[0]?.digest === second.items[0]?.digest);
+      assert.isTrue(
+        first._tag === "Read" &&
+          second._tag === "Read" &&
+          first.items[0]?.digest === second.items[0]?.digest,
+      );
     }).pipe(Effect.provide(host.layer));
   });
 
   it.effect("sends the last read's validators back, and takes a 304", () => {
     const host = readerOver({
-      "blog.example/feed": (exchange) => (exchange.headers["if-none-match"] === '"v1"' ? answer(304) : serving(oneItem)),
+      "blog.example/feed": (exchange) =>
+        exchange.headers["if-none-match"] === '"v1"' ? answer(304) : serving(oneItem),
     });
     return Effect.gen(function* () {
-      const read = yield* reading("https://blog.example/feed", { etag: '"v1"', lastModified: "Mon, 15 Jun 2026 07:00:00 GMT" });
+      const read = yield* reading("https://blog.example/feed", {
+        etag: '"v1"',
+        lastModified: "Mon, 15 Jun 2026 07:00:00 GMT",
+      });
       assert.strictEqual(read._tag, "NotModified");
-      assert.strictEqual(host.sent[0]?.headers["if-modified-since"], "Mon, 15 Jun 2026 07:00:00 GMT");
-    }).pipe(Effect.provide(host.layer));
-  });
-
-  it.effect("follows three redirects, each checked and sent where it was checked, and refuses a fourth", () => {
-    const host = readerOver({
-      "blog.example/feed": serving(oneItem),
-      "blog.example/r1": redirectingTo("/r2"),
-      "blog.example/r2": redirectingTo("https://mirror.example/r3"),
-      "mirror.example/r3": redirectingTo("https://blog.example/feed"),
-      "blog.example/r4": redirectingTo("/r1"),
-    });
-    return Effect.gen(function* () {
-      assert.strictEqual((yield* reading("https://blog.example/r1"))._tag, "Read");
-      assert.deepStrictEqual(
-        host.sent.map(({ destination }) => `${destination.url.host}${destination.url.pathname}@${destination.address}`),
-        [
-          "blog.example/r1@93.184.215.14",
-          "blog.example/r2@93.184.215.14",
-          "mirror.example/r3@93.184.215.15",
-          "blog.example/feed@93.184.215.14",
-        ],
+      assert.strictEqual(
+        host.sent[0]?.headers["if-modified-since"],
+        "Mon, 15 Jun 2026 07:00:00 GMT",
       );
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/r4")), "unreachable");
     }).pipe(Effect.provide(host.layer));
   });
 
-  it.effect("refuses a redirect to a host inside, as the guard resolves it, without sending there", () => {
-    const host = readerOver({
-      "blog.example/cloud": redirectingTo("https://metadata.example/latest/meta-data"),
-      "blog.example/inside": redirectingTo("https://inside.example/feed"),
-      "blog.example/literal": redirectingTo("https://[::1]/feed"),
-      "blog.example/mixed": redirectingTo("https://rebound.example/feed"),
-      "blog.example/mapped": redirectingTo("https://mapped.example/feed"),
-      "blog.example/plain": redirectingTo("http://blog.example/feed"),
-      "blog.example/own": redirectingTo("https://peal.test/api/anything"),
-    });
-    return Effect.gen(function* () {
-      for (const path of ["/inside", "/cloud", "/literal", "/mixed", "/mapped", "/plain", "/own"]) {
-        assert.strictEqual(failureOf(yield* reading(`https://blog.example${path}`)), "refused", path);
-      }
-      assert.isTrue(host.sent.every(({ destination }) => destination.url.host === "blog.example"));
-    }).pipe(Effect.provide(host.layer));
-  });
+  it.effect(
+    "follows three redirects, each checked and sent where it was checked, and refuses a fourth",
+    () => {
+      const host = readerOver({
+        "blog.example/feed": serving(oneItem),
+        "blog.example/r1": redirectingTo("/r2"),
+        "blog.example/r2": redirectingTo("https://mirror.example/r3"),
+        "mirror.example/r3": redirectingTo("https://blog.example/feed"),
+        "blog.example/r4": redirectingTo("/r1"),
+      });
+      return Effect.gen(function* () {
+        assert.strictEqual((yield* reading("https://blog.example/r1"))._tag, "Read");
+        assert.deepStrictEqual(
+          host.sent.map(
+            ({ destination }) =>
+              `${destination.url.host}${destination.url.pathname}@${destination.address}`,
+          ),
+          [
+            "blog.example/r1@93.184.215.14",
+            "blog.example/r2@93.184.215.14",
+            "mirror.example/r3@93.184.215.15",
+            "blog.example/feed@93.184.215.14",
+          ],
+        );
+        assert.strictEqual(failureOf(yield* reading("https://blog.example/r4")), "unreachable");
+      }).pipe(Effect.provide(host.layer));
+    },
+  );
 
-  it.effect("refuses an address inside before sending anything, and cannot reach a name that does not resolve", () => {
-    const host = readerOver({});
-    return Effect.gen(function* () {
-      assert.strictEqual(failureOf(yield* reading("https://inside.example/feed")), "refused");
-      assert.strictEqual(failureOf(yield* reading("https://10.1.2.3/feed")), "refused");
-      assert.strictEqual(failureOf(yield* reading("https://[fe80::1]/feed")), "refused");
-      assert.strictEqual(failureOf(yield* reading("https://blog.example:8443/feed")), "refused");
-      assert.strictEqual(failureOf(yield* reading("not an address")), "refused");
-      assert.strictEqual(failureOf(yield* reading("https://nowhere.example/feed")), "unreachable");
-      assert.lengthOf(host.sent, 0);
-    }).pipe(Effect.provide(host.layer));
-  });
+  it.effect(
+    "refuses a redirect to a host inside, as the guard resolves it, without sending there",
+    () => {
+      const host = readerOver({
+        "blog.example/cloud": redirectingTo("https://metadata.example/latest/meta-data"),
+        "blog.example/inside": redirectingTo("https://inside.example/feed"),
+        "blog.example/literal": redirectingTo("https://[::1]/feed"),
+        "blog.example/mixed": redirectingTo("https://rebound.example/feed"),
+        "blog.example/mapped": redirectingTo("https://mapped.example/feed"),
+        "blog.example/plain": redirectingTo("http://blog.example/feed"),
+        "blog.example/own": redirectingTo("https://peal.test/api/anything"),
+      });
+      return Effect.gen(function* () {
+        for (const path of [
+          "/inside",
+          "/cloud",
+          "/literal",
+          "/mixed",
+          "/mapped",
+          "/plain",
+          "/own",
+        ]) {
+          assert.strictEqual(
+            failureOf(yield* reading(`https://blog.example${path}`)),
+            "refused",
+            path,
+          );
+        }
+        assert.isTrue(
+          host.sent.every(({ destination }) => destination.url.host === "blog.example"),
+        );
+      }).pipe(Effect.provide(host.layer));
+    },
+  );
+
+  it.effect(
+    "refuses an address inside before sending anything, and cannot reach a name that does not resolve",
+    () => {
+      const host = readerOver({});
+      return Effect.gen(function* () {
+        assert.strictEqual(failureOf(yield* reading("https://inside.example/feed")), "refused");
+        assert.strictEqual(failureOf(yield* reading("https://10.1.2.3/feed")), "refused");
+        assert.strictEqual(failureOf(yield* reading("https://[fe80::1]/feed")), "refused");
+        assert.strictEqual(failureOf(yield* reading("https://blog.example:8443/feed")), "refused");
+        assert.strictEqual(failureOf(yield* reading("not an address")), "refused");
+        assert.strictEqual(
+          failureOf(yield* reading("https://nowhere.example/feed")),
+          "unreachable",
+        );
+        assert.lengthOf(host.sent, 0);
+      }).pipe(Effect.provide(host.layer));
+    },
+  );
 
   it.effect("refuses a body over the limit, and reads one at it", () => {
     const host = readerOver({
@@ -225,11 +278,18 @@ describe("reading a feed", () => {
 
   it.effect("tells what is not a feed from its content", () => {
     const host = readerOver({
-      "blog.example/html": serving("<html><body>A page</body></html>", { "content-type": "application/rss+xml" }),
-      "blog.example/json": serving('{"version":"1.0","items":[]}', { "content-type": "application/feed+json" }),
-      "blog.example/jsonfeed": serving('{"version":"https://jsonfeed.org/version/1.1","title":"T","items":[{"id":"1","content_text":"x"}]}', {
-        "content-type": "text/plain",
+      "blog.example/html": serving("<html><body>A page</body></html>", {
+        "content-type": "application/rss+xml",
       }),
+      "blog.example/json": serving('{"version":"1.0","items":[]}', {
+        "content-type": "application/feed+json",
+      }),
+      "blog.example/jsonfeed": serving(
+        '{"version":"https://jsonfeed.org/version/1.1","title":"T","items":[{"id":"1","content_text":"x"}]}',
+        {
+          "content-type": "text/plain",
+        },
+      ),
     });
     return Effect.gen(function* () {
       assert.strictEqual(failureOf(yield* reading("https://blog.example/html")), "notAFeed");
@@ -248,11 +308,18 @@ describe("reading a feed", () => {
     });
     return Effect.gen(function* () {
       const busy = yield* reading("https://blog.example/busy");
-      assert.deepStrictEqual(busy, { _tag: "Failed", failure: "rateLimited", retryAfterMillis: 120_000 });
+      assert.deepStrictEqual(busy, {
+        _tag: "Failed",
+        failure: "rateLimited",
+        retryAfterMillis: 120_000,
+      });
       assert.strictEqual(failureOf(yield* reading("https://blog.example/down")), "serverError");
       assert.strictEqual(failureOf(yield* reading("https://blog.example/missing")), "notFound");
       assert.strictEqual(failureOf(yield* reading("https://blog.example/gone")), "gone");
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/forbidden")), "unreachable");
+      assert.strictEqual(
+        failureOf(yield* reading("https://blog.example/forbidden")),
+        "unreachable",
+      );
       assert.strictEqual(failureOf(yield* reading("https://blog.example/broken")), "unreachable");
     }).pipe(Effect.provide(host.layer));
   });

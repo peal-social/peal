@@ -15,16 +15,23 @@ import { nameOfTag, Tag } from "./Tag.aggregate.ts";
  */
 export class CreatingTag extends Domain.Decision(CreateTag, {
   reads: { tag: Tag, name: Name, saved: Saved },
-  keyOf: (cmd) => ({ tag: cmd.tagId, name: nameKeyOf(cmd.workspaceId, "tag", cmd.name), saved: cmd.workspaceId }),
+  keyOf: (cmd) => ({
+    tag: cmd.tagId,
+    name: nameKeyOf(cmd.workspaceId, "tag", cmd.name),
+    saved: cmd.workspaceId,
+  }),
   decide: Effect.fn(function* ({ tag, name, saved }, cmd) {
     yield* memberWith(updatePosts, cmd.workspaceId);
-    if (tag.state._tag !== "Absent") return yield* new TagExists({ tagId: cmd.tagId });
-    if (!isFreeFor(name.state, cmd.tagId)) return yield* new NameInUse({ name: cmd.name });
-    if (!hasRoom(saved.state, "tag", cmd.tagId)) return yield* new LimitReached({ kind: "tag", maximum: limits.tag });
+    if (tag.state._tag !== "Absent") return yield* TagExists.make({ tagId: cmd.tagId });
+    if (!isFreeFor(name.state, cmd.tagId)) return yield* NameInUse.make({ name: cmd.name });
+    if (!hasRoom(saved.state, "tag", cmd.tagId))
+      return yield* LimitReached.make({ kind: "tag", maximum: limits.tag });
     return [
-      tag.record(new TagCreated({ workspaceId: cmd.workspaceId, name: cmd.name, colour: cmd.colour })),
-      name.record(new NameTaken({ itemId: cmd.tagId })),
-      saved.record(new Shelved({ kind: "tag", itemId: cmd.tagId })),
+      tag.record(
+        TagCreated.make({ workspaceId: cmd.workspaceId, name: cmd.name, colour: cmd.colour }),
+      ),
+      name.record(NameTaken.make({ itemId: cmd.tagId })),
+      saved.record(Shelved.make({ kind: "tag", itemId: cmd.tagId })),
     ];
   }),
   reply: ({ tag }) => ({ name: nameOfTag(tag) }),

@@ -39,5 +39,8 @@ export class RecordLinkConnection extends Domain.Command(
     events: [LinkProgressed, LinkCompleted],
     rejects: [LinkUnusable],
   },
-  { description: "Records the accounts a connect link's sign-in connected, and uses the link up once every platform is done." },
+  {
+    description:
+      "Records the accounts a connect link's sign-in connected, and uses the link up once every platform is done.",
+  },
 ) {}

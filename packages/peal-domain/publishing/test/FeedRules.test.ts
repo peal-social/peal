@@ -63,16 +63,22 @@ describe("a feed's address", () => {
 describe("a feed's template", () => {
   it("names title, link and summary only, says something, and fits a post filled", () => {
     expect(templateProblem("{title}\r\n{link}")).toBeUndefined();
-    expect(templateProblem("{title} {author}")).toEqual({ reason: "unknownPlaceholder", placeholder: "author" });
+    expect(templateProblem("{title} {author}")).toEqual({
+      reason: "unknownPlaceholder",
+      placeholder: "author",
+    });
     expect(templateProblem(" ")).toEqual({ reason: "empty" });
     expect(templateProblem("x".repeat(1001))).toEqual({ reason: "tooLong" });
     expect(templateProblem("{ not a placeholder }")).toBeUndefined();
   });
 
   it("writes a post leaving no gap where an item says nothing", () => {
-    expect(writtenFrom("{title}\n\n{summary}\n\n{link}", entry("a", { title: "Title", link: "https://example.org/a" }))).toBe(
-      "Title\n\nhttps://example.org/a",
-    );
+    expect(
+      writtenFrom(
+        "{title}\n\n{summary}\n\n{link}",
+        entry("a", { title: "Title", link: "https://example.org/a" }),
+      ),
+    ).toBe("Title\n\nhttps://example.org/a");
     expect(writtenFrom("{summary}", entry("a"))).toBeUndefined();
   });
 });
@@ -95,7 +101,10 @@ describe("which items become posts", () => {
       entry("before", { publishedAt: at("2026-11-29T09:00:00Z") }),
       entry("early", { publishedAt: at("2026-11-30T09:00:00Z") }),
     ];
-    expect(newItems(items, [], since, 0).make.map((item) => item.digest)).toEqual(["early", "late"]);
+    expect(newItems(items, [], since, 0).make.map((item) => item.digest)).toEqual([
+      "early",
+      "late",
+    ]);
   });
 });
 
@@ -103,14 +112,29 @@ describe("after a failed read", () => {
   const now = at("2026-11-30T09:00:00Z");
 
   it("waits as long as it has failed, an hour to a day, or the host's wait, ten minutes to a day", () => {
-    expect(afterFailure(at("2026-11-30T05:00:00Z"), "timeout", null, now)).toEqual({ _tag: "Wait", until: at("2026-11-30T13:00:00Z") });
-    expect(afterFailure(at("2026-11-27T09:00:00Z"), "timeout", null, now)).toEqual({ _tag: "Wait", until: at("2026-12-01T09:00:00Z") });
-    expect(afterFailure(now, "rateLimited", 172_800_000, now)).toEqual({ _tag: "Wait", until: at("2026-12-01T09:00:00Z") });
+    expect(afterFailure(at("2026-11-30T05:00:00Z"), "timeout", null, now)).toEqual({
+      _tag: "Wait",
+      until: at("2026-11-30T13:00:00Z"),
+    });
+    expect(afterFailure(at("2026-11-27T09:00:00Z"), "timeout", null, now)).toEqual({
+      _tag: "Wait",
+      until: at("2026-12-01T09:00:00Z"),
+    });
+    expect(afterFailure(now, "rateLimited", 172_800_000, now)).toEqual({
+      _tag: "Wait",
+      until: at("2026-12-01T09:00:00Z"),
+    });
   });
 
   it("stops at once when gone, and after seven days of failing", () => {
     expect(afterFailure(now, "gone", null, now)).toEqual({ _tag: "Stop", reason: "gone" });
-    expect(afterFailure(at("2026-11-23T09:00:00Z"), "serverError", null, now)).toEqual({ _tag: "Stop", reason: "unreachable" });
-    expect(afterFailure(at("2026-11-23T09:00:00Z"), "tooLarge", null, now)).toEqual({ _tag: "Stop", reason: "notAFeed" });
+    expect(afterFailure(at("2026-11-23T09:00:00Z"), "serverError", null, now)).toEqual({
+      _tag: "Stop",
+      reason: "unreachable",
+    });
+    expect(afterFailure(at("2026-11-23T09:00:00Z"), "tooLarge", null, now)).toEqual({
+      _tag: "Stop",
+      reason: "notAFeed",
+    });
   });
 });

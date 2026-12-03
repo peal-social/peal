@@ -1,8 +1,8 @@
-import { emailAssets } from "peal-emails";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { emailAssets } from "peal-emails";
 
 /**
  * `GET /api/email-assets/<name>`: the pictures the emails show (the
@@ -13,7 +13,9 @@ export const EmailAssetRoutes = HttpRouter.add(
   "GET",
   "/api/email-assets/*",
   Effect.map(HttpServerRequest, (request) => {
-    const name = decodeURIComponent(new URL(request.url, "http://localhost").pathname.replace(/^\/api\/email-assets\//u, ""));
+    const name = decodeURIComponent(
+      new URL(request.url, "http://localhost").pathname.replace(/^\/api\/email-assets\//u, ""),
+    );
     const asset = emailAssets.get(name);
     return asset === undefined
       ? HttpServerResponse.empty({ status: 404 })

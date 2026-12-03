@@ -21,7 +21,9 @@ export class Settings extends Domain.Aggregate(
     decide: {
       ChooseApprovals: Effect.fn(function* (s, cmd) {
         yield* memberWith(manageApprovals, cmd.workspaceId);
-        return s.approvals === cmd.approvals ? [] : [new ApprovalsChosen({ approvals: cmd.approvals })];
+        return s.approvals === cmd.approvals
+          ? []
+          : [ApprovalsChosen.make({ approvals: cmd.approvals })];
       }),
     },
     evolve: {

@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import * as Schema from "effect/Schema";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { Metadata } from "./Metadata.ts";
 import { UploadRejected } from "./RecordArrival.command.ts";
 import { ProbeFailure } from "./State.ts";

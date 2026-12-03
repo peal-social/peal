@@ -59,12 +59,14 @@ export class Request extends Domain.Aggregate(
     decide: {
       AnswerRequest: Effect.fn(function* (s, cmd) {
         const staffId = yield* officerInPerson();
-        if (s._tag === "Answered") return yield* new RequestAlreadyAnswered({ requestId: cmd.requestId });
+        if (s._tag === "Answered")
+          return yield* RequestAlreadyAnswered.make({ requestId: cmd.requestId });
         const since = cmd.since ?? null;
         const until = cmd.until ?? null;
-        if (since !== null && until !== null && DateTime.isGreaterThan(since, until)) return yield* new InvalidPeriod();
+        if (since !== null && until !== null && DateTime.isGreaterThan(since, until))
+          return yield* InvalidPeriod.make();
         return [
-          new RequestAnswered({
+          RequestAnswered.make({
             staffId,
             authority: cmd.authority,
             reference: cmd.reference,
@@ -78,9 +80,9 @@ export class Request extends Domain.Aggregate(
       }),
       CountAnswer: (s, cmd) =>
         s._tag === "Answered" && !s.counted
-          ? [new AnswerCounted({ accounts: cmd.accounts, connections: cmd.connections })]
+          ? [AnswerCounted.make({ accounts: cmd.accounts, connections: cmd.connections })]
           : [],
-      ExpireRequest: (s) => (s._tag === "Answered" && !s.expired ? [new RequestExpired()] : []),
+      ExpireRequest: (s) => (s._tag === "Answered" && !s.expired ? [RequestExpired.make()] : []),
     },
     evolve: {
       RequestAnswered: (_, e, { at }) => ({
@@ -100,7 +102,12 @@ export class Request extends Domain.Aggregate(
         expired: false,
       }),
       AnswerCounted: (s, e) =>
-        whileAnswered(s, (r) => ({ ...r, accounts: e.accounts, connections: e.connections, counted: true })),
+        whileAnswered(s, (r) => ({
+          ...r,
+          accounts: e.accounts,
+          connections: e.connections,
+          counted: true,
+        })),
       RequestExpired: (s) => whileAnswered(s, (r) => ({ ...r, expired: true })),
     },
     reply: {
@@ -110,5 +117,8 @@ export class Request extends Domain.Aggregate(
       },
     },
   },
-  { description: "One authority's request and the record of its answer: who asked, on what grounds, and how much." },
+  {
+    description:
+      "One authority's request and the record of its answer: who asked, on what grounds, and how much.",
+  },
 ) {}

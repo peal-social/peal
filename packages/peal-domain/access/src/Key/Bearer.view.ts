@@ -48,5 +48,8 @@ export class Bearer extends Domain.View(
       KeyRevoked: () => ({ _tag: "Revoked" as const }),
     },
   },
-  { description: "The key a digest belongs to: its workspace, permissions, maker and expiry, or that it was revoked." },
+  {
+    description:
+      "The key a digest belongs to: its workspace, permissions, maker and expiry, or that it was revoked.",
+  },
 ) {}

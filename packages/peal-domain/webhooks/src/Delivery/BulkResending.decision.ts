@@ -22,9 +22,11 @@ export class BulkResending extends Domain.Decision(ResendDeliveries, {
     yield* memberWith(manageWebhooks, cmd.workspaceId);
     const target = registeredIn(endpoint.state, cmd.endpointId, cmd.workspaceId);
     if (target._tag !== "Registered") return yield* target;
-    if (target.listing.status._tag !== "Enabled") return yield* new EndpointNotEnabled({ endpointId: cmd.endpointId });
+    if (target.listing.status._tag !== "Enabled")
+      return yield* EndpointNotEnabled.make({ endpointId: cmd.endpointId });
     const spacing = Duration.toMillis(resendSpacing);
-    const all: ReadonlyArray<Domain.Decision.Read<typeof Delivery>> = "state" in deliveries ? [deliveries] : deliveries;
+    const all: ReadonlyArray<Domain.Decision.Read<typeof Delivery>> =
+      "state" in deliveries ? [deliveries] : deliveries;
     return all
       .filter(
         (delivery) =>
@@ -35,7 +37,7 @@ export class BulkResending extends Domain.Decision(ResendDeliveries, {
       )
       .map((delivery, position) =>
         delivery.record(
-          new DeliveryResent({
+          DeliveryResent.make({
             deliveryId: delivery.id,
             run: delivery.state._tag === "Open" ? delivery.state.run + 1 : 1,
             delayMillis: position * spacing,

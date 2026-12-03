@@ -134,20 +134,24 @@ export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubt
         }
         if (!read.complete) return;
         for (const [id, review] of rows.reviews) {
-          if (review.socialAccountId === read.socialAccountId && !seen.has(id)) rows.reviews.delete(id);
+          if (review.socialAccountId === read.socialAccountId && !seen.has(id))
+            rows.reviews.delete(id);
         }
       }),
     facts: (reviewId) => Effect.sync(() => Option.fromUndefinedOr(rows.reviews.get(reviewId))),
     purge: (now) =>
       Effect.sync(() => {
         const keptSince = ms(now) - Duration.toMillis(reviewsKeptFor);
-        for (const [id, review] of rows.reviews) if (ms(review.updatedAt) < keptSince) rows.reviews.delete(id);
+        for (const [id, review] of rows.reviews)
+          if (ms(review.updatedAt) < keptSince) rows.reviews.delete(id);
       }),
     forgetSocialAccount: (socialAccountId) =>
       Effect.sync(() => {
         calls.push(`forgetSocialAccount:${socialAccountId}`);
-        for (const [id, review] of rows.reviews) if (review.socialAccountId === socialAccountId) rows.reviews.delete(id);
-        for (const [id, doubt] of rows.doubts) if (doubt.socialAccountId === socialAccountId) rows.doubts.delete(id);
+        for (const [id, review] of rows.reviews)
+          if (review.socialAccountId === socialAccountId) rows.reviews.delete(id);
+        for (const [id, doubt] of rows.doubts)
+          if (doubt.socialAccountId === socialAccountId) rows.doubts.delete(id);
       }),
     removeWorkspace: (workspaceId) =>
       Effect.sync(() => {
@@ -155,13 +159,16 @@ export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubt
         for (const [id, review] of rows.reviews) {
           if (review.workspaceId !== workspaceId) continue;
           rows.reviews.delete(id);
-          for (const [replyId, doubt] of rows.doubts) if (doubt.reviewId === id) rows.doubts.delete(replyId);
+          for (const [replyId, doubt] of rows.doubts)
+            if (doubt.reviewId === id) rows.doubts.delete(replyId);
         }
       }),
     doubt: (doubt) => Effect.sync(() => void rows.doubts.set(doubt.replyId, doubt)),
     settle: (replyId) => Effect.sync(() => void rows.doubts.delete(replyId)),
     doubts: (socialAccountId) =>
-      Effect.sync(() => [...rows.doubts.values()].filter((doubt) => doubt.socialAccountId === socialAccountId)),
+      Effect.sync(() =>
+        [...rows.doubts.values()].filter((doubt) => doubt.socialAccountId === socialAccountId),
+      ),
     withdrawn: (reviewId) =>
       Effect.sync(() => {
         const review = rows.reviews.get(reviewId);
@@ -173,12 +180,15 @@ export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubt
           .filter(
             (review) =>
               review.workspaceId === workspaceId &&
-              (filter.socialAccountId === undefined || review.socialAccountId === filter.socialAccountId) &&
+              (filter.socialAccountId === undefined ||
+                review.socialAccountId === filter.socialAccountId) &&
               (filter.reviewId === undefined || review.reviewId === filter.reviewId),
           )
           .map((review) => ({ at: review.updatedAt, id: review.reviewId, review }))
           .sort(newestFirst)
-          .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));
+          .filter((entry) =>
+            Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),
+          );
         const entries = all.slice(0, page.take);
         const last = entries.at(-1);
         return {

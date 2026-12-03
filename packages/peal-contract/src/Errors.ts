@@ -30,7 +30,8 @@ export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()(
   { ...errorEnvelope },
   {
     httpApiStatus: 401,
-    description: "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+    description:
+      "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
   },
 ) {}
 
@@ -41,7 +42,9 @@ export class Forbidden extends Schema.TaggedError<Forbidden>()(
     ...errorEnvelope,
     /** The permission the caller lacks (`post:schedule`), when one is the reason. */
     permission: Schema.optionalKey(Schema.String),
-    reason: Schema.optionalKey(Schema.Literals(["missingPermission", "secondStepRequired", "personRequired"])),
+    reason: Schema.optionalKey(
+      Schema.Literals(["missingPermission", "secondStepRequired", "personRequired"]),
+    ),
   },
   {
     httpApiStatus: 403,
@@ -95,7 +98,10 @@ export class InvalidRequest extends Schema.TaggedError<InvalidRequest>()(
 export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
   "InvalidCursor",
   { ...errorEnvelope },
-  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description: "The cursor is not one this list gave. Start again from the first page.",
+  },
 ) {}
 
 /** The idempotency key came first with another request. */
@@ -131,7 +137,11 @@ export class RateLimited extends Schema.TaggedError<RateLimited>()(
 export class InvalidDateRange extends Schema.TaggedError<InvalidDateRange>()(
   "InvalidDateRange",
   { ...errorEnvelope },
-  { httpApiStatus: 400, description: "The range of days ends before it starts, or spans more days than the endpoint counts." },
+  {
+    httpApiStatus: 400,
+    description:
+      "The range of days ends before it starts, or spans more days than the endpoint counts.",
+  },
 ) {}
 
 export class ShortLinkNotFound extends Schema.TaggedError<ShortLinkNotFound>()(
@@ -157,7 +167,10 @@ export class ConnectLinkNotFound extends Schema.TaggedError<ConnectLinkNotFound>
 export class TooManyConnectLinks extends Schema.TaggedError<TooManyConnectLinks>()(
   "TooManyConnectLinks",
   { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
-  { httpApiStatus: 409, description: "The workspace has as many connect links waiting as it may: revoke one first." },
+  {
+    httpApiStatus: 409,
+    description: "The workspace has as many connect links waiting as it may: revoke one first.",
+  },
 ) {}
 
 export class PlatformNotSupported extends Schema.TaggedError<PlatformNotSupported>()(
@@ -188,12 +201,19 @@ export class MediaTooLarge extends Schema.TaggedError<MediaTooLarge>()(
     kind: Schema.optionalKey(Schema.String),
     maxByteSize: Schema.optionalKey(Schema.Int),
   },
-  { httpApiStatus: 413, description: "The file is larger than Peal stores for its kind (`maxByteSize`)." },
+  {
+    httpApiStatus: 413,
+    description: "The file is larger than Peal stores for its kind (`maxByteSize`).",
+  },
 ) {}
 
 export class AltTextTooLong extends Schema.TaggedError<AltTextTooLong>()(
   "AltTextTooLong",
-  { ...errorEnvelope, length: Schema.optionalKey(Schema.Int), maxLength: Schema.optionalKey(Schema.Int) },
+  {
+    ...errorEnvelope,
+    length: Schema.optionalKey(Schema.Int),
+    maxLength: Schema.optionalKey(Schema.Int),
+  },
   { httpApiStatus: 400, description: "The description is longer than Peal keeps." },
 ) {}
 
@@ -205,19 +225,32 @@ export class StorageFull extends Schema.TaggedError<StorageFull>()(
     used: Schema.optionalKey(Schema.Int),
     requested: Schema.optionalKey(Schema.Int),
   },
-  { httpApiStatus: 402, description: "The workspace's storage has no room for this file: delete files, or move to a larger plan." },
+  {
+    httpApiStatus: 402,
+    description:
+      "The workspace's storage has no room for this file: delete files, or move to a larger plan.",
+  },
 ) {}
 
 export class UploadExpired extends Schema.TaggedError<UploadExpired>()(
   "UploadExpired",
   { ...errorEnvelope },
-  { httpApiStatus: 410, description: "The upload was not finished in time. Create the file again." },
+  {
+    httpApiStatus: 410,
+    description: "The upload was not finished in time. Create the file again.",
+  },
 ) {}
 
 export class MediaRejected extends Schema.TaggedError<MediaRejected>()(
   "MediaRejected",
-  { ...errorEnvelope, reason: Schema.optionalKey(Schema.Literals(["sizeMismatch", "typeMismatch"])) },
-  { httpApiStatus: 422, description: "The stored file was not the one declared (`reason`), and was deleted." },
+  {
+    ...errorEnvelope,
+    reason: Schema.optionalKey(Schema.Literals(["sizeMismatch", "typeMismatch"])),
+  },
+  {
+    httpApiStatus: 422,
+    description: "The stored file was not the one declared (`reason`), and was deleted.",
+  },
 ) {}
 
 export class UploadNotPending extends Schema.TaggedError<UploadNotPending>()(
@@ -229,13 +262,20 @@ export class UploadNotPending extends Schema.TaggedError<UploadNotPending>()(
 export class PartsNotOpen extends Schema.TaggedError<PartsNotOpen>()(
   "PartsNotOpen",
   { ...errorEnvelope },
-  { httpApiStatus: 409, description: "The file's parts cannot be signed yet. Ask again in a moment." },
+  {
+    httpApiStatus: 409,
+    description: "The file's parts cannot be signed yet. Ask again in a moment.",
+  },
 ) {}
 
 export class MediaInUse extends Schema.TaggedError<MediaInUse>()(
   "MediaInUse",
   { ...errorEnvelope },
-  { httpApiStatus: 409, description: "A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off." },
+  {
+    httpApiStatus: 409,
+    description:
+      "A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off.",
+  },
 ) {}
 
 // Posts.
@@ -254,41 +294,66 @@ export class TargetNotFound extends Schema.TaggedError<TargetNotFound>()(
 
 export class InvalidTransition extends Schema.TaggedError<InvalidTransition>()(
   "InvalidTransition",
-  { ...errorEnvelope, status: Schema.optionalKey(Schema.String), action: Schema.optionalKey(Schema.String) },
-  { httpApiStatus: 409, description: "Where the post stands (`status`) does not allow this (`action`)." },
+  {
+    ...errorEnvelope,
+    status: Schema.optionalKey(Schema.String),
+    action: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 409,
+    description: "Where the post stands (`status`) does not allow this (`action`).",
+  },
 ) {}
 
 export class DuplicateSocialAccount extends Schema.TaggedError<DuplicateSocialAccount>()(
   "DuplicateSocialAccount",
   { ...errorEnvelope },
-  { httpApiStatus: 400, description: "The post names a social account, or a target id, more than once." },
+  {
+    httpApiStatus: 400,
+    description: "The post names a social account, or a target id, more than once.",
+  },
 ) {}
 
 export class ContentRejected extends Schema.TaggedError<ContentRejected>()(
   "ContentRejected",
-  { ...errorEnvelope, violations: Schema.optionalKey(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))) },
+  {
+    ...errorEnvelope,
+    violations: Schema.Record(Schema.String, Schema.Unknown).pipe(Schema.Array, Schema.optionalKey),
+  },
   {
     httpApiStatus: 422,
-    description: "What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
+    description:
+      "What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
   },
 ) {}
 
 export class ScheduleInPast extends Schema.TaggedError<ScheduleInPast>()(
   "ScheduleInPast",
-  { ...errorEnvelope, at: Schema.optionalKey(Schema.DateTimeUtc), now: Schema.optionalKey(Schema.DateTimeUtc) },
+  {
+    ...errorEnvelope,
+    at: Schema.optionalKey(Schema.DateTimeUtc),
+    now: Schema.optionalKey(Schema.DateTimeUtc),
+  },
   { httpApiStatus: 422, description: "The time asked for passed more than a minute ago." },
 ) {}
 
 export class SlotTaken extends Schema.TaggedError<SlotTaken>()(
   "SlotTaken",
   { ...errorEnvelope },
-  { httpApiStatus: 409, description: "Another post holds this time of the queue. Pick another time." },
+  {
+    httpApiStatus: 409,
+    description: "Another post holds this time of the queue. Pick another time.",
+  },
 ) {}
 
 export class SlotNeedsTime extends Schema.TaggedError<SlotNeedsTime>()(
   "SlotNeedsTime",
   { ...errorEnvelope },
-  { httpApiStatus: 422, description: "A queue's slot is a time: give one, not now. Only a queue has a next free time: name one." },
+  {
+    httpApiStatus: 422,
+    description:
+      "A queue's slot is a time: give one, not now. Only a queue has a next free time: name one.",
+  },
 ) {}
 
 export class QueueNotFound extends Schema.TaggedError<QueueNotFound>()(
@@ -300,12 +365,19 @@ export class QueueNotFound extends Schema.TaggedError<QueueNotFound>()(
 export class QueueHasNoRoom extends Schema.TaggedError<QueueHasNoRoom>()(
   "QueueHasNoRoom",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.Literals(["noSlots", "full"])) },
-  { httpApiStatus: 409, description: "The queue has no free time within a year: it has no times, or every one is held." },
+  {
+    httpApiStatus: 409,
+    description: "The queue has no free time within a year: it has no times, or every one is held.",
+  },
 ) {}
 
 export class PlanLimitReached extends Schema.TaggedError<PlanLimitReached>()(
   "PlanLimitReached",
-  { ...errorEnvelope, month: Schema.optionalKey(Schema.String), reason: Schema.optionalKey(Schema.Literals(["monthFull", "overPlan"])) },
+  {
+    ...errorEnvelope,
+    month: Schema.optionalKey(Schema.String),
+    reason: Schema.optionalKey(Schema.Literals(["monthFull", "overPlan"])),
+  },
   {
     httpApiStatus: 402,
     description:
@@ -321,19 +393,30 @@ export class EmptyPart extends Schema.TaggedError<EmptyPart>()(
 
 export class UnknownSocialAccounts extends Schema.TaggedError<UnknownSocialAccounts>()(
   "UnknownSocialAccounts",
-  { ...errorEnvelope, socialAccountIds: Schema.optionalKey(Schema.Array(Schema.String)) },
-  { httpApiStatus: 422, description: "The post names social accounts the workspace has not connected, or that take no posts." },
+  { ...errorEnvelope, socialAccountIds: Schema.String.pipe(Schema.Array, Schema.optionalKey) },
+  {
+    httpApiStatus: 422,
+    description:
+      "The post names social accounts the workspace has not connected, or that take no posts.",
+  },
 ) {}
 
 export class UnknownMedia extends Schema.TaggedError<UnknownMedia>()(
   "UnknownMedia",
-  { ...errorEnvelope, mediaIds: Schema.optionalKey(Schema.Array(Schema.String)) },
-  { httpApiStatus: 422, description: "The post shows files that are not the workspace's, or not ready yet." },
+  { ...errorEnvelope, mediaIds: Schema.String.pipe(Schema.Array, Schema.optionalKey) },
+  {
+    httpApiStatus: 422,
+    description: "The post shows files that are not the workspace's, or not ready yet.",
+  },
 ) {}
 
 export class DuplicatePost extends Schema.TaggedError<DuplicatePost>()(
   "DuplicatePost",
-  { ...errorEnvelope, socialAccountId: Schema.optionalKey(Schema.String), postId: Schema.optionalKey(Schema.String) },
+  {
+    ...errorEnvelope,
+    socialAccountId: Schema.optionalKey(Schema.String),
+    postId: Schema.optionalKey(Schema.String),
+  },
   {
     httpApiStatus: 409,
     description:
@@ -344,7 +427,10 @@ export class DuplicatePost extends Schema.TaggedError<DuplicatePost>()(
 export class CallInFlight extends Schema.TaggedError<CallInFlight>()(
   "CallInFlight",
   { ...errorEnvelope },
-  { httpApiStatus: 409, description: "A call to a platform is under way for this post. Try again in a moment." },
+  {
+    httpApiStatus: 409,
+    description: "A call to a platform is under way for this post. Try again in a moment.",
+  },
 ) {}
 
 export class LastTargetLeft extends Schema.TaggedError<LastTargetLeft>()(
@@ -356,13 +442,19 @@ export class LastTargetLeft extends Schema.TaggedError<LastTargetLeft>()(
 export class ApprovalChanged extends Schema.TaggedError<ApprovalChanged>()(
   "ApprovalChanged",
   { ...errorEnvelope },
-  { httpApiStatus: 409, description: "The post or its approval request changed since it was read. Read it again." },
+  {
+    httpApiStatus: 409,
+    description: "The post or its approval request changed since it was read. Read it again.",
+  },
 ) {}
 
 export class NotChangeable extends Schema.TaggedError<NotChangeable>()(
   "NotChangeable",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
-  { httpApiStatus: 409, description: "The live post cannot be changed on this social account now: `reason` says why." },
+  {
+    httpApiStatus: 409,
+    description: "The live post cannot be changed on this social account now: `reason` says why.",
+  },
 ) {}
 
 export class TooManyTags extends Schema.TaggedError<TooManyTags>()(
@@ -394,19 +486,32 @@ export class SocialAccountSetNotFound extends Schema.TaggedError<SocialAccountSe
 export class NameInUse extends Schema.TaggedError<NameInUse>()(
   "NameInUse",
   { ...errorEnvelope, name: Schema.optionalKey(Schema.String) },
-  { httpApiStatus: 409, description: "Another of the workspace's things of this kind has this name, whatever its case." },
+  {
+    httpApiStatus: 409,
+    description: "Another of the workspace's things of this kind has this name, whatever its case.",
+  },
 ) {}
 
 export class LimitReached extends Schema.TaggedError<LimitReached>()(
   "LimitReached",
-  { ...errorEnvelope, kind: Schema.optionalKey(Schema.String), maximum: Schema.optionalKey(Schema.Int) },
-  { httpApiStatus: 409, description: "The workspace keeps as many of these as it may (`maximum`): remove one first." },
+  {
+    ...errorEnvelope,
+    kind: Schema.optionalKey(Schema.String),
+    maximum: Schema.optionalKey(Schema.Int),
+  },
+  {
+    httpApiStatus: 409,
+    description: "The workspace keeps as many of these as it may (`maximum`): remove one first.",
+  },
 ) {}
 
 export class OptionsWithoutSocialAccount extends Schema.TaggedError<OptionsWithoutSocialAccount>()(
   "OptionsWithoutSocialAccount",
   { ...errorEnvelope, socialAccountId: Schema.optionalKey(Schema.String) },
-  { httpApiStatus: 422, description: "The set gives options for a social account it does not hold." },
+  {
+    httpApiStatus: 422,
+    description: "The set gives options for a social account it does not hold.",
+  },
 ) {}
 
 // Webhooks.
@@ -422,11 +527,14 @@ export class InvalidWebhookUrl extends Schema.TaggedError<InvalidWebhookUrl>()(
   {
     ...errorEnvelope,
     /** `malformed`: not a URL; `notHttps`: not HTTPS, or a port other than 443; `credentials`: a user name or a password; `tooLong`: over 2,048 characters. */
-    problem: Schema.optionalKey(Schema.Literals(["malformed", "notHttps", "credentials", "tooLong"])),
+    problem: Schema.optionalKey(
+      Schema.Literals(["malformed", "notHttps", "credentials", "tooLong"]),
+    ),
   },
   {
     httpApiStatus: 422,
-    description: "The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong.",
+    description:
+      "The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong.",
   },
 ) {}
 
@@ -439,7 +547,8 @@ export class WebhookUrlNotDeliverable extends Schema.TaggedError<WebhookUrlNotDe
   },
   {
     httpApiStatus: 422,
-    description: "Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`).",
+    description:
+      "Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`).",
   },
 ) {}
 
@@ -484,7 +593,8 @@ export class TooManyWebhookTests extends Schema.TaggedError<TooManyWebhookTests>
   { ...errorEnvelope, retryAfterSeconds: Schema.optionalKey(Schema.Int) },
   {
     httpApiStatus: 429,
-    description: "The workspace sent all the test events and resends it may this hour. Try again after `retryAfterSeconds`.",
+    description:
+      "The workspace sent all the test events and resends it may this hour. Try again after `retryAfterSeconds`.",
   },
 ) {}
 
@@ -492,7 +602,8 @@ export class TooManyWebhookTests extends Schema.TaggedError<TooManyWebhookTests>
 export const workspaceHeaders = {
   "peal-workspace": Schema.optionalKey(
     Schema.String.annotate({
-      description: "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.",
+      description:
+        "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.",
     }),
   ),
 };

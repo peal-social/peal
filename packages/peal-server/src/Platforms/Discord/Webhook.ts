@@ -6,11 +6,11 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { PlatformHttp } from "../PlatformHttp.ts";
 import { type SdkFailure, sdkFailureOf } from "../SdkFailure.ts";
 import { type Limits, withLimits, withSdk } from "../SdkHttp.ts";
 
@@ -67,7 +67,12 @@ export const webhookOfSecret = (secret: string): Option.Option<Webhook> => {
 // request before it leaves (the token in the path is the credential).
 const withoutAuthorization = <A, E, R>(call: Effect.Effect<A, E, R>) =>
   Effect.updateService(call, HttpClient.HttpClient, (client) =>
-    HttpClient.mapRequest(client, (request) => request.pipe(HttpClientRequest.removeHeader("authorization"), HttpClientRequest.setHeader("user-agent", userAgent))),
+    HttpClient.mapRequest(client, (request) =>
+      request.pipe(
+        HttpClientRequest.removeHeader("authorization"),
+        HttpClientRequest.setHeader("user-agent", userAgent),
+      ),
+    ),
   );
 
 /** Runs one SDK webhook call at `api`, failing with how it failed. */
@@ -76,7 +81,10 @@ export const onWebhook =
   <A, E, R>(call: Effect.Effect<A, E, R>) =>
     call.pipe(
       withoutAuthorization,
-      withSdk({ credentials: Credentials, retry: Retry }, { token: Redacted.make(""), tokenType: "Bot", apiBaseUrl: api }),
+      withSdk(
+        { credentials: Credentials, retry: Retry },
+        { token: Redacted.make(""), tokenType: "Bot", apiBaseUrl: api },
+      ),
       withLimits(limits),
       Effect.provideService(PlatformHttp, http),
       Effect.mapError(sdkFailureOf),
@@ -97,7 +105,9 @@ const ErrorBody = Schema.Struct({ code: Schema.Number });
 const RateLimitBody = Schema.Struct({ retry_after: Schema.Number });
 
 /** Discord's own error number in a refusal, if the answer is Discord's. */
-export const codeOf = (failure: Extract<SdkFailure, { readonly _tag: "Answered" }>): number | null => {
+export const codeOf = (
+  failure: Extract<SdkFailure, { readonly _tag: "Answered" }>,
+): number | null => {
   const fromBody = Schema.decodeUnknownOption(ErrorBody)(failure.body);
   if (Option.isSome(fromBody)) return fromBody.value.code;
   const number = failure.code === null ? Number.NaN : Number(failure.code);
@@ -116,26 +126,31 @@ export const codeOf = (failure: Extract<SdkFailure, { readonly _tag: "Answered" 
 export const refusalOf = (failure: Extract<SdkFailure, { readonly _tag: "Answered" }>) => {
   if (failure.status === 429) {
     const wait = Schema.decodeUnknownOption(RateLimitBody)(failure.body);
-    return new RateLimited({
+    return RateLimited.make({
       code: null,
-      retryAfterMillis: Option.isSome(wait) ? Math.ceil(wait.value.retry_after * 1000) : failure.retryAfterMillis,
+      retryAfterMillis: Option.isSome(wait)
+        ? Math.ceil(wait.value.retry_after * 1000)
+        : failure.retryAfterMillis,
     });
   }
   if (failure.status >= 500) return null;
   const code = codeOf(failure);
   if (code === null) return null;
-  if ((failure.status === 401 || failure.status === 403 || failure.status === 404) && (code === codes.unknownWebhook || code === codes.invalidWebhookToken)) {
-    return new TokenRefused();
+  if (
+    (failure.status === 401 || failure.status === 403 || failure.status === 404) &&
+    (code === codes.unknownWebhook || code === codes.invalidWebhookToken)
+  ) {
+    return TokenRefused.make();
   }
   switch (code) {
     case codes.requestTooLarge:
     case codes.fileTooLarge:
-      return new MediaRefused({ code: "tooLarge" });
+      return MediaRefused.make({ code: "tooLarge" });
     case codes.forumNeedsThread:
-      return new ContentRefused({ code: "forumThreadNameRequired" });
+      return ContentRefused.make({ code: "forumThreadNameRequired" });
     case codes.threadsOnlyInForums:
-      return new ContentRefused({ code: "threadNameNotTaken" });
+      return ContentRefused.make({ code: "threadNameNotTaken" });
     default:
-      return new ContentRefused({ code: `discord${code}` });
+      return ContentRefused.make({ code: `discord${code}` });
   }
 };

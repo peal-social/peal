@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
-import type { NetworkAdapter } from "../../Ads/NetworkAdapter.ts";
 import { modesConfig } from "../../Ads/AdsSettings.ts";
+import type { NetworkAdapter } from "../../Ads/NetworkAdapter.ts";
 import { metaSettings } from "../Meta/MetaSettings.ts";
 import { metaAdsNetwork } from "./MetaAdsNetwork.ts";
 
@@ -16,7 +16,11 @@ export const metaNetworks = Effect.gen(function* () {
   const modes = yield* modesConfig;
   const entries: { meta?: NetworkAdapter } = {};
   if (settings.meta !== null && modes.meta !== "off") {
-    entries.meta = yield* metaAdsNetwork({ app: settings.meta, hosts: settings.hosts, mode: modes.meta });
+    entries.meta = yield* metaAdsNetwork({
+      app: settings.meta,
+      hosts: settings.hosts,
+      mode: modes.meta,
+    });
   }
   return entries;
 }).pipe(Effect.orDie);

@@ -38,7 +38,12 @@ describe("the gate in one process", () => {
       const gate = yield* Gate;
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
       // The first account's call waits until the second account's call ran.
-      const second = yield* Effect.forkChild(gate.serial(a2, Ref.update(log, (lines) => [...lines, "a2"])));
+      const second = yield* Effect.forkChild(
+        gate.serial(
+          a2,
+          Ref.update(log, (lines) => [...lines, "a2"]),
+        ),
+      );
       const first = yield* Effect.forkChild(
         gate.serial(
           a1,

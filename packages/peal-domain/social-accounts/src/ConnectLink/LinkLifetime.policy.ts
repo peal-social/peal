@@ -20,7 +20,10 @@ import { retention } from "./Rules.ts";
 export class LinkLifetime extends Domain.Policy(
   "LinkLifetime",
   { from: ConnectLink, on: [LinkCreated, LinkCompleted, LinkRevoked, LinkExpired, LinkForgotten] },
-  { description: "Expires connect links, frees the place of those over, and removes them 30 days later." },
+  {
+    description:
+      "Expires connect links, frees the place of those over, and removes them 30 days later.",
+  },
 ) {}
 
 export const LinkLifetimeLive = LinkLifetime.toLayer(
@@ -31,14 +34,22 @@ export const LinkLifetimeLive = LinkLifetime.toLayer(
       const linkId = source.id;
       switch (event._tag) {
         case "LinkCreated":
-          yield* links.schedule(new ExpireLink({ linkId }), { at: event.expiresAt, commandId: `expire:${linkId}` });
+          yield* links.schedule(ExpireLink.make({ linkId }), {
+            at: event.expiresAt,
+            commandId: `expire:${linkId}`,
+          });
           return;
         case "LinkForgotten":
-          yield* links.rewrite(source, new DropLink(), { rewriteId: `drop:${linkId}` }).pipe(Effect.orDie);
+          yield* links
+            .rewrite(source, DropLink.make(), { rewriteId: `drop:${linkId}` })
+            .pipe(Effect.orDie);
           return;
         default:
-          yield* slots.send(new ReleaseLinkSlot({ workspaceId: event.workspaceId, linkId }));
-          yield* links.schedule(new ForgetLink({ linkId }), { after: retention, commandId: `forget:${linkId}` });
+          yield* slots.send(ReleaseLinkSlot.make({ workspaceId: event.workspaceId, linkId }));
+          yield* links.schedule(ForgetLink.make({ linkId }), {
+            after: retention,
+            commandId: `forget:${linkId}`,
+          });
       }
     });
   }),

@@ -40,7 +40,10 @@ export class ArticleLedger extends Domain.Projection(
       ArticleDeleted,
     ],
   },
-  { description: "Every workspace's articles, their status and the files they show, for the list, deletions and erasure." },
+  {
+    description:
+      "Every workspace's articles, their status and the files they show, for the list, deletions and erasure.",
+  },
 ) {}
 
 /**

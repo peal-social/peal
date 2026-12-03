@@ -19,7 +19,9 @@ import { defaultPageSize, InvalidCursor, maxPageSize } from "./List.query.ts";
 export const withoutExcerpts = (row: Row): Row => ({
   ...row,
   attempts: row.attempts.map((attempt) =>
-    attempt.outcome._tag === "Answered" ? { ...attempt, outcome: { ...attempt.outcome, excerpt: null } } : attempt,
+    attempt.outcome._tag === "Answered"
+      ? { ...attempt, outcome: { ...attempt.outcome, excerpt: null } }
+      : attempt,
   ),
 });
 
@@ -52,7 +54,7 @@ export const DeliveriesLive = Deliveries.toLayer(
     return Effect.fn(function* (input, page) {
       yield* staffOnly();
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       const found = yield* index.page(
         input.workspaceId,
         {

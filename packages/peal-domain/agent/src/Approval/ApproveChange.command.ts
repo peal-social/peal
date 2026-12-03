@@ -15,7 +15,10 @@ import { Status } from "./Change.ts";
 export class DigestMismatch extends Domain.Rejection(
   "DigestMismatch",
   {},
-  { httpApiStatus: 409, description: "The change shown has changed. Read it again before approving." },
+  {
+    httpApiStatus: 409,
+    description: "The change shown has changed. Read it again before approving.",
+  },
 ) {}
 
 /**
@@ -41,7 +44,13 @@ export class ApproveChange extends Domain.Command(
     middleware: [Session, Audited],
     input: { conversationId: ConversationId, approvalId: ApprovalId, digest: Schema.String },
     events: [ChangeApproved],
-    rejects: [MissingPermission, PersonRequired, ConversationNotFound, ApprovalNotPending, DigestMismatch],
+    rejects: [
+      MissingPermission,
+      PersonRequired,
+      ConversationNotFound,
+      ApprovalNotPending,
+      DigestMismatch,
+    ],
     reply: { status: Status },
   },
   {

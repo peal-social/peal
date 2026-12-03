@@ -1,23 +1,29 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
-import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
 import { Gate, ReplyRefused } from "peal-domain-inbox/Gate.external";
 import { moderationAllowed, Platform as InboxPlatform } from "peal-domain-inbox/Platform";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { PlatformCalls } from "../Platforms/Calls.ts";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 import { AccountDirectory } from "./AccountDirectory.ts";
+import {
+  type InboxAdapter,
+  InboxPlatforms,
+  InboxRefused,
+  type Keyed,
+  type Sending,
+} from "./InboxPlatforms.ts";
 import { InboxReader } from "./InboxReader.ts";
-import { type InboxAdapter, InboxPlatforms, InboxRefused, type Keyed, type Sending } from "./InboxPlatforms.ts";
 import { InboxSettings } from "./InboxSettings.ts";
 
 const isInboxPlatform = Schema.is(InboxPlatform);
@@ -31,7 +37,7 @@ export interface Granted {
 }
 
 /** Peal refused the call before any platform was asked, or the gate did not take it: nothing went out. */
-const refused = (reason: FailureReason) => new InboxRefused({ reason });
+const refused = (reason: FailureReason) => InboxRefused.make({ reason });
 
 /**
  * The social accounts' gate as the inbox calls platforms
@@ -79,7 +85,12 @@ export const InboxGateLive = Layer.effect(
                 }
                 const adapter = adapters.of(platform);
                 if (adapter === undefined) return yield* refused("platformUnavailable");
-                return yield* call({ adapter, secret: grant.secret, workspaceId: access.workspaceId, platform });
+                return yield* call({
+                  adapter,
+                  secret: grant.secret,
+                  workspaceId: access.workspaceId,
+                  platform,
+                });
               }),
             isTokenRefused,
           )
@@ -96,14 +107,16 @@ export const InboxGateLive = Layer.effect(
               }
             }),
             // A renewal the platform did not answer, or a gate that did not take the call: nothing went out.
-            Effect.catchTag(["Unavailable", "NotTaken"], () => Effect.fail(refused("platformUnavailable"))),
+            Effect.catchTag(["Unavailable", "NotTaken"], () =>
+              Effect.fail(refused("platformUnavailable")),
+            ),
             Effect.catchTag("Lost", () => Effect.die(new Error("the gate lost the call"))),
           ),
     });
   }),
 );
 
-const toRefused = (error: InboxRefused) => new ReplyRefused({ reason: error.reason });
+const toRefused = (error: InboxRefused) => ReplyRefused.make({ reason: error.reason });
 
 /**
  * The inbox's `Gate`, through {@link InboxGate}. Ids only travel: the text
@@ -127,13 +140,30 @@ export const GateLive = Gate.toLayer(
     const reviews = yield* ReviewStore;
     const conversations = yield* ConversationStore;
 
-    const pendingText = (items: ReadonlyArray<{ readonly id: string; readonly text: string; readonly pending: boolean }>, id: string) =>
-      Option.fromUndefinedOr(items.find((item) => item.id === id && item.pending)?.text);
+    const pendingText = (
+      items: ReadonlyArray<{
+        readonly id: string;
+        readonly text: string;
+        readonly pending: boolean;
+      }>,
+      id: string,
+    ) => Option.fromUndefinedOr(items.find((item) => item.id === id && item.pending)?.text);
 
     const commentCall = Effect.fn(function* (
-      args: { readonly socialAccountId: SocialAccountId; readonly commentId: string; readonly replyId: string; readonly startedAt: never },
+      args: {
+        readonly socialAccountId: SocialAccountId;
+        readonly commentId: string;
+        readonly replyId: string;
+        readonly startedAt: never;
+      },
       lookUp: boolean,
-      pick: (adapter: InboxAdapter) => ((call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>) | undefined,
+      pick: (
+        adapter: InboxAdapter,
+      ) =>
+        | ((
+            call: Keyed & { readonly platformCommentId: string },
+          ) => Effect.Effect<Sending, InboxRefused>)
+        | undefined,
       messages: boolean,
     ) {
       return yield* inbox.through(args.socialAccountId, ({ adapter, secret, workspaceId }) =>
@@ -148,7 +178,8 @@ export const GateLive = Gate.toLayer(
           if (fact === undefined || (!fact.shown && !lookUp)) return yield* refused("commentGone");
           if (messages && !lookUp) {
             const on = yield* reader.messagesSwitch(args.socialAccountId);
-            if (on._tag !== "On" || on.workspaceId !== workspaceId) return yield* refused("messagesOff");
+            if (on._tag !== "On" || on.workspaceId !== workspaceId)
+              return yield* refused("messagesOff");
           }
           return yield* run({
             secret,
@@ -162,11 +193,21 @@ export const GateLive = Gate.toLayer(
     });
 
     const messageCall = Effect.fn(function* (
-      args: { readonly socialAccountId: SocialAccountId; readonly conversationId: string; readonly messageId: string; readonly startedAt: never },
+      args: {
+        readonly socialAccountId: SocialAccountId;
+        readonly conversationId: string;
+        readonly messageId: string;
+        readonly startedAt: never;
+      },
       lookUp: boolean,
-      pick: (
-        adapter: InboxAdapter,
-      ) => ((call: Keyed & { readonly platformConversationId: string; readonly humanAgent?: boolean }) => Effect.Effect<Sending, InboxRefused>) | undefined,
+      pick: (adapter: InboxAdapter) =>
+        | ((
+            call: Keyed & {
+              readonly platformConversationId: string;
+              readonly humanAgent?: boolean;
+            },
+          ) => Effect.Effect<Sending, InboxRefused>)
+        | undefined,
     ) {
       return yield* inbox.through(args.socialAccountId, ({ adapter, secret }) =>
         Effect.gen(function* () {
@@ -177,7 +218,8 @@ export const GateLive = Gate.toLayer(
           if (Option.isNone(text) && !lookUp) return yield* refused("stranded");
           if (!lookUp) {
             const on = yield* reader.messagesSwitch(args.socialAccountId);
-            if (on._tag !== "On" || on.workspaceId !== outgoing.workspaceId) return yield* refused("messagesOff");
+            if (on._tag !== "On" || on.workspaceId !== outgoing.workspaceId)
+              return yield* refused("messagesOff");
           }
           const fact = yield* conversations.facts(ConversationId.make(args.conversationId));
           if (Option.isNone(fact)) return yield* refused("conversationGone");
@@ -188,21 +230,29 @@ export const GateLive = Gate.toLayer(
             idempotencyKey: args.messageId,
             startedAt: args.startedAt,
             // Whether the model let it go under the Human Agent tag, read at delivery.
-            humanAgent: outgoing.items.find((item) => item.id === args.messageId)?.humanAgent ?? false,
+            humanAgent:
+              outgoing.items.find((item) => item.id === args.messageId)?.humanAgent ?? false,
           });
         }),
       );
     });
 
-    const asGate = <A>(effect: Effect.Effect<A, InboxRefused>) => effect.pipe(Effect.mapError(toRefused));
+    const asGate = <A>(effect: Effect.Effect<A, InboxRefused>) =>
+      effect.pipe(Effect.mapError(toRefused));
 
     return {
-      reply: (args) => asGate(commentCall(args as never, false, (adapter) => adapter.comments?.reply, false)),
-      findReply: (args) => asGate(commentCall(args as never, true, (adapter) => adapter.comments?.findReply, false)),
-      replyPrivately: (args) => asGate(commentCall(args as never, false, (adapter) => adapter.privateReplies?.send, true)),
-      findPrivateReply: (args) => asGate(commentCall(args as never, true, (adapter) => adapter.privateReplies?.find, true)),
-      sendMessage: (args) => asGate(messageCall(args as never, false, (adapter) => adapter.messages?.send)),
-      findMessage: (args) => asGate(messageCall(args as never, true, (adapter) => adapter.messages?.find)),
+      reply: (args) =>
+        asGate(commentCall(args as never, false, (adapter) => adapter.comments?.reply, false)),
+      findReply: (args) =>
+        asGate(commentCall(args as never, true, (adapter) => adapter.comments?.findReply, false)),
+      replyPrivately: (args) =>
+        asGate(commentCall(args as never, false, (adapter) => adapter.privateReplies?.send, true)),
+      findPrivateReply: (args) =>
+        asGate(commentCall(args as never, true, (adapter) => adapter.privateReplies?.find, true)),
+      sendMessage: (args) =>
+        asGate(messageCall(args as never, false, (adapter) => adapter.messages?.send)),
+      findMessage: (args) =>
+        asGate(messageCall(args as never, true, (adapter) => adapter.messages?.find)),
       replyToReview: (args) =>
         asGate(
           inbox.through(args.socialAccountId, ({ adapter, secret }) =>
@@ -238,7 +288,11 @@ export const GateLive = Gate.toLayer(
                 if (args.action === "delete") return {};
                 return yield* refused("commentGone");
               }
-              yield* adapter.moderate({ secret, platformCommentId: fact.platformCommentId, action: args.action });
+              yield* adapter.moderate({
+                secret,
+                platformCommentId: fact.platformCommentId,
+                action: args.action,
+              });
               return {};
             }),
           ),
@@ -264,7 +318,9 @@ export const GateLive = Gate.toLayer(
               // A platform that tells the server nothing has nothing to stop.
               if (unfollow === undefined) return {};
               // A Page's subscription is the Page's, shared by every Peal account on it: kept while another still wants its messages.
-              const others = (yield* directory.of(platform, secret.account?.id ?? "")).filter((each) => each !== args.socialAccountId);
+              const others = (yield* directory.of(platform, secret.account?.id ?? "")).filter(
+                (each) => each !== args.socialAccountId,
+              );
               for (const other of others) {
                 if ((yield* reader.messagesSwitch(other))._tag === "On") return {};
               }
@@ -280,14 +336,22 @@ export const GateLive = Gate.toLayer(
               const calls = adapter.reviews;
               if (calls === undefined) return { _tag: "Unknown" as const };
               const outgoing = yield* reader.review(args.reviewId);
-              const text = Option.fromUndefinedOr(outgoing.items.find((item) => item.id === args.replyId)?.text);
+              const text = Option.fromUndefinedOr(
+                outgoing.items.find((item) => item.id === args.replyId)?.text,
+              );
               const fact = yield* reviews.facts(args.reviewId);
               if (Option.isNone(text) || Option.isNone(fact)) return { _tag: "Unknown" as const };
-              const found = yield* calls.findReply({ secret, platformReviewId: fact.value.platformReviewId, text: text.value });
+              const found = yield* calls.findReply({
+                secret,
+                platformReviewId: fact.value.platformReviewId,
+                text: text.value,
+              });
               return { _tag: found };
             }),
           )
-          .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "Unknown" as const }))),
+          .pipe(
+            Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "Unknown" as const })),
+          ),
     };
   }),
 );

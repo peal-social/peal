@@ -1,18 +1,18 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Starter } from "../Post/Behalf.ts";
 import { QueueId } from "../Queue/Slot.id.ts";
 import { TargetOptionsSchema } from "../Rules/TargetOptions.ts";
 import { FeedAddress } from "./Address.ts";
-import { FeedAddressRefused } from "./FeedAddressRefused.rejection.ts";
 import { FeedId } from "./Feed.id.ts";
-import { FeedReadsLimited, FeedFollowed, ReadAsked, TooManyFeeds } from "./Follows.aggregate.ts";
+import { FeedAddressRefused } from "./FeedAddressRefused.rejection.ts";
 import { FeedTemplateInvalid } from "./FeedTemplateInvalid.rejection.ts";
+import { FeedReadsLimited, FeedFollowed, ReadAsked, TooManyFeeds } from "./Follows.aggregate.ts";
 
 /**
  * How a feed's items become posts: drafts, or posts on a queue's next free
@@ -25,16 +25,23 @@ export const Mode = Schema.Union([
 export type Mode = typeof Mode.Type;
 
 /** A social account a feed's posts go to, with the options they take there. */
-export const FeedSocialAccount = Schema.Struct({ socialAccountId: SocialAccountId, options: Schema.optionalKey(TargetOptionsSchema) });
+export const FeedSocialAccount = Schema.Struct({
+  socialAccountId: SocialAccountId,
+  options: Schema.optionalKey(TargetOptionsSchema),
+});
 export type FeedSocialAccount = typeof FeedSocialAccount.Type;
 
 /** The social accounts a feed's posts go to: one at least, each once. */
 export const FeedSocialAccounts = Schema.Array(FeedSocialAccount).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(50),
-  Schema.makeFilter((socialAccounts: ReadonlyArray<FeedSocialAccount>) => new Set(socialAccounts.map((each) => each.socialAccountId)).size === socialAccounts.length, {
-    expected: "each social account once",
-  }),
+  Schema.makeFilter(
+    (socialAccounts: ReadonlyArray<FeedSocialAccount>) =>
+      new Set(socialAccounts.map((each) => each.socialAccountId)).size === socialAccounts.length,
+    {
+      expected: "each social account once",
+    },
+  ),
 );
 
 /** What a member writes of a feed beside its address. */
@@ -75,7 +82,14 @@ export class CreateFeed extends Domain.Command(
     middleware: [Session, Audited],
     input: { feedId: FeedId, workspaceId: WorkspaceId, address: FeedAddress, ...FeedDetails },
     events: [FeedStarted, FeedFollowed, ReadAsked],
-    rejects: [MissingPermission, FeedExists, FeedAddressRefused, FeedTemplateInvalid, TooManyFeeds, FeedReadsLimited],
+    rejects: [
+      MissingPermission,
+      FeedExists,
+      FeedAddressRefused,
+      FeedTemplateInvalid,
+      TooManyFeeds,
+      FeedReadsLimited,
+    ],
     reply: { status: Schema.Literals(["active", "paused", "stopped"]) },
   },
   {

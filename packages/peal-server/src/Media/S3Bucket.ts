@@ -2,8 +2,6 @@ import * as S3 from "@distilled.cloud/s3";
 import { Credentials } from "@distilled.cloud/s3/Credentials";
 import { Endpoint } from "@distilled.cloud/s3/Endpoint";
 import { presignRequest } from "@distilled.cloud/s3/Presign";
-import { Bucket, FolderNotOwned } from "peal-domain-media/Systems/Bucket.external";
-import { Signer } from "peal-domain-media/Systems/Signer";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -12,6 +10,8 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
+import { Bucket, FolderNotOwned } from "peal-domain-media/Systems/Bucket.external";
+import { Signer } from "peal-domain-media/Systems/Signer";
 import { memoryFolderRecord, postgresFolderRecord } from "./FolderRecord.ts";
 import { s3MarkerStore } from "./OwnerMarker.ts";
 import { Ownership, OwnershipLive } from "./Ownership.ts";
@@ -45,7 +45,9 @@ export const s3Settings = Effect.gen(function* () {
   if (Option.isNone(endpoint)) return Option.none<S3Settings>();
   return Option.some<S3Settings>({
     endpoint: endpoint.value,
-    publicEndpoint: yield* Config.String("PEAL_S3_PUBLIC_ENDPOINT").pipe(Config.withDefault(endpoint.value)),
+    publicEndpoint: yield* Config.String("PEAL_S3_PUBLIC_ENDPOINT").pipe(
+      Config.withDefault(endpoint.value),
+    ),
     bucket: yield* Config.String("PEAL_S3_BUCKET").pipe(Config.withDefault("peal-media")),
     region: yield* Config.String("PEAL_S3_REGION").pipe(Config.withDefault("us-east-1")),
     accessKeyId: yield* Config.Redacted("PEAL_S3_ACCESS_KEY_ID"),
@@ -95,17 +97,21 @@ export const s3BucketOwnedBy = (settings: S3Settings) =>
       // Runs a delete only while the folder is this database's.
       const owned = <A>(call: Effect.Effect<A>) =>
         Effect.flatMap(ownership.check, (verdict) =>
-          verdict._tag === "Owned" ? call : Effect.fail(new FolderNotOwned({ reason: verdict.reason })),
+          verdict._tag === "Owned"
+            ? call
+            : Effect.fail(FolderNotOwned.make({ reason: verdict.reason })),
         );
       const Bucket = settings.bucket;
       const at = (key: string) => `${settings.prefix}${key}`;
       const run = <A, E, R>(call: Effect.Effect<A, E, R>) =>
-        call.pipe(Effect.provide(services), Effect.orDie) as Effect.Effect<A, never, never>;
+        call.pipe(Effect.provide(services), Effect.orDie);
       return {
         open: ({ key, contentType }) =>
           run(S3.createMultipartUpload({ Bucket, Key: at(key), ContentType: contentType })).pipe(
             Effect.flatMap(({ UploadId }) =>
-              UploadId === undefined ? Effect.die(new Error("The store opened no upload")) : Effect.succeed({ uploadId: UploadId }),
+              UploadId === undefined
+                ? Effect.die(new Error("The store opened no upload"))
+                : Effect.succeed({ uploadId: UploadId }),
             ),
           ),
         inspect: ({ key, byteSize, parts }) =>
@@ -124,7 +130,10 @@ export const s3BucketOwnedBy = (settings: S3Settings) =>
                 listed.every(
                   (part, index) =>
                     part.PartNumber === index + 1 &&
-                    part.Size === (index + 1 === planned ? byteSize - parts.partSize * (planned - 1) : parts.partSize),
+                    part.Size ===
+                      (index + 1 === planned
+                        ? byteSize - parts.partSize * (planned - 1)
+                        : parts.partSize),
                 );
               if (complete) {
                 yield* run(
@@ -132,7 +141,12 @@ export const s3BucketOwnedBy = (settings: S3Settings) =>
                     Bucket,
                     Key: at(key),
                     UploadId: parts.uploadId,
-                    MultipartUpload: { Parts: listed.map((part) => ({ PartNumber: part.PartNumber, ETag: part.ETag })) },
+                    MultipartUpload: {
+                      Parts: listed.map((part) => ({
+                        PartNumber: part.PartNumber,
+                        ETag: part.ETag,
+                      })),
+                    },
                   }).pipe(Effect.catchTag("NoSuchUpload", () => Effect.void)),
                 );
               }
@@ -148,22 +162,29 @@ export const s3BucketOwnedBy = (settings: S3Settings) =>
               ),
             );
           }),
-        remove: ({ key }) => owned(run(S3.deleteObject({ Bucket, Key: at(key) })).pipe(Effect.asVoid)),
+        remove: ({ key }) =>
+          S3.deleteObject({ Bucket, Key: at(key) }).pipe(run, Effect.asVoid, owned),
         abort: ({ key, uploadId }) =>
-          owned(
-            run(
-            S3.abortMultipartUpload({ Bucket, Key: at(key), UploadId: uploadId }).pipe(
-                Effect.catchTag(["NoSuchUpload", "NotFound"], () => Effect.void),
-              ),
-            ).pipe(Effect.asVoid),
+          S3.abortMultipartUpload({ Bucket, Key: at(key), UploadId: uploadId }).pipe(
+            Effect.catchTag(["NoSuchUpload", "NotFound"], () => Effect.void),
+            run,
+            Effect.asVoid,
+            owned,
           ),
         empty: ({ workspaceId }) =>
           Effect.gen(function* () {
             for (;;) {
-              const page = yield* run(S3.listObjectsV2({ Bucket, Prefix: at(`media/${workspaceId}/`), MaxKeys: batch }));
-              const keys = (page.Contents ?? []).flatMap((object) => (object.Key === undefined ? [] : [{ Key: object.Key }]));
+              const page = yield* run(
+                S3.listObjectsV2({ Bucket, Prefix: at(`media/${workspaceId}/`), MaxKeys: batch }),
+              );
+              const keys = (page.Contents ?? []).flatMap((object) =>
+                object.Key === undefined ? [] : [{ Key: object.Key }],
+              );
               if (keys.length === 0) return;
-              yield* owned(run(S3.deleteObjects({ Bucket, Delete: { Objects: keys, Quiet: true } })));
+              yield* S3.deleteObjects({ Bucket, Delete: { Objects: keys, Quiet: true } }).pipe(
+                run,
+                owned,
+              );
             }
           }),
       };
@@ -179,21 +200,26 @@ export const s3BucketOwnedBy = (settings: S3Settings) =>
 export const FolderRecordFromConfig = Layer.unwrap(
   Effect.gen(function* () {
     const url = yield* Config.option(
-      Config.Redacted("INDEX_DATABASE_URL").pipe(Config.orElse(() => Config.Redacted("CLUSTER_DATABASE_URL"))),
+      Config.Redacted("INDEX_DATABASE_URL").pipe(
+        Config.orElse(() => Config.Redacted("CLUSTER_DATABASE_URL")),
+      ),
     );
     return Option.match(url, {
       onNone: () => memoryFolderRecord().layer,
-      onSome: (found) => postgresFolderRecord(Effect.succeed(found)),
+      onSome: (found) => found.pipe(Effect.succeed, postgresFolderRecord),
     });
   }),
 );
 
 /** Whether the bucket's folder is this database's, from the marker in the bucket and the record in the database. */
 export const s3Ownership = (settings: S3Settings) =>
-  OwnershipLive.pipe(Layer.provide(Layer.mergeAll(s3MarkerStore(settings), FolderRecordFromConfig)));
+  OwnershipLive.pipe(
+    Layer.provide(Layer.mergeAll(s3MarkerStore(settings), FolderRecordFromConfig)),
+  );
 
 /** The bucket, its ownership read from the settings: what the server runs. */
-export const s3Bucket = (settings: S3Settings) => s3BucketOwnedBy(settings).pipe(Layer.provide(s3Ownership(settings)), Layer.orDie);
+export const s3Bucket = (settings: S3Settings) =>
+  s3BucketOwnedBy(settings).pipe(Layer.provide(s3Ownership(settings)), Layer.orDie);
 
 const secondsUntil = (expiresAt: DateTime.Utc, now: DateTime.Utc) =>
   Math.max(1, Math.floor((DateTime.toEpochMillis(expiresAt) - DateTime.toEpochMillis(now)) / 1000));
@@ -218,19 +244,40 @@ export const s3Signer = (settings: S3Settings) =>
       ) =>
         Effect.gen(function* () {
           const now = yield* DateTime.now;
-          const signed = yield* presignRequest(operation, input, { expiresIn: secondsUntil(expiresAt, now) });
+          const signed = yield* presignRequest(operation, input, {
+            expiresIn: secondsUntil(expiresAt, now),
+          });
           return { method, url: signed.url, headers: signed.headers, expiresAt };
-        }).pipe(Effect.provide(services), Effect.orDie) as Effect.Effect<
-          { method: "PUT" | "GET"; url: string; headers: Record<string, string>; expiresAt: DateTime.Utc },
-          never,
-          never
-        >;
+        }).pipe(Effect.provide(services), Effect.orDie);
       return Signer.of({
         upload: ({ key, contentType, byteSize, expiresAt }) =>
-          sign(S3.putObject, { Bucket, Key: at(key), ContentType: contentType, ContentLength: byteSize, IfNoneMatch: "*" }, "PUT", expiresAt),
+          sign(
+            S3.putObject,
+            {
+              Bucket,
+              Key: at(key),
+              ContentType: contentType,
+              ContentLength: byteSize,
+              IfNoneMatch: "*",
+            },
+            "PUT",
+            expiresAt,
+          ),
         part: ({ key, uploadId, partNumber, byteSize, expiresAt }) =>
-          sign(S3.uploadPart, { Bucket, Key: at(key), UploadId: uploadId, PartNumber: partNumber, ContentLength: byteSize }, "PUT", expiresAt),
-        download: ({ key, expiresAt }) => sign(S3.getObject, { Bucket, Key: at(key) }, "GET", expiresAt),
+          sign(
+            S3.uploadPart,
+            {
+              Bucket,
+              Key: at(key),
+              UploadId: uploadId,
+              PartNumber: partNumber,
+              ContentLength: byteSize,
+            },
+            "PUT",
+            expiresAt,
+          ),
+        download: ({ key, expiresAt }) =>
+          sign(S3.getObject, { Bucket, Key: at(key) }, "GET", expiresAt),
       });
     }),
   ).pipe(Layer.provide(clientOf({ ...settings, endpoint: settings.publicEndpoint })));

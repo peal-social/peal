@@ -13,5 +13,12 @@ import * as Schema from "effect/Schema";
  *   rebound yet, a keyring that lost its key).
  */
 export class Unusable extends Schema.TaggedError<Unusable>()("Unusable", {
-  reason: Schema.Literals(["disconnected", "pending", "disabled", "reconnectNeeded", "noAdapter", "noToken"]),
+  reason: Schema.Literals([
+    "disconnected",
+    "pending",
+    "disabled",
+    "reconnectNeeded",
+    "noAdapter",
+    "noToken",
+  ]),
 }) {}

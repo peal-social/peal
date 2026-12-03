@@ -15,7 +15,10 @@ import { TagNotFound } from "./TagNotFound.rejection.ts";
  * `freedName` is the name it had, when it has another now, which
  * `TagTidying` lets go.
  */
-export class TagChanged extends Domain.Event("TagChanged", { ...TagDetails, freedName: Schema.NullOr(NameKey) }) {}
+export class TagChanged extends Domain.Event("TagChanged", {
+  ...TagDetails,
+  freedName: Schema.NullOr(NameKey),
+}) {}
 
 /** Give a tag another name or colour. */
 export class ChangeTag extends Domain.Command(
@@ -27,5 +30,8 @@ export class ChangeTag extends Domain.Command(
     rejects: [MissingPermission, TagNotFound, NameInUse],
     reply: { name: Schema.String },
   },
-  { description: "Gives a tag another name or colour. The posts that have it keep it. Needs post:update." },
+  {
+    description:
+      "Gives a tag another name or colour. The posts that have it keep it. Needs post:update.",
+  },
 ) {}

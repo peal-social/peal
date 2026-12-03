@@ -20,12 +20,54 @@ const hasOpenssl = spawnSync("openssl", ["version"]).status === 0;
 
 /** A throwaway authority and two certificates it signed: one for each name. */
 const makeCertificates = (folder: string) => {
-  const run = (args: ReadonlyArray<string>) => execFileSync("openssl", args, { cwd: folder, stdio: "ignore" });
-  run(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "1", "-subj", "/CN=Synthetic test authority"]);
+  const run = (args: ReadonlyArray<string>) =>
+    execFileSync("openssl", args, { cwd: folder, stdio: "ignore" });
+  run([
+    "req",
+    "-x509",
+    "-newkey",
+    "rsa:2048",
+    "-nodes",
+    "-keyout",
+    "ca.key",
+    "-out",
+    "ca.pem",
+    "-days",
+    "1",
+    "-subj",
+    "/CN=Synthetic test authority",
+  ]);
   for (const name of ["receiver", "other"]) {
     writeFileSync(join(folder, `${name}.ext`), `subjectAltName=DNS:${name}.peal.test\n`);
-    run(["req", "-newkey", "rsa:2048", "-nodes", "-keyout", `${name}.key`, "-out", `${name}.csr`, "-subj", `/CN=${name}.peal.test`]);
-    run(["x509", "-req", "-in", `${name}.csr`, "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", `${name}.pem`, "-days", "1", "-extfile", `${name}.ext`]);
+    run([
+      "req",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      `${name}.key`,
+      "-out",
+      `${name}.csr`,
+      "-subj",
+      `/CN=${name}.peal.test`,
+    ]);
+    run([
+      "x509",
+      "-req",
+      "-in",
+      `${name}.csr`,
+      "-CA",
+      "ca.pem",
+      "-CAkey",
+      "ca.key",
+      "-CAcreateserial",
+      "-out",
+      `${name}.pem`,
+      "-days",
+      "1",
+      "-extfile",
+      `${name}.ext`,
+    ]);
   }
   return (file: string) => readFileSync(join(folder, file), "utf8");
 };
@@ -33,17 +75,26 @@ const makeCertificates = (folder: string) => {
 describe.skipIf(!hasOpenssl)("the transport over TLS, by address", () => {
   const folder = mkdtempSync(join(tmpdir(), "peal-outbound-tls-"));
   const servers: Array<https.Server> = [];
-  const seen: Array<{ readonly servername: string | false | null; readonly host: string | undefined }> = [];
+  const seen: Array<{
+    readonly servername: string | false | null;
+    readonly host: string | undefined;
+  }> = [];
   let file: (name: string) => string;
   const ports: Record<string, number> = {};
 
   beforeAll(async () => {
     file = makeCertificates(folder);
     for (const name of ["receiver", "other"]) {
-      const server = https.createServer({ key: file(`${name}.key`), cert: file(`${name}.pem`) }, (request, response) => {
-        seen.push({ servername: (request.socket as TLSSocket).servername, host: request.headers.host });
-        response.end("received");
-      });
+      const server = https.createServer(
+        { key: file(`${name}.key`), cert: file(`${name}.pem`) },
+        (request, response) => {
+          seen.push({
+            servername: (request.socket as TLSSocket).servername,
+            host: request.headers.host,
+          });
+          response.end("received");
+        },
+      );
       await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
       ports[name] = (server.address() as AddressInfo).port;
       servers.push(server);
@@ -58,14 +109,20 @@ describe.skipIf(!hasOpenssl)("the transport over TLS, by address", () => {
   const send = (port: number, trusted: boolean) =>
     Effect.flatMap(Transport, (transport) =>
       transport.exchange({
-        destination: { url: new URL("https://receiver.peal.test/hooks"), address: "127.0.0.1", family: 4 },
+        destination: {
+          url: new URL("https://receiver.peal.test/hooks"),
+          address: "127.0.0.1",
+          family: 4,
+        },
         method: "POST",
         headers: {},
         body: new TextEncoder().encode("{}"),
         maxBytes: 64,
       }),
     ).pipe(
-      Effect.provide(nodeTransport({ secure: true, port, ...(trusted ? { ca: file("ca.pem") } : {}) })),
+      Effect.provide(
+        nodeTransport({ secure: true, port, ...(trusted ? { ca: file("ca.pem") } : {}) }),
+      ),
       Effect.map((answer) => new TextDecoder().decode(answer.body)),
       Effect.catchTag("TransportFailed", () => Effect.succeed("TransportFailed")),
     );
@@ -73,7 +130,10 @@ describe.skipIf(!hasOpenssl)("the transport over TLS, by address", () => {
   it.live("connects to the checked address, naming the URL's host to TLS and in Host", () =>
     Effect.gen(function* () {
       assert.strictEqual(yield* send(ports["receiver"]!, true), "received");
-      assert.deepStrictEqual(seen.at(-1), { servername: "receiver.peal.test", host: "receiver.peal.test" });
+      assert.deepStrictEqual(seen.at(-1), {
+        servername: "receiver.peal.test",
+        host: "receiver.peal.test",
+      });
     }),
   );
 

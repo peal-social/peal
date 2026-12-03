@@ -8,6 +8,10 @@ export class QuotaPrune extends Cluster.Cron<QuotaPrune>()("QuotaPrune") {}
 
 /** Once per scheduled time across the cluster. The App stack deploys it (`Crons.ts`). */
 export default QuotaPrune.make(
-  { main: import.meta.url, cron: jobs.quotaPrune.cron, skipIfOlderThan: jobs.quotaPrune.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.quotaPrune.cron,
+    skipIfOlderThan: jobs.quotaPrune.skipIfOlderThan,
+  },
   cronJob("quotaPrune", jobs.quotaPrune).pipe(Effect.orDie),
 );

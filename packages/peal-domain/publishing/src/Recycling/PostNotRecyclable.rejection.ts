@@ -10,6 +10,13 @@ import { PostId } from "peal-domain-shared/Post.id";
  */
 export class PostNotRecyclable extends Domain.Rejection(
   "PostNotRecyclable",
-  { postId: PostId, reason: Schema.Literals(["draft", "awaitingApproval", "cancelled", "repeating", "occurrence"]) },
-  { httpApiStatus: 409, description: "The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it." },
+  {
+    postId: PostId,
+    reason: Schema.Literals(["draft", "awaitingApproval", "cancelled", "repeating", "occurrence"]),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it.",
+  },
 ) {}

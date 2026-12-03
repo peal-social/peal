@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { EndpointId } from "../Endpoint/Endpoint.id.ts";
 
 // What Peal sends to endpoints: each event's `type` and its `data`. Public
@@ -43,13 +43,30 @@ const Party = Schema.Literals(["member", "visitor", "application"]);
 
 const socialAccount = { socialAccountId: SocialAccountId, platform: Schema.String };
 
-const comment = { postId: PostId, socialAccountId: SocialAccountId, commentId: Schema.String, threadId: Schema.String };
+const comment = {
+  postId: PostId,
+  socialAccountId: SocialAccountId,
+  commentId: Schema.String,
+  threadId: Schema.String,
+};
 
-const review = { socialAccountId: SocialAccountId, reviewId: Schema.String, threadId: Schema.String };
+const review = {
+  socialAccountId: SocialAccountId,
+  reviewId: Schema.String,
+  threadId: Schema.String,
+};
 
-const conversation = { socialAccountId: SocialAccountId, conversationId: Schema.String, messageId: Schema.String };
+const conversation = {
+  socialAccountId: SocialAccountId,
+  conversationId: Schema.String,
+  messageId: Schema.String,
+};
 
-const article = { articleId: Schema.String, socialAccountId: SocialAccountId, platform: Schema.NullOr(Schema.String) };
+const article = {
+  articleId: Schema.String,
+  socialAccountId: SocialAccountId,
+  platform: Schema.NullOr(Schema.String),
+};
 
 /** What every boost event tells. Never who it is shown to. */
 const Boost = Schema.Struct({
@@ -64,8 +81,10 @@ const Boost = Schema.Struct({
   state: Schema.String,
 });
 
-const event = <Type extends string, Fields extends Schema.Struct.Fields>(type: Type, data: Fields) =>
-  Schema.Struct({ type: Schema.Literal(type), data: Schema.Struct(data) });
+const event = <Type extends string, Fields extends Schema.Struct.Fields>(
+  type: Type,
+  data: Fields,
+) => Schema.Struct({ type: Schema.Literal(type), data: Schema.Struct(data) });
 
 const boost = <Type extends string>(type: Type) =>
   Schema.Struct({ type: Schema.Literal(type), data: Boost });
@@ -76,9 +95,18 @@ const boost = <Type extends string>(type: Type) =>
  * command's description.
  */
 export const Subscribable = [
-  event("post.scheduled", { postId: PostId, scheduledAt: instant, timeZone: Schema.String, targets: Schema.Array(Target) }),
+  event("post.scheduled", {
+    postId: PostId,
+    scheduledAt: instant,
+    timeZone: Schema.String,
+    targets: Schema.Array(Target),
+  }),
   event("post.unscheduled", { postId: PostId }),
-  event("post.published", { ...onSocialAccount, permalink: Schema.NullOr(Schema.String), publishedAt: instant }),
+  event("post.published", {
+    ...onSocialAccount,
+    permalink: Schema.NullOr(Schema.String),
+    publishedAt: instant,
+  }),
   event("post.failed", { ...onSocialAccount, failedAt: instant, reason: Schema.String }),
   event("post.unconfirmed", { ...onSocialAccount, attemptedAt: instant, reason: Schema.String }),
   event("post.cancelled", {
@@ -94,10 +122,26 @@ export const Subscribable = [
     round: Schema.Int,
     targets: Schema.Array(FinishedTarget),
   }),
-  event("post.unpublished", { postId: PostId, ...Target.fields, alreadyGone: Schema.Boolean, removedAt: instant }),
-  event("post.unpublish_failed", { postId: PostId, ...Target.fields, code: Schema.String, failedAt: instant }),
+  event("post.unpublished", {
+    postId: PostId,
+    ...Target.fields,
+    alreadyGone: Schema.Boolean,
+    removedAt: instant,
+  }),
+  event("post.unpublish_failed", {
+    postId: PostId,
+    ...Target.fields,
+    code: Schema.String,
+    failedAt: instant,
+  }),
   event("post.edited", { postId: PostId, ...Target.fields, editedAt: instant, part: Schema.Int }),
-  event("post.edit_failed", { postId: PostId, ...Target.fields, code: Schema.String, failedAt: instant, part: Schema.Int }),
+  event("post.edit_failed", {
+    postId: PostId,
+    ...Target.fields,
+    code: Schema.String,
+    failedAt: instant,
+    part: Schema.Int,
+  }),
   event("post.approval_requested", { postId: PostId, scheduledAt: instant }),
   event("post.approved", { postId: PostId, by: Party, late: Schema.Boolean }),
   event("post.changes_requested", { postId: PostId, by: Party }),
@@ -135,7 +179,12 @@ export const Subscribable = [
     publishedAt: instant,
     siteStatus: Schema.String,
   }),
-  event("article.failed", { ...article, code: Schema.NullOr(Schema.String), failedAt: instant, reason: Schema.String }),
+  event("article.failed", {
+    ...article,
+    code: Schema.NullOr(Schema.String),
+    failedAt: instant,
+    reason: Schema.String,
+  }),
 ] as const;
 
 /** The event a member asks for on one endpoint, whatever it subscribes to. */

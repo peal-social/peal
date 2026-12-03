@@ -37,7 +37,10 @@ export const OversightState = Schema.Struct({
 });
 export type OversightState = typeof OversightState.Type;
 
-const entitled = (v: OversightState, subscriptions: OversightState["subscriptions"]): OversightState => {
+const entitled = (
+  v: OversightState,
+  subscriptions: OversightState["subscriptions"],
+): OversightState => {
   const { plan, standing } = entitlementOf({ ...initialCustomer, subscriptions });
   return { ...v, subscriptions, plan, standing };
 };
@@ -71,7 +74,10 @@ export class Oversight extends Domain.View(
     },
     evolve: {
       CustomerOpened: (v) => ({ ...v, opened: true }),
-      WorkspaceAdded: (v, e) => (v.workspaces.includes(e.workspaceId) ? v : { ...v, workspaces: [...v.workspaces, e.workspaceId] }),
+      WorkspaceAdded: (v, e) =>
+        v.workspaces.includes(e.workspaceId)
+          ? v
+          : { ...v, workspaces: [...v.workspaces, e.workspaceId] },
       SubscriptionChanged: (v, e) =>
         entitled(v, {
           ...v.subscriptions,

@@ -12,7 +12,12 @@ import { FeedStopped } from "./StopFeed.command.ts";
 export class FeedRead extends Domain.Event("FeedRead", {
   read: Schema.Int,
   title: Schema.NullOr(Schema.String),
-  validators: Schema.NullOr(Schema.Struct({ etag: Schema.NullOr(Schema.String), lastModified: Schema.NullOr(Schema.String) })),
+  validators: Schema.NullOr(
+    Schema.Struct({
+      etag: Schema.NullOr(Schema.String),
+      lastModified: Schema.NullOr(Schema.String),
+    }),
+  ),
   nextReadAt: Schema.DateTimeUtc,
 }) {}
 
@@ -52,5 +57,8 @@ export class RecordRead extends Domain.Command(
     input: { feedId: FeedId, read: Schema.Int, answer: Answer },
     events: [FeedRead, FeedFailed, ItemsFound, FeedStopped],
   },
-  { description: "Records what a read of a feed gave: its new items, that nothing changed, or that it failed." },
+  {
+    description:
+      "Records what a read of a feed gave: its new items, that nothing changed, or that it failed.",
+  },
 ) {}

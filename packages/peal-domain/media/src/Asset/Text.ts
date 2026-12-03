@@ -16,10 +16,16 @@ export const maxAltTextLength = 2000;
 export const maxFileNameLength = 255;
 
 /** What a file shows, for people who cannot see it. Never empty, never padded. */
-export const AltText = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxAltTextLength));
+export const AltText = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxAltTextLength),
+);
 
 /** What a file was called on the device it came from, cleaned: one line, no folder. */
-export const FileName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxFileNameLength));
+export const FileName = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxFileNameLength),
+);
 
 // Characters that show nothing: zero-width spaces and joiners, the byte-order
 // mark, the bidirectional marks and the tag characters.

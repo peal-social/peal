@@ -34,7 +34,11 @@ export const NetworksLive = Networks.toLayer(
     return Effect.fn(function* () {
       yield* memberWith(readAds);
       const modes = yield* settings.modes;
-      return Network.literals.map((network) => ({ network, mode: modes[network], spends: traits[network].spends }));
+      return Network.literals.map((network) => ({
+        network,
+        mode: modes[network],
+        spends: traits[network].spends,
+      }));
     });
   }),
 );

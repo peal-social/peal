@@ -12,7 +12,12 @@ const decode = Schema.decodeUnknownExit(Body);
 
 const linked = (href: string) => ({
   type: "doc",
-  content: [{ type: "paragraph", content: [{ type: "text", text: "a link", marks: [{ type: "link", attrs: { href } }] }] }],
+  content: [
+    {
+      type: "paragraph",
+      content: [{ type: "text", text: "a link", marks: [{ type: "link", attrs: { href } }] }],
+    },
+  ],
 });
 
 describe("an article's body", () => {
@@ -24,15 +29,21 @@ describe("an article's body", () => {
   });
 
   it("refuses what the allow-list does not hold, and text a store would not keep", () => {
-    expect(decode({ type: "doc", content: [{ type: "script", content: [] }] })._tag).toBe("Failure");
-    expect(decode({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "\u0000" }] }] })._tag).toBe(
+    expect(decode({ type: "doc", content: [{ type: "script", content: [] }] })._tag).toBe(
       "Failure",
     );
+    expect(
+      decode({
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "\u0000" }] }],
+      })._tag,
+    ).toBe("Failure");
   });
 
   it("refuses a document nested deeper than an article may be", () => {
     let block: unknown = { type: "paragraph" };
-    for (let depth = 0; depth < maxBodyDepth + 1; depth += 1) block = { type: "blockquote", content: [block] };
+    for (let depth = 0; depth < maxBodyDepth + 1; depth += 1)
+      block = { type: "blockquote", content: [block] };
     expect(decode({ type: "doc", content: [block] })._tag).toBe("Failure");
   });
 
@@ -45,7 +56,9 @@ describe("an article's body", () => {
   it("loses a file the library deleted, an empty paragraph where it was", () => {
     const body = bodyWithout(illustrated.body, figure);
     expect(body.content[1]).toEqual({ type: "paragraph" });
-    expect(bodyWithout(illustrated.body, MediaAssetId.make("asset-other"))).toEqual(illustrated.body);
+    expect(bodyWithout(illustrated.body, MediaAssetId.make("asset-other"))).toEqual(
+      illustrated.body,
+    );
   });
 });
 
@@ -67,7 +80,12 @@ describe("what each site takes", () => {
 
 describe("what follows a call", () => {
   const context = { rateLimited: 0, unavailable: 0, sinceDue: Duration.zero };
-  const unavailable = { _tag: "Refused", refusal: "PlatformUnavailable", code: null, retryAfterMillis: null } as const;
+  const unavailable = {
+    _tag: "Refused",
+    refusal: "PlatformUnavailable",
+    code: null,
+    retryAfterMillis: null,
+  } as const;
 
   it("an outage is tried again after 1, 5 and 15 minutes, then an hour twice, then fails", () => {
     expect(unavailableBackoff.map(Duration.toMinutes)).toEqual([1, 5, 15, 60, 60]);
@@ -80,12 +98,24 @@ describe("what follows a call", () => {
 
   it("a busy gate is asked again every minute, until a day past the article's time", () => {
     const busy = { ...unavailable, code: "siteBusy" } as const;
-    expect(nextAfter(busy, { ...context, unavailable: 9 })).toEqual({ _tag: "Retry", delay: Duration.minutes(1) });
+    expect(nextAfter(busy, { ...context, unavailable: 9 })).toEqual({
+      _tag: "Retry",
+      delay: Duration.minutes(1),
+    });
     expect(nextAfter(busy, { ...context, sinceDue: Duration.days(1) })._tag).toBe("Failed");
   });
 
   it("a rate limit gives up after eight attempts", () => {
-    const limited = { _tag: "Refused", refusal: "RateLimited", code: null, retryAfterMillis: 1000 } as const;
-    expect(nextAfter(limited, { ...context, rateLimited: 7 })).toEqual({ _tag: "Failed", reason: "rateLimited", code: null });
+    const limited = {
+      _tag: "Refused",
+      refusal: "RateLimited",
+      code: null,
+      retryAfterMillis: 1000,
+    } as const;
+    expect(nextAfter(limited, { ...context, rateLimited: 7 })).toEqual({
+      _tag: "Failed",
+      reason: "rateLimited",
+      code: null,
+    });
   });
 });

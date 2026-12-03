@@ -37,9 +37,11 @@ export class PartnerKey extends Domain.Aggregate(
     keyOf: (command) => command.keyId,
     decide: {
       RevokePartnerKey: Effect.fn(function* (s, cmd) {
-        if (s._tag === "Absent") return yield* new PartnerKeyNotFound({ keyId: cmd.keyId });
+        if (s._tag === "Absent") return yield* PartnerKeyNotFound.make({ keyId: cmd.keyId });
         yield* memberWith(managePartner, s.workspaceId);
-        return s.revoked ? [] : [new PartnerKeyRevoked({ workspaceId: s.workspaceId, digest: s.digest })];
+        return s.revoked
+          ? []
+          : [PartnerKeyRevoked.make({ workspaceId: s.workspaceId, digest: s.digest })];
       }),
     },
     evolve: {

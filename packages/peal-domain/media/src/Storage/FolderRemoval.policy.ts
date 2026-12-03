@@ -32,16 +32,21 @@ export const FolderRemovalLive = FolderRemoval.toLayer(
         .empty({ workspaceId: source.id })
         .pipe(
           Effect.catchTag("FolderNotOwned", ({ reason }) =>
-            Effect.logWarning(`media: an erased workspace's files kept, the bucket's folder is ${reason}`),
+            Effect.logWarning(
+              `media: an erased workspace's files kept, the bucket's folder is ${reason}`,
+            ),
           ),
         );
       // Each rewrite takes the file off the index: the first page, until it comes back empty.
       for (;;) {
-        const page = yield* index.page(source.id, Option.none(), { after: Option.none(), take: 200 });
+        const page = yield* index.page(source.id, Option.none(), {
+          after: Option.none(),
+          take: 200,
+        });
         if (page.entries.length === 0) return;
         for (const row of page.entries) {
           yield* assets
-            .rewrite(row.assetId, new DropAsset(), { rewriteId: `drop:${row.assetId}` })
+            .rewrite(row.assetId, DropAsset.make(), { rewriteId: `drop:${row.assetId}` })
             .pipe(Effect.flatMap(assets.rewritten), Effect.orDie);
         }
       }

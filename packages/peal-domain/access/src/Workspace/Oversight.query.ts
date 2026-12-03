@@ -62,9 +62,9 @@ export const OversightLive = Oversight.toLayer(
               claim._tag === "Held" ? Option.some(claim.workspaceId) : Option.none<WorkspaceId>(),
             );
       const workspaceId = input.workspaceId ?? Option.getOrUndefined(bySlug);
-      if (workspaceId === undefined) return yield* new WorkspaceNotFound();
+      if (workspaceId === undefined) return yield* WorkspaceNotFound.make();
       const state = yield* workspaces.get(Workspace.ref(workspaceId));
-      if (state._tag === "Absent") return yield* new WorkspaceNotFound();
+      if (state._tag === "Absent") return yield* WorkspaceNotFound.make();
       if (state._tag === "Deleted") return { _tag: "Deleted" as const, workspaceId };
       return {
         _tag: "Active" as const,

@@ -7,10 +7,7 @@ import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
 import { ProfileStoreLive } from "alchemy/Auth/Profile";
 import * as Interaction from "alchemy/Interaction";
 import * as Plan from "alchemy/Plan";
-import type {
-  ProviderCollectionService,
-  ProviderService,
-} from "alchemy/Provider";
+import type { ProviderCollectionService, ProviderService } from "alchemy/Provider";
 import type { ResourceLike } from "alchemy/Resource";
 import { make as makeStack } from "alchemy/Stack";
 import { Stage } from "alchemy/Stage";
@@ -38,8 +35,7 @@ export interface Recorded {
 /** The synthetic account every recording runs in. */
 export const syntheticAccountId = "account-synthetic";
 
-const synthetic = (id: string, value: string) =>
-  Redacted.make(`${id}-${value}-synthetic`);
+const synthetic = (id: string, value: string) => Redacted.make(`${id}-${value}-synthetic`);
 
 type Props = Readonly<Record<string, unknown>>;
 
@@ -47,9 +43,7 @@ type Props = Readonly<Record<string, unknown>>;
  * The identifiers a recorded resource answers with, by type: what the
  * stacks read of each Cloudflare resource, named after its logical id.
  */
-const identifiers: Readonly<
-  Record<string, (id: string, props: Props) => Props>
-> = {
+const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>> = {
   "Cloudflare.Zone.Zone": (id, props) => ({
     zoneId: `${id}-zone-id`,
     name: props["name"],
@@ -103,11 +97,7 @@ const recordingProvider = (type: string) => ({
   read: () => Effect.undefined,
   lookup: (props: Props) =>
     Effect.succeed(
-      attributesOf(
-        type,
-        `lookup-${type.split(".").at(-1)}-${String(props["name"])}`,
-        props
-      )
+      attributesOf(type, `lookup-${type.split(".").at(-1)}-${String(props["name"])}`, props),
     ),
   reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
     Effect.succeed(attributesOf(type, id, news)),
@@ -138,8 +128,8 @@ export const recordingCloudflare = Layer.mergeAll(
       apiToken: Redacted.make("api-token-synthetic"),
       accountId: syntheticAccountId,
       source: { type: "env" as const },
-    })
-  )
+    }),
+  ),
 );
 
 const toRecorded = (row: ResourceState): Recorded => ({
@@ -157,17 +147,10 @@ const toRecorded = (row: ResourceState): Recorded => ({
  * be sent, up to the synthetic identifiers. Nothing leaves the process.
  */
 export const recordStack = <A, E>(
-  program: Effect.Effect<
-    A,
-    E,
-    Layer.Success<typeof recordingCloudflare> | Stage
-  >,
-  options: { readonly stack: string; readonly stage: string }
+  program: Effect.Effect<A, E, Layer.Success<typeof recordingCloudflare> | Stage>,
+  options: { readonly stack: string; readonly stage: string },
 ) => {
-  const rows: Record<
-    string,
-    Record<string, Record<string, ResourceState>>
-  > = {};
+  const rows: Record<string, Record<string, Record<string, ResourceState>>> = {};
 
   return Effect.gen(function* () {
     const compiled = yield* makeStack({
@@ -177,11 +160,9 @@ export const recordStack = <A, E>(
     })(program);
     const output = yield* Plan.make(compiled).pipe(
       Effect.flatMap((plan) => Apply.apply(plan)),
-      Effect.provide(compiled.services)
+      Effect.provide(compiled.services),
     );
-    const recorded = Object.values(
-      rows[options.stack]?.[options.stage] ?? {}
-    ).map(toRecorded);
+    const recorded = Object.values(rows[options.stack]?.[options.stage] ?? {}).map(toRecorded);
 
     return { output, recorded };
   }).pipe(
@@ -201,9 +182,9 @@ export const recordStack = <A, E>(
         PlatformServices,
         FetchHttpClient.layer,
         Layer.provide(ProfileStoreLive, PlatformServices),
-        Layer.provide(CredentialsStoreLive, PlatformServices)
-      )
+        Layer.provide(CredentialsStoreLive, PlatformServices),
+      ),
     ),
-    Effect.scoped
+    Effect.scoped,
   );
 };

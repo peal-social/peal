@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import * as Schema from "effect/Schema";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
+import * as Schema from "effect/Schema";
 
 /**
  * Peal does not deliver to this address: its host is, or resolves to, an
@@ -12,7 +12,8 @@ export class UrlNotDeliverable extends Domain.Rejection(
   { reason: Schema.Literals(["notPublic", "unknownHost", "ownServer"]) },
   {
     httpApiStatus: 422,
-    description: "Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself.",
+    description:
+      "Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself.",
   },
 ) {}
 

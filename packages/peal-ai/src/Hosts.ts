@@ -16,17 +16,23 @@ import type { CurrentActor } from "peal-domain-shared/CurrentActor.context";
  * of them there. Each mention is therefore built in its own model's
  * context (see {@link on}).
  */
-export class PublishingHost extends Context.Service<PublishingHost, Context.Context<never>>()("Peal/AI/PublishingHost") {}
+export class PublishingHost extends Context.Service<PublishingHost, Context.Context<never>>()(
+  "Peal/AI/PublishingHost",
+) {}
 
 /** Where the agent model is hosted, as {@link PublishingHost} says for publishing. */
-export class AgentHost extends Context.Service<AgentHost, Context.Context<never>>()("Peal/AI/AgentHost") {}
+export class AgentHost extends Context.Service<AgentHost, Context.Context<never>>()(
+  "Peal/AI/AgentHost",
+) {}
 
 /** What a mention of a member a process may mention looks like, read by its well-known key. */
 interface Mentioned {
   readonly "~alchemy/AI/Mention": {
     readonly name: string;
     readonly tools: Effect.Effect<ReadonlyArray<never>, never, any>;
-    readonly as: ((context: Context.Context<never>) => Effect.Effect<Readonly<Record<string, unknown>>>) | undefined;
+    readonly as:
+      | ((context: Context.Context<never>) => Effect.Effect<Readonly<Record<string, unknown>>>)
+      | undefined;
   };
 }
 

@@ -21,14 +21,21 @@ export const googleOrigins = {
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** Google's error envelope, as its APIs answer a refusal. */
-export const googleError = (code: number, status: string, reason?: string, details?: ReadonlyArray<unknown>): Reply => ({
+export const googleError = (
+  code: number,
+  status: string,
+  reason?: string,
+  details?: ReadonlyArray<unknown>,
+): Reply => ({
   status: code,
   body: {
     error: {
       code,
       message: "synthetic message that quotes nothing",
       status,
-      ...(reason === undefined ? {} : { errors: [{ reason, domain: "youtube.api", message: "synthetic" }] }),
+      ...(reason === undefined
+        ? {}
+        : { errors: [{ reason, domain: "youtube.api", message: "synthetic" }] }),
       ...(details === undefined ? {} : { details }),
     },
   },
@@ -42,7 +49,9 @@ const unauthenticated = googleError(401, "UNAUTHENTICATED", "authError");
  * codes (checking the PKCE verifier) and refresh tokens, `revoke` ends
  * the grant. Access tokens it issued are what the API fakes accept.
  */
-export const fakeGoogleOAuth = (options: { readonly subject?: string; readonly accessSeconds?: number } = {}) => {
+export const fakeGoogleOAuth = (
+  options: { readonly subject?: string; readonly accessSeconds?: number } = {},
+) => {
   const codes = new Map<string, { readonly challenge: string; readonly scopes: string }>();
   const refreshTokens = new Set<string>();
   const accessTokens = new Set<string>();
@@ -69,11 +78,15 @@ export const fakeGoogleOAuth = (options: { readonly subject?: string; readonly a
     const fields = new URLSearchParams(request.text);
     if (request.path === "/token") {
       tokenRequests.push(fields.get("grant_type") ?? "");
-      if (fields.get("client_secret") !== "synthetic-google-client-secret") return { status: 401, body: { error: "invalid_client" } };
+      if (fields.get("client_secret") !== "synthetic-google-client-secret")
+        return { status: 401, body: { error: "invalid_client" } };
       if (fields.get("grant_type") === "authorization_code") {
         const code = codes.get(fields.get("code") ?? "");
         const verifier = fields.get("code_verifier") ?? "";
-        if (code === undefined || createHash("sha256").update(verifier).digest("base64url") !== code.challenge) {
+        if (
+          code === undefined ||
+          createHash("sha256").update(verifier).digest("base64url") !== code.challenge
+        ) {
           return { status: 400, body: { error: "invalid_grant" } };
         }
         codes.delete(fields.get("code") ?? "");
@@ -109,7 +122,8 @@ export const fakeGoogleOAuth = (options: { readonly subject?: string; readonly a
       withhold = scopes;
     },
     /** Whether an access token is one it issued and still honours. */
-    accepts: (authorization: string | undefined) => accessTokens.has((authorization ?? "").replace(/^Bearer /u, "")),
+    accepts: (authorization: string | undefined) =>
+      accessTokens.has((authorization ?? "").replace(/^Bearer /u, "")),
     /** Ends every access token it issued: the next calls are refused. */
     expireAccessTokens: () => accessTokens.clear(),
     revokeAll: () => refreshTokens.clear(),
@@ -143,7 +157,8 @@ interface FakeComment {
   moderationStatus?: string;
 }
 
-const lengthOf = (chunks: ReadonlyArray<Uint8Array>) => chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+const lengthOf = (chunks: ReadonlyArray<Uint8Array>) =>
+  chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
 
 /**
  * YouTube for one channel (`UCsynthetic`): the channel, resumable uploads
@@ -152,10 +167,16 @@ const lengthOf = (chunks: ReadonlyArray<Uint8Array>) => chunks.reduce((sum, chun
  * statistics, thumbnails, comment threads and replies, playlists and
  * categories. `privacy` forces what YouTube makes of each upload.
  */
-export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePrivate?: boolean } = {}) => {
+export const fakeYouTube = (
+  oauth: FakeGoogleOAuth,
+  options: { readonly forcePrivate?: boolean } = {},
+) => {
   const channelId = "UCsynthetic";
   const uploads = new Map<string, Upload>();
-  const videos = new Map<string, { id: string; privacy: string; status: string; title: string; thumbnail: boolean }>();
+  const videos = new Map<
+    string,
+    { id: string; privacy: string; status: string; title: string; thumbnail: boolean }
+  >();
   const comments: Array<FakeComment> = [];
   const thumbnails: Array<string> = [];
   const requests: Array<string> = [];
@@ -173,7 +194,11 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
     const video = videos.get(id);
     return video === undefined
       ? undefined
-      : { kind: "youtube#video", id, status: { uploadStatus: video.status, privacyStatus: video.privacy } };
+      : {
+          kind: "youtube#video",
+          id,
+          status: { uploadStatus: video.status, privacyStatus: video.privacy },
+        };
   };
   const commentJson = (comment: FakeComment) => ({
     kind: "youtube#comment",
@@ -194,12 +219,17 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
   const standing = (upload: Upload): Reply => {
     if (upload.videoId !== null) return { status: 200, body: videoJson(upload.videoId) };
     const received = lengthOf(upload.received);
-    if (received < upload.size) return { status: 308, headers: received === 0 ? {} : { range: `bytes=0-${received - 1}` } };
+    if (received < upload.size)
+      return { status: 308, headers: received === 0 ? {} : { range: `bytes=0-${received - 1}` } };
     const id = newId("vid");
-    const metadata = upload.metadata as { snippet?: { title?: string }; status?: { privacyStatus?: string } };
+    const metadata = upload.metadata as {
+      snippet?: { title?: string };
+      status?: { privacyStatus?: string };
+    };
     videos.set(id, {
       id,
-      privacy: options.forcePrivate === true ? "private" : (metadata.status?.privacyStatus ?? "public"),
+      privacy:
+        options.forcePrivate === true ? "private" : (metadata.status?.privacyStatus ?? "public"),
       status: "uploaded",
       title: metadata.snippet?.title ?? "",
       thumbnail: false,
@@ -224,10 +254,23 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
               kind: "youtube#channel",
               id: channelId,
               ...(parts.includes("snippet")
-                ? { snippet: { title: "Synthetic channel", customUrl: "@synthetic", thumbnails: { default: { url: "https://yt.example/avatar.png" } } } }
+                ? {
+                    snippet: {
+                      title: "Synthetic channel",
+                      customUrl: "@synthetic",
+                      thumbnails: { default: { url: "https://yt.example/avatar.png" } },
+                    },
+                  }
                 : {}),
               ...(parts.includes("statistics")
-                ? { statistics: { subscriberCount: "1200", videoCount: "12", viewCount: "99999", hiddenSubscriberCount: false } }
+                ? {
+                    statistics: {
+                      subscriberCount: "1200",
+                      videoCount: "12",
+                      viewCount: "99999",
+                      hiddenSubscriberCount: false,
+                    },
+                  }
                 : {}),
             },
           ],
@@ -248,7 +291,11 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
             video.status = "processed";
             return [
               parts.includes("statistics")
-                ? { kind: "youtube#video", id, statistics: { viewCount: "321", likeCount: "12", commentCount: "3" } }
+                ? {
+                    kind: "youtube#video",
+                    id,
+                    statistics: { viewCount: "321", likeCount: "12", commentCount: "3" },
+                  }
                 : videoJson(id),
             ];
           }),
@@ -256,7 +303,9 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
       };
     }
     if (request.path === "/youtube/v3/commentThreads" && request.method === "POST") {
-      const body = request.json as { snippet: { videoId: string; topLevelComment: { snippet: { textOriginal: string } } } };
+      const body = request.json as {
+        snippet: { videoId: string; topLevelComment: { snippet: { textOriginal: string } } };
+      };
       const id = newId("Ugx");
       const comment: FakeComment = {
         id,
@@ -268,7 +317,14 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
         publishedAt: new Date().toISOString(),
       };
       comments.unshift(comment);
-      return { status: 200, body: { kind: "youtube#commentThread", id, snippet: { videoId: comment.videoId, topLevelComment: commentJson(comment) } } };
+      return {
+        status: 200,
+        body: {
+          kind: "youtube#commentThread",
+          id,
+          snippet: { videoId: comment.videoId, topLevelComment: commentJson(comment) },
+        },
+      };
     }
     if (request.path === "/youtube/v3/commentThreads") {
       if (commentsDisabled) return googleError(403, "PERMISSION_DENIED", "commentsDisabled");
@@ -276,7 +332,9 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
       if (!videos.has(videoId) && !comments.some((comment) => comment.videoId === videoId)) {
         return googleError(404, "NOT_FOUND", "videoNotFound");
       }
-      const tops = comments.filter((comment) => comment.videoId === videoId && comment.parentId === null);
+      const tops = comments.filter(
+        (comment) => comment.videoId === videoId && comment.parentId === null,
+      );
       const size = Number(query.get("maxResults") ?? "20");
       const from = Number(query.get("pageToken") ?? "0");
       const page = tops.slice(from, from + size);
@@ -287,7 +345,11 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
           items: page.map((top) => ({
             kind: "youtube#commentThread",
             id: top.id,
-            snippet: { videoId, topLevelComment: commentJson(top), totalReplyCount: repliesOf(top.id).length },
+            snippet: {
+              videoId,
+              topLevelComment: commentJson(top),
+              totalReplyCount: repliesOf(top.id).length,
+            },
             // A thread comes with one of its replies at most here: the rest are read with comments.list.
             ...(query.getAll("part").join(",").includes("replies") && repliesOf(top.id).length > 0
               ? { replies: { comments: repliesOf(top.id).slice(0, 1).map(commentJson) } }
@@ -300,7 +362,8 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
     if (request.path === "/youtube/v3/comments/setModerationStatus" && request.method === "POST") {
       // The channel's owner only; the ids and the status in the query; 204.
       const status = query.get("moderationStatus") ?? "";
-      if (!["heldForReview", "published", "rejected"].includes(status)) return googleError(400, "INVALID_ARGUMENT", "processingFailure");
+      if (!["heldForReview", "published", "rejected"].includes(status))
+        return googleError(400, "INVALID_ARGUMENT", "processingFailure");
       const ids = query.getAll("id").flatMap((each) => each.split(","));
       const found = comments.filter((comment) => ids.includes(comment.id));
       if (found.length === 0) return googleError(404, "NOT_FOUND", "commentNotFound");
@@ -325,14 +388,24 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
     }
     if (request.path === "/youtube/v3/comments") {
       const replies = repliesOf(query.get("parentId") ?? "");
-      return { status: 200, body: { kind: "youtube#commentListResponse", items: replies.map(commentJson) } };
+      return {
+        status: 200,
+        body: { kind: "youtube#commentListResponse", items: replies.map(commentJson) },
+      };
     }
     if (request.path === "/youtube/v3/playlists") {
       return {
         status: 200,
         body: {
           kind: "youtube#playlistListResponse",
-          items: [{ kind: "youtube#playlist", id: "PLsynthetic", snippet: { title: "Synthetic list" }, status: { privacyStatus: "public" } }],
+          items: [
+            {
+              kind: "youtube#playlist",
+              id: "PLsynthetic",
+              snippet: { title: "Synthetic list" },
+              status: { privacyStatus: "public" },
+            },
+          ],
           nextPageToken: "synthetic-next",
         },
       };
@@ -343,8 +416,16 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
         body: {
           kind: "youtube#videoCategoryListResponse",
           items: [
-            { kind: "youtube#videoCategory", id: "22", snippet: { title: "People & Blogs", assignable: true } },
-            { kind: "youtube#videoCategory", id: "18", snippet: { title: "Short Movies", assignable: false } },
+            {
+              kind: "youtube#videoCategory",
+              id: "22",
+              snippet: { title: "People & Blogs", assignable: true },
+            },
+            {
+              kind: "youtube#videoCategory",
+              id: "18",
+              snippet: { title: "Short Movies", assignable: false },
+            },
           ],
         },
       };
@@ -359,10 +440,17 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
       if (quotaSpent) return googleError(403, "PERMISSION_DENIED", "quotaExceeded");
       // A session is opened with its metadata, the parts it sets, and the file it waits for.
       const size = Number(request.headers["x-upload-content-length"]);
-      if (request.query.get("uploadType") !== "resumable" || request.query.getAll("part").length === 0) {
+      if (
+        request.query.get("uploadType") !== "resumable" ||
+        request.query.getAll("part").length === 0
+      ) {
         return googleError(400, "INVALID_ARGUMENT", "invalidUploadType");
       }
-      if (!Number.isSafeInteger(size) || size <= 0 || (request.headers["x-upload-content-type"] ?? "") === "") {
+      if (
+        !Number.isSafeInteger(size) ||
+        size <= 0 ||
+        (request.headers["x-upload-content-type"] ?? "") === ""
+      ) {
         return googleError(400, "INVALID_ARGUMENT", "missingUploadHeaders");
       }
       const id = newId("session");
@@ -375,12 +463,24 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
         videoId: null,
         expired: null,
       });
-      return { status: 200, headers: { location: `${sessionOrigin}/upload/youtube/v3/videos?uploadType=resumable&upload_id=${id}` } };
+      return {
+        status: 200,
+        headers: {
+          location: `${sessionOrigin}/upload/youtube/v3/videos?uploadType=resumable&upload_id=${id}`,
+        },
+      };
     }
     if (request.path === "/upload/youtube/v3/videos" && request.method === "PUT") {
       const found = uploads.get(request.query.get("upload_id") ?? "");
-      if (found === undefined) return { status: 404, body: { error: { code: 404, status: "NOT_FOUND" } } };
-      if (found.expired !== null) return { status: found.expired, body: { error: { code: found.expired, status: found.expired === 404 ? "NOT_FOUND" : "GONE" } } };
+      if (found === undefined)
+        return { status: 404, body: { error: { code: 404, status: "NOT_FOUND" } } };
+      if (found.expired !== null)
+        return {
+          status: found.expired,
+          body: {
+            error: { code: found.expired, status: found.expired === 404 ? "NOT_FOUND" : "GONE" },
+          },
+        };
       // A part names its bytes and the file's size; a question names the size alone, with no body.
       const contentRange = request.headers["content-range"] ?? "";
       const range = /^bytes (?<from>\d+)-(?<to>\d+)\/(?<size>\d+)$/u.exec(contentRange)?.groups;
@@ -390,12 +490,17 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
         Number(range["size"]) === found.size &&
         Number(range["to"]) - Number(range["from"]) + 1 === request.bytes.byteLength;
       if (!question && !part) return googleError(400, "INVALID_ARGUMENT", "invalidContentRange");
-      if (range !== undefined && Number(range["from"]) === lengthOf(found.received)) found.received.push(request.bytes);
+      if (range !== undefined && Number(range["from"]) === lengthOf(found.received))
+        found.received.push(request.bytes);
       return standing(found);
     }
     if (request.path === "/upload/youtube/v3/thumbnails/set" && request.method === "POST") {
       // The image is the whole body, in its own type.
-      if (request.query.get("uploadType") !== "media" || !(request.headers["content-type"] ?? "").startsWith("image/") || request.bytes.byteLength === 0) {
+      if (
+        request.query.get("uploadType") !== "media" ||
+        !(request.headers["content-type"] ?? "").startsWith("image/") ||
+        request.bytes.byteLength === 0
+      ) {
         return googleError(400, "INVALID_ARGUMENT", "mediaBodyRequired");
       }
       const video = videos.get(request.query.get("videoId") ?? "");
@@ -429,7 +534,13 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
       };
       comments.push(top);
       for (let index = 0; index < replies; index += 1) {
-        comments.push({ ...top, id: `${top.id}.${newId("r")}`, parentId: top.id, text: `${text} reply ${index}`, authorDisplayName: "Someone Else" });
+        comments.push({
+          ...top,
+          id: `${top.id}.${newId("r")}`,
+          parentId: top.id,
+          text: `${text} reply ${index}`,
+          authorDisplayName: "Someone Else",
+        });
       }
       return top.id;
     },

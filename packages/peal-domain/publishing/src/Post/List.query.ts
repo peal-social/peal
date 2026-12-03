@@ -23,7 +23,11 @@ export const maxFilterIds = 50;
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this list gave, in this order. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description:
+      "The cursor is not one this list gave, in this order. Start again from the first page.",
+  },
 ) {}
 
 /** The caller's workspace's posts, newest written first unless `sort` says otherwise, filtered as asked. */
@@ -36,7 +40,9 @@ export class List extends Domain.Query(
       /** Only the finished posts that ended so. */
       result: Schema.optionalKey(Result),
       /** Only the posts that go or went to one of these social accounts (one taken off a post no longer counts). */
-      socialAccountIds: Schema.optionalKey(Schema.Array(SocialAccountId).check(Schema.isMaxLength(maxFilterIds))),
+      socialAccountIds: Schema.optionalKey(
+        Schema.Array(SocialAccountId).check(Schema.isMaxLength(maxFilterIds)),
+      ),
       /** Only the posts filed under one of these tags. */
       tagIds: Schema.optionalKey(Schema.Array(TagId).check(Schema.isMaxLength(maxFilterIds))),
       /** Only the posts one of these queues gave their time. */
@@ -68,7 +74,8 @@ export const ListLive = List.toLayer(
       const actor = yield* memberWith(readPosts);
       const sort = input.sort ?? "createdDesc";
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && (Option.isNone(after) || after.value.sort !== sort)) return yield* new InvalidCursor();
+      if (page.after !== undefined && (Option.isNone(after) || after.value.sort !== sort))
+        return yield* InvalidCursor.make();
       return yield* index.page(actor.workspaceId, { ...input, sort }, { after, take: page.take });
     });
   }),

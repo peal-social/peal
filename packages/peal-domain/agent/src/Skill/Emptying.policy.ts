@@ -14,7 +14,10 @@ import { AuthorForgotten } from "./ForgetAuthor.command.ts";
 export class Emptying extends Domain.Policy(
   "Emptying",
   { from: Catalogue, on: [CatalogueErased, AuthorForgotten] },
-  { description: "Removes the workspace's skills once erased, or the name of an author who closed their account." },
+  {
+    description:
+      "Removes the workspace's skills once erased, or the name of an author who closed their account.",
+  },
 ) {}
 
 export const EmptyingLive = Emptying.toLayer(
@@ -23,10 +26,12 @@ export const EmptyingLive = Emptying.toLayer(
     return Effect.fn(function* ({ source, event, envelope }) {
       const rewriteId = `${event._tag}:${source.id}:${envelope.seq}`;
       if (event._tag === "CatalogueErased") {
-        yield* catalogues.rewrite(source, new DropCatalogue(), { rewriteId }).pipe(Effect.orDie);
+        yield* catalogues.rewrite(source, DropCatalogue.make(), { rewriteId });
       } else {
-        yield* catalogues.rewrite(source, new DropAuthor({ userId: event.userId }), { rewriteId }).pipe(Effect.orDie);
+        yield* catalogues.rewrite(source, DropAuthor.make({ userId: event.userId }), {
+          rewriteId,
+        });
       }
-    });
+    }, Effect.orDie);
   }),
 );

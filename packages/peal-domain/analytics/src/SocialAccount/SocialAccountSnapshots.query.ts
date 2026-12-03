@@ -2,10 +2,10 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { readAnalytics } from "../Permissions.ts";
 import { checkRange, InvalidRange, maxRangeDays } from "../Range.ts";
 import { SocialAccountHistory, Snapshots } from "../Snapshots.ts";
@@ -41,8 +41,11 @@ export const SocialAccountSnapshotsLive = SocialAccountSnapshots.toLayer(
       const actor = yield* memberWith(readAnalytics);
       const invalid = checkRange({ from, to });
       if (invalid !== undefined) return yield* invalid;
-      const found = yield* snapshots.socialAccount(actor.workspaceId, socialAccountId, { from, to });
-      if (Option.isNone(found)) return yield* new SocialAccountNotFound({ socialAccountId });
+      const found = yield* snapshots.socialAccount(actor.workspaceId, socialAccountId, {
+        from,
+        to,
+      });
+      if (Option.isNone(found)) return yield* SocialAccountNotFound.make({ socialAccountId });
       return found.value;
     });
   }),

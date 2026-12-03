@@ -8,19 +8,23 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { secretOrStandIn } from "../DeployStandIns.ts";
+import { NewAccounts } from "../Notifications/NewAccounts.ts";
 import { AuthHandle } from "./AuthHandle.ts";
 import { AuthMail, type AuthMessage, UnsentAuthMail } from "./AuthMail.ts";
 import { authOptions, type AuthHooks } from "./AuthOptions.ts";
-import { NewAccounts } from "../Notifications/NewAccounts.ts";
 import { type AuthSettings, authSettingsConfig } from "./AuthSettings.ts";
 import { MemoryAuthStorage } from "./AuthStorage.ts";
 import { registerCliClient } from "./CliClient.ts";
 import { Memberships } from "./Memberships.ts";
-import { secretOrStandIn } from "../DeployStandIns.ts";
 
 export { authBasePath } from "./AuthOptions.ts";
 
-const makeAuth = (settings: AuthSettings, hooks: AuthHooks, secret: Option.Option<Redacted.Redacted<string>>) =>
+const makeAuth = (
+  settings: AuthSettings,
+  hooks: AuthHooks,
+  secret: Option.Option<Redacted.Redacted<string>>,
+) =>
   BetterAuth({
     ...authOptions(settings, hooks),
     // Drizzle owns the tables: the server's migration chain makes them.
@@ -69,8 +73,8 @@ export interface AuthLiveOptions {
  * state. It asks the access model, through {@link Memberships}, who is a
  * member and who was invited.
  */
-export const AuthLive = (
-  database: Layer.Layer<Database | SecondaryStorage, unknown> | Layer.Layer<Database, unknown>,
+export const AuthLive = <E>(
+  database: Layer.Layer<Database | SecondaryStorage, E> | Layer.Layer<Database, E>,
   options: AuthLiveOptions = {},
 ) =>
   Layer.effect(
@@ -81,7 +85,10 @@ export const AuthLive = (
       const limits = yield* Config.option(Config.Boolean("AUTH_RATE_LIMIT"));
       const settings: AuthSettings = {
         ...read,
-        requireEmailVerification: Option.getOrElse(verification, () => options.requireEmailVerification ?? true),
+        requireEmailVerification: Option.getOrElse(
+          verification,
+          () => options.requireEmailVerification ?? true,
+        ),
         rateLimit: Option.getOrElse(limits, () => options.rateLimit ?? true),
       };
       const configured = yield* secretOrStandIn("BETTER_AUTH_SECRET");
@@ -91,9 +98,13 @@ export const AuthLive = (
       const context = yield* Effect.context<never>();
       const run = <A>(effect: Effect.Effect<A>) => Effect.runPromiseWith(context)(effect);
       const send = (message: AuthMessage) =>
-        mail.send(message).pipe(
-          Effect.catchCause((cause) => Effect.logWarning(`A ${message._tag} email was not sent`, cause)),
-        );
+        mail
+          .send(message)
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning(`A ${message._tag} email was not sent`, cause),
+            ),
+          );
       // The notifications model's hook, when the server hosts it: a new account's welcome.
       const newAccounts = yield* Effect.serviceOption(NewAccounts);
       const hooks: AuthHooks = {
@@ -113,14 +124,15 @@ export const AuthLive = (
       // (a stack in context, outside the runtime): Better Auth's secret is
       // then a deploy output not resolved yet, and there is no database to
       // write the client to. A running server, a test or `bun run dev` does.
-      const deploying = !globalThis.__ALCHEMY_RUNTIME__ && Option.isSome(yield* Effect.serviceOption(Stack));
+      const deploying =
+        !globalThis.__ALCHEMY_RUNTIME__ && Option.isSome(yield* Effect.serviceOption(Stack));
       if (!deploying) yield* registerCliClient(auth);
       const handle = yield* Effect.serviceOption(AuthHandle);
       if (handle._tag === "Some") yield* handle.value.complete(auth);
       return auth;
     }),
   ).pipe(
-    Layer.provide(Layer.mergeAll(MemoryAuthStorage, database as Layer.Layer<Database, unknown>)),
+    Layer.provide(Layer.mergeAll(MemoryAuthStorage, database as Layer.Layer<Database, E>)),
     Layer.provide(options.mail ?? UnsentAuthMail),
     Layer.orDie,
   );

@@ -4,7 +4,14 @@ import { BoostId } from "../Boost/Boost.id.ts";
 import { CallStarted, Go } from "./CallStarted.event.ts";
 
 /** The steps that spend nothing: making objects paused, turning on what sits under a paused campaign, pausing. */
-export const QuietStep = Schema.Literals(["createCampaign", "createAdSet", "createAd", "activateAd", "activateAdSet", "pause"]);
+export const QuietStep = Schema.Literals([
+  "createCampaign",
+  "createAdSet",
+  "createAd",
+  "activateAd",
+  "activateAdSet",
+  "pause",
+]);
 export type QuietStep = typeof QuietStep.Type;
 
 /**

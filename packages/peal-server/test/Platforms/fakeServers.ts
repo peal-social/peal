@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import { type NoAnswer, type PlatformAnswer, PlatformHttp, type PlatformRequest } from "../../src/Platforms/PlatformHttp.ts";
+import {
+  type NoAnswer,
+  type PlatformAnswer,
+  PlatformHttp,
+  type PlatformRequest,
+} from "../../src/Platforms/PlatformHttp.ts";
 
 // Stand-ins for the platforms, speaking their shapes, behind the adapters'
 // own HTTP port: each fake answers the requests to its origin, keeps what
@@ -36,14 +41,21 @@ export const received = <E>(
     ? Effect.succeed({ bytes: request.body ?? new Uint8Array(), streamed: null })
     : Effect.map(Stream.runCollect(request.stream.chunks), (chunks) => {
         const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
-        if (size !== request.stream?.length) throw new Error(`a streamed body of ${size} bytes said ${request.stream?.length}`);
+        if (size !== request.stream?.length)
+          throw new Error(`a streamed body of ${size} bytes said ${request.stream?.length}`);
         const bytes = new Uint8Array(size);
         let at = 0;
         for (const chunk of chunks) {
           bytes.set(chunk, at);
           at += chunk.byteLength;
         }
-        return { bytes, streamed: { chunks: chunks.length, largest: Math.max(0, ...chunks.map((chunk) => chunk.byteLength)) } };
+        return {
+          bytes,
+          streamed: {
+            chunks: chunks.length,
+            largest: Math.max(0, ...chunks.map((chunk) => chunk.byteLength)),
+          },
+        };
       });
 
 /** What a fake answers. */
@@ -72,7 +84,10 @@ export type Fate = "answer" | "loseAnswer" | "unreachable";
 
 /** The fakes, by origin, behind `PlatformHttp`; `fates` holds how the next requests to each go. */
 export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
-  const fates = new Map<string, Array<{ readonly match: (request: Incoming) => boolean; readonly fate: Fate }>>();
+  const fates = new Map<
+    string,
+    Array<{ readonly match: (request: Incoming) => boolean; readonly fate: Fate }>
+  >();
   const layer = Layer.succeed(PlatformHttp, {
     send: <E>(request: PlatformRequest<E>): Effect.Effect<PlatformAnswer, NoAnswer | E> =>
       Effect.suspend((): Effect.Effect<PlatformAnswer, NoAnswer | E> => {
@@ -82,29 +97,35 @@ export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
           return Effect.fail(noAnswer);
         }
         return Effect.flatMap(received(request), ({ bytes, streamed }) => {
-        const text = decoder.decode(bytes);
-        const incoming: Incoming = {
-          method: request.method,
-          path: request.url.pathname,
-          query: request.url.searchParams,
-          headers: Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value])),
-          text,
-          json: parse(text),
-          bytes,
-          streamed,
-        };
-        const pending = fates.get(request.url.origin) ?? [];
-        const index = pending.findIndex((each) => each.match(incoming));
-        const fate = index === -1 ? "answer" : pending[index]?.fate;
-        if (index !== -1) pending.splice(index, 1);
-        if (fate === "unreachable") return Effect.fail({ _tag: "NoAnswer", sent: "lost", reason: null } satisfies NoAnswer);
-        const reply = handler(incoming);
-        if (fate === "loseAnswer") return Effect.fail({ _tag: "NoAnswer", sent: "lost", reason: null } satisfies NoAnswer);
-        return Effect.succeed({
-          status: reply.status,
-          headers: { "content-type": "application/json", ...reply.headers },
-          body: encoder.encode(reply.text ?? (reply.body === undefined ? "" : JSON.stringify(reply.body))),
-        });
+          const text = decoder.decode(bytes);
+          const incoming: Incoming = {
+            method: request.method,
+            path: request.url.pathname,
+            query: request.url.searchParams,
+            headers: Object.fromEntries(
+              Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value]),
+            ),
+            text,
+            json: parse(text),
+            bytes,
+            streamed,
+          };
+          const pending = fates.get(request.url.origin) ?? [];
+          const index = pending.findIndex((each) => each.match(incoming));
+          const fate = index === -1 ? "answer" : pending[index]?.fate;
+          if (index !== -1) pending.splice(index, 1);
+          if (fate === "unreachable")
+            return Effect.fail({ _tag: "NoAnswer", sent: "lost", reason: null } satisfies NoAnswer);
+          const reply = handler(incoming);
+          if (fate === "loseAnswer")
+            return Effect.fail({ _tag: "NoAnswer", sent: "lost", reason: null } satisfies NoAnswer);
+          return Effect.succeed({
+            status: reply.status,
+            headers: { "content-type": "application/json", ...reply.headers },
+            body: encoder.encode(
+              reply.text ?? (reply.body === undefined ? "" : JSON.stringify(reply.body)),
+            ),
+          });
         });
       }),
   });
@@ -127,7 +148,11 @@ export const syntheticJwt = (subject: string, expiresInSeconds: number, nonce: n
   `${base64url({ alg: "none" })}.${base64url({ sub: subject, exp: Math.floor(Date.now() / 1000) + expiresInSeconds, n: nonce })}.synthetic`;
 
 /** A post as the AppView shows it (`app.bsky.feed.defs#postView`). */
-const postView = (uri: string, author: { readonly did: string; readonly handle: string }, record: unknown) => ({
+const postView = (
+  uri: string,
+  author: { readonly did: string; readonly handle: string },
+  record: unknown,
+) => ({
   $type: "app.bsky.feed.defs#postView",
   uri,
   cid: `bafy-synthetic-cid-${uri.slice(uri.lastIndexOf("/") + 1)}`,
@@ -165,7 +190,13 @@ export const fakeBluesky = (
   const usedRefresh = new Set<string>();
   const records: Array<BlueskyRecord> = [];
   const blobs: Array<{ readonly size: number; readonly mimeType: string }> = [];
-  const replies: Array<{ readonly uri: string; readonly parent: string; readonly did: string; readonly handle: string; readonly text: string }> = [];
+  const replies: Array<{
+    readonly uri: string;
+    readonly parent: string;
+    readonly did: string;
+    readonly handle: string;
+    readonly text: string;
+  }> = [];
   const issue = () => {
     issued += 1;
     access = syntheticJwt(account.did, options.accessSeconds ?? 7200, issued);
@@ -175,18 +206,32 @@ export const fakeBluesky = (
       refreshJwt: refresh,
       did: account.did,
       handle: account.handle,
-      didDoc: { service: [{ id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: origin }] },
+      didDoc: {
+        service: [
+          { id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: origin },
+        ],
+      },
     };
   };
-  const authorized = (request: Incoming, token: string) => request.headers["authorization"] === `Bearer ${token}`;
-  const expired = { status: 400, body: { error: "ExpiredToken", message: "synthetic: token has expired" } };
+  const authorized = (request: Incoming, token: string) =>
+    request.headers["authorization"] === `Bearer ${token}`;
+  const expired = {
+    status: 400,
+    body: { error: "ExpiredToken", message: "synthetic: token has expired" },
+  };
   const handler: Handler = (request) => {
     const method = request.path.replace(/^\/xrpc\//u, "");
     if (method === "com.atproto.server.createSession") {
       const body = request.json as { identifier?: string; password?: string };
       return body.identifier === account.handle && body.password === account.appPassword
         ? { status: 200, body: issue() }
-        : { status: 401, body: { error: "AuthenticationRequired", message: "synthetic: invalid identifier or password" } };
+        : {
+            status: 401,
+            body: {
+              error: "AuthenticationRequired",
+              message: "synthetic: invalid identifier or password",
+            },
+          };
     }
     if (method === "com.atproto.server.refreshSession") {
       const presented = (request.headers["authorization"] ?? "").replace(/^Bearer /u, "");
@@ -199,32 +244,67 @@ export const fakeBluesky = (
       case "app.bsky.actor.getProfile":
         return {
           status: 200,
-          body: { did: account.did, handle: account.handle, displayName: "Synthetic Sky", followersCount: 12, followsCount: 3, postsCount: records.length },
+          body: {
+            did: account.did,
+            handle: account.handle,
+            displayName: "Synthetic Sky",
+            followersCount: 12,
+            followsCount: 3,
+            postsCount: records.length,
+          },
         };
       case "com.atproto.repo.uploadBlob":
-        blobs.push({ size: request.bytes.byteLength, mimeType: request.headers["content-type"] ?? "" });
+        blobs.push({
+          size: request.bytes.byteLength,
+          mimeType: request.headers["content-type"] ?? "",
+        });
         return {
           status: 200,
-          body: { blob: { $type: "blob", ref: { $link: `bafy-synthetic-${blobs.length}` }, mimeType: request.headers["content-type"], size: request.bytes.byteLength } },
+          body: {
+            blob: {
+              $type: "blob",
+              ref: { $link: `bafy-synthetic-${blobs.length}` },
+              mimeType: request.headers["content-type"],
+              size: request.bytes.byteLength,
+            },
+          },
         };
       case "com.atproto.repo.createRecord": {
-        const body = request.json as { collection: string; rkey: string; record: Record<string, unknown> };
-        if (records.some((each) => each.collection === body.collection && each.rkey === body.rkey)) {
-          return { status: 400, body: { error: "InvalidRequest", message: "synthetic: record already exists" } };
+        const body = request.json as {
+          collection: string;
+          rkey: string;
+          record: Record<string, unknown>;
+        };
+        if (
+          records.some((each) => each.collection === body.collection && each.rkey === body.rkey)
+        ) {
+          return {
+            status: 400,
+            body: { error: "InvalidRequest", message: "synthetic: record already exists" },
+          };
         }
         const uri = `at://${account.did}/${body.collection}/${body.rkey}`;
         records.push({ collection: body.collection, rkey: body.rkey, uri, value: body.record });
         return { status: 200, body: { uri, cid: `bafy-synthetic-cid-${records.length}` } };
       }
       case "com.atproto.repo.getRecord": {
-        const found = records.find((each) => each.collection === request.query.get("collection") && each.rkey === request.query.get("rkey"));
+        const found = records.find(
+          (each) =>
+            each.collection === request.query.get("collection") &&
+            each.rkey === request.query.get("rkey"),
+        );
         return found === undefined
           ? { status: 400, body: { error: "RecordNotFound", message: "synthetic: not found" } }
-          : { status: 200, body: { uri: found.uri, cid: `bafy-synthetic-cid-${found.rkey}`, value: found.value } };
+          : {
+              status: 200,
+              body: { uri: found.uri, cid: `bafy-synthetic-cid-${found.rkey}`, value: found.value },
+            };
       }
       case "com.atproto.repo.deleteRecord": {
         const body = request.json as { collection: string; rkey: string };
-        const index = records.findIndex((each) => each.collection === body.collection && each.rkey === body.rkey);
+        const index = records.findIndex(
+          (each) => each.collection === body.collection && each.rkey === body.rkey,
+        );
         if (index !== -1) records.splice(index, 1);
         return { status: 200, body: {} };
       }
@@ -253,12 +333,24 @@ export const fakeBluesky = (
         const uri = request.query.get("uri") ?? "";
         const node = (at: string): unknown => ({
           $type: "app.bsky.feed.defs#threadViewPost",
-          post: postView(at, { did: account.did, handle: account.handle }, { $type: "app.bsky.feed.post", text: "", createdAt: new Date().toISOString() }),
+          post: postView(
+            at,
+            { did: account.did, handle: account.handle },
+            { $type: "app.bsky.feed.post", text: "", createdAt: new Date().toISOString() },
+          ),
           replies: replies
             .filter((each) => each.parent === at)
             .map((each) => ({
               $type: "app.bsky.feed.defs#threadViewPost",
-              post: postView(each.uri, { did: each.did, handle: each.handle }, { $type: "app.bsky.feed.post", text: each.text, createdAt: new Date().toISOString() }),
+              post: postView(
+                each.uri,
+                { did: each.did, handle: each.handle },
+                {
+                  $type: "app.bsky.feed.post",
+                  text: each.text,
+                  createdAt: new Date().toISOString(),
+                },
+              ),
               replies: [],
             })),
         });
@@ -281,7 +373,13 @@ export const fakeBluesky = (
     refuseTokens: () => void (refusing = true),
     /** Someone replied to a post. */
     replyTo: (parent: string, text: string) =>
-      void replies.push({ uri: `at://did:plc:synthetic-reader/app.bsky.feed.post/r${replies.length}`, parent, did: "did:plc:synthetic-reader", handle: "reader.example", text }),
+      void replies.push({
+        uri: `at://did:plc:synthetic-reader/app.bsky.feed.post/r${replies.length}`,
+        parent,
+        did: "did:plc:synthetic-reader",
+        handle: "reader.example",
+        text,
+      }),
     sessions: () => issued,
   };
 };
@@ -298,7 +396,11 @@ export const fakeBluesky = (
  * (`synthetic`), 77 someone elsewhere (`reader@elsewhere.example`).
  */
 export const fakeMastodon = (origin: string, options: { readonly processing?: boolean } = {}) => {
-  const apps: Array<{ readonly clientId: string; readonly clientSecret: string; readonly redirectUri: string }> = [];
+  const apps: Array<{
+    readonly clientId: string;
+    readonly clientSecret: string;
+    readonly redirectUri: string;
+  }> = [];
   const codes = new Map<string, { readonly challenge: string; readonly clientId: string }>();
   interface FakeStatus {
     readonly id: string;
@@ -315,20 +417,35 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
     readonly sent?: Record<string, unknown>;
   }
   const statuses: Array<FakeStatus> = [];
-  const accts: Readonly<Record<string, string>> = { "109": "synthetic", "77": "reader@elsewhere.example" };
+  const accts: Readonly<Record<string, string>> = {
+    "109": "synthetic",
+    "77": "reader@elsewhere.example",
+  };
   const mentioned = (text: string) =>
     Object.entries(accts)
-      .filter(([, acct]) => new RegExp(`(^|\\s)@${acct.replaceAll(".", "\\.")}(\\s|$)`, "u").test(text))
+      .filter(([, acct]) =>
+        new RegExp(`(^|\\s)@${acct.replaceAll(".", "\\.")}(\\s|$)`, "u").test(text),
+      )
       .map(([id]) => id);
-  const media = new Map<string, { polls: number; readonly description: string; readonly size: number }>();
+  const media = new Map<
+    string,
+    { polls: number; readonly description: string; readonly size: number }
+  >();
   const token = "synthetic-mastodon-token";
   const handler: Handler = (request) => {
     if (request.path === "/.well-known/oauth-authorization-server") {
-      return { status: 200, body: { scopes_supported: ["profile", "read:statuses", "write:statuses", "write:media"] } };
+      return {
+        status: 200,
+        body: { scopes_supported: ["profile", "read:statuses", "write:statuses", "write:media"] },
+      };
     }
     if (request.path === "/api/v1/apps" && request.method === "POST") {
       const body = request.json as { redirect_uris: string };
-      const app = { clientId: `synthetic-client-${apps.length + 1}`, clientSecret: `synthetic-secret-${apps.length + 1}`, redirectUri: body.redirect_uris };
+      const app = {
+        clientId: `synthetic-client-${apps.length + 1}`,
+        clientSecret: `synthetic-secret-${apps.length + 1}`,
+        redirectUri: body.redirect_uris,
+      };
       apps.push(app);
       return { status: 200, body: { client_id: app.clientId, client_secret: app.clientSecret } };
     }
@@ -338,20 +455,47 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       const app = apps.find((each) => each.clientId === form.get("client_id"));
       const verifier = form.get("code_verifier") ?? "";
       const challenge = createHash("sha256").update(verifier).digest("base64url");
-      if (code === undefined || app === undefined || app.clientSecret !== form.get("client_secret") || code.challenge !== challenge) {
+      if (
+        code === undefined ||
+        app === undefined ||
+        app.clientSecret !== form.get("client_secret") ||
+        code.challenge !== challenge
+      ) {
         return { status: 400, body: { error: "invalid_grant" } };
       }
       codes.delete(form.get("code") ?? "");
-      return { status: 200, body: { access_token: token, token_type: "Bearer", scope: "profile read:statuses write:statuses write:media" } };
+      return {
+        status: 200,
+        body: {
+          access_token: token,
+          token_type: "Bearer",
+          scope: "profile read:statuses write:statuses write:media",
+        },
+      };
     }
-    if (request.headers["authorization"] !== `Bearer ${token}`) return { status: 401, body: { error: "The access token is invalid" } };
+    if (request.headers["authorization"] !== `Bearer ${token}`)
+      return { status: 401, body: { error: "The access token is invalid" } };
     if (request.path === "/api/v1/accounts/verify_credentials") {
-      return { status: 200, body: { id: "109", username: "synthetic", display_name: "Synthetic Toot", followers_count: 40, following_count: 5, statuses_count: statuses.length } };
+      return {
+        status: 200,
+        body: {
+          id: "109",
+          username: "synthetic",
+          display_name: "Synthetic Toot",
+          followers_count: 40,
+          following_count: 5,
+          statuses_count: statuses.length,
+        },
+      };
     }
     if (request.path === "/api/v2/media" && request.method === "POST") {
       const id = `${media.size + 1}`;
       const description = /name="description"\r\n\r\n([^\r]*)/u.exec(request.text)?.[1] ?? "";
-      media.set(id, { polls: options.processing === true ? 1 : 0, description, size: request.bytes.byteLength });
+      media.set(id, {
+        polls: options.processing === true ? 1 : 0,
+        description,
+        size: request.bytes.byteLength,
+      });
       return { status: options.processing === true ? 202 : 200, body: { id } };
     }
     const mediaMatch = /^\/api\/v1\/media\/(\d+)$/u.exec(request.path);
@@ -372,7 +516,8 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       in_reply_to_id: status.inReplyTo,
       favourites_count: 4,
       reblogs_count: 1,
-      replies_count: statuses.filter((each) => each.inReplyTo === status.id && !each.deleted).length,
+      replies_count: statuses.filter((each) => each.inReplyTo === status.id && !each.deleted)
+        .length,
       account: { id: status.account, acct: accts[status.account] ?? "someone", display_name: "" },
       media_attachments: status.mediaIds.map((id) => ({ id })),
       visibility: status.visibility ?? "public",
@@ -391,7 +536,10 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       return parent === undefined ? [] : [...ancestorsOf(parent), parent];
     };
     /** Who a direct status reaches besides the account: its author and those it mentions. */
-    const reachOf = (status: FakeStatus) => [...new Set([status.account, ...mentioned(status.text)])].filter((id) => id !== "109").toSorted();
+    const reachOf = (status: FakeStatus) =>
+      [...new Set([status.account, ...mentioned(status.text)])]
+        .filter((id) => id !== "109")
+        .toSorted();
     if (request.path === "/api/v1/conversations" && request.method === "GET") {
       const direct = live().filter((each) => each.visibility === "direct");
       const keys = [...new Set(direct.map((each) => reachOf(each).join(",")))];
@@ -400,7 +548,9 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
           const last = direct.filter((each) => reachOf(each).join(",") === key).at(-1);
           return {
             id: `conv-${key.replaceAll(",", "-")}`,
-            accounts: key.split(",").map((id) => ({ id, acct: accts[id] ?? "someone", display_name: "" })),
+            accounts: key
+              .split(",")
+              .map((id) => ({ id, acct: accts[id] ?? "someone", display_name: "" })),
             last_status: last === undefined ? null : view(last),
             unread: false,
           };
@@ -412,8 +562,20 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       const key = request.headers["idempotency-key"] ?? null;
       const again = key === null ? undefined : statuses.find((each) => each.key === key);
       if (again !== undefined) return { status: 200, body: view(again) };
-      const body = request.json as { status: string; media_ids?: ReadonlyArray<string>; in_reply_to_id?: string; visibility?: string; spoiler_text?: string; sensitive?: boolean; poll?: unknown };
-      if (body.in_reply_to_id !== undefined && !live().some((each) => each.id === body.in_reply_to_id)) return { status: 404, body: { error: "Record not found" } };
+      const body = request.json as {
+        status: string;
+        media_ids?: ReadonlyArray<string>;
+        in_reply_to_id?: string;
+        visibility?: string;
+        spoiler_text?: string;
+        sensitive?: boolean;
+        poll?: unknown;
+      };
+      if (
+        body.in_reply_to_id !== undefined &&
+        !live().some((each) => each.id === body.in_reply_to_id)
+      )
+        return { status: 404, body: { error: "Record not found" } };
       const status: FakeStatus = {
         id: `${1000 + statuses.length}`,
         text: body.status,
@@ -436,7 +598,13 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       const found = statuses.find((each) => each.id === statusMatch[1] && !each.deleted);
       if (found === undefined) return { status: 404, body: { error: "Record not found" } };
       if (statusMatch[2] === "/context") {
-        return { status: 200, body: { ancestors: ancestorsOf(found).map(view), descendants: descendantsOf(found.id).map(view) } };
+        return {
+          status: 200,
+          body: {
+            ancestors: ancestorsOf(found).map(view),
+            descendants: descendantsOf(found.id).map(view),
+          },
+        };
       }
       if (request.method === "DELETE") {
         found.deleted = true;
@@ -464,13 +632,25 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
     approve: (authorizeUrl: string) => {
       const url = new URL(authorizeUrl);
       const code = `synthetic-code-${codes.size + 1}`;
-      codes.set(code, { challenge: url.searchParams.get("code_challenge") ?? "", clientId: url.searchParams.get("client_id") ?? "" });
+      codes.set(code, {
+        challenge: url.searchParams.get("code_challenge") ?? "",
+        clientId: url.searchParams.get("client_id") ?? "",
+      });
       return { code, state: url.searchParams.get("state") ?? "" };
     },
     /** Someone else replied to a status (`visibility` public unless said); its id. */
     replyTo: (statusId: string | null, text: string, visibility = "public") => {
       const id = `${1000 + statuses.length}`;
-      statuses.push({ id, text, mediaIds: [], inReplyTo: statusId, key: null, deleted: false, account: "77", visibility });
+      statuses.push({
+        id,
+        text,
+        mediaIds: [],
+        inReplyTo: statusId,
+        key: null,
+        deleted: false,
+        account: "77",
+        visibility,
+      });
       return id;
     },
   };

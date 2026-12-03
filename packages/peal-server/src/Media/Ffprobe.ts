@@ -1,10 +1,10 @@
-import type { ContentType } from "peal-domain-media/Asset/Format";
-import type { Metadata } from "peal-domain-media/Asset/Metadata";
 import * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import type { ContentType } from "peal-domain-media/Asset/Format";
+import type { Metadata } from "peal-domain-media/Asset/Metadata";
 import type { Address } from "./StoredFiles.ts";
 
 // What `ffprobe -print_format json` prints for the entries asked for below.
@@ -13,12 +13,17 @@ const FfprobeStream = Schema.Struct({
   codec_type: Schema.optionalKey(Schema.String),
   height: Schema.optionalKey(Schema.Int),
   width: Schema.optionalKey(Schema.Int),
-  side_data_list: Schema.optionalKey(Schema.Array(Schema.Struct({ rotation: Schema.optionalKey(Schema.Number) }))),
+  side_data_list: Schema.Struct({ rotation: Schema.optionalKey(Schema.Number) }).pipe(
+    Schema.Array,
+    Schema.optionalKey,
+  ),
 });
 
 export const FfprobeOutput = Schema.Struct({
-  format: Schema.optionalKey(Schema.Struct({ duration: Schema.optionalKey(Schema.FiniteFromString) })),
-  streams: Schema.optionalKey(Schema.Array(FfprobeStream)),
+  format: Schema.optionalKey(
+    Schema.Struct({ duration: Schema.optionalKey(Schema.FiniteFromString) }),
+  ),
+  streams: FfprobeStream.pipe(Schema.Array, Schema.optionalKey),
 });
 export type FfprobeOutput = typeof FfprobeOutput.Type;
 
@@ -48,7 +53,8 @@ export const metadataFromFfprobe = (output: FfprobeOutput, kind: "video" | "audi
   const durationMs = millis !== null && millis > 0 && millis <= maxDurationMs ? millis : null;
   if (kind === "audio") return { width: null, height: null, durationMs, codec: null, pages: null };
   const video = output.streams?.find((stream) => stream.codec_type === "video");
-  const rotation = video?.side_data_list?.find((data) => data.rotation !== undefined)?.rotation ?? 0;
+  const rotation =
+    video?.side_data_list?.find((data) => data.rotation !== undefined)?.rotation ?? 0;
   const quarterTurn = Math.abs(rotation) % 180 === 90;
   const width = positive(video?.width);
   const height = positive(video?.height);
@@ -76,14 +82,18 @@ const demuxers: Readonly<Partial<Record<ContentType, string>>> = {
 };
 
 /** Whether the media prober reads this type. */
-export const isProbedByFfprobe = (contentType: ContentType): boolean => demuxers[contentType] !== undefined;
+export const isProbedByFfprobe = (contentType: ContentType): boolean =>
+  demuxers[contentType] !== undefined;
 
 /**
  * The prober's arguments: only the protocols the address needs (HTTP(S) for
  * the bucket, a file for the in-memory one), the type's own demuxer, and
  * only the entries Peal reads.
  */
-export const ffprobeArguments = (address: Address, contentType: ContentType): ReadonlyArray<string> => [
+export const ffprobeArguments = (
+  address: Address,
+  contentType: ContentType,
+): ReadonlyArray<string> => [
   "-v",
   "error",
   "-protocol_whitelist",
@@ -118,9 +128,20 @@ export const runFfprobe = (program: string, args: ReadonlyArray<string>) =>
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const handle = yield* spawner.spawn(ChildProcess.make(program, args));
       const ran = yield* Effect.all(
-        { exitCode: handle.exitCode, stdout: collect(handle.stdout), stderr: collect(handle.stderr) },
+        {
+          exitCode: handle.exitCode,
+          stdout: collect(handle.stdout),
+          stderr: collect(handle.stderr),
+        },
         { concurrency: "unbounded" },
       );
-      return { exitCode: Number(ran.exitCode), stdout: ran.stdout, stderr: ran.stderr } as Ran | undefined;
+      return { exitCode: Number(ran.exitCode), stdout: ran.stdout, stderr: ran.stderr } as
+        | Ran
+        | undefined;
     }),
-  ).pipe(Effect.catchIf((failure) => failure.reason._tag === "NotFound", () => Effect.succeed(undefined)));
+  ).pipe(
+    Effect.catchIf(
+      (failure) => failure.reason._tag === "NotFound",
+      () => Effect.succeed(undefined),
+    ),
+  );

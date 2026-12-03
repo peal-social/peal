@@ -1,21 +1,21 @@
-import { Holdings } from "./Account/Holdings.view.ts";
-import { Announcing, AnnouncingLive } from "./Account/Announcing.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Access } from "./Account/Access.view.ts";
-import { AccountLedger, AccountLedgerLive } from "./Account/AccountLedger.projection.ts";
 import { Account } from "./Account/Account.aggregate.ts";
+import { AccountLedger, AccountLedgerLive } from "./Account/AccountLedger.projection.ts";
 import { Admission, AdmissionLive } from "./Account/Admission.policy.ts";
+import { Announcing, AnnouncingLive } from "./Account/Announcing.policy.ts";
 import { Claim } from "./Account/Claim.aggregate.ts";
 import { Connection } from "./Account/Connection.decision.ts";
 import { Departure, DepartureLive } from "./Account/Departure.policy.ts";
 import { Details, DetailsLive } from "./Account/Details.view.ts";
-import { Shown } from "./Account/Shown.view.ts";
-import { Reconnecting } from "./Account/Reconnecting.view.ts";
 import { DropAccount } from "./Account/DropAccount.rewrite.ts";
 import { Forgetting, ForgettingLive } from "./Account/Forgetting.policy.ts";
+import { Holdings } from "./Account/Holdings.view.ts";
 import { Move } from "./Account/Move.decision.ts";
+import { Reconnecting } from "./Account/Reconnecting.view.ts";
 import { Roster, RosterLive } from "./Account/Roster.view.ts";
+import { Shown } from "./Account/Shown.view.ts";
 import { Attempt } from "./Attempt/Attempt.aggregate.ts";
 import { AttemptLifetime, AttemptLifetimeLive } from "./Attempt/AttemptLifetime.policy.ts";
 import { DropAttempt } from "./Attempt/DropAttempt.rewrite.ts";
@@ -45,7 +45,18 @@ export class SocialAccounts extends Domain.Model(
   {
     aggregates: [Account, Claim, Attempt, Choice, ConnectLink, LinkSlots],
     decisions: [Connection, Move, LinkCreation],
-    views: [Details, Roster, Access, Offer, LinkStatus, PendingLinks, Hosted, Holdings, Shown, Reconnecting],
+    views: [
+      Details,
+      Roster,
+      Access,
+      Offer,
+      LinkStatus,
+      PendingLinks,
+      Hosted,
+      Holdings,
+      Shown,
+      Reconnecting,
+    ],
     policies: [
       Admission,
       Announcing,
@@ -60,7 +71,10 @@ export class SocialAccounts extends Domain.Model(
     projections: [AccountLedger],
     rewrites: [DropAccount, DropAttempt, DropChoice, DropLink],
   },
-  { description: "The social accounts each workspace connects, their sign-ins, and the facts of their tokens." },
+  {
+    description:
+      "The social accounts each workspace connects, their sign-ins, and the facts of their tokens.",
+  },
 ) {}
 
 /**

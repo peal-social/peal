@@ -23,10 +23,15 @@ export const ConversationRemovalLive = ConversationRemoval.toLayer(
     const socialAccounts = yield* SocialAccount;
     return Effect.fn(function* ({ source, event, envelope }) {
       yield* conversations
-        .rewrite(source, new DropConversation(), { rewriteId: `drop:${source.id}:${envelope.seq}` })
+        .rewrite(source, DropConversation.make(), {
+          rewriteId: `drop:${source.id}:${envelope.seq}`,
+        })
         .pipe(Effect.orDie);
       yield* socialAccounts.send(
-        new ReleaseConversation({ socialAccountId: event.socialAccountId, conversationId: source.id }),
+        ReleaseConversation.make({
+          socialAccountId: event.socialAccountId,
+          conversationId: source.id,
+        }),
       );
     });
   }),

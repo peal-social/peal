@@ -28,7 +28,8 @@ export interface StageSecret {
 }
 
 /** The token keyring's one key, `stage-1:<base64 of 32 bytes>` (`SocialAccounts/TokenCipher.ts`). */
-export const tokenKeysOf = (hex: string): string => `stage-1:${Buffer.from(hex, "hex").toString("base64")}`;
+export const tokenKeysOf = (hex: string): string =>
+  `stage-1:${Buffer.from(hex, "hex").toString("base64")}`;
 
 /**
  * Bluesky's OAuth client key, `stage-1:<base64url of the private JWK>`, an
@@ -71,7 +72,9 @@ export const stageSecrets: ReadonlyArray<StageSecret> = [
 export const generated = (secret: StageSecret) =>
   makeRandom(secret.random, { bytes: 32 }).pipe(
     // Data first: an Output's own `pipe` is untyped.
-    Effect.map((text) => Output.map(text, (value) => Redacted.make(secret.format(Redacted.value(value))))),
+    Effect.map((text) =>
+      Output.map(text, (value) => Redacted.make(secret.format(Redacted.value(value)))),
+    ),
   );
 
 /**
@@ -81,7 +84,9 @@ export const generated = (secret: StageSecret) =>
  * generated value (`bindServerSettings`), which refuses to bind a stand-in.
  */
 export const placeholderOf = (secret: StageSecret): string =>
-  secret.format(createHash("sha256").update(`synthetic:deploy-evaluation:${secret.name}`).digest("hex"));
+  secret.format(
+    createHash("sha256").update(`synthetic:deploy-evaluation:${secret.name}`).digest("hex"),
+  );
 
 /** Whether `value` is the public stand-in of the stage secret `name`. */
 export const isStandIn = (name: string, value: string): boolean =>
@@ -108,5 +113,8 @@ export const whileDeploying =
     secrets.length === 0
       ? effect
       : effect.pipe(
-          Effect.provideService(DeployStandIns, new Map(secrets.map((secret) => [secret.name, placeholderOf(secret)]))),
+          Effect.provideService(
+            DeployStandIns,
+            new Map(secrets.map((secret) => [secret.name, placeholderOf(secret)])),
+          ),
         );

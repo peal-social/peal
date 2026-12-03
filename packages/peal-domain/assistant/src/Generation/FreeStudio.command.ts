@@ -4,7 +4,10 @@ import { Kind } from "./Brief.ts";
 import { GenerationId } from "./Generation.id.ts";
 
 /** A generation that ended gave the workspace's place for its kind back. */
-export class StudioFreed extends Domain.Event("StudioFreed", { generationId: GenerationId, kind: Kind }) {}
+export class StudioFreed extends Domain.Event("StudioFreed", {
+  generationId: GenerationId,
+  kind: Kind,
+}) {}
 
 /** Give a generation's place back once it ended. Never refused; one not holding it frees nothing. */
 export class FreeStudio extends Domain.Command(

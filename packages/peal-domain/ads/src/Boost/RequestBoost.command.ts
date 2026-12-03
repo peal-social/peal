@@ -14,12 +14,12 @@ import { Month } from "../Ceiling/Month.ts";
 import { CurrencyMismatch } from "../CurrencyMismatch.rejection.ts";
 import { Amount, Currency, Money } from "../Money.ts";
 import { Operator } from "../Operator.middleware.ts";
-import { LimitReached } from "./LimitReached.rejection.ts";
-import { Metering } from "./Metering.middleware.ts";
 import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
 import { BoostId } from "./Boost.id.ts";
 import { Order, StatusName } from "./BoostState.ts";
 import { Budget } from "./Budget.ts";
+import { LimitReached } from "./LimitReached.rejection.ts";
+import { Metering } from "./Metering.middleware.ts";
 import { Violation } from "./Plan.ts";
 import { SpecialAdCategory, Targeting } from "./Targeting.ts";
 
@@ -27,14 +27,20 @@ import { SpecialAdCategory, Targeting } from "./Targeting.ts";
 export class InvalidBoost extends Domain.Rejection(
   "InvalidBoost",
   { violations: Schema.Array(Violation) },
-  { httpApiStatus: 422, description: "The boost breaks Peal's rules; each violation names the field at fault." },
+  {
+    httpApiStatus: 422,
+    description: "The boost breaks Peal's rules; each violation names the field at fault.",
+  },
 ) {}
 
 /** The network does not let the account run ads now (disabled, unpaid, in review). */
 export class AccountUnusable extends Domain.Rejection(
   "AccountUnusable",
   { status: AccountStatus },
-  { httpApiStatus: 409, description: "The ad network does not let this account run ads now; its status is named." },
+  {
+    httpApiStatus: 409,
+    description: "The ad network does not let this account run ads now; its status is named.",
+  },
 ) {}
 
 /** No owner allowed the account to spend through Peal. */
@@ -69,7 +75,10 @@ export class BoostExists extends Domain.Rejection(
  * A boost was asked, and counted against its account's ceiling: its
  * campaign is made next, paused, before anything spends.
  */
-export class BoostRequested extends Domain.Event("BoostRequested", { order: Order, committed: Amount }) {}
+export class BoostRequested extends Domain.Event("BoostRequested", {
+  order: Order,
+  committed: Amount,
+}) {}
 
 /** A boost's commitment, counted in every month its run touches. */
 export class SpendCommitted extends Domain.Event("SpendCommitted", {
@@ -103,7 +112,9 @@ export class RequestBoost extends Domain.Command(
       endsAt: Schema.DateTimeUtc,
       targeting: Targeting,
       specialAdCategory: SpecialAdCategory,
-      beneficiary: Schema.NullOr(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
+      beneficiary: Schema.NullOr(
+        Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
+      ),
       payer: Schema.NullOr(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
     },
     events: [BoostRequested, SpendCommitted],

@@ -15,7 +15,9 @@ const fromXml = (text: string): Option.Option<RawFeed> =>
   parseXml(text).pipe(
     Option.flatMap((root) => {
       if (root.name === "rss" && root.uri === "") return Option.some(rssFeed(root));
-      return root.name === "feed" && root.uri === atomNamespace ? Option.some(atomFeed(root)) : Option.none();
+      return root.name === "feed" && root.uri === atomNamespace
+        ? Option.some(atomFeed(root))
+        : Option.none();
     }),
   );
 
@@ -28,6 +30,9 @@ const fromXml = (text: string): Option.Option<RawFeed> =>
 export const readFeed = (text: string, base: string): Option.Option<ReadFeed> => {
   const body = text.replace(/^﻿/u, "").trimStart();
   return (body.startsWith("{") ? jsonFeed(body) : fromXml(body)).pipe(
-    Option.map((feed) => ({ items: cleanItems(feed, base), title: feed.title.pipe(Option.flatMap(lineOf)) })),
+    Option.map((feed) => ({
+      items: cleanItems(feed, base),
+      title: feed.title.pipe(Option.flatMap(lineOf)),
+    })),
   );
 };

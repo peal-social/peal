@@ -21,10 +21,14 @@ export class Sharing extends Domain.Decision(ShareSkill, {
     const skill = find(shelf.state, cmd.skillId);
     if (skill === undefined) {
       if (find(catalogue.state, cmd.skillId) !== undefined) return [];
-      return yield* new SkillNotFound();
+      return yield* SkillNotFound.make();
     }
-    if (!reader.configures) return yield* new MissingPermission({ permission: configureAssistant });
-    return [shelf.record(new SkillRemoved({ skillId: cmd.skillId })), catalogue.record(new SkillAdded(skill))];
+    if (!reader.configures)
+      return yield* MissingPermission.make({ permission: configureAssistant });
+    return [
+      shelf.record(SkillRemoved.make({ skillId: cmd.skillId })),
+      catalogue.record(SkillAdded.make(skill)),
+    ];
   }),
   reply: replyOf,
 }) {}

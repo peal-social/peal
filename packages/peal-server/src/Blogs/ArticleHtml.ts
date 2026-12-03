@@ -43,35 +43,45 @@ const wrapped: (mark: Mark) => (html: string) => string = Match.type<Mark>().pip
 const inlineHtml = (node: Inline): string => {
   if (node.type === "hardBreak") return "<br>";
   // The innermost mark first: the link wraps the rest.
-  const marks = (node.marks ?? []).toSorted((left, right) => markOrder.indexOf(right.type) - markOrder.indexOf(left.type));
+  const marks = (node.marks ?? []).toSorted(
+    (left, right) => markOrder.indexOf(right.type) - markOrder.indexOf(left.type),
+  );
   let html = escapeHtml(node.text);
   for (const mark of marks) html = wrapped(mark)(html);
   return html;
 };
 
-const inlinesHtml = (content: ReadonlyArray<Inline> | undefined) => (content ?? []).map(inlineHtml).join("");
+const inlinesHtml = (content: ReadonlyArray<Inline> | undefined) =>
+  (content ?? []).map(inlineHtml).join("");
 
 /** Where the site keeps each file the body shows, by the library's id. */
 export type ImageAddresses = ReadonlyMap<MediaAssetId, string>;
 
 const blockHtml = (block: Block, images: ImageAddresses): string => {
-  const children = (blocks: ReadonlyArray<Block>) => blocks.map((child) => blockHtml(child, images)).join("");
-  const items = (list: ReadonlyArray<ListItem>) => list.map((item) => `<li>${children(item.content)}</li>`).join("");
+  const children = (blocks: ReadonlyArray<Block>) =>
+    blocks.map((child) => blockHtml(child, images)).join("");
+  const items = (list: ReadonlyArray<ListItem>) =>
+    list.map((item) => `<li>${children(item.content)}</li>`).join("");
   return Match.value(block).pipe(
     Match.discriminatorsExhaustive("type")({
       blockquote: ({ content }) => `<blockquote>${children(content)}</blockquote>`,
       bulletList: ({ content }) => `<ul>${items(content)}</ul>`,
-      codeBlock: ({ content }) => `<pre><code>${(content ?? []).map(({ text }) => escapeHtml(text)).join("")}</code></pre>`,
+      codeBlock: ({ content }) =>
+        `<pre><code>${(content ?? []).map(({ text }) => escapeHtml(text)).join("")}</code></pre>`,
       heading: ({ attrs, content }) => `<h${attrs.level}>${inlinesHtml(content)}</h${attrs.level}>`,
       horizontalRule: () => "<hr>",
       // A file the site was not given is left out rather than shown broken.
       image: ({ attrs }) => {
         const source = images.get(attrs.assetId);
-        return source === undefined ? "" : `<figure><img src="${escapeHtml(source)}" alt="${escapeHtml(attrs.alt)}"></figure>`;
+        return source === undefined
+          ? ""
+          : `<figure><img src="${escapeHtml(source)}" alt="${escapeHtml(attrs.alt)}"></figure>`;
       },
       orderedList: ({ attrs, content }) => {
         const start = attrs?.start ?? 1;
-        return start === 1 ? `<ol>${items(content)}</ol>` : `<ol start="${start}">${items(content)}</ol>`;
+        return start === 1
+          ? `<ol>${items(content)}</ol>`
+          : `<ol start="${start}">${items(content)}</ol>`;
       },
       paragraph: ({ content }) => `<p>${inlinesHtml(content)}</p>`,
     }),

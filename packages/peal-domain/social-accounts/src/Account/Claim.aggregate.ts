@@ -17,7 +17,9 @@ export type ClaimState = typeof ClaimState.Type;
  * that committed never does.
  */
 export const holderOf = (claim: ClaimState | ReadonlyArray<ClaimState>): SocialAccountId => {
-  const [state] = Array.isArray(claim) ? (claim as ReadonlyArray<ClaimState>) : [claim as ClaimState];
+  const [state] = Array.isArray(claim)
+    ? (claim as ReadonlyArray<ClaimState>)
+    : [claim as ClaimState];
   return state?._tag === "Held" ? state.accountId : SocialAccountId.make("");
 };
 
@@ -39,12 +41,13 @@ export class Claim extends Domain.Aggregate(
     decide: {
       ReleaseClaim: (s, cmd) =>
         s._tag === "Held" && s.accountId === cmd.accountId
-          ? [new ClaimReleased({ accountId: cmd.accountId })]
+          ? [ClaimReleased.make({ accountId: cmd.accountId })]
           : [],
     },
     evolve: {
       ClaimTaken: (_, e) => ({ _tag: "Held" as const, accountId: e.accountId }),
-      ClaimReleased: (s, e) => (s._tag === "Held" && s.accountId === e.accountId ? { _tag: "Free" as const } : s),
+      ClaimReleased: (s, e) =>
+        s._tag === "Held" && s.accountId === e.accountId ? { _tag: "Free" as const } : s,
     },
   },
   { description: "One platform account in one workspace, and the account that holds it." },

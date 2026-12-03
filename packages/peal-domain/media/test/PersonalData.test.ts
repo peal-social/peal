@@ -34,24 +34,30 @@ const file = (id: string, workspaceId: string | null, status: string | null): Fi
 });
 
 describe("the media library's part of a person's copy", () => {
-  it.effect("the files of their own workspace, with their names; none of a shared one, none gone", () =>
-    Effect.gen(function* () {
-      const port = yield* PersonalData;
-      const { files } = yield* port.of({
-        userId: UserId.make("user-copy"),
-        workspaces: [
-          { workspaceId: alone, alone: true },
-          { workspaceId: shared, alone: false },
-        ],
-      });
-      assert.deepStrictEqual(
-        files.map(({ file: { fileName } }) => fileName),
-        ["mine.png"],
-      );
-    }).pipe(
-      Effect.provide(
-        memoryPersonalData([file("mine", alone, "ready"), file("gone", alone, null), file("teams", shared, "ready")]),
+  it.effect(
+    "the files of their own workspace, with their names; none of a shared one, none gone",
+    () =>
+      Effect.gen(function* () {
+        const port = yield* PersonalData;
+        const { files } = yield* port.of({
+          userId: UserId.make("user-copy"),
+          workspaces: [
+            { workspaceId: alone, alone: true },
+            { workspaceId: shared, alone: false },
+          ],
+        });
+        assert.deepStrictEqual(
+          files.map(({ file: { fileName } }) => fileName),
+          ["mine.png"],
+        );
+      }).pipe(
+        Effect.provide(
+          memoryPersonalData([
+            file("mine", alone, "ready"),
+            file("gone", alone, null),
+            file("teams", shared, "ready"),
+          ]),
+        ),
       ),
-    ),
   );
 });

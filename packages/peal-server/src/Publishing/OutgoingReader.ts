@@ -1,3 +1,8 @@
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
+import * as Layer from "effect/Layer";
 import { FollowUpRuleId } from "peal-domain-publishing/FollowUps/FollowUpRule.id";
 import type { RuleState } from "peal-domain-publishing/FollowUps/RuleState";
 import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
@@ -7,11 +12,6 @@ import type { QueueState } from "peal-domain-publishing/Queue/Queue.aggregate";
 import type { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
-import * as Effect from "effect/Effect";
-import type * as Headers from "effect/http/Headers";
-import * as Layer from "effect/Layer";
 
 type Internal = typeof PublishingInternalApi.Client.Service;
 
@@ -56,13 +56,17 @@ export const OutgoingReaderSlot = Layer.effect(
     OutgoingReader.of({
       read: (postId) =>
         Deferred.await(clients).pipe(
-          Effect.flatMap(({ internal }) => internal.Outgoing.get(postId, { atLeast: [] }).pipe(Effect.orDie)),
+          Effect.flatMap(({ internal }) =>
+            internal.Outgoing.get(postId, { atLeast: [] }).pipe(Effect.orDie),
+          ),
           Effect.map((state): PostState => state ?? { _tag: "Absent" }),
         ),
       rule: (ruleId) =>
         Deferred.await(clients).pipe(
           Effect.flatMap(({ internal }) =>
-            internal.RuleOutgoing.get(FollowUpRuleId.make(ruleId), { atLeast: [] }).pipe(Effect.orDie),
+            internal.RuleOutgoing.get(FollowUpRuleId.make(ruleId), { atLeast: [] }).pipe(
+              Effect.orDie,
+            ),
           ),
           Effect.map((state): RuleState => state ?? { _tag: "Absent" }),
         ),
@@ -87,7 +91,8 @@ export const OutgoingReaderSlot = Layer.effect(
           ),
           Effect.map(({ reply }) => reply.go),
         ),
-      fill: (internal, member) => Deferred.succeed(clients, { internal, member }).pipe(Effect.asVoid),
+      fill: (internal, member) =>
+        Deferred.succeed(clients, { internal, member }).pipe(Effect.asVoid),
     }),
   ),
 );

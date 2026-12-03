@@ -32,7 +32,11 @@ export const PausingLive = Pausing.toLayer(
     const network = yield* Network;
     const gate = yield* Gate;
     return Effect.fn(function* ({ key, boostId }) {
-      const { settlePending, start, sent } = callsOf(boostId, `Pausing/${key}`, { boosts, network, gate });
+      const { settlePending, start, sent } = callsOf(boostId, `Pausing/${key}`, {
+        boosts,
+        network,
+        gate,
+      });
       yield* Activity.make({
         name: "pause",
         execute: Effect.gen(function* () {
@@ -44,7 +48,12 @@ export const PausingLive = Pausing.toLayer(
           const call = yield* start(s, "pause");
           if (call._tag === "Stop") return;
           const account = networkAccountOf(s.order.adAccountId);
-          const pause = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: false });
+          const pause = network.setRunning({
+            networkAccountId: account,
+            adAccountId: s.order.adAccountId,
+            objectId: campaignId,
+            running: false,
+          });
           yield* sent(s, call.seq, "pause", pause, () => campaignId);
         }).pipe(
           // A command applied before under its id: the boost is where that left it.
@@ -54,4 +63,3 @@ export const PausingLive = Pausing.toLayer(
     });
   }),
 );
-

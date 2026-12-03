@@ -1,6 +1,10 @@
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
 import type { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
 import type { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import type { BoostId } from "peal-domain-ads/Boost/Boost.id";
+import type { Currency } from "peal-domain-ads/Money";
 import type { Network, NetworkAccountId } from "peal-domain-ads/Network";
 import type { AccountFacts, ObjectKind } from "peal-domain-ads/Placement/Network.external";
 import type {
@@ -9,12 +13,8 @@ import type {
   OutcomeUnknown,
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
-import type { Currency } from "peal-domain-ads/Money";
 import type { Snapshot } from "peal-domain-ads/Reads/Insights";
 import type { TimeZone } from "peal-domain-ads/TimeZone";
-import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
-import type * as Redacted from "effect/Redacted";
 import type { Placed } from "./Placings.ts";
 import type { SignInFailed } from "./SignInFailed.ts";
 
@@ -55,11 +55,17 @@ export interface NetworkSignIn {
     readonly code: string;
     readonly codeVerifier: Redacted.Redacted<string>;
     readonly redirectUri: string;
-  }) => Effect.Effect<{ readonly person: string; readonly token: Redacted.Redacted<string> }, SignInFailed | NetworkUnavailable>;
+  }) => Effect.Effect<
+    { readonly person: string; readonly token: Redacted.Redacted<string> },
+    SignInFailed | NetworkUnavailable
+  >;
   /** The ad accounts the token's person may use; `complete` when the listing was read whole. */
   readonly accounts: (
     token: Redacted.Redacted<string>,
-  ) => Effect.Effect<{ readonly accounts: ReadonlyArray<ListedAccount>; readonly complete: boolean }, Reads>;
+  ) => Effect.Effect<
+    { readonly accounts: ReadonlyArray<ListedAccount>; readonly complete: boolean },
+    Reads
+  >;
 }
 
 /**
@@ -84,13 +90,20 @@ export interface NetworkAdapter {
   readonly find: (
     reach: Reach & { readonly boostId: BoostId; readonly object: ObjectKind },
   ) => Effect.Effect<
-    { readonly _tag: "Found"; readonly objectId: string } | { readonly _tag: "Absent" } | { readonly _tag: "Unknown" },
+    | { readonly _tag: "Found"; readonly objectId: string }
+    | { readonly _tag: "Absent" }
+    | { readonly _tag: "Unknown" },
     Reads
   >;
-  readonly setRunning: (reach: Reach & { readonly objectId: string; readonly running: boolean }) => Effect.Effect<void, Writes>;
+  readonly setRunning: (
+    reach: Reach & { readonly objectId: string; readonly running: boolean },
+  ) => Effect.Effect<void, Writes>;
   readonly isRunning: (
     reach: Reach & { readonly objectId: string },
-  ) => Effect.Effect<{ readonly _tag: "Found"; readonly running: boolean } | { readonly _tag: "Unknown" }, Reads>;
+  ) => Effect.Effect<
+    { readonly _tag: "Found"; readonly running: boolean } | { readonly _tag: "Unknown" },
+    Reads
+  >;
   /** The sign-in that connects its accounts. */
   readonly signIn: NetworkSignIn;
   /**
@@ -98,7 +111,9 @@ export interface NetworkAdapter {
    * `since` (`YYYY-MM-DD`), each ad's and each campaign's own under its id
    * (the `AccountInsights` and `PostInsights` queries read campaigns').
    */
-  readonly read: (reach: Reach & { readonly adAccountId: AdAccountId; readonly since: string }) => Effect.Effect<Snapshot, Reads>;
+  readonly read: (
+    reach: Reach & { readonly adAccountId: AdAccountId; readonly since: string },
+  ) => Effect.Effect<Snapshot, Reads>;
 }
 
 /** The adapters this server has, by network: none for a network it cannot reach. */

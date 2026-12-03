@@ -44,7 +44,7 @@ Each is an Nx project and a member of the root workspace.
 
 Each package exports its sources by path (`peal-domain-shared/Workspace.id`), and depends on the others with `workspace:*`.
 
-Alchemy's packages and the `@distilled.cloud` SDKs follow the newest build of each one's `main`, installed from their preview registries and pinned by commit (`https://pkg.alchemy.run/@alchemy.run/domain/<commit>`, `https://pkg.distilled.cloud/@distilled.cloud/<name>/<commit>`), the same commit for every package of one registry. `bun scripts/upstream-builds.ts --check` says whether a newer build exists, and the daily workflow `.github/workflows/upstream-builds.yml` moves the pins in one pull request. `@alchemy.run/ai` and `@alchemy.run/pi` come from the same registry; `@alchemy.run/ai` is pinned by content, the tarball `@alchemy.run/pi` names, so one copy is installed. Read Alchemy's documentation and distilled's SDKs in `.local/alchemy` and `.local/distilled`, kept at the pinned commits.
+Alchemy's packages, the `@distilled.cloud` SDKs and Effect are npm releases, each upstream's packages at one version: Alchemy's and distilled's newest, and Effect's newest stable within the range Alchemy's release asks for. Dependabot's `alchemy-effect` group moves them together in one pull request. A distilled SDK may wait on an open pull request's build, moved by hand until a release has it. Read Alchemy's documentation and distilled's SDKs in `.local/alchemy` and `.local/distilled`, kept at the pinned releases' tags.
 
 ## The dependency rule
 

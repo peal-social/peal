@@ -8,7 +8,9 @@ import { ThreadId } from "./Thread.id.ts";
  * `Forgetting` policy has the store do it). A later complete read writes
  * back what the platform still shows.
  */
-export class CommentsExpired extends Domain.Event("CommentsExpired", { refreshBy: Schema.DateTimeUtc }) {}
+export class CommentsExpired extends Domain.Event("CommentsExpired", {
+  refreshBy: Schema.DateTimeUtc,
+}) {}
 
 /**
  * The platform's bound on keeping is due. Scheduled by `Deadlines` at the
@@ -20,5 +22,7 @@ export class CommentsExpired extends Domain.Event("CommentsExpired", { refreshBy
 export class ExpireComments extends Domain.Command(
   "ExpireComments",
   { input: { threadId: ThreadId }, events: [CommentsExpired] },
-  { description: "Forgets a thread's comments once the platform's bound on keeping passed unread." },
+  {
+    description: "Forgets a thread's comments once the platform's bound on keeping passed unread.",
+  },
 ) {}

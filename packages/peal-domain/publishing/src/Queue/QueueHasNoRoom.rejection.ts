@@ -9,5 +9,8 @@ import { QueueId } from "./Slot.id.ts";
 export class QueueHasNoRoom extends Domain.Rejection(
   "QueueHasNoRoom",
   { queueId: QueueId, reason: Schema.Literals(["noSlots", "full"]) },
-  { httpApiStatus: 409, description: "The queue has no free time within a year: it has no times, or every one is held." },
+  {
+    httpApiStatus: 409,
+    description: "The queue has no free time within a year: it has no times, or every one is held.",
+  },
 ) {}

@@ -22,7 +22,9 @@ export class InvitationsFor extends Domain.View(
       InvitationSent: ({ event }) => event.addressDigest,
     },
     state: Schema.Struct({
-      invitations: Schema.Array(Schema.Struct({ invitationId: InvitationId, workspaceName: Schema.String })),
+      invitations: Schema.Array(
+        Schema.Struct({ invitationId: InvitationId, workspaceName: Schema.String }),
+      ),
     }),
     initial: { invitations: [] },
     evolve: {

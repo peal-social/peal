@@ -16,11 +16,11 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/29465ef",
-    "effect": "4.1.7"
+    "@alchemy.run/domain": "2.0.0-beta.88",
+    "effect": "4.2.0"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.7",
+    "@effect/vitest": "4.2.0",
     "typescript": "7.0.2",
     "vitest": "5.1.1"
   }

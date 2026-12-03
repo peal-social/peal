@@ -1,9 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { memberInPerson, staffOnly } from "peal-domain-shared/Permission";
-import { BillingOff } from "../Customer/BillingOff.rejection.ts";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
+import { BillingOff } from "../Customer/BillingOff.rejection.ts";
 import { manageBilling } from "../Grants.ts";
 import { ApplyRequest } from "./ApplyRequest.command.ts";
 import { AwaitConfirmation, ConfirmationAwaited } from "./AwaitConfirmation.command.ts";
@@ -13,37 +14,49 @@ import { ConfirmationExpired, ConfirmRequest } from "./ConfirmRequest.command.ts
 import { ContractRequestId } from "./ContractRequest.id.ts";
 import { DecideRequest, RequestDecided, RequestRefused } from "./DecideRequest.command.ts";
 import { DesiredDayTooFar } from "./DesiredDayTooFar.rejection.ts";
+import { ForgetSender, SenderForgotten } from "./ForgetSender.command.ts";
 import { LeaveToStaff, RequestLeftToStaff } from "./LeaveToStaff.command.ts";
 import { ForeignSeal, ReceiveRequest } from "./ReceiveRequest.command.ts";
-import { ForgetSender, SenderForgotten } from "./ForgetSender.command.ts";
-import { ReleaseSender, SenderReleased } from "./ReleaseSender.command.ts";
-import { senderSubject } from "./Sender.ts";
 import { RecordApplied, RequestApplied } from "./RecordApplied.command.ts";
+import { ReleaseSender, SenderReleased } from "./ReleaseSender.command.ts";
 import type { RequestKind } from "./Request.ts";
 import { RequestNotFound } from "./RequestNotFound.rejection.ts";
 import { RequestNotOpen } from "./RequestNotOpen.rejection.ts";
 import { RequestReceived } from "./RequestReceived.event.ts";
-import { type RequestState, decidable, initialRequest, RequestState as RequestStateSchema, waitsForStaff } from "./RequestState.ts";
+import {
+  type RequestState,
+  decidable,
+  initialRequest,
+  RequestState as RequestStateSchema,
+  waitsForStaff,
+} from "./RequestState.ts";
 import { RequestTied } from "./RequestTied.event.ts";
-import { decideCancellation, decideWithdrawal, desiredDayHorizonDays, withinHorizon } from "./Rules.ts";
+import {
+  decideCancellation,
+  decideWithdrawal,
+  desiredDayHorizonDays,
+  withinHorizon,
+} from "./Rules.ts";
+import { senderSubject } from "./Sender.ts";
 import { WithdrawContract } from "./WithdrawContract.command.ts";
-import * as DateTime from "effect/DateTime";
 
 const never = DateTime.makeUnsafe(0);
 
 /** What a request records as it comes, the first time its id is seen. */
-const received = (s: RequestState, event: RequestReceived): ReadonlyArray<RequestReceived> => (s.phase === "none" ? [event] : []);
+const received = (s: RequestState, event: RequestReceived): ReadonlyArray<RequestReceived> =>
+  s.phase === "none" ? [event] : [];
 
 /** A request staff may handle: received, and waiting for them or its sender. */
 const forStaff = (s: RequestState, requestId: string) =>
   s.phase === "none"
-    ? Effect.fail(new RequestNotFound({ requestId }))
+    ? Effect.fail(RequestNotFound.make({ requestId }))
     : waitsForStaff(s)
       ? Effect.void
-      : Effect.fail(new RequestNotOpen({ phase: s.phase }));
+      : Effect.fail(RequestNotOpen.make({ phase: s.phase }));
 
 /** What refusing for want of a subscription is called, by kind. */
-const noContract = (kind: RequestKind) => (kind === "cancellation" ? "nothingToCancel" : "notSubscribed");
+const noContract = (kind: RequestKind) =>
+  kind === "cancellation" ? "nothingToCancel" : "notSubscribed";
 
 /**
  * One request to cancel a contract or to withdraw from it, keyed by the id
@@ -78,12 +91,13 @@ export class ContractRequest extends Domain.Aggregate(
     decide: {
       CancelContract: Effect.fn(function* (s, cmd, { now }) {
         const member = yield* memberInPerson(manageBilling, cmd.customerId);
-        if ((yield* CurrentTerms)._tag === "Unmetered") return yield* new BillingOff();
+        if ((yield* CurrentTerms)._tag === "Unmetered") return yield* BillingOff.make();
         if (s.phase !== "none") return [];
-        if (!withinHorizon(cmd.desiredAt, now)) return yield* new DesiredDayTooFar({ horizonDays: desiredDayHorizonDays });
+        if (!withinHorizon(cmd.desiredAt, now))
+          return yield* DesiredDayTooFar.make({ horizonDays: desiredDayHorizonDays });
         return received(
           s,
-          new RequestReceived({
+          RequestReceived.make({
             kind: "cancellation",
             channel: "session",
             customerId: cmd.customerId,
@@ -96,10 +110,10 @@ export class ContractRequest extends Domain.Aggregate(
       }),
       WithdrawContract: Effect.fn(function* (s, cmd, { now }) {
         const member = yield* memberInPerson(manageBilling, cmd.customerId);
-        if ((yield* CurrentTerms)._tag === "Unmetered") return yield* new BillingOff();
+        if ((yield* CurrentTerms)._tag === "Unmetered") return yield* BillingOff.make();
         return received(
           s,
-          new RequestReceived({
+          RequestReceived.make({
             kind: "withdrawal",
             channel: "session",
             customerId: cmd.customerId,
@@ -111,14 +125,16 @@ export class ContractRequest extends Domain.Aggregate(
         );
       }),
       ReceiveRequest: Effect.fn(function* (s, cmd, { now }) {
-        if ((yield* CurrentTerms)._tag === "Unmetered") return yield* new BillingOff();
+        if ((yield* CurrentTerms)._tag === "Unmetered") return yield* BillingOff.make();
         if (s.phase !== "none") return [];
-        if (cmd.sender.identity.subject !== senderSubject(cmd.requestId)) return yield* new ForeignSeal();
+        if (cmd.sender.identity.subject !== senderSubject(cmd.requestId))
+          return yield* ForeignSeal.make();
         const desiredAt = cmd.kind === "cancellation" ? cmd.desiredAt : null;
-        if (!withinHorizon(desiredAt, now)) return yield* new DesiredDayTooFar({ horizonDays: desiredDayHorizonDays });
+        if (!withinHorizon(desiredAt, now))
+          return yield* DesiredDayTooFar.make({ horizonDays: desiredDayHorizonDays });
         return received(
           s,
-          new RequestReceived({
+          RequestReceived.make({
             kind: cmd.kind,
             channel: "form",
             customerId: null,
@@ -130,22 +146,25 @@ export class ContractRequest extends Domain.Aggregate(
         );
       }),
       AwaitConfirmation: (s, cmd) =>
-        s.phase === "received" && s.customerId === null ? [new ConfirmationAwaited({ until: cmd.until })] : [],
+        s.phase === "received" && s.customerId === null
+          ? [ConfirmationAwaited.make({ until: cmd.until })]
+          : [],
       // Once tied to its contract, only the provider refusing what it was asked leaves it to staff:
       // a late word from matching or acknowledging must not stop it being recorded applied.
       LeaveToStaff: (s, cmd) =>
         s.phase === "received" ||
         s.phase === "awaitingConfirmation" ||
         ((s.phase === "tied" || s.phase === "decided") && cmd.why === "providerRefused")
-          ? [new RequestLeftToStaff({ why: cmd.why, customerId: s.customerId })]
+          ? [RequestLeftToStaff.make({ why: cmd.why, customerId: s.customerId })]
           : [],
       ConfirmRequest: Effect.fn(function* (s, cmd, { now }) {
         if (s.phase !== "awaitingConfirmation" || s.kind === null || s.receivedAt === null) {
-          return yield* new RequestNotOpen({ phase: s.phase });
+          return yield* RequestNotOpen.make({ phase: s.phase });
         }
-        if (s.until !== null && DateTime.toEpochMillis(now) >= DateTime.toEpochMillis(s.until)) return yield* new ConfirmationExpired();
+        if (s.until !== null && DateTime.toEpochMillis(now) >= DateTime.toEpochMillis(s.until))
+          return yield* ConfirmationExpired.make();
         return [
-          new RequestTied({
+          RequestTied.make({
             customerId: cmd.customerId,
             kind: s.kind,
             receivedAt: s.receivedAt,
@@ -159,7 +178,7 @@ export class ContractRequest extends Domain.Aggregate(
         const staff = yield* staffOnly();
         yield* forStaff(s, cmd.requestId);
         return [
-          new RequestTied({
+          RequestTied.make({
             customerId: cmd.customerId,
             kind: s.kind ?? "cancellation",
             receivedAt: s.receivedAt ?? never,
@@ -172,23 +191,27 @@ export class ContractRequest extends Domain.Aggregate(
       CloseRequest: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         yield* forStaff(s, cmd.requestId);
-        return [new RequestClosed({ by: staff.staffId, reason: cmd.reason, customerId: s.customerId })];
+        return [
+          RequestClosed.make({ by: staff.staffId, reason: cmd.reason, customerId: s.customerId }),
+        ];
       }),
       DecideRequest: (s, cmd, { now }) => {
         const { customerId, kind, receivedAt } = s;
         if (!decidable(s) || customerId === null || kind === null || receivedAt === null) return [];
         // Decided already: carried out again exactly as before.
-        if (s.decision !== null) return [new RequestDecided({ customerId, kind, ...s.decision })];
+        if (s.decision !== null) return [RequestDecided.make({ customerId, kind, ...s.decision })];
         const { contract } = cmd;
-        if (contract === null) return [new RequestRefused({ customerId, kind, refusal: noContract(kind) })];
+        if (contract === null)
+          return [RequestRefused.make({ customerId, kind, refusal: noContract(kind) })];
         const decided =
           kind === "cancellation"
             ? decideCancellation(contract, { desiredAt: s.desiredAt, receivedAt }, now)
             : decideWithdrawal(contract, receivedAt);
-        if (Result.isFailure(decided)) return [new RequestRefused({ customerId, kind, refusal: decided.failure })];
+        if (Result.isFailure(decided))
+          return [RequestRefused.make({ customerId, kind, refusal: decided.failure })];
         const { ending, endsAt, credits, invoiceNow } = decided.success;
         return [
-          new RequestDecided({
+          RequestDecided.make({
             customerId,
             kind,
             subscriptionId: contract.subscriptionId,
@@ -203,15 +226,20 @@ export class ContractRequest extends Domain.Aggregate(
       },
       // A form's sender never tied to a contract, or tied to one whose workspace went since.
       ForgetSender: (s) =>
-        s.channel === "form" && !s.forgotten && (s.customerId === null || s.releasedAt !== null) ? [new SenderForgotten()] : [],
+        s.channel === "form" && !s.forgotten && (s.customerId === null || s.releasedAt !== null)
+          ? [SenderForgotten.make()]
+          : [],
       ReleaseSender: (s, cmd, { now }) =>
-        s.channel === "form" && s.customerId === cmd.customerId && !s.forgotten && s.releasedAt === null
-          ? [new SenderReleased({ releasedAt: now })]
+        s.channel === "form" &&
+        s.customerId === cmd.customerId &&
+        !s.forgotten &&
+        s.releasedAt === null
+          ? [SenderReleased.make({ releasedAt: now })]
           : [],
       RecordApplied: (s, cmd) =>
         s.phase === "decided" && s.decision !== null && s.customerId !== null && s.kind !== null
           ? [
-              new RequestApplied({
+              RequestApplied.make({
                 customerId: s.customerId,
                 kind: s.kind,
                 plan: s.decision.plan,
@@ -232,8 +260,17 @@ export class ContractRequest extends Domain.Aggregate(
         desiredAt: e.desiredAt,
         sender: e.sender,
       }),
-      ConfirmationAwaited: (s, e): RequestState => ({ ...s, phase: "awaitingConfirmation", until: e.until }),
-      RequestLeftToStaff: (s, e): RequestState => ({ ...s, phase: "leftToStaff", why: e.why, until: null }),
+      ConfirmationAwaited: (s, e): RequestState => ({
+        ...s,
+        phase: "awaitingConfirmation",
+        until: e.until,
+      }),
+      RequestLeftToStaff: (s, e): RequestState => ({
+        ...s,
+        phase: "leftToStaff",
+        why: e.why,
+        until: null,
+      }),
       RequestTied: (s, e): RequestState => ({
         ...s,
         phase: "tied",
@@ -257,7 +294,12 @@ export class ContractRequest extends Domain.Aggregate(
         },
       }),
       RequestRefused: (s, e): RequestState => ({ ...s, phase: "refused", refusal: e.refusal }),
-      RequestApplied: (s, e): RequestState => ({ ...s, phase: "applied", effectiveAt: e.effectiveAt, refunded: e.refunded }),
+      RequestApplied: (s, e): RequestState => ({
+        ...s,
+        phase: "applied",
+        effectiveAt: e.effectiveAt,
+        refunded: e.refunded,
+      }),
       RequestClosed: (s): RequestState => ({ ...s, phase: "closed" }),
       SenderForgotten: (s): RequestState => ({ ...s, forgotten: true }),
       SenderReleased: (s, e): RequestState => ({ ...s, releasedAt: e.releasedAt }),
@@ -268,8 +310,10 @@ export class ContractRequest extends Domain.Aggregate(
       ReceiveRequest: (s) => ({ receivedAt: s.receivedAt ?? never }),
     },
     invariants: {
-      DecidedHasContract: (s) => s.phase !== "decided" || (s.decision !== null && s.customerId !== null),
-      CreditsNeverNegative: (s) => s.decision === null || s.decision.credits.every(({ amount }) => amount > 0),
+      DecidedHasContract: (s) =>
+        s.phase !== "decided" || (s.decision !== null && s.customerId !== null),
+      CreditsNeverNegative: (s) =>
+        s.decision === null || s.decision.credits.every(({ amount }) => amount > 0),
     },
   },
   {

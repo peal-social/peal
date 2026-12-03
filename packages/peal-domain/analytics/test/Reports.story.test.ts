@@ -24,31 +24,39 @@ describe("comparing a range with the one before", () => {
       readAt("2026-11-21T12:00:00Z"),
       Story.query(Comparison, { from: day("2026-11-20"), to: day("2026-11-21") }, (compared) => {
         assert.strictEqual(compared.current.totals.posts, 2);
-        assert.deepStrictEqual(compared.previousRange, { from: day("2026-11-18"), to: day("2026-11-19") });
+        assert.deepStrictEqual(compared.previousRange, {
+          from: day("2026-11-18"),
+          to: day("2026-11-19"),
+        });
         assert.strictEqual(compared.previous.totals.posts, 0);
         assert.isTrue(compared.previousKept);
       }),
     ),
   );
 
-  it.effect("a range before what a platform still keeps is not kept: no change is shown against it", () =>
-    story(
-      ...twoPostsRead,
-      reader(),
-      readAt("2026-11-20T12:00:00Z"),
-      // Mastodon's metrics are kept two years: on 20 November 2026, back to 20 November 2024.
-      Story.query(Comparison, { from: day("2024-12-01"), to: day("2024-12-31") }, (compared) => {
-        assert.deepStrictEqual(compared.previousRange, { from: day("2024-10-31"), to: day("2024-11-30") });
-        assert.isFalse(compared.previousKept);
-      }),
-    ),
+  it.effect(
+    "a range before what a platform still keeps is not kept: no change is shown against it",
+    () =>
+      story(
+        ...twoPostsRead,
+        reader(),
+        readAt("2026-11-20T12:00:00Z"),
+        // Mastodon's metrics are kept two years: on 20 November 2026, back to 20 November 2024.
+        Story.query(Comparison, { from: day("2024-12-01"), to: day("2024-12-31") }, (compared) => {
+          assert.deepStrictEqual(compared.previousRange, {
+            from: day("2024-10-31"),
+            to: day("2024-11-30"),
+          });
+          assert.isFalse(compared.previousKept);
+        }),
+      ),
   );
 
   it.effect("a range that runs backwards is refused", () =>
     story(
       reader(),
       Story.query(Comparison, { from: day("2026-11-20"), to: day("2026-11-19") }),
-      Story.rejected(new InvalidRange({ maxDays: 366 })),
+      Story.rejected(InvalidRange.make({ maxDays: 366 })),
     ),
   );
 });
@@ -67,7 +75,12 @@ describe("the posts a report lists", () => {
       }),
       Story.query(
         Posts,
-        { from: day("2026-11-20"), to: day("2026-11-20"), take: 1, after: `${Date.parse("2026-11-20T10:15:00Z")}:${t1}` },
+        {
+          from: day("2026-11-20"),
+          to: day("2026-11-20"),
+          take: 1,
+          after: `${Date.parse("2026-11-20T10:15:00Z")}:${t1}`,
+        },
         (page) => {
           assert.deepStrictEqual(
             page.posts.map((post) => post.targetId),
@@ -79,15 +92,21 @@ describe("the posts a report lists", () => {
     ),
   );
 
-  it.effect("a member of another workspace lists none, and one without analytics:read is refused", () =>
-    story(
-      ...twoPostsRead,
-      reader(otherWs),
-      Story.query(Posts, { from: day("2026-11-20"), to: day("2026-11-20") }, { posts: [], cursor: null }),
-      Story.provide(CurrentActor, member(otherWs, ["post:read"])),
-      Story.query(Posts, { from: day("2026-11-20"), to: day("2026-11-20") }),
-      Story.rejected(new MissingPermission({ permission: "analytics:read" })),
-    ),
+  it.effect(
+    "a member of another workspace lists none, and one without analytics:read is refused",
+    () =>
+      story(
+        ...twoPostsRead,
+        reader(otherWs),
+        Story.query(
+          Posts,
+          { from: day("2026-11-20"), to: day("2026-11-20") },
+          { posts: [], cursor: null },
+        ),
+        Story.provide(CurrentActor, member(otherWs, ["post:read"])),
+        Story.query(Posts, { from: day("2026-11-20"), to: day("2026-11-20") }),
+        Story.rejected(MissingPermission.make({ permission: "analytics:read" })),
+      ),
   );
 });
 
@@ -96,20 +115,24 @@ describe("the days a report lists", () => {
     story(
       ...twoPostsRead,
       reader(),
-      Story.query(Days, { from: day("2026-11-01"), to: day("2026-11-30") }, {
-        days: [
-          {
-            socialAccountId: a1,
-            platform: "mastodon",
-            followers: 120,
-            following: 5,
-            posts: null,
-            day: day("2026-11-20"),
-            views: null,
-            reach: null,
-          },
-        ],
-      }),
+      Story.query(
+        Days,
+        { from: day("2026-11-01"), to: day("2026-11-30") },
+        {
+          days: [
+            {
+              socialAccountId: a1,
+              platform: "mastodon",
+              followers: 120,
+              following: 5,
+              posts: null,
+              day: day("2026-11-20"),
+              views: null,
+              reach: null,
+            },
+          ],
+        },
+      ),
     ),
   );
 });
@@ -119,7 +142,11 @@ describe("the likes follow-up rules wait for", () => {
     story(
       ...twoPostsRead,
       Story.query(PostLikes, { socialAccountId: a1, platformPostId: `status-${t1}` }, { likes: 3 }),
-      Story.query(PostLikes, { socialAccountId: a1, platformPostId: "status-unknown" }, { likes: null }),
+      Story.query(
+        PostLikes,
+        { socialAccountId: a1, platformPostId: "status-unknown" },
+        { likes: null },
+      ),
     ),
   );
 });
@@ -130,15 +157,23 @@ describe("best times", () => {
       ...twoPostsRead,
       reader(),
       readAt("2026-11-21T12:00:00Z"),
-      Story.query(BestTimes, { socialAccountId: a1, days: 30, timeZone: paris }, { best: [], hours: [], enough: false, posts: 0 }),
+      Story.query(
+        BestTimes,
+        { socialAccountId: a1, days: 30, timeZone: paris },
+        { best: [], hours: [], enough: false, posts: 0 },
+      ),
       // Two days on, both are weighed: 10:15 UTC is 11 in Paris, on a Friday.
       readAt("2026-11-22T11:00:00Z"),
-      Story.query(BestTimes, { socialAccountId: a1, days: 30, timeZone: paris }, {
-        best: [],
-        hours: [{ weekday: "friday", hour: 11, posts: 2, median: null }],
-        enough: false,
-        posts: 2,
-      }),
+      Story.query(
+        BestTimes,
+        { socialAccountId: a1, days: 30, timeZone: paris },
+        {
+          best: [],
+          hours: [{ weekday: "friday", hour: 11, posts: 2, median: null }],
+          enough: false,
+          posts: 2,
+        },
+      ),
     ),
   );
 
@@ -147,7 +182,7 @@ describe("best times", () => {
       ...twoPostsRead,
       reader(otherWs),
       Story.query(BestTimes, { socialAccountId: a1, days: 30, timeZone: paris }),
-      Story.rejected(new SocialAccountNotFound({ socialAccountId: a1 })),
+      Story.rejected(SocialAccountNotFound.make({ socialAccountId: a1 })),
     ),
   );
 });

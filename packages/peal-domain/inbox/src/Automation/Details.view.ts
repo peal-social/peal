@@ -42,7 +42,8 @@ export class Details extends Domain.View(
 export const DetailsLive = Details.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag === "Absent") return yield* new AutomationNotFound({ automationId: request.key.id });
+      if (state === null || state._tag === "Absent")
+        return yield* AutomationNotFound.make({ automationId: request.key.id });
       yield* memberActing(readInbox, state.workspaceId);
     }),
   ),

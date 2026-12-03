@@ -23,5 +23,8 @@ export class WorkspaceErased extends Domain.Event("WorkspaceErased", {
 export class EraseWorkspace extends Domain.Command(
   "EraseWorkspace",
   { input: { workspaceId: WorkspaceId }, events: [WorkspaceErased] },
-  { description: "Erases a workspace's threads, comments, replies and automations, and follows none of it again." },
+  {
+    description:
+      "Erases a workspace's threads, comments, replies and automations, and follows none of it again.",
+  },
 ) {}

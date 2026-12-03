@@ -1,12 +1,12 @@
 import { assert, describe, expect, it } from "@effect/vitest";
-import type { ContentType } from "peal-domain-media/Asset/Format";
-import { Key } from "peal-domain-media/Asset/Key";
-import { Probe } from "peal-domain-media/Systems/Probe.external";
 import { RuntimeContext } from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { fileProbe } from "../../src/Media/FileProbe.ts";
+import type { ContentType } from "peal-domain-media/Asset/Format";
+import { Key } from "peal-domain-media/Asset/Key";
+import { Probe } from "peal-domain-media/Systems/Probe.external";
 import { metadataFromFfprobe } from "../../src/Media/Ffprobe.ts";
+import { fileProbe } from "../../src/Media/FileProbe.ts";
 import { MemoryFiles, MemoryFilesLive } from "../../src/Media/MemoryBucket.ts";
 import { agrees, containerOf } from "../../src/Media/Signature.ts";
 import { MemoryStoredFiles } from "../../src/Media/StoredFiles.ts";
@@ -24,7 +24,10 @@ import { compressedPdf, syntheticPdf } from "./pdf.ts";
 // A call to an external system outside a model asks for Alchemy's runtime context, which a test has none of.
 const probeWith = (ffprobe = "ffprobe") =>
   Layer.mergeAll(
-    fileProbe({ ffprobe, atOnce: 2 }).pipe(Layer.provide(MemoryStoredFiles), Layer.provideMerge(MemoryFilesLive)),
+    fileProbe({ ffprobe, atOnce: 2 }).pipe(
+      Layer.provide(MemoryStoredFiles),
+      Layer.provideMerge(MemoryFilesLive),
+    ),
     RuntimeContext.phantom,
   );
 
@@ -48,13 +51,21 @@ describe("a file's first bytes", () => {
       assert.strictEqual(containerOf(syntheticPdf(1)), "pdf");
       assert.strictEqual(containerOf(new TextEncoder().encode("ID3\u0004\u0000")), "mp3");
       assert.strictEqual(containerOf(Uint8Array.of(0xff, 0xfb, 0x90, 0x00)), "mp3");
-      assert.strictEqual(containerOf(new TextEncoder().encode("RIFF\u0000\u0000\u0000\u0000WAVE")), "wav");
-      assert.strictEqual(containerOf(new TextEncoder().encode("\u0000\u0000\u0000\u0018ftypisom")), "iso");
+      assert.strictEqual(
+        containerOf(new TextEncoder().encode("RIFF\u0000\u0000\u0000\u0000WAVE")),
+        "wav",
+      );
+      assert.strictEqual(
+        containerOf(new TextEncoder().encode("\u0000\u0000\u0000\u0018ftypisom")),
+        "iso",
+      );
     }),
   );
 
   it("take no still image in the ISO box, nor an SVG, a TIFF or nothing", () => {
-    expect(containerOf(new TextEncoder().encode("\u0000\u0000\u0000\u0018ftypheic"))).toBeUndefined();
+    expect(
+      containerOf(new TextEncoder().encode("\u0000\u0000\u0000\u0018ftypheic")),
+    ).toBeUndefined();
     expect(containerOf(syntheticSvg())).toBeUndefined();
     expect(containerOf(Uint8Array.of(0x49, 0x49, 0x2a, 0, 0, 0, 0, 0))).toBeUndefined();
     expect(containerOf(new Uint8Array(0))).toBeUndefined();
@@ -88,7 +99,11 @@ describe("the media prober's output", () => {
 
   it.each([90, -90, 270])("swaps width and height for a rotation of %i degrees", (rotation) => {
     const metadata = metadataFromFfprobe(
-      { streams: [{ codec_type: "video", height: 1080, width: 1920, side_data_list: [{ rotation }] }] },
+      {
+        streams: [
+          { codec_type: "video", height: 1080, width: 1920, side_data_list: [{ rotation }] },
+        ],
+      },
       "video",
     );
     expect([metadata.width, metadata.height]).toStrictEqual([1080, 1920]);
@@ -105,7 +120,10 @@ describe("the media prober's output", () => {
 
   it("gives an audio file its duration only", () => {
     expect(
-      metadataFromFfprobe({ format: { duration: 2 }, streams: [{ codec_name: "mp3", codec_type: "audio" }] }, "audio"),
+      metadataFromFfprobe(
+        { format: { duration: 2 }, streams: [{ codec_name: "mp3", codec_type: "audio" }] },
+        "audio",
+      ),
     ).toStrictEqual({ ...nothing, durationMs: 2000 });
   });
 
@@ -142,32 +160,46 @@ describe("the probe", () => {
     }).pipe(Effect.provide(probeWith())),
   );
 
-  it.effect("contradicts an image of another format than declared, and anything that is no image Peal takes", () =>
-    Effect.gen(function* () {
-      const jpeg = yield* Effect.promise(() => syntheticImage("jpeg"));
-      assert.deepStrictEqual(yield* probed(jpeg, "image/png"), { _tag: "Contradicted" });
-      assert.deepStrictEqual(yield* probed(syntheticSvg(), "image/png"), { _tag: "Contradicted" });
-      assert.deepStrictEqual(yield* probed(syntheticPdf(1), "image/webp"), { _tag: "Contradicted" });
-    }).pipe(Effect.provide(probeWith())),
+  it.effect(
+    "contradicts an image of another format than declared, and anything that is no image Peal takes",
+    () =>
+      Effect.gen(function* () {
+        const jpeg = yield* Effect.promise(() => syntheticImage("jpeg"));
+        assert.deepStrictEqual(yield* probed(jpeg, "image/png"), { _tag: "Contradicted" });
+        assert.deepStrictEqual(yield* probed(syntheticSvg(), "image/png"), {
+          _tag: "Contradicted",
+        });
+        assert.deepStrictEqual(yield* probed(syntheticPdf(1), "image/webp"), {
+          _tag: "Contradicted",
+        });
+      }).pipe(Effect.provide(probeWith())),
   );
 
-  it.effect("finds a damaged image unreadable, and one larger than any image too large, unread", () =>
-    Effect.gen(function* () {
-      assert.deepStrictEqual(yield* probed(damagedPng(64), "image/png"), { _tag: "Failed", reason: "unreadable" });
-      assert.deepStrictEqual(yield* probed(damagedPng(16 * 1024 * 1024 + 1), "image/png"), {
-        _tag: "Failed",
-        reason: "tooLarge",
-      });
-    }).pipe(Effect.provide(probeWith())),
+  it.effect(
+    "finds a damaged image unreadable, and one larger than any image too large, unread",
+    () =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* probed(damagedPng(64), "image/png"), {
+          _tag: "Failed",
+          reason: "unreadable",
+        });
+        assert.deepStrictEqual(yield* probed(damagedPng(16 * 1024 * 1024 + 1), "image/png"), {
+          _tag: "Failed",
+          reason: "tooLarge",
+        });
+      }).pipe(Effect.provide(probeWith())),
   );
 
   it.effect("finds a file no longer in the bucket unreadable", () =>
     Effect.gen(function* () {
       const probe = yield* Probe;
-      assert.deepStrictEqual(yield* probe.read({ key: Key.make("media/ws-probe/gone.png"), contentType: "image/png" }), {
-        _tag: "Failed",
-        reason: "unreadable",
-      });
+      assert.deepStrictEqual(
+        yield* probe.read({ key: Key.make("media/ws-probe/gone.png"), contentType: "image/png" }),
+        {
+          _tag: "Failed",
+          reason: "unreadable",
+        },
+      );
     }).pipe(Effect.provide(probeWith())),
   );
 
@@ -181,27 +213,39 @@ describe("the probe", () => {
         _tag: "Failed",
         reason: "tooManyPages",
       });
-      assert.deepStrictEqual(yield* probed(syntheticBytes(64), "application/pdf"), { _tag: "Contradicted" });
-      // Pages that cannot be told are none, not a refusal.
-      assert.deepStrictEqual(yield* probed(new TextEncoder().encode("%PDF-1.4\n%%EOF\n"), "application/pdf"), {
-        _tag: "Read",
-        metadata: nothing,
+      assert.deepStrictEqual(yield* probed(syntheticBytes(64), "application/pdf"), {
+        _tag: "Contradicted",
       });
+      // Pages that cannot be told are none, not a refusal.
+      assert.deepStrictEqual(
+        yield* probed(new TextEncoder().encode("%PDF-1.4\n%%EOF\n"), "application/pdf"),
+        {
+          _tag: "Read",
+          metadata: nothing,
+        },
+      );
     }).pipe(Effect.provide(probeWith())),
   );
 
-  it.effect("contradicts a video or an audio file whose first bytes are another container's, before the prober runs", () =>
-    Effect.gen(function* () {
-      const png = yield* Effect.promise(() => syntheticImage("png"));
-      assert.deepStrictEqual(yield* probed(png, "video/mp4"), { _tag: "Contradicted" });
-      assert.deepStrictEqual(yield* probed(png, "audio/mpeg"), { _tag: "Contradicted" });
-    }).pipe(Effect.provide(probeWith("/nonexistent/ffprobe"))),
+  it.effect(
+    "contradicts a video or an audio file whose first bytes are another container's, before the prober runs",
+    () =>
+      Effect.gen(function* () {
+        const png = yield* Effect.promise(() => syntheticImage("png"));
+        assert.deepStrictEqual(yield* probed(png, "video/mp4"), { _tag: "Contradicted" });
+        assert.deepStrictEqual(yield* probed(png, "audio/mpeg"), { _tag: "Contradicted" });
+      }).pipe(Effect.provide(probeWith("/nonexistent/ffprobe"))),
   );
 
   it.effect("calls a video unavailable on a server without the media prober", () =>
     Effect.gen(function* () {
-      const iso = new TextEncoder().encode("\u0000\u0000\u0000\u0018ftypisom\u0000\u0000\u0000\u0000");
-      assert.deepStrictEqual(yield* probed(iso, "video/mp4"), { _tag: "Failed", reason: "unavailable" });
+      const iso = new TextEncoder().encode(
+        "\u0000\u0000\u0000\u0018ftypisom\u0000\u0000\u0000\u0000",
+      );
+      assert.deepStrictEqual(yield* probed(iso, "video/mp4"), {
+        _tag: "Failed",
+        reason: "unavailable",
+      });
     }).pipe(Effect.provide(probeWith("/nonexistent/ffprobe"))),
   );
 
@@ -215,8 +259,15 @@ describe("the probe", () => {
           const reading = yield* probed(syntheticVideo(extension), declared);
           assert.strictEqual(reading._tag, "Read");
           if (reading._tag !== "Read") return;
-          assert.deepInclude(reading.metadata, { width: 320, height: 240, codec: "mpeg4", pages: null });
-          assert.isTrue((reading.metadata.durationMs ?? 0) >= 900 && (reading.metadata.durationMs ?? 0) <= 1100);
+          assert.deepInclude(reading.metadata, {
+            width: 320,
+            height: 240,
+            codec: "mpeg4",
+            pages: null,
+          });
+          assert.isTrue(
+            (reading.metadata.durationMs ?? 0) >= 900 && (reading.metadata.durationMs ?? 0) <= 1100,
+          );
         }
       }).pipe(Effect.provide(probeWith())),
     );
@@ -231,7 +282,10 @@ describe("the probe", () => {
           const reading = yield* probed(syntheticAudio(extension), declared);
           assert.strictEqual(reading._tag, "Read", declared);
           if (reading._tag !== "Read") return;
-          assert.isTrue((reading.metadata.durationMs ?? 0) >= 900 && (reading.metadata.durationMs ?? 0) <= 1200, declared);
+          assert.isTrue(
+            (reading.metadata.durationMs ?? 0) >= 900 && (reading.metadata.durationMs ?? 0) <= 1200,
+            declared,
+          );
           assert.isNull(reading.metadata.width);
         }
       }).pipe(Effect.provide(probeWith())),
@@ -239,9 +293,14 @@ describe("the probe", () => {
 
     it.effect("finds a video that only starts like one unreadable", () =>
       Effect.gen(function* () {
-        const start = new TextEncoder().encode("\u0000\u0000\u0000\u0018ftypisom\u0000\u0000\u0002\u0000isomiso2");
+        const start = new TextEncoder().encode(
+          "\u0000\u0000\u0000\u0018ftypisom\u0000\u0000\u0002\u0000isomiso2",
+        );
         const bytes = new Uint8Array([...start, ...syntheticBytes(4096)]);
-        assert.deepStrictEqual(yield* probed(bytes, "video/mp4"), { _tag: "Failed", reason: "unreadable" });
+        assert.deepStrictEqual(yield* probed(bytes, "video/mp4"), {
+          _tag: "Failed",
+          reason: "unreadable",
+        });
       }).pipe(Effect.provide(probeWith())),
     );
   });

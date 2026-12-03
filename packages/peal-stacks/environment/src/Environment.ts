@@ -1,6 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
-
 import { type AccountPolicies, accessApplications } from "./Access.ts";
 import { buckets } from "./Buckets.ts";
 import { cliHost } from "./CliHost.ts";
@@ -24,7 +23,7 @@ const docsWidget = (settings: EnvironmentSettings, name: string) =>
     Effect.map((widget) => ({
       siteKey: widget.sitekey,
       secretKey: widget.secret,
-    }))
+    })),
   );
 
 /**
@@ -33,16 +32,13 @@ const docsWidget = (settings: EnvironmentSettings, name: string) =>
  * arguments, so `alchemy.run.ts` reads them and the tests pass synthetic
  * ones.
  */
-export const environment = (
-  settings: EnvironmentSettings,
-  account: AccountRefs
-) =>
+export const environment = (settings: EnvironmentSettings, account: AccountRefs) =>
   Effect.gen(function* () {
     const access = yield* accessApplications(settings, account);
     const { tunnelId, tunnelToken, sshTunnelId, sshTunnelToken } = yield* tunnel(
       settings,
       account,
-      access.audiences
+      access.audiences,
     );
     const stored = yield* buckets(settings);
     const docsTurnstile =

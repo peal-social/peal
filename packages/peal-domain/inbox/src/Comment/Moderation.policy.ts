@@ -15,7 +15,10 @@ import { ModerationRequested } from "./ModerateComment.command.ts";
 export class Moderation extends Domain.Policy(
   "Moderation",
   { from: Comment, on: [ModerationRequested] },
-  { description: "Asks the platform to hide, show again or delete a comment, and records its answer." },
+  {
+    description:
+      "Asks the platform to hide, show again or delete a comment, and records its answer.",
+  },
 ) {}
 
 export const ModerationLive = Moderation.toLayer(
@@ -24,13 +27,23 @@ export const ModerationLive = Moderation.toLayer(
     const gate = yield* Gate;
     return Effect.fn(function* ({ source, event }) {
       const outcome = yield* gate
-        .moderate({ socialAccountId: event.socialAccountId, commentId: source.id, action: event.action })
+        .moderate({
+          socialAccountId: event.socialAccountId,
+          commentId: source.id,
+          action: event.action,
+        })
         .pipe(
           Effect.as<ModerationOutcome>({ _tag: "Done" }),
-          Effect.catchTag("ReplyRefused", (refused) => Effect.succeed<ModerationOutcome>({ _tag: "Failed", reason: refused.reason })),
-          Effect.catchDefect(() => Effect.succeed<ModerationOutcome>({ _tag: "Failed", reason: "platformUnavailable" })),
+          Effect.catchTag("ReplyRefused", (refused) =>
+            Effect.succeed<ModerationOutcome>({ _tag: "Failed", reason: refused.reason }),
+          ),
+          Effect.catchDefect(() =>
+            Effect.succeed<ModerationOutcome>({ _tag: "Failed", reason: "platformUnavailable" }),
+          ),
         );
-      yield* comments.send(new EndModeration({ commentId: source.id, action: event.action, outcome }));
+      yield* comments.send(
+        EndModeration.make({ commentId: source.id, action: event.action, outcome }),
+      );
     });
   }),
 );

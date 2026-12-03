@@ -7,8 +7,8 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { createPosts } from "../Permissions.ts";
 import { FeedAddress, keptAddress } from "./Address.ts";
 import { ReadFailure } from "./Entry.ts";
-import { FeedAddressRefused } from "./FeedAddressRefused.rejection.ts";
 import { FeedId } from "./Feed.id.ts";
+import { FeedAddressRefused } from "./FeedAddressRefused.rejection.ts";
 import { FeedTemplateInvalid } from "./FeedTemplateInvalid.rejection.ts";
 import { Reader } from "./Reader.external.ts";
 import { checkAddress } from "./Reading.ts";
@@ -27,7 +27,10 @@ export const PreviewItem = Schema.Struct({
 
 /** What a preview found: the feed's title and its newest items, or why it could not be read. */
 export const Preview = Schema.Union([
-  Schema.TaggedStruct("Read", { title: Schema.NullOr(Schema.String), items: Schema.Array(PreviewItem) }),
+  Schema.TaggedStruct("Read", {
+    title: Schema.NullOr(Schema.String),
+    items: Schema.Array(PreviewItem),
+  }),
   Schema.TaggedStruct("Failed", { failure: ReadFailure }),
 ]);
 export type Preview = typeof Preview.Type;
@@ -61,7 +64,10 @@ export const PreviewFeedLive = PreviewFeed.toLayer(
       const written = template === null ? defaultTemplate : keptTemplate(template);
       const problem = templateProblem(written);
       if (problem !== undefined) {
-        return yield* new FeedTemplateInvalid({ reason: problem.reason, placeholder: "placeholder" in problem ? problem.placeholder : null });
+        return yield* FeedTemplateInvalid.make({
+          reason: problem.reason,
+          placeholder: "placeholder" in problem ? problem.placeholder : null,
+        });
       }
       const answer = yield* reader.read({
         feedId: FeedId.make(`preview:${actor.workspaceId}`),

@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import type { Input } from "alchemy/Input";
 import * as Effect from "effect/Effect";
-
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 
 /**
@@ -11,8 +10,7 @@ import { type EnvironmentSettings, hostOf } from "./Settings.ts";
  * attestation). The repository's latest release is always the command
  * line's: the SDK's are never marked latest.
  */
-export const cliReleaseDownloads =
-  "https://github.com/peal-social/peal/releases/latest/download";
+export const cliReleaseDownloads = "https://github.com/peal-social/peal/releases/latest/download";
 
 /** The command line's install page, where a browser lands. */
 export const cliDocs = "https://docs.peal.social/developers/cli";
@@ -76,11 +74,7 @@ export default {
  * record and certificate, and no workers.dev address. The Workers free
  * plan covers it (100,000 requests a day).
  */
-export const cliHost = (
-  settings: EnvironmentSettings,
-  label: string,
-  zoneId: Input<string>
-) =>
+export const cliHost = (settings: EnvironmentSettings, label: string, zoneId: Input<string>) =>
   Cloudflare.Worker("CliHost", {
     name: `peal-${settings.environment}-cli`,
     script: cliWorkerSource(cliReleaseDownloads, cliDocs),

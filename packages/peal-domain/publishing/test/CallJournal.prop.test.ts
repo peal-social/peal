@@ -39,22 +39,52 @@ type Step = typeof Step.Type;
 
 const outcomeOf = (kind: "live" | "unknown" | "unavailable" | "badRequest", n: number): Outcome =>
   kind === "live"
-    ? { _tag: "Live", platformPostId: `status-${n}`, permalink: null, keptPrivate: false, thumbnailNotSet: false }
+    ? {
+        _tag: "Live",
+        platformPostId: `status-${n}`,
+        permalink: null,
+        keptPrivate: false,
+        thumbnailNotSet: false,
+      }
     : kind === "unknown"
       ? { _tag: "Unknown", reason: "noResponse" }
-      : { _tag: "Refused", refusal: kind === "unavailable" ? "PlatformUnavailable" : "BadRequest", code: null, retryAfterMillis: null };
+      : {
+          _tag: "Refused",
+          refusal: kind === "unavailable" ? "PlatformUnavailable" : "BadRequest",
+          code: null,
+          retryAfterMillis: null,
+        };
 
 const decide = Post.definition.decide as unknown as {
-  readonly StartCall: (s: PostState, cmd: StartCall, ctx: { readonly now: DateTime.Utc }) => ReadonlyArray<never>;
-  readonly EndCall: (s: PostState, cmd: EndCall, ctx: { readonly now: DateTime.Utc }) => ReadonlyArray<never>;
+  readonly StartCall: (
+    s: PostState,
+    cmd: StartCall,
+    ctx: { readonly now: DateTime.Utc },
+  ) => ReadonlyArray<never>;
+  readonly EndCall: (
+    s: PostState,
+    cmd: EndCall,
+    ctx: { readonly now: DateTime.Utc },
+  ) => ReadonlyArray<never>;
 };
 
-type StartCallDecide = (s: PostState, cmd: StartCall, ctx: { readonly now: DateTime.Utc }) => ReadonlyArray<never>;
+type StartCallDecide = (
+  s: PostState,
+  cmd: StartCall,
+  ctx: { readonly now: DateTime.Utc },
+) => ReadonlyArray<never>;
 
 // Runs the steps on the post, and answers whether the rule held after each.
-const holds = (steps: ReadonlyArray<Step>, startCall: StartCallDecide = decide.StartCall): boolean => {
+const holds = (
+  steps: ReadonlyArray<Step>,
+  startCall: StartCallDecide = decide.StartCall,
+): boolean => {
   let now = DateTime.makeUnsafe("2026-11-30T12:00:00Z");
-  let state = applyAll({ _tag: "Absent" }, [created(thread, twoTargets), scheduled("2026-11-30T12:00:00Z"), started()], now);
+  let state = applyAll(
+    { _tag: "Absent" },
+    [created(thread, twoTargets), scheduled("2026-11-30T12:00:00Z"), started()],
+    now,
+  );
   for (const [n, step] of steps.entries()) {
     const before = state;
     if (step._tag === "Wait") {
@@ -63,15 +93,24 @@ const holds = (steps: ReadonlyArray<Step>, startCall: StartCallDecide = decide.S
     }
     const targetId = step.target === 0 ? t1 : t2;
     if (step._tag === "Retry") {
-      const target = state._tag === "Created" ? state.targets.find((each) => each.targetId === targetId) : undefined;
+      const target =
+        state._tag === "Created"
+          ? state.targets.find((each) => each.targetId === targetId)
+          : undefined;
       if (target !== undefined && isRetryable(target)) {
-        state = applyAll(state, [new TargetRetried({ targetId, round: target.round + 1 })], now);
+        state = applyAll(state, [TargetRetried.make({ targetId, round: target.round + 1 })], now);
       }
     } else if (step._tag === "Start") {
-      const command = new StartCall({ postId, targetId, round: step.round, part: step.part, attempt: step.attempt });
+      const command = StartCall.make({
+        postId,
+        targetId,
+        round: step.round,
+        part: step.part,
+        attempt: step.attempt,
+      });
       state = applyAll(state, startCall(state, command, { now }), now);
     } else {
-      const command = new EndCall({
+      const command = EndCall.make({
         postId,
         targetId,
         round: step.round,
@@ -81,7 +120,8 @@ const holds = (steps: ReadonlyArray<Step>, startCall: StartCallDecide = decide.S
       });
       state = applyAll(state, decide.EndCall(state, command, { now }), now);
     }
-    if (state._tag === "Created" && !state.targets.every((target) => startsOnce(target.calls))) return false;
+    if (state._tag === "Created" && !state.targets.every((target) => startsOnce(target.calls)))
+      return false;
     if (!stays(before, state)) return false;
     if (!quiet(before, state)) return false;
   }
@@ -101,7 +141,7 @@ describe("the call journal", () => {
     // A naive journal: every start is recorded, even of a call already started.
     const naive: StartCallDecide = (_, cmd) =>
       [
-        new CallStarted({
+        CallStarted.make({
           targetId: cmd.targetId,
           round: cmd.round,
           part: cmd.part,

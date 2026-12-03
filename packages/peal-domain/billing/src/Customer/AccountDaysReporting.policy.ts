@@ -14,7 +14,10 @@ import { PeakRaised } from "./StartDay.command.ts";
 export class AccountDaysReporting extends Domain.Policy(
   "AccountDaysReporting",
   { from: Customer, on: [PeakRaised] },
-  { description: "Reports the account-days a customer's daily peak bills to the payment provider, once." },
+  {
+    description:
+      "Reports the account-days a customer's daily peak bills to the payment provider, once.",
+  },
 ) {}
 
 export const AccountDaysReportingLive = AccountDaysReporting.toLayer(
@@ -23,13 +26,15 @@ export const AccountDaysReportingLive = AccountDaysReporting.toLayer(
     return Effect.fn(function* ({ event, envelope }) {
       const report = event.report;
       if (report === null) return;
-      yield* payments.reportAccountDays({ ...report, at: envelope.at }).pipe(
-        Effect.catchTag("UsageRefused", (refused) =>
-          Effect.logError("The payment provider refused a report of account-days").pipe(
-            Effect.annotateLogs({ identifier: report.identifier, code: refused.code }),
+      yield* payments
+        .reportAccountDays({ ...report, at: envelope.at })
+        .pipe(
+          Effect.catchTag("UsageRefused", (refused) =>
+            Effect.logError("The payment provider refused a report of account-days").pipe(
+              Effect.annotateLogs({ identifier: report.identifier, code: refused.code }),
+            ),
           ),
-        ),
-      );
+        );
     });
   }),
 );

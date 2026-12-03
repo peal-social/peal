@@ -57,29 +57,56 @@ export const webhookEventTypes = [
   { type: "post.unscheduled", description: "A post that waited was taken back to draft." },
   { type: "post.published", description: "A post went live on a social account." },
   { type: "post.failed", description: "A post did not go out on a social account." },
-  { type: "post.unconfirmed", description: "Peal cannot tell whether a post went live on a social account." },
-  { type: "post.cancelled", description: "A post, or what was left of it on some social accounts, was cancelled." },
-  { type: "post.finished", description: "Every social account of a post has its result. Not sent yet." },
+  {
+    type: "post.unconfirmed",
+    description: "Peal cannot tell whether a post went live on a social account.",
+  },
+  {
+    type: "post.cancelled",
+    description: "A post, or what was left of it on some social accounts, was cancelled.",
+  },
+  {
+    type: "post.finished",
+    description: "Every social account of a post has its result. Not sent yet.",
+  },
   { type: "post.unpublished", description: "A post was deleted from a social account's platform." },
-  { type: "post.unpublish_failed", description: "Peal could not delete a post from a social account's platform." },
-  { type: "post.edited", description: "A live post's text was edited on a social account's platform." },
+  {
+    type: "post.unpublish_failed",
+    description: "Peal could not delete a post from a social account's platform.",
+  },
+  {
+    type: "post.edited",
+    description: "A live post's text was edited on a social account's platform.",
+  },
   { type: "post.edit_failed", description: "Peal could not edit a live post's text." },
   { type: "post.approval_requested", description: "A post waits for an approval." },
   { type: "post.approved", description: "A post that waited was approved." },
   { type: "post.changes_requested", description: "Changes were asked for on a post that waited." },
-  { type: "social_account.connected", description: "A social account was connected, or connected again." },
+  {
+    type: "social_account.connected",
+    description: "A social account was connected, or connected again.",
+  },
   { type: "social_account.disconnected", description: "A social account was disconnected." },
-  { type: "social_account.reconnect_needed", description: "A social account's sign-in stopped working." },
+  {
+    type: "social_account.reconnect_needed",
+    description: "A social account's sign-in stopped working.",
+  },
   { type: "social_account.disabled", description: "A member turned a social account off." },
   { type: "social_account.enabled", description: "A member turned a social account back on." },
-  { type: "social_account.expiring", description: "A social account's sign-in ends soon, and cannot be renewed." },
+  {
+    type: "social_account.expiring",
+    description: "A social account's sign-in ends soon, and cannot be renewed.",
+  },
   { type: "media.ready", description: "A file was read, and can go in posts." },
   { type: "media.failed", description: "A file was refused, or could not be read." },
   { type: "comment.received", description: "Peal read a new comment under a live post." },
   { type: "comment.replied", description: "A reply to a comment went out from Peal." },
   { type: "review.received", description: "Someone reviewed a location. Not sent yet." },
   { type: "review.replied", description: "A reply to a review went out from Peal." },
-  { type: "message.received", description: "Someone sent a direct message to a social account. Not sent yet." },
+  {
+    type: "message.received",
+    description: "Someone sent a direct message to a social account. Not sent yet.",
+  },
   { type: "message.sent", description: "A direct message went out from Peal." },
   { type: "boost.started", description: "A boost was made and runs." },
   { type: "boost.paused", description: "A boost was paused. Not sent yet." },
@@ -87,8 +114,14 @@ export const webhookEventTypes = [
   { type: "boost.stopped", description: "A boost was stopped for good." },
   { type: "boost.ended", description: "A boost reached its end date." },
   { type: "boost.failed", description: "A boost could not be made, and nothing ran." },
-  { type: "boost.unconfirmed", description: "Peal cannot tell whether a boost runs: it may be spending." },
-  { type: "boost.budget_reached", description: "A boost spent its whole total budget. Not sent yet." },
+  {
+    type: "boost.unconfirmed",
+    description: "Peal cannot tell whether a boost runs: it may be spending.",
+  },
+  {
+    type: "boost.budget_reached",
+    description: "A boost spent its whole total budget. Not sent yet.",
+  },
   { type: "article.published", description: "An article went to its website." },
   { type: "article.failed", description: "An article did not go to its website." },
 ] as const satisfies ReadonlyArray<{ readonly type: string; readonly description: string }>;
@@ -100,13 +133,16 @@ export const WebhookEventTypeSchema = Schema.Struct({
   description: Schema.String,
 }).annotate({ identifier: "WebhookEventType" });
 
-export const WebhookEventTypeListSchema = Schema.Struct({ items: Schema.Array(WebhookEventTypeSchema) }).annotate({
+export const WebhookEventTypeListSchema = Schema.Struct({
+  items: Schema.Array(WebhookEventTypeSchema),
+}).annotate({
   identifier: "WebhookEventTypeList",
 });
 
 export const WebhookStatusSchema = Schema.Literals(["enabled", "disabled"]).annotate({
   identifier: "WebhookStatus",
-  description: "`enabled` while Peal sends it events, `disabled` while it sends it nothing (`disabledReason` says why).",
+  description:
+    "`enabled` while Peal sends it events, `disabled` while it sends it nothing (`disabledReason` says why).",
 });
 
 export const WebhookDisabledReasonSchema = Schema.Literals(["manual", "failing", "gone"]).annotate({
@@ -146,16 +182,22 @@ export const WebhookWithSecretSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "WebhookWithSecret" });
 
-const HeaderName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxWebhookHeaderNameLength));
+const HeaderName = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxWebhookHeaderNameLength),
+);
 const eventTypesField = Schema.NonEmptyArray(Schema.String).annotate({
-  description: "The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.",
+  description:
+    "The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.",
 });
 const socialAccountIdsField = Schema.Array(Schema.String)
   .check(Schema.isMaxLength(maxWebhookSocialAccounts))
   .annotate({
     description: `Only events about these social accounts, ${maxWebhookSocialAccounts} at most; empty or left out for every one. Events about no social account (files, boosts) are sent whatever it lists.`,
   });
-const descriptionField = Schema.String.check(Schema.isMaxLength(maxWebhookDescriptionLength)).annotate({
+const descriptionField = Schema.String.check(
+  Schema.isMaxLength(maxWebhookDescriptionLength),
+).annotate({
   description: `What the endpoint is for, ${maxWebhookDescriptionLength} characters at most.`,
 });
 
@@ -164,13 +206,14 @@ const headerValueRule = `Each value is 1 to ${maxWebhookHeaderValueLength} chara
 
 export const NewWebhookSchema = Schema.Struct({
   url: Schema.String.annotate({
-    description:
-      `Where Peal sends deliveries: an HTTPS URL on the default port (443), on a public host, without a user name or a password, ${maxWebhookUrlLength.toLocaleString("en-US")} characters at most. A \`#fragment\` is dropped.`,
+    description: `Where Peal sends deliveries: an HTTPS URL on the default port (443), on a public host, without a user name or a password, ${maxWebhookUrlLength.toLocaleString("en-US")} characters at most. A \`#fragment\` is dropped.`,
   }),
   eventTypes: eventTypesField,
   socialAccountIds: Schema.optionalKey(socialAccountIdsField),
   description: Schema.optionalKey(descriptionField),
-  enabled: Schema.optionalKey(Schema.Boolean.annotate({ description: "Whether it starts enabled; true by default." })),
+  enabled: Schema.optionalKey(
+    Schema.Boolean.annotate({ description: "Whether it starts enabled; true by default." }),
+  ),
   headers: Schema.optionalKey(
     Schema.Array(Schema.Struct({ name: HeaderName, value: Schema.String })).annotate({
       description: `Up to ${maxWebhookHeaders} headers of your own sent with every delivery, such as a gateway's token. ${headerValueRule} Their values are kept encrypted and never shown again.`,
@@ -184,13 +227,16 @@ export const WebhookChangeSchema = Schema.Struct({
   socialAccountIds: Schema.optionalKey(socialAccountIdsField),
   description: Schema.optionalKey(descriptionField),
   enabled: Schema.optionalKey(
-    Schema.Boolean.annotate({ description: "true turns the endpoint back on, and forgets the failures that turned it off." }),
+    Schema.Boolean.annotate({
+      description: "true turns the endpoint back on, and forgets the failures that turned it off.",
+    }),
   ),
   headers: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ name: HeaderName, value: Schema.NullOr(Schema.String) })).annotate({
-      description:
-        `The whole list that replaces the endpoint's headers; \`[]\` removes them all. A header given with \`value: null\` keeps the value it has under that name, on the same origin only. ${headerValueRule}`,
-    }),
+    Schema.Array(Schema.Struct({ name: HeaderName, value: Schema.NullOr(Schema.String) })).annotate(
+      {
+        description: `The whole list that replaces the endpoint's headers; \`[]\` removes them all. A header given with \`value: null\` keeps the value it has under that name, on the same origin only. ${headerValueRule}`,
+      },
+    ),
   ),
 }).annotate({ identifier: "WebhookChange" });
 
@@ -198,7 +244,8 @@ export const WebhookChangeSchema = Schema.Struct({
 const webhookTestQuery = {
   type: Schema.optionalKey(
     Schema.String.annotate({
-      description: "An event type to send a made-up event of, marked `sample: true`; `webhook.test` when left out.",
+      description:
+        "An event type to send a made-up event of, marked `sample: true`; `webhook.test` when left out.",
     }),
   ),
 };
@@ -248,7 +295,13 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
       headers: commandHeaders,
       payload: NewWebhookSchema,
       success: WebhookWithSecretSchema,
-      error: [...workspaceErrors, ...addressErrors, LimitReached, WebhookAlreadyCreated, IdempotencyKeyReused],
+      error: [
+        ...workspaceErrors,
+        ...addressErrors,
+        LimitReached,
+        WebhookAlreadyCreated,
+        IdempotencyKeyReused,
+      ],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Create a webhook endpoint",
@@ -326,5 +379,7 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
       }),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/developers/webhooks", "Webhooks") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/developers/webhooks", "Webhooks") }),
+  )
   .prefix("/api/v1/webhooks") {}

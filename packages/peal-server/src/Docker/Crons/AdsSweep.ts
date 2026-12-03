@@ -10,6 +10,10 @@ import { cronJob } from "../Peal.ts";
  * (`Crons.ts`).
  */
 export default AdsSweep.make(
-  { main: import.meta.url, cron: jobs.adsSweep.cron, skipIfOlderThan: jobs.adsSweep.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.adsSweep.cron,
+    skipIfOlderThan: jobs.adsSweep.skipIfOlderThan,
+  },
   cronJob("adsSweep", jobs.adsSweep).pipe(Effect.orDie),
 );

@@ -7,5 +7,7 @@ import * as Schema from "effect/Schema";
  * announces, so analytics knows the same platform social account when it is
  * connected again under a new id. Never looked inside.
  */
-export const ClaimKey = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).pipe(Schema.brand("ClaimKey"));
+export const ClaimKey = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).pipe(
+  Schema.brand("ClaimKey"),
+);
 export type ClaimKey = typeof ClaimKey.Type;

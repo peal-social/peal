@@ -52,26 +52,30 @@ export const inWindow = (startedAt: DateTime.Utc, at: string | null | undefined)
  */
 export const unreached = (noAnswer: NoAnswer): PlatformUnavailable | BadRequest =>
   noAnswer.sent === "unsent" && noAnswer.reason !== null && noAnswer.reason !== "lookupFailed"
-    ? new BadRequest({ code: refusalCodes.socialAccountDisconnected })
-    : new PlatformUnavailable({ code: noAnswer.reason ?? "noAnswer" });
+    ? BadRequest.make({ code: refusalCodes.socialAccountDisconnected })
+    : PlatformUnavailable.make({ code: noAnswer.reason ?? "noAnswer" });
 
 /** A 429 as a rate limit, a 5xx as the site down; null for anything else. */
-export const outageOf = (answer: PlatformAnswer, now: number): RateLimited | PlatformUnavailable | null =>
+export const outageOf = (
+  answer: PlatformAnswer,
+  now: number,
+): RateLimited | PlatformUnavailable | null =>
   answer.status === 429
-    ? new RateLimited({ code: null, retryAfterMillis: retryAfterMillis(answer, now) })
+    ? RateLimited.make({ code: null, retryAfterMillis: retryAfterMillis(answer, now) })
     : answer.status >= 500
-      ? new PlatformUnavailable({ code: `http${answer.status}` })
+      ? PlatformUnavailable.make({ code: `http${answer.status}` })
       : null;
 
 /** The media model's refusal of a file, in the blogs model's words. */
-export const mediaFailure = (failure: MediaRefused | Unavailable): MediaRejected | PlatformUnavailable =>
-  failure._tag === "MediaRefused" ? new MediaRejected({ code: failure.code }) : new PlatformUnavailable({ code: failure.code });
+export const mediaFailure = (
+  failure: MediaRefused | Unavailable,
+): MediaRejected | PlatformUnavailable =>
+  failure._tag === "MediaRefused"
+    ? MediaRejected.make({ code: failure.code })
+    : PlatformUnavailable.make({ code: failure.code });
 
 /** A code a site gave, kept short and on one line: a name, never words. */
-export const codeOf = (code: string): string =>
-  code
-    .replaceAll(/[^\w.:-]/gu, "_")
-    .slice(0, 100);
+export const codeOf = (code: string): string => code.replaceAll(/[^\w.:-]/gu, "_").slice(0, 100);
 
 /**
  * The addresses at which the site shows each file the article shows:
@@ -83,7 +87,10 @@ export const siteFilesOf = <E>(
   granted: Granted,
   content: Content,
   media: MediaFiles["Service"],
-  upload: (file: Parameters<MediaFiles["Service"]["bytes"]>[0], bytes: Uint8Array) => Effect.Effect<SiteFile, E>,
+  upload: (
+    file: Parameters<MediaFiles["Service"]["bytes"]>[0],
+    bytes: Uint8Array,
+  ) => Effect.Effect<SiteFile, E>,
   send: boolean,
 ) =>
   Effect.gen(function* () {
@@ -99,7 +106,9 @@ export const siteFilesOf = <E>(
         complete = false;
         continue;
       }
-      const file = yield* media.deliver({ workspaceId: granted.workspaceId, assetId }).pipe(Effect.mapError(mediaFailure));
+      const file = yield* media
+        .deliver({ workspaceId: granted.workspaceId, assetId })
+        .pipe(Effect.mapError(mediaFailure));
       const bytes = yield* media.bytes(file).pipe(Effect.mapError(mediaFailure));
       const uploaded = yield* upload(file, bytes);
       yield* granted.files.put(assetId, uploaded);
@@ -109,7 +118,9 @@ export const siteFilesOf = <E>(
   });
 
 /** The addresses alone, as the writers take them. */
-export const urlsOf = (addresses: ReadonlyMap<MediaAssetId, SiteFile>): ReadonlyMap<MediaAssetId, string> =>
+export const urlsOf = (
+  addresses: ReadonlyMap<MediaAssetId, SiteFile>,
+): ReadonlyMap<MediaAssetId, string> =>
   new Map([...addresses].map(([assetId, file]) => [assetId, file.url]));
 
 /** What a search found: the post (`found`), none, or several the call may have made. */
@@ -119,7 +130,9 @@ export type Search =
   | { readonly _tag: "Several" };
 
 /** The search's posts, by how many match. */
-export const searched = (matching: ReadonlyArray<{ readonly platformPostId: string; readonly permalink: string | null }>): Search => {
+export const searched = (
+  matching: ReadonlyArray<{ readonly platformPostId: string; readonly permalink: string | null }>,
+): Search => {
   const [only] = matching;
   if (only === undefined) return { _tag: "None" };
   return matching.length > 1 ? { _tag: "Several" } : { _tag: "Found", ...only };
@@ -128,7 +141,12 @@ export const searched = (matching: ReadonlyArray<{ readonly platformPostId: stri
 /** A search as `find` answers it: the post, absent, or several. */
 export const asFind = (search: Search): Live | Absent | Unknown =>
   search._tag === "Found"
-    ? { _tag: "Live", platformPostId: search.platformPostId, permalink: search.permalink, found: true }
+    ? {
+        _tag: "Live",
+        platformPostId: search.platformPostId,
+        permalink: search.permalink,
+        found: true,
+      }
     : search._tag === "None"
       ? { _tag: "Absent" }
       : { _tag: "Unknown", reason: "severalOnSite" };
@@ -138,13 +156,20 @@ export const asFind = (search: Search): Live | Absent | Unknown =>
  * answer lost) and `resume` answer it: the post, or unknown, for `reason`
  * when nothing or the search's own failure settles it.
  */
-export const settledBy = <E extends Refusal>(search: Effect.Effect<Search, E>, reason: Unknown["reason"]): Effect.Effect<Live | Unknown> =>
+export const settledBy = <E extends Refusal>(
+  search: Effect.Effect<Search, E>,
+  reason: Unknown["reason"],
+): Effect.Effect<Live | Unknown> =>
   search.pipe(
-    Effect.map(
-      (found): Live | Unknown =>
-        found._tag === "Found"
-          ? { _tag: "Live", platformPostId: found.platformPostId, permalink: found.permalink, found: true }
-          : { _tag: "Unknown", reason: found._tag === "Several" ? "severalOnSite" : reason },
+    Effect.map((found): Live | Unknown =>
+      found._tag === "Found"
+        ? {
+            _tag: "Live",
+            platformPostId: found.platformPostId,
+            permalink: found.permalink,
+            found: true,
+          }
+        : { _tag: "Unknown", reason: found._tag === "Several" ? "severalOnSite" : reason },
     ),
     Effect.orElseSucceed((): Unknown => ({ _tag: "Unknown", reason })),
   );
@@ -152,5 +177,7 @@ export const settledBy = <E extends Refusal>(search: Effect.Effect<Search, E>, r
 /** A web page's address, or null: anything else a site answers is not linked to. */
 export const webAddress = (link: string | null | undefined): string | null => {
   const url = link === null || link === undefined ? null : URL.parse(link);
-  return url !== null && (url.protocol === "https:" || url.protocol === "http:") ? (link ?? null) : null;
+  return url !== null && (url.protocol === "https:" || url.protocol === "http:")
+    ? (link ?? null)
+    : null;
 };

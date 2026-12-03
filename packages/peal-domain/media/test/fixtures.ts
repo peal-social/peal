@@ -1,14 +1,15 @@
-import { Announcements } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
-import { member } from "peal-domain-shared/Actor";
-import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
+import { member } from "peal-domain-shared/Actor";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Announcements } from "../src/Announcements.ts";
 import { Asset } from "../src/Asset/Asset.aggregate.ts";
+import { MemoryAssetIndex } from "../src/Asset/AssetIndex.ts";
 import { UploadFinished } from "../src/Asset/CompleteUpload.command.ts";
 import { CreateUpload, RoomTaken, UploadCreated } from "../src/Asset/CreateUpload.command.ts";
 import type { ContentType } from "../src/Asset/Format.ts";
@@ -17,7 +18,6 @@ import type { Metadata } from "../src/Asset/Metadata.ts";
 import { planOf } from "../src/Asset/Plan.ts";
 import { UploadStored } from "../src/Asset/RecordArrival.command.ts";
 import { AssetReady } from "../src/Asset/RecordProbe.command.ts";
-import { MemoryAssetIndex } from "../src/Asset/AssetIndex.ts";
 import { Media, MediaHandlers } from "../src/Media.model.ts";
 import { CurrentAllowance } from "../src/Storage/CurrentAllowance.context.ts";
 import { Storage } from "../src/Storage/Storage.aggregate.ts";
@@ -41,10 +41,15 @@ export const windowEnd = "2026-11-20T17:00:00Z";
 
 /** The bucket, the probe and the drafts are faked: each story answers their calls. */
 /** The webhooks' port, told nothing in the stories that do not ask what it heard. */
-export const QuietAnnouncements = Layer.succeed(Announcements, Announcements.of({ announce: () => Effect.void }));
+export const QuietAnnouncements = Layer.succeed(
+  Announcements,
+  Announcements.of({ announce: () => Effect.void }),
+);
 
 export const story = Story.make(Media, {
-  layer: MediaHandlers.pipe(Layer.provide(Layer.mergeAll(MemorySigner, MemoryAssetIndex, QuietAnnouncements))),
+  layer: MediaHandlers.pipe(
+    Layer.provide(Layer.mergeAll(MemorySigner, MemoryAssetIndex, QuietAnnouncements)),
+  ),
   stub: [Bucket, Probe, Attachments],
 });
 
@@ -60,11 +65,14 @@ export const onDay =
 export const everything = ["media:read", "media:upload", "media:delete"];
 
 /** A member of a workspace, with every media permission unless told otherwise. */
-export const as = (workspaceId: WorkspaceId = ws, permissions: ReadonlyArray<string> = everything) =>
-  Story.provide(CurrentActor, member(workspaceId, permissions));
+export const as = (
+  workspaceId: WorkspaceId = ws,
+  permissions: ReadonlyArray<string> = everything,
+) => Story.provide(CurrentActor, member(workspaceId, permissions));
 
 /** What the pool may store, and what its other workspaces count. */
-export const allowing = (bytes: number | null, pooled = 0) => Story.provide(CurrentAllowance, { bytes, pooled });
+export const allowing = (bytes: number | null, pooled = 0) =>
+  Story.provide(CurrentAllowance, { bytes, pooled });
 
 export const keyFor = (assetId: MediaAssetId = a1, contentType: ContentType = "image/png") =>
   keyOf(ws, assetId, contentType);
@@ -80,7 +88,7 @@ export const create = (
     aiGenerated: boolean;
   }> = {},
 ) =>
-  new CreateUpload({
+  CreateUpload.make({
     assetId: over.assetId ?? a1,
     workspaceId: over.workspaceId ?? ws,
     contentType: over.contentType ?? "image/png",
@@ -103,7 +111,7 @@ export const created = (
 ) => {
   const contentType = over.contentType ?? "image/png";
   const byteSize = over.byteSize ?? 1000;
-  return new UploadCreated({
+  return UploadCreated.make({
     workspaceId: ws,
     contentType,
     byteSize,
@@ -117,9 +125,15 @@ export const created = (
 };
 
 export const roomTaken = (bytes: number, usedAfter = bytes, assetId: MediaAssetId = a1) =>
-  new RoomTaken({ assetId, bytes, usedAfter });
+  RoomTaken.make({ assetId, bytes, usedAfter });
 
-export const image: Metadata = { width: 1200, height: 800, durationMs: null, codec: null, pages: null };
+export const image: Metadata = {
+  width: 1200,
+  height: 800,
+  durationMs: null,
+  codec: null,
+  pages: null,
+};
 
 /** A ready PNG of 1,000 bytes, its room taken: the history a hold or a deletion starts from. */
 export const readyImage = (assetId: MediaAssetId = a1, contentType: ContentType = "image/png") => {
@@ -128,9 +142,9 @@ export const readyImage = (assetId: MediaAssetId = a1, contentType: ContentType 
     Story.given(
       Asset.ref(assetId),
       created({ assetId, contentType }),
-      new UploadFinished({ key, contentType, byteSize: 1000, parts: null }),
-      new UploadStored({ key, contentType }),
-      new AssetReady({ metadata: image }),
+      UploadFinished.make({ key, contentType, byteSize: 1000, parts: null }),
+      UploadStored.make({ key, contentType }),
+      AssetReady.make({ metadata: image }),
     ),
     Story.given(storage, roomTaken(1000, 1000, assetId)),
   ] as const;

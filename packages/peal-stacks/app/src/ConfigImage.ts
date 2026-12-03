@@ -3,8 +3,8 @@ import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { contentTag } from "peal-server/Docker/ContentTag";
 import { Engine } from "peal-server/Docker/Engine";
-import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { Settings } from "peal-server/Docker/Settings";
+import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 
 /** The telemetry stack's configuration files (read-only here). */
 export const configFolder = fileURLToPath(new URL("../../../peal-docker/config", import.meta.url));
@@ -15,7 +15,8 @@ export const configFolder = fileURLToPath(new URL("../../../peal-docker/config",
  * files that have a production version. The images' Dockerfiles copy
  * `${CONFIG}/<file>`.
  */
-const configPathOf = (telemetry: "development" | "production") => (telemetry === "production" ? "production" : ".");
+const configPathOf = (telemetry: "development" | "production") =>
+  telemetry === "production" ? "production" : ".";
 
 /**
  * An image of the telemetry stack: a pinned upstream image with its
@@ -38,15 +39,20 @@ export const ConfigImage = (
     const engine = yield* Engine;
     const settings = yield* Settings;
     const dockerfile = fileURLToPath(new URL(`../images/${name}.Dockerfile`, import.meta.url));
-    const argsTag = Object.entries(args).map(([key, value]) => `-${key.toLowerCase()}-${value}`).join("");
+    const argsTag = Object.entries(args)
+      .map(([key, value]) => `-${key.toLowerCase()}-${value}`)
+      .join("");
+    const sources = yield* contentTag(dockerfile, configFolder, ...Object.values(contexts));
     return yield* Docker.Image(id, {
       ...engine,
-      tag: `${contentTag(dockerfile, configFolder, ...Object.values(contexts))}-${settings.telemetry}${argsTag}`,
+      tag: `${sources}-${settings.telemetry}${argsTag}`,
       build: {
         context: configFolder,
         dockerfile,
         args: { CONFIG: configPathOf(settings.telemetry), ...args },
-        options: steadyBuild(Object.entries(contexts).flatMap(([key, path]) => ["--build-context", `${key}=${path}`])),
+        options: steadyBuild(
+          Object.entries(contexts).flatMap(([key, path]) => ["--build-context", `${key}=${path}`]),
+        ),
       },
     });
   });

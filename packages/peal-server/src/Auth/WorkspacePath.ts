@@ -1,9 +1,9 @@
-import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 
 /**
  * The path of an Api's Domain protocol acting in one workspace:
@@ -18,7 +18,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
  * at this path instead; calls and live reads alike then carry the
  * workspace the path names.
  */
-export const inWorkspacePath = <const P extends `/${string}`>(rpcPath: P): `${P}/w/:workspace` => `${rpcPath}/w/:workspace`;
+export const inWorkspacePath = <const P extends `/${string}`>(rpcPath: P): `${P}/w/:workspace` =>
+  `${rpcPath}/w/:workspace`;
 
 /**
  * Serves `fetch` (an Api's Domain protocol) as if the request named the
@@ -39,10 +40,15 @@ export const inWorkspaceOfPath = <E, R>(
     const sent = request.headers[workspaceHeader];
     if (sent !== undefined && sent !== named) {
       return HttpServerResponse.jsonUnsafe(
-        { _tag: "BadRequest", message: "The path and the Peal-Workspace header name different workspaces." },
+        {
+          _tag: "BadRequest",
+          message: "The path and the Peal-Workspace header name different workspaces.",
+        },
         { status: 400 },
       );
     }
-    const scoped = request.modify({ headers: Headers.set(request.headers, workspaceHeader, named) });
+    const scoped = request.modify({
+      headers: Headers.set(request.headers, workspaceHeader, named),
+    });
     return yield* fetch.pipe(Effect.provideService(HttpServerRequest, scoped));
   });

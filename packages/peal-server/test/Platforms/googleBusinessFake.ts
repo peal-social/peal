@@ -1,4 +1,5 @@
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
+import { textOf } from "./fakeText.ts";
 import { type FakeGoogleOAuth, googleError, googleOrigins } from "./googleFake.ts";
 
 // Google Business Profile's and Google Ads' APIs, as their references
@@ -28,7 +29,10 @@ interface FakeReview {
  * `PROCESSING` first on request), reviews and their replies, and the
  * location's daily impressions.
  */
-export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly processing?: boolean } = {}) => {
+export const fakeGoogleBusiness = (
+  oauth: FakeGoogleOAuth,
+  options: { readonly processing?: boolean } = {},
+) => {
   const location = "accounts/111/locations/222";
   const posts: Array<FakeLocalPost> = [];
   const reviews: Array<FakeReview> = [];
@@ -40,7 +44,9 @@ export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly p
     summary: post.summary,
     state: post.state,
     createTime: post.createTime,
-    ...(post.state === "LIVE" ? { searchUrl: `https://local.google.com/place?id=${post.name.split("/").at(-1)}` } : {}),
+    ...(post.state === "LIVE"
+      ? { searchUrl: `https://local.google.com/place?id=${post.name.split("/").at(-1)}` }
+      : {}),
   });
   const reviewJson = (review: FakeReview) => ({
     name: review.name,
@@ -51,7 +57,9 @@ export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly p
     createTime: review.updateTime,
     updateTime: review.updateTime,
     reviewMediaItems: [{ mediaFormat: "PHOTO" }],
-    ...(review.reply === null ? {} : { reviewReply: { comment: review.reply, updateTime: review.updateTime } }),
+    ...(review.reply === null
+      ? {}
+      : { reviewReply: { comment: review.reply, updateTime: review.updateTime } }),
   });
   const guard = (request: Incoming): Reply | null =>
     !oauth.accepts(request.headers["authorization"])
@@ -61,7 +69,12 @@ export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly p
         : null;
 
   const accounts: Handler = (request) =>
-    guard(request) ?? { status: 200, body: { accounts: [{ name: "accounts/111", accountName: "Synthetic business", type: "PERSONAL" }] } };
+    guard(request) ?? {
+      status: 200,
+      body: {
+        accounts: [{ name: "accounts/111", accountName: "Synthetic business", type: "PERSONAL" }],
+      },
+    };
 
   const information: Handler = (request) =>
     guard(request) ?? {
@@ -90,7 +103,7 @@ export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly p
       const post: FakeLocalPost = {
         name: `${location}/localPosts/${next}`,
         body,
-        summary: String(body["summary"] ?? ""),
+        summary: textOf(body["summary"]),
         state: options.processing === true ? "PROCESSING" : "LIVE",
         createTime: new Date().toISOString(),
       };
@@ -111,11 +124,18 @@ export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly p
         posts.splice(posts.indexOf(post), 1);
         return { status: 200, body: {} };
       }
-      post.summary = String((request.json as Record<string, unknown>)["summary"] ?? "");
+      post.summary = textOf((request.json as Record<string, unknown>)["summary"]);
       return { status: 200, body: postJson(post) };
     }
     if (path === `${location}/reviews`) {
-      return { status: 200, body: { reviews: reviews.map(reviewJson), averageRating: 4.5, totalReviewCount: reviews.length } };
+      return {
+        status: 200,
+        body: {
+          reviews: reviews.map(reviewJson),
+          averageRating: 4.5,
+          totalReviewCount: reviews.length,
+        },
+      };
     }
     const review = reviews.find((each) => each.name === path.replace(/\/reply$/u, ""));
     if (review === undefined) return googleError(404, "NOT_FOUND");
@@ -124,7 +144,7 @@ export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly p
       return { status: 200, body: {} };
     }
     if (path.endsWith("/reply") && request.method === "PUT") {
-      review.reply = String((request.json as Record<string, unknown>)["comment"] ?? "");
+      review.reply = textOf((request.json as Record<string, unknown>)["comment"]);
       return { status: 200, body: { comment: review.reply, updateTime: new Date().toISOString() } };
     }
     return { status: 200, body: reviewJson(review) };
@@ -133,14 +153,21 @@ export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly p
   const performance: Handler = (request) => {
     const refused = guard(request);
     if (refused !== null) return refused;
-    if (request.path !== "/v1/locations/222:fetchMultiDailyMetricsTimeSeries") return googleError(404, "NOT_FOUND");
+    if (request.path !== "/v1/locations/222:fetchMultiDailyMetricsTimeSeries")
+      return googleError(404, "NOT_FOUND");
     const series = request.query.getAll("dailyMetrics").map((metric, index) => ({
       dailyMetric: metric,
       timeSeries: {
-        datedValues: [{ date: { year: 2026, month: 11, day: 28 }, value: String(10 + index) }, { date: { year: 2026, month: 11, day: 29 } }],
+        datedValues: [
+          { date: { year: 2026, month: 11, day: 28 }, value: String(10 + index) },
+          { date: { year: 2026, month: 11, day: 29 } },
+        ],
       },
     }));
-    return { status: 200, body: { multiDailyMetricTimeSeries: [{ dailyMetricTimeSeries: series }] } };
+    return {
+      status: 200,
+      body: { multiDailyMetricTimeSeries: [{ dailyMetricTimeSeries: series }] },
+    };
   };
 
   return {
@@ -179,11 +206,16 @@ export const fakeGoogleBusiness = (oauth: FakeGoogleOAuth, options: { readonly p
  * Anything but a read answers 405.
  */
 export const fakeGoogleAds = (oauth: FakeGoogleOAuth) => {
-  const queries: Array<{ readonly customer: string; readonly query: string; readonly developerToken: string | undefined }> = [];
+  const queries: Array<{
+    readonly customer: string;
+    readonly query: string;
+    readonly developerToken: string | undefined;
+  }> = [];
   const requests: Array<string> = [];
   const handler: Handler = (request) => {
     requests.push(`${request.method} ${request.path}`);
-    if (request.method !== "GET" && !request.path.endsWith(":search")) return { status: 405, body: {} };
+    if (request.method !== "GET" && !request.path.endsWith(":search"))
+      return { status: 405, body: {} };
     if (!oauth.accepts(request.headers["authorization"])) {
       return {
         status: 401,
@@ -204,9 +236,10 @@ export const fakeGoogleAds = (oauth: FakeGoogleOAuth) => {
     if (request.path === "/v26/customers:listAccessibleCustomers") {
       return { status: 200, body: { resourceNames: ["customers/1234567890", "customers/999"] } };
     }
-    const customer = /^\/v26\/customers\/(?<id>\d+)\/googleAds:search$/u.exec(request.path)?.groups?.["id"] ?? "";
+    const customer =
+      /^\/v26\/customers\/(?<id>\d+)\/googleAds:search$/u.exec(request.path)?.groups?.["id"] ?? "";
     const body = request.json as Record<string, unknown>;
-    const query = String(body["query"] ?? "");
+    const query = textOf(body["query"]);
     queries.push({ customer, query, developerToken: request.headers["developer-token"] });
     if (query.includes("FROM customer")) {
       return {
@@ -243,7 +276,15 @@ export const fakeGoogleAds = (oauth: FakeGoogleOAuth) => {
                 ],
                 nextPageToken: "synthetic-page-2",
               }
-            : { results: [{ campaign: { resourceName: "customers/1/campaigns/11", id: "11" }, segments: { date: "2026-11-29" }, metrics: { impressions: "5" } }] },
+            : {
+                results: [
+                  {
+                    campaign: { resourceName: "customers/1/campaigns/11", id: "11" },
+                    segments: { date: "2026-11-29" },
+                    metrics: { impressions: "5" },
+                  },
+                ],
+              },
       };
     }
     if (query.includes("FROM campaign")) {
@@ -251,8 +292,22 @@ export const fakeGoogleAds = (oauth: FakeGoogleOAuth) => {
         status: 200,
         body: {
           results: [
-            { campaign: { resourceName: "customers/1/campaigns/11", id: "11", name: "Synthetic campaign", status: "ENABLED" } },
-            { campaign: { resourceName: "customers/1/campaigns/12", id: "12", name: "Old campaign", status: "REMOVED" } },
+            {
+              campaign: {
+                resourceName: "customers/1/campaigns/11",
+                id: "11",
+                name: "Synthetic campaign",
+                status: "ENABLED",
+              },
+            },
+            {
+              campaign: {
+                resourceName: "customers/1/campaigns/12",
+                id: "12",
+                name: "Old campaign",
+                status: "REMOVED",
+              },
+            },
           ],
         },
       };

@@ -16,13 +16,13 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/f0bcff8",
-    "@distilled.cloud/resend": "https://pkg.distilled.cloud/@distilled.cloud/resend/f0bcff8",
-    "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
-    "effect": "4.1.7"
+    "@distilled.cloud/posthog": "1.0.0-rc.23",
+    "@distilled.cloud/resend": "1.0.0-rc.23",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.7",
+    "@effect/vitest": "4.2.0",
     "@types/node": "26.6.6",
     "typescript": "7.0.2",
     "vitest": "5.1.1"

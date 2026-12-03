@@ -20,5 +20,8 @@ export class PauseRecycling extends Domain.Command(
     rejects: [MissingPermission, RecyclingRuleNotFound, RecyclingRuleEnded],
     reply: RuleReply,
   },
-  { description: "Pauses a recycling rule: it makes nothing until resumed. Needs post:schedule, or to be the rule's starter." },
+  {
+    description:
+      "Pauses a recycling rule: it makes nothing until resumed. Needs post:schedule, or to be the rule's starter.",
+  },
 ) {}

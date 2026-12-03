@@ -1,38 +1,24 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Layer from "effect/Layer";
 import { Account } from "./Account/Account.aggregate.ts";
 import { Closing, ClosingLive } from "./Account/Closing.policy.ts";
 import { Closure, ClosureLive } from "./Account/Closure.view.ts";
 import { ForgetAccount, ForgetAccountLive } from "./Account/ForgetAccount.saga.ts";
-import { DropDigest } from "./Key/DropDigest.rewrite.ts";
-import { DropKey } from "./Key/DropKey.rewrite.ts";
-import { DropSlug } from "./Workspace/DropSlug.rewrite.ts";
-import { DropWorkspace } from "./Workspace/DropWorkspace.rewrite.ts";
-import { EraseWorkspace, EraseWorkspaceLive } from "./Workspace/EraseWorkspace.saga.ts";
-import { Erasing, ErasingLive } from "./Workspace/Erasing.policy.ts";
-import * as Domain from "@alchemy.run/domain";
-import * as Layer from "effect/Layer";
 import { Invitations } from "./Invitation/Invitations.view.ts";
 import { InvitationsFor } from "./Invitation/InvitationsFor.view.ts";
 import { Inviting, InvitingLive } from "./Invitation/Inviting.policy.ts";
 import { Lapsing, LapsingLive } from "./Invitation/Lapsing.policy.ts";
-import { PendingInvitations, PendingInvitationsLive } from "./Invitation/PendingInvitations.query.ts";
+import {
+  PendingInvitations,
+  PendingInvitationsLive,
+} from "./Invitation/PendingInvitations.query.ts";
 import { Bearer } from "./Key/Bearer.view.ts";
 import { Digest } from "./Key/Digest.aggregate.ts";
+import { DropDigest } from "./Key/DropDigest.rewrite.ts";
+import { DropKey } from "./Key/DropKey.rewrite.ts";
 import { Issuance } from "./Key/Issuance.decision.ts";
 import { Key } from "./Key/Key.aggregate.ts";
 import { Keys, KeysLive } from "./Key/Keys.view.ts";
-import { Founding } from "./Workspace/Founding.decision.ts";
-import { Belongings, BelongingsLive } from "./Workspace/Belongings.query.ts";
-import { BySlug, BySlugLive } from "./Workspace/BySlug.query.ts";
-import { Members, MembersLive } from "./Workspace/Members.view.ts";
-import { Memberships } from "./Workspace/Memberships.view.ts";
-import { Oversight, OversightLive } from "./Workspace/Oversight.query.ts";
-import { Reslugging } from "./Workspace/Reslugging.decision.ts";
-import { SlugClaim } from "./Workspace/SlugClaim.aggregate.ts";
-import { IdClaim } from "./Workspace/IdClaim.aggregate.ts";
-import { CustomerOf, CustomerOfLive } from "./Workspace/CustomerOf.query.ts";
-import { Standing } from "./Workspace/Standing.view.ts";
-import { Workspace } from "./Workspace/Workspace.aggregate.ts";
-import { Workspaces, WorkspacesLive } from "./Workspace/Workspaces.query.ts";
 import { Offboarding, OffboardingLive } from "./Partner/Offboarding.policy.ts";
 import { Onboarding } from "./Partner/Onboarding.decision.ts";
 import { Partner } from "./Partner/Partner.aggregate.ts";
@@ -43,6 +29,23 @@ import { PartnerKeys, PartnerKeysLive } from "./Partner/PartnerKeys.view.ts";
 import { Partnership, PartnershipLive } from "./Partner/Partnership.view.ts";
 import { SelfService, SelfServiceLive } from "./Partner/SelfService.query.ts";
 import { Tenancy, TenancyLive } from "./Partner/Tenancy.query.ts";
+import { Belongings, BelongingsLive } from "./Workspace/Belongings.query.ts";
+import { BySlug, BySlugLive } from "./Workspace/BySlug.query.ts";
+import { CustomerOf, CustomerOfLive } from "./Workspace/CustomerOf.query.ts";
+import { DropSlug } from "./Workspace/DropSlug.rewrite.ts";
+import { DropWorkspace } from "./Workspace/DropWorkspace.rewrite.ts";
+import { EraseWorkspace, EraseWorkspaceLive } from "./Workspace/EraseWorkspace.saga.ts";
+import { Erasing, ErasingLive } from "./Workspace/Erasing.policy.ts";
+import { Founding } from "./Workspace/Founding.decision.ts";
+import { IdClaim } from "./Workspace/IdClaim.aggregate.ts";
+import { Members, MembersLive } from "./Workspace/Members.view.ts";
+import { Memberships } from "./Workspace/Memberships.view.ts";
+import { Oversight, OversightLive } from "./Workspace/Oversight.query.ts";
+import { Reslugging } from "./Workspace/Reslugging.decision.ts";
+import { SlugClaim } from "./Workspace/SlugClaim.aggregate.ts";
+import { Standing } from "./Workspace/Standing.view.ts";
+import { Workspace } from "./Workspace/Workspace.aggregate.ts";
+import { Workspaces, WorkspacesLive } from "./Workspace/Workspaces.query.ts";
 import { WorkspacesOf, WorkspacesOfLive } from "./Workspace/WorkspacesOf.query.ts";
 
 /**
@@ -56,9 +59,31 @@ export class Access extends Domain.Model(
   {
     aggregates: [Workspace, SlugClaim, IdClaim, Key, Digest, Account, Partner, PartnerKey],
     decisions: [Founding, Reslugging, Issuance, Onboarding, PartnerKeyIssuance],
-    views: [Members, Standing, Keys, Bearer, Invitations, InvitationsFor, Memberships, Closure, Partnership, PartnerKeys, PartnerBearer],
+    views: [
+      Members,
+      Standing,
+      Keys,
+      Bearer,
+      Invitations,
+      InvitationsFor,
+      Memberships,
+      Closure,
+      Partnership,
+      PartnerKeys,
+      PartnerBearer,
+    ],
     policies: [Inviting, Lapsing, Erasing, Closing, Offboarding],
-    queries: [Workspaces, WorkspacesOf, CustomerOf, BySlug, Oversight, Belongings, SelfService, Tenancy, PendingInvitations],
+    queries: [
+      Workspaces,
+      WorkspacesOf,
+      CustomerOf,
+      BySlug,
+      Oversight,
+      Belongings,
+      SelfService,
+      Tenancy,
+      PendingInvitations,
+    ],
     sagas: [EraseWorkspace, ForgetAccount],
     rewrites: [DropWorkspace, DropSlug, DropKey, DropDigest],
   },

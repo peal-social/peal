@@ -1,8 +1,8 @@
-import { Announcements } from "peal-domain-billing/Announcements";
-import { Kind } from "peal-domain-notifications/Notice/Kind";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { Announcements } from "peal-domain-billing/Announcements";
+import { Kind } from "peal-domain-notifications/Notice/Kind";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 
 const decodeKind = Schema.decodeUnknownEffect(Kind);
@@ -22,12 +22,28 @@ export const AnnouncementsLive = Layer.effect(
         Effect.gen(function* () {
           const kind = yield* decodeKind(
             fact._tag === "AllowanceReached"
-              ? { _tag: fact._tag, meter: fact.meter, allowed: fact.allowed, resetsAt: fact.resetsAt }
+              ? {
+                  _tag: fact._tag,
+                  meter: fact.meter,
+                  allowed: fact.allowed,
+                  resetsAt: fact.resetsAt,
+                }
               : fact._tag === "SpendCapUsed"
-                ? { _tag: fact._tag, group: fact.group, cap: fact.cap, percent: fact.percent, resetsAt: fact.resetsAt }
+                ? {
+                    _tag: fact._tag,
+                    group: fact.group,
+                    cap: fact.cap,
+                    percent: fact.percent,
+                    resetsAt: fact.resetsAt,
+                  }
                 : fact._tag === "SubscriptionCancelled"
                   ? { _tag: fact._tag, plan: fact.plan, endsAt: fact.endsAt }
-                  : { _tag: fact._tag, plan: fact.plan, refunded: fact.refunded, withdrawnAt: fact.withdrawnAt },
+                  : {
+                      _tag: fact._tag,
+                      plan: fact.plan,
+                      refunded: fact.refunded,
+                      withdrawnAt: fact.withdrawnAt,
+                    },
           ).pipe(Effect.orDie);
           yield* issueNotice({
             noticeId: `billing:${fact._tag}:${fact.eventId}:${fact.workspaceId}`,

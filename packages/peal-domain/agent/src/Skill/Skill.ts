@@ -9,10 +9,16 @@ export const SkillId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLe
 export type SkillId = typeof SkillId.Type;
 
 /** A skill's name: one line, 1 to 60 characters. */
-export const SkillName = Schema.String.check(Schema.isPattern(/^[^\s][^\n\r]*$/), Schema.isMaxLength(maxSkillName));
+export const SkillName = Schema.String.check(
+  Schema.isPattern(/^[^\s][^\n\r]*$/),
+  Schema.isMaxLength(maxSkillName),
+);
 
 /** A skill's instructions: 1 to 8,000 characters. */
-export const Instructions = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxInstructions));
+export const Instructions = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxInstructions),
+);
 
 /** Whose a skill is: its author's alone, or every member's who may use the agent. */
 export const Scope = Schema.Literals(["personal", "workspace"]);

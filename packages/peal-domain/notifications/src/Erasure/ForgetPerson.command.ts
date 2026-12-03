@@ -14,5 +14,8 @@ export class PersonForgotten extends Domain.Event("PersonForgotten", {}) {}
 export class ForgetPerson extends Domain.Command(
   "ForgetPerson",
   { input: { userId: UserId }, events: [PersonForgotten] },
-  { description: "Forgets a closed account: its notices, what it read, its choices, its emails and its welcome." },
+  {
+    description:
+      "Forgets a closed account: its notices, what it read, its choices, its emails and its welcome.",
+  },
 ) {}

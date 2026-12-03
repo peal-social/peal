@@ -29,7 +29,8 @@ export const PartnershipState = Schema.Union([
 export type PartnershipState = typeof PartnershipState.Type;
 
 type Open = Extract<PartnershipState, { readonly _tag: "Open" }>;
-const whileOpen = (v: PartnershipState, f: (open: Open) => Open): PartnershipState => (v._tag === "Open" ? f(v) : v);
+const whileOpen = (v: PartnershipState, f: (open: Open) => Open): PartnershipState =>
+  v._tag === "Open" ? f(v) : v;
 
 /**
  * A workspace's partner account as its people read it: what its customers
@@ -67,12 +68,17 @@ export class Partnership extends Domain.View(
       CustomerAdded: (v, e, { at }) =>
         whileOpen(v, (p) => ({
           ...p,
-          customers: { ...p.customers, [e.workspaceId]: { name: e.name, externalId: e.externalId, addedAt: at } },
+          customers: {
+            ...p.customers,
+            [e.workspaceId]: { name: e.name, externalId: e.externalId, addedAt: at },
+          },
         })),
       CustomerOffboarded: (v, e) =>
         whileOpen(v, (p) => ({
           ...p,
-          customers: Object.fromEntries(Object.entries(p.customers).filter(([id]) => id !== e.workspaceId)),
+          customers: Object.fromEntries(
+            Object.entries(p.customers).filter(([id]) => id !== e.workspaceId),
+          ),
         })),
     },
   },

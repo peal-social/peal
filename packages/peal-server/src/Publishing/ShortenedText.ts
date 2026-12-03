@@ -4,11 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { linksToShorten, withShortLinks } from "peal-domain-publishing/Rules/ShortLinks";
-import { codeLength } from "peal-domain-short-links/Link/Link.id";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { codeLength } from "peal-domain-short-links/Link/Link.id";
 import { create } from "../ShortLinks/Create.ts";
 import { RandomShortCodes } from "../ShortLinks/ShortCodes.ts";
 import { ShortLinkBase } from "../ShortLinks/ShortLinkBase.ts";
@@ -35,12 +35,15 @@ export interface PartSent {
  * links' short addresses, kept by the short links model. A server without
  * a base sends the text as written.
  */
-export class Shortener extends Context.Service<Shortener, { readonly shorten: (part: PartSent) => Effect.Effect<string> }>()(
-  "Peal/Publishing/Shortener",
-) {}
+export class Shortener extends Context.Service<
+  Shortener,
+  { readonly shorten: (part: PartSent) => Effect.Effect<string> }
+>()("Peal/Publishing/Shortener") {}
 
 /** Sends every text as written: a server without short links, and tests that test something else. */
-export const NoShortener = Layer.succeed(Shortener, { shorten: (part) => Effect.succeed(part.text) });
+export const NoShortener = Layer.succeed(Shortener, {
+  shorten: (part) => Effect.succeed(part.text),
+});
 
 /**
  * The shortener over the short links model's internal Api and fresh codes
@@ -89,4 +92,6 @@ export const ShortLinkBaseFromConfig = Layer.effect(
 );
 
 /** The shortener with its codes and base, given the short links model's internal client. */
-export const ShortenerFromConfig = ShortenerLive.pipe(Layer.provide(Layer.mergeAll(RandomShortCodes, ShortLinkBaseFromConfig)));
+export const ShortenerFromConfig = ShortenerLive.pipe(
+  Layer.provide(Layer.mergeAll(RandomShortCodes, ShortLinkBaseFromConfig)),
+);

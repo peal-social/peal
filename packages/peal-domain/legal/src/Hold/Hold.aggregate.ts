@@ -2,7 +2,13 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { ExpireHold, HoldExpired } from "./ExpireHold.command.ts";
-import { Identifiers, Identity, Payments, accountSubject, identitySubject } from "./Identification.ts";
+import {
+  Identifiers,
+  Identity,
+  Payments,
+  accountSubject,
+  identitySubject,
+} from "./Identification.ts";
 import { HoldPlaced, PlaceHold, SealedUnderAnotherKey } from "./PlaceHold.command.ts";
 import { HoldTrimmed, TrimHold } from "./TrimHold.command.ts";
 
@@ -20,7 +26,8 @@ type Held = typeof Held.Type;
 export const HoldState = Schema.Union([Schema.TaggedStruct("Absent", {}), Held]);
 export type HoldState = typeof HoldState.Type;
 
-const whileHeld = (s: HoldState, f: (held: Held) => Held): HoldState => (s._tag === "Held" ? f(s) : s);
+const whileHeld = (s: HoldState, f: (held: Held) => Held): HoldState =>
+  s._tag === "Held" ? f(s) : s;
 
 /**
  * What a closed account left for the law, keyed by the account: a copy that
@@ -39,16 +46,18 @@ export class Hold extends Domain.Aggregate(
     keyOf: (command) => command.userId,
     decide: {
       PlaceHold: (s, cmd) => {
-        if (cmd.identity.subject !== identitySubject(cmd.userId)) return new SealedUnderAnotherKey({ field: "identity" });
+        if (cmd.identity.subject !== identitySubject(cmd.userId))
+          return SealedUnderAnotherKey.make({ field: "identity" });
         if (cmd.identifiers.subject !== accountSubject(cmd.userId)) {
-          return new SealedUnderAnotherKey({ field: "identifiers" });
+          return SealedUnderAnotherKey.make({ field: "identifiers" });
         }
-        if (cmd.payments.subject !== accountSubject(cmd.userId)) return new SealedUnderAnotherKey({ field: "payments" });
+        if (cmd.payments.subject !== accountSubject(cmd.userId))
+          return SealedUnderAnotherKey.make({ field: "payments" });
         // Held already: a closure run again keeps the first, and its terms.
         return s._tag === "Held"
           ? []
           : [
-              new HoldPlaced({
+              HoldPlaced.make({
                 closedAt: cmd.closedAt,
                 identity: cmd.identity,
                 identifiers: cmd.identifiers,
@@ -56,8 +65,11 @@ export class Hold extends Domain.Aggregate(
               }),
             ];
       },
-      TrimHold: (s) => (s._tag === "Held" && (s.identifiers !== null || s.payments !== null) ? [new HoldTrimmed()] : []),
-      ExpireHold: (s) => (s._tag === "Held" && !s.expired ? [new HoldExpired()] : []),
+      TrimHold: (s) =>
+        s._tag === "Held" && (s.identifiers !== null || s.payments !== null)
+          ? [HoldTrimmed.make()]
+          : [],
+      ExpireHold: (s) => (s._tag === "Held" && !s.expired ? [HoldExpired.make()] : []),
     },
     evolve: {
       HoldPlaced: (_, e) => ({
@@ -76,9 +88,13 @@ export class Hold extends Domain.Aggregate(
       SealedUnderItsOwnKeys: ({ command, after }) =>
         after._tag !== "Held" ||
         (after.identity.subject === identitySubject(command.userId) &&
-          (after.identifiers === null || after.identifiers.subject === accountSubject(command.userId)) &&
+          (after.identifiers === null ||
+            after.identifiers.subject === accountSubject(command.userId)) &&
           (after.payments === null || after.payments.subject === accountSubject(command.userId))),
     },
   },
-  { description: "What a closed account left for the law: who held it, how it signed in and how it paid." },
+  {
+    description:
+      "What a closed account left for the law: who held it, how it signed in and how it paid.",
+  },
 ) {}

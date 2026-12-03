@@ -34,10 +34,7 @@ export type Platform = typeof PlatformSchema.Type;
  * member's own bot and the chat. The server's list is the source; a test
  * keeps the two equal.
  */
-export const ChatPlatformSchema = Schema.Literals([
-  "discord",
-  "telegram",
-]).annotate({
+export const ChatPlatformSchema = Schema.Literals(["discord", "telegram"]).annotate({
   description: "A chat a channel posts to, connected with a secret.",
   identifier: "ChatPlatform",
 });
@@ -71,10 +68,7 @@ export type SitePlatform = typeof SitePlatformSchema.Type;
  * for Peal (`connectSiteWithKey`): `devto`, `hashnode`. The server's list is the
  * source; a test keeps the two equal.
  */
-export const KeySitePlatformSchema = Schema.Literals([
-  "devto",
-  "hashnode",
-]).annotate({
+export const KeySitePlatformSchema = Schema.Literals(["devto", "hashnode"]).annotate({
   description: "A kind of website a channel connects to with a key.",
   identifier: "KeySitePlatform",
 });
@@ -104,8 +98,7 @@ export const ChannelPlatformSchema = Schema.Literals([
   ...PlatformSchema.literals,
   ...SitePlatformSchema.literals,
 ]).annotate({
-  description:
-    "What a channel connects to: a social network (posts) or a website (articles).",
+  description: "What a channel connects to: a social network (posts) or a website (articles).",
   identifier: "ChannelPlatform",
 });
 
@@ -159,8 +152,7 @@ export const ChannelConnectionSchema = Schema.Literals([
   ...InstagramConnectionSchema.literals,
   ...LinkedInConnectionSchema.literals,
 ]).annotate({
-  description:
-    "The way in a channel came through, on platforms that have several.",
+  description: "The way in a channel came through, on platforms that have several.",
   identifier: "ChannelConnection",
 });
 

@@ -36,7 +36,10 @@ export class Journal extends Context.Service<
     /** Keeps one connection, once by its id. The server's middleware writes it after the command answered. */
     readonly record: (connection: Connection) => Effect.Effect<void>;
     /** The connections a request reaches, still kept at `now`, oldest first. */
-    readonly find: (filter: JournalFilter, now: DateTime.Utc) => Effect.Effect<ReadonlyArray<Connection>>;
+    readonly find: (
+      filter: JournalFilter,
+      now: DateTime.Utc,
+    ) => Effect.Effect<ReadonlyArray<Connection>>;
     /** One page of a person's own connections still kept at `now`, newest first. */
     readonly page: (
       userId: string,
@@ -57,7 +60,7 @@ const millis = DateTime.toEpochMillis;
  */
 export const memoryJournal = (lines: Map<string, Connection> = new Map()) => {
   const kept = (now: DateTime.Utc) => {
-    const oldest = millis(oldestConnectionAt(now));
+    const oldest = now.pipe(oldestConnectionAt, millis);
     return [...lines.values()].filter((c) => millis(c.at) >= oldest);
   };
   return Layer.succeed(Journal, {
@@ -72,7 +75,10 @@ export const memoryJournal = (lines: Map<string, Connection> = new Map()) => {
             (c) =>
               ((c.userId !== null && filter.userIds.includes(c.userId)) ||
                 (c.workspaceId !== null && filter.workspaceIds.includes(c.workspaceId))) &&
-              Option.match(filter.since, { onNone: () => true, onSome: (since) => millis(c.at) >= millis(since) }) &&
+              Option.match(filter.since, {
+                onNone: () => true,
+                onSome: (since) => millis(c.at) >= millis(since),
+              }) &&
               millis(c.at) <= millis(filter.until),
           )
           .sort((a, b) => millis(a.at) - millis(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),

@@ -1,15 +1,18 @@
 import type * as Domain from "@alchemy.run/domain";
+import * as Layer from "effect/Layer";
+import type * as Redacted from "effect/Redacted";
+import type { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { MemoryNoticeIndex, type NoticeIndex } from "peal-domain-notifications/Inbox/NoticeIndex";
 import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
-import { Notifications, NotificationsHandlers } from "peal-domain-notifications/Notifications.model";
-import type { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import type { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import type { Grants } from "peal-domain-shared/Grants";
+import {
+  Notifications,
+  NotificationsHandlers,
+} from "peal-domain-notifications/Notifications.model";
 import type { Audited } from "peal-domain-shared/Audit.middleware";
+import type { Grants } from "peal-domain-shared/Grants";
 import type { Session } from "peal-domain-shared/Session.middleware";
-import * as Layer from "effect/Layer";
-import type * as Redacted from "effect/Redacted";
+import type { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { Mailer } from "../Mail/Mailer.ts";
 import { AppLinksLive } from "./AppLinks.ts";
 import { DigestLinksLive } from "./DigestLinks.ts";
@@ -63,13 +66,36 @@ const notificationsModel = Notifications.layer(NotificationsHandlers);
  * long-lived clients (`clients`) and what the unsubscribe routes run with
  * (`routes`: the internal client, the links and their signer).
  */
-export const hostNotifications = <SH, ES, RS, EM, RM, EA, RA, ESA, RSA, EP, RP, EL, RL, EN, RN, ED = never, RD = never>(options: {
+export const hostNotifications = <
+  SH,
+  ES,
+  RS,
+  EM,
+  RM,
+  EA,
+  RA,
+  ESA,
+  RSA,
+  EP,
+  RP,
+  EL,
+  RL,
+  EN,
+  RN,
+  ED = never,
+  RD = never,
+>(options: {
   // The platform, the NoticeIndex and publishing's PostIndex, and whatever else the platform gives.
   readonly shared: Layer.Layer<SH, ES, RS>;
   readonly member: Layer.Layer<Session | Audited, EM, RM>;
-  readonly access: Layer.Layer<typeof AccessInternalApi.Client.Identifier | Domain.Api.ClientKey<"access-internal">, EA, RA>;
+  readonly access: Layer.Layer<
+    typeof AccessInternalApi.Client.Identifier | Domain.Api.ClientKey<"access-internal">,
+    EA,
+    RA
+  >;
   readonly socialAccounts: Layer.Layer<
-    typeof SocialAccountsInternalApi.Client.Identifier | Domain.Api.ClientKey<"social-accounts-internal">,
+    | typeof SocialAccountsInternalApi.Client.Identifier
+    | Domain.Api.ClientKey<"social-accounts-internal">,
     ESA,
     RSA
   >;
@@ -82,19 +108,32 @@ export const hostNotifications = <SH, ES, RS, EM, RM, EA, RA, ESA, RSA, EP, RP, 
   const { shared, member, access, socialAccounts, people, mail, newAccounts, secret } = options;
   const links = Layer.mergeAll(AppLinksLive, DigestLinksLive(secret));
   const workforce = WorkforceLive.pipe(Layer.provide(Layer.mergeAll(access, people)));
-  const digest = options.digest ?? DigestSourcesLive.pipe(Layer.provide(shared), Layer.provide(access));
+  const digest =
+    options.digest ?? DigestSourcesLive.pipe(Layer.provide(shared), Layer.provide(access));
   const systems = Layer.mergeAll(
     MembersLive,
     ReadersLive,
     NotificationsMailerLive.pipe(
-      Layer.provide(Layer.mergeAll(mail, links, digest, AccountNamesLive.pipe(Layer.provide(socialAccounts)))),
+      Layer.provide(
+        Layer.mergeAll(mail, links, digest, AccountNamesLive.pipe(Layer.provide(socialAccounts))),
+      ),
     ),
   ).pipe(Layer.provide(Layer.mergeAll(workforce, people)));
-  const core = member.pipe(Layer.provideMerge(notificationsModel), Layer.provide(systems), Layer.provide(shared));
+  const core = member.pipe(
+    Layer.provideMerge(notificationsModel),
+    Layer.provide(systems),
+    Layer.provide(shared),
+  );
   const internal = NotificationsInternalApi.layerClientInProcess.pipe(Layer.provide(core));
   // Sign-in's hook waits for the internal client: handed it once the model is up.
-  const notifications = Layer.mergeAll(core, fillNewAccounts.pipe(Layer.provide(Layer.mergeAll(internal, newAccounts))));
-  const clients = Layer.mergeAll(internal, NotificationsApi.layerClientInProcess.pipe(Layer.provide(core)));
+  const notifications = Layer.mergeAll(
+    core,
+    fillNewAccounts.pipe(Layer.provide(Layer.mergeAll(internal, newAccounts))),
+  );
+  const clients = Layer.mergeAll(
+    internal,
+    NotificationsApi.layerClientInProcess.pipe(Layer.provide(core)),
+  );
   const routes = Layer.mergeAll(internal, links);
   return { notifications, clients, routes };
 };

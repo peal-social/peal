@@ -1,4 +1,9 @@
-import { createPageSubscribedApps, getUser, listUserAccounts, listUserPermissions } from "@distilled.cloud/meta-business/meta-business";
+import {
+  createPageSubscribedApps,
+  getUser,
+  listUserAccounts,
+  listUserPermissions,
+} from "@distilled.cloud/meta-business/meta-business";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -7,7 +12,21 @@ import { unanswered } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { type Failed, decoded, reveal, TokenText, getQuery, graph, graphVersion, type MetaApp, type MetaHosts, nextCursor, Paging, refusalOf, versioned } from "./Graph.ts";
+import {
+  type Failed,
+  decoded,
+  reveal,
+  TokenText,
+  getQuery,
+  graph,
+  graphVersion,
+  type MetaApp,
+  type MetaHosts,
+  nextCursor,
+  Paging,
+  refusalOf,
+  versioned,
+} from "./Graph.ts";
 
 // Facebook Login, as Facebook Pages and Instagram through a Page use it,
 // from Meta's "Get Long-Lived Access Tokens", "Pages API" and "Instagram
@@ -23,7 +42,9 @@ import { type Failed, decoded, reveal, TokenText, getQuery, graph, graphVersion,
 
 const Token = Schema.Struct({ access_token: Schema.NonEmptyString });
 const User = Schema.Struct({ id: Schema.NonEmptyString });
-const Permissions = Schema.Struct({ data: Schema.Array(Schema.Struct({ permission: Schema.String, status: Schema.String })) });
+const Permissions = Schema.Struct({
+  data: Schema.Array(Schema.Struct({ permission: Schema.String, status: Schema.String })),
+});
 
 const InstagramAccount = Schema.Struct({
   id: Schema.NonEmptyString,
@@ -37,8 +58,10 @@ const Page = Schema.Struct({
   name: Schema.NonEmptyString,
   username: Schema.optional(Schema.String),
   access_token: Schema.optional(TokenText),
-  tasks: Schema.optional(Schema.Array(Schema.String)),
-  picture: Schema.optional(Schema.Struct({ data: Schema.Struct({ url: Schema.optional(Schema.String) }) })),
+  tasks: Schema.String.pipe(Schema.Array, Schema.optional),
+  picture: Schema.optional(
+    Schema.Struct({ data: Schema.Struct({ url: Schema.optional(Schema.String) }) }),
+  ),
   instagram_business_account: Schema.optional(InstagramAccount),
 });
 export type Page = typeof Page.Type;
@@ -73,7 +96,9 @@ export interface FacebookLoginProduct {
   /** Asked too, and may be declined: insights, the inbox's comments and messages where the server reads them. */
   readonly optionalScopes: ReadonlyArray<string>;
   /** The accounts a Page brings: the Page itself, or the Instagram account it links. */
-  readonly accountsOf: (page: Page) => ReadonlyArray<Omit<Reached, "secret" | "lifetime" | "scopes">>;
+  readonly accountsOf: (
+    page: Page,
+  ) => ReadonlyArray<Omit<Reached, "secret" | "lifetime" | "scopes">>;
   /** What the token sets keep as the account's server: the way in, for Instagram. */
   readonly server: string | null;
   /**
@@ -89,15 +114,20 @@ export interface FacebookLoginProduct {
 /** A sign-in step's failure: Meta busy or down is for later; anything else it refused fails the sign-in. */
 const signInFailed = (failed: Failed): SignInRefused | Unavailable => {
   if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-  if (failed._tag === "Unreadable") return new SignInRefused({ reason: "failed" });
+  if (failed._tag === "Unreadable") return SignInRefused.make({ reason: "failed" });
   const refusal = refusalOf(failed);
   return refusal._tag === "rateLimited" || refusal._tag === "unavailable"
-    ? new Unavailable({ code: refusal._tag === "unavailable" ? refusal.code : null })
-    : new SignInRefused({ reason: "failed" });
+    ? Unavailable.make({ code: refusal._tag === "unavailable" ? refusal.code : null })
+    : SignInRefused.make({ reason: "failed" });
 };
 
 /** Facebook Login for `product`, on Meta's main app. */
-export const facebookLogin = (http: PlatformHttp["Service"], app: MetaApp, hosts: MetaHosts, product: FacebookLoginProduct) => {
+export const facebookLogin = (
+  http: PlatformHttp["Service"],
+  app: MetaApp,
+  hosts: MetaHosts,
+  product: FacebookLoginProduct,
+) => {
   const asUser = (token: string) => ({ token, origin: hosts.facebookGraph, proofOf: app });
 
   const start: RedirectSignIn["start"] = ({ state, redirectUri }) =>
@@ -109,7 +139,9 @@ export const facebookLogin = (http: PlatformHttp["Service"], app: MetaApp, hosts
         client_id: app.appId,
         redirect_uri: redirectUri,
         response_type: "code",
-        scope: [...new Set([...product.scopes, ...product.optionalScopes, portfolioPagesScope])].join(","),
+        scope: [
+          ...new Set([...product.scopes, ...product.optionalScopes, portfolioPagesScope]),
+        ].join(","),
         state,
       }).toString();
       return { url: url.href, kept: "", server: product.server };
@@ -144,14 +176,26 @@ export const facebookLogin = (http: PlatformHttp["Service"], app: MetaApp, hosts
   const complete: RedirectSignIn["complete"] = ({ code, redirectUri }) =>
     Effect.gen(function* () {
       const shortLived = yield* tokenFor({ code, redirect_uri: redirectUri });
-      const long = yield* tokenFor({ grant_type: "fb_exchange_token", fb_exchange_token: shortLived.access_token });
+      const long = yield* tokenFor({
+        grant_type: "fb_exchange_token",
+        fb_exchange_token: shortLived.access_token,
+      });
       const userToken = long.access_token;
       // The app-scoped user Meta's deauthorize and data deletion callbacks name, kept sealed with each set (`Secret.grant`).
-      const user = yield* getUser({ user_id: "me", fields: ["id"] }).pipe(graph(asUser(userToken)), Effect.flatMap(decoded(User)));
-      const permissions = yield* listUserPermissions({ user_id: "me" }).pipe(graph(asUser(userToken)), Effect.flatMap(decoded(Permissions)));
-      const granted = permissions.data.filter(({ status }) => status === "granted").map(({ permission }) => permission);
+      const user = yield* getUser({ user_id: "me", fields: ["id"] }).pipe(
+        graph(asUser(userToken)),
+        Effect.flatMap(decoded(User)),
+      );
+      const permissions = yield* listUserPermissions({ user_id: "me" }).pipe(
+        graph(asUser(userToken)),
+        Effect.flatMap(decoded(Permissions)),
+      );
+      const granted = permissions.data
+        .filter(({ status }) => status === "granted")
+        .map(({ permission }) => permission);
       // Declining one of them on the dialog leaves nothing Peal can post with: the user refused.
-      if (!product.scopes.every((scope) => granted.includes(scope))) return yield* new SignInRefused({ reason: "denied" });
+      if (!product.scopes.every((scope) => granted.includes(scope)))
+        return yield* SignInRefused.make({ reason: "denied" });
       const pages = yield* pagesOf(userToken);
       const reached = new Map<string, Reached>();
       for (const page of pages) {
@@ -160,7 +204,10 @@ export const facebookLogin = (http: PlatformHttp["Service"], app: MetaApp, hosts
         const fields = product.subscribedFields ?? [];
         if (fields.length > 0 && product.accountsOf(page).length > 0) {
           // Best effort: a subscription refused leaves the inbox's scheduled reads, which events only hasten.
-          yield* createPageSubscribedApps({ page_id: page.id, subscribed_fields: [...fields] }).pipe(
+          yield* createPageSubscribedApps({
+            page_id: page.id,
+            subscribed_fields: [...fields],
+          }).pipe(
             graph({ token: pageToken, origin: hosts.facebookGraph, proofOf: app }),
             Effect.ignore,
           );
@@ -181,7 +228,9 @@ export const facebookLogin = (http: PlatformHttp["Service"], app: MetaApp, hosts
       }
       return [...reached.values()];
     }).pipe(
-      Effect.catch((failure) => Effect.fail(failure._tag === "SignInRefused" ? failure : signInFailed(failure))),
+      Effect.mapError((failure) =>
+        failure._tag === "SignInRefused" ? failure : signInFailed(failure),
+      ),
       Effect.provideService(PlatformHttp, http),
     );
 

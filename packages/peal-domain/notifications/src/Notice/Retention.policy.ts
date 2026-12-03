@@ -28,7 +28,7 @@ export const RetentionLive = Retention.toLayer(
     const notices = yield* Notice;
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "NoticeIssued") {
-        yield* notices.schedule(new ExpireNotice({ noticeId: source.id }), {
+        yield* notices.schedule(ExpireNotice.make({ noticeId: source.id }), {
           at: DateTime.addDuration(event.issuedAt, keep),
           commandId: expiryCommandId(source.id),
         });

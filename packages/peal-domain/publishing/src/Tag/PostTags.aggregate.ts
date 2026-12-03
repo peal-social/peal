@@ -5,7 +5,10 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { TagId } from "./Tag.id.ts";
 import { PostTagged } from "./TagPost.command.ts";
 
-export const PostTagsState = Schema.Struct({ workspaceId: Schema.NullOr(WorkspaceId), tagIds: Schema.Array(TagId) });
+export const PostTagsState = Schema.Struct({
+  workspaceId: Schema.NullOr(WorkspaceId),
+  tagIds: Schema.Array(TagId),
+});
 export type PostTagsState = typeof PostTagsState.Type;
 
 /** The post's tags, as a decision's reply says them. */

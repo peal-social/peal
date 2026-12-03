@@ -8,17 +8,18 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
-import { RequestId } from "peal-domain-assistant/Request/Request.id";
-import type { Source } from "peal-domain-assistant/Request/Regime";
 import { ownerOf } from "peal-ai/Letter";
 import { languageModelOf, Writer, writerOptions } from "peal-ai/Models";
+import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
+import type { Source } from "peal-domain-assistant/Request/Regime";
+import { RequestId } from "peal-domain-assistant/Request/Request.id";
 import type { Actor } from "peal-domain-shared/Actor";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { Session } from "peal-domain-shared/Session.middleware";
 import type { UserId } from "peal-domain-shared/User.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { agentMember, trusting } from "../Agent/Acting.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { ProviderKeys } from "./ProviderKeys.ts";
 import { ServerModels } from "./ServerModels.ts";
 
@@ -28,7 +29,12 @@ import { ServerModels } from "./ServerModels.ts";
  * by. Keyed by what the session's first message names (`peal-ai/Letter`).
  */
 export type Owner =
-  | { readonly _tag: "Desk"; readonly workspaceId: WorkspaceId; readonly userId: UserId; readonly conversationId: string }
+  | {
+      readonly _tag: "Desk";
+      readonly workspaceId: WorkspaceId;
+      readonly userId: UserId;
+      readonly conversationId: string;
+    }
   | { readonly _tag: "Member"; readonly actor: Actor };
 
 /** Why the assistant refused a round, in its own words: a rejection's tag and fields. */
@@ -79,7 +85,9 @@ export const OwnersLive = Layer.sync(Owners, () => {
  * (its internals and its `Terms` middleware), for the requests `Rounds`
  * opens as each round's member.
  */
-export class AssistantHost extends Context.Service<AssistantHost, Context.Context<never>>()("Peal/Assistant/AssistantHost") {}
+export class AssistantHost extends Context.Service<AssistantHost, Context.Context<never>>()(
+  "Peal/Assistant/AssistantHost",
+) {}
 
 /**
  * The server's own text model, as a language model: from `ServerModels`
@@ -87,9 +95,10 @@ export class AssistantHost extends Context.Service<AssistantHost, Context.Contex
  * when the server has none: its requests are then `Off`, and never reach
  * a model.
  */
-export class ServerWriter extends Context.Service<ServerWriter, Option.Option<LanguageModel.LanguageModel>>()(
-  "Peal/Assistant/ServerWriter",
-) {}
+export class ServerWriter extends Context.Service<
+  ServerWriter,
+  Option.Option<LanguageModel.LanguageModel>
+>()("Peal/Assistant/ServerWriter") {}
 
 export const ServerWriterLive = Layer.effect(
   ServerWriter,
@@ -109,7 +118,11 @@ const firstUserText = (prompt: Prompt.RawInput): string => {
 };
 
 const refused = (description: string) =>
-  AiError.make({ module: "Peal", method: "round", reason: new AiError.UnknownError({ description }) });
+  AiError.make({
+    module: "Peal",
+    method: "round",
+    reason: AiError.UnknownError.make({ description }),
+  });
 
 /**
  * The `Writer`'s language model: each round a session asks of it is one
@@ -145,14 +158,20 @@ export const RoundsLive = Layer.effect(
     /** The member a round is asked as, now. */
     const memberOf = (owner: Owner) =>
       owner._tag === "Member"
-        ? Effect.succeed(Option.some(owner.actor))
-        : agentMember(owner.workspaceId, owner.userId, owner.conversationId).pipe(Effect.provide(accessContext));
+        ? Effect.succeedSome(owner.actor)
+        : agentMember(owner.workspaceId, owner.userId, owner.conversationId).pipe(
+            Effect.provide(accessContext),
+          );
 
     /** The assistant's internal client, as `actor`, for one round. */
     const internalAs = (actor: Actor) =>
-      Effect.flatMap(Layer.build(Domain.protocolInProcess(AssistantInternalApi)), (protocol) =>
-        Effect.provide(AssistantInternalApi.client, protocol),
-      ).pipe(Effect.provideService(Session, trusting(actor)), Effect.provideContext(host));
+      AssistantInternalApi.pipe(
+        Domain.protocolInProcess,
+        Layer.build,
+        Effect.flatMap((protocol) => Effect.provide(AssistantInternalApi.client, protocol)),
+        Effect.provideService(Session, trusting(actor)),
+        Effect.provideContext(host),
+      );
 
     /** Open the round's request and find the model that answers it; in the round's scope. */
     const open = (prompt: Prompt.RawInput) =>
@@ -168,7 +187,7 @@ export const RoundsLive = Layer.effect(
         }
         const member = actor.value;
         const assistant = yield* internalAs(member);
-        const requestId = RequestId.make(crypto.randomUUID());
+        const requestId = RequestId.make(yield* randomUuid);
         const ask = (poolId: WorkspaceId, day: string) =>
           assistant.OpenRequest(
             { requestId, workspaceId: member.workspaceId, poolId, day: day as never, use: "text" },
@@ -178,12 +197,17 @@ export const RoundsLive = Layer.effect(
         const reply = yield* ask(member.workspaceId, today).pipe(
           Effect.catchTag("Outdated", ({ poolId, day }) => ask(poolId, day)),
           Effect.catch((rejection: { readonly _tag: string }) =>
-            Effect.flatMap(owners.refuse(key, { ...rejection, _tag: rejection._tag }), () => refused(rejection._tag)),
+            Effect.flatMap(owners.refuse(key, { ...rejection, _tag: rejection._tag }), () =>
+              refused(rejection._tag),
+            ),
           ),
         );
         const close = (outcome: "produced" | "unreachable" | "failed") =>
           assistant
-            .CloseRequest({ requestId, outcome }, { commandId: `close:${requestId}`, consistency: "strong" })
+            .CloseRequest(
+              { requestId, outcome },
+              { commandId: `close:${requestId}`, consistency: "strong" },
+            )
             .pipe(Effect.orDie, Effect.asVoid);
         const model = yield* modelFor(member.workspaceId, reply.reply.source);
         if (Option.isNone(model)) {
@@ -197,15 +221,28 @@ export const RoundsLive = Layer.effect(
     const modelFor = (workspaceId: WorkspaceId, source: Source) =>
       Effect.gen(function* () {
         if (source._tag === "Server") return serverModel;
-        const key = yield* keys.open(workspaceId, source.provider, source.address, source.keyGeneration);
+        const key = yield* keys.open(
+          workspaceId,
+          source.provider,
+          source.address,
+          source.keyGeneration,
+        );
         if (Option.isNone(key)) return Option.none<LanguageModel.LanguageModel>();
         const built = yield* Layer.build(
-          languageModelOf({ provider: source.provider, address: source.address, model: source.model, key: key.value }),
+          languageModelOf({
+            provider: source.provider,
+            address: source.address,
+            model: source.model,
+            key: key.value,
+          }),
         );
         return Option.some(Context.get(built, LanguageModel.LanguageModel));
       });
 
-    const counted = <A, E, R>(prompt: Prompt.RawInput, run: (model: LanguageModel.LanguageModel) => Effect.Effect<A, E, R>) =>
+    const counted = <A, E, R>(
+      prompt: Prompt.RawInput,
+      run: (model: LanguageModel.LanguageModel) => Effect.Effect<A, E, R>,
+    ) =>
       Effect.scoped(
         Effect.gen(function* () {
           const { model, close } = yield* open(prompt);
@@ -215,14 +252,22 @@ export const RoundsLive = Layer.effect(
         }),
       );
 
-    const countedStream = <A, E, R>(prompt: Prompt.RawInput, run: (model: LanguageModel.LanguageModel) => Stream.Stream<A, E, R>) =>
+    const countedStream = <A, E, R>(
+      prompt: Prompt.RawInput,
+      run: (model: LanguageModel.LanguageModel) => Stream.Stream<A, E, R>,
+    ) =>
       Stream.unwrap(
         Effect.gen(function* () {
           const scope = yield* Scope.make();
-          const opened = yield* open(prompt).pipe(Scope.provide(scope), Effect.onError(() => Scope.close(scope, Exit.void)));
+          const opened = yield* open(prompt).pipe(
+            Scope.provide(scope),
+            Effect.onError(() => Scope.close(scope, Exit.void)),
+          );
           return run(opened.model).pipe(
             Stream.onExit((exit) =>
-              opened.close(Exit.isSuccess(exit) ? "produced" : "failed").pipe(Effect.ensuring(Scope.close(scope, Exit.void))),
+              opened
+                .close(Exit.isSuccess(exit) ? "produced" : "failed")
+                .pipe(Effect.ensuring(Scope.close(scope, Exit.void))),
             ),
           );
         }),

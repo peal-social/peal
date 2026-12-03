@@ -1,8 +1,8 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type { UserId } from "peal-domain-shared/User.id";
-import type { Target } from "../Post/Target.ts";
 import type { Written } from "../Post/PostState.ts";
+import type { Target } from "../Post/Target.ts";
 import {
   type ChangeAfter,
   type ChangeOutcome,
@@ -13,10 +13,15 @@ import {
   type PartToChange,
   unansweredAfterSending,
 } from "./Change.ts";
-import { ChangeCallEnded, ChangeFailed, TargetEdited, TargetRemoved } from "./EndChangeCall.command.ts";
+import {
+  ChangeCallEnded,
+  ChangeFailed,
+  TargetEdited,
+  TargetRemoved,
+} from "./EndChangeCall.command.ts";
+import { HoldReleased } from "./ReleaseHold.command.ts";
 import { ChangeCallStarted } from "./StartChangeCall.command.ts";
 import { EditUnderWay, HoldTaken, RemovalUnderWay } from "./TakeHold.command.ts";
-import { HoldReleased } from "./ReleaseHold.command.ts";
 import { ChangeRequested } from "./UnpublishTarget.command.ts";
 
 // The rules of changing a post once it is live, which the `Post` aggregate
@@ -41,7 +46,8 @@ export const refusalOf = (post: Written, target: Target): ChangeRefusal | undefi
  */
 export const partsToRemove = (target: Target): ReadonlyArray<PartToChange> | undefined => {
   const change = target.change;
-  if (change !== undefined && change.kind === "unpublish" && change.status === "failed") return change.partsLeft;
+  if (change !== undefined && change.kind === "unpublish" && change.status === "failed")
+    return change.partsLeft;
   const live = target.liveParts.toSorted((a, b) => b.index - a.index);
   if (live.length === 0 || live.some((part) => part.platformPostId === null)) return undefined;
   return live.map((part) => ({ index: part.index, platformPostId: part.platformPostId ?? "" }));
@@ -50,17 +56,23 @@ export const partsToRemove = (target: Target): ReadonlyArray<PartToChange> | und
 /** The live part an edit replaces the text of, if Peal has its id. */
 export const partToEdit = (target: Target, part: number): PartToChange | undefined => {
   const live = target.liveParts.find((each) => each.index === part);
-  return live === undefined || live.platformPostId === null ? undefined : { index: part, platformPostId: live.platformPostId };
+  return live === undefined || live.platformPostId === null
+    ? undefined
+    : { index: part, platformPostId: live.platformPostId };
 };
 
 /** The change asked of a target, under the next id of its changes. */
 export const requested = (
   target: Target,
-  ask: { readonly kind: "unpublish" | "edit"; readonly part: number | null; readonly text: string | null },
+  ask: {
+    readonly kind: "unpublish" | "edit";
+    readonly part: number | null;
+    readonly text: string | null;
+  },
   parts: ReadonlyArray<PartToChange>,
   requestedBy: UserId | null,
 ) =>
-  new ChangeRequested({
+  ChangeRequested.make({
     targetId: target.targetId,
     changeId: changeIdOf(target.targetId, (target.changes ?? 0) + 1),
     kind: ask.kind,
@@ -76,10 +88,28 @@ export const startCall = (
   cmd: { readonly changeId: string; readonly part: number; readonly attempt: number },
 ): ReadonlyArray<ChangeCallStarted> => {
   const change = target?.change;
-  if (target === undefined || change === undefined || change.changeId !== cmd.changeId || change.status !== "pending") return [];
+  if (
+    target === undefined ||
+    change === undefined ||
+    change.changeId !== cmd.changeId ||
+    change.status !== "pending"
+  )
+    return [];
   if (!change.partsLeft.some((part) => part.index === cmd.part)) return [];
-  if (change.calls.some((call) => call.outcome === null || (call.part === cmd.part && call.attempt === cmd.attempt))) return [];
-  return [new ChangeCallStarted({ targetId: target.targetId, changeId: change.changeId, part: cmd.part, attempt: cmd.attempt })];
+  if (
+    change.calls.some(
+      (call) => call.outcome === null || (call.part === cmd.part && call.attempt === cmd.attempt),
+    )
+  )
+    return [];
+  return [
+    ChangeCallStarted.make({
+      targetId: target.targetId,
+      changeId: change.changeId,
+      part: cmd.part,
+      attempt: cmd.attempt,
+    }),
+  ];
 };
 
 /**
@@ -89,13 +119,26 @@ export const startCall = (
  */
 export const endCall = (
   target: Target | undefined,
-  cmd: { readonly changeId: string; readonly part: number; readonly attempt: number; readonly outcome: ChangeOutcome },
+  cmd: {
+    readonly changeId: string;
+    readonly part: number;
+    readonly attempt: number;
+    readonly outcome: ChangeOutcome;
+  },
 ) => {
   const change = target?.change;
-  if (target === undefined || change === undefined || change.changeId !== cmd.changeId || change.status !== "pending") return [];
+  if (
+    target === undefined ||
+    change === undefined ||
+    change.changeId !== cmd.changeId ||
+    change.status !== "pending"
+  )
+    return [];
   const call = change.calls.find((each) => each.part === cmd.part && each.attempt === cmd.attempt);
   if (call === undefined || call.outcome !== null) return [];
-  const earlier = change.calls.filter((each) => each.part === cmd.part && each.attempt !== cmd.attempt);
+  const earlier = change.calls.filter(
+    (each) => each.part === cmd.part && each.attempt !== cmd.attempt,
+  );
   const refused = (refusal: string) =>
     earlier.filter((each) => each.outcome?._tag === "Refused" && each.outcome.refusal === refusal);
   const decided = decideChange(cmd.outcome, {
@@ -106,7 +149,7 @@ export const endCall = (
     rateLimited: refused("RateLimited").length,
   });
   const ended = (after: ChangeAfter) =>
-    new ChangeCallEnded({
+    ChangeCallEnded.make({
       targetId: target.targetId,
       changeId: change.changeId,
       part: cmd.part,
@@ -120,7 +163,7 @@ export const endCall = (
       if (left.length > 0) return [ended({ _tag: "Next" })];
       return [
         ended({ _tag: "Stop" }),
-        new TargetRemoved({
+        TargetRemoved.make({
           targetId: target.targetId,
           changeId: change.changeId,
           alreadyGone: change.alreadyGone || decided.alreadyGone,
@@ -130,12 +173,24 @@ export const endCall = (
     case "Edited":
       return [
         ended({ _tag: "Stop" }),
-        new TargetEdited({ targetId: target.targetId, changeId: change.changeId, part: cmd.part, text: change.text ?? "" }),
+        TargetEdited.make({
+          targetId: target.targetId,
+          changeId: change.changeId,
+          part: cmd.part,
+          text: change.text ?? "",
+        }),
       ];
     case "Retry":
       return [ended({ _tag: "Retry", delayMillis: Duration.toMillis(decided.delay) })];
     case "Failed":
-      return [ended({ _tag: "Stop" }), new ChangeFailed({ targetId: target.targetId, changeId: change.changeId, code: decided.code })];
+      return [
+        ended({ _tag: "Stop" }),
+        ChangeFailed.make({
+          targetId: target.targetId,
+          changeId: change.changeId,
+          code: decided.code,
+        }),
+      ];
   }
 };
 
@@ -147,12 +202,14 @@ export const endCall = (
  * already does nothing.
  */
 export const takeHold = Effect.fn(function* (post: Written, holdId: string) {
-  const pending = post.targets.flatMap((target) => (target.change?.status === "pending" ? [target.change.kind] : []));
-  if (pending.includes("unpublish")) return yield* new RemovalUnderWay();
-  if (pending.includes("edit")) return yield* new EditUnderWay();
-  return (post.holds ?? []).includes(holdId) ? [] : [new HoldTaken({ holdId })];
+  const pending = post.targets.flatMap((target) =>
+    target.change?.status === "pending" ? [target.change.kind] : [],
+  );
+  if (pending.includes("unpublish")) return yield* RemovalUnderWay.make();
+  if (pending.includes("edit")) return yield* EditUnderWay.make();
+  return (post.holds ?? []).includes(holdId) ? [] : [HoldTaken.make({ holdId })];
 });
 
 /** Letting a hold go: one the post does not have does nothing. */
 export const releaseHold = (post: Written, holdId: string) =>
-  (post.holds ?? []).includes(holdId) ? [new HoldReleased({ holdId })] : [];
+  (post.holds ?? []).includes(holdId) ? [HoldReleased.make({ holdId })] : [];

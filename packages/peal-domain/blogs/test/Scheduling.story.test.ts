@@ -13,10 +13,10 @@ import { ArticleUnscheduled, UnscheduleArticle } from "../src/Article/Unschedule
 import { holderOf, Media } from "../src/Clearance/Media.external.ts";
 import type { Live, Refused } from "../src/Send/Call.ts";
 import { ArticleSettled, CallEnded, SitePostClaimed } from "../src/Send/EndCall.command.ts";
+import { Plan } from "../src/Send/Plan.external.ts";
+import { Site } from "../src/Send/Site.external.ts";
 import { SitePost } from "../src/Send/SitePost.aggregate.ts";
 import { sitePostIdOf } from "../src/Send/SitePost.id.ts";
-import { Site } from "../src/Send/Site.external.ts";
-import { Plan } from "../src/Send/Plan.external.ts";
 import { CallStarted } from "../src/Send/StartCall.command.ts";
 import {
   article,
@@ -43,7 +43,12 @@ import {
 const now = "2026-11-30T10:00:00Z";
 const nine = "2026-12-01T09:00:00Z";
 const live: Live = { _tag: "Live", platformPostId: "101", permalink: null, found: false };
-const planRefusal: Refused = { _tag: "Refused", refusal: "BadRequest", code: "planLimit", retryAfterMillis: null };
+const planRefusal: Refused = {
+  _tag: "Refused",
+  refusal: "BadRequest",
+  code: "planLimit",
+  retryAfterMillis: null,
+};
 const tomorrow = { _tag: "Instant", at: at(nine), timeZone: paris } as const;
 
 describe("an article gets its time, checked as its site would take it", () => {
@@ -53,7 +58,7 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.given(article, created(illustrated)),
       as(),
       cleared({ files: images(cover, figure) }),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
       Story.then(article, scheduled(nine, 1, 0, [cover, figure])),
       standing("Scheduled", 1),
     ),
@@ -65,7 +70,7 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.given(article, created()),
       as(),
       cleared(),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
       Story.then(article, scheduled(nine)),
       Story.clock("2026-12-01T08:59:00Z"),
       Story.then(article),
@@ -75,21 +80,32 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.succeed(Plan.standing, { _tag: "Within" }),
       Story.then(
         article,
-        new CallStarted({ round: 0, attempt: 1, kind: "publish", since: at(nine), idempotencyKey: "article-1/0/1" }),
+        CallStarted.make({
+          round: 0,
+          attempt: 1,
+          kind: "publish",
+          since: at(nine),
+          idempotencyKey: "article-1/0/1",
+        }),
       ),
       Story.call(Site.publish, { idempotencyKey: "article-1/0/1" }),
       Story.succeed(Site.publish, live),
       Story.then(
         article,
-        new CallEnded({ round: 0, attempt: 1, outcome: live, after: { _tag: "Stop" } }),
-        new ArticleSettled({
+        CallEnded.make({ round: 0, attempt: 1, outcome: live, after: { _tag: "Stop" } }),
+        ArticleSettled.make({
           round: 0,
-          settlement: { _tag: "Published", platformPostId: "101", permalink: null, publishedAt: at(nine) },
+          settlement: {
+            _tag: "Published",
+            platformPostId: "101",
+            permalink: null,
+            publishedAt: at(nine),
+          },
           toCheck: null,
           released: [],
         }),
       ),
-      Story.then(SitePost.ref(sitePostIdOf(blog, "101")), new SitePostClaimed({ articleId })),
+      Story.then(SitePost.ref(sitePostIdOf(blog, "101")), SitePostClaimed.make({ articleId })),
     ),
   );
 
@@ -99,19 +115,31 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.given(article, created({ ...hello, siteStatus: "future" })),
       as(),
       cleared(),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
       Story.then(
         article,
-        new ArticleScheduled({ schedule: scheduleAt(nine), sendAt: at(now), revision: 1, round: 0, held: [] }),
+        ArticleScheduled.make({
+          schedule: scheduleAt(nine),
+          sendAt: at(now),
+          revision: 1,
+          round: 0,
+          held: [],
+        }),
       ),
-      Story.then(article, new PublishingStarted({ revision: 1, round: 0, dueAt: at(now) })),
+      Story.then(article, PublishingStarted.make({ revision: 1, round: 0, dueAt: at(now) })),
       Story.call(Plan.standing, {}),
       Story.succeed(Plan.standing, { _tag: "Over" }),
       Story.then(
         article,
-        new CallStarted({ round: 0, attempt: 1, kind: "publish", since: at(now), idempotencyKey: "article-1/0/1" }),
-        new CallEnded({ round: 0, attempt: 1, outcome: planRefusal, after: { _tag: "Stop" } }),
-        new ArticleSettled({
+        CallStarted.make({
+          round: 0,
+          attempt: 1,
+          kind: "publish",
+          since: at(now),
+          idempotencyKey: "article-1/0/1",
+        }),
+        CallEnded.make({ round: 0, attempt: 1, outcome: planRefusal, after: { _tag: "Stop" } }),
+        ArticleSettled.make({
           round: 0,
           settlement: { _tag: "Failed", reason: "planLimit", code: "planLimit" },
           toCheck: null,
@@ -124,14 +152,20 @@ describe("an article gets its time, checked as its site would take it", () => {
   it.effect("a time past is refused, with everything else the site would not take", () =>
     story(
       Story.clock(now),
-      Story.given(article, created({ ...hello, title: " ", tags: ["a tag with spaces", "b", "c", "d", "e"] }, "devto")),
+      Story.given(
+        article,
+        created({ ...hello, title: " ", tags: ["a tag with spaces", "b", "c", "d", "e"] }, "devto"),
+      ),
       as(),
       cleared(),
       Story.when(
-        new ScheduleArticle({ articleId, when: { _tag: "Instant", at: at("2026-11-29T10:00:00Z"), timeZone: paris } }),
+        ScheduleArticle.make({
+          articleId,
+          when: { _tag: "Instant", at: at("2026-11-29T10:00:00Z"), timeZone: paris },
+        }),
       ),
       Story.rejected(
-        new ArticleRejected({
+        ArticleRejected.make({
           violations: [
             { _tag: "timeInPast" },
             { _tag: "titleMissing" },
@@ -149,20 +183,24 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.given(article, created({ ...hello, siteStatus: "future" }, "hashnode")),
       as(),
       cleared(),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.rejected(new ArticleRejected({ violations: [{ _tag: "siteStatusNotTaken", status: "future" }] })),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+      Story.rejected(
+        ArticleRejected.make({ violations: [{ _tag: "siteStatusNotTaken", status: "future" }] }),
+      ),
     ),
   );
 
-  it.effect("where the workspace's posts wait for an approval, an article is refused: articles have none", () =>
-    story(
-      Story.clock(now),
-      Story.given(article, created()),
-      as(),
-      cleared({ approvalRequired: true }),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.rejected(new ArticleRejected({ violations: [{ _tag: "approvalRequired" }] })),
-    ),
+  it.effect(
+    "where the workspace's posts wait for an approval, an article is refused: articles have none",
+    () =>
+      story(
+        Story.clock(now),
+        Story.given(article, created()),
+        as(),
+        cleared({ approvalRequired: true }),
+        Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+        Story.rejected(ArticleRejected.make({ violations: [{ _tag: "approvalRequired" }] })),
+      ),
   );
 
   it.effect("a workspace over its plan schedules none", () =>
@@ -171,8 +209,8 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.given(article, created()),
       as(),
       cleared({ overPlan: true }),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.rejected(new PlanLimitReached()),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+      Story.rejected(PlanLimitReached.make()),
     ),
   );
 
@@ -181,9 +219,14 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.clock(now),
       Story.given(article, created(illustrated)),
       as(),
-      cleared({ files: [{ assetId: cover, answer: "image" }, { assetId: figure, answer: "missing" }] }),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.rejected(new UnknownMedia({ assetIds: [figure] })),
+      cleared({
+        files: [
+          { assetId: cover, answer: "image" },
+          { assetId: figure, answer: "missing" },
+        ],
+      }),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+      Story.rejected(UnknownMedia.make({ assetIds: [figure] })),
     ),
   );
 
@@ -193,8 +236,8 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.given(article, created({ ...hello, coverId: cover })),
       as(),
       cleared({ files: [{ assetId: cover, answer: "notImage" }] }),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.rejected(new ArticleRejected({ violations: [{ _tag: "coverNotImage" }] })),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+      Story.rejected(ArticleRejected.make({ violations: [{ _tag: "coverNotImage" }] })),
     ),
   );
 
@@ -204,8 +247,8 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.given(article, created({ ...hello, coverId: MediaAssetId.make("asset-late") })),
       as(),
       cleared(),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.rejected(new UnknownMedia({ assetIds: [MediaAssetId.make("asset-late")] })),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+      Story.rejected(UnknownMedia.make({ assetIds: [MediaAssetId.make("asset-late")] })),
     ),
   );
 
@@ -214,8 +257,8 @@ describe("an article gets its time, checked as its site would take it", () => {
       Story.given(article, created()),
       as(["post:read", "post:create", "post:update"]),
       cleared(),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.rejected(new MissingPermission({ permission: "post:schedule" })),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+      Story.rejected(MissingPermission.make({ permission: "post:schedule" })),
     ),
   );
 
@@ -227,7 +270,7 @@ describe("an article gets its time, checked as its site would take it", () => {
         created(),
         scheduled("2026-11-29T09:00:00Z"),
         started("2026-11-29T09:00:00Z"),
-        new ArticleSettled({
+        ArticleSettled.make({
           round: 0,
           settlement: { _tag: "Failed", reason: "unavailable", code: null },
           toCheck: null,
@@ -236,7 +279,7 @@ describe("an article gets its time, checked as its site would take it", () => {
       ),
       as(),
       cleared(),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
+      Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
       Story.then(article, scheduled(nine, 2, 1)),
       standing("Scheduled", 2, 1),
     ),
@@ -244,58 +287,62 @@ describe("an article gets its time, checked as its site would take it", () => {
 });
 
 describe("an article is taken back, or sent again", () => {
-  it.effect("scheduled again while its files were being let go: a file let go after is held again, as the article shows it", () =>
-    story(
-      Story.clock(now),
-      Story.given(article, created(illustrated)),
-      as(),
-      cleared({ files: images(cover, figure) }),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.then(article, scheduled(nine, 1, 0, [cover, figure])),
-      Story.when(new UnscheduleArticle({ articleId })),
-      Story.then(article, new ArticleUnscheduled({ revision: 2, released: [cover, figure] })),
-      // The cover's release is on its way when the article is scheduled again:
-      // the library holds its files still, so the new holds record nothing.
-      Story.call(Media.release, { assetId: cover, holder: holderOf(articleId) }),
-      cleared({ files: images(cover, figure) }),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.then(article, scheduled(nine, 3, 0, [cover, figure])),
-      Story.succeed(Media.release, undefined),
-      // The figure is not let go: the article holds it again. The cover, let go
-      // after the article held it again, is held once more.
-      Story.call(Media.hold, { assetId: cover, holder: holderOf(articleId), workspaceId: ws }),
-      Story.succeed(Media.hold, undefined),
-      Story.call(Media.hold, { assetId: figure, holder: holderOf(articleId), workspaceId: ws }),
-      Story.succeed(Media.hold, undefined),
-    ),
+  it.effect(
+    "scheduled again while its files were being let go: a file let go after is held again, as the article shows it",
+    () =>
+      story(
+        Story.clock(now),
+        Story.given(article, created(illustrated)),
+        as(),
+        cleared({ files: images(cover, figure) }),
+        Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+        Story.then(article, scheduled(nine, 1, 0, [cover, figure])),
+        Story.when(UnscheduleArticle.make({ articleId })),
+        Story.then(article, ArticleUnscheduled.make({ revision: 2, released: [cover, figure] })),
+        // The cover's release is on its way when the article is scheduled again:
+        // the library holds its files still, so the new holds record nothing.
+        Story.call(Media.release, { assetId: cover, holder: holderOf(articleId) }),
+        cleared({ files: images(cover, figure) }),
+        Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+        Story.then(article, scheduled(nine, 3, 0, [cover, figure])),
+        Story.succeed(Media.release, undefined),
+        // The figure is not let go: the article holds it again. The cover, let go
+        // after the article held it again, is held once more.
+        Story.call(Media.hold, { assetId: cover, holder: holderOf(articleId), workspaceId: ws }),
+        Story.succeed(Media.hold, undefined),
+        Story.call(Media.hold, { assetId: figure, holder: holderOf(articleId), workspaceId: ws }),
+        Story.succeed(Media.hold, undefined),
+      ),
   );
 
-  it.effect("a scheduled article goes back to draft, lets its files go, and its deadline never fires", () =>
-    story(
-      Story.clock(now),
-      Story.given(article, created(illustrated)),
-      as(),
-      cleared({ files: images(cover, figure) }),
-      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
-      Story.then(article, scheduled(nine, 1, 0, [cover, figure])),
-      Story.when(new UnscheduleArticle({ articleId })),
-      Story.then(article, new ArticleUnscheduled({ revision: 2, released: [cover, figure] })),
-      standing("Draft", 2),
-      Story.call(Media.release, { assetId: cover, holder: holderOf(articleId) }),
-      Story.succeed(Media.release, undefined),
-      Story.call(Media.release, { assetId: figure, holder: holderOf(articleId) }),
-      Story.succeed(Media.release, undefined),
-      Story.clock("2026-12-02T09:00:00Z"),
-      Story.then(article),
-    ),
+  it.effect(
+    "a scheduled article goes back to draft, lets its files go, and its deadline never fires",
+    () =>
+      story(
+        Story.clock(now),
+        Story.given(article, created(illustrated)),
+        as(),
+        cleared({ files: images(cover, figure) }),
+        Story.when(ScheduleArticle.make({ articleId, when: tomorrow })),
+        Story.then(article, scheduled(nine, 1, 0, [cover, figure])),
+        Story.when(UnscheduleArticle.make({ articleId })),
+        Story.then(article, ArticleUnscheduled.make({ revision: 2, released: [cover, figure] })),
+        standing("Draft", 2),
+        Story.call(Media.release, { assetId: cover, holder: holderOf(articleId) }),
+        Story.succeed(Media.release, undefined),
+        Story.call(Media.release, { assetId: figure, holder: holderOf(articleId) }),
+        Story.succeed(Media.release, undefined),
+        Story.clock("2026-12-02T09:00:00Z"),
+        Story.then(article),
+      ),
   );
 
   it.effect("only a scheduled article is taken back", () =>
     story(
       Story.given(article, created()),
       as(),
-      Story.when(new UnscheduleArticle({ articleId })),
-      Story.rejected(new InvalidTransition({ status: "Draft", action: "unschedule" })),
+      Story.when(UnscheduleArticle.make({ articleId })),
+      Story.rejected(InvalidTransition.make({ status: "Draft", action: "unschedule" })),
     ),
   );
 
@@ -304,8 +351,8 @@ describe("an article is taken back, or sent again", () => {
       Story.given(article, created()),
       as(),
       cleared(),
-      Story.when(new RetryArticle({ articleId })),
-      Story.rejected(new InvalidTransition({ status: "Draft", action: "retry" })),
+      Story.when(RetryArticle.make({ articleId })),
+      Story.rejected(InvalidTransition.make({ status: "Draft", action: "retry" })),
     ),
   );
 
@@ -317,7 +364,7 @@ describe("an article is taken back, or sent again", () => {
         created(),
         scheduled("2026-11-29T09:00:00Z"),
         started("2026-11-29T09:00:00Z"),
-        new ArticleSettled({
+        ArticleSettled.make({
           round: 0,
           settlement: { _tag: "Failed", reason: "unavailable", code: null },
           toCheck: null,
@@ -326,8 +373,8 @@ describe("an article is taken back, or sent again", () => {
       ),
       as(),
       cleared({ approvalRequired: true }),
-      Story.when(new RetryArticle({ articleId })),
-      Story.rejected(new ArticleRejected({ violations: [{ _tag: "approvalRequired" }] })),
+      Story.when(RetryArticle.make({ articleId })),
+      Story.rejected(ArticleRejected.make({ violations: [{ _tag: "approvalRequired" }] })),
     ),
   );
 });

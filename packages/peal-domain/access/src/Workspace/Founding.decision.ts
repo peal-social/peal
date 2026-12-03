@@ -3,7 +3,14 @@ import * as Effect from "effect/Effect";
 import { isInPerson } from "peal-domain-shared/Credential";
 import { signedIn } from "peal-domain-shared/Permission";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
-import { CreateWorkspace, IdClaimed, SlugClaimed, SlugTaken, WorkspaceCreated, WorkspaceExists } from "./CreateWorkspace.command.ts";
+import {
+  CreateWorkspace,
+  IdClaimed,
+  SlugClaimed,
+  SlugTaken,
+  WorkspaceCreated,
+  WorkspaceExists,
+} from "./CreateWorkspace.command.ts";
 import { IdClaim } from "./IdClaim.aggregate.ts";
 import type { Membership } from "./Membership.ts";
 import { SlugClaim } from "./SlugClaim.aggregate.ts";
@@ -23,13 +30,14 @@ export class Founding extends Domain.Decision(CreateWorkspace, {
   keyOf: (cmd) => ({ workspace: cmd.workspaceId, claim: cmd.slug, id: cmd.workspaceId }),
   decide: Effect.fn(function* ({ workspace, claim, id }, cmd) {
     const { userId, via } = yield* signedIn();
-    if (!isInPerson(via)) return yield* new PersonRequired();
-    if (workspace.state._tag !== "Absent" || id.state._tag !== "Free") return yield* new WorkspaceExists();
-    if (claim.state._tag !== "Free") return yield* new SlugTaken();
+    if (!isInPerson(via)) return yield* PersonRequired.make();
+    if (workspace.state._tag !== "Absent" || id.state._tag !== "Free")
+      return yield* WorkspaceExists.make();
+    if (claim.state._tag !== "Free") return yield* SlugTaken.make();
     return [
-      workspace.record(new WorkspaceCreated({ owner: userId, name: cmd.name, slug: cmd.slug })),
-      claim.record(new SlugClaimed({ workspaceId: workspace.id })),
-      id.record(new IdClaimed()),
+      workspace.record(WorkspaceCreated.make({ owner: userId, name: cmd.name, slug: cmd.slug })),
+      claim.record(SlugClaimed.make({ workspaceId: workspace.id })),
+      id.record(IdClaimed.make()),
     ];
   }),
   reply: (states) => {

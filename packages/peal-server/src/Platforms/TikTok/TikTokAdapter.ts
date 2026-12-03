@@ -1,4 +1,3 @@
-import type { TikTokOptions, TikTokPrivacyLevel } from "peal-domain-publishing/Rules/TargetOptions";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -6,14 +5,26 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type { TikTokOptions, TikTokPrivacyLevel } from "peal-domain-publishing/Rules/TargetOptions";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import type { AnyAdapter, CallRefusal, File, Grant, Outcome, PlatformAdapter, PublishCall, Reached, Renewed } from "../Adapter.ts";
+import type {
+  AnyAdapter,
+  CallRefusal,
+  File,
+  Grant,
+  Outcome,
+  PlatformAdapter,
+  PublishCall,
+  Reached,
+  Renewed,
+} from "../Adapter.ts";
 import { CallNotes, notesDown } from "../CallNotes.ts";
 import { bodyAs, form, outage, unanswered } from "../Exchange.ts";
 import { MediaFiles } from "../MediaFiles.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
+import type { RateLimited } from "../Refusal/RateLimited.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
@@ -29,7 +40,6 @@ import {
   type TikTokTiming,
 } from "./TikTokApi.ts";
 import { readCreator, type TikTokCreator, type TikTokPosting } from "./TikTokCreator.ts";
-import type { RateLimited } from "../Refusal/RateLimited.ts";
 
 // TikTok, through Login Kit for Web and the Content Posting API's direct
 // post. From the old server's authorizer (`channels/…/tiktok/`) and
@@ -47,7 +57,9 @@ import type { RateLimited } from "../Refusal/RateLimited.ts";
  * guidelines ask a client to show before a post (publishing's `Lookup`, `Publishing/LookupsLive.ts`).
  */
 export interface TikTokPlatformAdapter extends PlatformAdapter {
-  readonly creator: (grant: Grant) => Effect.Effect<TikTokPosting, TokenRefused | RateLimited | Unavailable>;
+  readonly creator: (
+    grant: Grant,
+  ) => Effect.Effect<TikTokPosting, TokenRefused | RateLimited | Unavailable>;
   /** Whether this server can post photos, which TikTok takes only from an address verified for its app. */
   readonly takesPhotos: boolean;
 }
@@ -62,7 +74,12 @@ export const isTikTok = (adapter: AnyAdapter | undefined): adapter is TikTokPlat
  * included), and to read their videos (`video.list`, the Display API) for
  * analytics. The creator may turn the last off on TikTok's page.
  */
-export const tiktokScopes: ReadonlyArray<string> = ["user.info.basic", "user.info.profile", "video.publish", "video.list"];
+export const tiktokScopes: ReadonlyArray<string> = [
+  "user.info.basic",
+  "user.info.profile",
+  "video.publish",
+  "video.list",
+];
 
 // Chunks of 10 MB, as TikTok's own example: each between its 5 MB floor
 // and 64 MB ceiling, the last one up to twice as large (its ceiling is
@@ -72,7 +89,11 @@ const chunkSize = 10_000_000;
 /** How a video of `size` bytes goes up: TikTok's `source_info` figures. */
 export const chunkPlanOf = (size: number) => {
   const count = Math.max(1, Math.floor(size / chunkSize));
-  return { chunkSize: size <= chunkSize ? size : chunkSize, count, lastSize: size - chunkSize * (count - 1) };
+  return {
+    chunkSize: size <= chunkSize ? size : chunkSize,
+    count,
+    lastSize: size - chunkSize * (count - 1),
+  };
 };
 
 // A chunk TikTok did not answer is sent again, twice at most, as TikTok
@@ -108,7 +129,10 @@ type PostKind = "photo" | "video";
  */
 const Step = Schema.Union([
   Schema.TaggedStruct("pulling", { kind: Schema.Literals(["photo", "video"]) }),
-  Schema.TaggedStruct("pulled", { kind: Schema.Literals(["photo", "video"]), publishId: Schema.NonEmptyString }),
+  Schema.TaggedStruct("pulled", {
+    kind: Schema.Literals(["photo", "video"]),
+    publishId: Schema.NonEmptyString,
+  }),
   Schema.TaggedStruct("uploading", { publishId: Schema.NonEmptyString }),
   Schema.TaggedStruct("finishing", { publishId: Schema.NonEmptyString }),
   // TikTok failed the publish it was given: nothing went live, and a resume publishes anew.
@@ -116,7 +140,8 @@ const Step = Schema.Union([
 ]);
 type Step = typeof Step.Type;
 const StepJson = Schema.fromJsonString(Step);
-const encodeStep = Schema.encodeSync(StepJson);
+/** A step as its note: a step always encodes, so a failure is a defect. */
+const encodeStep = (step: Step) => Schema.encodeEffect(StepJson)(step).pipe(Effect.orDie);
 const decodeStep = Schema.decodeUnknownOption(StepJson);
 
 const Token = Schema.Struct({
@@ -137,8 +162,15 @@ const User = tiktokAnswer(
     }),
   }),
 );
-const Init = tiktokAnswer(Schema.Struct({ publish_id: Schema.NonEmptyString, upload_url: Schema.optionalKey(Schema.String) }));
-const Status = tiktokAnswer(Schema.Struct({ status: Schema.String, fail_reason: Schema.optionalKey(Schema.String) }));
+const Init = tiktokAnswer(
+  Schema.Struct({
+    publish_id: Schema.NonEmptyString,
+    upload_url: Schema.optionalKey(Schema.String),
+  }),
+);
+const Status = tiktokAnswer(
+  Schema.Struct({ status: Schema.String, fail_reason: Schema.optionalKey(Schema.String) }),
+);
 
 // Errors that name Peal's client rather than the creator's tokens: the
 // operator's settings are wrong, and no account is to blame.
@@ -149,7 +181,10 @@ const clientErrors: ReadonlySet<string> = new Set(["invalid_client", "unauthoriz
 const postIdList = /"publicaly_available_post_id"\s*:\s*\[(?<ids>[^\]]*)\]/u;
 const decoder = new TextDecoder();
 const postIdsIn = (answer: PlatformAnswer): ReadonlyArray<string> =>
-  Array.from((postIdList.exec(decoder.decode(answer.body))?.groups?.["ids"] ?? "").matchAll(/\d+/gu), ([id]) => id);
+  Array.from(
+    (postIdList.exec(decoder.decode(answer.body))?.groups?.["ids"] ?? "").matchAll(/\d+/gu),
+    ([id]) => id,
+  );
 
 const nonBlank = (text: string | undefined) => {
   const trimmed = text?.trim() ?? "";
@@ -163,7 +198,9 @@ const scopesOf = (token: Token) => {
 };
 
 const oauthErrorOf = (answer: PlatformAnswer) =>
-  Option.flatMap(bodyAs(OAuthError)(answer), ({ error }) => (error === "" ? Option.none() : Option.some(error)));
+  Option.flatMap(bodyAs(OAuthError)(answer), ({ error }) =>
+    error === "" ? Option.none() : Option.some(error),
+  );
 
 /** The post's options, as scheduling made sure it has them. */
 const optionsOf = (call: PublishCall): TikTokOptions | null =>
@@ -185,7 +222,13 @@ const textFields = (call: PublishCall, kind: PostKind, chosen: TikTokOptions): J
  * disclosures, which only commercial content makes, and the choices
  * beyond TikTok's defaults (a cover frame, music added to photos).
  */
-const postInfo = (call: PublishCall, kind: PostKind, chosen: TikTokOptions, creator: TikTokCreator, privacyLevel: TikTokPrivacyLevel) => {
+const postInfo = (
+  call: PublishCall,
+  kind: PostKind,
+  chosen: TikTokOptions,
+  creator: TikTokCreator,
+  privacyLevel: TikTokPrivacyLevel,
+) => {
   const commercial = chosen.commercialContent === true;
   const comments = { disable_comment: chosen.disableComment !== false || creator.commentDisabled };
   const interactions =
@@ -218,16 +261,17 @@ const postInfo = (call: PublishCall, kind: PostKind, chosen: TikTokOptions, crea
 /** What TikTok takes of a post's files: one video, or photos. */
 const kindOf = (delivered: ReadonlyArray<File>): Effect.Effect<PostKind, MediaRefused> => {
   const videos = delivered.filter((file) => file.kind === "video");
-  if (delivered.length === 0) return Effect.fail(new MediaRefused({ code: "mediaRequired" }));
-  if (videos.length > 0 && delivered.length > 1) return Effect.fail(new MediaRefused({ code: "mixedMedia" }));
+  if (delivered.length === 0) return Effect.fail(MediaRefused.make({ code: "mediaRequired" }));
+  if (videos.length > 0 && delivered.length > 1)
+    return Effect.fail(MediaRefused.make({ code: "mixedMedia" }));
   if (videos.length === 1) {
     return videoTypes.has(videos[0]?.contentType ?? "")
       ? Effect.succeed("video")
-      : Effect.fail(new MediaRefused({ code: "file_format_check_failed" }));
+      : Effect.fail(MediaRefused.make({ code: "file_format_check_failed" }));
   }
   return delivered.every((file) => photoTypes.has(file.contentType))
     ? Effect.succeed("photo")
-    : Effect.fail(new MediaRefused({ code: "file_format_check_failed" }));
+    : Effect.fail(MediaRefused.make({ code: "file_format_check_failed" }));
 };
 
 /** Where a post TikTok is processing stands. */
@@ -246,13 +290,18 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
     const notes = yield* CallNotes;
     const timing: TikTokTiming = { ...defaultTiming, ...settings.timing };
     const tokenUrl = new URL("/v2/oauth/token/", settings.api);
-    const clientFields = () => ({ client_key: settings.clientKey, client_secret: Redacted.value(settings.clientSecret) });
+    const clientFields = () => ({
+      client_key: settings.clientKey,
+      client_secret: Redacted.value(settings.clientSecret),
+    });
 
     const lifetimeOf = (token: Token, at: DateTime.Utc) => ({
       _tag: "Renewable" as const,
       expiresAt: DateTime.addDuration(
         at,
-        token.expires_in !== undefined && token.expires_in > 0 ? Duration.seconds(token.expires_in) : Duration.hours(2),
+        token.expires_in !== undefined && token.expires_in > 0
+          ? Duration.seconds(token.expires_in)
+          : Duration.hours(2),
       ),
       renewAt: DateTime.addDuration(at, keepAlive),
     });
@@ -264,7 +313,13 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
 
     // --- Signing in -------------------------------------------------------
 
-    const start = ({ state, redirectUri }: { readonly state: string; readonly redirectUri: string }) =>
+    const start = ({
+      state,
+      redirectUri,
+    }: {
+      readonly state: string;
+      readonly redirectUri: string;
+    }) =>
       Effect.sync(() => {
         const url = new URL(settings.authorization);
         url.search = new URLSearchParams({
@@ -282,36 +337,60 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
 
     /** A sign-in step TikTok did not take: down, or refused. */
     const signInFailure = (answer: PlatformAnswer) =>
-      outage(answer, Date.now()) === null ? new SignInRefused({ reason: "failed" }) : new Unavailable({ code: `http${answer.status}` });
+      outage(answer, Date.now()) === null
+        ? SignInRefused.make({ reason: "failed" })
+        : Unavailable.make({ code: `http${answer.status}` });
 
-    const complete = ({ code, redirectUri }: { readonly code: string; readonly redirectUri: string }) =>
+    const complete = ({
+      code,
+      redirectUri,
+    }: {
+      readonly code: string;
+      readonly redirectUri: string;
+    }) =>
       Effect.gen(function* () {
         const at = yield* DateTime.now;
         const answer = yield* http
           .send({
             url: tokenUrl,
             method: "POST",
-            ...form({ ...clientFields(), code, grant_type: "authorization_code", redirect_uri: redirectUri }),
+            ...form({
+              ...clientFields(),
+              code,
+              grant_type: "authorization_code",
+              redirect_uri: redirectUri,
+            }),
           })
           .pipe(Effect.mapError(unanswered));
         // TikTok may answer an OAuth error with any status, 200 included.
         const error = oauthErrorOf(answer);
         if (answer.status >= 500 || answer.status === 429) return yield* signInFailure(answer);
         if (Option.isSome(error)) {
-          return yield* new SignInRefused({ reason: clientErrors.has(error.value) ? "failed" : "denied" });
+          return yield* SignInRefused.make({
+            reason: clientErrors.has(error.value) ? "failed" : "denied",
+          });
         }
         if (answer.status !== 200) return yield* signInFailure(answer);
         const token = bodyAs(Token)(answer);
-        if (Option.isNone(token)) return yield* new SignInRefused({ reason: "failed" });
+        if (Option.isNone(token)) return yield* SignInRefused.make({ reason: "failed" });
         const secret = secretOf(token.value, null);
         const userUrl = new URL("/v2/user/info/", settings.api);
-        userUrl.search = new URLSearchParams({ fields: "open_id,avatar_url,display_name,username" }).toString();
+        userUrl.search = new URLSearchParams({
+          fields: "open_id,avatar_url,display_name,username",
+        }).toString();
         const userAnswer = yield* http
-          .send({ url: userUrl, method: "GET", headers: { accept: "application/json", authorization: `Bearer ${secret.accessToken}` }, body: null })
+          .send({
+            url: userUrl,
+            method: "GET",
+            headers: { accept: "application/json", authorization: `Bearer ${secret.accessToken}` },
+            body: null,
+          })
           .pipe(Effect.mapError(unanswered));
         if (!isOk(userAnswer)) return yield* signInFailure(userAnswer);
-        const user = Option.flatMap(bodyAs(User)(userAnswer), ({ data }) => Option.fromUndefinedOr(data?.user));
-        if (Option.isNone(user)) return yield* new SignInRefused({ reason: "failed" });
+        const user = Option.flatMap(bodyAs(User)(userAnswer), ({ data }) =>
+          Option.fromUndefinedOr(data?.user),
+        );
+        if (Option.isNone(user)) return yield* SignInRefused.make({ reason: "failed" });
         const displayName = nonBlank(user.value.display_name);
         const username = nonBlank(user.value.username);
         const reached: Reached = {
@@ -336,27 +415,48 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
     const renew = (grant: Grant): Effect.Effect<Renewed, TokenRefused | Unavailable> =>
       Effect.gen(function* () {
         const refreshToken = grant.secret.refreshToken;
-        if (refreshToken === null) return yield* new TokenRefused();
+        if (refreshToken === null) return yield* TokenRefused.make();
         const at = yield* DateTime.now;
         const answer = yield* http
-          .send({ url: tokenUrl, method: "POST", ...form({ ...clientFields(), grant_type: "refresh_token", refresh_token: refreshToken }) })
+          .send({
+            url: tokenUrl,
+            method: "POST",
+            ...form({
+              ...clientFields(),
+              grant_type: "refresh_token",
+              refresh_token: refreshToken,
+            }),
+          })
           .pipe(Effect.mapError(unanswered));
-        if (answer.status >= 500 || answer.status === 429) return yield* new Unavailable({ code: `http${answer.status}` });
+        if (answer.status >= 500 || answer.status === 429)
+          return yield* Unavailable.make({ code: `http${answer.status}` });
         const error = oauthErrorOf(answer);
         if (Option.exists(error, (name) => clientErrors.has(name))) {
-          yield* Effect.logError("TikTok refused Peal's client: check TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET");
-          return yield* new Unavailable({ code: "clientRefused" });
+          yield* Effect.logError(
+            "TikTok refused Peal's client: check TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET",
+          );
+          return yield* Unavailable.make({ code: "clientRefused" });
         }
-        if (Option.exists(error, (name) => name === "server_error" || name === "temporarily_unavailable")) {
-          return yield* new Unavailable({ code: Option.getOrElse(error, () => "server_error") });
+        if (
+          Option.exists(
+            error,
+            (name) => name === "server_error" || name === "temporarily_unavailable",
+          )
+        ) {
+          return yield* Unavailable.make({ code: Option.getOrElse(error, () => "server_error") });
         }
         // Only TikTok's OAuth refusal, or a 400 or 401, is the refresh token's; another status is something on the way.
-        if (Option.isSome(error) || answer.status === 400 || answer.status === 401) return yield* new TokenRefused();
-        if (answer.status !== 200) return yield* new Unavailable({ code: `http${answer.status}` });
+        if (Option.isSome(error) || answer.status === 400 || answer.status === 401)
+          return yield* TokenRefused.make();
+        if (answer.status !== 200) return yield* Unavailable.make({ code: `http${answer.status}` });
         // The old refresh token no longer works: an answer that cannot be read loses the session.
         const token = bodyAs(Token)(answer);
-        if (Option.isNone(token)) return yield* new TokenRefused();
-        return { secret: secretOf(token.value, refreshToken), lifetime: lifetimeOf(token.value, at), scopes: scopesOf(token.value) };
+        if (Option.isNone(token)) return yield* TokenRefused.make();
+        return {
+          secret: secretOf(token.value, refreshToken),
+          lifetime: lifetimeOf(token.value, at),
+          scopes: scopesOf(token.value),
+        };
       });
 
     /** Revokes the creator's grant, which ends every token of it and removes Peal from their connected apps. */
@@ -371,8 +471,10 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         .pipe(
           Effect.mapError(unanswered),
           Effect.flatMap((answer) =>
-            answer.status >= 500 || answer.status === 429 || Option.exists(oauthErrorOf(answer), (name) => clientErrors.has(name))
-              ? Effect.fail(new Unavailable({ code: `http${answer.status}` }))
+            answer.status >= 500 ||
+            answer.status === 429 ||
+            Option.exists(oauthErrorOf(answer), (name) => clientErrors.has(name))
+              ? Effect.fail(Unavailable.make({ code: `http${answer.status}` }))
               : Effect.void,
           ),
         );
@@ -381,11 +483,15 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
 
     /** Notes a step before the request it stands for: when the store cannot keep it, nothing is sent. */
     const noteBefore = (call: PublishCall, step: Step) =>
-      notes.note(call.idempotencyKey, encodeStep(step)).pipe(Effect.mapError(() => notesDown));
+      encodeStep(step).pipe(
+        Effect.flatMap((text) => notes.note(call.idempotencyKey, text)),
+        Effect.mapError(() => notesDown),
+      );
 
     /** Notes what TikTok answered: the post goes on if the store cannot keep it, after a few tries. */
     const noteAfter = (call: PublishCall, step: Step) =>
-      notes.note(call.idempotencyKey, encodeStep(step)).pipe(
+      encodeStep(step).pipe(
+        Effect.flatMap((text) => notes.note(call.idempotencyKey, text)),
         Effect.retry({ schedule: Schedule.exponential("200 millis"), times: 3 }),
         Effect.catch(() => Effect.logWarning("Could not note a TikTok publish_id")),
       );
@@ -395,18 +501,25 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
       postJson(http, settings, call.grant.secret, path, body).pipe(
         Effect.flatMap((answer) =>
           isOk(answer)
-            ? Effect.succeed(Option.flatMap(bodyAs(Init)(answer), ({ data }) => Option.fromUndefinedOr(data)))
+            ? Effect.succeed(
+                Option.flatMap(bodyAs(Init)(answer), ({ data }) => Option.fromUndefinedOr(data)),
+              )
             : Effect.fail(refusalOf(answer, Date.now())),
         ),
       );
 
     /** Looks at a post's status once; any failure is "look again later". */
     const lookAt = (secret: Secret, publishId: string) =>
-      postJson(http, settings, secret, "/v2/post/publish/status/fetch/", { publish_id: publishId }).pipe(
+      postJson(http, settings, secret, "/v2/post/publish/status/fetch/", {
+        publish_id: publishId,
+      }).pipe(
         Effect.map((answer): Looked => {
           if (!isOk(answer)) return { _tag: "processing" };
-          const data = Option.getOrUndefined(Option.flatMap(bodyAs(Status)(answer), ({ data }) => Option.fromUndefinedOr(data)));
-          if (data?.status === "PUBLISH_COMPLETE") return { _tag: "complete", postIds: postIdsIn(answer) };
+          const data = Option.getOrUndefined(
+            Option.flatMap(bodyAs(Status)(answer), ({ data }) => Option.fromUndefinedOr(data)),
+          );
+          if (data?.status === "PUBLISH_COMPLETE")
+            return { _tag: "complete", postIds: postIdsIn(answer) };
           if (data?.status === "FAILED") return { _tag: "failed", reason: data.fail_reason };
           return { _tag: "processing" };
         }),
@@ -414,7 +527,9 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
       );
 
     const permalinkOf = (kind: PostKind, id: string, username: string | null) =>
-      username === null ? null : `https://www.tiktok.com/@${encodeURIComponent(username)}/${kind}/${encodeURIComponent(id)}`;
+      username === null
+        ? null
+        : `https://www.tiktok.com/@${encodeURIComponent(username)}/${kind}/${encodeURIComponent(id)}`;
 
     /**
      * Waits until TikTok published the post or failed it. Whatever else a
@@ -423,7 +538,14 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
      * passed it; a post only its creator sees, or one whose id does not
      * come in time, is live under its `publish_id`, without an address.
      */
-    const awaitPublished = (key: string, secret: Secret, publishId: string, kind: PostKind, username: string | null, onlyMe: boolean) =>
+    const awaitPublished = (
+      key: string,
+      secret: Secret,
+      publishId: string,
+      kind: PostKind,
+      username: string | null,
+      onlyMe: boolean,
+    ) =>
       Effect.gen(function* () {
         let wait = timing.firstPoll;
         let waited = Duration.zero;
@@ -436,7 +558,8 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           if (looked._tag === "failed") {
             // Nothing went live: the note no longer names the publish_id, so a resume after a
             // failure that passes (TikTok's own, a pull it could not make) publishes anew.
-            yield* notes.note(key, encodeStep({ _tag: "failed" })).pipe(
+            yield* encodeStep({ _tag: "failed" }).pipe(
+              Effect.flatMap((text) => notes.note(key, text)),
               Effect.retry({ schedule: Schedule.exponential("200 millis"), times: 3 }),
               Effect.catch(() => Effect.logWarning("Could not note a TikTok publish that failed")),
             );
@@ -444,20 +567,35 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           }
           if (looked._tag === "complete") {
             const [id] = looked.postIds;
-            if (id !== undefined) return { _tag: "Live", platformPostId: id, permalink: permalinkOf(kind, id, username) } satisfies Outcome;
+            if (id !== undefined)
+              return {
+                _tag: "Live",
+                platformPostId: id,
+                permalink: permalinkOf(kind, id, username),
+              } satisfies Outcome;
             completedAt ??= waited;
-            if (onlyMe || Duration.isGreaterThan(Duration.subtract(waited, completedAt), timing.idWait)) {
+            if (
+              onlyMe ||
+              Duration.isGreaterThan(Duration.subtract(waited, completedAt), timing.idWait)
+            ) {
               return { _tag: "Live", platformPostId: publishId, permalink: null } satisfies Outcome;
             }
           }
         }
-        if (completedAt !== null) return { _tag: "Live", platformPostId: publishId, permalink: null } satisfies Outcome;
+        if (completedAt !== null)
+          return { _tag: "Live", platformPostId: publishId, permalink: null } satisfies Outcome;
         yield* Effect.logWarning("TikTok did not finish publishing a post in time");
         return { _tag: "Unknown", reason: "stillProcessing" } satisfies Outcome;
       });
 
     /** One chunk, sent again while TikTok does not answer, `tries` times at most. No token goes with it. */
-    const putChunk = (uploadUrl: URL, file: File, bytes: Uint8Array, first: number, tries: number): Effect.Effect<Chunk> =>
+    const putChunk = (
+      uploadUrl: URL,
+      file: File,
+      bytes: Uint8Array,
+      first: number,
+      tries: number,
+    ): Effect.Effect<Chunk> =>
       http
         .send({
           url: uploadUrl,
@@ -474,56 +612,94 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
             if (answer.status >= 200 && answer.status < 300) return "taken";
             if (answer.status >= 500) return "unanswered";
             // One TikTok could not read, or an upload it no longer has (its address lasts an hour).
-            return { refused: answer.status === 400 ? new MediaRefused({ code: "invalid_file_upload" }) : new Unavailable({ code: `http${answer.status}` }) };
+            return {
+              refused:
+                answer.status === 400
+                  ? MediaRefused.make({ code: "invalid_file_upload" })
+                  : Unavailable.make({ code: `http${answer.status}` }),
+            };
           }),
           Effect.orElseSucceed((): Chunk => "unanswered"),
           Effect.flatMap((chunk) =>
             chunk === "unanswered" && tries > 1
-              ? Effect.sleep(timing.chunkPause).pipe(Effect.andThen(putChunk(uploadUrl, file, bytes, first, tries - 1)))
+              ? Effect.sleep(timing.chunkPause).pipe(
+                  Effect.andThen(putChunk(uploadUrl, file, bytes, first, tries - 1)),
+                )
               : Effect.succeed(chunk),
           ),
         );
 
     /** A video up in chunks read one at a time from the store, then TikTok's processing. */
-    const uploadVideo = (call: PublishCall, info: JsonBody, file: File, creator: TikTokCreator, onlyMe: boolean) =>
+    const uploadVideo = (
+      call: PublishCall,
+      info: JsonBody,
+      file: File,
+      creator: TikTokCreator,
+      onlyMe: boolean,
+    ) =>
       Effect.scoped(
         Effect.gen(function* () {
-        // One of the process's upload slots for the whole file, held until the upload ends.
-        yield* files.hold(file);
-        const plan = chunkPlanOf(file.byteSize);
-        const started = yield* init(call, "/v2/post/publish/video/init/", {
-          post_info: info,
-          source_info: { source: "FILE_UPLOAD", video_size: file.byteSize, chunk_size: plan.chunkSize, total_chunk_count: plan.count },
-        }).pipe(Effect.catchTag("NoAnswer", (noAnswer: NoAnswer) => Effect.fail(unanswered(noAnswer))));
-        const publishId = Option.getOrUndefined(started)?.publish_id;
-        const uploadUrl = URL.parse(Option.getOrUndefined(started)?.upload_url ?? "");
-        if (publishId === undefined || uploadUrl === null || uploadUrl.protocol !== "https:") return yield* new Unavailable({ code: "unreadableAnswer" });
-        yield* noteAfter(call, { _tag: "uploading", publishId });
-        const last = plan.count - 1;
-        for (let index = 0; index < last; index += 1) {
-          const start = index * plan.chunkSize;
-          const bytes = yield* files.slice(file, { start, end: start + plan.chunkSize });
-          // A store that answers fewer bytes stops the upload before its last chunk: nothing goes live.
-          if (bytes.byteLength !== plan.chunkSize) return yield* new Unavailable({ code: "mediaStore" });
-          const chunk = yield* putChunk(uploadUrl, file, bytes, start, chunkTries);
-          if (chunk === "unanswered") return yield* new Unavailable({ code: "chunkUnanswered" });
-          if (chunk !== "taken") return yield* chunk.refused;
-        }
-        const lastStart = last * plan.chunkSize;
-        const lastBytes = yield* files.slice(file, { start: lastStart, end: file.byteSize });
-        if (lastBytes.byteLength !== plan.lastSize) return yield* new Unavailable({ code: "mediaStore" });
-        // The step that makes the post live: from here on, only TikTok's status tells.
-        yield* noteBefore(call, { _tag: "finishing", publishId });
-        const first = yield* putChunk(uploadUrl, file, lastBytes, lastStart, 1);
-        // Refused on its first try: nothing goes live. Unanswered: sent again; its status tells.
-        if (first !== "taken" && first !== "unanswered") return yield* first.refused;
-        if (first === "unanswered") yield* putChunk(uploadUrl, file, lastBytes, lastStart, chunkTries - 1);
-        return yield* awaitPublished(call.idempotencyKey, call.grant.secret, publishId, "video", nonBlank(creator.username), onlyMe);
-      }),
+          // One of the process's upload slots for the whole file, held until the upload ends.
+          yield* files.hold(file);
+          const plan = chunkPlanOf(file.byteSize);
+          const started = yield* init(call, "/v2/post/publish/video/init/", {
+            post_info: info,
+            source_info: {
+              source: "FILE_UPLOAD",
+              video_size: file.byteSize,
+              chunk_size: plan.chunkSize,
+              total_chunk_count: plan.count,
+            },
+          }).pipe(
+            Effect.catchTag("NoAnswer", (noAnswer: NoAnswer) => Effect.fail(unanswered(noAnswer))),
+          );
+          const publishId = Option.getOrUndefined(started)?.publish_id;
+          const uploadUrl = URL.parse(Option.getOrUndefined(started)?.upload_url ?? "");
+          if (publishId === undefined || uploadUrl === null || uploadUrl.protocol !== "https:")
+            return yield* Unavailable.make({ code: "unreadableAnswer" });
+          yield* noteAfter(call, { _tag: "uploading", publishId });
+          const last = plan.count - 1;
+          for (let index = 0; index < last; index += 1) {
+            const start = index * plan.chunkSize;
+            const bytes = yield* files.slice(file, { start, end: start + plan.chunkSize });
+            // A store that answers fewer bytes stops the upload before its last chunk: nothing goes live.
+            if (bytes.byteLength !== plan.chunkSize)
+              return yield* Unavailable.make({ code: "mediaStore" });
+            const chunk = yield* putChunk(uploadUrl, file, bytes, start, chunkTries);
+            if (chunk === "unanswered") return yield* Unavailable.make({ code: "chunkUnanswered" });
+            if (chunk !== "taken") return yield* chunk.refused;
+          }
+          const lastStart = last * plan.chunkSize;
+          const lastBytes = yield* files.slice(file, { start: lastStart, end: file.byteSize });
+          if (lastBytes.byteLength !== plan.lastSize)
+            return yield* Unavailable.make({ code: "mediaStore" });
+          // The step that makes the post live: from here on, only TikTok's status tells.
+          yield* noteBefore(call, { _tag: "finishing", publishId });
+          const first = yield* putChunk(uploadUrl, file, lastBytes, lastStart, 1);
+          // Refused on its first try: nothing goes live. Unanswered: sent again; its status tells.
+          if (first !== "taken" && first !== "unanswered") return yield* first.refused;
+          if (first === "unanswered")
+            yield* putChunk(uploadUrl, file, lastBytes, lastStart, chunkTries - 1);
+          return yield* awaitPublished(
+            call.idempotencyKey,
+            call.grant.secret,
+            publishId,
+            "video",
+            nonBlank(creator.username),
+            onlyMe,
+          );
+        }),
       );
 
     /** A post TikTok pulls, which goes live with its init: the step rule 1 is about. */
-    const pulled = (call: PublishCall, kind: PostKind, path: string, body: JsonBody, creator: TikTokCreator, onlyMe: boolean) =>
+    const pulled = (
+      call: PublishCall,
+      kind: PostKind,
+      path: string,
+      body: JsonBody,
+      creator: TikTokCreator,
+      onlyMe: boolean,
+    ) =>
       Effect.gen(function* () {
         yield* noteBefore(call, { _tag: "pulling", kind });
         const sent = yield* init(call, path, body).pipe(
@@ -532,12 +708,24 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
             noAnswer.sent === "unsent" ? Effect.fail(unanswered(noAnswer)) : Effect.succeed(null),
           ),
           // A 5xx may have made the post: unknown, never a refusal.
-          Effect.catchTag("Unavailable", (failure) => (failure.code?.startsWith("http5") === true ? Effect.succeed(null) : Effect.fail(failure))),
+          Effect.catchTag("Unavailable", (failure) =>
+            failure.code?.startsWith("http5") === true
+              ? Effect.succeed(null)
+              : Effect.fail(failure),
+          ),
         );
         if (sent === null) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-        if (Option.isNone(sent)) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
+        if (Option.isNone(sent))
+          return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         yield* noteAfter(call, { _tag: "pulled", kind, publishId: sent.value });
-        return yield* awaitPublished(call.idempotencyKey, call.grant.secret, sent.value, kind, nonBlank(creator.username), onlyMe);
+        return yield* awaitPublished(
+          call.idempotencyKey,
+          call.grant.secret,
+          sent.value,
+          kind,
+          nonBlank(creator.username),
+          onlyMe,
+        );
       });
 
     /** The address TikTok may pull a file from: its download, when it starts with the verified prefix and needs no header. */
@@ -563,33 +751,48 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
     const publish = (call: PublishCall): Effect.Effect<Outcome, CallRefusal> =>
       Effect.gen(function* () {
         const chosen = optionsOf(call);
-        if (chosen === null) return yield* new ContentRefused({ code: "optionsMissing" });
-        if (call.replyTo !== null) return yield* new ContentRefused({ code: "partsNotSupported" });
+        if (chosen === null) return yield* ContentRefused.make({ code: "optionsMissing" });
+        if (call.replyTo !== null) return yield* ContentRefused.make({ code: "partsNotSupported" });
         const delivered: Array<File> = [];
         for (const attached of call.media) {
-          delivered.push(yield* files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId, minutes: pullMinutes }));
+          delivered.push(
+            yield* files.deliver({
+              workspaceId: call.workspaceId,
+              assetId: attached.assetId,
+              minutes: pullMinutes,
+            }),
+          );
         }
         const kind = yield* kindOf(delivered);
         const posting = yield* readCreator(http, settings, call.grant.secret);
         if (posting._tag === "blocked") {
-          return yield* posting.reason === "banned" ? new ContentRefused({ code: "spam_risk_user_banned_from_posting" }) : capped();
+          return yield* posting.reason === "banned"
+            ? ContentRefused.make({ code: "spam_risk_user_banned_from_posting" })
+            : capped();
         }
         const { creator } = posting;
         const privacyLevel = chosen.privacyLevel;
         if (privacyLevel === undefined || !creator.privacyLevels.includes(privacyLevel)) {
-          return yield* new ContentRefused({ code: "privacy_level_option_mismatch" });
+          return yield* ContentRefused.make({ code: "privacy_level_option_mismatch" });
         }
         const maximum = creator.maxVideoDurationMs;
-        if (maximum !== null && delivered.some((file) => file.metadata.durationMs !== null && file.metadata.durationMs > maximum)) {
-          return yield* new MediaRefused({ code: "duration_check_failed" });
+        if (
+          maximum !== null &&
+          delivered.some(
+            (file) => file.metadata.durationMs !== null && file.metadata.durationMs > maximum,
+          )
+        ) {
+          return yield* MediaRefused.make({ code: "duration_check_failed" });
         }
         const info = postInfo(call, kind, chosen, creator, privacyLevel);
         const onlyMe = privacyLevel === "SELF_ONLY";
         if (kind === "photo") {
           const urls = delivered.map(pullUrlOf);
           if (urls.some((url) => url === null)) {
-            yield* Effect.logError("TikTok takes photos only from a verified address: set TIKTOK_MEDIA_URL_PREFIX to the store's address, verified for the app");
-            return yield* new ContentRefused({ code: "url_ownership_unverified" });
+            yield* Effect.logError(
+              "TikTok takes photos only from a verified address: set TIKTOK_MEDIA_URL_PREFIX to the store's address, verified for the app",
+            );
+            return yield* ContentRefused.make({ code: "url_ownership_unverified" });
           }
           return yield* pulled(
             call,
@@ -597,7 +800,11 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
             "/v2/post/publish/content/init/",
             {
               post_info: info,
-              source_info: { source: "PULL_FROM_URL", photo_cover_index: chosen.photoCoverIndex ?? 0, photo_images: urls },
+              source_info: {
+                source: "PULL_FROM_URL",
+                photo_cover_index: chosen.photoCoverIndex ?? 0,
+                photo_images: urls,
+              },
               post_mode: "DIRECT_POST",
               media_type: "PHOTO",
             },
@@ -606,17 +813,26 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           );
         }
         const [video] = delivered;
-        if (video === undefined) return yield* new MediaRefused({ code: "mediaRequired" });
+        if (video === undefined) return yield* MediaRefused.make({ code: "mediaRequired" });
         const pullUrl = pullUrlOf(video);
         return pullUrl === null
           ? yield* uploadVideo(call, info, video, creator, onlyMe)
-          : yield* pulled(call, "video", "/v2/post/publish/video/init/", { post_info: info, source_info: { source: "PULL_FROM_URL", video_url: pullUrl } }, creator, onlyMe);
+          : yield* pulled(
+              call,
+              "video",
+              "/v2/post/publish/video/init/",
+              { post_info: info, source_info: { source: "PULL_FROM_URL", video_url: pullUrl } },
+              creator,
+              onlyMe,
+            );
       });
 
     /** The creator's username for a published post's address, if TikTok tells it now. */
     const usernameOf = (secret: Secret) =>
       readCreator(http, settings, secret).pipe(
-        Effect.map((posting) => (posting._tag === "ready" ? nonBlank(posting.creator.username) : null)),
+        Effect.map((posting) =>
+          posting._tag === "ready" ? nonBlank(posting.creator.username) : null,
+        ),
         Effect.orElseSucceed(() => null),
       );
 
@@ -629,7 +845,8 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
     const resume = (call: PublishCall): Effect.Effect<Outcome, CallRefusal> =>
       Effect.gen(function* () {
         const noted = yield* notes.read(call.idempotencyKey).pipe(Effect.option);
-        if (Option.isNone(noted)) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
+        if (Option.isNone(noted))
+          return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
         if (Option.isNone(noted.value)) return yield* publish(call);
         const step = decodeStep(noted.value.value);
         if (Option.isNone(step)) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
@@ -642,9 +859,23 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           case "pulling":
             return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
           case "pulled":
-            return yield* awaitPublished(call.idempotencyKey, call.grant.secret, step.value.publishId, step.value.kind, yield* usernameOf(call.grant.secret), onlyMe);
+            return yield* awaitPublished(
+              call.idempotencyKey,
+              call.grant.secret,
+              step.value.publishId,
+              step.value.kind,
+              yield* usernameOf(call.grant.secret),
+              onlyMe,
+            );
           case "finishing":
-            return yield* awaitPublished(call.idempotencyKey, call.grant.secret, step.value.publishId, "video", yield* usernameOf(call.grant.secret), onlyMe);
+            return yield* awaitPublished(
+              call.idempotencyKey,
+              call.grant.secret,
+              step.value.publishId,
+              "video",
+              yield* usernameOf(call.grant.secret),
+              onlyMe,
+            );
         }
       });
 

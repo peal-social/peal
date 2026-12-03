@@ -10,17 +10,24 @@ const Ref = Schema.Union([Schema.NonEmptyString, Schema.Struct({ id: Schema.NonE
 /** The id of a {@link Ref}. */
 export const idOf = (ref: typeof Ref.Type): string => (typeof ref === "string" ? ref : ref.id);
 
-const Metadata = Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Schema.String)));
+const Metadata = Schema.Record(Schema.String, Schema.String).pipe(
+  Schema.NullOr,
+  Schema.optionalKey,
+);
 
 /** A subscription, as `customer.subscription.*` carries it. */
 export const SubscriptionObject = Schema.Struct({
   id: Schema.NonEmptyString,
   customer: Ref,
   status: Schema.String,
-  start_date: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  start_date: Schema.Int.pipe(Schema.NullOr, Schema.optionalKey),
   metadata: Metadata,
   items: Schema.Struct({
-    data: Schema.Array(Schema.Struct({ price: Schema.Struct({ lookup_key: Schema.optionalKey(Schema.NullOr(Schema.String)) }) })),
+    data: Schema.Array(
+      Schema.Struct({
+        price: Schema.Struct({ lookup_key: Schema.String.pipe(Schema.NullOr, Schema.optionalKey) }),
+      }),
+    ),
   }),
 });
 
@@ -30,13 +37,12 @@ export const InvoiceObject = Schema.Struct({
   customer: Ref,
   total: Schema.Int,
   amount_paid: Schema.Int,
-  parent: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.Struct({
-        subscription_details: Schema.optionalKey(Schema.NullOr(Schema.Struct({ metadata: Metadata }))),
-      }),
+  parent: Schema.Struct({
+    subscription_details: Schema.Struct({ metadata: Metadata }).pipe(
+      Schema.NullOr,
+      Schema.optionalKey,
     ),
-  ),
+  }).pipe(Schema.NullOr, Schema.optionalKey),
 });
 
 /** A refund, as `refund.failed` carries it. */
@@ -44,7 +50,7 @@ export const RefundObject = Schema.Struct({
   id: Schema.NonEmptyString,
   amount: Schema.Int,
   currency: Schema.NonEmptyString,
-  failure_reason: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  failure_reason: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 });
 
 /** A customer, read back for the metadata that names Peal's customer. */
@@ -69,9 +75,11 @@ export const MeterErrorReport = Schema.Struct({
         Schema.Struct({
           code: Schema.String,
           error_count: Schema.optionalKey(Schema.Int),
-          sample_errors: Schema.optionalKey(
-            Schema.Array(Schema.Struct({ request: Schema.optionalKey(Schema.Struct({ identifier: Schema.optionalKey(Schema.String) })) })),
-          ),
+          sample_errors: Schema.Struct({
+            request: Schema.optionalKey(
+              Schema.Struct({ identifier: Schema.optionalKey(Schema.String) }),
+            ),
+          }).pipe(Schema.Array, Schema.optionalKey),
         }),
       ),
     }),

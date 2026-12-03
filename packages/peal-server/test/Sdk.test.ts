@@ -1,14 +1,14 @@
-import * as Domain from "@alchemy.run/domain";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { createPeal, postsCreate, postsList, workspaceGet } from "@peal-social/sdk";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
-import { createPeal, postsCreate, postsList, workspaceGet } from "@peal-social/sdk";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
@@ -20,56 +20,82 @@ import { ports } from "./support.ts";
 // server listening on a local port, as a customer's script would.
 
 const served = () => {
-  const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outsideInMemory());
+  const host = hostPeal(
+    Domain.InMemory,
+    MemoryStores,
+    AuthLive(Memory(), { secret: inMemorySecret }),
+    outsideInMemory(),
+  );
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
     Layer.provide(
       ConfigProvider.layer(
-        ConfigProvider.fromUnknown({ PEAL_TEST_ROUTES: "on", AUTH_REQUIRE_EMAIL_VERIFICATION: "false", INDEX_DATABASE_URL: "postgres://unused" }),
+        ConfigProvider.fromUnknown({
+          PEAL_TEST_ROUTES: "on",
+          AUTH_REQUIRE_EMAIL_VERIFICATION: "false",
+          INDEX_DATABASE_URL: "postgres://unused",
+        }),
       ),
     ),
   );
 };
 
 describe("the TypeScript SDK", () => {
-  it.live("reads the workspace and writes a draft through a local server", () =>
-    Effect.gen(function* () {
-      // The test server listens on a local port; the SDK reaches it with the global fetch.
-      const baseUrl = HttpServer.formatAddress((yield* HttpServer.HttpServer).address).replace(/\/$/u, "");
+  it.live(
+    "reads the workspace and writes a draft through a local server",
+    () =>
+      Effect.gen(function* () {
+        // The test server listens on a local port; the SDK reaches it with the global fetch.
+        const baseUrl = HttpServer.formatAddress((yield* HttpServer.HttpServer).address).replace(
+          /\/$/u,
+          "",
+        );
 
-      // A workspace and an API key, made as the web app makes them.
-      const owner = yield* signUp("sdk");
-      const workspaceId = WorkspaceId.make("ws-sdk");
-      const access = yield* AccessApi.Client;
-      yield* access
-        .CreateWorkspace({ workspaceId, name: "Synthetic workspace", slug: slugOf("sdk") }, { headers: browser(owner), consistency: "strong" })
-        .pipe(Effect.orDie);
-      const apiKey = yield* secretOf(owner, workspaceId, ["member:read", "post:read", "post:create"]);
+        // A workspace and an API key, made as the web app makes them.
+        const owner = yield* signUp("sdk");
+        const workspaceId = WorkspaceId.make("ws-sdk");
+        const access = yield* AccessApi.Client;
+        yield* access
+          .CreateWorkspace(
+            { workspaceId, name: "Synthetic workspace", slug: slugOf("sdk") },
+            { headers: browser(owner), consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+        const apiKey = yield* secretOf(owner, workspaceId, [
+          "member:read",
+          "post:read",
+          "post:create",
+        ]);
 
-      const client = createPeal({ apiKey, baseUrl });
-      const workspace = yield* Effect.promise(() => workspaceGet({ client }));
-      assert.strictEqual(workspace.response?.status, 200);
-      assert.deepInclude(workspace.data, { id: workspaceId });
+        const client = createPeal({ apiKey, baseUrl });
+        const workspace = yield* Effect.promise(() => workspaceGet({ client }));
+        assert.strictEqual(workspace.response?.status, 200);
+        assert.deepInclude(workspace.data, { id: workspaceId });
 
-      const refused = yield* Effect.promise(() => workspaceGet({ client: createPeal({ apiKey: "synthetic-not-a-key", baseUrl }) }));
-      assert.strictEqual(refused.response?.status, 401);
-      assert.deepInclude(refused.error, { code: "unauthenticated" });
+        const refused = yield* Effect.promise(() =>
+          workspaceGet({ client: createPeal({ apiKey: "synthetic-not-a-key", baseUrl }) }),
+        );
+        assert.strictEqual(refused.response?.status, 401);
+        assert.deepInclude(refused.error, { code: "unauthenticated" });
 
-      const empty = yield* Effect.promise(() => postsList({ client }));
-      assert.deepStrictEqual(empty.data?.items, []);
+        const empty = yield* Effect.promise(() => postsList({ client }));
+        assert.deepStrictEqual(empty.data?.items, []);
 
-      // A draft for a social account the workspace does not have is a draft all the same: it is checked when it gets a time.
-      const draft = yield* Effect.promise(() =>
-        postsCreate({
-          client,
-          headers: { "idempotency-key": "synthetic-sdk-draft" },
-          body: { content: { parts: [{ text: "Written through the SDK" }] }, targets: [{ socialAccountId: "synthetic-account" }] },
-        }),
-      );
-      assert.strictEqual(draft.response?.status, 200, JSON.stringify(draft.error));
-      assert.deepInclude(draft.data, { status: "draft" });
-    }).pipe(Effect.provide(served())),
+        // A draft for a social account the workspace does not have is a draft all the same: it is checked when it gets a time.
+        const draft = yield* Effect.promise(() =>
+          postsCreate({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-draft" },
+            body: {
+              content: { parts: [{ text: "Written through the SDK" }] },
+              targets: [{ socialAccountId: "synthetic-account" }],
+            },
+          }),
+        );
+        assert.strictEqual(draft.response?.status, 200, JSON.stringify(draft.error));
+        assert.deepInclude(draft.data, { status: "draft" });
+      }).pipe(Effect.provide(served())),
     60_000,
   );
 });

@@ -1,12 +1,12 @@
+import type * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type * as Redacted from "effect/Redacted";
 import type { HoldIndex } from "peal-domain-legal/Hold/HoldIndex";
 import { MemoryHoldIndex } from "peal-domain-legal/Hold/HoldIndex";
 import type { Journal } from "peal-domain-legal/Journal/Journal";
 import { MemoryJournal } from "peal-domain-legal/Journal/Journal";
 import type { RequestIndex } from "peal-domain-legal/Request/RequestIndex";
 import { MemoryRequestIndex } from "peal-domain-legal/Request/RequestIndex";
-import type * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import type * as Redacted from "effect/Redacted";
 import { DrizzleHoldIndex, DrizzleJournal, DrizzleRequestIndex } from "./DrizzleStores.ts";
 import { DrizzleLegalVault, type LegalVault, MemoryLegalVault } from "./LegalVault.ts";
 
@@ -31,4 +31,9 @@ export const LegalMemoryStores: Layer.Layer<LegalStores> = Layer.mergeAll(
  * migrations as the server's other Drizzle stores are (`DrizzleStores`).
  */
 export const LegalDrizzleStores = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
-  Layer.mergeAll(DrizzleJournal(url), DrizzleHoldIndex(url), DrizzleRequestIndex(url), DrizzleLegalVault(url));
+  Layer.mergeAll(
+    DrizzleJournal(url),
+    DrizzleHoldIndex(url),
+    DrizzleRequestIndex(url),
+    DrizzleLegalVault(url),
+  );

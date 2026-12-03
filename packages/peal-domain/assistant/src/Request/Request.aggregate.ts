@@ -17,7 +17,7 @@ const close = (state: RequestState, outcome: Outcome) =>
   state._tag !== "Open"
     ? []
     : [
-        new RequestClosed({
+        RequestClosed.make({
           outcome,
           regime: state.regime,
           settlement: settlementOf(state.regime, outcome),
@@ -43,9 +43,13 @@ export class Request extends Domain.Aggregate("Request", {
   evolve: {
     RequestOpened: (_, { _tag, ...e }) => ({ ...e, _tag: "Open" as const }),
     RequestClosed: (s, e) =>
-      s._tag === "Open" ? { ...s, _tag: "Closed" as const, outcome: e.outcome, settlement: e.settlement } : s,
+      s._tag === "Open"
+        ? { ...s, _tag: "Closed" as const, outcome: e.outcome, settlement: e.settlement }
+        : s,
   },
   reply: {
-    CloseRequest: (_, events) => ({ settlement: events[0]?._tag === "RequestClosed" ? events[0].settlement : null }),
+    CloseRequest: (_, events) => ({
+      settlement: events[0]?._tag === "RequestClosed" ? events[0].settlement : null,
+    }),
   },
 }) {}

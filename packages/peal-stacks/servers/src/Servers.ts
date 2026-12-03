@@ -6,9 +6,9 @@ import { Server } from "./Dedibox/Server.ts";
 import { ServerTags } from "./Dedibox/ServerTags.ts";
 import { keyLabelOf, SshKey } from "./Dedibox/SshKey.ts";
 import { publicKeysOf } from "./Hetzner/FirstBoot.ts";
+import { hetznerServer } from "./Hetzner/Sandbox.ts";
 import { Configuration } from "./Host/Configuration.ts";
 import { hostSteps } from "./Host/Steps.ts";
-import { hetznerServer } from "./Hetzner/Sandbox.ts";
 import type { DediboxSettings, ServerSettings } from "./Settings.ts";
 import { sshTargetOf } from "./Ssh.ts";
 import type { ServersOutputs } from "./Stack.ts";
@@ -26,8 +26,16 @@ import type { ServersOutputs } from "./Stack.ts";
 const dediboxServer = (settings: DediboxSettings) =>
   Effect.gen(function* () {
     const keys = publicKeysOf(yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS"));
-    const server = Server.lookup({ hostname: settings.hostname, zone: settings.zone, projectId: settings.projectId });
-    yield* ServerTags("Tags", { serverId: server.serverId, zone: settings.zone, tags: settings.tags });
+    const server = Server.lookup({
+      hostname: settings.hostname,
+      zone: settings.zone,
+      projectId: settings.projectId,
+    });
+    yield* ServerTags("Tags", {
+      serverId: server.serverId,
+      zone: settings.zone,
+      tags: settings.tags,
+    });
     for (const key of keys) {
       const label = keyLabelOf(key);
       yield* SshKey(`AdminKey-${label}`, {

@@ -31,7 +31,10 @@ export class HeldElsewhere extends Domain.Rejection(
 export class CeilingEmpty extends Domain.Rejection(
   "CeilingEmpty",
   {},
-  { httpApiStatus: 422, description: "The monthly ceiling must be above zero. To spend nothing, stop spending." },
+  {
+    httpApiStatus: 422,
+    description: "The monthly ceiling must be above zero. To spend nothing, stop spending.",
+  },
 ) {}
 
 /**

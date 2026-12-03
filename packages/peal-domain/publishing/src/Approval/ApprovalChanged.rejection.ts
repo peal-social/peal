@@ -7,5 +7,8 @@ import * as Domain from "@alchemy.run/domain";
 export class ApprovalChanged extends Domain.Rejection(
   "ApprovalChanged",
   {},
-  { httpApiStatus: 409, description: "The post or its request changed since it was shown. Read it again." },
+  {
+    httpApiStatus: 409,
+    description: "The post or its request changed since it was shown. Read it again.",
+  },
 ) {}

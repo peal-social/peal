@@ -5,7 +5,12 @@ import { AdAccountId } from "../AdAccount/AdAccount.id.ts";
 import { BoostId } from "../Boost/Boost.id.ts";
 import { Amount, Currency } from "../Money.ts";
 import { NetworkAccountId } from "../Network.ts";
-import { NetworkRefused, NetworkUnavailable, OutcomeUnknown, TokenRejected } from "./NetworkErrors.ts";
+import {
+  NetworkRefused,
+  NetworkUnavailable,
+  OutcomeUnknown,
+  TokenRejected,
+} from "./NetworkErrors.ts";
 
 /** An object a boost makes at its network, each made paused. */
 export const ObjectKind = Schema.Literals(["campaign", "adSet", "ad"]);
@@ -60,7 +65,11 @@ const Reads = [NetworkRefused, NetworkUnavailable, TokenRejected];
 export class Network extends Domain.ExternalSystem(
   "Network",
   {
-    describe: { args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId }, success: AccountFacts, error: Reads },
+    describe: {
+      args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId },
+      success: AccountFacts,
+      error: Reads,
+    },
     create: {
       args: {
         networkAccountId: NetworkAccountId,
@@ -73,19 +82,36 @@ export class Network extends Domain.ExternalSystem(
       error: Writes,
     },
     find: {
-      args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId, boostId: BoostId, object: ObjectKind },
+      args: {
+        networkAccountId: NetworkAccountId,
+        adAccountId: AdAccountId,
+        boostId: BoostId,
+        object: ObjectKind,
+      },
       success: Looked,
       error: Reads,
     },
     setRunning: {
-      args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId, objectId: Schema.String, running: Schema.Boolean },
+      args: {
+        networkAccountId: NetworkAccountId,
+        adAccountId: AdAccountId,
+        objectId: Schema.String,
+        running: Schema.Boolean,
+      },
       error: Writes,
     },
     isRunning: {
-      args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId, objectId: Schema.String },
+      args: {
+        networkAccountId: NetworkAccountId,
+        adAccountId: AdAccountId,
+        objectId: Schema.String,
+      },
       success: Running,
       error: Reads,
     },
   },
-  { description: "The ad networks: read an account, make a boost's objects paused, find them by name, turn them on or off." },
+  {
+    description:
+      "The ad networks: read an account, make a boost's objects paused, find them by name, turn them on or off.",
+  },
 ) {}

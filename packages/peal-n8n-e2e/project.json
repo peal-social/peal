@@ -6,13 +6,13 @@
   "implicitDependencies": ["peal-n8n", "peal-server"],
   "targets": {
     "typecheck": {
-      "command": "tsc --noEmit && bun scripts/typecheck-run.ts",
+      "command": "tsc --noEmit && tsc --noEmit -p src",
       "options": {
         "cwd": "{projectRoot}"
       }
     },
     "e2e": {
-      "command": "bun src/run.ts",
+      "command": "bun src/n8n.ts",
       "options": {
         "cwd": "{projectRoot}"
       },

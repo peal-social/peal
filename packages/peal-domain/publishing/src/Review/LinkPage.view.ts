@@ -32,16 +32,33 @@ export class LinkPage extends Domain.View(
       }),
       LinkRevoked: (s) =>
         s._tag === "Open"
-          ? { _tag: "Closed" as const, workspaceId: s.workspaceId, postId: s.postId, access: s.access, madeBy: s.madeBy, reason: "revoked" as const }
+          ? {
+              _tag: "Closed" as const,
+              workspaceId: s.workspaceId,
+              postId: s.postId,
+              access: s.access,
+              madeBy: s.madeBy,
+              reason: "revoked" as const,
+            }
           : s,
       LinkExpired: (s) =>
         s._tag === "Open"
-          ? { _tag: "Closed" as const, workspaceId: s.workspaceId, postId: s.postId, access: s.access, madeBy: s.madeBy, reason: "expired" as const }
+          ? {
+              _tag: "Closed" as const,
+              workspaceId: s.workspaceId,
+              postId: s.postId,
+              access: s.access,
+              madeBy: s.madeBy,
+              reason: "expired" as const,
+            }
           : s,
       DecidedThroughLink: (s) => s,
     },
   },
-  { description: "A review link as its holder opens it: its post, what it allows, and when it ends." },
+  {
+    description:
+      "A review link as its holder opens it: its post, what it allows, and when it ends.",
+  },
 ) {}
 
 /** A link that works; one never made is not found, one ended says why. */
@@ -49,8 +66,8 @@ export const LinkPageLive = LinkPage.toLayer(
   Effect.succeed(
     Effect.fn(function* (_request, state) {
       const standing = standingOf(state ?? { _tag: "Absent" }, yield* DateTime.now);
-      if (standing === "absent") return yield* new LinkNotFound();
-      if (standing !== "open") return yield* new LinkClosed({ reason: standing });
+      if (standing === "absent") return yield* LinkNotFound.make();
+      if (standing !== "open") return yield* LinkClosed.make({ reason: standing });
     }),
   ),
 );

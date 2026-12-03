@@ -132,7 +132,10 @@ export const ProjectSettingsProvider = () =>
 
     diff: Effect.fn(function* ({ news, output }) {
       if (!isResolved(news)) return undefined;
-      if (output !== undefined && (news.projectId !== output.projectId || news.organizationId !== output.organizationId)) {
+      if (
+        output !== undefined &&
+        (news.projectId !== output.projectId || news.organizationId !== output.organizationId)
+      ) {
         return { action: "replace" } as const;
       }
       return undefined;
@@ -145,7 +148,11 @@ export const ProjectSettingsProvider = () =>
         id: olds.projectId,
       }).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
       if (project === undefined) return undefined;
-      return toAttributes(olds, project, output?.initial ?? observedOf(project, keysOf(olds.settings)));
+      return toAttributes(
+        olds,
+        project,
+        output?.initial ?? observedOf(project, keysOf(olds.settings)),
+      );
     }),
 
     reconcile: Effect.fn(function* ({ news, output }) {
@@ -162,16 +169,23 @@ export const ProjectSettingsProvider = () =>
 
       // Sync: write only the settings that drifted.
       const drifted = Object.fromEntries(
-        keys.filter((key) => !deepEqual(observed[key], news.settings[key])).map((key) => [key, news.settings[key]]),
+        keys
+          .filter((key) => !deepEqual(observed[key], news.settings[key]))
+          .map((key) => [key, news.settings[key]]),
       );
       if (Object.keys(drifted).length === 0) return toAttributes(news, project, initial);
-      const updated = yield* Organizations.updateOrganizationsProjectsPartial({ ...ids, ...drifted });
+      const updated = yield* Organizations.updateOrganizationsProjectsPartial({
+        ...ids,
+        ...drifted,
+      });
       return toAttributes(news, updated, initial);
     }),
 
     delete: Effect.fn(function* ({ output }) {
       // Puts back what Alchemy found; a project deleted meanwhile has nothing to restore.
-      const restore = Object.fromEntries(Object.entries(output.initial).filter(([, value]) => value !== null));
+      const restore = Object.fromEntries(
+        Object.entries(output.initial).filter(([, value]) => value !== null),
+      );
       if (Object.keys(restore).length === 0) return;
       yield* Organizations.updateOrganizationsProjectsPartial({
         organization_id: output.organizationId,

@@ -11,7 +11,9 @@ import { AutomationOver } from "./AutomationOver.rejection.ts";
  * A paused automation answers again, the comments written from now on:
  * never those that came while it was paused.
  */
-export class AutomationResumed extends Domain.Event("AutomationResumed", { answersFrom: Schema.DateTimeUtc }) {}
+export class AutomationResumed extends Domain.Event("AutomationResumed", {
+  answersFrom: Schema.DateTimeUtc,
+}) {}
 
 /** Resume a paused automation. One that runs records nothing. */
 export class ResumeAutomation extends Domain.Command(
@@ -22,5 +24,8 @@ export class ResumeAutomation extends Domain.Command(
     events: [AutomationResumed],
     rejects: [MissingPermission, AutomationNotFound, AutomationOver],
   },
-  { description: "Resumes a paused automation: it answers the comments written from now on. Needs inbox:reply." },
+  {
+    description:
+      "Resumes a paused automation: it answers the comments written from now on. Needs inbox:reply.",
+  },
 ) {}

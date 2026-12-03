@@ -11,7 +11,8 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { KeyRows } from "./ProviderKeys.ts";
 import { keys } from "./schema.ts";
 
-const decodeProvider = Schema.decodeUnknownSync(ProviderId);
+const decodeProvider = (value: unknown) =>
+  Schema.decodeUnknownEffect(ProviderId)(value).pipe(Effect.orDie);
 
 /** The {@link KeyRows} on Postgres (`assistant.keys`). A failed query is a defect. */
 export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
@@ -20,15 +21,19 @@ export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const scope = yield* Effect.scope;
-      const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) => query.pipe(Scope.provide(scope), Effect.orDie);
-      const rowOf = (row: typeof keys.$inferSelect) => ({
-        workspaceId: WorkspaceId.make(row.workspaceId),
-        provider: decodeProvider(row.provider),
-        generation: row.generation,
-        sealed: row.sealed,
-        keyId: row.keyId,
-        savedAt: row.savedAt,
-      });
+      const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
+        query.pipe(Scope.provide(scope), Effect.orDie);
+      const rowOf = (row: typeof keys.$inferSelect) =>
+        decodeProvider(row.provider).pipe(
+          Effect.map((provider) => ({
+            workspaceId: WorkspaceId.make(row.workspaceId),
+            provider,
+            generation: row.generation,
+            sealed: row.sealed,
+            keyId: row.keyId,
+            savedAt: row.savedAt,
+          })),
+        );
       return {
         insert: (row) =>
           run(
@@ -46,7 +51,11 @@ export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string
               .where(and(eq(keys.workspaceId, workspaceId), eq(keys.provider, provider)))
               .orderBy(desc(keys.generation))
               .limit(1),
-          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), (row) => row.generation))),
+          ).pipe(
+            Effect.map((rows) =>
+              Option.map(Option.fromUndefinedOr(rows[0]), (row) => row.generation),
+            ),
+          ),
         get: (workspaceId, provider, generation) =>
           run(
             db
@@ -61,7 +70,11 @@ export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string
                   ne(keys.sealed, ""),
                 ),
               ),
-          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), rowOf))),
+          ).pipe(
+            Effect.flatMap((rows) =>
+              Effect.transposeOption(Option.map(Option.fromUndefinedOr(rows[0]), rowOf)),
+            ),
+          ),
         discard: (workspaceId, provider, upTo) =>
           run(
             db
@@ -76,7 +89,11 @@ export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string
               ),
           ).pipe(Effect.asVoid),
         remove: (workspaceId, provider) =>
-          run(db.delete(keys).where(and(eq(keys.workspaceId, workspaceId), eq(keys.provider, provider)))).pipe(Effect.asVoid),
+          run(
+            db
+              .delete(keys)
+              .where(and(eq(keys.workspaceId, workspaceId), eq(keys.provider, provider))),
+          ).pipe(Effect.asVoid),
       };
     }),
   );

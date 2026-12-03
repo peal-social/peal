@@ -3,7 +3,14 @@ import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { DuplicateSocialAccount, PostExists } from "../Post/CreatePost.command.ts";
-import { EmptyPart, NoSocialAccounts, PlanLimitReached, ScheduleInPast, SlotNeedsTime, SlotTaken } from "../Post/SchedulePost.command.ts";
+import {
+  EmptyPart,
+  NoSocialAccounts,
+  PlanLimitReached,
+  ScheduleInPast,
+  SlotNeedsTime,
+  SlotTaken,
+} from "../Post/SchedulePost.command.ts";
 import { DuplicatePost } from "../Post/SendPost.command.ts";
 import { QueueHasNoRoom } from "../Queue/QueueHasNoRoom.rejection.ts";
 import { QueueNotFound } from "../Queue/QueueNotFound.rejection.ts";
@@ -40,7 +47,11 @@ export type RowRejection = typeof RowRejection.Type;
 export class RowSent extends Domain.Event("RowSent", { row: Schema.Int, postId: PostId }) {}
 
 /** A row's post was refused; the rows after it are sent all the same. */
-export class RowRefused extends Domain.Event("RowRefused", { row: Schema.Int, postId: PostId, rejection: RowRejection }) {}
+export class RowRefused extends Domain.Event("RowRefused", {
+  row: Schema.Int,
+  postId: PostId,
+  rejection: RowRejection,
+}) {}
 
 /** Record what became of one row. A row recorded already stays as it was. Sent by `Importing`. */
 export class RecordRow extends Domain.Command(
@@ -54,5 +65,8 @@ export class RecordRow extends Domain.Command(
     },
     events: [RowSent, RowRefused],
   },
-  { description: "Records what became of one row of an import: its post made, or why it was refused." },
+  {
+    description:
+      "Records what became of one row of an import: its post made, or why it was refused.",
+  },
 ) {}

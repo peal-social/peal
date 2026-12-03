@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 import { Week } from "../Digest/Week.ts";
 import { EmailId } from "../Email/Email.id.ts";
 import { Locale } from "../Locale.ts";
@@ -51,7 +51,13 @@ export class Mailer extends Domain.ExternalSystem(
      * `generation` is the digest's, which its unsubscribe link names.
      */
     digest: {
-      args: { userId: UserId, locale: Locale, week: Week, generation: Schema.Int, idempotencyKey: Schema.String },
+      args: {
+        userId: UserId,
+        locale: Locale,
+        week: Week,
+        generation: Schema.Int,
+        idempotencyKey: Schema.String,
+      },
       success: Schema.Literals(["Sent", "Empty"]),
       error: [Deferred, Refused],
     },
@@ -62,5 +68,8 @@ export class Mailer extends Domain.ExternalSystem(
       error: [Deferred, Refused, WelcomeOff],
     },
   },
-  { description: "Writes Peal's emails in the reader's language and sends them, to the address the reader has now." },
+  {
+    description:
+      "Writes Peal's emails in the reader's language and sends them, to the address the reader has now.",
+  },
 ) {}

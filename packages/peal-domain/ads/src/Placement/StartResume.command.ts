@@ -20,5 +20,8 @@ export class StartResume extends Domain.Command(
     events: [CallStarted, ResumeRefused],
     reply: { call: Go },
   },
-  { description: "Records the request that turns a paused boost's campaign back on, after the ceiling's check." },
+  {
+    description:
+      "Records the request that turns a paused boost's campaign back on, after the ceiling's check.",
+  },
 ) {}

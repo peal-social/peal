@@ -1,11 +1,11 @@
-import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
-import { Network } from "peal-domain-ads/Network";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import { Network } from "peal-domain-ads/Network";
 import { atSurface } from "../Public/Domain.ts";
 import { AdsSignIn } from "./SignIn.ts";
 
@@ -23,7 +23,9 @@ const Callback = Schema.Struct({
 });
 const Choose = Schema.Struct({
   selection: Schema.String.check(Schema.isBetweenLength(1, 256)),
-  picked: Schema.Array(Schema.String.check(Schema.isBetweenLength(1, 64))).check(Schema.isBetweenLength(1, 25)),
+  picked: Schema.Array(Schema.String.check(Schema.isBetweenLength(1, 64))).check(
+    Schema.isBetweenLength(1, 25),
+  ),
 });
 
 /** The status of each refusal: the model's, the network's, the server's. */
@@ -62,7 +64,9 @@ const refused = (failure: { readonly _tag: string }) =>
   HttpServerResponse.json(
     {
       _tag: failure._tag,
-      ...("reason" in failure && typeof failure.reason === "string" ? { reason: failure.reason } : {}),
+      ...("reason" in failure && typeof failure.reason === "string"
+        ? { reason: failure.reason }
+        : {}),
       ...("until" in failure && typeof failure.until === "string" ? { until: failure.until } : {}),
     },
     { status: statusOf(failure._tag) },
@@ -80,8 +84,10 @@ const asMember = <A, R>(
 ) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
-    const network = yield* Schema.decodeUnknownEffect(Network)((yield* HttpRouter.params)["network"]);
-    const body = read === null ? null : yield* Schema.decodeUnknownEffect(read)(yield* request.json);
+    const network = yield* Schema.decodeUnknownEffect(Network)(
+      (yield* HttpRouter.params)["network"],
+    );
+    const body = read === null ? null : yield* Schema.decodeEffect(read)(yield* request.json);
     const signIn = yield* AdsSignIn;
     const answer = yield* act(signIn, atSurface("api", request.headers), network, body);
     return yield* HttpServerResponse.json(answer).pipe(Effect.orDie);
@@ -106,14 +112,21 @@ export const AdsSignInRoutes = Layer.mergeAll(
     "POST",
     "/api/v1/ads/connect/:network/callback",
     asMember(Callback, (signIn, headers, network, body) =>
-      signIn.callback(headers, network, { state: body?.state ?? "", code: body?.code ?? null, error: body?.error ?? null }),
+      signIn.callback(headers, network, {
+        state: body?.state ?? "",
+        code: body?.code ?? null,
+        error: body?.error ?? null,
+      }),
     ),
   ),
   HttpRouter.add(
     "POST",
     "/api/v1/ads/connect/:network/accounts",
     asMember(Choose, (signIn, headers, network, body) =>
-      signIn.choose(headers, network, { selection: body?.selection ?? "", picked: body?.picked ?? [] }),
+      signIn.choose(headers, network, {
+        selection: body?.selection ?? "",
+        picked: body?.picked ?? [],
+      }),
     ),
   ),
   // `POST /api/v1/ads/sign-ins/:connectionId/remove`: removes a sign-in and the ad accounts it connected (`{ adAccountIds }`).
@@ -122,8 +135,13 @@ export const AdsSignInRoutes = Layer.mergeAll(
     "/api/v1/ads/sign-ins/:connectionId/remove",
     Effect.gen(function* () {
       const request = yield* HttpServerRequest;
-      const connectionId = yield* Schema.decodeUnknownEffect(ConnectionId)((yield* HttpRouter.params)["connectionId"]);
-      const removed = yield* (yield* AdsSignIn).remove(atSurface("api", request.headers), connectionId);
+      const connectionId = yield* Schema.decodeUnknownEffect(ConnectionId)(
+        (yield* HttpRouter.params)["connectionId"],
+      );
+      const removed = yield* (yield* AdsSignIn).remove(
+        atSurface("api", request.headers),
+        connectionId,
+      );
       return yield* HttpServerResponse.json(removed).pipe(Effect.orDie);
     }).pipe(Effect.catch((failure) => refused(failure))),
   ),

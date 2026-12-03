@@ -72,33 +72,48 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
     return Effect.fn(function* ({ followUpId, attempt }) {
       const ref = FollowUp.ref(followUpId);
       const putOff = (hold: Hold) =>
-        followUps.send(new PutOffFollowUp({ followUpId, attempt, hold })).pipe(Effect.as<Checked>({ _tag: "Stopped" }));
+        followUps
+          .send(PutOffFollowUp.make({ followUpId, attempt, hold }))
+          .pipe(Effect.as<Checked>({ _tag: "Stopped" }));
 
       const check = Effect.gen(function* () {
         const followUp = yield* followUps.get(ref);
         // A call an earlier run started goes on to be resumed: it was checked then.
-        if (followUp._tag === "Kept" && followUp.status._tag === "Calling" && followUp.status.attempt === attempt) {
+        if (
+          followUp._tag === "Kept" &&
+          followUp.status._tag === "Calling" &&
+          followUp.status.attempt === attempt
+        ) {
           return { _tag: "Go" } as Checked;
         }
         if (!due(followUp, attempt)) return { _tag: "Stopped" } as Checked;
         const rule = yield* rules.get(FollowUpRule.ref(followUp.ruleId));
         if (rule._tag !== "Kept" || rule.status._tag === "Ended") {
-          yield* followUps.send(new CancelFollowUp({ followUpId, attempt, reason: "ruleEnded" }));
+          yield* followUps.send(CancelFollowUp.make({ followUpId, attempt, reason: "ruleEnded" }));
           return { _tag: "Stopped" } as Checked;
         }
         if (rule.status._tag === "Paused") return yield* putOff("paused");
-        const member = yield* members.now({ workspaceId: rule.workspaceId, userId: rule.starter.userId });
+        const member = yield* members.now({
+          workspaceId: rule.workspaceId,
+          userId: rule.starter.userId,
+        });
         if (member._tag === "Gone") {
-          yield* rules.send(new EndFollowUpRule({ ruleId: followUp.ruleId, reason: "starterGone" }));
-          yield* followUps.send(new CancelFollowUp({ followUpId, attempt, reason: "ruleEnded" }));
+          yield* rules.send(
+            EndFollowUpRule.make({ ruleId: followUp.ruleId, reason: "starterGone" }),
+          );
+          yield* followUps.send(CancelFollowUp.make({ followUpId, attempt, reason: "ruleEnded" }));
           return { _tag: "Stopped" } as Checked;
         }
         const workspace = yield* settings.get(Settings.ref(rule.workspaceId));
         const held = isHeld(workspace.approvals, member.permissions, rule.starter.via);
         if (rule.approval._tag !== "Approved" && held) return yield* putOff("notApproved");
         if (rule.trigger._tag === "Likes") {
-          const counted = yield* likes.count({ socialAccountId: followUp.socialAccountId, platformPostId: followUp.platformPostId });
-          if (counted._tag === "NotCounted" || counted.likes < rule.trigger.likes) return yield* putOff("belowThreshold");
+          const counted = yield* likes.count({
+            socialAccountId: followUp.socialAccountId,
+            platformPostId: followUp.platformPostId,
+          });
+          if (counted._tag === "NotCounted" || counted.likes < rule.trigger.likes)
+            return yield* putOff("belowThreshold");
         }
         return { _tag: "Go" } as Checked;
       });
@@ -106,7 +121,12 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
       const checked = yield* Activity.make({ name: "check", success: Checked, execute: check });
       if (checked._tag === "Stopped") return;
 
-      const ask = (followUp: Kept, startedAt: DateTime.Utc, idempotencyKey: string, resume: boolean) => {
+      const ask = (
+        followUp: Kept,
+        startedAt: DateTime.Utc,
+        idempotencyKey: string,
+        resume: boolean,
+      ) => {
         const args = {
           socialAccountId: followUp.socialAccountId,
           followUpId,
@@ -133,7 +153,10 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
           ),
           // The adapter broke during the call: the request may have left.
           Effect.catchDefect(() =>
-            Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Unknown", reason: "adapterFailure" } }),
+            Effect.succeed<Called>({
+              _tag: "Called",
+              outcome: { _tag: "Unknown", reason: "adapterFailure" },
+            }),
           ),
         );
       };
@@ -149,13 +172,22 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
         if (before._tag !== "Kept") return { _tag: "Stopped" } as Called;
         const resumed = found(before);
         if (resumed !== undefined) return yield* resumed;
-        if (before.status._tag !== "Due" || before.status.attempt !== attempt) return { _tag: "Ended" } as Called;
+        if (before.status._tag !== "Due" || before.status.attempt !== attempt)
+          return { _tag: "Ended" } as Called;
         const start = (day: string) =>
-          starting.send(new StartFollowUpCall({ followUpId, attempt, socialAccountDay: socialAccountDayIdOf(before.socialAccountId, day) }));
+          starting.send(
+            StartFollowUpCall.make({
+              followUpId,
+              attempt,
+              socialAccountDay: socialAccountDayIdOf(before.socialAccountId, day),
+            }),
+          );
         // Asked on the day it fell due; past a UTC midnight since, asked again on the day it is made.
         const first = yield* start(before.status.day);
-        const { reply } = first.reply.call._tag === "OtherDay" ? yield* start(first.reply.call.day) : first;
-        if (reply.call._tag === "Go") return yield* ask(before, reply.call.startedAt, reply.call.idempotencyKey, false);
+        const { reply } =
+          first.reply.call._tag === "OtherDay" ? yield* start(first.reply.call.day) : first;
+        if (reply.call._tag === "Go")
+          return yield* ask(before, reply.call.startedAt, reply.call.idempotencyKey, false);
         if (reply.call._tag === "Full") {
           yield* putOff("dailyLimit");
           return { _tag: "Stopped" } as Called;
@@ -166,12 +198,18 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
         return again === undefined ? ({ _tag: "Stopped" } as Called) : yield* again;
       });
 
-      const called = yield* Activity.make({ name: `call/${attempt}`, success: Called, execute: call });
+      const called = yield* Activity.make({
+        name: `call/${attempt}`,
+        success: Called,
+        execute: call,
+      });
       if (called._tag !== "Called") return;
       yield* Activity.make({
         name: `record/${attempt}`,
         success: Schema.Void,
-        execute: followUps.send(new EndFollowUpCall({ followUpId, attempt, outcome: called.outcome })).pipe(Effect.asVoid),
+        execute: followUps
+          .send(EndFollowUpCall.make({ followUpId, attempt, outcome: called.outcome }))
+          .pipe(Effect.asVoid),
       });
     });
   }),

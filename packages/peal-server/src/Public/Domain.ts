@@ -1,13 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
-import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
+import {
+  Forbidden,
+  InvalidRequest,
+  Unauthenticated,
+  WorkspaceNotFound,
+} from "peal-contract/Errors";
+import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Authenticator } from "../Auth/Authenticator.ts";
-import { Forbidden, InvalidRequest, Unauthenticated, WorkspaceNotFound } from "peal-contract/Errors";
 
 // What every handler of the public API shares: who is asking and in which
 // workspace, the headers a call into a model carries, the ids and command
@@ -17,29 +22,41 @@ import { Forbidden, InvalidRequest, Unauthenticated, WorkspaceNotFound } from "p
 /** The errors the session and the permission guards answer, as the contract writes them. */
 export type CommonError = Unauthenticated | Forbidden | WorkspaceNotFound;
 
-const common = (error: { readonly _tag: string }): Effect.Effect<never, CommonError> | undefined => {
+const common = (error: {
+  readonly _tag: string;
+}): Effect.Effect<never, CommonError> | undefined => {
   switch (error._tag) {
     case "Unauthorized":
     case "NotSignedIn":
-      return Effect.fail(new Unauthenticated({}));
+      return Effect.fail(Unauthenticated.make({}));
     case "WorkspaceNotFound":
-      return Effect.fail(new WorkspaceNotFound({}));
+      return Effect.fail(WorkspaceNotFound.make({}));
     case "SecondStepRequired":
       return Effect.fail(
-        new Forbidden({
+        Forbidden.make({
           reason: "secondStepRequired",
-          message: "This workspace requires two-step verification: turn it on for your account, then sign in again.",
+          message:
+            "This workspace requires two-step verification: turn it on for your account, then sign in again.",
         }),
       );
     case "MissingPermission":
       return Effect.fail(
-        new Forbidden({ reason: "missingPermission", permission: (error as { readonly permission?: string }).permission ?? "" }),
+        Forbidden.make({
+          reason: "missingPermission",
+          permission:
+            (
+              error as {
+                readonly permission?: string;
+              }
+            ).permission ?? "",
+        }),
       );
     case "PersonRequired":
       return Effect.fail(
-        new Forbidden({
+        Forbidden.make({
           reason: "personRequired",
-          message: "Only a person in their own session may do this: not an API key, an application, or staff acting as them.",
+          message:
+            "Only a person in their own session may do this: not an API key, an application, or staff acting as them.",
         }),
       );
     default:
@@ -47,11 +64,15 @@ const common = (error: { readonly _tag: string }): Effect.Effect<never, CommonEr
   }
 };
 
-// oxlint-disable-next-line typescript/no-explicit-any -- a contract error's constructor takes its own fields
-type ErrorClass = (new (props: any) => { readonly _tag: string }) & { readonly fields: Record<string, unknown> };
-// oxlint-disable-next-line typescript/no-explicit-any -- a mapping reads the rejection's own fields
+type ErrorClass = (new (props: any) => { readonly _tag: string }) & {
+  readonly fields: Record<string, unknown>;
+};
 type Mapping = ErrorClass | ((rejection: any) => { readonly _tag: string });
-type Produced<M> = M extends new (props: never) => infer I ? I : M extends (rejection: never) => infer O ? O : never;
+type Produced<M> = M extends new (props: never) => infer I
+  ? I
+  : M extends (rejection: never) => infer O
+    ? O
+    : never;
 
 /**
  * A model's rejections, by tag, as the contract's errors: a contract
@@ -63,7 +84,9 @@ type Produced<M> = M extends new (props: never) => infer I ? I : M extends (reje
  */
 export const answer =
   <const Map extends Record<string, Mapping>>(map: Map) =>
-  <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, Produced<Map[keyof Map]> | CommonError, R> =>
+  <A, E, R>(
+    self: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, Produced<Map[keyof Map]> | CommonError, R> =>
     Effect.catch(self, (error): Effect.Effect<never, Produced<Map[keyof Map]> | CommonError> => {
       const tagged = error as { readonly _tag?: unknown };
       if (typeof tagged._tag !== "string") return Effect.die(error);
@@ -89,7 +112,10 @@ export const answer =
  * at all, is the contract's 404 `WorkspaceNotFound`. The model's own session
  * judges the call again.
  */
-export const workspaceOf = Effect.fn(function* (headers: Headers.Headers, asked: string | undefined) {
+export const workspaceOf = Effect.fn(function* (
+  headers: Headers.Headers,
+  asked: string | undefined,
+) {
   return (yield* callerOf(headers, asked, { write: false })).workspaceId;
 });
 
@@ -98,14 +124,20 @@ export const workspaceOf = Effect.fn(function* (headers: Headers.Headers, asked:
  * from one authentication: `write` for a route that changes something,
  * which a read-only credential is refused.
  */
-export const callerOf = Effect.fn(function* (headers: Headers.Headers, asked: string | undefined, options: { readonly write: boolean }) {
+export const callerOf = Effect.fn(function* (
+  headers: Headers.Headers,
+  asked: string | undefined,
+  options: { readonly write: boolean },
+) {
   const authenticator = yield* Authenticator;
   const actor = yield* authenticator.authenticate(headers, options).pipe(answer({}));
   const workspaceId = Option.fromUndefinedOr(asked).pipe(
     Option.orElse(() => (actor._tag === "Member" ? Option.some(actor.workspaceId) : Option.none())),
   );
   if (Option.isNone(workspaceId)) {
-    return yield* new WorkspaceNotFound({ message: "Name the workspace the request acts in with the `Peal-Workspace` header." });
+    return yield* WorkspaceNotFound.make({
+      message: "Name the workspace the request acts in with the `Peal-Workspace` header.",
+    });
   }
   return { actor, workspaceId: WorkspaceId.make(workspaceId.value) };
 });
@@ -116,8 +148,10 @@ export const callerOf = Effect.fn(function* (headers: Headers.Headers, asked: st
  * in that header is replaced, so a caller cannot choose what the audit log
  * says.
  */
-export const atSurface = (surface: "api" | "rpc" | "mcp", headers: Headers.Headers): Headers.Headers =>
-  Headers.set(headers, surfaceHeader, surface);
+export const atSurface = (
+  surface: "api" | "rpc" | "mcp",
+  headers: Headers.Headers,
+): Headers.Headers => Headers.set(headers, surfaceHeader, surface);
 
 const digest = (...parts: ReadonlyArray<string>): string =>
   createHash("sha256").update(parts.join("\u0000")).digest("hex");
@@ -155,11 +189,18 @@ export const idempotency = (
   request: unknown,
   within?: string,
 ): { readonly commandId: string | undefined; readonly idOf: (kind: string) => string } => ({
-  commandId: key === undefined ? undefined : `api-${digest(workspaceId, operation, key, canonical(request))}`,
+  commandId:
+    key === undefined
+      ? undefined
+      : `api-${digest(workspaceId, operation, key, canonical(request))}`,
   idOf: (kind) =>
     key === undefined
       ? randomUUID()
-      : uuidOf(within === undefined ? digest(workspaceId, operation, kind, key) : digest(workspaceId, operation, within, kind, key)),
+      : uuidOf(
+          within === undefined
+            ? digest(workspaceId, operation, kind, key)
+            : digest(workspaceId, operation, within, kind, key),
+        ),
 });
 
 /** A UUID-shaped id from a digest's first 32 hex digits. */
@@ -178,7 +219,7 @@ export const decodeWith =
       Effect.mapError((error) => {
         const issues = issuesOf(error, path);
         const first = issues[0];
-        return new InvalidRequest({
+        return InvalidRequest.make({
           issues,
           ...(first === undefined ? {} : { field: first.path.join(".") }),
         });
@@ -196,7 +237,10 @@ export const issuesOf = (error: Schema.SchemaError, path: ReadonlyArray<string |
       path: [
         ...path,
         ...(issue.path ?? []).map((segment) => {
-          const key: PropertyKey = typeof segment === "object" && segment !== null && "key" in segment ? segment.key : segment;
+          const key: PropertyKey =
+            typeof segment === "object" && segment !== null && "key" in segment
+              ? segment.key
+              : segment;
           return typeof key === "number" ? key : String(key);
         }),
       ],

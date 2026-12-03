@@ -2,7 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { AllowanceClaim } from "../Allowance/Claim.context.ts";
 import { Post } from "../Post/Post.aggregate.ts";
-import { ApprovalRequested, PlanLimitReached, PostScheduled } from "../Post/SchedulePost.command.ts";
+import {
+  ApprovalRequested,
+  PlanLimitReached,
+  PostScheduled,
+} from "../Post/SchedulePost.command.ts";
 import { monthOf } from "../Schedule/Schedule.ts";
 import { MovePost } from "./MovePost.command.ts";
 import { slotIdOf } from "./Slot.id.ts";
@@ -23,11 +27,16 @@ export class Moving extends Domain.Decision(MovePost, {
     if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId) return [];
     const status = s.status;
     const oldSlot = slotIdOf(cmd.queueId, cmd.from);
-    if ((status._tag !== "Scheduled" && status._tag !== "PendingApproval") || status.slot !== oldSlot) return [];
+    if (
+      (status._tag !== "Scheduled" && status._tag !== "PendingApproval") ||
+      status.slot !== oldSlot
+    )
+      return [];
     const month = monthOf(cmd.to);
     if (month !== status.month) {
       const claim = yield* AllowanceClaim;
-      if (claim._tag === "Refused") return yield* new PlanLimitReached({ month: claim.month, reason: claim.reason });
+      if (claim._tag === "Refused")
+        return yield* PlanLimitReached.make({ month: claim.month, reason: claim.reason });
     }
     const schedule = { at: cmd.to, timeZone: cmd.timeZone };
     const slot = slotIdOf(cmd.queueId, cmd.to);
@@ -37,7 +46,7 @@ export class Moving extends Domain.Decision(MovePost, {
     return [
       post.record(
         status._tag === "Scheduled"
-          ? new PostScheduled({
+          ? PostScheduled.make({
               schedule,
               revision,
               slot,
@@ -46,7 +55,7 @@ export class Moving extends Domain.Decision(MovePost, {
               ...(s.scheduledBy === undefined ? {} : { scheduledBy: s.scheduledBy }),
               ...via,
             })
-          : new ApprovalRequested({
+          : ApprovalRequested.make({
               requestId: status.requestId,
               subjectHash: status.subjectHash,
               requestedBy: status.requestedBy,

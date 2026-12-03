@@ -27,23 +27,34 @@ export class RuleFollowUps extends Domain.View(
     keyOf: { FollowUpArmed: ({ event }) => event.ruleId },
     middleware: [Session],
     rejects: [MissingPermission],
-    state: Schema.Struct({ workspaceId: Schema.NullOr(WorkspaceId), followUps: Schema.Array(FollowUpId) }),
+    state: Schema.Struct({
+      workspaceId: Schema.NullOr(WorkspaceId),
+      followUps: Schema.Array(FollowUpId),
+    }),
     initial: { workspaceId: null, followUps: [] },
     evolve: {
       FollowUpArmed: (s, e: FollowUpArmed, { source }) => ({
         workspaceId: e.workspaceId,
-        followUps: [FollowUpId.make(source.id), ...s.followUps.filter((id) => id !== source.id)].slice(0, listedFollowUps),
+        followUps: [
+          FollowUpId.make(source.id),
+          ...s.followUps.filter((id) => id !== source.id),
+        ].slice(0, listedFollowUps),
       }),
     },
   },
-  { description: "The follow-ups a rule armed, newest first, by id; each one's outcome is its FollowUpDetails. Needs post:read." },
+  {
+    description:
+      "The follow-ups a rule armed, newest first, by id; each one's outcome is its FollowUpDetails. Needs post:read.",
+  },
 ) {}
 
 /** A member of the rule's workspace with post:read. */
 export const RuleFollowUpsLive = RuleFollowUps.toLayer(
   Effect.succeed(
     Effect.fn(function* (_request, state) {
-      yield* state === null || state.workspaceId === null ? memberWith(readPosts) : memberWith(readPosts, state.workspaceId);
+      yield* state === null || state.workspaceId === null
+        ? memberWith(readPosts)
+        : memberWith(readPosts, state.workspaceId);
     }),
   ),
 );

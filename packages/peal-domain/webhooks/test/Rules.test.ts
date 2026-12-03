@@ -1,19 +1,35 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { statusAfter } from "../src/Delivery/Attempt.ts";
-import { areAllowed, isAllowedName, isFieldValue, maxHeaderValueLength } from "../src/Endpoint/Headers.ts";
+import {
+  areAllowed,
+  isAllowedName,
+  isFieldValue,
+  maxHeaderValueLength,
+} from "../src/Endpoint/Headers.ts";
 import { wants } from "../src/Endpoint/Listing.ts";
-import { heldSecrets, maxSigningSecrets, rotated, type Secret, SecretId, signingAt } from "../src/Endpoint/Secret.ts";
+import {
+  heldSecrets,
+  maxSigningSecrets,
+  rotated,
+  type Secret,
+  SecretId,
+  signingAt,
+} from "../src/Endpoint/Secret.ts";
 import { hostOf, originOf, parseUrl, Url } from "../src/Endpoint/Url.ts";
-import { bodyOf } from "../src/Event/Body.ts";
+import { bodyOf as writeBody, type Published } from "../src/Event/Body.ts";
 import { Payload, Subscribable, SubscribableType } from "../src/Event/Catalogue.ts";
 import { EventId } from "../src/Event/Event.id.ts";
 import { sampleOf } from "../src/Event/Samples.ts";
 import { maxAttempts, retryDelays } from "../src/Limits.ts";
+
+// The body an event is sent with.
+const bodyOf = (event: Published): string => Effect.runSync(writeBody(event));
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 
@@ -26,12 +42,24 @@ describe("an endpoint's address", () => {
   });
 
   it("is HTTPS on the default port, without credentials, 2,048 characters at most", () => {
-    expect(parseUrl("https://receiver.example:443/hooks")).toEqual({ _tag: "Url", url: "https://receiver.example/hooks" });
+    expect(parseUrl("https://receiver.example:443/hooks")).toEqual({
+      _tag: "Url",
+      url: "https://receiver.example/hooks",
+    });
     expect(parseUrl("http://receiver.example/")).toEqual({ _tag: "Refused", problem: "notHttps" });
-    expect(parseUrl("https://receiver.example:8443/")).toEqual({ _tag: "Refused", problem: "notHttps" });
-    expect(parseUrl("https://synthetic@receiver.example/")).toEqual({ _tag: "Refused", problem: "credentials" });
+    expect(parseUrl("https://receiver.example:8443/")).toEqual({
+      _tag: "Refused",
+      problem: "notHttps",
+    });
+    expect(parseUrl("https://synthetic@receiver.example/")).toEqual({
+      _tag: "Refused",
+      problem: "credentials",
+    });
     expect(parseUrl("receiver.example")).toEqual({ _tag: "Refused", problem: "malformed" });
-    expect(parseUrl(`https://receiver.example/${"a".repeat(2030)}`)).toEqual({ _tag: "Refused", problem: "tooLong" });
+    expect(parseUrl(`https://receiver.example/${"a".repeat(2030)}`)).toEqual({
+      _tag: "Refused",
+      problem: "tooLong",
+    });
   });
 
   it("names its host and origin only", () => {
@@ -43,10 +71,22 @@ describe("an endpoint's address", () => {
 
 describe("an endpoint's headers", () => {
   it("never replace one of Peal's", () => {
-    for (const name of ["Host", "content-type", "Content-Encoding", "Webhook-Signature", "User-Agent", "Cookie", "TE", "Transfer-Encoding", "Expect", "Accept-Encoding"]) {
+    for (const name of [
+      "Host",
+      "content-type",
+      "Content-Encoding",
+      "Webhook-Signature",
+      "User-Agent",
+      "Cookie",
+      "TE",
+      "Transfer-Encoding",
+      "Expect",
+      "Accept-Encoding",
+    ]) {
       expect(isAllowedName(name)).toBe(false);
     }
-    for (const name of ["X-Gateway-Token", "Authorization", "x-route"]) expect(isAllowedName(name)).toBe(true);
+    for (const name of ["X-Gateway-Token", "Authorization", "x-route"])
+      expect(isAllowedName(name)).toBe(true);
   });
 
   it("are tokens, five at most, each named once whatever its case", () => {
@@ -97,7 +137,8 @@ describe("the signing secrets", () => {
 
   it("keeps at most the newest ten secrets signing", () => {
     let secret: Secret = { current: first, previous: null };
-    for (let n = 2; n <= 15; n += 1) secret = rotated(secret, SecretId.make(`secret-${n}`), at("2026-11-30T09:00:00Z"));
+    for (let n = 2; n <= 15; n += 1)
+      secret = rotated(secret, SecretId.make(`secret-${n}`), at("2026-11-30T09:00:00Z"));
     expect(signingAt(secret, at("2026-11-30T09:00:00Z"))).toHaveLength(maxSigningSecrets);
     expect(signingAt(secret, at("2026-11-30T09:00:00Z"))[0]).toBe(SecretId.make("secret-15"));
   });
@@ -112,20 +153,32 @@ describe("the retry schedule", () => {
 
   it("succeeds on any 2xx, fails at once on 410, and for good after the last attempt", () => {
     const now = at("2026-11-30T09:00:00Z");
-    expect(statusAfter(1, now, { _tag: "Answered", status: 299, excerpt: null })._tag).toBe("Succeeded");
-    expect(statusAfter(1, now, { _tag: "Answered", status: 410, excerpt: null })).toEqual({ _tag: "Failed", at: now, reason: "gone" });
+    expect(statusAfter(1, now, { _tag: "Answered", status: 299, excerpt: null })._tag).toBe(
+      "Succeeded",
+    );
+    expect(statusAfter(1, now, { _tag: "Answered", status: 410, excerpt: null })).toEqual({
+      _tag: "Failed",
+      at: now,
+      reason: "gone",
+    });
     expect(statusAfter(1, now, { _tag: "Answered", status: 301, excerpt: null })).toEqual({
       _tag: "Pending",
       nextAttemptAt: at("2026-11-30T09:00:05Z"),
       retryInMillis: 5000,
     });
-    expect(statusAfter(8, now, { _tag: "Unanswered", reason: "refused" })).toEqual({ _tag: "Failed", at: now, reason: "exhausted" });
+    expect(statusAfter(8, now, { _tag: "Unanswered", reason: "refused" })).toEqual({
+      _tag: "Failed",
+      at: now,
+      reason: "exhausted",
+    });
   });
 });
 
 describe("the catalogue", () => {
   it("lists every subscribable type once, in the order of their schemas", () => {
-    expect(Subscribable.map((schema) => schema.fields.type.literal)).toEqual(SubscribableType.literals);
+    expect(Subscribable.map((schema) => schema.fields.type.literal)).toEqual(
+      SubscribableType.literals,
+    );
   });
 
   it("keeps the names of the old catalogue, with `social_account.*` for what it called `channel.*`", () => {
@@ -149,14 +202,27 @@ describe("the catalogue", () => {
   });
 
   it("an endpoint hears what it subscribes to, about its social accounts, while enabled; never a test", () => {
-    const enabled = { status: { _tag: "Enabled" as const }, eventTypes: ["post.failed" as const], socialAccountIds: [SocialAccountId.make("a-1")] };
+    const enabled = {
+      status: { _tag: "Enabled" as const },
+      eventTypes: ["post.failed" as const],
+      socialAccountIds: [SocialAccountId.make("a-1")],
+    };
     expect(wants(enabled, "post.failed", ["a-1", "a-2"])).toBe(true);
     expect(wants(enabled, "post.failed", null)).toBe(true);
     expect(wants(enabled, "post.failed", [])).toBe(false);
     expect(wants(enabled, "post.failed", ["a-2"])).toBe(false);
     expect(wants(enabled, "post.published", ["a-1"])).toBe(false);
     expect(wants(enabled, "webhook.test", null)).toBe(false);
-    expect(wants({ ...enabled, status: { _tag: "Disabled", reason: "manual", at: at("2026-11-30T09:00:00Z") } }, "post.failed", null)).toBe(false);
+    expect(
+      wants(
+        {
+          ...enabled,
+          status: { _tag: "Disabled", reason: "manual", at: at("2026-11-30T09:00:00Z") },
+        },
+        "post.failed",
+        null,
+      ),
+    ).toBe(false);
   });
 });
 

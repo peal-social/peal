@@ -1,11 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { memberActing } from "../Acting.ts";
-import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
-import { AutomationAttached } from "../SocialAccount/AutomationAttached.event.ts";
 import { checkText } from "../Comment/Comment.aggregate.ts";
 import { replyInInbox } from "../Permissions.ts";
 import { automationAllowed } from "../Platform.ts";
+import { AutomationAttached } from "../SocialAccount/AutomationAttached.event.ts";
+import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
 import { AutomationListed } from "../Workspace/AutomationListed.event.ts";
 import { maxAutomations, Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { Automation } from "./Automation.aggregate.ts";
@@ -38,7 +38,7 @@ export class Starting extends Domain.Decision(StartAutomation, {
   decide: Effect.fn(function* ({ automation, workspace, socialAccount }, cmd) {
     const actor = yield* memberActing(replyInInbox, cmd.workspaceId);
     const keywords = keywordsOf(cmd.keywords);
-    const started = new AutomationStarted({
+    const started = AutomationStarted.make({
       workspaceId: cmd.workspaceId,
       scope: cmd.scope,
       keywords,
@@ -53,23 +53,29 @@ export class Starting extends Domain.Decision(StartAutomation, {
         automation.state.reply === cmd.reply &&
         automation.state.keywords.join("\n") === keywords.join("\n");
       if (same) return [];
-      return yield* new AutomationExists({ automationId: cmd.automationId });
+      return yield* AutomationExists.make({ automationId: cmd.automationId });
     }
     const problem = keywordProblemOf(keywords);
-    if (problem !== undefined) return yield* new InvalidKeywords({ problem });
+    if (problem !== undefined) return yield* InvalidKeywords.make({ problem });
     const refused = checkText(cmd.reply, null);
     if (refused !== undefined) return yield* refused;
     if (workspace.state.automations.length >= maxAutomations) {
-      return yield* new TooManyAutomations({ maximum: maxAutomations });
+      return yield* TooManyAutomations.make({ maximum: maxAutomations });
     }
     const known = socialAccount[0];
-    if (known !== undefined && known.state.platform !== null && !automationAllowed(known.state.platform)) {
-      return yield* new AutomationNotPossible({ platform: known.state.platform });
+    if (
+      known !== undefined &&
+      known.state.platform !== null &&
+      !automationAllowed(known.state.platform)
+    ) {
+      return yield* AutomationNotPossible.make({ platform: known.state.platform });
     }
     return [
       automation.record(started),
-      workspace.record(new AutomationListed({ automationId: cmd.automationId })),
-      ...(known === undefined ? [] : [known.record(new AutomationAttached({ automationId: cmd.automationId }))]),
+      workspace.record(AutomationListed.make({ automationId: cmd.automationId })),
+      ...(known === undefined
+        ? []
+        : [known.record(AutomationAttached.make({ automationId: cmd.automationId }))]),
     ];
   }),
 }) {}

@@ -26,11 +26,17 @@ export interface FakeLinkedInComment {
   readonly parent: string | null;
 }
 
-const error = (status: number, code: string): Reply => ({ status, body: { status, code, serviceErrorCode: 100, message: "synthetic message" } });
+const error = (status: number, code: string): Reply => ({
+  status,
+  body: { status, code, serviceErrorCode: 100, message: "synthetic message" },
+});
 
 export const fakeLinkedIn = (
   api: string,
-  apps: { readonly profiles: { readonly id: string; readonly secret: string }; readonly pages: { readonly id: string; readonly secret: string } },
+  apps: {
+    readonly profiles: { readonly id: string; readonly secret: string };
+    readonly pages: { readonly id: string; readonly secret: string };
+  },
   options: { readonly refreshTokens?: boolean; readonly locale?: "string" | "object" } = {},
 ) => {
   let issued = 0;
@@ -40,11 +46,27 @@ export const fakeLinkedIn = (
   let nextComment = 300;
   let nextAsset = 10;
   let videoPolls = 0;
-  const codes = new Map<string, { readonly app: "profiles" | "pages"; readonly redirectUri: string }>();
+  const codes = new Map<
+    string,
+    { readonly app: "profiles" | "pages"; readonly redirectUri: string }
+  >();
   const posts: Array<FakeLinkedInPost> = [];
   const comments: Array<FakeLinkedInComment> = [];
-  const assets = new Map<string, { kind: "image" | "video" | "document"; bytes: number; parts: number; finalized: boolean; polls: number }>();
-  const uploads: Array<{ readonly path: string; readonly size: number; readonly authorized: boolean }> = [];
+  const assets = new Map<
+    string,
+    {
+      kind: "image" | "video" | "document";
+      bytes: number;
+      parts: number;
+      finalized: boolean;
+      polls: number;
+    }
+  >();
+  const uploads: Array<{
+    readonly path: string;
+    readonly size: number;
+    readonly authorized: boolean;
+  }> = [];
   const versions = new Set<string>();
   const page = "urn:li:organization:5511";
   const person = "urn:li:person:synthetic-member";
@@ -58,25 +80,37 @@ export const fakeLinkedIn = (
     return {
       access_token: value,
       expires_in: 5_184_000,
-      scope: app === "profiles" ? "openid,profile,w_member_social" : "r_organization_social,rw_organization_admin,w_organization_social",
+      scope:
+        app === "profiles"
+          ? "openid,profile,w_member_social"
+          : "r_organization_social,rw_organization_admin,w_organization_social",
       ...(withRefresh ? { refresh_token: refresh, refresh_token_expires_in: 31_536_000 } : {}),
     };
   };
-  const appOf = (request: Incoming) => access.get((request.headers["authorization"] ?? "").replace(/^Bearer /u, ""));
+  const appOf = (request: Incoming) =>
+    access.get((request.headers["authorization"] ?? "").replace(/^Bearer /u, ""));
 
   const tokenHandler: Handler = (request) => {
     const fields = new URLSearchParams(request.text);
-    const app = fields.get("client_id") === apps.pages.id ? "pages" : fields.get("client_id") === apps.profiles.id ? "profiles" : null;
+    const app =
+      fields.get("client_id") === apps.pages.id
+        ? "pages"
+        : fields.get("client_id") === apps.profiles.id
+          ? "profiles"
+          : null;
     const secret = app === null ? null : apps[app].secret;
-    if (app === null || fields.get("client_secret") !== secret) return { status: 401, body: { error: "invalid_client" } };
+    if (app === null || fields.get("client_secret") !== secret)
+      return { status: 401, body: { error: "invalid_client" } };
     if (fields.get("grant_type") === "authorization_code") {
       const code = codes.get(fields.get("code") ?? "");
       codes.delete(fields.get("code") ?? "");
-      if (code === undefined || code.app !== app || code.redirectUri !== fields.get("redirect_uri")) return { status: 400, body: { error: "invalid_request" } };
+      if (code === undefined || code.app !== app || code.redirectUri !== fields.get("redirect_uri"))
+        return { status: 400, body: { error: "invalid_request" } };
       return { status: 200, body: token(app) };
     }
     if (fields.get("grant_type") === "refresh_token") {
-      if (refresh === "" || fields.get("refresh_token") !== refresh) return { status: 400, body: { error: "invalid_request" } };
+      if (refresh === "" || fields.get("refresh_token") !== refresh)
+        return { status: 400, body: { error: "invalid_request" } };
       return { status: 200, body: token("pages") };
     }
     return { status: 400, body: { error: "unsupported_grant_type" } };
@@ -90,7 +124,11 @@ export const fakeLinkedIn = (
     if (method === "PUT" && upload !== null) {
       const id = upload[1] ?? "";
       const asset = assets.get(id.replace(/:part\d+$/u, ""));
-      uploads.push({ path, size: request.bytes.byteLength, authorized: request.headers["authorization"] !== undefined });
+      uploads.push({
+        path,
+        size: request.bytes.byteLength,
+        authorized: request.headers["authorization"] !== undefined,
+      });
       if (asset === undefined) return { status: 404 };
       asset.parts += 1;
       return { status: 201, headers: { etag: `"synthetic-etag-${asset.parts}"` } };
@@ -100,7 +138,15 @@ export const fakeLinkedIn = (
     if (path === "/v2/userinfo") {
       // LinkedIn has answered the locale as a string and as an object: either reads.
       const locale = options.locale === "object" ? { country: "US", language: "en" } : "en_US";
-      return { status: 200, body: { sub: "synthetic-member", name: "Synthetic Member", picture: "https://media.linkedin.test/p.png", locale } };
+      return {
+        status: 200,
+        body: {
+          sub: "synthetic-member",
+          name: "Synthetic Member",
+          picture: "https://media.linkedin.test/p.png",
+          locale,
+        },
+      };
     }
     if (request.headers["linkedin-version"] === undefined) return error(400, "VERSION_MISSING");
     // Rest.li 2.0 takes a key in a path with its parentheses escaped (`%28`, `%29`).
@@ -110,13 +156,29 @@ export const fakeLinkedIn = (
       const start = Number(request.query.get("start") ?? "0");
       const all = [
         { organization: page, role: "ADMINISTRATOR", roleAssignee: person, state: "APPROVED" },
-        { organization: "urn:li:organization:9900", role: "ANALYST", roleAssignee: person, state: "APPROVED" },
+        {
+          organization: "urn:li:organization:9900",
+          role: "ANALYST",
+          roleAssignee: person,
+          state: "APPROVED",
+        },
       ];
-      return { status: 200, body: { elements: all.slice(start), paging: { start, count: 100, total: all.length } } };
+      return {
+        status: 200,
+        body: { elements: all.slice(start), paging: { start, count: 100, total: all.length } },
+      };
     }
     if (method === "GET" && path === "/rest/organizations/5511") {
       // A field Peal does not read, in a shape the SDK's description does not give it: the read still goes through.
-      return { status: 200, body: { id: 5511, localizedName: "Synthetic Company", vanityName: "synthetic-company", staffCountRange: { start: 11, end: 50 } } };
+      return {
+        status: 200,
+        body: {
+          id: 5511,
+          localizedName: "Synthetic Company",
+          vanityName: "synthetic-company",
+          staffCountRange: { start: 11, end: 50 },
+        },
+      };
     }
     if (method === "GET" && path === "/rest/organizations") {
       return request.query.get("vanityName") === "synthetic-company"
@@ -124,28 +186,63 @@ export const fakeLinkedIn = (
         : { status: 200, body: { elements: [] } };
     }
     const action = request.query.get("action");
-    const kindOfPath = { "/rest/images": "image", "/rest/videos": "video", "/rest/documents": "document" } as const;
+    const kindOfPath = {
+      "/rest/images": "image",
+      "/rest/videos": "video",
+      "/rest/documents": "document",
+    } as const;
     if (method === "POST" && action === "initializeUpload" && path in kindOfPath) {
       const kind = kindOfPath[path as keyof typeof kindOfPath];
       nextAsset += 1;
       const urn = `urn:li:${kind}:D5${nextAsset}`;
       const body = request.json as { initializeUploadRequest: { fileSizeBytes?: number } };
-      assets.set(urn, { kind, bytes: body.initializeUploadRequest.fileSizeBytes ?? 0, parts: 0, finalized: kind !== "video", polls: 0 });
+      assets.set(urn, {
+        kind,
+        bytes: body.initializeUploadRequest.fileSizeBytes ?? 0,
+        parts: 0,
+        finalized: kind !== "video",
+        polls: 0,
+      });
       if (kind === "video") {
         const size = body.initializeUploadRequest.fileSizeBytes ?? 0;
         const partSize = 4 * 1024 * 1024;
         const instructions = [];
         for (let first = 0, index = 0; first < size; first += partSize, index += 1) {
-          instructions.push({ firstByte: first, lastByte: Math.min(first + partSize, size) - 1, uploadUrl: `${api}/upload/${urn}:part${index}` });
+          instructions.push({
+            firstByte: first,
+            lastByte: Math.min(first + partSize, size) - 1,
+            uploadUrl: `${api}/upload/${urn}:part${index}`,
+          });
         }
-        return { status: 200, body: { value: { video: urn, uploadToken: "synthetic-upload-token", uploadInstructions: instructions.toReversed() } } };
+        return {
+          status: 200,
+          body: {
+            value: {
+              video: urn,
+              uploadToken: "synthetic-upload-token",
+              uploadInstructions: instructions.toReversed(),
+            },
+          },
+        };
       }
-      return { status: 200, body: { value: { [kind]: urn, uploadUrl: `${api}/upload/${urn}`, uploadUrlExpiresAt: 1_900_000_000_000 } } };
+      return {
+        status: 200,
+        body: {
+          value: {
+            [kind]: urn,
+            uploadUrl: `${api}/upload/${urn}`,
+            uploadUrlExpiresAt: 1_900_000_000_000,
+          },
+        },
+      };
     }
     if (method === "POST" && path === "/rest/videos" && action === "finalizeUpload") {
-      const body = request.json as { finalizeUploadRequest: { video: string; uploadedPartIds: Array<string> } };
+      const body = request.json as {
+        finalizeUploadRequest: { video: string; uploadedPartIds: Array<string> };
+      };
       const asset = assets.get(body.finalizeUploadRequest.video);
-      if (asset === undefined || body.finalizeUploadRequest.uploadedPartIds.length !== asset.parts) return error(400, "INVALID_PARTS");
+      if (asset === undefined || body.finalizeUploadRequest.uploadedPartIds.length !== asset.parts)
+        return error(400, "INVALID_PARTS");
       asset.finalized = true;
       return { status: 200, body: {} };
     }
@@ -154,7 +251,10 @@ export const fakeLinkedIn = (
       const asset = assets.get(decodedUrn(processing[2] ?? ""));
       if (asset === undefined) return error(404, "NOT_FOUND");
       asset.polls += 1;
-      return { status: 200, body: { status: asset.polls > videoPolls ? "AVAILABLE" : "PROCESSING" } };
+      return {
+        status: 200,
+        body: { status: asset.polls > videoPolls ? "AVAILABLE" : "PROCESSING" },
+      };
     }
     if (method === "POST" && path === "/rest/posts") {
       const body = request.json as Record<string, unknown>;
@@ -169,7 +269,12 @@ export const fakeLinkedIn = (
       const listed = posts
         .filter((post) => post.body["author"] === request.query.get("author"))
         .toReversed()
-        .map((post) => ({ id: post.urn, commentary: post.body["commentary"], createdAt: post.createdAt, lifecycleState: "PUBLISHED" }));
+        .map((post) => ({
+          id: post.urn,
+          commentary: post.body["commentary"],
+          createdAt: post.createdAt,
+          lifecycleState: "PUBLISHED",
+        }));
       return { status: 200, body: { elements: listed, paging: { start: 0, count: 10 } } };
     }
     const one = /^\/rest\/posts\/(.+)$/u.exec(path);
@@ -192,7 +297,12 @@ export const fakeLinkedIn = (
     if (social !== null) {
       const on = decodedUrn(social[1] ?? "");
       if (method === "POST") {
-        const body = request.json as { actor: string; object: string; parentComment?: string; message: { text: string } };
+        const body = request.json as {
+          actor: string;
+          object: string;
+          parentComment?: string;
+          message: { text: string };
+        };
         nextComment += 1;
         const thread = on.startsWith("urn:li:comment:") ? body.object : on;
         const comment: FakeLinkedInComment = {
@@ -204,9 +314,14 @@ export const fakeLinkedIn = (
           parent: body.parentComment ?? null,
         };
         comments.push(comment);
-        return { status: 201, headers: { "x-restli-id": String(nextComment) }, body: { commentUrn: comment.urn } };
+        return {
+          status: 201,
+          headers: { "x-restli-id": String(nextComment) },
+          body: { commentUrn: comment.urn },
+        };
       }
-      if (!posts.some((post) => post.urn === on) && !comments.some((comment) => comment.urn === on)) return error(404, "NOT_FOUND");
+      if (!posts.some((post) => post.urn === on) && !comments.some((comment) => comment.urn === on))
+        return error(404, "NOT_FOUND");
       const start = Number(request.query.get("start") ?? "0");
       const under = comments.filter((comment) => comment.on === on);
       return {
@@ -218,7 +333,9 @@ export const fakeLinkedIn = (
             created: { time: comment.time },
             message: { text: comment.text },
             ...(comment.parent === null ? {} : { parentComment: comment.parent }),
-            commentsSummary: { aggregatedTotalComments: comments.filter((each) => each.on === comment.urn).length },
+            commentsSummary: {
+              aggregatedTotalComments: comments.filter((each) => each.on === comment.urn).length,
+            },
           })),
           paging: { start, count: 100, total: under.length },
         },
@@ -226,7 +343,9 @@ export const fakeLinkedIn = (
     }
     if (method === "GET" && path === "/rest/organizationalEntityShareStatistics") {
       // A post made under a `ugcPost` URN, named in `ugcPosts=List(…)`.
-      const ugcPost = /^List\((?<urn>urn:li:ugcPost:\d+)\)$/u.exec(request.query.get("ugcPosts") ?? "")?.groups?.["urn"];
+      const ugcPost = /^List\((?<urn>urn:li:ugcPost:\d+)\)$/u.exec(
+        request.query.get("ugcPosts") ?? "",
+      )?.groups?.["urn"];
       if (ugcPost !== undefined) {
         return {
           status: 200,
@@ -235,7 +354,14 @@ export const fakeLinkedIn = (
               {
                 ugcPost,
                 organizationalEntity: page,
-                totalShareStatistics: { clickCount: 2, commentCount: 1, impressionCount: 120, likeCount: 5, shareCount: 0, uniqueImpressionsCount: 100 },
+                totalShareStatistics: {
+                  clickCount: 2,
+                  commentCount: 1,
+                  impressionCount: 120,
+                  likeCount: 5,
+                  shareCount: 0,
+                  uniqueImpressionsCount: 100,
+                },
               },
             ],
           },
@@ -247,12 +373,21 @@ export const fakeLinkedIn = (
           elements: posts.slice(0, 1).map((post) => ({
             share: post.urn,
             organizationalEntity: page,
-            totalShareStatistics: { clickCount: 4, commentCount: 2, impressionCount: 300, likeCount: 9, shareCount: 1, uniqueImpressionsCount: 250, engagement: 0.05 },
+            totalShareStatistics: {
+              clickCount: 4,
+              commentCount: 2,
+              impressionCount: 300,
+              likeCount: 9,
+              shareCount: 1,
+              uniqueImpressionsCount: 250,
+              engagement: 0.05,
+            },
           })),
         },
       };
     }
-    if (method === "GET" && path === `/rest/networkSizes/${encodeURIComponent(page)}`) return { status: 200, body: { firstDegreeSize: 1234 } };
+    if (method === "GET" && path === `/rest/networkSizes/${encodeURIComponent(page)}`)
+      return { status: 200, body: { firstDegreeSize: 1234 } };
     return error(404, "NOT_FOUND");
   };
 
@@ -266,14 +401,25 @@ export const fakeLinkedIn = (
       const app = at.searchParams.get("client_id") === apps.pages.id ? "pages" : "profiles";
       const code = `synthetic-linkedin-code-${codes.size + 1}-${app}`;
       codes.set(code, { app, redirectUri: at.searchParams.get("redirect_uri") ?? "" });
-      return { code, state: at.searchParams.get("state") ?? "", scope: at.searchParams.get("scope") ?? "" };
+      return {
+        code,
+        state: at.searchParams.get("state") ?? "",
+        scope: at.searchParams.get("scope") ?? "",
+      };
     },
     expire: () => {
       access = new Map();
     },
     commentFrom: (on: string, actor: string, text: string) => {
       nextComment += 1;
-      const comment: FakeLinkedInComment = { urn: `urn:li:comment:(urn:li:activity:${on.split(":").at(-1)},${nextComment})`, on, actor, text, time: Date.now(), parent: null };
+      const comment: FakeLinkedInComment = {
+        urn: `urn:li:comment:(urn:li:activity:${on.split(":").at(-1)},${nextComment})`,
+        on,
+        actor,
+        text,
+        time: Date.now(),
+        parent: null,
+      };
       comments.push(comment);
       return comment;
     },

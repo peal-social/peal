@@ -5,5 +5,8 @@ import * as Schema from "effect/Schema";
 export class RecyclingEndsTooSoon extends Domain.Rejection(
   "RecyclingEndsTooSoon",
   { firstDueAt: Schema.DateTimeUtc },
-  { httpApiStatus: 422, description: "The ending leaves no occurrence to make: the next would be due at `firstDueAt`." },
+  {
+    httpApiStatus: 422,
+    description: "The ending leaves no occurrence to make: the next would be due at `firstDueAt`.",
+  },
 ) {}

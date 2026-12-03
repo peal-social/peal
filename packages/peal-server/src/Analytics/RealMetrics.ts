@@ -1,15 +1,15 @@
-import type { Platform } from "peal-domain-analytics/Platform";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
-import { type MetricsAdapter, MetricsAdapters } from "./MetricsAdapters.ts";
-import { tiktokMetricsEntry } from "../Platforms/TikTok/TikTokMetrics.ts";
+import type { Platform } from "peal-domain-analytics/Platform";
 import { blueskyMetricsEntry, mastodonMetricsEntry } from "../Platforms/CountMetrics.ts";
-import { linkedinMetricsEntry } from "../Platforms/LinkedIn/LinkedInMetrics.ts";
-import { pinterestMetricsEntry } from "../Platforms/Pinterest/PinterestMetrics.ts";
-import { xMetricsEntry } from "../Platforms/X/XMetrics.ts";
 import { googleMetrics } from "../Platforms/Google/GoogleRegistries.ts";
+import { linkedinMetricsEntry } from "../Platforms/LinkedIn/LinkedInMetrics.ts";
 import { metaMetricsEntry } from "../Platforms/Meta/MetaMetrics.ts";
+import { pinterestMetricsEntry } from "../Platforms/Pinterest/PinterestMetrics.ts";
+import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
+import { tiktokMetricsEntry } from "../Platforms/TikTok/TikTokMetrics.ts";
+import { xMetricsEntry } from "../Platforms/X/XMetrics.ts";
+import { type MetricsAdapter, MetricsAdapters } from "./MetricsAdapters.ts";
 
 /**
  * The real metrics readers, by platform, over the guarded client
@@ -30,7 +30,12 @@ export const RealMetrics: Layer.Layer<MetricsAdapters, never, PlatformHttp> = La
     // Bluesky and Mastodon, over their adapters' reads.
     Object.assign(adapters, yield* blueskyMetricsEntry, yield* mastodonMetricsEntry);
     // X (where its reads are on), LinkedIn and Pinterest, where their apps are set.
-    Object.assign(adapters, yield* xMetricsEntry, yield* linkedinMetricsEntry, yield* pinterestMetricsEntry);
+    Object.assign(
+      adapters,
+      yield* xMetricsEntry,
+      yield* linkedinMetricsEntry,
+      yield* pinterestMetricsEntry,
+    );
     // YouTube and Google Business Profile, where their Google clients are set.
     Object.assign(adapters, yield* googleMetrics);
     // Facebook Pages, Instagram and Threads, where Meta's apps are set.

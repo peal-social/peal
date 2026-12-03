@@ -12,7 +12,10 @@ import { SocialAccount } from "./SocialAccount.aggregate.ts";
 export class SwitchTelling extends Domain.Policy(
   "SwitchTelling",
   { from: SocialAccount, on: [MessagesTurnedOff] },
-  { description: "Tells the members who may act that a social account's direct messages were turned off." },
+  {
+    description:
+      "Tells the members who may act that a social account's direct messages were turned off.",
+  },
 ) {}
 
 export const SwitchTellingLive = SwitchTelling.toLayer(

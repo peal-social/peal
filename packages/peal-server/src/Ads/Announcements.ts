@@ -1,21 +1,39 @@
-import { Announcements, type Fact } from "peal-domain-ads/Announcements";
-import { Kind } from "peal-domain-notifications/Notice/Kind";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { Announcements, type Fact } from "peal-domain-ads/Announcements";
+import { Kind } from "peal-domain-notifications/Notice/Kind";
+import { UserId } from "peal-domain-shared/User.id";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
 
 const decodeKind = Schema.decodeUnknownEffect(Kind);
 
 /** Currencies without minor units (ISO 4217), whose amounts the email shows with no decimals. */
-const wholeCurrencies: ReadonlySet<string> = new Set(["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"]);
+const wholeCurrencies: ReadonlySet<string> = new Set([
+  "BIF",
+  "CLP",
+  "DJF",
+  "GNF",
+  "ISK",
+  "JPY",
+  "KMF",
+  "KRW",
+  "PYG",
+  "RWF",
+  "UGX",
+  "VND",
+  "VUV",
+  "XAF",
+  "XOF",
+  "XPF",
+]);
 
 type BoostChanged = Extract<Fact, { readonly _tag: "BoostChanged" }>;
 
 /** The catalogue's type for each change: a boost that completed has ended. */
-const typeOf = (change: BoostChanged["change"]) => (change === "completed" ? "boost.ended" : `boost.${change}`);
+const typeOf = (change: BoostChanged["change"]) =>
+  change === "completed" ? "boost.ended" : `boost.${change}`;
 
 /** The notice's change, for those a person must hear of: a member's own stop is not told. */
 const noticed = (change: BoostChanged["change"]) => {
@@ -53,7 +71,10 @@ export const AnnouncementsLive = Layer.effect(
         return yield* issueNotice({
           noticeId: `ads:reconnect:${fact.eventId}`,
           workspaceId: fact.workspaceId,
-          kind: yield* decodeKind({ _tag: "AdConnectionReconnectRequired", network: fact.network }).pipe(Effect.orDie),
+          kind: yield* decodeKind({
+            _tag: "AdConnectionReconnectRequired",
+            network: fact.network,
+          }).pipe(Effect.orDie),
           audience: { author: fact.userId, followers: [], except: null, everyoneWhoMayAct: false },
         });
       }
@@ -91,7 +112,12 @@ export const AnnouncementsLive = Layer.effect(
           endsAt: fact.endsAt,
           reason: fact.reason,
         }).pipe(Effect.orDie),
-        audience: { author: UserId.make(fact.requestedBy), followers: [], except: null, everyoneWhoMayAct: false },
+        audience: {
+          author: UserId.make(fact.requestedBy),
+          followers: [],
+          except: null,
+          everyoneWhoMayAct: false,
+        },
       });
     });
     return Announcements.of({ announce: (fact) => announce(fact).pipe(Effect.provide(context)) });

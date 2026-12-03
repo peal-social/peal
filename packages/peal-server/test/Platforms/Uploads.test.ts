@@ -6,7 +6,14 @@ import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { defaultUploadSlots, holdOn, largeUpload, MediaFiles, streamOf, UploadChunk } from "../../src/Platforms/MediaFiles.ts";
+import {
+  defaultUploadSlots,
+  holdOn,
+  largeUpload,
+  MediaFiles,
+  streamOf,
+  UploadChunk,
+} from "../../src/Platforms/MediaFiles.ts";
 import { Unavailable } from "../../src/Platforms/Refusal/Unavailable.ts";
 import { manyFiles, video, videoBytes } from "./manyFiles.ts";
 
@@ -23,27 +30,29 @@ describe("upload slots", () => {
     assert.strictEqual(defaultUploadSlots(64 * gibibyte), 8);
   });
 
-  it.effect("a large file waits for a slot until the one before lets it go; a small file never waits", () =>
-    Effect.gen(function* () {
-      const files = yield* MediaFiles;
-      const large = yield* files.deliver({ workspaceId: "ws" as never, assetId: video });
-      const big = { ...large, byteSize: largeUpload };
-      const small = { ...large, byteSize: largeUpload - 1 };
-      const hold = holdOn(yield* Semaphore.make(1));
-      const first = yield* Scope.make();
-      yield* hold(big).pipe(Scope.provide(first));
-      const started = yield* Deferred.make<void>();
-      const second = yield* Effect.forkChild(
-        Effect.scoped(hold(big).pipe(Effect.andThen(Deferred.succeed(started, undefined)))),
-      );
-      yield* Effect.yieldNow;
-      assert.isFalse(yield* Deferred.isDone(started));
-      // A picture passes while the slot is taken.
-      yield* Effect.scoped(hold(small));
-      yield* Scope.close(first, Exit.void);
-      yield* Fiber.join(second);
-      assert.isTrue(yield* Deferred.isDone(started));
-    }).pipe(Effect.provide(manyFiles().layer)),
+  it.effect(
+    "a large file waits for a slot until the one before lets it go; a small file never waits",
+    () =>
+      Effect.gen(function* () {
+        const files = yield* MediaFiles;
+        const large = yield* files.deliver({ workspaceId: "ws" as never, assetId: video });
+        const big = { ...large, byteSize: largeUpload };
+        const small = { ...large, byteSize: largeUpload - 1 };
+        const hold = holdOn(yield* Semaphore.make(1));
+        const first = yield* Scope.make();
+        yield* hold(big).pipe(Scope.provide(first));
+        const started = yield* Deferred.make<void>();
+        const second = yield* Effect.forkChild(
+          hold(big).pipe(Effect.andThen(Deferred.succeed(started, undefined)), Effect.scoped),
+        );
+        yield* Effect.yieldNow;
+        assert.isFalse(yield* Deferred.isDone(started));
+        // A picture passes while the slot is taken.
+        yield* Effect.scoped(hold(small));
+        yield* Scope.close(first, Exit.void);
+        yield* Fiber.join(second);
+        assert.isTrue(yield* Deferred.isDone(started));
+      }).pipe(Effect.provide(manyFiles().layer)),
   );
 });
 
@@ -64,16 +73,20 @@ describe("a file streamed", () => {
     }),
   );
 
-  it.effect("a store that answers fewer bytes than asked fails the stream: the body is never shorter than it said", () =>
-    Effect.gen(function* () {
-      const many = manyFiles();
-      const failed = yield* Effect.gen(function* () {
-        const files = yield* MediaFiles;
-        const file = yield* files.deliver({ workspaceId: "ws" as never, assetId: video });
-        // The delivery says more than the store holds.
-        return yield* Stream.runCollect(streamOf(files, { ...file, byteSize: file.byteSize + 10 }).chunks).pipe(Effect.flip);
-      }).pipe(Effect.provide(many.layer), Effect.provideService(UploadChunk, 1024 * 1024));
-      assert.instanceOf(failed, Unavailable);
-    }),
+  it.effect(
+    "a store that answers fewer bytes than asked fails the stream: the body is never shorter than it said",
+    () =>
+      Effect.gen(function* () {
+        const many = manyFiles();
+        const failed = yield* Effect.gen(function* () {
+          const files = yield* MediaFiles;
+          const file = yield* files.deliver({ workspaceId: "ws" as never, assetId: video });
+          // The delivery says more than the store holds.
+          return yield* Stream.runCollect(
+            streamOf(files, { ...file, byteSize: file.byteSize + 10 }).chunks,
+          ).pipe(Effect.flip);
+        }).pipe(Effect.provide(many.layer), Effect.provideService(UploadChunk, 1024 * 1024));
+        assert.instanceOf(failed, Unavailable);
+      }),
   );
 });

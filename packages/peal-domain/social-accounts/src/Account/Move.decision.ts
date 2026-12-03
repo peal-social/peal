@@ -20,17 +20,23 @@ export class Move extends Domain.Decision(MoveAccount, {
   decide: ({ from, to, claim }, cmd) => {
     const account = from.state;
     // Sent again after it committed: the claim there is the new account's.
-    if (claim.state._tag === "Held" && claim.state.accountId === cmd.newAccountId && to.state._tag === "Connected") {
+    if (
+      claim.state._tag === "Held" &&
+      claim.state.accountId === cmd.newAccountId &&
+      to.state._tag === "Connected"
+    ) {
       return [];
     }
-    if (account._tag !== "Connected") return new AccountNotFound({ accountId: cmd.accountId });
-    if (cmd.newAccountId === cmd.accountId) return new AccountIdTaken({ accountId: cmd.newAccountId });
-    if (account.workspaceId === cmd.to) return new AlreadyThere({ accountId: cmd.accountId });
-    if (claim.state._tag === "Held") return new AlreadyConnected({ accountId: claim.state.accountId });
-    if (to.state._tag !== "Absent") return new AccountIdTaken({ accountId: cmd.newAccountId });
+    if (account._tag !== "Connected") return AccountNotFound.make({ accountId: cmd.accountId });
+    if (cmd.newAccountId === cmd.accountId)
+      return AccountIdTaken.make({ accountId: cmd.newAccountId });
+    if (account.workspaceId === cmd.to) return AlreadyThere.make({ accountId: cmd.accountId });
+    if (claim.state._tag === "Held")
+      return AlreadyConnected.make({ accountId: claim.state.accountId });
+    if (to.state._tag !== "Absent") return AccountIdTaken.make({ accountId: cmd.newAccountId });
     return [
       from.record(
-        new AccountDisconnected({
+        AccountDisconnected.make({
           workspaceId: account.workspaceId,
           platform: account.platform,
           claim: account.claim,
@@ -39,7 +45,7 @@ export class Move extends Domain.Decision(MoveAccount, {
         }),
       ),
       to.record(
-        new AccountMovedIn({
+        AccountMovedIn.make({
           from: from.id,
           workspaceId: cmd.to,
           platform: account.platform,
@@ -59,9 +65,14 @@ export class Move extends Domain.Decision(MoveAccount, {
         }),
       ),
       to.record(
-        new AccountConnected({ workspaceId: cmd.to, platform: account.platform, login: account.login, claim: cmd.newClaim }),
+        AccountConnected.make({
+          workspaceId: cmd.to,
+          platform: account.platform,
+          login: account.login,
+          claim: cmd.newClaim,
+        }),
       ),
-      claim.record(new ClaimTaken({ accountId: cmd.newAccountId })),
+      claim.record(ClaimTaken.make({ accountId: cmd.newAccountId })),
     ];
   },
   reply: ({ claim }) => ({ accountId: holderOf(claim) }),

@@ -3,12 +3,12 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { networkAccountOf, workspaceOf } from "../AdAccount/AdAccount.id.ts";
 import { Boost } from "../Boost/Boost.aggregate.ts";
-import { BoostFailed } from "../Boost/BoostFailed.event.ts";
 import type { BoostId } from "../Boost/Boost.id.ts";
+import { BoostFailed } from "../Boost/BoostFailed.event.ts";
 import { type Asked, callInFlight, type FailureReason } from "../Boost/BoostState.ts";
 import { Ceiling } from "../Ceiling/Ceiling.aggregate.ts";
-import { type CeilingState, committedIn, outstanding } from "../Ceiling/CeilingState.ts";
 import { closing } from "../Ceiling/CeilingFold.ts";
+import { type CeilingState, committedIn, outstanding } from "../Ceiling/CeilingState.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { type Modes, spends } from "../Mode.ts";
 import { networkOf } from "../Network.ts";
@@ -31,10 +31,12 @@ export const refusalOf = (
     return "spendingUnavailable";
   }
   const spending = ceiling.spending;
-  if (spending._tag === "Off" || spending.workspaceId !== workspaceOf(boost.order.adAccountId)) return "spendingOff";
+  if (spending._tag === "Off" || spending.workspaceId !== workspaceOf(boost.order.adAccountId))
+    return "spendingOff";
   if (spending.ceiling.currency !== boost.order.currency) return "currencyMismatch";
   for (const month of boost.order.months) {
-    if (committedIn(ceiling, month, boostId) + boost.committed > spending.ceiling.amount) return "ceilingExceeded";
+    if (committedIn(ceiling, month, boostId) + boost.committed > spending.ceiling.amount)
+      return "ceilingExceeded";
   }
   const cap = boost.cap;
   if (cap !== null && cap.spendCap !== null) {
@@ -75,21 +77,37 @@ export class Activation extends Domain.Decision(StartSpending, {
   keyOf: (cmd) => ({ boost: cmd.boostId, ceiling: cmd.networkAccountId }),
   decide: Effect.fn(function* ({ boost, ceiling }, cmd, { now }) {
     const s = boost.state;
-    if (s._tag !== "Asked" || s.status._tag !== "Requested" || s.stopAsked !== null || callInFlight(s) !== undefined) {
+    if (
+      s._tag !== "Asked" ||
+      s.status._tag !== "Requested" ||
+      s.stopAsked !== null ||
+      callInFlight(s) !== undefined
+    ) {
       return [];
     }
-    if (s.objects.campaignId === null || s.objects.adSetId === null || s.objects.adId === null) return [];
+    if (s.objects.campaignId === null || s.objects.adSetId === null || s.objects.adId === null)
+      return [];
     const modes = yield* CurrentModes;
     if (isRefused(s, ceiling.state, cmd.boostId, modes, now)) {
       return [
-        boost.record(new BoostFailed({ reason: reasonOf(s, ceiling.state, cmd.boostId, modes, now), code: null })),
+        boost.record(
+          BoostFailed.make({
+            reason: reasonOf(s, ceiling.state, cmd.boostId, modes, now),
+            code: null,
+          }),
+        ),
         ceiling.record(closing(cmd.boostId)),
       ];
     }
-    return [boost.record(new CallStarted({ seq: s.calls.length + 1, step: "activateCampaign" }))];
+    return [boost.record(CallStarted.make({ seq: s.calls.length + 1, step: "activateCampaign" }))];
   }),
   reply: (_, events) => {
     const started = events.find((event) => event._tag === "CallStarted");
-    return { call: started === undefined ? { _tag: "Stop" as const } : { _tag: "Go" as const, seq: started.seq } };
+    return {
+      call:
+        started === undefined
+          ? { _tag: "Stop" as const }
+          : { _tag: "Go" as const, seq: started.seq },
+    };
   },
 }) {}

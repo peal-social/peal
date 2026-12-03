@@ -23,7 +23,10 @@ export class HoldPlaced extends Domain.Event("HoldPlaced", {
 export class SealedUnderAnotherKey extends Domain.Rejection(
   "SealedUnderAnotherKey",
   { field: Schema.String },
-  { httpApiStatus: 400, description: "A value was sealed under a key that is not this hold's own." },
+  {
+    httpApiStatus: 400,
+    description: "A value was sealed under a key that is not this hold's own.",
+  },
 ) {}
 
 /**

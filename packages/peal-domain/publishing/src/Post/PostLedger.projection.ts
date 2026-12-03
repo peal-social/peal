@@ -47,7 +47,10 @@ export class PostLedger extends Domain.Projection(
       PostTagged,
     ],
   },
-  { description: "Every workspace's posts, their status, social accounts, tags and queue, for the list." },
+  {
+    description:
+      "Every workspace's posts, their status, social accounts, tags and queue, for the list.",
+  },
 ) {}
 
 const targetsOf = (targets: ReadonlyArray<Destination>) =>
@@ -134,7 +137,8 @@ export const PostLedgerLive = PostLedger.toLayer(
       // row to the post's own events.
       rewrite: Effect.fn(function* (batch) {
         for (const input of batch) {
-          if (input.after === undefined && input.before?._tag !== "PostTagged") yield* index.remove(input.key.id);
+          if (input.after === undefined && input.before?._tag !== "PostTagged")
+            yield* index.remove(input.key.id);
         }
       }),
     };

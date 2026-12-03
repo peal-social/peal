@@ -5,8 +5,8 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { readPosts } from "../Permissions.ts";
 import { Post } from "./Post.aggregate.ts";
-import { fold, liveFold, PostState } from "./PostState.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
+import { fold, liveFold, PostState } from "./PostState.ts";
 
 /**
  * A post as its workspace's members read it: what it says, where it stands,
@@ -61,7 +61,8 @@ export class Details extends Domain.View(
 export const DetailsLive = Details.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Created") return yield* new PostNotFound({ postId: request.key.id });
+      if (state === null || state._tag !== "Created")
+        return yield* PostNotFound.make({ postId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

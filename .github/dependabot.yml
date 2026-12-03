@@ -6,9 +6,9 @@
 # updates only: a security update always gets a pull request of its own.
 #
 # Left to hand updates:
-# - not readable by Dependabot, which updates versions and not URLs: Alchemy's
-#   and distilled's packages, pinned by commit on their preview registries,
-#   which the daily upstream-builds.yml moves (scripts/upstream-builds.ts);
+# - the distilled packages that follow an open pull request's build (a URL,
+#   which Dependabot does not read): moved to distilled's release once the
+#   pull request merges (AGENTS.md);
 # - not asked of Dependabot: the dependencies ignored below;
 # - not read by Dependabot: CI's service images and Betterleaks' version and checksum (.github/workflows/ci.yml); each
 #   Dockerfile's `# syntax=` image and the server's `COPY --from` ffmpeg
@@ -84,17 +84,25 @@ updates:
           - n8n-workflow
           - "@n8n/*"
           - eslint
-      # The language service patches TypeScript and ships a build for each
-      # version it supports: the two move together, or `bun install` fails.
+      # The language service patches TypeScript, Oxlint and tsgolint, and
+      # ships a build for each version it supports: they move together, or
+      # `bun install` and `bun run check` fail.
       typescript:
         patterns:
           - typescript
           - "@effect/tsgo"
-      # Effect and its packages, released at one version: the platforms, SQL,
-      # vitest, the atoms and the AI providers (@effect/ai-anthropic,
-      # @effect/ai-openai, @effect/ai-openai-compat) that peal-ai runs on.
-      effect:
+          - oxlint
+          - oxlint-tsgolint
+      # Alchemy, distilled and Effect in one pull request: Alchemy's release
+      # names the Effect it works with (its `effect` peer range), distilled's
+      # SDKs run on the same Effect, and CI says whether the set holds. Each
+      # upstream's packages are released at one version. @effect/tsgo is in
+      # the typescript group above, which comes first.
+      alchemy-effect:
         patterns:
+          - alchemy
+          - "@alchemy.run/*"
+          - "@distilled.cloud/*"
           - effect
           - "@effect/*"
       # peal-sdk's generator. Run `bun nx run peal-sdk:generate` in its pull
@@ -208,8 +216,6 @@ updates:
       lint-tooling:
         patterns:
           - ultracite
-          - oxlint
-          - oxlint-tsgolint
           - oxfmt
           - "@shadcn/lint"
           # Unused files, dependencies and exports (knip.config.ts).

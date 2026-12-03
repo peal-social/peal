@@ -9,7 +9,9 @@ const keyWrap = Layer.unwrap(
   Effect.gen(function* () {
     const root = yield* secretOrStandIn("PEAL_BILLING_ROOT_KEY");
     if (Option.isSome(root)) return Domain.RootKeyWrap(root.value);
-    yield* Effect.logWarning("PEAL_BILLING_ROOT_KEY is not set: the billing model's keys are stored unwrapped");
+    yield* Effect.logWarning(
+      "PEAL_BILLING_ROOT_KEY is not set: the billing model's keys are stored unwrapped",
+    );
     return Domain.NoKeyWrap;
   }),
 ).pipe(Layer.orDie);
@@ -23,4 +25,6 @@ const keyWrap = Layer.unwrap(
  * 32 random bytes as text. Provided to the billing model alone: a model
  * seals with whatever `Domain.Vault` it finds.
  */
-export const BillingVault = Domain.VaultLive.pipe(Layer.provide(Layer.merge(Domain.HostKeyStore, keyWrap)));
+export const BillingVault = Domain.VaultLive.pipe(
+  Layer.provide(Layer.merge(Domain.HostKeyStore, keyWrap)),
+);

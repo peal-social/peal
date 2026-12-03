@@ -7,6 +7,7 @@ import { DraftingLive } from "peal-ai/Drafting.process";
 import { HarnessLive } from "peal-ai/Harness";
 import { HashtaggingLive } from "peal-ai/Hashtagging.process";
 import { AgentHost, PublishingHost } from "peal-ai/Hosts";
+import { Writer, writerOptions } from "peal-ai/Models";
 import { RewritingLive } from "peal-ai/Rewriting.process";
 import { ShorteningLive } from "peal-ai/Shortening.process";
 import { TranslatingLive } from "peal-ai/Translating.process";
@@ -17,7 +18,6 @@ import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { RoundsLive, ServerWriterLive } from "../Assistant/Rounds.ts";
 import { ServerModelsFromConfig } from "../Assistant/ServerModels.ts";
-import { Writer, writerOptions } from "peal-ai/Models";
 import { AgentSession, AgentSessionLive } from "./AgentSession.ts";
 import { ChangesLive } from "./ChangesLive.ts";
 import { SessionsLive } from "./SessionsLive.ts";
@@ -48,7 +48,12 @@ const asSeenBySessions = <H>(key: Context.Key<H, Context.Context<never>>) =>
  * the assistant and asks the server's model or the workspace's own.
  */
 export const ServerHarness = HarnessLive.pipe(
-  Layer.provide(Writer.layer(RoundsLive, writerOptions).pipe(Layer.provide(ServerWriterLive), Layer.provide(ServerModelsFromConfig))),
+  Layer.provide(
+    Writer.layer(RoundsLive, writerOptions).pipe(
+      Layer.provide(ServerWriterLive),
+      Layer.provide(ServerModelsFromConfig),
+    ),
+  ),
 );
 
 /**
@@ -81,7 +86,11 @@ export const hostAgent = <MS, EM, RM, SS, ES, RS, AS, EA, RA, PS, EP, RP, HS, EH
   const core = member.pipe(
     Layer.provideMerge(Agent.layer(AgentHandlers)),
     Layer.provide(Layer.mergeAll(SessionsLive, ChangesLive)),
-    Layer.provide(asSeenBySessions(PublishingHost).pipe(Layer.provide(Layer.mergeAll(publishing, agentSession)))),
+    Layer.provide(
+      asSeenBySessions(PublishingHost).pipe(
+        Layer.provide(Layer.mergeAll(publishing, agentSession)),
+      ),
+    ),
     Layer.provide(access),
     Layer.provide(shared),
   );
@@ -90,10 +99,14 @@ export const hostAgent = <MS, EM, RM, SS, ES, RS, AS, EA, RA, PS, EP, RP, HS, EH
     asSeenBySessions(AgentHost).pipe(Layer.provide(Layer.mergeAll(core, agentSession))),
   );
   const processes = AI.layerInMemory(
-    Layer.mergeAll(AgentLive, RewritingLive, ShorteningLive, TranslatingLive, HashtaggingLive, DraftingLive).pipe(
-      Layer.provide(hosts),
-      Layer.provide(harness),
-    ),
+    Layer.mergeAll(
+      AgentLive,
+      RewritingLive,
+      ShorteningLive,
+      TranslatingLive,
+      HashtaggingLive,
+      DraftingLive,
+    ).pipe(Layer.provide(hosts), Layer.provide(harness)),
   );
   const agent = core.pipe(Layer.provideMerge(processes));
   const clients = AgentApi.layerClientInProcess.pipe(Layer.provide(agent));

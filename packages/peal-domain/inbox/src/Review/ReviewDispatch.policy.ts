@@ -26,9 +26,10 @@ export const ReviewDispatchLive = ReviewDispatch.toLayer(
     const checks = yield* ReviewCheck;
     return Effect.fn(function* ({ source, event }) {
       const input = { reviewId: source.id, replyId: event.replyId };
-      if (event._tag === "ReviewReplyUnconfirmed") return yield* checks.start(event.replyId, input).pipe(Effect.asVoid);
+      if (event._tag === "ReviewReplyUnconfirmed")
+        return yield* checks.start(event.replyId, input).pipe(Effect.asVoid);
       yield* deliveries.start(event.replyId, input);
-      yield* reviews.schedule(new ExpireReview({ reviewId: source.id }), {
+      yield* reviews.schedule(ExpireReview.make({ reviewId: source.id }), {
         after: reviewKeptFor,
         commandId: `expire:${source.id}`,
       });

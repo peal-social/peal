@@ -4,12 +4,17 @@ import { AnalyticsGroup } from "./AnalyticsGroup.ts";
 import { AuditLogsGroup } from "./AuditLogsGroup.ts";
 import { Authentication, RateLimit, RequestValidation } from "./Authentication.ts";
 import { docsLink } from "./docs-link.ts";
+import {
+  QueuesGroup,
+  SignaturesGroup,
+  SocialAccountSetsGroup,
+  TagsGroup,
+} from "./LibraryGroups.ts";
+import { LookupsGroup } from "./LookupsGroup.ts";
 import { MediaGroup } from "./MediaGroup.ts";
-import { QueuesGroup, SignaturesGroup, SocialAccountSetsGroup, TagsGroup } from "./LibraryGroups.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { ShortLinksGroup } from "./ShortLinksGroup.ts";
 import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts";
-import { LookupsGroup } from "./LookupsGroup.ts";
 import { apiVersion } from "./Version.ts";
 import { WebhooksGroup } from "./WebhooksGroup.ts";
 import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";

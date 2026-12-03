@@ -1,10 +1,4 @@
 import type * as Domain from "@alchemy.run/domain";
-import type { Connection, SignedInWith } from "peal-domain-legal/Journal/Connection";
-import { Journal } from "peal-domain-legal/Journal/Journal";
-import type { Actor } from "peal-domain-shared/Actor";
-import { Audited } from "peal-domain-shared/Audit.middleware";
-import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -12,8 +6,15 @@ import * as Exit from "effect/Exit";
 import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import type { Connection, SignedInWith } from "peal-domain-legal/Journal/Connection";
+import { Journal } from "peal-domain-legal/Journal/Journal";
+import type { Actor } from "peal-domain-shared/Actor";
+import { Audited } from "peal-domain-shared/Audit.middleware";
+import { calendarDayOf } from "peal-domain-shared/CalendarDay";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { Auth } from "../Auth/Auth.ts";
 import { clientAddressOf } from "../ClientAddress.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { JournalDays } from "./JournalDays.ts";
 
 /**
@@ -22,8 +23,9 @@ import { JournalDays } from "./JournalDays.ts";
  * data minimisation). Off, nothing is journaled and no hold is placed;
  * what was kept still ends at its term, and answers are still given.
  */
-export const legalRetention = Config.Boolean("PEAL_LEGAL_RETENTION").pipe(Config.withDefault(false));
-
+export const legalRetention = Config.Boolean("PEAL_LEGAL_RETENTION").pipe(
+  Config.withDefault(false),
+);
 
 /** The client's address, from the HTTP request's own headers: see `clientAddressOf`. */
 export const addressOf = clientAddressOf;
@@ -36,7 +38,9 @@ export const addressOf = clientAddressOf;
  */
 const signedInOf = (
   actor: Actor,
-): Option.Option<Pick<Connection, "signedInWith" | "keyId" | "userId" | "impersonatedBy" | "workspaceId">> => {
+): Option.Option<
+  Pick<Connection, "signedInWith" | "keyId" | "userId" | "impersonatedBy" | "workspaceId">
+> => {
   if (actor._tag !== "Member" && actor._tag !== "Person") return Option.none();
   const via = actor.via;
   if (via === undefined) return Option.none();
@@ -59,7 +63,8 @@ const signedInOf = (
  */
 export type ContentApi = Domain.Api.Any | readonly [Domain.Api.Any, ReadonlyArray<string>];
 
-const isNamed = (entry: ContentApi): entry is readonly [Domain.Api.Any, ReadonlyArray<string>] => Array.isArray(entry);
+const isNamed = (entry: ContentApi): entry is readonly [Domain.Api.Any, ReadonlyArray<string>] =>
+  Array.isArray(entry);
 
 /** The rpcs of the content commands, as the middleware sees them. */
 export const contentRpcs = (contentApis: ReadonlyArray<ContentApi>): ReadonlySet<unknown> =>
@@ -69,7 +74,10 @@ export const contentRpcs = (contentApis: ReadonlyArray<ContentApi>): ReadonlySet
       const api: Domain.Api.Any = named ? entry[0] : entry;
       const only: ReadonlyArray<string> | undefined = named ? entry[1] : undefined;
       return api.commands
-        .filter((command: Domain.Api.Any["commands"][number]) => only === undefined || only.includes(command.tag))
+        .filter(
+          (command: Domain.Api.Any["commands"][number]) =>
+            only === undefined || only.includes(command.tag),
+        )
         .map((command: Domain.Api.Any["commands"][number]) => command.rpc);
     }),
   );
@@ -82,9 +90,26 @@ export const contentRpcs = (contentApis: ReadonlyArray<ContentApi>): ReadonlySet
  * content, and are left out (data minimisation).
  */
 export const publishingContent = [
-  "CreatePost", "EditPost", "SchedulePost", "SendPost", "UnschedulePost", "CancelPost", "DeletePost",
-  "RetryTarget", "ConfirmTarget", "UnpublishTarget", "EditTarget", "DropTarget", "LeaveOutRest", "TagPost",
-  "ApprovePost", "RejectPost", "ChooseApprovals", "RevokeLink", "AddComment", "ResolveThread",
+  "CreatePost",
+  "EditPost",
+  "SchedulePost",
+  "SendPost",
+  "UnschedulePost",
+  "CancelPost",
+  "DeletePost",
+  "RetryTarget",
+  "ConfirmTarget",
+  "UnpublishTarget",
+  "EditTarget",
+  "DropTarget",
+  "LeaveOutRest",
+  "TagPost",
+  "ApprovePost",
+  "RejectPost",
+  "ChooseApprovals",
+  "RevokeLink",
+  "AddComment",
+  "ResolveThread",
 ] as const;
 
 /**
@@ -132,11 +157,19 @@ export const journaling =
                 if (Option.isNone(who)) return;
                 const at = yield* DateTime.now;
                 // The line's id is the server's: a client's id never names it.
-                const id = crypto.randomUUID();
-                yield* journal.record({ id, at, address: addressOf(headers, settings), protocol, ...who.value });
+                const id = yield* randomUuid;
+                yield* journal.record({
+                  id,
+                  at,
+                  address: addressOf(headers, settings),
+                  protocol,
+                  ...who.value,
+                });
                 yield* days.open(calendarDayOf(at));
               }).pipe(
-                Effect.catchCause((cause) => Effect.logError("Could not keep a connection that changed content", cause)),
+                Effect.catchCause((cause) =>
+                  Effect.logError("Could not keep a connection that changed content", cause),
+                ),
               );
             return (effect, options) =>
               content.has(options.rpc)

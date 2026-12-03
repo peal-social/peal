@@ -24,6 +24,7 @@ import { CurrentTerms } from "./CurrentTerms.context.ts";
  *
  * It never refuses: what it found is the decision's to judge.
  */
-export class Terms extends RpcMiddleware.Service<Terms, { provides: CurrentTerms; requires: CurrentActor }>()(
-  "Peal/Assistant/Terms",
-) {}
+export class Terms extends RpcMiddleware.Service<
+  Terms,
+  { provides: CurrentTerms; requires: CurrentActor }
+>()("Peal/Assistant/Terms") {}

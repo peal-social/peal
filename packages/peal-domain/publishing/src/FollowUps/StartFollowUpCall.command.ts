@@ -16,13 +16,19 @@ export class FollowUpCallStarted extends Domain.Event("FollowUpCallStarted", {
  * The run reached the follow-up's call on a later UTC day than the one it
  * fell due on: its call counts on `day`, the day it is made.
  */
-export class FollowUpDayTurned extends Domain.Event("FollowUpDayTurned", { attempt: Schema.Int, day: Schema.String }) {}
+export class FollowUpDayTurned extends Domain.Event("FollowUpDayTurned", {
+  attempt: Schema.Int,
+  day: Schema.String,
+}) {}
 
 /** The social account's day counts the follow-up, in the step that starts its call. */
 export class FollowUpCounted extends Domain.Event("FollowUpCounted", { followUpId: FollowUpId }) {}
 
 /** Make the call, started then, under this key. */
-const Go = Schema.TaggedStruct("Go", { startedAt: Schema.DateTimeUtc, idempotencyKey: Schema.String });
+const Go = Schema.TaggedStruct("Go", {
+  startedAt: Schema.DateTimeUtc,
+  idempotencyKey: Schema.String,
+});
 
 /** The social account carried out its 10 follow-ups today: put it off to tomorrow. */
 const Full = Schema.TaggedStruct("Full", {});
@@ -46,5 +52,8 @@ export class StartFollowUpCall extends Domain.Command(
     events: [FollowUpCallStarted, FollowUpCounted, FollowUpDayTurned],
     reply: { call: Schema.Union([Go, Full, Stop, OtherDay]) },
   },
-  { description: "Records that a follow-up's call is about to be made and counts it on the social account's day, or answers that none must be." },
+  {
+    description:
+      "Records that a follow-up's call is about to be made and counts it on the social account's day, or answers that none must be.",
+  },
 ) {}

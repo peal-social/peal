@@ -15,12 +15,9 @@ export interface Hostnames {
 }
 
 /** The host names of an environment, in the order their records are made. */
-export const hostnameKeys = [
-  "app",
-  "site",
-  "docs",
-  "ssh",
-] as const satisfies ReadonlyArray<keyof Hostnames>;
+export const hostnameKeys = ["app", "site", "docs", "ssh"] as const satisfies ReadonlyArray<
+  keyof Hostnames
+>;
 
 /**
  * Where the tunnel's connector reaches each service: the server's loopback
@@ -148,9 +145,7 @@ const edge: Origins = {
 };
 
 /** Each stage's settings: what the Pulumi stacks' files and the Ansible inventory said. */
-export const environmentSettings: Readonly<
-  Record<EnvironmentStage, EnvironmentSettings>
-> = {
+export const environmentSettings: Readonly<Record<EnvironmentStage, EnvironmentSettings>> = {
   sandbox: {
     environment: "sandbox",
     domain: "peal.social",
@@ -209,10 +204,8 @@ export const environmentSettings: Readonly<
 };
 
 /** A host name of the environment: `@` is the bare domain. */
-export const hostOf = (
-  settings: Pick<EnvironmentSettings, "domain">,
-  label: string
-): string => (label === "@" ? settings.domain : `${label}.${settings.domain}`);
+export const hostOf = (settings: Pick<EnvironmentSettings, "domain">, label: string): string =>
+  label === "@" ? settings.domain : `${label}.${settings.domain}`;
 
 export const isEnvironmentStage = (stage: string): stage is EnvironmentStage =>
   (environmentStages as ReadonlyArray<string>).includes(stage);

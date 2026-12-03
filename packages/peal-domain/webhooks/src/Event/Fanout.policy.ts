@@ -23,20 +23,22 @@ export const FanoutLive = Fanout.toLayer(
     return Effect.fn(function* ({ source, event }) {
       for (const endpointId of event.endpointIds) {
         const deliveryId = deliveryIdOf(source.id, endpointId);
-        yield* deliveries.send(
-          new CreateDelivery({
-            deliveryId,
-            workspaceId: event.workspaceId,
-            endpointId,
-            eventId: source.id,
-            type: event.payload.type,
-            resourceId: event.resourceId,
-          }),
-          { commandId: `create:${deliveryId}` },
-        ).pipe(
-          // The id was applied when the policy first ran: that delivery exists.
-          Effect.catchTag("CommandIdReused", () => Effect.void),
-        );
+        yield* deliveries
+          .send(
+            CreateDelivery.make({
+              deliveryId,
+              workspaceId: event.workspaceId,
+              endpointId,
+              eventId: source.id,
+              type: event.payload.type,
+              resourceId: event.resourceId,
+            }),
+            { commandId: `create:${deliveryId}` },
+          )
+          .pipe(
+            // The id was applied when the policy first ran: that delivery exists.
+            Effect.catchTag("CommandIdReused", () => Effect.void),
+          );
       }
     });
   }),

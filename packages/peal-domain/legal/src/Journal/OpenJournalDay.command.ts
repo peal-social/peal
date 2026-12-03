@@ -13,5 +13,8 @@ export class JournalDayOpened extends Domain.Event("JournalDayOpened", {}) {}
 export class OpenJournalDay extends Domain.Command(
   "OpenJournalDay",
   { input: { day: CalendarDay }, events: [JournalDayOpened] },
-  { description: "Marks that the connection journal holds connections of a UTC day, so they go after a year." },
+  {
+    description:
+      "Marks that the connection journal holds connections of a UTC day, so they go after a year.",
+  },
 ) {}

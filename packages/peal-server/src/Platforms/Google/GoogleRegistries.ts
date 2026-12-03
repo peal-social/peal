@@ -41,7 +41,9 @@ export const googleInbox = Effect.gen(function* () {
   const entries: { youtube?: InboxAdapter; googleBusiness?: InboxAdapter } = {};
   if (youtube !== null) {
     const quota = yield* Layer.build(QuotaLedgerFromConfig);
-    entries.youtube = yield* youtubeInbox({ dailyCommentUnits: youtube.dailyCommentUnits }).pipe(Effect.provide(quota));
+    entries.youtube = yield* youtubeInbox({ dailyCommentUnits: youtube.dailyCommentUnits }).pipe(
+      Effect.provide(quota),
+    );
   }
   if (business !== null) entries.googleBusiness = yield* googleBusinessInbox;
   return entries;
@@ -51,7 +53,8 @@ export const googleInbox = Effect.gen(function* () {
 export const googleMetrics = Effect.gen(function* () {
   const entries: { youtube?: MetricsAdapter; googleBusiness?: MetricsAdapter } = {};
   if ((yield* youtubeSettings) !== null) entries.youtube = yield* youtubeMetrics;
-  if ((yield* googleBusinessSettings) !== null) entries.googleBusiness = yield* googleBusinessMetrics;
+  if ((yield* googleBusinessSettings) !== null)
+    entries.googleBusiness = yield* googleBusinessMetrics;
   return entries;
 }).pipe(Effect.orDie);
 

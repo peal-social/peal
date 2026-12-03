@@ -18,7 +18,12 @@ export const cliClientId = "peal-cli";
  *   accounts, beside `workspace:publish`, spending within the owner's
  *   ceiling.
  */
-export const workspaceScopes = ["workspace:read", "workspace:write", "workspace:publish", "workspace:ads"] as const;
+export const workspaceScopes = [
+  "workspace:read",
+  "workspace:write",
+  "workspace:publish",
+  "workspace:ads",
+] as const;
 export type WorkspaceScope = (typeof workspaceScopes)[number];
 
 /** Every scope a client may ask for: the OpenID ones describe the person, `offline_access` renews tokens. */
@@ -28,7 +33,13 @@ export const oauthScopes = ["openid", "profile", "email", "offline_access", ...w
 export const cliScopes = ["offline_access", ...workspaceScopes];
 
 /** What a client that registers itself gets unless it asks for more. */
-export const registrationDefaultScopes = ["openid", "profile", "email", "offline_access", "workspace:read"];
+export const registrationDefaultScopes = [
+  "openid",
+  "profile",
+  "email",
+  "offline_access",
+  "workspace:read",
+];
 
 /** What a client that registers itself may ask for besides; the person agrees to each on the consent page. */
 export const registrationAllowedScopes = ["workspace:write", "workspace:publish", "workspace:ads"];
@@ -46,7 +57,8 @@ export const mcpPaths = [mcpPath, "/api/mcp"] as const;
 export type McpPath = (typeof mcpPaths)[number];
 
 /** Whether a request's path is the MCP endpoint's, at either address. */
-export const isMcpPath = (path: string): boolean => mcpPaths.some((each) => path === each || path.startsWith(`${each}/`));
+export const isMcpPath = (path: string): boolean =>
+  mcpPaths.some((each) => path === each || path.startsWith(`${each}/`));
 
 /** Where the OAuth issuer, Better Auth, lives under `PUBLIC_URL`. */
 export const issuerOf = (publicUrl: string) => `${publicUrl}/api/auth`;
@@ -58,7 +70,8 @@ export const apiResourceOf = (publicUrl: string) => `${publicUrl}/api`;
 export const mcpResourceOf = (publicUrl: string, path: McpPath = mcpPath) => `${publicUrl}${path}`;
 
 /** The MCP endpoint at each of its paths: a token for either acts there. */
-export const mcpResourcesOf = (publicUrl: string): ReadonlyArray<string> => mcpPaths.map((path) => mcpResourceOf(publicUrl, path));
+export const mcpResourcesOf = (publicUrl: string): ReadonlyArray<string> =>
+  mcpPaths.map((path) => mcpResourceOf(publicUrl, path));
 
 /** The access token claim naming the workspace a token is bound to. */
 export const workspaceClaim = "workspace_id";
@@ -95,7 +108,9 @@ export const entersWorkspaces = (scopes: ReadonlyArray<string>) =>
 
 /** Whether a grant is Peal's own command line's, signed in at a terminal and bound to no workspace. */
 export const isCommandLine = (grant: OAuthGrant) =>
-  grant.clientId === cliClientId && grant.workspaceId === undefined && entersWorkspaces(grant.scopes);
+  grant.clientId === cliClientId &&
+  grant.workspaceId === undefined &&
+  entersWorkspaces(grant.scopes);
 
 const reads = (permission: string) => permission.endsWith(":read");
 
@@ -129,7 +144,9 @@ export const scopesFor = (permission: string): ReadonlyArray<WorkspaceScope> => 
   if (permission === "ads:spend") return ["workspace:ads", "workspace:publish"];
   if (publishingPermissions.has(permission)) return ["workspace:publish"];
   if (reads(permission)) return ["workspace:read"];
-  return adsPermissions.has(permission) ? ["workspace:write", "workspace:ads"] : ["workspace:write"];
+  return adsPermissions.has(permission)
+    ? ["workspace:write", "workspace:ads"]
+    : ["workspace:write"];
 };
 
 /**

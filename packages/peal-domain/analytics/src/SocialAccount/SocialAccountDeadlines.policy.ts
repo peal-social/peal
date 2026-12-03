@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { ledgerWait } from "../Schedule.ts";
-import { SocialAccount } from "./SocialAccount.aggregate.ts";
-import { SocialAccountLedger } from "./SocialAccountLedger.projection.ts";
 import { SocialAccountRefreshed } from "./RecordSocialAccountRefresh.command.ts";
 import { RefreshSocialAccount } from "./RefreshSocialAccount.command.ts";
+import { SocialAccount } from "./SocialAccount.aggregate.ts";
+import { SocialAccountLedger } from "./SocialAccountLedger.projection.ts";
 import { SocialAccountTracked } from "./TrackSocialAccount.command.ts";
 
 /**
@@ -30,19 +30,28 @@ export const SocialAccountDeadlinesLive = SocialAccountDeadlines.toLayer(
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event._tag === "SocialAccountTracked") {
         yield* ledger
-          .caughtUp({ stream: envelope.stream, version: envelope.seq, events: [event] }, { timeout: ledgerWait })
+          .caughtUp(
+            { stream: envelope.stream, version: envelope.seq, events: [event] },
+            { timeout: ledgerWait },
+          )
           .pipe(
             Effect.catchTag("ConsistencyTimeout", () =>
-              Effect.logWarning("A social account's first refresh is armed before its ledger row was written", {
-                socialAccountId: source.id,
-              }),
+              Effect.logWarning(
+                "A social account's first refresh is armed before its ledger row was written",
+                {
+                  socialAccountId: source.id,
+                },
+              ),
             ),
           );
       }
-      yield* socialAccounts.schedule(new RefreshSocialAccount({ socialAccountId: source.id, due: event.next }), {
-        at: event.next,
-        commandId: `refresh:${source.id}`,
-      });
+      yield* socialAccounts.schedule(
+        RefreshSocialAccount.make({ socialAccountId: source.id, due: event.next }),
+        {
+          at: event.next,
+          commandId: `refresh:${source.id}`,
+        },
+      );
     });
   }),
 );

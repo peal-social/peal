@@ -9,7 +9,10 @@ import type { Violation } from "../Rules/Violation.ts";
  * given. Whether they are its platform's, and complete, is checked when a
  * post that took them gets its time.
  */
-export const SocialAccountOptions = Schema.Struct({ socialAccountId: SocialAccountId, options: TargetOptionsSchema });
+export const SocialAccountOptions = Schema.Struct({
+  socialAccountId: SocialAccountId,
+  options: TargetOptionsSchema,
+});
 export type SocialAccountOptions = typeof SocialAccountOptions.Type;
 
 /**
@@ -18,7 +21,9 @@ export type SocialAccountOptions = typeof SocialAccountOptions.Type;
  * them would depend on, and which may be deleted meanwhile. Each such
  * option is invalid there, as the old server's `checkSavedOptions` said.
  */
-export const savedOptionViolations = (saved: ReadonlyArray<SocialAccountOptions>): ReadonlyArray<Violation> =>
+export const savedOptionViolations = (
+  saved: ReadonlyArray<SocialAccountOptions>,
+): ReadonlyArray<Violation> =>
   saved.flatMap(({ socialAccountId, options }) =>
     filesNamedBy(options).map((named) => ({
       _tag: "optionInvalid" as const,

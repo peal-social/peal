@@ -1,13 +1,13 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
-import * as Option from "effect/Option";
-import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
 import { ThreadId } from "../Thread/Thread.id.ts";
 import { CommentId } from "./Comment.id.ts";
 
@@ -95,9 +95,14 @@ export class CommentStore extends Context.Service<
   {
     readonly write: (read: Read) => Effect.Effect<void>;
     readonly retract: (threadId: ThreadId, at: DateTime.Utc) => Effect.Effect<void>;
-    readonly facts: (commentIds: ReadonlyArray<CommentId>) => Effect.Effect<ReadonlyArray<CommentFact>>;
+    readonly facts: (
+      commentIds: ReadonlyArray<CommentId>,
+    ) => Effect.Effect<ReadonlyArray<CommentFact>>;
     readonly expire: (threadId: ThreadId, at: DateTime.Utc) => Effect.Effect<void>;
-    readonly forgetSocialAccount: (socialAccountId: SocialAccountId, boundsKeeping: boolean) => Effect.Effect<void>;
+    readonly forgetSocialAccount: (
+      socialAccountId: SocialAccountId,
+      boundsKeeping: boolean,
+    ) => Effect.Effect<void>;
     readonly removeThread: (threadId: ThreadId) => Effect.Effect<void>;
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
     /** How the workspace dealt with a comment, as the `Marking` projection writes it: answered, archived. */
@@ -140,7 +145,11 @@ export interface CommentRows {
  * out or may have, nobody archived it, and the social account did not answer it on
  * the platform itself (one of its comments names it as its parent).
  */
-export const unanswered = (fact: CommentFact, thread: ReadonlyArray<CommentFact>, mark: Mark | undefined): boolean =>
+export const unanswered = (
+  fact: CommentFact,
+  thread: ReadonlyArray<CommentFact>,
+  mark: Mark | undefined,
+): boolean =>
   mark?.answered !== true &&
   mark?.archived !== true &&
   !thread.some((other) => other.fromSocialAccount && other.parentId === fact.platformCommentId);
@@ -154,7 +163,9 @@ const forgotten = (fact: CommentFact, expiredAt: DateTime.Utc | null): CommentFa
 });
 
 /** A store in memory, for stories and the local entry. Returns the layer and its rows, to look at. */
-export const memoryCommentStore = (shared: CommentRows = { facts: new Map(), marks: new Map() }) => {
+export const memoryCommentStore = (
+  shared: CommentRows = { facts: new Map(), marks: new Map() },
+) => {
   const rows = shared.facts;
   const marks = shared.marks;
   const layer = Layer.succeed(CommentStore, {
@@ -175,13 +186,19 @@ export const memoryCommentStore = (shared: CommentRows = { facts: new Map(), mar
               writtenAt: fact.writtenAt,
               shown: fact.shown,
               expired: fact.expiredAt !== null,
-              answered: !unanswered(fact, thread, mark === undefined ? undefined : { ...mark, archived: false }),
+              answered: !unanswered(
+                fact,
+                thread,
+                mark === undefined ? undefined : { ...mark, archived: false },
+              ),
               archived: mark?.archived ?? false,
             };
             return { at: fact.writtenAt, id: fact.commentId as string, row };
           })
           .sort(newestFirst)
-          .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));
+          .filter((entry) =>
+            Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),
+          );
         const entries = all.slice(0, page.take);
         const last = entries.at(-1);
         return {
@@ -204,32 +221,41 @@ export const memoryCommentStore = (shared: CommentRows = { facts: new Map(), mar
         }
         if (!read.complete) return;
         for (const [id, row] of rows) {
-          if (row.threadId === read.threadId && !seen.has(id) && row.shown) rows.set(id, forgotten(row, null));
+          if (row.threadId === read.threadId && !seen.has(id) && row.shown)
+            rows.set(id, forgotten(row, null));
         }
       }),
     retract: (threadId, at) =>
       Effect.sync(() => {
         for (const [id, row] of rows) {
-          if (row.threadId === threadId && DateTime.toEpochMillis(row.receivedAt) === DateTime.toEpochMillis(at)) {
+          if (
+            row.threadId === threadId &&
+            DateTime.toEpochMillis(row.receivedAt) === DateTime.toEpochMillis(at)
+          ) {
             rows.delete(id);
           }
         }
       }),
     facts: (ids) =>
-      Effect.sync(() => ids.flatMap((id) => {
-        const row = rows.get(id);
-        return row === undefined ? [] : [row];
-      })),
+      Effect.sync(() =>
+        ids.flatMap((id) => {
+          const row = rows.get(id);
+          return row === undefined ? [] : [row];
+        }),
+      ),
     expire: (threadId, at) =>
       Effect.sync(() => {
         for (const [id, row] of rows) {
-          if (row.threadId === threadId && row.shown && row.expiredAt === null) rows.set(id, forgotten(row, at));
+          if (row.threadId === threadId && row.shown && row.expiredAt === null)
+            rows.set(id, forgotten(row, at));
         }
       }),
     forgetSocialAccount: (socialAccountId, boundsKeeping) =>
       Effect.sync(() => {
         if (!boundsKeeping) return;
-        for (const [id, row] of rows) if (row.socialAccountId === socialAccountId && row.shown) rows.set(id, forgotten(row, null));
+        for (const [id, row] of rows)
+          if (row.socialAccountId === socialAccountId && row.shown)
+            rows.set(id, forgotten(row, null));
       }),
     removeThread: (threadId) =>
       Effect.sync(() => {

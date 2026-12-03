@@ -5,8 +5,8 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { FeedAddress } from "./Address.ts";
-import { FeedAddressRefused } from "./FeedAddressRefused.rejection.ts";
 import { FeedId } from "./Feed.id.ts";
+import { FeedAddressRefused } from "./FeedAddressRefused.rejection.ts";
 import { FeedNotFound } from "./FeedNotFound.rejection.ts";
 import { FeedReadsLimited, ReadAsked } from "./Follows.aggregate.ts";
 

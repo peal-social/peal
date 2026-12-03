@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ThreadEnded } from "./ThreadEnded.event.ts";
 import { ThreadId } from "./Thread.id.ts";
+import { ThreadEnded } from "./ThreadEnded.event.ts";
 
 /**
  * Stop reading a thread: Peal deleted its post from the platform

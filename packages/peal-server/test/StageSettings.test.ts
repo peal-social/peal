@@ -16,13 +16,16 @@ describe("the stages' settings", () => {
     expect(local["PEAL_ADS_NETWORKS"]).toBe("meta");
   });
 
-  it.each(["sandbox", "production"])("keep every test route and fake off on the %s stage", (stage) => {
-    const environment = serverEnvironment(settingsOf(stage));
-    expect(environment["PEAL_TEST_ROUTES"]).toBe("off");
-    expect(environment["SHORT_LINKS_TEST_ROUTES"]).toBe("off");
-    expect(environment["PEAL_FAKE_PLATFORM"]).toBe("off");
-    expect(environment["PEAL_ADS"]).toBeUndefined();
-  });
+  it.each(["sandbox", "production"])(
+    "keep every test route and fake off on the %s stage",
+    (stage) => {
+      const environment = serverEnvironment(settingsOf(stage));
+      expect(environment["PEAL_TEST_ROUTES"]).toBe("off");
+      expect(environment["SHORT_LINKS_TEST_ROUTES"]).toBe("off");
+      expect(environment["PEAL_FAKE_PLATFORM"]).toBe("off");
+      expect(environment["PEAL_ADS"]).toBeUndefined();
+    },
+  );
 
   it("leave the web app to a server's stage: a developer's stage has no edge to reach it by", () => {
     expect(settingsOf("live_synthetic_checkout").web).toBe(false);
@@ -90,9 +93,15 @@ describe("a self-hoster's stage", () => {
   });
 
   it("refuses to deploy without the address people reach it at, or a sender", () => {
-    expect(() => settingsOf("ours", { PEAL_STAGE_KIND: "self-host", MAIL_FROM: given.MAIL_FROM })).toThrow("PUBLIC_URL");
-    expect(() => settingsOf("ours", { PEAL_STAGE_KIND: "self-host", PUBLIC_URL: given.PUBLIC_URL })).toThrow("MAIL_FROM");
-    expect(() => settingsOf("ours", { ...given, PUBLIC_URL: "peal.example.com" })).toThrow("PUBLIC_URL");
+    expect(() =>
+      settingsOf("ours", { PEAL_STAGE_KIND: "self-host", MAIL_FROM: given.MAIL_FROM }),
+    ).toThrow("PUBLIC_URL");
+    expect(() =>
+      settingsOf("ours", { PEAL_STAGE_KIND: "self-host", PUBLIC_URL: given.PUBLIC_URL }),
+    ).toThrow("MAIL_FROM");
+    expect(() => settingsOf("ours", { ...given, PUBLIC_URL: "peal.example.com" })).toThrow(
+      "PUBLIC_URL",
+    );
   });
 
   it("gives its proxy a share of the server's memory", () => {
@@ -103,7 +112,14 @@ describe("a self-hoster's stage", () => {
 
   it("puts Caddy in front of the web app, at the address people reach, in words free of spaces", () => {
     const command = proxyCommand(settingsOf("ours", given).publicUrl);
-    expect(command).toStrictEqual(["caddy", "reverse-proxy", "--from", "https://peal.example.com", "--to", "http://web:3001"]);
+    expect(command).toStrictEqual([
+      "caddy",
+      "reverse-proxy",
+      "--from",
+      "https://peal.example.com",
+      "--to",
+      "http://web:3001",
+    ]);
     expect(command.some((word) => word.includes(" "))).toBe(false);
   });
 });

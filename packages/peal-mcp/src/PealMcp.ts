@@ -1,26 +1,26 @@
 import * as DomainAi from "@alchemy.run/domain/Ai";
-import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
-import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
-import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
-import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
-import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
-import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
-import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
-import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
-import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
-import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as McpProtocol from "effect/ai/McpProtocol";
+import * as McpServer from "effect/ai/McpServer";
 import * as Tool from "effect/ai/Tool";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
-import * as Option from "effect/Option";
-import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
-import * as McpServer from "effect/ai/McpServer";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
 
 /**
  * What an agent gets of the short links: the workspace's default, which it
@@ -37,7 +37,9 @@ export const shortLinksTools = [
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof ShortLinksApi>>;
 
 /** What an agent gets of the audit logs: the list. */
-export const auditLogsTools = ["List"] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AuditLogsApi>>;
+export const auditLogsTools = ["List"] as const satisfies ReadonlyArray<
+  DomainAi.Exposable<typeof AuditLogsApi>
+>;
 
 /** What an agent gets of billing: where the customer stands and a month's usage. Spend caps are a person's to set. */
 export const billingTools = ["Standing.get", "Usage.get"] as const satisfies ReadonlyArray<
@@ -58,9 +60,12 @@ export const socialAccountsTools = ["Roster.get", "Details.get"] as const satisf
  * workspace's storage, and describing a file. Uploading sends bytes, which
  * an agent's tool call does not carry; deleting is a person's.
  */
-export const mediaTools = ["List", "Details.get", "Usage.get", "DescribeAsset"] as const satisfies ReadonlyArray<
-  DomainAi.Exposable<typeof MediaApi>
->;
+export const mediaTools = [
+  "List",
+  "Details.get",
+  "Usage.get",
+  "DescribeAsset",
+] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof MediaApi>>;
 
 /**
  * What an agent gets of publishing: writing, checking, copying, scheduling,
@@ -188,9 +193,13 @@ export const blogsTools = [
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof BlogsApi>>;
 
 /** What an agent gets of webhooks: the endpoints, the delivery log, a test event and resending. Secrets, changes and deletions are a person's. */
-export const webhooksTools = ["SendTest", "ResendDelivery", "Endpoints.get", "Standing.get", "List"] as const satisfies ReadonlyArray<
-  DomainAi.Exposable<typeof WebhooksApi>
->;
+export const webhooksTools = [
+  "SendTest",
+  "ResendDelivery",
+  "Endpoints.get",
+  "Standing.get",
+  "List",
+] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof WebhooksApi>>;
 
 /** What an agent gets of the assistant: the providers and a generation's progress. Starting one spends; choosing a model is configuration. */
 export const assistantTools = ["Providers.get", "Progress.get"] as const satisfies ReadonlyArray<
@@ -218,7 +227,10 @@ const headers = Effect.map(Effect.serviceOption(HttpServerRequest), (request) =>
 export const ShortLinksTools = DomainAi.toMcp(ShortLinksApi, { expose: shortLinksTools, headers });
 export const AuditLogsTools = DomainAi.toMcp(AuditLogsApi, { expose: auditLogsTools, headers });
 export const BillingTools = DomainAi.toMcp(BillingApi, { expose: billingTools, headers });
-export const SocialAccountsTools = DomainAi.toMcp(SocialAccountsApi, { expose: socialAccountsTools, headers });
+export const SocialAccountsTools = DomainAi.toMcp(SocialAccountsApi, {
+  expose: socialAccountsTools,
+  headers,
+});
 export const MediaTools = DomainAi.toMcp(MediaApi, { expose: mediaTools, headers });
 export const PublishingTools = DomainAi.toMcp(PublishingApi, { expose: publishingTools, headers });
 export const InboxTools = DomainAi.toMcp(InboxApi, { expose: inboxTools, headers });
@@ -260,9 +272,13 @@ export const listing = () =>
 
 /** One MCP server named `peal`, Streamable HTTP at `path` on the server's router. */
 export const transport = (path: `/${string}` = "/mcp") =>
-  McpServer.layerHttp({ name: "peal", version: "0.0.0", path, protocols: [McpProtocol.v2025_11_25] });
+  McpServer.layerHttp({
+    name: "peal",
+    version: "0.0.0",
+    path,
+    protocols: [McpProtocol.v2025_11_25],
+  });
 
-// oxlint-disable-next-line typescript/no-explicit-any -- a host's services are whatever its model provides
 type Host = Layer.Layer<any, any, never>;
 
 /** A domain's tools over its host, when that model is hosted. */

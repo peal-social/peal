@@ -1,18 +1,18 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { Announcements } from "../Announcements.ts";
 import { Customer } from "../Customer/Customer.aggregate.ts";
 import { ConfirmationAwaited } from "./AwaitConfirmation.command.ts";
+import { ClaimAcknowledgement } from "./ClaimAcknowledgement.command.ts";
 import { ContractRequest } from "./ContractRequest.aggregate.ts";
 import { RequestRefused } from "./DecideRequest.command.ts";
 import { RequestLeftToStaff } from "./LeaveToStaff.command.ts";
-import { RequestApplied } from "./RecordApplied.command.ts";
-import { type Acknowledged, RequestMail } from "./RequestMail.external.ts";
-import { ClaimAcknowledgement } from "./ClaimAcknowledgement.command.ts";
 import { LeaveToStaff } from "./LeaveToStaff.command.ts";
 import { Recipient } from "./Recipient.aggregate.ts";
+import { RequestApplied } from "./RecordApplied.command.ts";
+import { type Acknowledged, RequestMail } from "./RequestMail.external.ts";
 import { SealedIdentity } from "./Sender.ts";
-import * as Option from "effect/Option";
 
 /**
  * Whenever a request moves on, tell whom it concerns: a form's sender, by
@@ -24,8 +24,14 @@ import * as Option from "effect/Option";
  */
 export class RequestTelling extends Domain.Policy(
   "RequestTelling",
-  { from: ContractRequest, on: [ConfirmationAwaited, RequestLeftToStaff, RequestApplied, RequestRefused] },
-  { description: "Acknowledges a form's request to its sender, and tells the members who manage billing of an applied one." },
+  {
+    from: ContractRequest,
+    on: [ConfirmationAwaited, RequestLeftToStaff, RequestApplied, RequestRefused],
+  },
+  {
+    description:
+      "Acknowledges a form's request to its sender, and tells the members who manage billing of an applied one.",
+  },
 ) {}
 
 export const RequestTellingLive = RequestTelling.toLayer(
@@ -55,25 +61,32 @@ export const RequestTellingLive = RequestTelling.toLayer(
         // At most five acknowledgements a day to one address: past them, nothing is sent, and a
         // request that needed its link is left to staff.
         const claimed = yield* recipients
-          .send(new ClaimAcknowledgement({ recipient: sender.recipient, claim: `${source.id}:${outcome}` }))
+          .send(
+            ClaimAcknowledgement.make({
+              recipient: sender.recipient,
+              claim: `${source.id}:${outcome}`,
+            }),
+          )
           .pipe(
             Effect.as(true),
             Effect.catchTag("AcknowledgementsWithheld", () =>
-              (outcome === "confirm" ? requests.send(new LeaveToStaff({ requestId: source.id, why: "withheld" })) : Effect.void).pipe(
-                Effect.as(false),
-              ),
+              (outcome === "confirm"
+                ? requests.send(LeaveToStaff.make({ requestId: source.id, why: "withheld" }))
+                : Effect.void
+              ).pipe(Effect.as(false)),
             ),
           );
-        if (claimed && Option.isSome(identity)) yield* mail.acknowledge({
-          requestId: source.id,
-          kind,
-          sender: { ...identity.value, locale: sender.locale },
-          receivedAt,
-          desiredAt: request.desiredAt,
-          outcome,
-          effectiveAt: event._tag === "RequestApplied" ? event.effectiveAt : null,
-          refunded: event._tag === "RequestApplied" ? event.refunded : null,
-        });
+        if (claimed && Option.isSome(identity))
+          yield* mail.acknowledge({
+            requestId: source.id,
+            kind,
+            sender: { ...identity.value, locale: sender.locale },
+            receivedAt,
+            desiredAt: request.desiredAt,
+            outcome,
+            effectiveAt: event._tag === "RequestApplied" ? event.effectiveAt : null,
+            refunded: event._tag === "RequestApplied" ? event.refunded : null,
+          });
       }
       if (event._tag !== "RequestApplied") return;
       const customer = yield* customers.get(Customer.ref(event.customerId));
@@ -84,14 +97,24 @@ export const RequestTellingLive = RequestTelling.toLayer(
         (workspaceId) =>
           announcements.announce(
             event.kind === "cancellation"
-              ? { _tag: "SubscriptionCancelled", eventId, workspaceId, occurredAt: envelope.at, plan: event.plan, endsAt: event.effectiveAt }
+              ? {
+                  _tag: "SubscriptionCancelled",
+                  eventId,
+                  workspaceId,
+                  occurredAt: envelope.at,
+                  plan: event.plan,
+                  endsAt: event.effectiveAt,
+                }
               : {
                   _tag: "SubscriptionWithdrawn",
                   eventId,
                   workspaceId,
                   occurredAt: envelope.at,
                   plan: event.plan,
-                  refunded: event.refunded ?? { amount: 0, currency: request.decision?.currency ?? "usd" },
+                  refunded: event.refunded ?? {
+                    amount: 0,
+                    currency: request.decision?.currency ?? "usd",
+                  },
                   withdrawnAt: event.effectiveAt,
                 },
           ),

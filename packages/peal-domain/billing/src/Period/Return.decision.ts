@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Customer } from "../Customer/Customer.aggregate.ts";
 import { billedAsOf, billsUsage } from "../Customer/Entitlements.ts";
-import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Period } from "./Period.aggregate.ts";
 import { periodId } from "./Period.id.ts";
 import { countAfter } from "./Report.ts";
@@ -26,11 +26,20 @@ export class Return extends Domain.Decision(ReturnUsage, {
     if (units === 0) return [];
     return [
       period.record(
-        new UsageReturned({
+        UsageReturned.make({
           workspaceId: cmd.workspaceId,
           meter: cmd.meter,
           units,
-          ...countAfter(terms.card, cmd.meter, count, count.used - units, billsUsage(customer.state), billedAsOf(customer.state), cmd.customerId, cmd.month),
+          ...countAfter(
+            terms.card,
+            cmd.meter,
+            count,
+            count.used - units,
+            billsUsage(customer.state),
+            billedAsOf(customer.state),
+            cmd.customerId,
+            cmd.month,
+          ),
         }),
       ),
     ];

@@ -1,11 +1,12 @@
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Metric from "effect/Metric";
 import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
 import { networkAccountOf, workspaceOf } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { InternalApi } from "peal-domain-ads/InternalApi.api";
 import { Gate } from "peal-domain-ads/Placement/Gate";
 import { Insights, retentionDays } from "peal-domain-ads/Reads/Insights";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Metric from "effect/Metric";
+import { dateAt } from "../Dates.ts";
 import { ManagedAds } from "./ManagedAds.ts";
 import { Reaching } from "./NetworkLive.ts";
 
@@ -23,7 +24,9 @@ const empty = { campaigns: [], days: [], complete: false } as const;
 /** The statuses of an ad billing counts as managed: delivering, or in review to deliver. */
 const running = new Set(["active", "inReview"]);
 
-const sweepRead = Metric.counter("peal.ads.sweep.read", { description: "Ad accounts the sweep read whole." });
+const sweepRead = Metric.counter("peal.ads.sweep.read", {
+  description: "Ad accounts the sweep read whole.",
+});
 const sweepFailed = Metric.counter("peal.ads.sweep.failed", {
   description: "Ad accounts the sweep could not read: put off to their next turn.",
 });
@@ -49,68 +52,94 @@ const sweepLeft = Metric.gauge("peal.ads.sweep.left", {
  * snapshot names campaigns, each with one ad set and one ad when Peal made
  * it. Answers how many were read, failed, and are still due.
  */
-export const sweep = (now: Date) =>
-  Effect.gen(function* () {
-    const insights = yield* Insights;
-    const index = yield* AccountIndex;
-    const reaching = yield* Reaching;
-    const gate = yield* Gate;
-    const ads = yield* InternalApi.Client;
-    const managed = yield* ManagedAds;
-    const at = now.getTime();
-    const due = yield* insights.due(now, sweepTake);
-    let read = 0;
-    let failed = 0;
-    for (const adAccountId of due) {
-      const workspaceId = workspaceOf(adAccountId);
-      const networkAccountId = networkAccountOf(adAccountId);
-      const row = (yield* index.reaching(networkAccountId)).find((each) => each.adAccountId === adAccountId);
-      if (row === undefined) {
-        // Connected a moment ago, and its row not written yet.
-        yield* insights.save(workspaceId, adAccountId, empty, new Date(at + notIndexedYet));
-        continue;
-      }
-      const run = `${adAccountId}@${now.toISOString()}`;
-      const outcome = yield* gate
-        .serial(
-          networkAccountId,
-          Effect.gen(function* () {
-            const { adapter, reach } = yield* reaching.reach(networkAccountId, adAccountId);
-            const facts = yield* adapter.describe(reach);
-            const snapshot = yield* adapter.read({ ...reach, adAccountId, since: dayOf(at - readDays * day) });
-            return { facts, snapshot };
-          }),
-        )
-        .pipe(Effect.result);
-      if (outcome._tag === "Success") {
-        yield* insights.save(workspaceId, adAccountId, outcome.success.snapshot, new Date(at + sweepEvery));
-        const { spendCap, amountSpent } = outcome.success.facts;
-        yield* insights.describe(adAccountId, { spendCap, amountSpent, readAt: DateTime.makeUnsafe(at) });
-        yield* managed.count(
-          adAccountId,
-          outcome.success.snapshot.campaigns.filter((each) => running.has(each.status)).map((each) => each.campaignId),
-          now,
-        );
-        yield* ads
-          .RecordAccountFacts({ adAccountId, name: row.name, status: outcome.success.facts.status }, { commandId: `sweep-facts:${run}` })
-          // An id this sweep's earlier run sent, with the facts it read then: those are recorded.
-          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void), Effect.orDie);
-        read += 1;
-        continue;
-      }
-      failed += 1;
-      if (outcome.failure._tag === "TokenRejected") {
-        yield* ads.RejectToken({ connectionId: row.connectionId }, { commandId: `sweep-token:${run}` }).pipe(Effect.orDie);
-      }
-      // Put off to its next turn: a reconnection puts it back at once (`Syncing`).
-      yield* insights.save(workspaceId, adAccountId, empty, new Date(at + sweepEvery));
+export const sweep = Effect.fn("Peal.ads.sweep")(function* (now: Date) {
+  const insights = yield* Insights;
+  const index = yield* AccountIndex;
+  const reaching = yield* Reaching;
+  const gate = yield* Gate;
+  const ads = yield* InternalApi.Client;
+  const managed = yield* ManagedAds;
+  const at = now.getTime();
+  const due = yield* insights.due(now, sweepTake);
+  let read = 0;
+  let failed = 0;
+  for (const adAccountId of due) {
+    const workspaceId = workspaceOf(adAccountId);
+    const networkAccountId = networkAccountOf(adAccountId);
+    const row = (yield* index.reaching(networkAccountId)).find(
+      (each) => each.adAccountId === adAccountId,
+    );
+    if (row === undefined) {
+      // Connected a moment ago, and its row not written yet.
+      yield* insights.save(workspaceId, adAccountId, empty, dateAt(at + notIndexedYet));
+      continue;
     }
-    const left = (yield* insights.due(now, sweepTake)).length;
-    yield* Metric.update(sweepRead, read);
-    yield* Metric.update(sweepFailed, failed);
-    yield* Metric.update(sweepLeft, left);
-    return { read, failed, left };
-  }).pipe(Effect.withSpan("Peal.ads.sweep"));
+    const run = `${adAccountId}@${now.toISOString()}`;
+    const outcome = yield* gate
+      .serial(
+        networkAccountId,
+        Effect.gen(function* () {
+          const { adapter, reach } = yield* reaching.reach(networkAccountId, adAccountId);
+          const facts = yield* adapter.describe(reach);
+          const snapshot = yield* adapter.read({
+            ...reach,
+            adAccountId,
+            since: dayOf(at - readDays * day),
+          });
+          return { facts, snapshot };
+        }),
+      )
+      .pipe(Effect.result);
+    if (outcome._tag === "Success") {
+      yield* insights.save(
+        workspaceId,
+        adAccountId,
+        outcome.success.snapshot,
+        dateAt(at + sweepEvery),
+      );
+      const { spendCap, amountSpent } = outcome.success.facts;
+      yield* insights.describe(adAccountId, {
+        spendCap,
+        amountSpent,
+        readAt: DateTime.makeUnsafe(at),
+      });
+      yield* managed.count(
+        adAccountId,
+        outcome.success.snapshot.campaigns
+          .filter((each) => running.has(each.status))
+          .map((each) => each.campaignId),
+        now,
+      );
+      yield* (
+        ads
+          .RecordAccountFacts(
+            { adAccountId, name: row.name, status: outcome.success.facts.status },
+            { commandId: `sweep-facts:${run}` },
+          )
+          // An id this sweep's earlier run sent, with the facts it read then: those are recorded.
+          .pipe(
+            Effect.catchTag("CommandIdReused", () => Effect.void),
+            Effect.orDie,
+          )
+      );
+      read += 1;
+      continue;
+    }
+    failed += 1;
+    if (outcome.failure._tag === "TokenRejected") {
+      yield* ads
+        .RejectToken({ connectionId: row.connectionId }, { commandId: `sweep-token:${run}` })
+        .pipe(Effect.orDie);
+    }
+    // Put off to its next turn: a reconnection puts it back at once (`Syncing`).
+    yield* insights.save(workspaceId, adAccountId, empty, dateAt(at + sweepEvery));
+  }
+  const left = (yield* insights.due(now, sweepTake)).length;
+  yield* Metric.update(sweepRead, read);
+  yield* Metric.update(sweepFailed, failed);
+  yield* Metric.update(sweepLeft, left);
+  return { read, failed, left };
+});
 
 /**
  * The retention sweep (the old `ads.retention` cron): a day's numbers go
@@ -118,8 +147,7 @@ export const sweep = (now: Date) =>
  * connected (`Forgetting` takes them with it); boosts and the ceiling's
  * commitments are records of money spent, and stay.
  */
-export const purge = (now: Date) =>
-  Effect.gen(function* () {
-    const insights = yield* Insights;
-    return yield* insights.purge(dayOf(now.getTime() - retentionDays * day));
-  }).pipe(Effect.withSpan("Peal.ads.purge"));
+export const purge = Effect.fn("Peal.ads.purge")(function* (now: Date) {
+  const insights = yield* Insights;
+  return yield* insights.purge(dayOf(now.getTime() - retentionDays * day));
+});

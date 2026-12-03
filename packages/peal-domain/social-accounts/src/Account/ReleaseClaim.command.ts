@@ -16,5 +16,7 @@ export class ReleaseClaim extends Domain.Command(
     input: { claim: ClaimKey, accountId: SocialAccountId },
     events: [ClaimReleased],
   },
-  { description: "Frees a platform account in its workspace once the account that held it is gone." },
+  {
+    description: "Frees a platform account in its workspace once the account that held it is gone.",
+  },
 ) {}

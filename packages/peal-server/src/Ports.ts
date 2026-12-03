@@ -20,8 +20,11 @@ export const Ports = (defaultBase: string) =>
     }),
     Layer.effect(
       ShortLinkBase,
-      Effect.map(Config.String("SHORT_LINK_BASE").pipe(Config.withDefault(defaultBase)), (base) => ({
-        base: Option.some(new URL(base)),
-      })),
+      Effect.map(
+        Config.String("SHORT_LINK_BASE").pipe(Config.withDefault(defaultBase)),
+        (base) => ({
+          base: Option.some(new URL(base)),
+        }),
+      ),
     ),
   );

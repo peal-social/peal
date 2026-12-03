@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Facts } from "./Known.context.ts";
 
@@ -18,7 +18,11 @@ export class Directory extends Domain.ExternalSystem(
   "Directory",
   {
     lookUp: {
-      args: { workspaceId: WorkspaceId, socialAccountIds: Schema.Array(SocialAccountId), assetIds: Schema.Array(MediaAssetId) },
+      args: {
+        workspaceId: WorkspaceId,
+        socialAccountIds: Schema.Array(SocialAccountId),
+        assetIds: Schema.Array(MediaAssetId),
+      },
       success: Facts,
     },
   },

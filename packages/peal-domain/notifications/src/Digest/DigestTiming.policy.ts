@@ -28,10 +28,15 @@ export const DigestTimingLive = DigestTiming.toLayer(
       if (event._tag === "DigestTurnedOff") {
         yield* preferences
           .unschedule(source, digestCommandId(source.id))
-          .pipe(Effect.catchTag(["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"], () => Effect.void));
+          .pipe(
+            Effect.catchTag(
+              ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+              () => Effect.void,
+            ),
+          );
         return;
       }
-      yield* preferences.schedule(new OpenDigest({ userId: source.id }), {
+      yield* preferences.schedule(OpenDigest.make({ userId: source.id }), {
         at: digestAt(source.id, envelope.at),
         commandId: digestCommandId(source.id),
       });

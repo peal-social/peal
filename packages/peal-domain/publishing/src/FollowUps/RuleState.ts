@@ -17,7 +17,12 @@ import { Scope, Trigger } from "./Terms.ts";
  * (`starterGone`), or its social account was disconnected (`socialAccountGone`). Stored:
  * add a name, never rename or remove one.
  */
-export const EndReason = Schema.Literals(["stopped", "completed", "starterGone", "socialAccountGone"]);
+export const EndReason = Schema.Literals([
+  "stopped",
+  "completed",
+  "starterGone",
+  "socialAccountGone",
+]);
 export type EndReason = typeof EndReason.Type;
 
 /**
@@ -60,7 +65,8 @@ export type Kept = typeof Kept.Type;
 export const RuleState = Schema.Union([Schema.TaggedStruct("Absent", {}), Kept]);
 export type RuleState = typeof RuleState.Type;
 
-const kept = (s: RuleState, f: (rule: Kept) => RuleState): RuleState => (s._tag === "Kept" ? f(s) : s);
+const kept = (s: RuleState, f: (rule: Kept) => RuleState): RuleState =>
+  s._tag === "Kept" ? f(s) : s;
 
 // Folding a rule's events. The aggregate and its views share these.
 export const ruleFold = {
@@ -77,7 +83,13 @@ export const ruleFold = {
     status: { _tag: "Active" },
   }),
   FollowUpRuleChanged: (s: RuleState, e: FollowUpRuleChanged): RuleState =>
-    kept(s, (rule) => ({ ...rule, comment: e.comment, repost: e.repost, trigger: e.trigger, approval: e.approval })),
+    kept(s, (rule) => ({
+      ...rule,
+      comment: e.comment,
+      repost: e.repost,
+      trigger: e.trigger,
+      approval: e.approval,
+    })),
   FollowUpRulePaused: (s: RuleState, _: FollowUpRulePaused, at: DateTime.Utc): RuleState =>
     kept(s, (rule) => ({ ...rule, status: { _tag: "Paused", pausedAt: at } })),
   FollowUpRuleResumed: (s: RuleState, _: FollowUpRuleResumed): RuleState =>

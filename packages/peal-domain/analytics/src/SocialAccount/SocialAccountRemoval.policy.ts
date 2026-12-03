@@ -3,9 +3,9 @@ import * as Effect from "effect/Effect";
 import { DropPost } from "../Post/DropPost.rewrite.ts";
 import { Post } from "../Post/Post.aggregate.ts";
 import { Snapshots } from "../Snapshots.ts";
-import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { DropSocialAccount } from "./DropSocialAccount.rewrite.ts";
 import { SocialAccountForgotten } from "./ForgetSocialAccount.command.ts";
+import { SocialAccount } from "./SocialAccount.aggregate.ts";
 
 /**
  * Whenever a social account that left is forgotten, remove it, its days and its
@@ -28,9 +28,13 @@ export const SocialAccountRemovalLive = SocialAccountRemoval.toLayer(
       const targets = yield* snapshots.postsOf(source.id);
       yield* snapshots.forgetSocialAccount(source.id);
       for (const targetId of targets) {
-        yield* posts.rewrite(targetId, new DropPost(), { rewriteId: `drop:${targetId}` }).pipe(Effect.orDie);
+        yield* posts
+          .rewrite(targetId, DropPost.make(), { rewriteId: `drop:${targetId}` })
+          .pipe(Effect.orDie);
       }
-      yield* socialAccounts.rewrite(source, new DropSocialAccount(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* socialAccounts
+        .rewrite(source, DropSocialAccount.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

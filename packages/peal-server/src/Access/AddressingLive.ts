@@ -1,14 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
-import { Addressee } from "peal-domain-access/Invitation/Addressee.context";
-import { Addressing } from "peal-domain-access/Invitation/Addressing.middleware";
-import { Invitee } from "peal-domain-access/Invitation/Invitee";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { Addressee } from "peal-domain-access/Invitation/Addressee.context";
+import { Addressing } from "peal-domain-access/Invitation/Addressing.middleware";
+import { Invitee } from "peal-domain-access/Invitation/Invitee";
 import { InviteeAddresses } from "./InviteeAddresses.ts";
 
-const Named = Schema.Struct({ input: Schema.Struct({ invitee: Schema.Struct({ subject: Schema.String, box: Schema.String }) }) });
+const Named = Schema.Struct({
+  input: Schema.Struct({ invitee: Schema.Struct({ subject: Schema.String, box: Schema.String }) }),
+});
 const namedOf = Schema.decodeUnknownOption(Named);
 
 /**
@@ -31,7 +33,9 @@ export const AddressingLive = Layer.effect(
         // id has not got: no digest, and the model refuses it.
         const email = Option.isNone(invitee)
           ? Option.none<string>()
-          : yield* vault.open(Invitee, invitee.value).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+          : yield* vault
+              .open(Invitee, invitee.value)
+              .pipe(Effect.orElseSucceed(() => Option.none<string>()));
         const digest = Option.isNone(email) ? null : yield* addresses.digestOf(email.value);
         return yield* Effect.provideService(effect, Addressee, { digest });
       });

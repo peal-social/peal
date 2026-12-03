@@ -27,13 +27,18 @@ export const StandingLive = Layer.effect(
     const billing = yield* BillingInternalApi.Client;
     return (effect, { payload }) =>
       Option.match(namedOf(payload), {
-        onNone: () => Effect.provideService(effect, CurrentStanding, { billed: false, paymentMethod: false }),
+        onNone: () =>
+          Effect.provideService(effect, CurrentStanding, { billed: false, paymentMethod: false }),
         onSome: ({ input }) =>
-          Effect.flatMap(billing.Limits({ workspaceId: input.workspaceId, socialAccounts: 0 }).pipe(Effect.orDie), (limits) =>
-            Effect.provideService(effect, CurrentStanding, {
-              billed: limits.customerId !== null || limits.plan !== null,
-              paymentMethod: limits.standing !== null && limits.standing !== "free",
-            }),
+          Effect.flatMap(
+            billing
+              .Limits({ workspaceId: input.workspaceId, socialAccounts: 0 })
+              .pipe(Effect.orDie),
+            (limits) =>
+              Effect.provideService(effect, CurrentStanding, {
+                billed: limits.customerId !== null || limits.plan !== null,
+                paymentMethod: limits.standing !== null && limits.standing !== "free",
+              }),
           ),
       });
   }),
@@ -52,19 +57,33 @@ export const AllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
-    const book = (args: { readonly workspaceId: WorkspaceId; readonly meter: "assistantRequests" | "assistantImages"; readonly units: number }) =>
+    const book = (args: {
+      readonly workspaceId: WorkspaceId;
+      readonly meter: "assistantRequests" | "assistantImages";
+      readonly units: number;
+    }) =>
       Effect.gen(function* () {
         const customerId = yield* payerOf(args.workspaceId);
-        return { workspaceId: args.workspaceId, customerId, month: monthOf(yield* DateTime.now), meter: args.meter, units: args.units };
+        return {
+          workspaceId: args.workspaceId,
+          customerId,
+          month: monthOf(yield* DateTime.now),
+          meter: args.meter,
+          units: args.units,
+        };
       });
     return {
       release: (args) =>
         Effect.flatMap(book(args), (input) =>
-          billing.ReturnUsage(input, { commandId: `${args.claimId}:return` }).pipe(Effect.orDie, Effect.as({})),
+          billing
+            .ReturnUsage(input, { commandId: `${args.claimId}:return` })
+            .pipe(Effect.orDie, Effect.as({})),
         ).pipe(Effect.provide(context)),
       forgive: (args) =>
         Effect.flatMap(book(args), (input) =>
-          billing.ForgiveUsage(input, { commandId: `${args.claimId}:forgive` }).pipe(Effect.orDie, Effect.as({})),
+          billing
+            .ForgiveUsage(input, { commandId: `${args.claimId}:forgive` })
+            .pipe(Effect.orDie, Effect.as({})),
         ).pipe(Effect.provide(context)),
     };
   }),

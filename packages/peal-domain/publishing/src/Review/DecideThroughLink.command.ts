@@ -1,21 +1,26 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
+import { MonthlyAllowance } from "../Allowance/MonthlyAllowance.middleware.ts";
 import { ApprovalChanged } from "../Approval/ApprovalChanged.rejection.ts";
 import { PostApproved } from "../Approval/ApprovePost.command.ts";
 import { PostRejected } from "../Approval/RejectPost.command.ts";
 import { RequestId } from "../Approval/Request.id.ts";
-import { CommentAdded, CommentRejected, ThreadNotFound, ThreadStarted } from "./AddComment.command.ts";
+import {
+  CommentAdded,
+  CommentRejected,
+  ThreadNotFound,
+  ThreadStarted,
+} from "./AddComment.command.ts";
 import { DecidedThroughLink } from "./Link.aggregate.ts";
 import { LinkAccessDenied } from "./LinkAccessDenied.rejection.ts";
 import { LinkClosed } from "./LinkClosed.rejection.ts";
 import { LinkNotFound } from "./LinkNotFound.rejection.ts";
 import { ThreadId } from "./Thread.id.ts";
-import { MonthlyAllowance } from "../Allowance/MonthlyAllowance.middleware.ts";
-import { VisitorCheck } from "./VisitorCheck.middleware.ts";
-import { WorkspaceOverPlan } from "./WorkspaceOverPlan.rejection.ts";
-import { VisitorRefused } from "./VisitorRefused.rejection.ts";
 import { VisitorWrite } from "./Visiting.ts";
+import { VisitorCheck } from "./VisitorCheck.middleware.ts";
+import { VisitorRefused } from "./VisitorRefused.rejection.ts";
 import { WriteCounted } from "./VisitorWindow.aggregate.ts";
+import { WorkspaceOverPlan } from "./WorkspaceOverPlan.rejection.ts";
 
 /**
  * A visitor approves the link's post, or asks for changes, through a link
@@ -38,8 +43,24 @@ export class DecideThroughLink extends Domain.Command(
         Schema.TaggedStruct("RequestChanges", { threadId: ThreadId, text: Schema.String }),
       ]),
     },
-    events: [PostApproved, PostRejected, DecidedThroughLink, ThreadStarted, CommentAdded, WriteCounted],
-    rejects: [LinkNotFound, LinkClosed, LinkAccessDenied, CommentRejected, ThreadNotFound, ApprovalChanged, WorkspaceOverPlan, VisitorRefused],
+    events: [
+      PostApproved,
+      PostRejected,
+      DecidedThroughLink,
+      ThreadStarted,
+      CommentAdded,
+      WriteCounted,
+    ],
+    rejects: [
+      LinkNotFound,
+      LinkClosed,
+      LinkAccessDenied,
+      CommentRejected,
+      ThreadNotFound,
+      ApprovalChanged,
+      WorkspaceOverPlan,
+      VisitorRefused,
+    ],
     reply: { status: Schema.String },
   },
   {

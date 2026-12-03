@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ShortCode } from "../Link/Link.id.ts";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
+import { ShortCode } from "../Link/Link.id.ts";
 
 /** The link was clicked on its day; `dayClicks` is the day's count with this click. */
 export class LinkClicked extends Domain.Event("LinkClicked", { dayClicks: Schema.Int }) {}

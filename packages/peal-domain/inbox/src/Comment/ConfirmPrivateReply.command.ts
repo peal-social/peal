@@ -11,7 +11,10 @@ import { Lookup } from "./Lookup.middleware.ts";
 import { ReplyId } from "./Reply.id.ts";
 
 /** A member settled a private reply in doubt: found (sent), or never sent (failed `notSent`, its message given back). */
-export class PrivateReplyConfirmed extends Domain.Event("PrivateReplyConfirmed", { replyId: ReplyId, found: Schema.Boolean }) {}
+export class PrivateReplyConfirmed extends Domain.Event("PrivateReplyConfirmed", {
+  replyId: ReplyId,
+  found: Schema.Boolean,
+}) {}
 
 /** Say what a member found on the platform for a private reply Peal could not confirm. */
 export class ConfirmPrivateReply extends Domain.Command(

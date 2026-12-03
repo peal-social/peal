@@ -37,17 +37,17 @@ export const TokenDeadlinesLive = TokenDeadlines.toLayer(
         case "Lasting":
           return;
         case "Renewable":
-          yield* accounts.schedule(new RenewToken({ accountId, generation }), {
+          yield* accounts.schedule(RenewToken.make({ accountId, generation }), {
             at: lifetime.renewAt,
             commandId: `renew:${accountId}`,
           });
           return;
         case "Expiring":
-          yield* accounts.schedule(new WarnExpiry({ accountId, generation }), {
+          yield* accounts.schedule(WarnExpiry.make({ accountId, generation }), {
             at: warningAt(lifetime.issuedAt, lifetime.expiresAt),
             commandId: `warn:${accountId}`,
           });
-          yield* accounts.schedule(new ExpireToken({ accountId, generation }), {
+          yield* accounts.schedule(ExpireToken.make({ accountId, generation }), {
             at: lifetime.expiresAt,
             commandId: `expire:${accountId}`,
           });

@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -41,7 +40,7 @@ export const readChecksums = (text: string): ReadonlyMap<string, string> =>
       .split("\n")
       .map((line) => line.trim().split(/\s+/u))
       .filter((fields) => fields.length === 2)
-      .map(([sum = "", file = ""]) => [file.replace(/^\*/u, ""), sum])
+      .map(([sum = "", file = ""]) => [file.replace(/^\*/u, ""), sum]),
   );
 
 /**
@@ -59,22 +58,20 @@ export const writeBuildContext = (options: {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const checksums = readChecksums(
-      yield* fs.readFileString(path.join(options.release, "SHA256SUMS"))
+      yield* fs.readFileString(path.join(options.release, "SHA256SUMS")),
     );
     yield* fs.makeDirectory(options.context, { recursive: true });
     for (const [arch, file] of Object.entries(executables)) {
       const bytes = yield* fs.readFile(path.join(options.release, file));
-      const sum = yield* Effect.sync(() =>
-        createHash("sha256").update(bytes).digest("hex")
-      );
+      const sum = yield* Effect.sync(() => createHash("sha256").update(bytes).digest("hex"));
       if (checksums.get(file) !== sum) {
-        return yield* new ChecksumMismatch({ file });
+        return yield* ChecksumMismatch.make({ file });
       }
       yield* fs.writeFile(path.join(options.context, `peal-linux-${arch}`), bytes);
     }
     yield* fs.writeFileString(
       path.join(options.context, "Dockerfile"),
-      dockerfile(options.version, options.revision)
+      dockerfile(options.version, options.revision),
     );
     return options.context;
   });

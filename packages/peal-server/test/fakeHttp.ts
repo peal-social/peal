@@ -52,7 +52,12 @@ export const fakeHttp = (handle: (request: Received) => Answer) =>
         response.end(answer.body === undefined ? "" : JSON.stringify(answer.body));
       });
       await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-      return { server, received, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+      return {
+        server,
+        received,
+        url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      };
     }),
-    ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve()))),
+    ({ server }) =>
+      Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve()))),
   );

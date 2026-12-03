@@ -10,6 +10,10 @@ import { cronJob } from "../Peal.ts";
  * (`Crons.ts`).
  */
 export default MessagesSweep.make(
-  { main: import.meta.url, cron: jobs.inboxMessages.cron, skipIfOlderThan: jobs.inboxMessages.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.inboxMessages.cron,
+    skipIfOlderThan: jobs.inboxMessages.skipIfOlderThan,
+  },
   cronJob("inboxMessages", jobs.inboxMessages).pipe(Effect.orDie),
 );

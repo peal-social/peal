@@ -21,5 +21,8 @@ export class Probe extends Domain.ExternalSystem(
       success: Reading,
     },
   },
-  { description: "Reads a stored file's dimensions, duration, codec and pages, and checks its format." },
+  {
+    description:
+      "Reads a stored file's dimensions, duration, codec and pages, and checks its format.",
+  },
 ) {}

@@ -1,9 +1,9 @@
-import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InviteeAddresses } from "../Access/InviteeAddresses.ts";
 
 /** What sign-in asks of the access model while Better Auth answers a request. */

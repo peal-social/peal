@@ -1,10 +1,10 @@
 import { fetchMultiDailyMetricsTimeSeriesLocations } from "@distilled.cloud/gcp/businessprofileperformance_v1";
-import { maxCount } from "peal-domain-analytics/Metrics";
-import { PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
-import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import { maxCount } from "peal-domain-analytics/Metrics";
+import { PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import type { MetricsAdapter } from "../../Analytics/MetricsAdapters.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
@@ -34,12 +34,12 @@ const twoDigits = (value: number) => String(value).padStart(2, "0");
 export const googleBusinessMetrics = Effect.gen(function* () {
   const http = yield* PlatformHttp;
   const adapter: MetricsAdapter = {
-    post: () => Effect.fail(new Unreadable({ reason: "unsupported" })),
+    post: () => Effect.fail(Unreadable.make({ reason: "unsupported" })),
     socialAccount: ({ secret }) =>
       Effect.gen(function* () {
         // `accounts/<a>/locations/<l>`: the Performance API names the location alone.
         const location = /locations\/[^/]+$/u.exec(secret.account?.id ?? "")?.[0];
-        if (location === undefined) return yield* new Unreadable({ reason: "paused" });
+        if (location === undefined) return yield* Unreadable.make({ reason: "paused" });
         const now = yield* DateTime.now;
         const end = DateTime.subtractDuration(now, Duration.days(1));
         const start = DateTime.subtractDuration(now, Duration.days(daysRead));
@@ -59,7 +59,9 @@ export const googleBusinessMetrics = Effect.gen(function* () {
           google(secret.accessToken),
           Effect.provideService(PlatformHttp, http),
           Effect.mapError((failed: Failed) =>
-            failed._tag === "Answered" && failed.status === 401 && failed.own ? new TokenRefused() : new PutOff(),
+            failed._tag === "Answered" && failed.status === 401 && failed.own
+              ? TokenRefused.make()
+              : PutOff.make(),
           ),
         );
         const views = new Map<string, number>();

@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PostNotFound } from "../Post/PostNotFound.rejection.ts";
 import { PostNotReviewable } from "./MakeLink.command.ts";
@@ -16,10 +16,16 @@ import { ThreadId } from "./Thread.id.ts";
  * a quote so the comment still means something once the text changes, and
  * where they started when it was written.
  */
-export const Selection = Schema.Struct({ quote: Schema.String, start: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) });
+export const Selection = Schema.Struct({
+  quote: Schema.String,
+  start: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
 
 /** What a thread is about, when not the whole post: the post on one social account, and maybe some of its words. */
-export const Anchor = Schema.Struct({ socialAccountId: SocialAccountId, selection: Schema.NullOr(Selection) });
+export const Anchor = Schema.Struct({
+  socialAccountId: SocialAccountId,
+  selection: Schema.NullOr(Selection),
+});
 export type Anchor = typeof Anchor.Type;
 
 /** Someone started a thread on a post, about the whole post or what `anchor` says. Its text is plain text. */
@@ -32,7 +38,10 @@ export class ThreadStarted extends Domain.Event("ThreadStarted", {
 }) {}
 
 /** Someone answered in a thread. Its text is plain text. */
-export class CommentAdded extends Domain.Event("CommentAdded", { author: Reviewer, text: Schema.String }) {}
+export class CommentAdded extends Domain.Event("CommentAdded", {
+  author: Reviewer,
+  text: Schema.String,
+}) {}
 
 /**
  * What is wrong with a comment: its `text` is empty or too long, the
@@ -42,7 +51,10 @@ export class CommentAdded extends Domain.Event("CommentAdded", { author: Reviewe
 export class CommentRejected extends Domain.Rejection(
   "CommentRejected",
   { problem: Schema.Literals(["text", "name", "quote", "anchor"]) },
-  { httpApiStatus: 422, description: "The comment cannot be kept: its text, the name, the quote or what it is about." },
+  {
+    httpApiStatus: 422,
+    description: "The comment cannot be kept: its text, the name, the quote or what it is about.",
+  },
 ) {}
 
 /** The thread is another post's. */
@@ -61,7 +73,12 @@ export class AddComment extends Domain.Command(
   "AddComment",
   {
     middleware: [Session, Audited],
-    input: { threadId: ThreadId, postId: PostId, anchor: Schema.NullOr(Anchor), text: Schema.String },
+    input: {
+      threadId: ThreadId,
+      postId: PostId,
+      anchor: Schema.NullOr(Anchor),
+      text: Schema.String,
+    },
     events: [ThreadStarted, CommentAdded],
     rejects: [MissingPermission, PostNotFound, PostNotReviewable, CommentRejected, ThreadNotFound],
     reply: { comments: Schema.Int },

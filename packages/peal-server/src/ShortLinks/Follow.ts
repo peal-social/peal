@@ -34,12 +34,17 @@ export const follow = Effect.fn("ShortLinks.follow")(function* (code: string, vi
   if (link === null || link._tag === "Unknown") return unknown;
   // Not live on its platform (yet, or any more): as if there were none.
   if (!(yield* standing.isLive(link.targetId, link.part))) return unknown;
-  if (link._tag === "Disabled" || !(yield* standing.isWorkspaceActive(link.workspaceId))) return disabled;
+  if (link._tag === "Disabled" || !(yield* standing.isWorkspaceActive(link.workspaceId)))
+    return disabled;
 
   if (isCountedVisit(visit)) {
-    yield* api.RecordClick({ code, day: calendarDayOf(yield* DateTime.now) }).pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Could not count a short link's visit", cause)),
-    );
+    yield* api
+      .RecordClick({ code, day: calendarDayOf(yield* DateTime.now) })
+      .pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not count a short link's visit", cause),
+        ),
+      );
   }
 
   const location = locationOf(link.destination);

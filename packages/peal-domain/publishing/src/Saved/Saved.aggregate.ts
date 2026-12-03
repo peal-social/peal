@@ -7,7 +7,12 @@ import { Kind } from "./Name.id.ts";
 // `signature.ts`, `channel-set.ts` on main).
 
 /** The most of each kind a workspace keeps, whatever its plan. */
-export const limits: Readonly<Record<Kind, number>> = { queue: 20, tag: 100, signature: 50, set: 50 };
+export const limits: Readonly<Record<Kind, number>> = {
+  queue: 20,
+  tag: 100,
+  signature: 50,
+  set: 50,
+};
 
 /** A thing was saved: it counts against its kind's limit. */
 export class Shelved extends Domain.Event("Shelved", { kind: Kind, itemId: Schema.String }) {}
@@ -16,7 +21,9 @@ export class Shelved extends Domain.Event("Shelved", { kind: Kind, itemId: Schem
 export class Unshelved extends Domain.Event("Unshelved", { kind: Kind, itemId: Schema.String }) {}
 
 /** The queue a post added to no queue in particular takes; null for none. */
-export class DefaultQueueChosen extends Domain.Event("DefaultQueueChosen", { queueId: Schema.NullOr(Schema.String) }) {}
+export class DefaultQueueChosen extends Domain.Event("DefaultQueueChosen", {
+  queueId: Schema.NullOr(Schema.String),
+}) {}
 
 /**
  * The default signature of a scope (`workspace`, `platform:<name>`,
@@ -41,7 +48,10 @@ export class Unshelve extends Domain.Command(
 export class LimitReached extends Domain.Rejection(
   "LimitReached",
   { kind: Kind, maximum: Schema.Int },
-  { httpApiStatus: 409, description: "The workspace keeps as many of these as it may: remove one first." },
+  {
+    httpApiStatus: 409,
+    description: "The workspace keeps as many of these as it may: remove one first.",
+  },
 ) {}
 
 export const SavedState = Schema.Struct({
@@ -51,7 +61,11 @@ export const SavedState = Schema.Struct({
   set: Schema.Array(Schema.String),
   defaultQueue: Schema.NullOr(Schema.String),
   defaultSignatures: Schema.Array(
-    Schema.Struct({ scope: Schema.String, signatureId: Schema.String, text: Schema.optionalKey(Schema.String) }),
+    Schema.Struct({
+      scope: Schema.String,
+      signatureId: Schema.String,
+      text: Schema.optionalKey(Schema.String),
+    }),
   ),
 });
 export type SavedState = typeof SavedState.Type;
@@ -67,21 +81,34 @@ export class Saved extends Domain.Aggregate(
   {
     id: WorkspaceId,
     state: SavedState,
-    initial: { queue: [], tag: [], signature: [], set: [], defaultQueue: null, defaultSignatures: [] },
+    initial: {
+      queue: [],
+      tag: [],
+      signature: [],
+      set: [],
+      defaultQueue: null,
+      defaultSignatures: [],
+    },
     events: [Shelved, DefaultQueueChosen, DefaultSignatureChosen],
     commands: [Unshelve],
     keyOf: (command) => command.workspaceId,
     decide: {
-      Unshelve: (s, cmd) => (s[cmd.kind].includes(cmd.itemId) ? [new Unshelved({ kind: cmd.kind, itemId: cmd.itemId })] : []),
+      Unshelve: (s, cmd) =>
+        s[cmd.kind].includes(cmd.itemId)
+          ? [Unshelved.make({ kind: cmd.kind, itemId: cmd.itemId })]
+          : [],
     },
     evolve: {
-      Shelved: (s, e) => (s[e.kind].includes(e.itemId) ? s : { ...s, [e.kind]: [...s[e.kind], e.itemId] }),
+      Shelved: (s, e) =>
+        s[e.kind].includes(e.itemId) ? s : { ...s, [e.kind]: [...s[e.kind], e.itemId] },
       Unshelved: (s, e) => ({
         ...s,
         [e.kind]: s[e.kind].filter((id) => id !== e.itemId),
         defaultQueue: e.kind === "queue" && s.defaultQueue === e.itemId ? null : s.defaultQueue,
         defaultSignatures:
-          e.kind === "signature" ? s.defaultSignatures.filter((each) => each.signatureId !== e.itemId) : s.defaultSignatures,
+          e.kind === "signature"
+            ? s.defaultSignatures.filter((each) => each.signatureId !== e.itemId)
+            : s.defaultSignatures,
       }),
       DefaultQueueChosen: (s, e) => ({ ...s, defaultQueue: e.queueId }),
       DefaultSignatureChosen: (s, e) => ({
@@ -90,12 +117,21 @@ export class Saved extends Domain.Aggregate(
           ...s.defaultSignatures.filter((each) => each.scope !== e.scope),
           ...(e.signatureId === null
             ? []
-            : [{ scope: e.scope, signatureId: e.signatureId, ...(e.text === undefined ? {} : { text: e.text }) }]),
+            : [
+                {
+                  scope: e.scope,
+                  signatureId: e.signatureId,
+                  ...(e.text === undefined ? {} : { text: e.text }),
+                },
+              ]),
         ],
       }),
     },
   },
-  { description: "What a workspace saved to write and file posts, counted by kind, and its defaults." },
+  {
+    description:
+      "What a workspace saved to write and file posts, counted by kind, and its defaults.",
+  },
 ) {}
 
 /** Whether one more of a kind fits, for a thing not already counted. */

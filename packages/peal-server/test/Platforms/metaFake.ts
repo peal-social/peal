@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { MetaHosts } from "../../src/Platforms/Meta/Graph.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
+import { textOf } from "./fakeText.ts";
 
 // Meta's hosts as the Graph API, Instagram Login's API and the Threads API
 // document them, behind `PlatformHttp`: each fake answers its origin,
@@ -25,28 +26,47 @@ export const app = { appId: "1234567890", appSecret: metaAppSecret };
 
 export const graphError = (status: number, code: number, subcode?: number): Reply => ({
   status,
-  body: { error: { message: "synthetic: refused", type: "OAuthException", code, ...(subcode === undefined ? {} : { error_subcode: subcode }), fbtrace_id: "synthetic" } },
+  body: {
+    error: {
+      message: "synthetic: refused",
+      type: "OAuthException",
+      code,
+      ...(subcode === undefined ? {} : { error_subcode: subcode }),
+      fbtrace_id: "synthetic",
+    },
+  },
 });
 
 /** Meta's answer to an invalid or expired token. */
 export const tokenRefused = graphError(400, 190, 463);
 
-export const proofOf = (token: string) => createHmac("sha256", metaAppSecret).update(token).digest("hex");
+export const proofOf = (token: string) =>
+  createHmac("sha256", metaAppSecret).update(token).digest("hex");
 
 /** The bearer token of a request, from its header or its `access_token` parameter. */
 export const tokenOf = (request: Incoming) =>
-  (request.headers["authorization"] ?? "").replace(/^(Bearer|OAuth) /u, "") || (request.query.get("access_token") ?? "");
+  (request.headers["authorization"] ?? "").replace(/^(Bearer|OAuth) /u, "") ||
+  (request.query.get("access_token") ?? "");
 
 /** The parameters of a request: its JSON body, else its form, else its query. */
 export const paramsOf = (request: Incoming): Record<string, unknown> => {
-  if (request.json !== undefined && request.json !== null && typeof request.json === "object") return request.json as Record<string, unknown>;
+  if (request.json !== undefined && request.json !== null && typeof request.json === "object")
+    return request.json as Record<string, unknown>;
   if ((request.headers["content-type"] ?? "").startsWith("multipart/form-data")) {
     // The SDK's POST bodies: one part a parameter, an object or a list JSON-encoded.
     const fields: Record<string, unknown> = Object.fromEntries(request.query);
-    for (const [, name, value] of request.text.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/gu)) {
+    for (const [, name, value] of request.text.matchAll(
+      /name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/gu,
+    )) {
       if (name === undefined || value === undefined) continue;
       try {
-        fields[name] = /^[[{]/u.test(value) ? JSON.parse(value) : value === "true" ? true : value === "false" ? false : value;
+        fields[name] = /^[[{]/u.test(value)
+          ? JSON.parse(value)
+          : value === "true"
+            ? true
+            : value === "false"
+              ? false
+              : value;
       } catch {
         fields[name] = value;
       }
@@ -66,7 +86,10 @@ const metricNames = /^[a-z_]+(?:,[a-z_]+)*$/u;
  * separated or a JSON list of names, and one `period` at most, never a
  * list. Graph's 400 (code 100) for anything else.
  */
-export const insightsQueryRefused = (request: Incoming, names: ReadonlyArray<string>): Reply | null => {
+export const insightsQueryRefused = (
+  request: Incoming,
+  names: ReadonlyArray<string>,
+): Reply | null => {
   const metric = request.query.get("metric") ?? "";
   let asked: ReadonlyArray<string> = [];
   if (metricNames.test(metric)) asked = metric.split(",");
@@ -80,7 +103,9 @@ export const insightsQueryRefused = (request: Incoming, names: ReadonlyArray<str
   }
   const period = request.query.get("period");
   const periodRead = period === null || /^[a-z_0-9]+$/u.test(period);
-  return asked.length > 0 && asked.every((each) => names.includes(each)) && periodRead ? null : graphError(400, 100);
+  return asked.length > 0 && asked.every((each) => names.includes(each)) && periodRead
+    ? null
+    : graphError(400, 100);
 };
 
 export interface FakePost {
@@ -109,7 +134,11 @@ export interface FakeComment {
  * fetches is processed after `processingReads` status reads.
  */
 export const fakeFacebook = (
-  options: { readonly processingReads?: number; readonly declined?: ReadonlyArray<string>; readonly secondPage?: boolean } = {},
+  options: {
+    readonly processingReads?: number;
+    readonly declined?: ReadonlyArray<string>;
+    readonly secondPage?: boolean;
+  } = {},
 ) => {
   const pageId = "1001";
   const instagramId = "17841000";
@@ -121,17 +150,46 @@ export const fakeFacebook = (
   const next = (prefix: string) => `${prefix}${(counter += 1)}`;
   const posts: Array<FakePost> = [];
   const photos = new Map<string, { readonly url: string; published: boolean }>();
-  const videos = new Map<string, { uploaded: boolean; finished: boolean; reads: number; readonly kind: "reel" | "story"; postId: string | null }>();
+  const videos = new Map<
+    string,
+    {
+      uploaded: boolean;
+      finished: boolean;
+      reads: number;
+      readonly kind: "reel" | "story";
+      postId: string | null;
+    }
+  >();
   const comments: Array<FakeComment> = [];
   const stories: Array<{ readonly postId: string; readonly mediaId: string }> = [];
   const requests: Array<Incoming> = [];
-  const conversations: Array<{ readonly id: string; readonly withId: string; readonly messages: Array<{ readonly id: string; readonly fromId: string; readonly text: string; readonly at: string }> }> = [];
+  const conversations: Array<{
+    readonly id: string;
+    readonly withId: string;
+    readonly messages: Array<{
+      readonly id: string;
+      readonly fromId: string;
+      readonly text: string;
+      readonly at: string;
+    }>;
+  }> = [];
   const privateReplies = new Set<string>();
   let subscribedFields: Array<string> = [];
   let windowClosed = false;
-  const granted =["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish", "pages_read_user_content", "pages_manage_engagement", "pages_messaging", "instagram_manage_comments", "instagram_manage_messages", "instagram_manage_insights", "read_insights"].filter(
-    (each) => !(options.declined ?? []).includes(each),
-  );
+  const granted = [
+    "pages_show_list",
+    "pages_read_engagement",
+    "pages_manage_posts",
+    "instagram_basic",
+    "instagram_content_publish",
+    "pages_read_user_content",
+    "pages_manage_engagement",
+    "pages_messaging",
+    "instagram_manage_comments",
+    "instagram_manage_messages",
+    "instagram_manage_insights",
+    "read_insights",
+  ].filter((each) => !(options.declined ?? []).includes(each));
 
   const graphHandler: Handler = (request) => {
     requests.push(request);
@@ -142,18 +200,33 @@ export const fakeFacebook = (
       const code = request.query.get("code");
       if (code !== null) {
         if (!codes.delete(code)) return graphError(400, 100, 36_009);
-        return { status: 200, body: { access_token: "synthetic-fb-short-token", token_type: "bearer", expires_in: 3600 } };
+        return {
+          status: 200,
+          body: {
+            access_token: "synthetic-fb-short-token",
+            token_type: "bearer",
+            expires_in: 3600,
+          },
+        };
       }
       return request.query.get("fb_exchange_token") === "synthetic-fb-short-token"
-        ? { status: 200, body: { access_token: userToken, token_type: "bearer", expires_in: 5_184_000 } }
+        ? {
+            status: 200,
+            body: { access_token: userToken, token_type: "bearer", expires_in: 5_184_000 },
+          }
         : graphError(400, 190);
     }
     const token = tokenOf(request);
     if (request.query.get("appsecret_proof") !== proofOf(token)) return graphError(400, 100);
     if (refusing) return tokenRefused;
     if (token === userToken) {
-      if (path === "/me") return { status: 200, body: { id: "synthetic-user-1", name: "Synthetic Person" } };
-      if (path === "/me/permissions") return { status: 200, body: { data: granted.map((permission) => ({ permission, status: "granted" })) } };
+      if (path === "/me")
+        return { status: 200, body: { id: "synthetic-user-1", name: "Synthetic Person" } };
+      if (path === "/me/permissions")
+        return {
+          status: 200,
+          body: { data: granted.map((permission) => ({ permission, status: "granted" })) },
+        };
       if (path === "/me/accounts") {
         return {
           status: 200,
@@ -166,11 +239,23 @@ export const fakeFacebook = (
                 access_token: pageToken,
                 tasks: ["MODERATE", "CREATE_CONTENT", "MANAGE"],
                 picture: { data: { url: "https://cdn.facebook.test/synthetic.png" } },
-                instagram_business_account: { id: instagramId, username: "syntheticgram", name: "Synthetic Gram" },
+                instagram_business_account: {
+                  id: instagramId,
+                  username: "syntheticgram",
+                  name: "Synthetic Gram",
+                },
               },
               // A second Page the user manages, on request: the sign-in then offers a choice.
               ...(options.secondPage === true
-                ? [{ id: "1002", name: "Synthetic Second Page", username: "syntheticsecond", access_token: "synthetic-fb-page-token-2", tasks: ["CREATE_CONTENT"] }]
+                ? [
+                    {
+                      id: "1002",
+                      name: "Synthetic Second Page",
+                      username: "syntheticsecond",
+                      access_token: "synthetic-fb-page-token-2",
+                      tasks: ["CREATE_CONTENT"],
+                    },
+                  ]
                 : []),
             ],
           },
@@ -185,7 +270,9 @@ export const fakeFacebook = (
       if (request.method === "DELETE") subscribedFields = [];
       else {
         const fields = params["subscribed_fields"];
-        subscribedFields = (Array.isArray(fields) ? fields.map(String) : String(fields ?? "").split(",")).filter((each) => each !== "");
+        subscribedFields = (
+          Array.isArray(fields) ? fields.map(String) : textOf(fields).split(",")
+        ).filter((each) => each !== "");
       }
       return { status: 200, body: { success: true } };
     }
@@ -199,7 +286,12 @@ export const fakeFacebook = (
             .map((each) => ({
               id: each.id,
               updated_time: each.messages.at(-1)?.at ?? now(),
-              participants: { data: [{ id: pageId, name: "Synthetic Page" }, { id: each.withId, name: "Synthetic Reader" }] },
+              participants: {
+                data: [
+                  { id: pageId, name: "Synthetic Page" },
+                  { id: each.withId, name: "Synthetic Reader" },
+                ],
+              },
             })),
         },
       };
@@ -215,7 +307,8 @@ export const fakeFacebook = (
         const id = `m_${next("")}`;
         const existing = conversations.find((each) => each.withId === comment.from.id);
         const message = { id, fromId: pageId, text, at: now() };
-        if (existing === undefined) conversations.push({ id: `t_${next("")}`, withId: comment.from.id, messages: [message] });
+        if (existing === undefined)
+          conversations.push({ id: `t_${next("")}`, withId: comment.from.id, messages: [message] });
         else existing.messages.push(message);
         return { status: 200, body: { recipient_id: comment.from.id, message_id: id } };
       }
@@ -233,20 +326,35 @@ export const fakeFacebook = (
         body: {
           id: conversation.id,
           participants: { data: [{ id: pageId }, { id: conversation.withId }] },
-          messages: { data: [...conversation.messages].reverse().map((each) => ({ id: each.id, created_time: each.at, from: { id: each.fromId }, message: each.text })) },
+          messages: {
+            data: [...conversation.messages].reverse().map((each) => ({
+              id: each.id,
+              created_time: each.at,
+              from: { id: each.fromId },
+              message: each.text,
+            })),
+          },
         },
       };
     }
     if (node === pageId) {
       if (edge === "feed" && request.method === "POST") {
-        const attached = ((params["attached_media"] as ReadonlyArray<{ media_fbid: string }> | undefined) ?? []).map((each) => each.media_fbid);
+        const attached = (
+          (params["attached_media"] as ReadonlyArray<{ media_fbid: string }> | undefined) ?? []
+        ).map((each) => each.media_fbid);
         for (const photo of attached) {
           const found = photos.get(photo);
           if (found === undefined) return graphError(400, 100);
           found.published = true;
         }
         const id = `${pageId}_${next("")}`;
-        posts.push({ id, message: String(params["message"] ?? ""), kind: "feed", attached, createdTime: now() });
+        posts.push({
+          id,
+          message: textOf(params["message"]),
+          kind: "feed",
+          attached,
+          createdTime: now(),
+        });
         return { status: 200, body: { id } };
       }
       if (edge === "photos" && request.method === "POST") {
@@ -255,12 +363,24 @@ export const fakeFacebook = (
         photos.set(id, { url: String(params["url"]), published });
         if (!published) return { status: 200, body: { id } };
         const postId = `${pageId}_${next("")}`;
-        posts.push({ id: postId, message: String(params["caption"] ?? ""), kind: "photo", attached: [id], createdTime: now() });
+        posts.push({
+          id: postId,
+          message: textOf(params["caption"]),
+          kind: "photo",
+          attached: [id],
+          createdTime: now(),
+        });
         return { status: 200, body: { id, post_id: postId } };
       }
       if (edge === "videos" && request.method === "POST") {
         const id = next("video");
-        posts.push({ id, message: String(params["description"] ?? ""), kind: "video", attached: [String(params["file_url"])], createdTime: now() });
+        posts.push({
+          id,
+          message: textOf(params["description"]),
+          kind: "video",
+          attached: [String(params["file_url"])],
+          createdTime: now(),
+        });
         return { status: 200, body: { id } };
       }
       if ((edge === "video_reels" || edge === "video_stories") && request.method === "POST") {
@@ -268,45 +388,94 @@ export const fakeFacebook = (
         if (params["upload_phase"] === "start") {
           const id = next("9000");
           videos.set(id, { uploaded: false, finished: false, reads: 0, kind, postId: null });
-          return { status: 200, body: { video_id: id, upload_url: `${hosts.facebookUpload}/video-upload/v27.0/${id}` } };
+          return {
+            status: 200,
+            body: { video_id: id, upload_url: `${hosts.facebookUpload}/video-upload/v27.0/${id}` },
+          };
         }
         const video = videos.get(String(params["video_id"]));
         if (video === undefined || !video.uploaded) return graphError(400, 100);
         video.finished = true;
         const postId = kind === "reel" ? String(params["video_id"]) : next("story");
         video.postId = postId;
-        posts.push({ id: postId, message: String(params["description"] ?? ""), kind, attached: [String(params["video_id"])], createdTime: now() });
-        return { status: 200, body: kind === "reel" ? { success: true } : { success: true, post_id: postId } };
+        posts.push({
+          id: postId,
+          message: textOf(params["description"]),
+          kind,
+          attached: [String(params["video_id"])],
+          createdTime: now(),
+        });
+        return {
+          status: 200,
+          body: kind === "reel" ? { success: true } : { success: true, post_id: postId },
+        };
       }
       if (edge === "photo_stories" && request.method === "POST") {
         const photo = String(params["photo_id"]);
         if (!photos.has(photo)) return graphError(400, 100);
         const postId = next("story");
         stories.push({ postId, mediaId: photo });
-        posts.push({ id: postId, message: "", kind: "story", attached: [photo], createdTime: now() });
+        posts.push({
+          id: postId,
+          message: "",
+          kind: "story",
+          attached: [photo],
+          createdTime: now(),
+        });
         return { status: 200, body: { success: true, post_id: postId } };
       }
       if (edge === "published_posts") {
         return {
           status: 200,
-          body: { data: [...posts].reverse().map((post) => ({ id: post.id, message: post.message, created_time: post.createdTime, permalink_url: `https://www.facebook.test/${post.id}` })) },
+          body: {
+            data: [...posts].reverse().map((post) => ({
+              id: post.id,
+              message: post.message,
+              created_time: post.createdTime,
+              permalink_url: `https://www.facebook.test/${post.id}`,
+            })),
+          },
         };
       }
       if (edge === "insights") {
-        const refused = insightsQueryRefused(request, ["page_impressions", "page_impressions_unique"]);
+        const refused = insightsQueryRefused(request, [
+          "page_impressions",
+          "page_impressions_unique",
+        ]);
         if (refused !== null) return refused;
         return {
           status: 200,
           body: {
             data: [
-              { name: "page_impressions", period: "day", values: [{ value: 40, end_time: "2026-11-29T08:00:00+0000" }, { value: 44, end_time: "2026-11-30T08:00:00+0000" }] },
-              { name: "page_impressions_unique", period: "day", values: [{ value: 30, end_time: "2026-11-30T08:00:00+0000" }] },
+              {
+                name: "page_impressions",
+                period: "day",
+                values: [
+                  { value: 40, end_time: "2026-11-29T08:00:00+0000" },
+                  { value: 44, end_time: "2026-11-30T08:00:00+0000" },
+                ],
+              },
+              {
+                name: "page_impressions_unique",
+                period: "day",
+                values: [{ value: 30, end_time: "2026-11-30T08:00:00+0000" }],
+              },
             ],
           },
         };
       }
-      if (edge === "stories") return { status: 200, body: { data: stories.map((story) => ({ post_id: story.postId, media_id: story.mediaId })) } };
-      if (edge === undefined) return { status: 200, body: { id: pageId, name: "Synthetic Page", followers_count: 120, fan_count: 118 } };
+      if (edge === "stories")
+        return {
+          status: 200,
+          body: {
+            data: stories.map((story) => ({ post_id: story.postId, media_id: story.mediaId })),
+          },
+        };
+      if (edge === undefined)
+        return {
+          status: 200,
+          body: { id: pageId, name: "Synthetic Page", followers_count: 120, fan_count: 118 },
+        };
     }
     const video = node === undefined ? undefined : videos.get(node);
     if (video !== undefined && edge === undefined) {
@@ -317,7 +486,11 @@ export const fakeFacebook = (
         body: {
           id: node,
           status: {
-            video_status: video.uploaded ? (processed ? "ready" : "processing") : "upload_in_progress",
+            video_status: video.uploaded
+              ? processed
+                ? "ready"
+                : "processing"
+              : "upload_in_progress",
             uploading_phase: { status: video.uploaded ? "complete" : "in_progress" },
             processing_phase: { status: video.finished && processed ? "complete" : "in_progress" },
             publishing_phase: { status: video.finished && processed ? "complete" : "not_started" },
@@ -333,17 +506,29 @@ export const fakeFacebook = (
           body: {
             id: post.id,
             reactions: { data: [], summary: { total_count: 9 } },
-            comments: { data: [], summary: { total_count: comments.filter((each) => each.on === post.id).length } },
+            comments: {
+              data: [],
+              summary: { total_count: comments.filter((each) => each.on === post.id).length },
+            },
             shares: { count: 2 },
           },
         };
       }
       if (edge === "insights") {
-        const refused = insightsQueryRefused(request, ["post_impressions", "post_impressions_unique", "post_clicks"]);
+        const refused = insightsQueryRefused(request, [
+          "post_impressions",
+          "post_impressions_unique",
+          "post_clicks",
+        ]);
         if (refused !== null) return refused;
         return {
           status: 200,
-          body: { data: [{ name: "post_impressions", period: "lifetime", values: [{ value: 300 }] }, { name: "post_impressions_unique", period: "lifetime", values: [{ value: 250 }] }] },
+          body: {
+            data: [
+              { name: "post_impressions", period: "lifetime", values: [{ value: 300 }] },
+              { name: "post_impressions_unique", period: "lifetime", values: [{ value: 250 }] },
+            ],
+          },
         };
       }
       if (edge === undefined && request.method === "DELETE") {
@@ -351,12 +536,20 @@ export const fakeFacebook = (
         return { status: 200, body: { success: true } };
       }
       if (edge === undefined && request.method === "POST") {
-        post.message = String(params["message"] ?? post.message);
+        post.message = textOf(params["message"], post.message);
         return { status: 200, body: { success: true } };
       }
       if (edge === "comments" && request.method === "POST") {
         const id = `${post.id}_c${next("")}`;
-        comments.push({ id, on: post.id, parent: null, from: { id: pageId, name: "Synthetic Page" }, message: String(params["message"] ?? ""), createdTime: now(), hidden: false });
+        comments.push({
+          id,
+          on: post.id,
+          parent: null,
+          from: { id: pageId, name: "Synthetic Page" },
+          message: textOf(params["message"]),
+          createdTime: now(),
+          hidden: false,
+        });
         return { status: 200, body: { id } };
       }
       if (edge === "comments") {
@@ -365,14 +558,21 @@ export const fakeFacebook = (
           body: {
             data: comments
               .filter((each) => each.on === post.id)
-              .map((each) => ({ id: each.id, from: each.from, message: each.message, created_time: each.createdTime, ...(each.parent === null ? {} : { parent: { id: each.parent } }) })),
+              .map((each) => ({
+                id: each.id,
+                from: each.from,
+                message: each.message,
+                created_time: each.createdTime,
+                ...(each.parent === null ? {} : { parent: { id: each.parent } }),
+              })),
           },
         };
       }
     }
     const comment = comments.find((each) => each.id === node);
     if (comment !== undefined) {
-      if (edge === undefined && request.method === "GET") return { status: 200, body: { id: comment.id, from: comment.from } };
+      if (edge === undefined && request.method === "GET")
+        return { status: 200, body: { id: comment.id, from: comment.from } };
       if (edge === undefined && request.method === "POST") {
         comment.hidden = params["is_hidden"] === true || params["is_hidden"] === "true";
         return { status: 200, body: { success: true } };
@@ -383,13 +583,30 @@ export const fakeFacebook = (
       }
       if (edge === "comments" && request.method === "POST") {
         const id = `${comment.id}_r${next("")}`;
-        comments.push({ id, on: comment.on, parent: comment.id, from: { id: pageId, name: "Synthetic Page" }, message: String(params["message"] ?? ""), createdTime: now(), hidden: false });
+        comments.push({
+          id,
+          on: comment.on,
+          parent: comment.id,
+          from: { id: pageId, name: "Synthetic Page" },
+          message: textOf(params["message"]),
+          createdTime: now(),
+          hidden: false,
+        });
         return { status: 200, body: { id } };
       }
       if (edge === "comments") {
         return {
           status: 200,
-          body: { data: comments.filter((each) => each.parent === comment.id).map((each) => ({ id: each.id, from: each.from, message: each.message, created_time: each.createdTime })) },
+          body: {
+            data: comments
+              .filter((each) => each.parent === comment.id)
+              .map((each) => ({
+                id: each.id,
+                from: each.from,
+                message: each.message,
+                created_time: each.createdTime,
+              })),
+          },
         };
       }
     }
@@ -400,7 +617,11 @@ export const fakeFacebook = (
 
   const uploadHandler: Handler = (request) => {
     requests.push(request);
-    if (request.headers["authorization"] !== `OAuth ${pageToken}` || request.headers["file_url"] === undefined) return graphError(400, 190);
+    if (
+      request.headers["authorization"] !== `OAuth ${pageToken}` ||
+      request.headers["file_url"] === undefined
+    )
+      return graphError(400, 190);
     const video = videos.get(request.path.split("/").at(-1) ?? "");
     if (video === undefined) return graphError(400, 100);
     video.uploaded = true;
@@ -426,7 +647,15 @@ export const fakeFacebook = (
     /** Someone commented a post, or answered a comment. */
     comment: (on: string, message: string, parent: string | null = null) => {
       const id = `${on}_x${next("")}`;
-      comments.push({ id, on, parent, from: { id: "synthetic-reader", name: "Synthetic Reader" }, message, createdTime: now(), hidden: false });
+      comments.push({
+        id,
+        on,
+        parent,
+        from: { id: "synthetic-reader", name: "Synthetic Reader" },
+        message,
+        createdTime: now(),
+        hidden: false,
+      });
       return id;
     },
     /** Every token is refused from now on. */
@@ -435,7 +664,8 @@ export const fakeFacebook = (
     message: (text: string, from = "synthetic-reader") => {
       const message = { id: `m_in_${next("")}`, fromId: from, text, at: now() };
       const existing = conversations.find((each) => each.withId === from);
-      if (existing === undefined) conversations.push({ id: `t_${next("")}`, withId: from, messages: [message] });
+      if (existing === undefined)
+        conversations.push({ id: `t_${next("")}`, withId: from, messages: [message] });
       else existing.messages.push(message);
     },
     conversations: () => conversations.map((each) => ({ ...each, messages: [...each.messages] })),

@@ -37,7 +37,9 @@ const requestsIn = (body: string): ReadonlyArray<MessageHeaders> =>
     if (line.trim() === "") return [];
     try {
       const message = JSON.parse(line) as { _tag?: unknown; headers?: unknown };
-      return message._tag === "Request" && Array.isArray(message.headers) ? [message.headers as MessageHeaders] : [];
+      return message._tag === "Request" && Array.isArray(message.headers)
+        ? [message.headers as MessageHeaders]
+        : [];
     } catch {
       return [];
     }
@@ -65,11 +67,16 @@ export const ProtocolRateLimit = HttpRouter.middleware(
       counts(presentedBy(headers))
         ? authenticator.authenticate(headers, { write: false }).pipe(
             Effect.option,
-            Effect.flatMap((actor) => (Option.isNone(actor) ? Effect.succeed(Option.none<Standing>()) : counter.count(actor.value))),
+            Effect.flatMap((actor) =>
+              Option.isNone(actor)
+                ? Effect.succeed(Option.none<Standing>())
+                : counter.count(actor.value),
+            ),
           )
         : Effect.succeed(Option.none<Standing>());
 
-    const past = (standing: Option.Option<Standing>) => Option.isSome(standing) && standing.value.count > standing.value.limit;
+    const past = (standing: Option.Option<Standing>) =>
+      Option.isSome(standing) && standing.value.count > standing.value.limit;
 
     return (httpEffect) =>
       Effect.gen(function* () {
@@ -79,26 +86,46 @@ export const ProtocolRateLimit = HttpRouter.middleware(
           const standing = yield* counted(Headers.set(request.headers, surfaceHeader, "mcp"));
           if (Option.isSome(standing) && past(standing)) {
             return HttpServerResponse.jsonUnsafe(
-              { jsonrpc: "2.0", id: null, error: { code: -32000, message: "Rate limited: wait before sending again." } },
-              { status: 429, headers: { "retry-after": String(standing.value.reset), ...standingHeaders(standing.value) } },
+              {
+                jsonrpc: "2.0",
+                id: null,
+                error: { code: -32000, message: "Rate limited: wait before sending again." },
+              },
+              {
+                status: 429,
+                headers: {
+                  "retry-after": String(standing.value.reset),
+                  ...standingHeaders(standing.value),
+                },
+              },
             );
           }
           const response = yield* httpEffect;
-          return Option.isSome(standing) ? HttpServerResponse.setHeaders(response, standingHeaders(standing.value)) : response;
+          return Option.isSome(standing)
+            ? HttpServerResponse.setHeaders(response, standingHeaders(standing.value))
+            : response;
         }
-        if (!isRpc(path) || request.headers["upgrade"]?.toLowerCase() === "websocket") return yield* httpEffect;
+        if (!isRpc(path) || request.headers["upgrade"]?.toLowerCase() === "websocket")
+          return yield* httpEffect;
         const body = yield* Effect.orDie(request.text);
-        const each = yield* Effect.forEach(requestsIn(body), (own) => counted(merged(request.headers, own)));
+        const each = yield* Effect.forEach(requestsIn(body), (own) =>
+          counted(merged(request.headers, own)),
+        );
         const over = each.find(past);
         if (over !== undefined && Option.isSome(over)) {
           const { limit, reset } = over.value;
           return HttpServerResponse.jsonUnsafe(
             { _tag: "RateLimited", limit, retryAfterSeconds: reset },
-            { status: 429, headers: { "retry-after": String(reset), ...standingHeaders(over.value) } },
+            {
+              status: 429,
+              headers: { "retry-after": String(reset), ...standingHeaders(over.value) },
+            },
           );
         }
         // The body is read once: the route reads it again from here.
-        const read = Object.create(request, { text: { value: Effect.succeed(body) } }) as typeof request;
+        const read = Object.create(request, {
+          text: { value: Effect.succeed(body) },
+        }) as typeof request;
         return yield* httpEffect.pipe(Effect.provideService(HttpServerRequest, read));
       });
   }),

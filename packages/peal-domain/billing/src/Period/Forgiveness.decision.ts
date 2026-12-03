@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Customer } from "../Customer/Customer.aggregate.ts";
 import { billedAsOf, billsUsage, standingOf } from "../Customer/Entitlements.ts";
-import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { includedOf } from "./Bound.ts";
 import { ForgiveUsage, UsageForgiven } from "./ForgiveUsage.command.ts";
 import { Period } from "./Period.aggregate.ts";
@@ -24,12 +24,21 @@ export class Forgiveness extends Domain.Decision(ForgiveUsage, {
     if (units === 0 || count.forgiven + units > free) return [];
     return [
       period.record(
-        new UsageForgiven({
+        UsageForgiven.make({
           workspaceId: cmd.workspaceId,
           meter: cmd.meter,
           units,
           forgivenAfter: count.forgiven + units,
-          ...countAfter(terms.card, cmd.meter, count, count.used - units, billsUsage(customer.state), billedAsOf(customer.state), cmd.customerId, cmd.month),
+          ...countAfter(
+            terms.card,
+            cmd.meter,
+            count,
+            count.used - units,
+            billsUsage(customer.state),
+            billedAsOf(customer.state),
+            cmd.customerId,
+            cmd.month,
+          ),
         }),
       ),
     ];

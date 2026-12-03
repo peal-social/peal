@@ -17,18 +17,22 @@ import { QueueNotFound } from "./QueueNotFound.rejection.ts";
  */
 export class ChangingQueue extends Domain.Decision(ChangeQueue, {
   reads: { queue: Queue, name: Name, saved: Saved },
-  keyOf: (cmd) => ({ queue: cmd.queueId, name: nameKeyOf(cmd.workspaceId, "queue", cmd.name), saved: cmd.workspaceId }),
+  keyOf: (cmd) => ({
+    queue: cmd.queueId,
+    name: nameKeyOf(cmd.workspaceId, "queue", cmd.name),
+    saved: cmd.workspaceId,
+  }),
   decide: Effect.fn(function* ({ queue, name, saved }, cmd) {
     const kept = keptIn(queue.state, cmd.workspaceId);
-    if (kept === undefined) return yield* new QueueNotFound({ queueId: cmd.queueId });
+    if (kept === undefined) return yield* QueueNotFound.make({ queueId: cmd.queueId });
     yield* memberWith(updatePosts, cmd.workspaceId);
-    if (!isFreeFor(name.state, cmd.queueId)) return yield* new NameInUse({ name: cmd.name });
+    if (!isFreeFor(name.state, cmd.queueId)) return yield* NameInUse.make({ name: cmd.name });
     const before = nameKeyOf(cmd.workspaceId, "queue", kept.name);
     const after = nameKeyOf(cmd.workspaceId, "queue", cmd.name);
     const wasDefault = saved.state.defaultQueue === cmd.queueId;
     return [
       queue.record(
-        new QueueChanged({
+        QueueChanged.make({
           name: cmd.name,
           week: cmd.week,
           timeZone: cmd.timeZone,
@@ -36,9 +40,13 @@ export class ChangingQueue extends Domain.Decision(ChangeQueue, {
           freedName: before === after ? null : before,
         }),
       ),
-      ...(name.state._tag === "Free" ? [name.record(new NameTaken({ itemId: cmd.queueId }))] : []),
-      ...(cmd.isDefault && !wasDefault ? [saved.record(new DefaultQueueChosen({ queueId: cmd.queueId }))] : []),
-      ...(!cmd.isDefault && wasDefault ? [saved.record(new DefaultQueueChosen({ queueId: null }))] : []),
+      ...(name.state._tag === "Free" ? [name.record(NameTaken.make({ itemId: cmd.queueId }))] : []),
+      ...(cmd.isDefault && !wasDefault
+        ? [saved.record(DefaultQueueChosen.make({ queueId: cmd.queueId }))]
+        : []),
+      ...(!cmd.isDefault && wasDefault
+        ? [saved.record(DefaultQueueChosen.make({ queueId: null }))]
+        : []),
     ];
   }),
   reply: ({ queue }) => ({ name: nameOfQueue(queue) }),

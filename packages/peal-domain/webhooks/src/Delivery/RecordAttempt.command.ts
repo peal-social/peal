@@ -5,7 +5,10 @@ import { Attempt, Status } from "./Attempt.ts";
 import { DeliveryId } from "./Delivery.id.ts";
 
 /** An attempt was made and how it ended, with where the delivery now stands. */
-export class AttemptRecorded extends Domain.Event("AttemptRecorded", { attempt: Attempt, status: Status }) {}
+export class AttemptRecorded extends Domain.Event("AttemptRecorded", {
+  attempt: Attempt,
+  status: Status,
+}) {}
 
 /**
  * The delivery failed for good without a request: its endpoint is
@@ -21,7 +24,9 @@ export class DeliveryAbandoned extends Domain.Event("DeliveryAbandoned", {
 /** What the `Deliver` saga found at one attempt: a request made and how it ended, or none sent. */
 export const Made = Schema.Union([
   Schema.TaggedStruct("Sent", { at: Schema.DateTimeUtc, durationMs: Schema.Int, outcome: Outcome }),
-  Schema.TaggedStruct("NotSent", { reason: Schema.Literals(["endpointDisabled", "notConfigured"]) }),
+  Schema.TaggedStruct("NotSent", {
+    reason: Schema.Literals(["endpointDisabled", "notConfigured"]),
+  }),
 ]);
 export type Made = typeof Made.Type;
 

@@ -24,7 +24,10 @@ const StandingState = Schema.Struct({
 });
 type StandingState = typeof StandingState.Type;
 
-const entitled = (v: StandingState, subscriptions: StandingState["subscriptions"]): StandingState => {
+const entitled = (
+  v: StandingState,
+  subscriptions: StandingState["subscriptions"],
+): StandingState => {
   const { plan, standing } = entitlementOf({ ...initialCustomer, subscriptions });
   return { ...v, subscriptions, plan, standing };
 };

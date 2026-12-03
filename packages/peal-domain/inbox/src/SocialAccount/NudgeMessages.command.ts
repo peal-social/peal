@@ -3,7 +3,9 @@ import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
 /** A platform's event brought the social account's next read of its messages forward. */
-export class MessagesNudged extends Domain.Event("MessagesNudged", { nextReadAt: Schema.DateTimeUtc }) {}
+export class MessagesNudged extends Domain.Event("MessagesNudged", {
+  nextReadAt: Schema.DateTimeUtc,
+}) {}
 
 /**
  * A platform said something changed in the social account's messages: read them
@@ -16,5 +18,8 @@ export class MessagesNudged extends Domain.Event("MessagesNudged", { nextReadAt:
 export class NudgeMessages extends Domain.Command(
   "NudgeMessages",
   { input: { socialAccountId: SocialAccountId }, events: [MessagesNudged] },
-  { description: "Brings a social account's next read of its messages forward, on a platform's event." },
+  {
+    description:
+      "Brings a social account's next read of its messages forward, on a platform's event.",
+  },
 ) {}

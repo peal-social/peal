@@ -1,18 +1,34 @@
 import { assert, describe, it } from "@effect/vitest";
-import { AssetIndex, type Listed as Status, memoryAssetIndex } from "peal-domain-media/Asset/AssetIndex";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import {
+  AssetIndex,
+  type Listed as Status,
+  memoryAssetIndex,
+} from "peal-domain-media/Asset/AssetIndex";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memoryFolderRecord } from "../../src/Media/FolderRecord.ts";
-import { type Listed, FolderListing, OrphanSweep, assetOfKey, orphanSweep, type SweepSettings } from "../../src/Media/OrphanSweep.ts";
+import {
+  type Listed,
+  FolderListing,
+  OrphanSweep,
+  assetOfKey,
+  orphanSweep,
+  type SweepSettings,
+} from "../../src/Media/OrphanSweep.ts";
 import { type Marker, memoryMarkerStore } from "../../src/Media/OwnerMarker.ts";
 import { OwnershipLive } from "../../src/Media/Ownership.ts";
 
-const settings: SweepSettings = { enabled: true, orphansAfter: Duration.days(1), batch: 500, orphansLimit: 100 };
+const settings: SweepSettings = {
+  enabled: true,
+  orphansAfter: Duration.days(1),
+  batch: 500,
+  orphansLimit: 100,
+};
 
 /** A media folder in memory, its files dated as given. */
 const folderOf = (files: ReadonlyArray<Listed>) => {
@@ -24,9 +40,14 @@ const folderOf = (files: ReadonlyArray<Listed>) => {
         Effect.sync(() => {
           const sorted = [...objects.values()]
             .toSorted((a, b) => (a.key < b.key ? -1 : 1))
-            .filter((file) => Option.match(after, { onNone: () => true, onSome: (key) => file.key > key }));
+            .filter((file) =>
+              Option.match(after, { onNone: () => true, onSome: (key) => file.key > key }),
+            );
           const page = sorted.slice(0, size);
-          return { objects: page, next: sorted.length > size ? Option.fromUndefinedOr(page.at(-1)?.key) : Option.none() };
+          return {
+            objects: page,
+            next: sorted.length > size ? Option.fromUndefinedOr(page.at(-1)?.key) : Option.none(),
+          };
         }),
       remove: (key) => Effect.sync(() => void objects.delete(key)),
     }),
@@ -78,7 +99,10 @@ const world = (
 
 describe("a key of the media folder", () => {
   it("names an asset only when the model writes it so", () => {
-    assert.deepStrictEqual(assetOfKey("media/ws-1/asset-1.png"), Option.some(MediaAssetId.make("asset-1")));
+    assert.deepStrictEqual(
+      assetOfKey("media/ws-1/asset-1.png"),
+      Option.some(MediaAssetId.make("asset-1")),
+    );
     assert.isTrue(Option.isNone(assetOfKey("media/.owner")));
     assert.isTrue(Option.isNone(assetOfKey("media/ws-1/asset-1.svg")));
     assert.isTrue(Option.isNone(assetOfKey("media/ws-1/nested/asset-1.png")));
@@ -165,7 +189,9 @@ describe("the orphan sweep", () => {
 
   it.live("does nothing while switched off", () =>
     Effect.gen(function* () {
-      const { folder, run } = world([file("media/ws-sweep/gone.png")], [], { settings: { ...settings, enabled: false } });
+      const { folder, run } = world([file("media/ws-sweep/gone.png")], [], {
+        settings: { ...settings, enabled: false },
+      });
       assert.deepStrictEqual(yield* run, { swept: 0, bytes: 0, stopped: Option.none() });
       assert.deepStrictEqual(folder.keys(), ["media/ws-sweep/gone.png"]);
     }),

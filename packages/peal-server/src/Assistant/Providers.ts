@@ -1,6 +1,10 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -8,7 +12,12 @@ import * as Schema from "effect/Schema";
 import type { Endpoint } from "peal-ai/Models";
 import { homeOf } from "peal-domain-assistant/Provider/Catalogue";
 import type { ImageAspect } from "peal-domain-assistant/Request/Asks";
-import { type ContentType, contentTypeOf, formats, maxByteSize } from "peal-domain-media/Asset/Format";
+import {
+  type ContentType,
+  contentTypeOf,
+  formats,
+  maxByteSize,
+} from "peal-domain-media/Asset/Format";
 import { OutboundTimedOut, PublicHttp } from "../Outbound/PublicHttp.ts";
 import { type Method, TransportFailed } from "../Outbound/Transport.ts";
 import { type Given, type Made, MakeFailed, Makers, type Transcript } from "./Makers.ts";
@@ -59,7 +68,10 @@ interface Asked {
 /** One request through the guard; a success's answer, or why it failed. */
 const send = (http: PublicHttp["Service"], asked: Asked) =>
   Effect.gen(function* () {
-    const url = yield* Effect.try({ try: () => new URL(asked.url), catch: () => failed("addressRefused") });
+    const url = yield* Effect.try({
+      try: () => new URL(asked.url),
+      catch: () => failed("addressRefused"),
+    });
     const body =
       asked.json !== undefined
         ? new TextEncoder().encode(JSON.stringify(asked.json))
@@ -69,7 +81,11 @@ const send = (http: PublicHttp["Service"], asked: Asked) =>
       .send({
         url,
         method: asked.method ?? (body === null ? "GET" : "POST"),
-        headers: { accept: "*/*", ...(contentType === undefined ? {} : { "content-type": contentType }), ...asked.headers },
+        headers: {
+          accept: "*/*",
+          ...(contentType === undefined ? {} : { "content-type": contentType }),
+          ...asked.headers,
+        },
         body,
         maxBytes: asked.maxBytes + 1,
         timeout: asked.timeout ?? callTimeouts.answer,
@@ -81,8 +97,10 @@ const send = (http: PublicHttp["Service"], asked: Asked) =>
           OutboundTimedOut: () => Effect.fail(failed("timedOut")),
         }),
       );
-    if (answer.status < 200 || answer.status >= 300) return yield* failed(reasonOfStatus(answer.status));
-    if (answer.overflowed || answer.body.byteLength > asked.maxBytes) return yield* failed("unusableAnswer");
+    if (answer.status < 200 || answer.status >= 300)
+      return yield* failed(reasonOfStatus(answer.status));
+    if (answer.overflowed || answer.body.byteLength > asked.maxBytes)
+      return yield* failed("unusableAnswer");
     return answer;
   });
 
@@ -94,10 +112,15 @@ const readJson = <S extends Schema.Top>(schema: S, bytes: Uint8Array) =>
   }).pipe(
     Effect.flatMap((value) => Schema.decodeUnknownEffect(schema)(value)),
     Effect.mapError(() => failed("unusableAnswer")),
-  ) as Effect.Effect<S["Type"], MakeFailed>;
+  );
 
 /** The file kept from bytes a provider sent: a type the library keeps, of the kind asked for. */
-const madeOf = (bytes: Uint8Array, named: string | undefined, kind: "image" | "audio" | "video", fallback: ContentType) => {
+const madeOf = (
+  bytes: Uint8Array,
+  named: string | undefined,
+  kind: "image" | "audio" | "video",
+  fallback: ContentType,
+) => {
   const contentType = named === undefined || named === "" ? fallback : contentTypeOf(named);
   if (contentType === undefined || formats[contentType].kind !== kind || bytes.byteLength === 0) {
     return Effect.fail(failed("unusableAnswer"));
@@ -106,43 +129,57 @@ const madeOf = (bytes: Uint8Array, named: string | undefined, kind: "image" | "a
   return Effect.succeed<Made>({ bytes, contentType });
 };
 
-const bearer = (endpoint: Endpoint) => ({ authorization: `Bearer ${Redacted.value(endpoint.key)}` });
+const bearer = (endpoint: Endpoint) => ({
+  authorization: `Bearer ${Redacted.value(endpoint.key)}`,
+});
 const googleKey = (endpoint: Endpoint) => ({ "x-goog-api-key": Redacted.value(endpoint.key) });
 
 /** Where a provider's OpenAI-compatible APIs are: Google's under `/openai` on its own address. */
 const compatibleBase = (endpoint: Endpoint): string =>
-  endpoint.provider === "google" && endpoint.address === homeOf.google ? `${endpoint.address}/openai` : endpoint.address;
+  endpoint.provider === "google" && endpoint.address === homeOf.google
+    ? `${endpoint.address}/openai`
+    : endpoint.address;
 
 const decodeBase64 = (encoded: string) =>
   Effect.mapError(Effect.fromResult(Base64.decode(encoded)), () => failed("unusableAnswer"));
 
 /**
  * The client for the server's own model, which the operator names in its
- * settings (`PEAL_AI_IMAGE_BASE_URL`): reached straight with `fetch`, a
- * private network included, as the docs say; no redirect is followed, the
- * answer is read up to `maxBytes`, and nothing reaches a span.
+ * settings (`PEAL_AI_IMAGE_BASE_URL`): reached straight through the fetch
+ * `HttpClient`, a private network included, as the docs say; no redirect is
+ * followed, the answer is read up to `maxBytes`, and nothing reaches a span
+ * or a trace header.
  */
 const directHttp: PublicHttp["Service"] = {
   send: ({ url, method, headers, body, maxBytes, timeout }) =>
-    Effect.tryPromise({
-      try: async (signal) => {
-        const answer = await fetch(url, {
-          method,
-          headers,
-          redirect: "manual",
-          signal,
-          ...(body === null ? {} : { body: Uint8Array.from(body) }),
-        });
-        const bytes = new Uint8Array(await answer.arrayBuffer());
-        return {
-          status: answer.status,
-          headers: Object.fromEntries([...answer.headers].map(([name, value]) => [name.toLowerCase(), value])),
-          body: bytes.subarray(0, maxBytes),
-          overflowed: bytes.byteLength > maxBytes,
-        };
-      },
-      catch: () => new TransportFailed(),
-    }).pipe(Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(new OutboundTimedOut()) })),
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      // The body first, then the headers as given: the body sets no content type of its own.
+      const request = HttpClientRequest.make(method)(url).pipe(
+        HttpClientRequest.setBody(
+          body === null ? HttpBody.empty : HttpBody.raw(Uint8Array.from(body)),
+        ),
+        HttpClientRequest.setHeaders(headers),
+      );
+      const answer = yield* client.execute(request);
+      const bytes = new Uint8Array(yield* answer.arrayBuffer);
+      return {
+        status: answer.status,
+        headers: { ...answer.headers },
+        body: bytes.subarray(0, maxBytes),
+        overflowed: bytes.byteLength > maxBytes,
+      };
+    }).pipe(
+      Effect.mapError(() => new TransportFailed()),
+      Effect.provide(FetchHttpClient.layer),
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+      Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+      Effect.withTracerEnabled(false),
+      Effect.timeoutOrElse({
+        duration: timeout,
+        orElse: () => Effect.fail(new OutboundTimedOut()),
+      }),
+    ),
 };
 
 // Images ---------------------------------------------------------------
@@ -164,22 +201,35 @@ const falSizes: { readonly [A in ImageAspect]: string } = {
 const ImagesAnswer = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
-      b64_json: Schema.optional(Schema.NullOr(Schema.String)),
-      url: Schema.optional(Schema.NullOr(Schema.String)),
+      b64_json: Schema.String.pipe(Schema.NullOr, Schema.optional),
+      url: Schema.String.pipe(Schema.NullOr, Schema.optional),
     }),
   ),
 });
 
 const FalImages = Schema.Struct({
-  images: Schema.Array(Schema.Struct({ url: Schema.String, content_type: Schema.optional(Schema.NullOr(Schema.String)) })),
+  images: Schema.Array(
+    Schema.Struct({
+      url: Schema.String,
+      content_type: Schema.String.pipe(Schema.NullOr, Schema.optional),
+    }),
+  ),
 });
 
 /** Bytes a provider's answer links to, fetched without its key, through the guard. */
-const download = (http: PublicHttp["Service"], url: string, maxBytes: number, headers: Readonly<Record<string, string>> = {}) =>
+const download = (
+  http: PublicHttp["Service"],
+  url: string,
+  maxBytes: number,
+  headers: Readonly<Record<string, string>> = {},
+) =>
   Effect.gen(function* () {
     if (!url.startsWith("https://")) return yield* failed("unusableAnswer");
     const answer = yield* send(http, { url, headers, maxBytes });
-    return { bytes: answer.body, contentType: answer.headers["content-type"]?.split(";")[0]?.trim() };
+    return {
+      bytes: answer.body,
+      contentType: answer.headers["content-type"]?.split(";")[0]?.trim(),
+    };
   });
 
 const draw = (
@@ -200,14 +250,23 @@ const draw = (
       const first = (yield* readJson(FalImages, answer.body)).images[0];
       if (first === undefined) return yield* failed("unusableAnswer");
       const fetched = yield* download(http, first.url, maxByteSize.image);
-      return yield* madeOf(fetched.bytes, fetched.contentType ?? first.content_type ?? undefined, "image", "image/png");
+      return yield* madeOf(
+        fetched.bytes,
+        fetched.contentType ?? first.content_type ?? undefined,
+        "image",
+        "image/png",
+      );
     }
     // OpenAI's images API, which xAI, Together AI, Google (under `/openai`) and any compatible endpoint serve.
     const shape =
       endpoint.provider === "xai"
         ? { response_format: "b64_json" }
         : endpoint.provider === "togetherai"
-          ? { width: Number(sizes[aspect].split("x")[0]), height: Number(sizes[aspect].split("x")[1]), response_format: "base64" }
+          ? {
+              width: Number(sizes[aspect].split("x")[0]),
+              height: Number(sizes[aspect].split("x")[1]),
+              response_format: "base64",
+            }
           : endpoint.provider === "google"
             ? { size: sizes[aspect], response_format: "b64_json" }
             : { size: sizes[aspect] };
@@ -225,7 +284,12 @@ const draw = (
     }
     if (typeof first?.url === "string") {
       const fetched = yield* download(http, first.url, maxByteSize.image);
-      return yield* madeOf(fetched.bytes, fetched.contentType ?? sniffImage(fetched.bytes) ?? "unknown", "image", "image/png");
+      return yield* madeOf(
+        fetched.bytes,
+        fetched.contentType ?? sniffImage(fetched.bytes) ?? "unknown",
+        "image",
+        "image/png",
+      );
     }
     return yield* failed("unusableAnswer");
   });
@@ -241,19 +305,30 @@ const sniffImage = (bytes: Uint8Array): ContentType | undefined => {
 // Voice-overs and transcripts -------------------------------------------
 
 /** A voice the provider has when none is named: OpenAI's `alloy`, Google's `Kore`, ElevenLabs' `Rachel`. */
-const defaultVoices = { openai: "alloy", google: "Kore", elevenlabs: "21m00Tcm4TlvDq8ikWAM" } as const;
+const defaultVoices = {
+  openai: "alloy",
+  google: "Kore",
+  elevenlabs: "21m00Tcm4TlvDq8ikWAM",
+} as const;
 
 /** The providers this server makes voice-overs with; the others of the catalogue are `notOffered` here. */
 export const speechAdapters: ReadonlySet<string> = new Set(["openai", "google", "elevenlabs"]);
 
 /** The providers this server transcribes with. */
-export const transcriptionAdapters: ReadonlySet<string> = new Set(["openai", "groq", "mistral", "elevenlabs"]);
+export const transcriptionAdapters: ReadonlySet<string> = new Set([
+  "openai",
+  "groq",
+  "mistral",
+  "elevenlabs",
+]);
 
 const GoogleAudio = Schema.Struct({
   candidates: Schema.Array(
     Schema.Struct({
       content: Schema.Struct({
-        parts: Schema.Array(Schema.Struct({ inlineData: Schema.optional(Schema.Struct({ data: Schema.String })) })),
+        parts: Schema.Array(
+          Schema.Struct({ inlineData: Schema.optional(Schema.Struct({ data: Schema.String })) }),
+        ),
       }),
     }),
   ),
@@ -263,7 +338,10 @@ const GoogleAudio = Schema.Struct({
 export const wavOf = (pcm: Uint8Array, rate: number): Uint8Array => {
   const bytes = new Uint8Array(44 + pcm.byteLength);
   const view = new DataView(bytes.buffer);
-  const text = (at: number, value: string) => [...value].forEach((char, i) => view.setUint8(at + i, char.charCodeAt(0)));
+  // The WAV header's tags are ASCII: a character is a byte.
+  const text = (at: number, value: string) => {
+    for (let i = 0; i < value.length; i += 1) view.setUint8(at + i, value.charCodeAt(i));
+  };
   text(0, "RIFF");
   view.setUint32(4, 36 + pcm.byteLength, true);
   text(8, "WAVE");
@@ -281,17 +359,32 @@ export const wavOf = (pcm: Uint8Array, rate: number): Uint8Array => {
   return bytes;
 };
 
-const speak = (http: PublicHttp["Service"], endpoint: Endpoint, text: string, voice: string | null) =>
+const speak = (
+  http: PublicHttp["Service"],
+  endpoint: Endpoint,
+  text: string,
+  voice: string | null,
+) =>
   Effect.gen(function* () {
     switch (endpoint.provider) {
       case "openai": {
         const answer = yield* send(http, {
           url: `${endpoint.address}/audio/speech`,
           headers: bearer(endpoint),
-          json: { model: endpoint.model, input: text, voice: voice ?? defaultVoices.openai, response_format: "mp3" },
+          json: {
+            model: endpoint.model,
+            input: text,
+            voice: voice ?? defaultVoices.openai,
+            response_format: "mp3",
+          },
           maxBytes: limits.audio,
         });
-        return yield* madeOf(answer.body, answer.headers["content-type"]?.split(";")[0], "audio", "audio/mpeg");
+        return yield* madeOf(
+          answer.body,
+          answer.headers["content-type"]?.split(";")[0],
+          "audio",
+          "audio/mpeg",
+        );
       }
       case "elevenlabs": {
         const voiceId = encodeURIComponent(voice ?? defaultVoices.elevenlabs);
@@ -311,16 +404,25 @@ const speak = (http: PublicHttp["Service"], endpoint: Endpoint, text: string, vo
             contents: [{ parts: [{ text }] }],
             generationConfig: {
               responseModalities: ["AUDIO"],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice ?? defaultVoices.google } } },
+              speechConfig: {
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: voice ?? defaultVoices.google } },
+              },
             },
           },
           maxBytes: limits.audio,
         });
         const decoded = yield* readJson(GoogleAudio, answer.body);
-        const data = decoded.candidates[0]?.content.parts.find((part) => part.inlineData !== undefined)?.inlineData?.data;
+        const data = decoded.candidates[0]?.content.parts.find(
+          (part) => part.inlineData !== undefined,
+        )?.inlineData?.data;
         if (data === undefined) return yield* failed("unusableAnswer");
         // Google answers 24 kHz 16-bit mono PCM, with no header.
-        return yield* madeOf(wavOf(yield* decodeBase64(data), 24_000), "audio/wav", "audio", "audio/wav");
+        return yield* madeOf(
+          wavOf(yield* decodeBase64(data), 24_000),
+          "audio/wav",
+          "audio",
+          "audio/wav",
+        );
       }
       default:
         return yield* failed("notOffered");
@@ -336,7 +438,8 @@ export const multipartOf = (
   const encoder = new TextEncoder();
   const head = [
     ...Object.entries(fields).map(
-      ([name, value]) => `--${boundary}\r\ncontent-disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+      ([name, value]) =>
+        `--${boundary}\r\ncontent-disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
     ),
     `--${boundary}\r\ncontent-disposition: form-data; name="${file.name}"; filename="${file.fileName}"\r\ncontent-type: ${file.given.contentType}\r\n\r\n`,
   ].join("");
@@ -351,8 +454,14 @@ export const multipartOf = (
   return { bytes, contentType: `multipart/form-data; boundary=${boundary}` };
 };
 
-const OpenAiTranscript = Schema.Struct({ text: Schema.String, language: Schema.optional(Schema.NullOr(Schema.String)) });
-const ElevenLabsTranscript = Schema.Struct({ text: Schema.String, language_code: Schema.optional(Schema.NullOr(Schema.String)) });
+const OpenAiTranscript = Schema.Struct({
+  text: Schema.String,
+  language: Schema.String.pipe(Schema.NullOr, Schema.optional),
+});
+const ElevenLabsTranscript = Schema.Struct({
+  text: Schema.String,
+  language_code: Schema.String.pipe(Schema.NullOr, Schema.optional),
+});
 
 const transcribe = (http: PublicHttp["Service"], endpoint: Endpoint, audio: Given) =>
   Effect.gen(function* () {
@@ -372,7 +481,10 @@ const transcribe = (http: PublicHttp["Service"], endpoint: Endpoint, audio: Give
     const answer = yield* send(http, {
       url: `${endpoint.address}/audio/transcriptions`,
       headers: bearer(endpoint),
-      body: multipartOf({ model: endpoint.model, response_format: "json" }, { name: "file", fileName, given: audio }),
+      body: multipartOf(
+        { model: endpoint.model, response_format: "json" },
+        { name: "file", fileName, given: audio },
+      ),
       maxBytes: limits.transcript,
     });
     const read = yield* readJson(OpenAiTranscript, answer.body);
@@ -389,9 +501,9 @@ const VeoOperation = Schema.Struct({
     Schema.Struct({
       generateVideoResponse: Schema.optional(
         Schema.Struct({
-          generatedSamples: Schema.optional(
-            Schema.Array(Schema.Struct({ video: Schema.optional(Schema.Struct({ uri: Schema.String })) })),
-          ),
+          generatedSamples: Schema.Struct({
+            video: Schema.optional(Schema.Struct({ uri: Schema.String })),
+          }).pipe(Schema.Array, Schema.optional),
         }),
       ),
     }),
@@ -399,7 +511,11 @@ const VeoOperation = Schema.Struct({
 });
 
 /** Polls `step` every `every` until it answers a value, within `within`. */
-const pollUntil = <A>(step: Effect.Effect<Option.Option<A>, MakeFailed>, every: Duration.Input, within: Duration.Input) =>
+const pollUntil = <A>(
+  step: Effect.Effect<Option.Option<A>, MakeFailed>,
+  every: Duration.Input,
+  within: Duration.Input,
+) =>
   Effect.gen(function* () {
     let failures = 0;
     for (;;) {
@@ -413,7 +529,9 @@ const pollUntil = <A>(step: Effect.Effect<Option.Option<A>, MakeFailed>, every: 
         return yield* result.failure;
       }
     }
-  }).pipe(Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(failed("timedOut")) }));
+  }).pipe(
+    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(failed("timedOut")) }),
+  );
 
 const film = (
   http: PublicHttp["Service"],
@@ -427,13 +545,21 @@ const film = (
     const image =
       ask.firstFrame === null
         ? {}
-        : { image: { bytesBase64Encoded: Base64.encode(ask.firstFrame.bytes), mimeType: ask.firstFrame.contentType } };
+        : {
+            image: {
+              bytesBase64Encoded: Base64.encode(ask.firstFrame.bytes),
+              mimeType: ask.firstFrame.contentType,
+            },
+          };
     const started = yield* send(http, {
       url: `${endpoint.address}/models/${encodeURIComponent(endpoint.model)}:predictLongRunning`,
       headers: googleKey(endpoint),
       json: {
         instances: [{ prompt: ask.prompt, ...image }],
-        parameters: { aspectRatio: ask.aspect, ...(ask.seconds === null ? {} : { durationSeconds: ask.seconds }) },
+        parameters: {
+          aspectRatio: ask.aspect,
+          ...(ask.seconds === null ? {} : { durationSeconds: ask.seconds }),
+        },
       },
       maxBytes: limits.json,
     });
@@ -441,7 +567,11 @@ const film = (
     if (!/^[\w./-]+$/u.test(name)) return yield* failed("unusableAnswer");
     const uri = yield* pollUntil(
       Effect.gen(function* () {
-        const read = yield* send(http, { url: `${endpoint.address}/${name}`, headers: googleKey(endpoint), maxBytes: limits.json });
+        const read = yield* send(http, {
+          url: `${endpoint.address}/${name}`,
+          headers: googleKey(endpoint),
+          maxBytes: limits.json,
+        });
         const operation = yield* readJson(VeoOperation, read.body);
         if (operation.done !== true) return Option.none<string>();
         if (operation.error !== undefined) return yield* failed("refused");
@@ -461,20 +591,37 @@ const film = (
 
 const RenderQueued = Schema.Struct({ response: Schema.Struct({ id: Schema.String }) });
 const RenderStatus = Schema.Struct({
-  response: Schema.Struct({ status: Schema.String, url: Schema.optional(Schema.NullOr(Schema.String)) }),
+  response: Schema.Struct({
+    status: Schema.String,
+    url: Schema.String.pipe(Schema.NullOr, Schema.optional),
+  }),
 });
 
-const compose = (http: PublicHttp["Service"], endpoint: Endpoint, edit: Schema.JsonObject, every: Duration.Input) =>
+const compose = (
+  http: PublicHttp["Service"],
+  endpoint: Endpoint,
+  edit: Schema.JsonObject,
+  every: Duration.Input,
+) =>
   Effect.gen(function* () {
     if (endpoint.provider !== "shotstack") return yield* failed("notOffered");
     const key = { "x-api-key": Redacted.value(endpoint.key) };
     // The composer's Edit API: the render asked once, then read until it is done or failed.
-    const queued = yield* send(http, { url: `${endpoint.address}/render`, headers: key, json: edit, maxBytes: limits.json });
+    const queued = yield* send(http, {
+      url: `${endpoint.address}/render`,
+      headers: key,
+      json: edit,
+      maxBytes: limits.json,
+    });
     const { id } = (yield* readJson(RenderQueued, queued.body)).response;
     if (!/^[\w-]+$/u.test(id)) return yield* failed("unusableAnswer");
     const url = yield* pollUntil(
       Effect.gen(function* () {
-        const read = yield* send(http, { url: `${endpoint.address}/render/${id}`, headers: key, maxBytes: limits.json });
+        const read = yield* send(http, {
+          url: `${endpoint.address}/render/${id}`,
+          headers: key,
+          maxBytes: limits.json,
+        });
         const { status, url: made } = (yield* readJson(RenderStatus, read.body)).response;
         if (status === "failed") return yield* failed("refused");
         if (status !== "done") return Option.none<string>();
@@ -505,9 +652,13 @@ export const makersOver = (
     Effect.gen(function* () {
       const http = yield* PublicHttp;
       const direct = options.direct ?? directHttp;
-      const every = options.pollEvery ?? { film: Duration.seconds(10), compose: Duration.seconds(5) };
+      const every = options.pollEvery ?? {
+        film: Duration.seconds(10),
+        compose: Duration.seconds(5),
+      };
       // Nothing of a call reaches a span: its address may hold a key, its body the member's words.
-      const quiet = <A, E>(effect: Effect.Effect<A, E>) => effect.pipe(Effect.withTracerEnabled(false));
+      const quiet = <A, E>(effect: Effect.Effect<A, E>) =>
+        effect.pipe(Effect.withTracerEnabled(false));
       return Makers.of({
         draw: (endpoint, { prompt, aspect }, options) =>
           quiet(draw(options?.direct === true ? direct : http, http, endpoint, prompt, aspect)),

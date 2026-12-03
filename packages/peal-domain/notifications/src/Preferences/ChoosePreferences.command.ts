@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { NotSignedIn } from "peal-domain-shared/NotSignedIn.rejection";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
-import * as Schema from "effect/Schema";
 import { DigestTurnedOff } from "../Digest/DigestTurnedOff.event.ts";
 import { NotYours } from "../NotYours.rejection.ts";
 import { Email, EmailChange } from "./Email.ts";

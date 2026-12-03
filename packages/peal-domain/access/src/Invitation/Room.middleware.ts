@@ -7,4 +7,6 @@ import { Allowance } from "./Allowance.context.ts";
  * The server implements it over billing; stories provide the allowance
  * directly.
  */
-export class Room extends RpcMiddleware.Service<Room, { provides: Allowance }>()("Peal/Access/Room") {}
+export class Room extends RpcMiddleware.Service<Room, { provides: Allowance }>()(
+  "Peal/Access/Room",
+) {}

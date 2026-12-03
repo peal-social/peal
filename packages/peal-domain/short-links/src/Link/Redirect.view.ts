@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { Part } from "./Part.ts";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Link } from "./Link.aggregate.ts";
+import { Part } from "./Part.ts";
 
 /** What the view keeps of an created link. */
 const linkFields = {

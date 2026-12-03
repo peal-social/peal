@@ -42,10 +42,7 @@ const hashOf = (text: string): number => {
  * attempt computes the same key, and two attempts in the same millisecond
  * almost never share one.
  */
-export const recordKeyOf = (
-  startedAt: DateTime.Utc,
-  idempotencyKey: string
-): string => {
+export const recordKeyOf = (startedAt: DateTime.Utc, idempotencyKey: string): string => {
   const hash = hashOf(idempotencyKey);
 
   const micros = DateTime.toEpochMillis(startedAt) * 1000 + (hash % 1000);

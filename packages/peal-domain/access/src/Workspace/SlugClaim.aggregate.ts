@@ -15,7 +15,10 @@ export class SlugClaim extends Domain.Aggregate(
   "SlugClaim",
   {
     id: Slug,
-    state: Schema.Union([Schema.TaggedStruct("Free", {}), Schema.TaggedStruct("Held", { workspaceId: WorkspaceId })]),
+    state: Schema.Union([
+      Schema.TaggedStruct("Free", {}),
+      Schema.TaggedStruct("Held", { workspaceId: WorkspaceId }),
+    ]),
     initial: { _tag: "Free" },
     events: [SlugClaimed],
     evolve: {

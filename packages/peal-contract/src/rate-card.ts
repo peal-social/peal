@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-
 import { displayVatRate } from "./billing-plans.ts";
 import { ByteCountSchema } from "./int64.ts";
 
@@ -35,15 +34,14 @@ export type PriceCurrency = typeof PriceCurrencySchema.Type;
 export const AccountBandSchema = Schema.Struct({
   monthly: describe(
     Schema.Int,
-    "What each account of the band costs a month, in cents excluding tax."
+    "What each account of the band costs a month, in cents excluding tax.",
   ),
   upTo: describe(
     Schema.NullOr(Schema.Int),
-    "The last account the band holds, counted from a billing account's first. Null for no end."
+    "The last account the band holds, counted from a billing account's first. Null for no end.",
   ),
 }).annotate({
-  description:
-    "A band of the account ladder: the accounts up to `upTo`, each at `monthly`.",
+  description: "A band of the account ladder: the accounts up to `upTo`, each at `monthly`.",
   identifier: "AccountBand",
 });
 
@@ -67,10 +65,10 @@ export const PricesSchema = Schema.Struct({
     Schema.Struct({
       bands: describe(
         Schema.Array(AccountBandSchema),
-        "The ladder's bands, from the first account."
+        "The ladder's bands, from the first account.",
       ),
     }),
-    "The graduated ladder of connected accounts, from a billing account's first."
+    "The graduated ladder of connected accounts, from a billing account's first.",
   ),
   meters: describe(
     Schema.Struct({
@@ -80,11 +78,10 @@ export const PricesSchema = Schema.Struct({
       outboundMessages: unitPrice("inbox messages sent"),
       xApi: unitPrice("X's API calls"),
     }),
-    "The price of each unit past a meter's allowance."
+    "The price of each unit past a meter's allowance.",
   ),
 }).annotate({
-  description:
-    "What is priced in one currency: the account ladder and each meter.",
+  description: "What is priced in one currency: the account ladder and each meter.",
   identifier: "Prices",
 });
 
@@ -94,11 +91,11 @@ export const MeterTermsSchema = Schema.Struct({
   allowance: describe(Schema.Int, "The units included with a payment method."),
   allowanceWithout: describe(
     Schema.Int,
-    "The units included without a payment method: past them, the meter pauses."
+    "The units included without a payment method: past them, the meter pauses.",
   ),
   ceiling: describe(
     Schema.NullOr(Schema.Int),
-    "What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling."
+    "What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.",
   ),
 }).annotate({
   description: "A meter's terms, per billing account and calendar month (UTC).",
@@ -107,8 +104,7 @@ export const MeterTermsSchema = Schema.Struct({
 
 export type MeterTerms = typeof MeterTermsSchema.Type;
 
-const meterTerms = (meter: string) =>
-  describe(MeterTermsSchema, `The terms of ${meter}.`);
+const meterTerms = (meter: string) => describe(MeterTermsSchema, `The terms of ${meter}.`);
 
 const xRate = (call: string) =>
   describe(Schema.Int, `X's rate for ${call}, in thousandths of a dollar.`);
@@ -118,33 +114,27 @@ const xRate = (call: string) =>
 export const RateCardSchema = Schema.Struct({
   apiRequestsPerMinute: describe(
     Schema.Struct({
-      onRequest: describe(
-        Schema.Int,
-        "The rate limit staff may set for a workspace on request."
-      ),
+      onRequest: describe(Schema.Int, "The rate limit staff may set for a workspace on request."),
       withoutPaymentMethod: describe(
         Schema.Int,
-        "The rate limit of a billing account without a payment method."
+        "The rate limit of a billing account without a payment method.",
       ),
     }),
-    "API requests a minute, per key and per application. With a payment method, the server's setting decides."
+    "API requests a minute, per key and per application. With a payment method, the server's setting decides.",
   ),
   assistant: describe(
     Schema.Struct({
-      margin: describe(
-        Schema.Int,
-        "The margin added to the assistant's cost, in percent."
-      ),
+      margin: describe(Schema.Int, "The margin added to the assistant's cost, in percent."),
     }),
-    "How the writing assistant's prices are made: its cost, plus a margin."
+    "How the writing assistant's prices are made: its cost, plus a margin.",
   ),
   daysPerMonth: describe(
     Schema.Int,
-    "An account-day costs this fraction of an account's monthly rate."
+    "An account-day costs this fraction of an account's monthly rate.",
   ),
   displayVatRate: describe(
     Schema.Int,
-    "The VAT rate, in percent, of the amount pages show beside the price: France's."
+    "The VAT rate, in percent, of the amount pages show beside the price: France's.",
   ),
   meters: describe(
     Schema.Struct({
@@ -154,40 +144,40 @@ export const RateCardSchema = Schema.Struct({
       outboundMessages: meterTerms("inbox messages sent"),
       xApi: meterTerms("X's API calls"),
     }),
-    "Each meter's allowances and ceiling."
+    "Each meter's allowances and ceiling.",
   ),
   prices: describe(
     Schema.Struct({
       usd: describe(PricesSchema, "The prices in US dollars."),
     }),
-    "The prices, by currency: US dollars only."
+    "The prices, by currency: US dollars only.",
   ),
   storage: describe(
     Schema.Struct({
       minimum: describe(
         ByteCountSchema,
-        "The least a billing account with a payment method may store."
+        "The least a billing account with a payment method may store.",
       ),
       perAccount: describe(
         ByteCountSchema,
-        "What each connected account adds, with a payment method."
+        "What each connected account adds, with a payment method.",
       ),
       withoutPaymentMethod: describe(
         ByteCountSchema,
-        "What a billing account without a payment method may store."
+        "What a billing account without a payment method may store.",
       ),
     }),
-    "Media stored across the billing account, in decimal bytes (fair use)."
+    "Media stored across the billing account, in decimal bytes (fair use).",
   ),
   unverifiedCeiling: describe(
     Schema.Int,
-    "The most accounts a billing account connects until it paid an invoice."
+    "The most accounts a billing account connects until it paid an invoice.",
   ),
   x: describe(
     Schema.Struct({
       defaultCeiling: describe(
         Schema.Int,
-        "What a billing account spends on X a month unless it changes it, in cents."
+        "What a billing account spends on X a month unless it changes it, in cents.",
       ),
       rates: describe(
         Schema.Struct({
@@ -199,14 +189,14 @@ export const RateCardSchema = Schema.Struct({
           postRead: xRate("reading a post"),
           userRead: xRate("reading a user"),
         }),
-        "X's published pay-per-use rates, in thousandths of a dollar."
+        "X's published pay-per-use rates, in thousandths of a dollar.",
       ),
       ratesReadOn: describe(
         Schema.String.annotate({ format: "date" }),
-        "The UTC day the rates were read on X's developer pricing page, which carries no date of its own, as `2026-11-20`."
+        "The UTC day the rates were read on X's developer pricing page, which carries no date of its own, as `2026-11-20`.",
       ),
     }),
-    "X's API, which X bills per call and Peal passes through at X's rates."
+    "X's API, which X bills per call and Peal passes through at X's rates.",
   ),
 }).annotate({
   description:
@@ -248,10 +238,7 @@ const awaitingDecision = {
  * confirms them (`awaitingDecision`): pages show them as coming, never as
  * a price.
  */
-export const unconfirmedMeters: readonly Meter[] = [
-  "assistantImages",
-  "assistantRequests",
-];
+export const unconfirmedMeters: readonly Meter[] = ["assistantImages", "assistantRequests"];
 
 /** Peal Cloud's rate card. */
 export const rateCard: RateCard = {
@@ -354,7 +341,7 @@ const roundedHalfUp = (numerator: number, denominator: number): number =>
 const unitsByBand = (
   bands: readonly AccountBand[],
   quantity: number,
-  scale: number
+  scale: number,
 ): readonly { readonly band: AccountBand; readonly units: number }[] =>
   bands.map((band, index) => {
     const from = (bands[index - 1]?.upTo ?? 0) * scale;
@@ -369,7 +356,7 @@ const unitsByBand = (
  */
 export const freeAccountsOf = (
   card: RateCard = rateCard,
-  currency: PriceCurrency = "usd"
+  currency: PriceCurrency = "usd",
 ): number => {
   let free = 0;
 
@@ -410,13 +397,12 @@ export const partMonthAccountDays = (card: RateCard = rateCard): number =>
 export const accountsMonthly = (
   accounts: number,
   currency: PriceCurrency = "usd",
-  card: RateCard = rateCard
+  card: RateCard = rateCard,
 ): number =>
-  unitsByBand(
-    card.prices[currency].accounts.bands,
-    counted(accounts),
-    1
-  ).reduce((sum, { band, units }) => sum + units * band.monthly, 0);
+  unitsByBand(card.prices[currency].accounts.bands, counted(accounts), 1).reduce(
+    (sum, { band, units }) => sum + units * band.monthly,
+    0,
+  );
 
 /**
  * What `accountDays` cost, in cents: each band's rate divided by
@@ -430,16 +416,11 @@ export const accountsMonthly = (
 export const accountsCharge = (
   accountDays: number,
   currency: PriceCurrency = "usd",
-  card: RateCard = rateCard
+  card: RateCard = rateCard,
 ): number =>
-  unitsByBand(
-    card.prices[currency].accounts.bands,
-    counted(accountDays),
-    card.daysPerMonth
-  ).reduce(
-    (sum, { band, units }) =>
-      sum + roundedHalfUp(units * band.monthly, card.daysPerMonth),
-    0
+  unitsByBand(card.prices[currency].accounts.bands, counted(accountDays), card.daysPerMonth).reduce(
+    (sum, { band, units }) => sum + roundedHalfUp(units * band.monthly, card.daysPerMonth),
+    0,
   );
 
 /**
@@ -451,7 +432,7 @@ export const meterCharge = (
   meter: Meter,
   billable: number,
   currency: PriceCurrency = "usd",
-  card: RateCard = rateCard
+  card: RateCard = rateCard,
 ): number => {
   const { cents, per } = card.prices[currency].meters[meter];
 
@@ -492,7 +473,7 @@ const decimalOf = (cents: number, days: number): string => {
  */
 export const stripeTiersOf = (
   card: RateCard,
-  currency: PriceCurrency = "usd"
+  currency: PriceCurrency = "usd",
 ): readonly StripeTier[] =>
   card.prices[currency].accounts.bands.map(({ monthly, upTo }) => ({
     unitAmountDecimal: decimalOf(monthly, card.daysPerMonth),
@@ -506,7 +487,7 @@ export const stripeTiersOf = (
 export const stripeUnitAmountOf = (
   meter: Meter,
   card: RateCard,
-  currency: PriceCurrency = "usd"
+  currency: PriceCurrency = "usd",
 ): string => {
   const { cents, per } = card.prices[currency].meters[meter];
 
@@ -519,7 +500,7 @@ export const stripeUnitAmountOf = (
  * as a server that bills reads them (`STRIPE_LOOKUP_KEY_PREFIX`).
  */
 export const catalogueLookupKeysOf = (
-  prefix: string
+  prefix: string,
 ): { readonly accounts: string } & { readonly [M in Meter]: string } => ({
   accounts: `${prefix}_accounts`,
   assistantImages: `${prefix}_assistant_images`,

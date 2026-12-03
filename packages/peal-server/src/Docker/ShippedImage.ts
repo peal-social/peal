@@ -143,7 +143,10 @@ export const ShippedImage = (id: string, props: ShippedImageProps) =>
     const { stage } = yield* Stack;
     const platform = yield* ServerPlatform;
     const imageRef = `peal-${stage}-${id.toLowerCase()}:${props.tag}`;
-    const shipped = yield* Command.Exec(`${id}Load`, shipProps(imageRef, props, engine.context.name, platform));
+    const shipped = yield* Command.Exec(
+      `${id}Load`,
+      shipProps(imageRef, props, engine.context.name, platform),
+    );
     // The reference once loaded: a service that takes it waits for the load.
     return {
       imageRef: Output.map(shipped.hash, () => imageRef),

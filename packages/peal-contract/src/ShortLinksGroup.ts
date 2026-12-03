@@ -1,10 +1,17 @@
-import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { docsLink } from "./docs-link.ts";
-import { commandHeaders, InvalidCursor, InvalidDateRange, ShortLinkNotFound, workspaceErrors, workspaceHeaders } from "./Errors.ts";
+import {
+  commandHeaders,
+  InvalidCursor,
+  InvalidDateRange,
+  ShortLinkNotFound,
+  workspaceErrors,
+  workspaceHeaders,
+} from "./Errors.ts";
 
 // The former contract's short-links group (src/short-links.ts on main),
 // with a link identified by its code instead of a UUID.
@@ -30,9 +37,11 @@ export const ShortLinkSettingsSchema = Schema.Struct({ byDefault: Schema.Boolean
   identifier: "ShortLinkSettings",
 });
 
-export const ShortLinkPeriodSchema = Schema.Struct({ from: CalendarDay, to: CalendarDay }).annotate({
-  identifier: "ShortLinkPeriod",
-});
+export const ShortLinkPeriodSchema = Schema.Struct({ from: CalendarDay, to: CalendarDay }).annotate(
+  {
+    identifier: "ShortLinkPeriod",
+  },
+);
 
 export const ShortLinkSchema = Schema.Struct({
   socialAccountId: Schema.String,
@@ -52,7 +61,9 @@ export type ShortLinkView = typeof ShortLinkSchema.Type;
 export const ShortLinkPageSchema = Schema.Struct({
   items: Schema.Array(ShortLinkSchema),
   // Opaque: pass it as `cursor` for the next page; null on the last one.
-  nextCursor: Schema.NullOr(Schema.String.annotate({ description: "An opaque cursor for the next page." })),
+  nextCursor: Schema.NullOr(
+    Schema.String.annotate({ description: "An opaque cursor for the next page." }),
+  ),
   period: ShortLinkPeriodSchema,
 }).annotate({ identifier: "ShortLinkPage" });
 
@@ -101,11 +112,15 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
       headers: workspaceHeaders,
       query: {
         socialAccountId: Schema.optionalKey(Schema.String),
-        cursor: Schema.optionalKey(Schema.String.annotate({ description: "The `nextCursor` of the page before, as given." })),
+        cursor: Schema.optionalKey(
+          Schema.String.annotate({ description: "The `nextCursor` of the page before, as given." }),
+        ),
         from: Schema.optionalKey(CalendarDay),
         limit: Schema.optionalKey(
           Schema.NumberFromString.pipe(
-            Schema.decodeTo(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxShortLinkPageSize }))),
+            Schema.decodeTo(
+              Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxShortLinkPageSize })),
+            ),
           ),
         ),
         postId: Schema.optionalKey(Schema.String),
@@ -134,5 +149,7 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
       }),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/posts/published", "Short links") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/guides/posts/published", "Short links") }),
+  )
   .prefix("/api/v1/links") {}

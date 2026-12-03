@@ -1,6 +1,15 @@
 import { containerStore } from "./containerFake.ts";
 import type { Handler, Incoming } from "./fakeServers.ts";
-import { app, graphError, metaAppSecret, now, paramsOf, tokenOf, tokenRefused } from "./metaFake.ts";
+import { textOf } from "./fakeText.ts";
+import {
+  app,
+  graphError,
+  metaAppSecret,
+  now,
+  paramsOf,
+  tokenOf,
+  tokenRefused,
+} from "./metaFake.ts";
 
 /**
  * The Threads API for one account: its sign-in (the code, the long-lived
@@ -25,8 +34,18 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
     if (path === "/oauth/access_token") {
       const form = new URLSearchParams(request.text);
       return form.get("client_secret") === metaAppSecret && codes.delete(form.get("code") ?? "")
-        ? { status: 200, body: { access_token: "synthetic-threads-short-token", user_id: accountId } }
-        : { status: 400, body: { error_type: "OAuthException", code: 100, error_message: "synthetic: invalid code" } };
+        ? {
+            status: 200,
+            body: { access_token: "synthetic-threads-short-token", user_id: accountId },
+          }
+        : {
+            status: 400,
+            body: {
+              error_type: "OAuthException",
+              code: 100,
+              error_message: "synthetic: invalid code",
+            },
+          };
     }
     // The two token endpoints read the token from the query alone, as Threads does (checked on
     // production on 2026-12-01): sent as a bearer header, the exchange answers 452 ("Session key
@@ -34,8 +53,12 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
     if (path === "/access_token") {
       const short = request.query.get("access_token");
       if (short === null) return graphError(400, 452, 4_279_019);
-      return short === "synthetic-threads-short-token" && request.query.get("client_secret") === metaAppSecret
-        ? { status: 200, body: { access_token: token, token_type: "bearer", expires_in: 5_183_944 } }
+      return short === "synthetic-threads-short-token" &&
+        request.query.get("client_secret") === metaAppSecret
+        ? {
+            status: 200,
+            body: { access_token: token, token_type: "bearer", expires_in: 5_183_944 },
+          }
         : graphError(400, 190);
     }
     if (path === "/refresh_access_token") {
@@ -44,11 +67,24 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
       if (current !== token) return graphError(400, 190);
       renewals += 1;
       token = `synthetic-threads-long-token-${renewals}`;
-      return { status: 200, body: { access_token: token, token_type: "bearer", expires_in: 5_183_944 } };
+      return {
+        status: 200,
+        body: { access_token: token, token_type: "bearer", expires_in: 5_183_944 },
+      };
     }
     if (path === "/debug_token") {
       return tokenOf(request) === `TH|${app.appId}|${metaAppSecret}`
-        ? { status: 200, body: { data: { type: "USER", application: "Peal", is_valid: true, scopes: ["threads_basic", "threads_content_publish", "threads_manage_replies"] } } }
+        ? {
+            status: 200,
+            body: {
+              data: {
+                type: "USER",
+                application: "Peal",
+                is_valid: true,
+                scopes: ["threads_basic", "threads_content_publish", "threads_manage_replies"],
+              },
+            },
+          }
         : graphError(400, 190);
     }
     if (refusing || tokenOf(request) !== token) return tokenRefused;
@@ -57,17 +93,35 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
       if (edge === undefined) {
         return {
           status: 200,
-          body: { id: accountId, username: "syntheticthreads", name: "Synthetic Threads", threads_profile_picture_url: "https://cdn.threads.test/synthetic.jpg" },
+          body: {
+            id: accountId,
+            username: "syntheticthreads",
+            name: "Synthetic Threads",
+            threads_profile_picture_url: "https://cdn.threads.test/synthetic.jpg",
+          },
         };
       }
-      if (edge === "threads_publishing_limit") return { status: 200, body: { data: [{ quota_usage: 2, config: { quota_total: 250, quota_duration: 86_400 } }] } };
-      if (edge === "threads" && request.method === "POST") return { status: 200, body: { id: store.make(params) } };
+      if (edge === "threads_publishing_limit")
+        return {
+          status: 200,
+          body: {
+            data: [{ quota_usage: 2, config: { quota_total: 250, quota_duration: 86_400 } }],
+          },
+        };
+      if (edge === "threads" && request.method === "POST")
+        return { status: 200, body: { id: store.make(params) } };
       if (edge === "threads_publish") {
-        const mediaId = store.publish(String(params["creation_id"]), (made) => String(made["text"] ?? ""));
-        return mediaId === undefined ? graphError(400, 24, 4_279_009) : { status: 200, body: { id: mediaId } };
+        const mediaId = store.publish(String(params["creation_id"]), (made) =>
+          textOf(made["text"]),
+        );
+        return mediaId === undefined
+          ? graphError(400, 24, 4_279_009)
+          : { status: 200, body: { id: mediaId } };
       }
       if (edge === "threads" || edge === "replies") {
-        const listed = store.media.filter((each) => (each.replyTo !== null) === (edge === "replies"));
+        const listed = store.media.filter(
+          (each) => (each.replyTo !== null) === (edge === "replies"),
+        );
         return {
           status: 200,
           body: {
@@ -77,7 +131,10 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
               timestamp: each.timestamp,
               permalink: `https://www.threads.test/@syntheticthreads/post/${each.id}`,
               // A reply names the post or reply it answers, when `replied_to` is asked for.
-              ...(each.replyTo === null || !(request.query.get("fields") ?? "").includes("replied_to") ? {} : { replied_to: { id: each.replyTo } }),
+              ...(each.replyTo === null ||
+              !(request.query.get("fields") ?? "").includes("replied_to")
+                ? {}
+                : { replied_to: { id: each.replyTo } }),
             })),
           },
         };
@@ -88,7 +145,11 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
           body: {
             data: [
               { name: "followers_count", period: "day", total_value: { value: 77 } },
-              { name: "views", period: "day", values: [{ value: 12, end_time: "2026-11-30T08:00:00+0000" }] },
+              {
+                name: "views",
+                period: "day",
+                values: [{ value: 12, end_time: "2026-11-30T08:00:00+0000" }],
+              },
             ],
           },
         };
@@ -103,7 +164,14 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
         store.media.splice(store.media.indexOf(found), 1);
         return { status: 200, body: { success: true, deleted_id: found.id } };
       }
-      if (edge === undefined) return { status: 200, body: { id: found.id, permalink: `https://www.threads.test/@syntheticthreads/post/${found.id}` } };
+      if (edge === undefined)
+        return {
+          status: 200,
+          body: {
+            id: found.id,
+            permalink: `https://www.threads.test/@syntheticthreads/post/${found.id}`,
+          },
+        };
       if (edge === "repost") {
         reposts.push(found.id);
         return { status: 200, body: { id: `repost-${found.id}` } };
@@ -140,7 +208,14 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
         };
       }
       if (edge === "insights") {
-        return { status: 200, body: { data: ["views", "likes", "replies", "reposts", "quotes", "shares"].map((name, index) => ({ name, period: "lifetime", values: [{ value: index + 1 }] })) } };
+        return {
+          status: 200,
+          body: {
+            data: ["views", "likes", "replies", "reposts", "quotes", "shares"].map(
+              (name, index) => ({ name, period: "lifetime", values: [{ value: index + 1 }] }),
+            ),
+          },
+        };
       }
     }
     const comment = store.comments.find((each) => each.id === node);
@@ -165,7 +240,16 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
     /** Someone replied under a post of the account's. */
     comment: (on: string, text: string, parent: string | null = null) => {
       const id = `1795${String(store.comments.length + 1).padStart(12, "0")}`;
-      store.comments.push({ id, on, parent, fromId: "synthetic-reader", username: "synthetic.reader", text, timestamp: now(), hidden: false });
+      store.comments.push({
+        id,
+        on,
+        parent,
+        fromId: "synthetic-reader",
+        username: "synthetic.reader",
+        text,
+        timestamp: now(),
+        hidden: false,
+      });
       return id;
     },
     refuseTokens: () => void (refusing = true),

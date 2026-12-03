@@ -1,6 +1,6 @@
+import { readFileSync } from "node:fs";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, layer } from "@effect/vitest";
-import { readFileSync } from "node:fs";
 import * as Effect from "effect/Effect";
 import { helpPages } from "../src/HelpPages.ts";
 

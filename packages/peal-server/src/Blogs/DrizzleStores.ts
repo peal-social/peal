@@ -1,7 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
-import { ArticleIndex, ArticleRow, cursorOf } from "peal-domain-blogs/Article/ArticleIndex";
-import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,8 +7,10 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { SiteFiles } from "./SiteFiles.ts";
+import { ArticleId } from "peal-domain-blogs/Article/Article.id";
+import { ArticleIndex, ArticleRow, cursorOf } from "peal-domain-blogs/Article/ArticleIndex";
 import { articleFiles, articles, siteFiles } from "./schema.ts";
+import { SiteFiles } from "./SiteFiles.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(ArticleRow);
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
@@ -52,7 +52,9 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
           };
           return Object.keys(set).length === 0
             ? Effect.void
-            : run(db.update(articles).set(set).where(eq(articles.articleId, articleId))).pipe(Effect.asVoid);
+            : run(db.update(articles).set(set).where(eq(articles.articleId, articleId))).pipe(
+                Effect.asVoid,
+              );
         },
         remove: (articleId) =>
           Effect.all([
@@ -68,7 +70,10 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .where(
                   and(
                     eq(articles.workspaceId, workspaceId),
-                    ...Option.match(filter.status, { onNone: () => [], onSome: (wanted) => [eq(articles.status, wanted)] }),
+                    ...Option.match(filter.status, {
+                      onNone: () => [],
+                      onSome: (wanted) => [eq(articles.status, wanted)],
+                    }),
                     ...Option.match(filter.socialAccountId, {
                       onNone: () => [],
                       onSome: (wanted) => [eq(articles.socialAccountId, wanted)],
@@ -84,18 +89,29 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .orderBy(desc(articles.createdAt), desc(articles.articleId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), ({ stagedTitle: _, ...row }) =>
-              decodeRow({
-                ...row,
-                scheduledAt: row.scheduledAt === null ? null : DateTime.makeUnsafe(row.scheduledAt),
-                createdAt: DateTime.makeUnsafe(row.createdAt),
-              }).pipe(Effect.orDie),
+            const entries = yield* Effect.forEach(
+              rows.slice(0, page.take),
+              ({ stagedTitle: _, ...row }) =>
+                decodeRow({
+                  ...row,
+                  scheduledAt:
+                    row.scheduledAt === null ? null : DateTime.makeUnsafe(row.scheduledAt),
+                  createdAt: DateTime.makeUnsafe(row.createdAt),
+                }).pipe(Effect.orDie),
             );
             const last = entries.at(-1);
-            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+            return {
+              entries,
+              cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
+            };
           }),
         stage: (articleId, title) =>
-          run(db.update(articles).set({ stagedTitle: title }).where(eq(articles.articleId, articleId))).pipe(Effect.asVoid),
+          run(
+            db
+              .update(articles)
+              .set({ stagedTitle: title })
+              .where(eq(articles.articleId, articleId)),
+          ).pipe(Effect.asVoid),
         settle: (articleId, taken) =>
           run(
             taken
@@ -103,7 +119,10 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                   .update(articles)
                   .set({ title: sql`${articles.stagedTitle}`, stagedTitle: null })
                   .where(and(eq(articles.articleId, articleId), isNotNull(articles.stagedTitle)))
-              : db.update(articles).set({ stagedTitle: null }).where(eq(articles.articleId, articleId)),
+              : db
+                  .update(articles)
+                  .set({ stagedTitle: null })
+                  .where(eq(articles.articleId, articleId)),
           ).pipe(Effect.asVoid),
         show: (articleId, assetIds) =>
           assetIds.length === 0
@@ -116,7 +135,9 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
               ).pipe(Effect.asVoid),
         hide: (articleId, assetId) =>
           run(
-            db.delete(articleFiles).where(and(eq(articleFiles.articleId, articleId), eq(articleFiles.assetId, assetId))),
+            db
+              .delete(articleFiles)
+              .where(and(eq(articleFiles.articleId, articleId), eq(articleFiles.assetId, assetId))),
           ).pipe(Effect.asVoid),
         showing: (workspaceId, assetId) =>
           run(
@@ -152,11 +173,18 @@ export const DrizzleSiteFiles = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             db
               .select({ siteMediaId: siteFiles.siteMediaId, url: siteFiles.url })
               .from(siteFiles)
-              .where(and(eq(siteFiles.socialAccountId, socialAccountId), eq(siteFiles.assetId, assetId)))
+              .where(
+                and(eq(siteFiles.socialAccountId, socialAccountId), eq(siteFiles.assetId, assetId)),
+              )
               .limit(1),
           ).pipe(Effect.map((rows) => Option.fromUndefinedOr(rows[0]))),
         put: (socialAccountId, assetId, file) =>
-          run(db.insert(siteFiles).values({ socialAccountId, assetId, ...file }).onConflictDoNothing()).pipe(Effect.asVoid),
+          run(
+            db
+              .insert(siteFiles)
+              .values({ socialAccountId, assetId, ...file })
+              .onConflictDoNothing(),
+          ).pipe(Effect.asVoid),
       };
     }),
   );

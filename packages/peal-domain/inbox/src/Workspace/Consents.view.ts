@@ -16,7 +16,9 @@ export class Consents extends Domain.View(
     initial: { applications: [] },
     evolve: {
       ApplicationAllowed: (s, e) => ({ applications: [...s.applications, e.clientId] }),
-      ApplicationDisallowed: (s, e) => ({ applications: s.applications.filter((id) => id !== e.clientId) }),
+      ApplicationDisallowed: (s, e) => ({
+        applications: s.applications.filter((id) => id !== e.clientId),
+      }),
       WorkspaceErased: () => ({ applications: [] }),
     },
   },

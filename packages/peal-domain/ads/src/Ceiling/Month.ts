@@ -3,7 +3,9 @@ import * as Schema from "effect/Schema";
 import { type TimeZone, zoneOf } from "../TimeZone.ts";
 
 /** A calendar month of an ad account's time zone, written `2026-11`. */
-export const Month = Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/u)).pipe(Schema.brand("Month"));
+export const Month = Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/u)).pipe(
+  Schema.brand("Month"),
+);
 export type Month = typeof Month.Type;
 
 const monthOf = (instant: DateTime.Utc, timeZone: TimeZone): Month => {
@@ -16,7 +18,11 @@ const monthOf = (instant: DateTime.Utc, timeZone: TimeZone): Month => {
  * whole in each of them: Peal cannot know in advance which month the
  * network spends a budget in. A run is 90 days at most, so four months.
  */
-export const monthsTouched = (from: DateTime.Utc, to: DateTime.Utc, timeZone: TimeZone): ReadonlyArray<Month> => {
+export const monthsTouched = (
+  from: DateTime.Utc,
+  to: DateTime.Utc,
+  timeZone: TimeZone,
+): ReadonlyArray<Month> => {
   const last = monthOf(to, timeZone);
   const first = monthOf(from, timeZone);
   const months: Array<Month> = [];

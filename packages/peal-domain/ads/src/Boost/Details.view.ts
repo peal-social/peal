@@ -54,7 +54,8 @@ export class Details extends Domain.View(
 export const DetailsLive = Details.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Asked") return yield* new BoostNotFound({ boostId: request.key.id });
+      if (state === null || state._tag !== "Asked")
+        return yield* BoostNotFound.make({ boostId: request.key.id });
       yield* memberWith(readAds, state.order.workspaceId);
     }),
   ),

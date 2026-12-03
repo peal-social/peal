@@ -12,7 +12,10 @@ import { ReplyId } from "./Reply.id.ts";
  * (`found`, now sent), or it never went out (failed `notSent`, its outbound
  * message given back). Final: no run acts on the reply after.
  */
-export class ReplyConfirmed extends Domain.Event("ReplyConfirmed", { replyId: ReplyId, found: Schema.Boolean }) {}
+export class ReplyConfirmed extends Domain.Event("ReplyConfirmed", {
+  replyId: ReplyId,
+  found: Schema.Boolean,
+}) {}
 
 /** The comment has no reply with this id. */
 export class ReplyNotFound extends Domain.Rejection(

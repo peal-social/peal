@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform } from "../Platform.ts";
 import { AccountNotFound } from "./AccountNotFound.rejection.ts";
@@ -17,7 +17,12 @@ import { ClaimKey } from "./Claim.id.ts";
  * (`workspaceErased`), or it moved to another workspace of its billing
  * account (`moved`: the other workspace sees a new connection).
  */
-export const DisconnectCause = Schema.Literals(["member", "dataDeletion", "workspaceErased", "moved"]);
+export const DisconnectCause = Schema.Literals([
+  "member",
+  "dataDeletion",
+  "workspaceErased",
+  "moved",
+]);
 export type DisconnectCause = typeof DisconnectCause.Type;
 
 /** Where a moved account went: its new id, in the other workspace. */

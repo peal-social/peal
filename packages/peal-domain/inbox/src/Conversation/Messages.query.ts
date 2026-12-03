@@ -40,15 +40,16 @@ export const MessagesLive = Messages.toLayer(
     const workspaces = yield* Workspace;
     return Effect.fn(function* (input, page) {
       const member = yield* memberActing(readMessages);
-      if (member._tag !== "Member") return yield* new MissingPermission({ permission: readMessages });
+      if (member._tag !== "Member")
+        return yield* MissingPermission.make({ permission: readMessages });
       const consents = yield* workspaces.get(member.workspaceId);
       yield* messagesActing(readMessages, member.workspaceId, consents.applications);
       const fact = yield* store.facts(input.conversationId);
       if (Option.isNone(fact) || fact.value.workspaceId !== member.workspaceId) {
-        return yield* new ConversationNotFound({ conversationId: input.conversationId });
+        return yield* ConversationNotFound.make({ conversationId: input.conversationId });
       }
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* store.messages(input.conversationId, { after, take: page.take });
     });
   }),

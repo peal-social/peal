@@ -1,7 +1,5 @@
 import type { HostedEntity } from "@alchemy.run/effect-cluster";
 import { RunnerHost } from "@alchemy.run/effect-cluster/Host";
-import { Gate, Lost, NotTaken } from "peal-domain-social-accounts/Gate";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { ClusterSchema, Entity, Sharding } from "effect/cluster";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -16,6 +14,9 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { Gate, Lost, NotTaken } from "peal-domain-social-accounts/Gate";
+import { randomUuid } from "../../RandomIds.ts";
 
 // The social accounts' gate on Effect Cluster: one instance per social
 // account, which takes one call at a time, in the order they arrive. The
@@ -63,12 +64,19 @@ export const Hold = Rpc.make("Hold", {
  */
 export const SocialAccountGate = Entity.make("SocialAccountGate", [Hold]).annotate(
   ClusterSchema.ShardGroup,
-  () => (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env["CLUSTER_SHARD_GROUPS"] ?? "default",
+  () =>
+    (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env[
+      "CLUSTER_SHARD_GROUPS"
+    ] ?? "default",
 );
 
 /** An instance's handlers: a turn is `held`, then held until let go or `maxHold`. */
 export const holding = SocialAccountGate.of({
-  Hold: () => Stream.concat(Stream.make("held" as const), Stream.fromEffect(Effect.sleep(maxHold)).pipe(Stream.drain)),
+  Hold: () =>
+    Stream.concat(
+      Stream.make("held" as const),
+      maxHold.pipe(Effect.sleep, Stream.fromEffect, Stream.drain),
+    ),
 });
 
 /** How the runner runs each instance: one call at a time, idle after ten minutes, a defect answered to its caller. */
@@ -111,7 +119,7 @@ export const gateOver = (clientOf: Effect.Effect<GateClient>): Gate["Service"] =
     serial: (accountId: SocialAccountId, call) =>
       Effect.gen(function* () {
         const client = yield* clientOf;
-        const callId = crypto.randomUUID();
+        const callId = yield* randomUuid;
         const turn = Effect.gen(function* () {
           const scope = yield* Scope.make();
           const given = yield* Deferred.make<void>();
@@ -127,16 +135,18 @@ export const gateOver = (clientOf: Effect.Effect<GateClient>): Gate["Service"] =
           );
           if (!taken) {
             yield* Scope.close(scope, Exit.void);
-            return yield* new NoTurn();
+            return yield* NoTurn.make();
           }
           return { holder, scope };
         });
         const held = yield* turn.pipe(
           Effect.retry(retries),
-          Effect.catchTag("NoTurn", () => Effect.fail(new NotTaken())),
+          Effect.catchTag("NoTurn", () => Effect.fail(NotTaken.make())),
         );
-        const ended = Fiber.await(held.holder).pipe(Effect.andThen(Effect.fail(new Lost())));
-        return yield* Effect.raceFirst(call, ended).pipe(Effect.ensuring(Scope.close(held.scope, Exit.void)));
+        const ended = Fiber.await(held.holder).pipe(Effect.andThen(Effect.fail(Lost.make())));
+        return yield* Effect.raceFirst(call, ended).pipe(
+          Effect.ensuring(Scope.close(held.scope, Exit.void)),
+        );
       }),
   });
 
@@ -145,10 +155,11 @@ export const gateOver = (clientOf: Effect.Effect<GateClient>): Gate["Service"] =
  * runner reads its RPCs from the entity itself, so the narrower type is
  * widened here, as Alchemy's object host widens its own.
  */
-const hostable = (entity: typeof SocialAccountGate): HostedEntity["entity"] => entity as unknown as HostedEntity["entity"];
+const hostable = (entity: typeof SocialAccountGate): HostedEntity["entity"] =>
+  entity as unknown as HostedEntity["entity"];
 
 /** A gate with no instance to ask: every call is not taken, so nothing is ever sent. */
-const unhosted = Gate.of({ serial: () => Effect.fail(new NotTaken()) });
+const unhosted = Gate.of({ serial: () => Effect.fail(NotTaken.make()) });
 
 /**
  * The gate as a runner of the pool runs it: the entity hosted on the
@@ -180,10 +191,12 @@ export const SocialAccountGateLive = Layer.effect(
         }),
       ),
     );
-    return gateOver(
-      Deferred.await(joined).pipe(
-        Effect.flatMap((sharding) => Effect.provideService(SocialAccountGate.client, Sharding.Sharding, sharding)),
+    return joined.pipe(
+      Deferred.await,
+      Effect.flatMap((sharding) =>
+        Effect.provideService(SocialAccountGate.client, Sharding.Sharding, sharding),
       ),
+      gateOver,
     );
   }),
 );

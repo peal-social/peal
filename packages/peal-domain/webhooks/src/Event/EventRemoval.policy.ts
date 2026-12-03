@@ -15,7 +15,9 @@ export const EventRemovalLive = EventRemoval.toLayer(
   Effect.gen(function* () {
     const events = yield* Event;
     return Effect.fn(function* ({ source }) {
-      yield* events.rewrite(source, new DropEvent(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* events
+        .rewrite(source, DropEvent.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

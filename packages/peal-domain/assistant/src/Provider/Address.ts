@@ -2,7 +2,16 @@ import * as Schema from "effect/Schema";
 import { fixedAddresses, homeOf, type ProviderId } from "./Catalogue.ts";
 
 /** Why an address is refused. */
-export const AddressProblem = Schema.Literals(["missing", "invalid", "notHttps", "port", "credentials", "query", "tooLong", "fixedAddress"]);
+export const AddressProblem = Schema.Literals([
+  "missing",
+  "invalid",
+  "notHttps",
+  "port",
+  "credentials",
+  "query",
+  "tooLong",
+  "fixedAddress",
+]);
 export type AddressProblem = typeof AddressProblem.Type;
 
 /** The longest address a connection keeps. */
@@ -19,7 +28,9 @@ export const maxAddressLength = 2048;
 export const addressOf = (
   provider: ProviderId,
   given: string | null,
-): { readonly _tag: "Address"; readonly address: string } | { readonly _tag: "Problem"; readonly problem: AddressProblem } => {
+):
+  | { readonly _tag: "Address"; readonly address: string }
+  | { readonly _tag: "Problem"; readonly problem: AddressProblem } => {
   const raw = given ?? homeOf[provider];
   if (raw === null || raw.trim() === "") return { _tag: "Problem", problem: "missing" };
   if (raw.length > maxAddressLength) return { _tag: "Problem", problem: "tooLong" };
@@ -31,12 +42,14 @@ export const addressOf = (
   }
   if (url.protocol !== "https:") return { _tag: "Problem", problem: "notHttps" };
   if (url.port !== "") return { _tag: "Problem", problem: "port" };
-  if (url.username !== "" || url.password !== "") return { _tag: "Problem", problem: "credentials" };
+  if (url.username !== "" || url.password !== "")
+    return { _tag: "Problem", problem: "credentials" };
   if (url.search !== "" || url.hash !== "" || raw.includes("?") || raw.includes("#")) {
     return { _tag: "Problem", problem: "query" };
   }
   const address = `${url.origin}${url.pathname}`.replace(/\/+$/, "");
   const fixed = fixedAddresses[provider];
-  if (fixed !== undefined && !fixed.includes(address)) return { _tag: "Problem", problem: "fixedAddress" };
+  if (fixed !== undefined && !fixed.includes(address))
+    return { _tag: "Problem", problem: "fixedAddress" };
   return { _tag: "Address", address };
 };

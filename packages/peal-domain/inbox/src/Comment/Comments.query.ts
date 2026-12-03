@@ -45,13 +45,13 @@ export const CommentsLive = Comments.toLayer(
     const store = yield* CommentStore;
     return Effect.fn(function* (input, page) {
       const actor = yield* memberActing(readInbox);
-      if (actor._tag !== "Member") return yield* new MissingPermission({ permission: readInbox });
+      if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
       const thread = yield* index.get(input.threadId);
       if (Option.isNone(thread) || thread.value.workspaceId !== actor.workspaceId) {
-        return yield* new ThreadNotFound({ threadId: input.threadId });
+        return yield* ThreadNotFound.make({ threadId: input.threadId });
       }
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* store.page(input.threadId, { after, take: page.take });
     });
   }),

@@ -20,11 +20,20 @@ export class Commenting extends Domain.Decision(AddComment, {
     const written = found(post.state, cmd.postId);
     if (written._tag !== "Created") return yield* written;
     const actor = yield* commenter(written.workspaceId);
-    if (!reviewable(written)) return yield* new PostNotReviewable({ postId: cmd.postId, status: written.status._tag });
-    const event = yield* writing(thread.state, cmd.threadId, cmd.postId, written, cmd.anchor, cmd.text, {
-      _tag: "Member",
-      userId: actor.userId,
-    });
+    if (!reviewable(written))
+      return yield* PostNotReviewable.make({ postId: cmd.postId, status: written.status._tag });
+    const event = yield* writing(
+      thread.state,
+      cmd.threadId,
+      cmd.postId,
+      written,
+      cmd.anchor,
+      cmd.text,
+      {
+        _tag: "Member",
+        userId: actor.userId,
+      },
+    );
     return [thread.record(event)];
   }),
   reply: ({ thread }) => ({ comments: commentsIn(thread) }),

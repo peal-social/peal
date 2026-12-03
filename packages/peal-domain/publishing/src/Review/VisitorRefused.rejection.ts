@@ -11,5 +11,9 @@ import * as Schema from "effect/Schema";
 export class VisitorRefused extends Domain.Rejection(
   "VisitorRefused",
   { reason: Schema.Literals(["tooManyRequests", "captchaRequired", "unverified"]) },
-  { httpApiStatus: 429, description: "Too many writes came lately from this address or through this link; try again later." },
+  {
+    httpApiStatus: 429,
+    description:
+      "Too many writes came lately from this address or through this link; try again later.",
+  },
 ) {}

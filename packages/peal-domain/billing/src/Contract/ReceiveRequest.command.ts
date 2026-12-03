@@ -13,7 +13,10 @@ import { Sender } from "./Sender.ts";
 export class ForeignSeal extends Domain.Rejection(
   "ForeignSeal",
   {},
-  { httpApiStatus: 400, description: "The sender's details must be sealed under the request's own key." },
+  {
+    httpApiStatus: 400,
+    description: "The sender's details must be sealed under the request's own key.",
+  },
 ) {}
 
 /**
@@ -40,5 +43,8 @@ export class ReceiveRequest extends Domain.Command(
     rejects: [BillingOff, DesiredDayTooFar, ForeignSeal],
     reply: Received,
   },
-  { description: "Receives a request to cancel or withdraw from the form anyone reaches, and answers when it came. In process only." },
+  {
+    description:
+      "Receives a request to cancel or withdraw from the form anyone reaches, and answers when it came. In process only.",
+  },
 ) {}

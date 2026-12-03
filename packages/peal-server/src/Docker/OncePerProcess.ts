@@ -20,4 +20,6 @@ const processMemo = Layer.makeMemoMapUnsafe();
  * module shares the first one's build.
  */
 export const oncePerProcess = <A, E, R>(layer: Layer.Layer<A, E, R>): Layer.Layer<A, E, R> =>
-  Layer.effectContext(Effect.flatMap(Effect.scope, (scope) => Layer.buildWithMemoMap(layer, processMemo, scope)));
+  Layer.effectContext(
+    Effect.flatMap(Effect.scope, (scope) => Layer.buildWithMemoMap(layer, processMemo, scope)),
+  );

@@ -2,11 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CommentId } from "./Comment/Comment.id.ts";
+import { ReplyId } from "./Comment/Reply.id.ts";
+import { FailureReason } from "./Comment/Reply.ts";
 import { ConversationId } from "./Conversation/Conversation.id.ts";
 import { MessageId } from "./Conversation/Message.id.ts";
-import { FailureReason } from "./Comment/Reply.ts";
 import { ModerationAction } from "./Platform.ts";
-import { ReplyId } from "./Comment/Reply.id.ts";
 import { ReviewId } from "./Review/Review.id.ts";
 
 /** The platform refused the reply, or the call never reached it: nothing went out. */
@@ -44,7 +44,10 @@ const MessageCallArgs = {
   startedAt: Schema.DateTimeUtc,
 };
 
-const Sent = Schema.TaggedStruct("Sent", { platformReplyId: Schema.String, permalink: Schema.NullOr(Schema.String) });
+const Sent = Schema.TaggedStruct("Sent", {
+  platformReplyId: Schema.String,
+  permalink: Schema.NullOr(Schema.String),
+});
 const Unconfirmed = Schema.TaggedStruct("Unconfirmed", {
   reason: Schema.Literals(["noResponse", "interrupted", "adapterFailure"]),
 });
@@ -114,17 +117,40 @@ export class Gate extends Domain.ExternalSystem(
         Schema.TaggedStruct("Unknown", {}),
       ]),
     },
-    sendMessage: { args: MessageCallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
-    findMessage: { args: MessageCallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
-    replyPrivately: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
-    findPrivateReply: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
+    sendMessage: {
+      args: MessageCallArgs,
+      success: Schema.Union([Sent, Unconfirmed]),
+      error: ReplyRefused,
+    },
+    findMessage: {
+      args: MessageCallArgs,
+      success: Schema.Union([Sent, Unconfirmed]),
+      error: ReplyRefused,
+    },
+    replyPrivately: {
+      args: CallArgs,
+      success: Schema.Union([Sent, Unconfirmed]),
+      error: ReplyRefused,
+    },
+    findPrivateReply: {
+      args: CallArgs,
+      success: Schema.Union([Sent, Unconfirmed]),
+      error: ReplyRefused,
+    },
     moderate: {
       args: { socialAccountId: SocialAccountId, commentId: CommentId, action: ModerationAction },
       success: {},
       error: ReplyRefused,
     },
-    withdrawReviewReply: { args: { socialAccountId: SocialAccountId, reviewId: ReviewId }, success: {}, error: ReplyRefused },
+    withdrawReviewReply: {
+      args: { socialAccountId: SocialAccountId, reviewId: ReviewId },
+      success: {},
+      error: ReplyRefused,
+    },
     stopMessages: { args: { socialAccountId: SocialAccountId }, success: {}, error: ReplyRefused },
   },
-  { description: "The social platforms, through the connected social accounts' gate: send a reply, or find out what became of one." },
+  {
+    description:
+      "The social platforms, through the connected social accounts' gate: send a reply, or find out what became of one.",
+  },
 ) {}

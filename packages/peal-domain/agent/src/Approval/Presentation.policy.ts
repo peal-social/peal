@@ -16,7 +16,10 @@ import { WithdrawApproval } from "./WithdrawApproval.command.ts";
 export class Presentation extends Domain.Policy(
   "Presentation",
   { from: Conversation, on: [ApprovalRequested, ApprovalPresented] },
-  { description: "Shows the person exactly what a change the agent asked for does, and arms its expiry." },
+  {
+    description:
+      "Shows the person exactly what a change the agent asked for does, and arms its expiry.",
+  },
 ) {}
 
 export const PresentationLive = Presentation.toLayer(
@@ -25,27 +28,46 @@ export const PresentationLive = Presentation.toLayer(
     const changes = yield* Changes;
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "ApprovalPresented") {
-        yield* conversations.schedule(new ExpireApproval({ conversationId: source.id, approvalId: event.approvalId }), {
-          at: event.until,
-          commandId: `expire:${event.approvalId}`,
-        });
+        yield* conversations.schedule(
+          ExpireApproval.make({ conversationId: source.id, approvalId: event.approvalId }),
+          {
+            at: event.until,
+            commandId: `expire:${event.approvalId}`,
+          },
+        );
         return;
       }
       const conversation = yield* conversations.get(source);
       if (conversation._tag !== "Open") return;
       yield* changes
-        .show({ workspaceId: conversation.workspaceId, userId: conversation.userId, change: event.change })
+        .show({
+          workspaceId: conversation.workspaceId,
+          userId: conversation.userId,
+          change: event.change,
+        })
         .pipe(
           Effect.flatMap(({ summary, digest }) =>
             conversations.send(
-              new PresentApproval({ conversationId: source.id, approvalId: event.approvalId, summary, digest }),
+              PresentApproval.make({
+                conversationId: source.id,
+                approvalId: event.approvalId,
+                summary,
+                digest,
+              }),
               { commandId: `present:${event.approvalId}` },
             ),
           ),
           Effect.catchTag("Unshowable", ({ reason }) =>
-            conversations.send(new WithdrawApproval({ conversationId: source.id, approvalId: event.approvalId, reason }), {
-              commandId: `withdraw:${event.approvalId}`,
-            }),
+            conversations.send(
+              WithdrawApproval.make({
+                conversationId: source.id,
+                approvalId: event.approvalId,
+                reason,
+              }),
+              {
+                commandId: `withdraw:${event.approvalId}`,
+              },
+            ),
           ),
           // An earlier run presented or withdrew this approval: that stands.
           Effect.catchTag("CommandIdReused", () => Effect.void),

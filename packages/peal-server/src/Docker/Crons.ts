@@ -37,4 +37,6 @@ export const crons = [
  * Deploys every cron: a cron declared with `.make` is a resource of the
  * Layer it returns, declared when that Layer is built in the stack.
  */
-export const deployCrons = Effect.forEach(crons, (cron) => Effect.void.pipe(Effect.provide(cron)), { discard: true });
+export const deployCrons = Effect.forEach(crons, (cron) => Effect.void.pipe(Effect.provide(cron)), {
+  discard: true,
+});

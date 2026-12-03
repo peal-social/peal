@@ -12,6 +12,9 @@ import { PublicApi } from "../src/PublicApi.ts";
 Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   yield* fs.makeDirectory("out", { recursive: true });
-  yield* fs.writeFileString("out/openapi.json", `${JSON.stringify(OpenApi.fromApi(PublicApi), null, 2)}\n`);
+  yield* fs.writeFileString(
+    "out/openapi.json",
+    `${JSON.stringify(OpenApi.fromApi(PublicApi), null, 2)}\n`,
+  );
   yield* Effect.log("Wrote out/openapi.json");
 }).pipe(Effect.provide(BunServices.layer), BunRuntime.runMain);

@@ -160,18 +160,11 @@ const countryDomains = [
 ].join("");
 
 // Builds a pattern's source from the parts it names as `#{name}`.
-const supplant = (
-  source: string,
-  parts: Readonly<Record<string, string>>
-): string =>
-  source.replaceAll(
-    /#\{(?<name>\w+)\}/gu,
-    (_, name: string) => parts[name] ?? ""
-  );
+const supplant = (source: string, parts: Readonly<Record<string, string>>): string =>
+  source.replaceAll(/#\{(?<name>\w+)\}/gu, (_, name: string) => parts[name] ?? "");
 
 // A top-level domain ends where no letter, digit, `@`, `+` or `-` follows.
-const topLevel = (domains: string) =>
-  `(?:(?:${domains})(?=[^0-9a-zA-Z@+\\-]|$))`;
+const topLevel = (domains: string) => `(?:(?:${domains})(?=[^0-9a-zA-Z@+\\-]|$))`;
 
 const invalidCharacters = String.raw`￾﻿￿`;
 
@@ -196,7 +189,7 @@ const parts = {
 
 const domainCharacter = supplant(
   "[^#{punctuation}#{spaces}#{invalidCharacters}#{directionalMarkers}]",
-  parts
+  parts,
 );
 
 const punycode = "(?:xn--[\\-0-9a-z]+)";
@@ -205,25 +198,24 @@ const anyTopLevel = `(?:${topLevel(genericDomains)}|${topLevel(countryDomains)}|
 
 const domain = supplant(
   "(?:(?:(?:#{c}(?:[_\\-]|#{c})*)?#{c}\\.)*(?:(?:#{c}(?:-|#{c})*)?#{c}\\.)#{tld})",
-  { c: domainCharacter, tld: anyTopLevel }
+  { c: domainCharacter, tld: anyTopLevel },
 );
 
 const pathCharacter = supplant(
   "[a-z#{cyrillic}0-9!*';:=+,.$\\/%#\\[\\]\\-\\u2013_~@|&#{latinAccents}]",
-  parts
+  parts,
 );
 
-const balancedParentheses = supplant(
-  "\\((?:#{p}+|(?:#{p}*\\(#{p}+\\)#{p}*))\\)",
-  { p: pathCharacter }
-);
+const balancedParentheses = supplant("\\((?:#{p}+|(?:#{p}*\\(#{p}+\\)#{p}*))\\)", {
+  p: pathCharacter,
+});
 
 // Left ungrouped, as twitter-text has it: inside the path, its `|` splits
 // the path's first form in two.
-const pathEnding = supplant(
-  "[+\\-a-z#{cyrillic}0-9=_#\\/#{latinAccents}]|(?:#{parens})",
-  { ...parts, parens: balancedParentheses }
-);
+const pathEnding = supplant("[+\\-a-z#{cyrillic}0-9=_#\\/#{latinAccents}]|(?:#{parens})", {
+  ...parts,
+  parens: balancedParentheses,
+});
 
 const path = supplant("(?:(?:#{p}*(?:#{parens}#{p}*)*#{end})|(?:@#{p}+\\/))", {
   end: pathEnding,
@@ -237,7 +229,7 @@ const queryEnding = "[a-z0-9\\-_&=#\\/]";
 
 const preceding = supplant(
   "(?:[^A-Za-z0-9@＠$#＃#{invalidCharacters}]|[#{directionalMarkers}]|^)",
-  parts
+  parts,
 );
 
 // What precedes the link, then the link: its scheme, domain, port, path
@@ -245,29 +237,26 @@ const preceding = supplant(
 const linkPattern = new RegExp(
   supplant(
     "(?<before>#{preceding})(?<url>(?<scheme>https?:\\/\\/)?(?<host>#{domain})(?::[0-9]+)?(?<path>\\/#{path}*)?(?:\\?#{query}*#{queryEnding})?)",
-    { domain, path, preceding, query: queryCharacter, queryEnding }
+    { domain, path, preceding, query: queryCharacter, queryEnding },
   ),
-  "giu"
+  "giu",
 );
 
-const asciiDomainSource = supplant(
-  "(?:(?:[\\-a-z0-9#{latinAccents}]+)\\.)+#{tld}",
-  { ...parts, tld: anyTopLevel }
-);
+const asciiDomainSource = supplant("(?:(?:[\\-a-z0-9#{latinAccents}]+)\\.)+#{tld}", {
+  ...parts,
+  tld: anyTopLevel,
+});
 
 const asciiDomains = new RegExp(asciiDomainSource, "giu");
 
 const asciiDomain = new RegExp(asciiDomainSource, "iu");
 
 const shortLink = new RegExp(
-  supplant(
-    "^https?:\\/\\/t\\.co\\/(?<slug>[a-z0-9]+)(?:\\?#{query}*#{queryEnding})?",
-    {
-      query: queryCharacter,
-      queryEnding,
-    }
-  ),
-  "iu"
+  supplant("^https?:\\/\\/t\\.co\\/(?<slug>[a-z0-9]+)(?:\\?#{query}*#{queryEnding})?", {
+    query: queryCharacter,
+    queryEnding,
+  }),
+  "iu",
 );
 
 // A link without a scheme cannot follow these.
@@ -332,10 +321,7 @@ const deltaDigits = (delta: number, bias: number): string => {
 };
 
 const punycodeOf = (label: string): string => {
-  const points = Array.from(
-    label,
-    (character) => character.codePointAt(0) ?? 0
-  );
+  const points = Array.from(label, (character) => character.codePointAt(0) ?? 0);
 
   const basic = points.filter((point) => point < initialN);
 
@@ -431,7 +417,7 @@ const bareLinks = (
   text: string,
   host: string,
   hasPath: boolean,
-  { end, hostEnd, start }: Matched
+  { end, hostEnd, start }: Matched,
 ): readonly XLink[] => {
   const found: XLink[] = [];
   let from = 0;
@@ -481,24 +467,12 @@ const schemedLink = (text: string, url: string, start: number): XLink[] => {
   const { slug = "" } = short.groups ?? {};
   const end = start + short[0].length;
 
-  return slug.length <= maxShortLinkSlug
-    ? [{ end, start, url: text.slice(start, end) }]
-    : [];
+  return slug.length <= maxShortLinkSlug ? [{ end, start, url: text.slice(start, end) }] : [];
 };
 
 // The links one match of the pattern makes in `text`, read in `folded`.
-const linksOf = (
-  text: string,
-  folded: string,
-  match: RegExpExecArray
-): readonly XLink[] => {
-  const {
-    before = "",
-    host = "",
-    path: linkPath = "",
-    scheme = "",
-    url = "",
-  } = match.groups ?? {};
+const linksOf = (text: string, folded: string, match: RegExpExecArray): readonly XLink[] => {
+  const { before = "", host = "", path: linkPath = "", scheme = "", url = "" } = match.groups ?? {};
 
   const start = match.index + before.length;
   const hostStart = start + scheme.length;
@@ -511,12 +485,8 @@ const linksOf = (
   const checkedFrom = hostStart - halfBefore;
 
   const valid =
-    isValidDomain(
-      folded.slice(checkedFrom, hostEnd),
-      text.slice(checkedFrom, hostEnd)
-    ) &&
-    (bare ? defaultScheme : scheme).length + url.length + halfBefore <=
-      maxLinkLength;
+    isValidDomain(folded.slice(checkedFrom, hostEnd), text.slice(checkedFrom, hostEnd)) &&
+    (bare ? defaultScheme : scheme).length + url.length + halfBefore <= maxLinkLength;
 
   if (!valid) {
     return [];
@@ -549,7 +519,5 @@ export const xLinksIn = (text: string): readonly XLink[] => {
 
   const folded = text.replaceAll(asciiFolding, unfolded);
 
-  return Array.from(folded.matchAll(linkPattern), (match) =>
-    linksOf(text, folded, match)
-  ).flat();
+  return Array.from(folded.matchAll(linkPattern), (match) => linksOf(text, folded, match)).flat();
 };

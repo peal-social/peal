@@ -22,7 +22,10 @@ export class FreeName extends Domain.Command(
 export class NameInUse extends Domain.Rejection(
   "NameInUse",
   { name: Schema.String },
-  { httpApiStatus: 409, description: "Another of the workspace's things of this kind has this name, whatever its case." },
+  {
+    httpApiStatus: 409,
+    description: "Another of the workspace's things of this kind has this name, whatever its case.",
+  },
 ) {}
 
 export const NameState = Schema.Union([
@@ -48,7 +51,9 @@ export class Name extends Domain.Aggregate(
     keyOf: (command) => command.nameKey,
     decide: {
       FreeName: (name, cmd) =>
-        name._tag === "Taken" && name.itemId === cmd.itemId ? [new NameFreed({ itemId: cmd.itemId })] : [],
+        name._tag === "Taken" && name.itemId === cmd.itemId
+          ? [NameFreed.make({ itemId: cmd.itemId })]
+          : [],
     },
     evolve: {
       NameTaken: (_, e) => ({ _tag: "Taken" as const, itemId: e.itemId }),
@@ -59,4 +64,5 @@ export class Name extends Domain.Aggregate(
 ) {}
 
 /** Whether the name is free for `itemId`: nobody holds it, or the thing itself. */
-export const isFreeFor = (name: NameState, itemId: string): boolean => name._tag === "Free" || name.itemId === itemId;
+export const isFreeFor = (name: NameState, itemId: string): boolean =>
+  name._tag === "Free" || name.itemId === itemId;

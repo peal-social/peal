@@ -1,9 +1,9 @@
-import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
+import { UserId } from "peal-domain-shared/User.id";
 
 type Internal = typeof NotificationsInternalApi.Client.Service;
 
@@ -43,9 +43,13 @@ export const NewAccountsSlot = Layer.effect(
       created: (userId) =>
         Deferred.await(client).pipe(
           Effect.flatMap((notifications) =>
-            startWelcome(userId).pipe(Effect.provideService(NotificationsInternalApi.Client, notifications)),
+            startWelcome(userId).pipe(
+              Effect.provideService(NotificationsInternalApi.Client, notifications),
+            ),
           ),
-          Effect.catchCause((cause) => Effect.logWarning("A new account's welcome did not start", cause)),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("A new account's welcome did not start", cause),
+          ),
         ),
       fill: (notifications) => Deferred.succeed(client, notifications).pipe(Effect.asVoid),
     }),

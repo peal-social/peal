@@ -3,9 +3,9 @@ import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { InvitationCancelled } from "./Invite.command.ts";
 import { InvitationId } from "./Invitation.id.ts";
 import { InvitationNotFound } from "./InvitationNotFound.rejection.ts";
+import { InvitationCancelled } from "./Invite.command.ts";
 
 /** Withdraw a pending invitation. Needs invitation:cancel; its link stops working. */
 export class CancelInvitation extends Domain.Command(

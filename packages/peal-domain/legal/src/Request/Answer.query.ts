@@ -21,7 +21,10 @@ export class RequestNotFound extends Domain.Rejection(
 export class AnswerClosed extends Domain.Rejection(
   "AnswerClosed",
   { requestId: RequestId },
-  { httpApiStatus: 410, description: "The time to read this answer is over. A new request gets a new answer." },
+  {
+    httpApiStatus: 410,
+    description: "The time to read this answer is over. A new request gets a new answer.",
+  },
 ) {}
 
 /**
@@ -49,10 +52,11 @@ export const AnswerLive = Answer.toLayer(
     return Effect.fn(function* ({ requestId }) {
       const staffId = yield* officerInPerson();
       const request = yield* requests.get(requestId);
-      if (request._tag !== "Answered" || request.staffId !== staffId) return yield* new RequestNotFound({ requestId });
+      if (request._tag !== "Answered" || request.staffId !== staffId)
+        return yield* RequestNotFound.make({ requestId });
       const now = yield* DateTime.now;
       if (DateTime.isGreaterThanOrEqualTo(now, readableUntilOf(request.answeredAt))) {
-        return yield* new AnswerClosed({ requestId });
+        return yield* AnswerClosed.make({ requestId });
       }
       return yield* read(requestId, request, now);
     });

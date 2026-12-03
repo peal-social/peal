@@ -22,11 +22,14 @@ export const TagTidyingLive = TagTidying.toLayer(
     const saved = yield* Saved;
     const tags = yield* Tag;
     return Effect.fn(function* ({ source, event }) {
-      if (event.freedName !== null) yield* names.send(new FreeName({ nameKey: event.freedName, itemId: source.id }));
+      if (event.freedName !== null)
+        yield* names.send(FreeName.make({ nameKey: event.freedName, itemId: source.id }));
       if (event._tag !== "TagRemoved") return;
       const tag = yield* tags.get(source);
       if (tag._tag !== "Removed") return;
-      yield* saved.send(new Unshelve({ workspaceId: tag.workspaceId, kind: "tag", itemId: source.id }));
+      yield* saved.send(
+        Unshelve.make({ workspaceId: tag.workspaceId, kind: "tag", itemId: source.id }),
+      );
     });
   }),
 );

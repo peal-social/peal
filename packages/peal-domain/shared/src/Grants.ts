@@ -11,12 +11,22 @@ import type { Role } from "./Role.ts";
 export type Grants = { readonly [R in Role]?: ReadonlyArray<Permission> };
 
 /** Every model's grants as one table: each role's permissions, each once, sorted. */
-export const joinGrants = (...all: ReadonlyArray<Grants>): Record<Role, ReadonlyArray<Permission>> => {
+export const joinGrants = (
+  ...all: ReadonlyArray<Grants>
+): Record<Role, ReadonlyArray<Permission>> => {
   const of = (role: Role): ReadonlyArray<Permission> =>
     [...new Set(all.flatMap((grants) => grants[role] ?? []))].sort();
-  return { owner: of("owner"), admin: of("admin"), editor: of("editor"), contributor: of("contributor"), viewer: of("viewer") };
+  return {
+    owner: of("owner"),
+    admin: of("admin"),
+    editor: of("editor"),
+    contributor: of("contributor"),
+    viewer: of("viewer"),
+  };
 };
 
 /** The permissions in `wanted` that `held` does not cover. */
-export const notHeld = (wanted: ReadonlyArray<string>, held: ReadonlyArray<string>): ReadonlyArray<string> =>
-  wanted.filter((permission) => !held.includes(permission));
+export const notHeld = (
+  wanted: ReadonlyArray<string>,
+  held: ReadonlyArray<string>,
+): ReadonlyArray<string> => wanted.filter((permission) => !held.includes(permission));

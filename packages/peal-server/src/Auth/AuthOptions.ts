@@ -1,18 +1,23 @@
-import { DEVICE_CODE_GRANT_TYPE, oauthDeviceAuthorization, oauthProvider } from "@better-auth/oauth-provider";
+import {
+  DEVICE_CODE_GRANT_TYPE,
+  oauthDeviceAuthorization,
+  oauthProvider,
+} from "@better-auth/oauth-provider";
 import type { BetterAuthOptions, GenericEndpointContext } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { lastLoginMethod } from "better-auth/plugins";
 import { admin } from "better-auth/plugins/admin";
 import { captcha } from "better-auth/plugins/captcha";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { jwt } from "better-auth/plugins/jwt";
-import { lastLoginMethod } from "better-auth/plugins";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import type { AuthMessage, Locale } from "./AuthMail.ts";
 import type { AuthSettings, OidcClient, ProviderClient } from "./AuthSettings.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
+import { refuseImpersonated } from "./Impersonation.ts";
 import {
   apiResourceOf,
   cliClientId,
@@ -24,7 +29,6 @@ import {
   registrationDefaultScopes,
   workspaceClaim,
 } from "./OAuth.ts";
-import { refuseImpersonated } from "./Impersonation.ts";
 import { admitProviderUser } from "./ProviderAdmission.ts";
 import { admitsSignUp } from "./SignUpGate.ts";
 
@@ -48,8 +52,10 @@ export const lastSignInCookie = "peal.last-sign-in";
  * complete a sign-in by password. Any other path sets nothing.
  */
 export const signInMethodOf = (path: string): string | null => {
-  if (path.startsWith("/oauth2/callback/")) return path.slice("/oauth2/callback/".length).split("/")[0] || null;
-  if (path === "/sign-in/email" || path === "/sign-up/email" || path === "/verify-email") return "email";
+  if (path.startsWith("/oauth2/callback/"))
+    return path.slice("/oauth2/callback/".length).split("/")[0] || null;
+  if (path === "/sign-in/email" || path === "/sign-up/email" || path === "/verify-email")
+    return "email";
   if (path.startsWith("/two-factor/verify-")) return "email";
   return null;
 };
@@ -130,7 +136,8 @@ export const disabledPaths = [
 ];
 
 /** The language a user's emails are in: theirs, else English. */
-export const localeOf = (user: object): Locale => ("locale" in user && user.locale === "fr" ? "fr" : "en");
+export const localeOf = (user: object): Locale =>
+  "locale" in user && user.locale === "fr" ? "fr" : "en";
 
 /** The web app's page a link in an email opens, with its token. */
 const pageLink = (publicUrl: string, locale: Locale, page: string, token: string) =>
@@ -143,7 +150,9 @@ const pickedWorkspace = (session: Record<string, unknown>): string | undefined =
     : undefined;
 
 const decodeEmail = (body: unknown): string | undefined =>
-  typeof body === "object" && body !== null && typeof (body as { email?: unknown }).email === "string"
+  typeof body === "object" &&
+  body !== null &&
+  typeof (body as { email?: unknown }).email === "string"
     ? (body as { email: string }).email
     : undefined;
 
@@ -152,7 +161,11 @@ const decodeEmail = (body: unknown): string | undefined =>
  * `SIGN_UP_BY_INVITATION`: the same answer for every refusal, whatever the
  * address, its account or its invitation.
  */
-const refuseUnadmittedSignUps = async (ctx: GenericEndpointContext, settings: AuthSettings, hooks: AuthHooks) => {
+const refuseUnadmittedSignUps = async (
+  ctx: GenericEndpointContext,
+  settings: AuthSettings,
+  hooks: AuthHooks,
+) => {
   if (ctx.path !== "/sign-up/email") return;
   const email = decodeEmail(ctx.body);
   if (email === undefined) return;
@@ -160,7 +173,8 @@ const refuseUnadmittedSignUps = async (ctx: GenericEndpointContext, settings: Au
   if (await admitsSignUp(ctx, settings.signUp, hooks, email, invitationId)) return;
   throw APIError.from("FORBIDDEN", {
     code: signUpByInvitationCode,
-    message: "Accounts on this server are made by invitation: open the link of the invitation, and sign up with the address it went to.",
+    message:
+      "Accounts on this server are made by invitation: open the link of the invitation, and sign up with the address it went to.",
   });
 };
 
@@ -175,7 +189,10 @@ const profileFromIdToken: NonNullable<GenericOAuthConfig["getUserInfo"]> = async
   const [, payload] = idToken.split(".");
   if (payload === undefined) return null;
   try {
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>;
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<
+      string,
+      unknown
+    >;
     if (typeof claims["sub"] !== "string") return null;
     return {
       id: claims["sub"],
@@ -203,7 +220,10 @@ const common = (client: ProviderClient) =>
     disableImplicitSignUp: true,
     disableProviderLogout: true,
     getUserInfo: profileFromIdToken,
-    mapProfileToUser: (profile) => ({ image: undefined, name: profile.name ?? profile.email?.split("@")[0] ?? "" }),
+    mapProfileToUser: (profile) => ({
+      image: undefined,
+      name: profile.name ?? profile.email?.split("@")[0] ?? "",
+    }),
     overrideUserInfo: false,
     pkce: true,
     requireIdTokenVerification: true,
@@ -229,12 +249,18 @@ const oidcProvider = (client: OidcClient): GenericOAuthConfig => ({
   providerId: "oidc",
   name: client.name,
   scopes: [...client.scopes],
-  accountSubject: ({ profile }) => `${client.issuer.replace(/\/+$/u, "")}|${String(profile.sub ?? profile.id)}`,
+  accountSubject: ({ profile }) =>
+    `${client.issuer.replace(/\/+$/u, "")}|${String(profile.sub ?? profile.id)}`,
 });
 
 /** The sign-in providers the server has set; none without settings. */
-export const providersOf = (settings: Pick<AuthSettings, "google" | "oidc">): ReadonlyArray<GenericOAuthConfig> => [
-  ...Option.match(settings.google, { onNone: () => [], onSome: (client) => [googleProvider(client)] }),
+export const providersOf = (
+  settings: Pick<AuthSettings, "google" | "oidc">,
+): ReadonlyArray<GenericOAuthConfig> => [
+  ...Option.match(settings.google, {
+    onNone: () => [],
+    onSome: (client) => [googleProvider(client)],
+  }),
   ...Option.match(settings.oidc, { onNone: () => [], onSome: (client) => [oidcProvider(client)] }),
 ];
 
@@ -261,7 +287,9 @@ const oauthServer = (settings: AuthSettings, hooks: AuthHooks) =>
     resourceSeedMode: "merge",
     cachedTrustedClients: new Set([cliClientId]),
     customAccessTokenClaims: ({ referenceId }) =>
-      typeof referenceId === "string" && referenceId !== "" ? { [workspaceClaim]: referenceId } : {},
+      typeof referenceId === "string" && referenceId !== ""
+        ? { [workspaceClaim]: referenceId }
+        : {},
     // The workspace picker: an authorization asks which workspace the
     // client may use, and the consent is kept per workspace. The command
     // line's device grant never comes here.
@@ -270,7 +298,10 @@ const oauthServer = (settings: AuthSettings, hooks: AuthHooks) =>
       consentReferenceId: ({ session }) => {
         const picked = pickedWorkspace(session);
         if (picked === undefined) {
-          throw APIError.from("BAD_REQUEST", { code: "WORKSPACE_REQUIRED", message: "Pick the workspace the client may use." });
+          throw APIError.from("BAD_REQUEST", {
+            code: "WORKSPACE_REQUIRED",
+            message: "Pick the workspace the client may use.",
+          });
         }
         return picked;
       },
@@ -328,13 +359,21 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       // as production does.
       disableOriginCheck: false,
       database: { generateId: "uuid" },
-      ipAddress: { ipAddressHeaders: [...settings.ipAddressHeaders], trustedProxies: [...settings.trustedProxies] },
+      ipAddress: {
+        ipAddressHeaders: [...settings.ipAddressHeaders],
+        trustedProxies: [...settings.trustedProxies],
+      },
     },
     account: {
       // A provider reaches an account only through an address both sides
       // confirmed; no provider is trusted without it, and a link copies
       // nothing onto the account.
-      accountLinking: { enabled: true, allowDifferentEmails: false, trustedProviders: [], updateUserInfoOnLink: false },
+      accountLinking: {
+        enabled: true,
+        allowDifferentEmails: false,
+        trustedProviders: [],
+        updateUserInfoOnLink: false,
+      },
       encryptOAuthTokens: true,
       updateAccountOnSignIn: false,
     },
@@ -361,7 +400,12 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, token }) => {
         const locale = localeOf(user);
-        hooks.mail({ _tag: "ResetPassword", to: user.email, locale, url: pageLink(settings.publicUrl, locale, "/reset-password", token) });
+        hooks.mail({
+          _tag: "ResetPassword",
+          to: user.email,
+          locale,
+          url: pageLink(settings.publicUrl, locale, "/reset-password", token),
+        });
         await Promise.resolve();
       },
     },
@@ -370,7 +414,12 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       autoSignInAfterVerification: true,
       sendVerificationEmail: async ({ user, token }) => {
         const locale = localeOf(user);
-        hooks.mail({ _tag: "ConfirmEmail", to: user.email, locale, url: pageLink(settings.publicUrl, locale, "/confirm-email", token) });
+        hooks.mail({
+          _tag: "ConfirmEmail",
+          to: user.email,
+          locale,
+          url: pageLink(settings.publicUrl, locale, "/confirm-email", token),
+        });
         await Promise.resolve();
       },
     },
@@ -402,7 +451,12 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
         // The person's choice about the web app's measurement, and when they
         // made it, on the server's clock: only `PUT /api/me/measurement`
         // writes them (src/Auth/Me.ts), and only `GET /api/me` reads them.
-        measurement: { type: ["granted", "refused"], required: false, input: false, returned: false },
+        measurement: {
+          type: ["granted", "refused"],
+          required: false,
+          input: false,
+          returned: false,
+        },
         measurementAt: { type: "date", required: false, input: false, returned: false },
       },
       validateUserInfo: admitProviderUser(settings.signUp, hooks),
@@ -421,12 +475,19 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       twoFactor({ issuer: "Peal" }),
       jwt({ disableSettingJwtHeader: true, jwt: { issuer: issuerOf(settings.publicUrl) } }),
       // The way this browser last signed in, set beside the session cookie.
-      lastLoginMethod({ cookieName: lastSignInCookie, customResolveMethod: (ctx) => signInMethodOf(ctx.path ?? "") }),
+      lastLoginMethod({
+        cookieName: lastSignInCookie,
+        customResolveMethod: (ctx) => signInMethodOf(ctx.path ?? ""),
+      }),
       ...(providers.length === 0 ? [] : [genericOAuth({ config: [...providers] })]),
       oauthServer(settings, hooks),
       // The command line's sign-in: it shows a code, which the person enters
       // on the web app's /device page.
-      oauthDeviceAuthorization({ expiresIn: "10m", interval: "5s", verificationUri: oauthPages.device }),
+      oauthDeviceAuthorization({
+        expiresIn: "10m",
+        interval: "5s",
+        verificationUri: oauthPages.device,
+      }),
       ...Option.match(settings.captcha, {
         onNone: () => [],
         onSome: (keys) => [
@@ -434,7 +495,10 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
             provider: "cloudflare-turnstile",
             secretKey: Redacted.value(keys.secretKey),
             endpoints: ["/sign-up/email", "/sign-in/email", "/request-password-reset"],
-            ...Option.match(keys.verifyUrl, { onNone: () => ({}), onSome: (url) => ({ siteVerifyURLOverride: url }) }),
+            ...Option.match(keys.verifyUrl, {
+              onNone: () => ({}),
+              onSome: (url) => ({ siteVerifyURLOverride: url }),
+            }),
           }),
         ],
       }),

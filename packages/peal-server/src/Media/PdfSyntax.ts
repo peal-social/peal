@@ -31,18 +31,15 @@ const whiteSpace = new Set([0, 9, lineFeed, 12, carriageReturn, 32]);
 export const longestToken = 1024 * 1024;
 
 /** Whether the bytes at `at` are `sequence`. */
-export const startsAt = (
-  bytes: Uint8Array,
-  at: number,
-  sequence: readonly number[]
-) => sequence.every((byte, index) => bytes[at + index] === byte);
+export const startsAt = (bytes: Uint8Array, at: number, sequence: readonly number[]) =>
+  sequence.every((byte, index) => bytes[at + index] === byte);
 
 /** Where `sequence` next is, at or after `from`, before `end`; -1 if not. */
 export const find = (
   bytes: Uint8Array,
   sequence: readonly number[],
   from: number,
-  end = bytes.length
+  end = bytes.length,
 ): number => {
   const [first] = sequence;
   const last = end - sequence.length;
@@ -57,9 +54,7 @@ export const find = (
 };
 
 /** The bytes of a keyword. */
-export const bytesOf = (text: string): readonly number[] => [
-  ...new TextEncoder().encode(text),
-];
+export const bytesOf = (text: string): readonly number[] => [...new TextEncoder().encode(text)];
 
 // Where to stop reading one token from `from`, at the latest.
 const limitFrom = (bytes: Uint8Array, from: number): number =>
@@ -129,11 +124,7 @@ const wordEnd = (bytes: Uint8Array, from: number): number => {
   const limit = limitFrom(bytes, from);
   let at = from;
 
-  while (
-    at < limit &&
-    !whiteSpace.has(bytes[at] ?? 0) &&
-    !delimiters.has(bytes[at] ?? 0)
-  ) {
+  while (at < limit && !whiteSpace.has(bytes[at] ?? 0) && !delimiters.has(bytes[at] ?? 0)) {
     at += 1;
   }
 
@@ -145,9 +136,7 @@ const wordEnd = (bytes: Uint8Array, from: number): number => {
 const longestText = 24;
 
 const textOf = (bytes: Uint8Array, start: number, end: number): string =>
-  end - start > longestText
-    ? ""
-    : String.fromCodePoint(...bytes.subarray(start, end));
+  end - start > longestText ? "" : String.fromCodePoint(...bytes.subarray(start, end));
 
 /**
  * What a file holds next: the start or the end of a dictionary or an
@@ -174,12 +163,12 @@ export interface PdfToken {
   readonly text: string;
 }
 
-const token = (
-  kind: PdfToken["kind"],
-  start: number,
-  end: number,
-  text = ""
-): PdfToken => ({ end, kind, start, text });
+const token = (kind: PdfToken["kind"], start: number, end: number, text = ""): PdfToken => ({
+  end,
+  kind,
+  start,
+  text,
+});
 
 // A token that ran to the limit without ending is not read further, unless
 // the file ends there.
@@ -194,9 +183,7 @@ const angleToken = (bytes: Uint8Array, at: number): PdfToken => {
   const doubled = bytes[at + 1] === bytes[at];
 
   if (bytes[at] === lessThan) {
-    return doubled
-      ? token("open", at, at + 2)
-      : token("string", at, skipHex(bytes, at));
+    return doubled ? token("open", at, at + 2) : token("string", at, skipHex(bytes, at));
   }
 
   return doubled ? token("close", at, at + 2) : token("word", at, at + 1);
@@ -235,9 +222,7 @@ const tokenAt = (bytes: Uint8Array, at: number): PdfToken => {
     return token("arrayOpen", at, at + 1);
   }
 
-  return byte === closeBracket
-    ? token("arrayClose", at, at + 1)
-    : wordToken(bytes, at);
+  return byte === closeBracket ? token("arrayClose", at, at + 1) : wordToken(bytes, at);
 };
 
 /**

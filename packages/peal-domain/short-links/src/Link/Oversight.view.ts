@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { staffOnly } from "peal-domain-shared/Permission";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { staffOnly } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
@@ -68,11 +68,19 @@ export class Oversight extends Domain.View(
       LinkDisabled: (v, e, { at }) =>
         v._tag === "Unknown"
           ? v
-          : { ...v, disabledAt: at, lastSwitch: { disabled: true, by: e.by, reason: e.reason, at } },
+          : {
+              ...v,
+              disabledAt: at,
+              lastSwitch: { disabled: true, by: e.by, reason: e.reason, at },
+            },
       LinkEnabled: (v, e, { at }) =>
         v._tag === "Unknown"
           ? v
-          : { ...v, disabledAt: null, lastSwitch: { disabled: false, by: e.by, reason: e.reason, at } },
+          : {
+              ...v,
+              disabledAt: null,
+              lastSwitch: { disabled: false, by: e.by, reason: e.reason, at },
+            },
     },
   },
   {

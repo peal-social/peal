@@ -37,7 +37,10 @@ export class RecordItem extends Domain.Command(
     },
     events: [ItemRecorded],
   },
-  { description: "Records what became of a feed's item: a post made, a draft held back instead, or nothing." },
+  {
+    description:
+      "Records what became of a feed's item: a post made, a draft held back instead, or nothing.",
+  },
 ) {}
 
 export const ItemState = Schema.Union([
@@ -69,12 +72,24 @@ export class Item extends Domain.Aggregate(
     keyOf: (command) => command.itemKey,
     decide: {
       RecordItem: (s, cmd) =>
-        s._tag === "Done" ? [] : [new ItemRecorded({ outcome: cmd.outcome, reason: cmd.reason, postId: cmd.postId })],
+        s._tag === "Done"
+          ? []
+          : [ItemRecorded.make({ outcome: cmd.outcome, reason: cmd.reason, postId: cmd.postId })],
     },
     evolve: {
       ItemClaimed: (_, __, { at }) => ({ _tag: "Claimed" as const, at }),
-      ItemAbandoned: () => ({ _tag: "Done" as const, outcome: "abandoned" as const, reason: null, postId: null }),
-      ItemRecorded: (_, e) => ({ _tag: "Done" as const, outcome: e.outcome, reason: e.reason, postId: e.postId }),
+      ItemAbandoned: () => ({
+        _tag: "Done" as const,
+        outcome: "abandoned" as const,
+        reason: null,
+        postId: null,
+      }),
+      ItemRecorded: (_, e) => ({
+        _tag: "Done" as const,
+        outcome: e.outcome,
+        reason: e.reason,
+        postId: e.postId,
+      }),
     },
   },
   { description: "One item of a feed, and what became of it: made into a post once." },

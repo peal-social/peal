@@ -7,9 +7,9 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform } from "../Platform.ts";
-import { MessagesUnavailable } from "./MessagesUnavailable.rejection.ts";
 import { SocialAccountAdded } from "../Workspace/SocialAccountAdded.event.ts";
 import { AccountLookup } from "./AccountLookup.middleware.ts";
+import { MessagesUnavailable } from "./MessagesUnavailable.rejection.ts";
 import { SocialAccountNotFound } from "./SocialAccountNotFound.rejection.ts";
 
 /**

@@ -1,6 +1,6 @@
+import * as Schema from "effect/Schema";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 import { type ContentType, formats } from "./Format.ts";
 
 /**
@@ -21,5 +21,8 @@ const safe = /^[A-Za-z\d][\w-]{0,127}$/u;
  */
 export const isKeySafe = (id: string): boolean => safe.test(id);
 
-export const keyOf = (workspaceId: WorkspaceId, assetId: MediaAssetId, contentType: ContentType): Key =>
-  Key.make(`media/${workspaceId}/${assetId}.${formats[contentType].extension}`);
+export const keyOf = (
+  workspaceId: WorkspaceId,
+  assetId: MediaAssetId,
+  contentType: ContentType,
+): Key => Key.make(`media/${workspaceId}/${assetId}.${formats[contentType].extension}`);

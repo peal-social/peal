@@ -22,5 +22,8 @@ export class RejectChange extends Domain.Command(
     rejects: [MissingPermission, PersonRequired, ConversationNotFound, ApprovalNotPending],
     reply: { status: Status },
   },
-  { description: "Refuses a change the agent asked for; nothing is done. Needs assistant:use, in your own session." },
+  {
+    description:
+      "Refuses a change the agent asked for; nothing is done. Needs assistant:use, in your own session.",
+  },
 ) {}

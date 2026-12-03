@@ -9,7 +9,13 @@ import * as Schema from "effect/Schema";
  * its platform (`removed`), or the social account left (`disconnected`). Persisted:
  * add, never rename.
  */
-export const EndReason = Schema.Literals(["window", "missing", "unsupported", "removed", "disconnected"]);
+export const EndReason = Schema.Literals([
+  "window",
+  "missing",
+  "unsupported",
+  "removed",
+  "disconnected",
+]);
 export type EndReason = typeof EndReason.Type;
 
 /** A thread is read no more. It and its comments are kept 30 days more, then removed. */

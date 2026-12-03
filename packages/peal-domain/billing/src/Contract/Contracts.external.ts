@@ -33,19 +33,34 @@ export class Contracts extends Domain.ExternalSystem(
       success: ContractFacts,
     },
     cancelAt: {
-      args: { subscriptionId: Schema.NonEmptyString, at: Schema.NullOr(Schema.DateTimeUtc), idempotencyKey: Schema.NonEmptyString },
+      args: {
+        subscriptionId: Schema.NonEmptyString,
+        at: Schema.NullOr(Schema.DateTimeUtc),
+        idempotencyKey: Schema.NonEmptyString,
+      },
       success: Schema.Struct({}),
       error: ContractRefused,
     },
     credit: {
-      args: { invoiceId: Schema.NonEmptyString, amount: Schema.Int, idempotencyKey: Schema.NonEmptyString },
+      args: {
+        invoiceId: Schema.NonEmptyString,
+        amount: Schema.Int,
+        idempotencyKey: Schema.NonEmptyString,
+      },
       success: Schema.Struct({ credited: Schema.Int }),
       error: CreditRefused,
     },
     end: {
-      args: { subscriptionId: Schema.NonEmptyString, invoiceNow: Schema.Boolean, idempotencyKey: Schema.NonEmptyString },
+      args: {
+        subscriptionId: Schema.NonEmptyString,
+        invoiceNow: Schema.Boolean,
+        idempotencyKey: Schema.NonEmptyString,
+      },
       success: Schema.Struct({}),
     },
   },
-  { description: "The payment provider for the contract functions: a subscription's facts, setting its end, crediting a paid invoice, ending it at once." },
+  {
+    description:
+      "The payment provider for the contract functions: a subscription's facts, setting its end, crediting a paid invoice, ending it at once.",
+  },
 ) {}

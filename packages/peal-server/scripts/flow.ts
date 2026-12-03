@@ -22,34 +22,37 @@
  */
 import { createHmac } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { Currency } from "peal-domain-ads/Money";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { CalendarMonth, periodId } from "peal-domain-billing/Period/Period.id";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
-import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
-import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
-import { CalendarMonth, periodId } from "peal-domain-billing/Period/Period.id";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { monthOf } from "peal-domain-publishing/Schedule/Schedule";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
-import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Schedule from "effect/Schedule";
 import { asBrowser, issueKey, openWorkspace } from "./accounts.ts";
 
 declare const process: {
@@ -68,11 +71,18 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 
 /** A 1×1 PNG, made up. */
 const png = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  ),
   (char) => char.charCodeAt(0),
 );
 
-const json = async (method: string, path: string, headers: Record<string, string>, body?: unknown) => {
+const json = async (
+  method: string,
+  path: string,
+  headers: Record<string, string>,
+  body?: unknown,
+) => {
   const response = await fetch(`${url}${path}`, {
     method,
     headers: { ...headers, "content-type": "application/json" },
@@ -112,15 +122,25 @@ const flow = async (name: string, mode: unknown) => {
   ]);
   const headers = { authorization: `Bearer ${key}`, "peal-workspace": workspaceId };
 
-  check(`${name}: the fake platform answers as told`, (await json("POST", "/test/platform", {}, mode)).status === 204);
-  const before = (await json("GET", "/test/platform", {})).body as { calls: number; posts: Array<unknown> };
+  check(
+    `${name}: the fake platform answers as told`,
+    (await json("POST", "/test/platform", {}, mode)).status === 204,
+  );
+  const before = (await json("GET", "/test/platform", {})).body as {
+    calls: number;
+    posts: Array<unknown>;
+  };
   const connected = await json("POST", "/test/connect", headers, {
     workspaceId,
     platform: "mastodon",
     platformAccountId: run,
     handle: `@${run}@fake.invalid`,
   });
-  check(`${name}: a social account connects on the fake platform`, connected.status === 200, connected);
+  check(
+    `${name}: a social account connects on the fake platform`,
+    connected.status === 200,
+    connected,
+  );
   const socialAccountId = SocialAccountId.make(connected.body.socialAccountId);
 
   return Effect.runPromise(
@@ -129,18 +149,38 @@ const flow = async (name: string, mode: unknown) => {
       const publishing = yield* PublishingApi.Client;
       const assetId = MediaAssetId.make(`asset-${run}`);
       yield* media.CreateUpload(
-        { assetId, workspaceId, contentType: "image/png", byteSize: png.byteLength, fileName: "synthetic.png" },
+        {
+          assetId,
+          workspaceId,
+          contentType: "image/png",
+          byteSize: png.byteLength,
+          fileName: "synthetic.png",
+        },
         { headers },
       );
       const target = yield* media.Target({ assetId }, { headers });
       const request = target._tag === "Single" ? target.request : undefined;
-      const upload = yield* Effect.promise(() =>
-        fetch(request?.url ?? `${url}/missing`, { method: "PUT", headers: request?.headers ?? {}, body: png }),
+      const upload = yield* HttpClient.execute(
+        HttpClientRequest.put(request?.url ?? `${url}/missing`).pipe(
+          HttpClientRequest.setHeaders(request?.headers ?? {}),
+          HttpClientRequest.bodyUint8Array(png, "image/png"),
+        ),
+      ).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie);
+      check(
+        `${name}: the image is sent to its signed address`,
+        upload.status === 200,
+        upload.status,
       );
-      check(`${name}: the image is sent to its signed address`, upload.status === 200, upload.status);
       yield* media.CompleteUpload({ assetId, workspaceId }, { headers });
-      const ready = yield* waitFor(media.Details.get(assetId, { headers }), (file) => file?.status === "ready");
-      check(`${name}: the image is probed and ready`, ready?.status === "ready" && ready.metadata?.width === 1, ready);
+      const ready = yield* waitFor(
+        media.Details.get(assetId, { headers }),
+        (file) => file?.status === "ready",
+      );
+      check(
+        `${name}: the image is probed and ready`,
+        ready?.status === "ready" && ready.metadata?.width === 1,
+        ready,
+      );
 
       const postId = PostId.make(`post-${run}`);
       const at = DateTime.add(yield* DateTime.now, { seconds: 2 });
@@ -148,7 +188,9 @@ const flow = async (name: string, mode: unknown) => {
         {
           postId,
           workspaceId,
-          content: { parts: [{ text: "Hello from a synthetic flow", media: [assetId], delaySeconds: 0 }] },
+          content: {
+            parts: [{ text: "Hello from a synthetic flow", media: [assetId], delaySeconds: 0 }],
+          },
           targets: [{ targetId: PostTargetId.make(`target-${run}`), socialAccountId }],
           when: { _tag: "Instant", at, timeZone: TimeZone.make("Europe/Paris") },
           queueId: null,
@@ -172,9 +214,16 @@ const flow = async (name: string, mode: unknown) => {
         (book) => (book?.meters.posts.used ?? 0) > 0,
       );
       const auditLogs = yield* AuditLogsApi.Client;
-      const actions = ["socialAccounts.connectAccount", "media.createUpload", "media.completeUpload", "publishing.sendPost"];
+      const actions = [
+        "socialAccounts.connectAccount",
+        "media.createUpload",
+        "media.completeUpload",
+        "publishing.sendPost",
+      ];
       const log = yield* waitFor(auditLogs.List({}, { headers }), (page) =>
-        actions.every((action) => page.entries.some((entry) => entry.action === action && entry.result === "success")),
+        actions.every((action) =>
+          page.entries.some((entry) => entry.action === action && entry.result === "success"),
+        ),
       );
       return {
         workspaceId,
@@ -192,16 +241,35 @@ const flow = async (name: string, mode: unknown) => {
   );
 };
 
-const resultOf = (state: unknown) => (state as { status?: { result?: string } } | null)?.status?.result;
+const resultOf = (state: unknown) =>
+  (state as { status?: { result?: string } } | null)?.status?.result;
 
 const answered = await flow("answers", { _tag: "answer" });
-check("answers: the post is published", resultOf(answered.finished) === "published", answered.finished);
-check("answers: the platform was sent it once", answered.sent === 1 && answered.calls === 1, answered);
-check("answers: the month's usage shows one post", answered.postsThisMonth === 1, answered.postsThisMonth);
+check(
+  "answers: the post is published",
+  resultOf(answered.finished) === "published",
+  answered.finished,
+);
+check(
+  "answers: the platform was sent it once",
+  answered.sent === 1 && answered.calls === 1,
+  answered,
+);
+check(
+  "answers: the month's usage shows one post",
+  answered.postsThisMonth === 1,
+  answered.postsThisMonth,
+);
 check("answers: the audit log shows each command", answered.audited.length === 4, answered.audited);
 
-type Counts = { readonly publish: number; readonly remove: number; readonly edit: number; readonly reply: number };
-const byKind = async () => ((await json("GET", "/test/platform", {})).body as { byKind: Counts }).byKind;
+type Counts = {
+  readonly publish: number;
+  readonly remove: number;
+  readonly edit: number;
+  readonly reply: number;
+};
+const byKind = async () =>
+  ((await json("GET", "/test/platform", {})).body as { byKind: Counts }).byKind;
 
 // The published post, edited then deleted on the platform: one call each.
 const beforeChanges = await byKind();
@@ -209,7 +277,10 @@ const changed = await Effect.runPromise(
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     const { headers, postId, targetId, workspaceId } = answered;
-    yield* publishing.EditTarget({ postId, workspaceId, targetId, part: 0, text: "Hello again, edited" }, { headers, consistency: "strong" });
+    yield* publishing.EditTarget(
+      { postId, workspaceId, targetId, part: 0, text: "Hello again, edited" },
+      { headers, consistency: "strong" },
+    );
     const targetOf = publishing.Details.get(postId, { headers }).pipe(
       Effect.map((state) => (state?._tag === "Created" ? state.targets[0] : undefined)),
     );
@@ -233,8 +304,16 @@ const queued = await Effect.runPromise(
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     const { headers, socialAccountId, workspaceId } = answered;
-    const queueId = QueueId.make(`queue-${Date.now()}`);
-    const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+    const queueId = QueueId.make(`queue-${yield* Clock.currentTimeMillis}`);
+    const days = [
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+      "sunday",
+    ] as const;
     yield* publishing.CreateQueue(
       {
         queueId,
@@ -255,23 +334,37 @@ const queued = await Effect.runPromise(
           postId,
           workspaceId,
           content: { parts: [{ text: `Queued ${n}`, media: [], delaySeconds: 0 }] },
-          targets: [{ targetId: PostTargetId.make(`target-queued-${n}-${queueId}`), socialAccountId }],
+          targets: [
+            { targetId: PostTargetId.make(`target-queued-${n}-${queueId}`), socialAccountId },
+          ],
           when: { _tag: "NextSlot" },
           queueId,
           allowDuplicate: false,
         },
         { headers, consistency: "strong" },
       );
-      const state = yield* waitFor(publishing.Details.get(postId, { headers }), (post) => post?._tag === "Created" && post.status._tag === "Scheduled");
-      if (state?._tag === "Created" && state.status._tag === "Scheduled") times.push(DateTime.toEpochMillis(state.status.schedule.at));
+      const state = yield* waitFor(
+        publishing.Details.get(postId, { headers }),
+        (post) => post?._tag === "Created" && post.status._tag === "Scheduled",
+      );
+      if (state?._tag === "Created" && state.status._tag === "Scheduled")
+        times.push(DateTime.toEpochMillis(state.status.schedule.at));
     }
     return times;
   }).pipe(Effect.provide(clients)),
 );
-check("queue: two posts take the queue's next two free times, a day apart", queued.length === 2 && queued[1]! - queued[0]! === 86_400_000, queued);
+check(
+  "queue: two posts take the queue's next two free times, a day apart",
+  queued.length === 2 && queued[1]! - queued[0]! === 86_400_000,
+  queued,
+);
 
 const lost = await flow("loses", { _tag: "lose" });
-check("loses: the target ends unconfirmed", resultOf(lost.finished) === "unconfirmed", lost.finished);
+check(
+  "loses: the target ends unconfirmed",
+  resultOf(lost.finished) === "unconfirmed",
+  lost.finished,
+);
 check("loses: nothing is sent twice", lost.sent === 1 && lost.calls === 1, lost);
 
 await json("POST", "/test/platform", {}, { _tag: "answer" });
@@ -305,7 +398,11 @@ const wave = async () => {
     url: "https://receiver.fake.invalid/hooks",
     eventTypes: ["post.published", "post.scheduled", "social_account.connected"],
   });
-  check("wave: a webhook endpoint is created, its secret shown once", endpoint.status === 201, endpoint.status);
+  check(
+    "wave: a webhook endpoint is created, its secret shown once",
+    endpoint.status === 201,
+    endpoint.status,
+  );
   const secret = String(endpoint.body?.secret ?? "");
 
   const connected = await json("POST", "/test/connect", headers, {
@@ -332,7 +429,10 @@ const wave = async () => {
     AdsApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/ads`))),
   ).pipe(Layer.provide(FetchHttpClient.layer));
   // The owner's own browser, for what only a person in their session does (allowing an ad account to spend).
-  const ownerAds = AdsApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/ads`)), Layer.provide(asBrowser(owner.headers)));
+  const ownerAds = AdsApi.layerClient.pipe(
+    Layer.provide(Domain.protocolHttp(`${url}/rpc/ads`)),
+    Layer.provide(asBrowser(owner.headers)),
+  );
 
   const postId = PostId.make(`post-${run}`);
   const targetId = PostTargetId.make(`target-${run}`);
@@ -345,7 +445,11 @@ const wave = async () => {
           workspaceId,
           content: { parts: [{ text: "Hello from the third wave", media: [], delaySeconds: 0 }] },
           targets: [{ targetId, socialAccountId }],
-          when: { _tag: "Instant", at: DateTime.add(yield* DateTime.now, { seconds: 1 }), timeZone: TimeZone.make("UTC") },
+          when: {
+            _tag: "Instant",
+            at: DateTime.add(yield* DateTime.now, { seconds: 1 }),
+            timeZone: TimeZone.make("UTC"),
+          },
           queueId: null,
           allowDuplicate: false,
         },
@@ -363,43 +467,81 @@ const wave = async () => {
 
   // The endpoint got `post.published` once, signed with its secret.
   const receivedOf = async () =>
-    ((await json("GET", "/test/receivers", {})).body as { received: Array<{ headers: Record<string, string>; body: string }> }).received.filter(
+    (
+      (await json("GET", "/test/receivers", {})).body as {
+        received: Array<{ headers: Record<string, string>; body: string }>;
+      }
+    ).received.filter(
       (each) => each.body.includes(postId) && each.body.includes('"post.published"'),
     );
-  for (let attempt = 0; attempt < 100 && (await receivedOf()).length === 0; attempt++) await new Promise((done) => setTimeout(done, 100));
+  for (let attempt = 0; attempt < 100 && (await receivedOf()).length === 0; attempt++)
+    await new Promise((done) => setTimeout(done, 100));
   await new Promise((done) => setTimeout(done, 1000));
   const delivered = await receivedOf();
-  check("wave: the webhook received post.published once", delivered.length === 1 && delivered[0]!.body.includes("post.published"), delivered.length);
+  check(
+    "wave: the webhook received post.published once",
+    delivered.length === 1 && delivered[0]!.body.includes("post.published"),
+    delivered.length,
+  );
   // What the models tell each other, told once each: the social account connected, the post scheduled.
-  const all = ((await json("GET", "/test/receivers", {})).body as { received: Array<{ body: string }> }).received;
-  const toldOnce = (type: string, id: string) => all.filter((each) => each.body.includes(`"${type}"`) && each.body.includes(id)).length === 1;
-  check("wave: the webhook heard the social account connected, once", toldOnce("social_account.connected", socialAccountId));
+  const all = (
+    (await json("GET", "/test/receivers", {})).body as { received: Array<{ body: string }> }
+  ).received;
+  const toldOnce = (type: string, id: string) =>
+    all.filter((each) => each.body.includes(`"${type}"`) && each.body.includes(id)).length === 1;
+  check(
+    "wave: the webhook heard the social account connected, once",
+    toldOnce("social_account.connected", socialAccountId),
+  );
   check("wave: the webhook heard the post scheduled, once", toldOnce("post.scheduled", postId));
   const signature = delivered[0];
   const mac =
     signature === undefined
       ? ""
       : createHmac("sha256", Buffer.from(secret.replace(/^whsec_/u, ""), "base64"))
-          .update(`${signature.headers["webhook-id"]}.${signature.headers["webhook-timestamp"]}.${signature.body}`)
+          .update(
+            `${signature.headers["webhook-id"]}.${signature.headers["webhook-timestamp"]}.${signature.body}`,
+          )
           .digest("base64");
-  check("wave: the delivery is signed with the endpoint's secret", (signature?.headers["webhook-signature"] ?? "").split(" ").includes(`v1,${mac}`));
+  check(
+    "wave: the delivery is signed with the endpoint's secret",
+    (signature?.headers["webhook-signature"] ?? "").split(" ").includes(`v1,${mac}`),
+  );
 
   const checks = await Effect.runPromise(
     Effect.gen(function* () {
+      const effectContext = yield* Effect.context<never>();
+
       const inbox = yield* InboxApi.Client;
       const threadId = ThreadId.make(targetId);
-      const followed = yield* waitFor(inbox.Threads({}, { headers }), (page) => page.entries.some((row) => row.threadId === threadId));
+      const followed = yield* waitFor(inbox.Threads({}, { headers }), (page) =>
+        page.entries.some((row) => row.threadId === threadId),
+      );
       yield* Effect.promise(() =>
-        json("POST", "/test/inbox/comments", {}, { platformPostId, platformCommentId: `comment-${run}`, text: "A synthetic question" }),
+        json(
+          "POST",
+          "/test/inbox/comments",
+          {},
+          { platformPostId, platformCommentId: `comment-${run}`, text: "A synthetic question" },
+        ),
       );
       yield* Effect.promise(() => json("POST", "/test/jobs/inboxComments", {}));
-      const comments = yield* waitFor(inbox.Comments({ threadId }, { headers }), (page) => page.entries.length === 1);
+      const comments = yield* waitFor(
+        inbox.Comments({ threadId }, { headers }),
+        (page) => page.entries.length === 1,
+      );
       const commentId = comments.entries[0]?.commentId;
-      if (commentId !== undefined) yield* inbox.ReplyToComment({ commentId, text: `A synthetic answer ${run}` }, { headers });
-      const replies = Effect.promise(async () =>
-        ((await json("GET", "/test/inbox", {})).body as { sent: Array<{ kind: string; text: string }> }).sent.filter(
-          (each) => each.kind === "reply" && each.text === `A synthetic answer ${run}`,
-        ).length,
+      if (commentId !== undefined)
+        yield* inbox.ReplyToComment({ commentId, text: `A synthetic answer ${run}` }, { headers });
+      const replies = Effect.promise(
+        async () =>
+          (
+            (await json("GET", "/test/inbox", {})).body as {
+              sent: Array<{ kind: string; text: string }>;
+            }
+          ).sent.filter(
+            (each) => each.kind === "reply" && each.text === `A synthetic answer ${run}`,
+          ).length,
       );
       yield* waitFor(replies, (n) => n >= 1);
       yield* Effect.sleep("1 second");
@@ -407,8 +549,9 @@ const wave = async () => {
 
       const analytics = yield* AnalyticsApi.Client;
       const today = calendarDayOf(yield* DateTime.now);
-      const tracked = yield* waitFor(analytics.Posts({ from: today, to: today }, { headers }), (page) =>
-        page.posts.some((row) => row.targetId === targetId),
+      const tracked = yield* waitFor(
+        analytics.Posts({ from: today, to: today }, { headers }),
+        (page) => page.posts.some((row) => row.targetId === targetId),
       );
 
       const blogs = yield* BlogsApi.Client;
@@ -420,7 +563,12 @@ const wave = async () => {
           socialAccountId: siteId,
           content: {
             title: `A synthetic article ${run}`,
-            body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A synthetic body." }] }] },
+            body: {
+              type: "doc",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text: "A synthetic body." }] },
+              ],
+            },
             excerpt: null,
             tags: [],
             categories: [],
@@ -430,30 +578,60 @@ const wave = async () => {
         },
         { headers, consistency: "strong" },
       );
-      yield* blogs.ScheduleArticle({ articleId, when: { _tag: "Now", timeZone: TimeZone.make("UTC") } }, { headers, consistency: "strong" });
-      yield* waitFor(blogs.Details.get(articleId, { headers }), (state) => state?._tag === "Created" && state.status._tag === "Published");
+      yield* blogs.ScheduleArticle(
+        { articleId, when: { _tag: "Now", timeZone: TimeZone.make("UTC") } },
+        { headers, consistency: "strong" },
+      );
+      yield* waitFor(
+        blogs.Details.get(articleId, { headers }),
+        (state) => state?._tag === "Created" && state.status._tag === "Published",
+      );
       const onSite = (
-        (yield* Effect.promise(() => json("GET", "/test/site", {}))).body as { posts: Array<{ title: string }> }
+        (yield* Effect.promise(() => json("GET", "/test/site", {}))).body as {
+          posts: Array<{ title: string }>;
+        }
       ).posts.filter((each) => each.title === `A synthetic article ${run}`).length;
 
+      const account = String(yield* Clock.currentTimeMillis).slice(-9);
       const signedIn = yield* Effect.promise(() =>
-        json("POST", "/test/ads/connect", headers, { workspaceId, userId: owner.userId, account: String(Date.now()).slice(-9) }),
+        json("POST", "/test/ads/connect", headers, {
+          workspaceId,
+          userId: owner.userId,
+          account,
+        }),
       );
       const adAccountId = AdAccountId.make(String(signedIn.body?.adAccountId ?? ""));
       const eur = Currency.make("EUR");
       // Allowed by the owner in their own browser, apart from the key's clients.
       const allowed = yield* Effect.promise(() =>
-        Effect.runPromise(
+        Effect.runPromiseWith(effectContext)(
           Effect.flatMap(AdsApi.Client, (owned) =>
-            owned.AllowSpending({ adAccountId, ceiling: { amount: 1_000, currency: eur } }, { consistency: "strong" }),
+            owned.AllowSpending(
+              { adAccountId, ceiling: { amount: 1000, currency: eur } },
+              { consistency: "strong" },
+            ),
           ).pipe(
             Effect.map(() => "allowed"),
-            Effect.catch((error) => Effect.succeed(String((error as { readonly _tag?: string })._tag))),
+            Effect.catch((error) =>
+              Effect.succeed(
+                String(
+                  (
+                    error as {
+                      readonly _tag?: string;
+                    }
+                  )._tag,
+                ),
+              ),
+            ),
             Effect.provide(ownerAds),
           ),
         ),
       );
-      check("wave: the owner allows the ad account to spend, in person", allowed === "allowed", allowed);
+      check(
+        "wave: the owner allows the ad account to spend, in person",
+        allowed === "allowed",
+        allowed,
+      );
       const ads = yield* AdsApi.Client;
       const refused = yield* ads
         .RequestBoost(
@@ -475,16 +653,32 @@ const wave = async () => {
         )
         .pipe(
           Effect.map(() => "accepted"),
-          Effect.catch((error) => Effect.succeed(String((error as { readonly _tag?: string })._tag))),
+          Effect.catch((error) =>
+            Effect.succeed(String((error as { readonly _tag?: string })._tag)),
+          ),
         );
-      return { followed: followed.entries.length > 0, answered, tracked: tracked.posts.length > 0, onSite, refused };
+      return {
+        followed: followed.entries.length > 0,
+        answered,
+        tracked: tracked.posts.length > 0,
+        onSite,
+        refused,
+      };
     }).pipe(Effect.provide(waveClients)),
   );
   check("wave: the inbox follows the published post", checks.followed);
-  check("wave: the comment the sweep collected is answered once", checks.answered === 1, checks.answered);
+  check(
+    "wave: the comment the sweep collected is answered once",
+    checks.answered === 1,
+    checks.answered,
+  );
   check("wave: analytics tracks the post", checks.tracked);
   check("wave: the article reached the fake site once", checks.onSite === 1, checks.onSite);
-  check("wave: a boost over its ad account's ceiling is refused", checks.refused === "CeilingExceeded", checks.refused);
+  check(
+    "wave: a boost over its ad account's ceiling is refused",
+    checks.refused === "CeilingExceeded",
+    checks.refused,
+  );
 };
 
 await wave();

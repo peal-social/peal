@@ -10,6 +10,7 @@ import { CurrentStanding } from "./CurrentStanding.context.ts";
  * `Standing`; a server that does not bill provides `billed: false`. It
  * never refuses.
  */
-export class Standing extends RpcMiddleware.Service<Standing, { provides: CurrentStanding; requires: CurrentActor }>()(
-  "Peal/Assistant/Standing",
-) {}
+export class Standing extends RpcMiddleware.Service<
+  Standing,
+  { provides: CurrentStanding; requires: CurrentActor }
+>()("Peal/Assistant/Standing") {}

@@ -19,7 +19,10 @@ const Plan = Schema.Union([
   Schema.TaggedStruct("Done", {}),
 ]);
 
-const Called = Schema.Union([Schema.TaggedStruct("Called", { outcome: Outcome }), Schema.TaggedStruct("Stopped", {})]);
+const Called = Schema.Union([
+  Schema.TaggedStruct("Called", { outcome: Outcome }),
+  Schema.TaggedStruct("Stopped", {}),
+]);
 type Called = typeof Called.Type;
 
 /**
@@ -35,7 +38,10 @@ type Called = typeof Called.Type;
 export class MessageDelivery extends Domain.Saga(
   "MessageDelivery",
   { key: MessageId, input: { conversationId: ConversationId, messageId: MessageId } },
-  { description: "Sends one direct message, once: a call that may have left is looked up, never sent again." },
+  {
+    description:
+      "Sends one direct message, once: a call that may have left is looked up, never sent again.",
+  },
 ) {}
 
 export const MessageDeliveryLive = MessageDelivery.toLayer(
@@ -52,13 +58,21 @@ export const MessageDeliveryLive = MessageDelivery.toLayer(
           Effect.map((s) => {
             const message = messageOf(s, messageId);
             return s._tag === "Known" && message?.status._tag === "Pending"
-              ? { _tag: "Pending" as const, workspaceId: s.workspaceId, writtenAt: message.writtenAt }
+              ? {
+                  _tag: "Pending" as const,
+                  workspaceId: s.workspaceId,
+                  writtenAt: message.writtenAt,
+                }
               : { _tag: "Done" as const };
           }),
         ),
       });
       if (plan._tag === "Done") return;
-      const claim = { claimId: messageClaimIdOf(messageId), workspaceId: plan.workspaceId, at: plan.writtenAt };
+      const claim = {
+        claimId: messageClaimIdOf(messageId),
+        workspaceId: plan.workspaceId,
+        at: plan.writtenAt,
+      };
 
       const granted = yield* Activity.make({
         name: "claim",
@@ -72,20 +86,35 @@ export const MessageDeliveryLive = MessageDelivery.toLayer(
         yield* Activity.make({
           name: "refused",
           execute: conversations.send(
-            new EndMessage({ conversationId, messageId, outcome: { _tag: "Failed", reason: "limitReached" } }),
+            EndMessage.make({
+              conversationId,
+              messageId,
+              outcome: { _tag: "Failed", reason: "limitReached" },
+            }),
           ),
         });
         return;
       }
 
       const ask = (lookUp: boolean, socialAccountId: SocialAccountId, startedAt: DateTime.Utc) =>
-        (lookUp ? gate.findMessage : gate.sendMessage)({ socialAccountId, conversationId, messageId, startedAt }).pipe(
+        (lookUp ? gate.findMessage : gate.sendMessage)({
+          socialAccountId,
+          conversationId,
+          messageId,
+          startedAt,
+        }).pipe(
           Effect.map((answer): Called => ({ _tag: "Called", outcome: answer })),
           Effect.catchTag("ReplyRefused", (refused) =>
-            Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Failed", reason: refused.reason } }),
+            Effect.succeed<Called>({
+              _tag: "Called",
+              outcome: { _tag: "Failed", reason: refused.reason },
+            }),
           ),
           Effect.catchDefect(() =>
-            Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Unconfirmed", reason: "adapterFailure" } }),
+            Effect.succeed<Called>({
+              _tag: "Called",
+              outcome: { _tag: "Unconfirmed", reason: "adapterFailure" },
+            }),
           ),
         );
 
@@ -95,9 +124,13 @@ export const MessageDeliveryLive = MessageDelivery.toLayer(
         execute: Effect.gen(function* () {
           const s = yield* conversations.get(conversationId);
           const message = messageOf(s, messageId);
-          if (s._tag !== "Known" || message?.status._tag !== "Pending") return { _tag: "Stopped" } as Called;
-          if (message.status.attemptedAt !== null) return yield* ask(true, s.socialAccountId, message.status.attemptedAt);
-          const { reply: started } = yield* conversations.send(new StartMessage({ conversationId, messageId }));
+          if (s._tag !== "Known" || message?.status._tag !== "Pending")
+            return { _tag: "Stopped" } as Called;
+          if (message.status.attemptedAt !== null)
+            return yield* ask(true, s.socialAccountId, message.status.attemptedAt);
+          const { reply: started } = yield* conversations.send(
+            StartMessage.make({ conversationId, messageId }),
+          );
           return started.call._tag === "Send"
             ? yield* ask(false, started.call.socialAccountId, started.call.startedAt)
             : ({ _tag: "Stopped" } as Called);
@@ -107,16 +140,24 @@ export const MessageDeliveryLive = MessageDelivery.toLayer(
       if (called._tag === "Stopped") {
         yield* Activity.make({
           name: "release",
-          execute: conversations.get(conversationId).pipe(
-            Effect.flatMap((s) => (messageOf(s, messageId)?.status._tag === "Failed" ? allowance.release(claim) : Effect.void)),
-          ),
+          execute: conversations
+            .get(conversationId)
+            .pipe(
+              Effect.flatMap((s) =>
+                messageOf(s, messageId)?.status._tag === "Failed"
+                  ? allowance.release(claim)
+                  : Effect.void,
+              ),
+            ),
         });
         return;
       }
 
       yield* Activity.make({
         name: "end",
-        execute: conversations.send(new EndMessage({ conversationId, messageId, outcome: called.outcome })),
+        execute: conversations.send(
+          EndMessage.make({ conversationId, messageId, outcome: called.outcome }),
+        ),
       });
     });
   }),

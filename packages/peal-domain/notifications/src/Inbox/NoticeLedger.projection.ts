@@ -10,7 +10,11 @@ import { NoticeIndex } from "./NoticeIndex.ts";
 /** Every notice and who it was told to, in the index outside the model. */
 export class NoticeLedger extends Domain.Projection(
   "NoticeLedger",
-  { from: [Notice], key: Notice, on: [NoticeIssued, NoticeAddressed, NoticeResolved, NoticeExpired] },
+  {
+    from: [Notice],
+    key: Notice,
+    on: [NoticeIssued, NoticeAddressed, NoticeResolved, NoticeExpired],
+  },
   { description: "Every notice and its readers, for each person's list." },
 ) {}
 
@@ -27,7 +31,12 @@ export const NoticeLedgerLive = NoticeLedger.toLayer(
           switch (event._tag) {
             case "NoticeIssued":
               yield* index.issue([
-                { noticeId: key.id, workspaceId: event.workspaceId, kind: event.kind, issuedAt: event.issuedAt },
+                {
+                  noticeId: key.id,
+                  workspaceId: event.workspaceId,
+                  kind: event.kind,
+                  issuedAt: event.issuedAt,
+                },
               ]);
               break;
             case "NoticeAddressed":

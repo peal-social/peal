@@ -4,17 +4,23 @@ import * as DateTime from "effect/DateTime";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { ConversationNamed } from "../src/Conversation/ConversationNamed.event.ts";
 import { ConversationNotFound } from "../src/Conversation/ConversationNotFound.rejection.ts";
-import { ConversationDeleted, DeleteConversation } from "../src/Conversation/DeleteConversation.command.ts";
+import {
+  ConversationDeleted,
+  DeleteConversation,
+} from "../src/Conversation/DeleteConversation.command.ts";
 import { ConversationExpired } from "../src/Conversation/ExpireConversation.command.ts";
 import { History } from "../src/Conversation/History.view.ts";
 import { MessageId } from "../src/Conversation/Message.id.ts";
 import { RenameConversation } from "../src/Conversation/RenameConversation.command.ts";
 import { MessageSent, SendMessage } from "../src/Conversation/SendMessage.command.ts";
-import { ConversationStarred, StarConversation } from "../src/Conversation/StarConversation.command.ts";
+import {
+  ConversationStarred,
+  StarConversation,
+} from "../src/Conversation/StarConversation.command.ts";
 import { StartConversation } from "../src/Conversation/StartConversation.command.ts";
 import { Sessions } from "../src/Sessions.external.ts";
-import { SkillAdded } from "../src/Skill/SkillAdded.event.ts";
 import { SkillId } from "../src/Skill/Skill.ts";
+import { SkillAdded } from "../src/Skill/SkillAdded.event.ts";
 import { SkillNotFound } from "../src/Skill/SkillNotFound.rejection.ts";
 import {
   alice,
@@ -36,58 +42,102 @@ import {
 
 const m1 = MessageId.make("message-1");
 const tone = SkillId.make("skill-tone");
-const send = (text = "Draft a post about our new opening hours", skillIds: ReadonlyArray<SkillId> = []) =>
-  new SendMessage({ conversationId: c1, workspaceId: ws, userId: alice, messageId: m1, text, skillIds, files: [] });
-const sent = (text = "Draft a post about our new opening hours", skills: ReadonlyArray<{ skillId: SkillId; name: string }> = []) =>
-  new MessageSent({ messageId: m1, text, skills, files: [] });
+const send = (
+  text = "Draft a post about our new opening hours",
+  skillIds: ReadonlyArray<SkillId> = [],
+) =>
+  SendMessage.make({
+    conversationId: c1,
+    workspaceId: ws,
+    userId: alice,
+    messageId: m1,
+    text,
+    skillIds,
+    files: [],
+  });
+const sent = (
+  text = "Draft a post about our new opening hours",
+  skills: ReadonlyArray<{ skillId: SkillId; name: string }> = [],
+) => MessageSent.make({ messageId: m1, text, skills, files: [] });
 
 describe("a conversation with the agent", () => {
-  it.effect("starts empty, takes its first words as its title, and gives each message to its session as data", () =>
-    story(
-      Story.clock(morning),
-      as(),
-      Story.when(new StartConversation({ conversationId: c1, workspaceId: ws })),
-      Story.then(conversation, started),
-      Story.replied({ title: null, starred: false, messages: 0 } as const),
-      Story.when(send()),
-      Story.then(
-        conversation,
-        sent(),
-        new ConversationNamed({ title: "Draft a post about our new opening hours", named: false }),
-      ),
-      Story.replied({ title: "Draft a post about our new opening hours", starred: false, messages: 1 } as const),
-      Story.call(Sessions.tell, {
-        conversationId: c1,
-        as: aliceAs,
-        requestId: "message-1",
-        message: JSON.stringify({ text: "Draft a post about our new opening hours", skills: [], otherSkills: [], files: [] }),
-      }),
-      Story.succeed(Sessions.tell, {}),
-      Story.view(History, aliceDesk, {
-        listed: [
-          {
-            conversationId: c1,
+  it.effect(
+    "starts empty, takes its first words as its title, and gives each message to its session as data",
+    () =>
+      story(
+        Story.clock(morning),
+        as(),
+        Story.when(StartConversation.make({ conversationId: c1, workspaceId: ws })),
+        Story.then(conversation, started),
+        Story.replied({ title: null, starred: false, messages: 0 } as const),
+        Story.when(send()),
+        Story.then(
+          conversation,
+          sent(),
+          ConversationNamed.make({
             title: "Draft a post about our new opening hours",
-            starred: false,
-            lastMessageAt: DateTime.makeUnsafe(morning),
-          },
-        ],
-      }),
-    ),
+            named: false,
+          }),
+        ),
+        Story.replied({
+          title: "Draft a post about our new opening hours",
+          starred: false,
+          messages: 1,
+        } as const),
+        Story.call(Sessions.tell, {
+          conversationId: c1,
+          as: aliceAs,
+          requestId: "message-1",
+          message: JSON.stringify({
+            text: "Draft a post about our new opening hours",
+            skills: [],
+            otherSkills: [],
+            files: [],
+          }),
+        }),
+        Story.succeed(Sessions.tell, {}),
+        Story.view(History, aliceDesk, {
+          listed: [
+            {
+              conversationId: c1,
+              title: "Draft a post about our new opening hours",
+              starred: false,
+              lastMessageAt: DateTime.makeUnsafe(morning),
+            },
+          ],
+        }),
+      ),
   );
 
   it.effect("gives the picked skills' instructions beside the message, and names the others", () =>
     story(
       Story.clock(morning),
       Story.given(conversation, started),
-      Story.given(shelf, new SkillAdded({ skillId: tone, name: "Our tone", instructions: "Write warmly.", authorId: alice })),
+      Story.given(
+        shelf,
+        SkillAdded.make({
+          skillId: tone,
+          name: "Our tone",
+          instructions: "Write warmly.",
+          authorId: alice,
+        }),
+      ),
       Story.given(
         catalogue,
-        new SkillAdded({ skillId: SkillId.make("skill-legal"), name: "Legal", instructions: "No promises.", authorId: null }),
+        SkillAdded.make({
+          skillId: SkillId.make("skill-legal"),
+          name: "Legal",
+          instructions: "No promises.",
+          authorId: null,
+        }),
       ),
       as(),
       Story.when(send("Write it", [tone])),
-      Story.then(conversation, sent("Write it", [{ skillId: tone, name: "Our tone" }]), new ConversationNamed({ title: "Write it", named: false })),
+      Story.then(
+        conversation,
+        sent("Write it", [{ skillId: tone, name: "Our tone" }]),
+        ConversationNamed.make({ title: "Write it", named: false }),
+      ),
       Story.replied({ title: "Write it", starred: false, messages: 1 } as const),
       Story.call(Sessions.tell, {
         conversationId: c1,
@@ -109,38 +159,48 @@ describe("a conversation with the agent", () => {
       Story.given(conversation, started),
       as(),
       Story.when(send("Write it", [tone])),
-      Story.rejected(new SkillNotFound()),
+      Story.rejected(SkillNotFound.make()),
       Story.then(conversation),
     ),
   );
 
-  it.effect("is its person's alone: another reads none, and a key or an application may not write in it", () =>
-    story(
-      Story.given(conversation, started),
-      asBob,
-      Story.when(send()),
-      Story.rejected(new ConversationNotFound()),
-      asKey,
-      Story.when(new StartConversation({ conversationId: c1, workspaceId: ws })),
-      Story.rejected(new PersonRequired()),
-      as(aliceAgent),
-      Story.when(send()),
-      Story.rejected(new PersonRequired()),
-      Story.when(new StarConversation({ conversationId: c1, starred: true })),
-      Story.rejected(new PersonRequired()),
-    ),
+  it.effect(
+    "is its person's alone: another reads none, and a key or an application may not write in it",
+    () =>
+      story(
+        Story.given(conversation, started),
+        asBob,
+        Story.when(send()),
+        Story.rejected(ConversationNotFound.make()),
+        asKey,
+        Story.when(StartConversation.make({ conversationId: c1, workspaceId: ws })),
+        Story.rejected(PersonRequired.make()),
+        as(aliceAgent),
+        Story.when(send()),
+        Story.rejected(PersonRequired.make()),
+        Story.when(StarConversation.make({ conversationId: c1, starred: true })),
+        Story.rejected(PersonRequired.make()),
+      ),
   );
 
   it.effect("its agent may name it, and the person stars it", () =>
     story(
-      Story.given(conversation, started, sent(), new ConversationNamed({ title: "Draft a post", named: false })),
+      Story.given(
+        conversation,
+        started,
+        sent(),
+        ConversationNamed.make({ title: "Draft a post", named: false }),
+      ),
       as(aliceAgent),
-      Story.when(new RenameConversation({ conversationId: c1, title: "Opening hours post" })),
-      Story.then(conversation, new ConversationNamed({ title: "Opening hours post", named: true })),
+      Story.when(RenameConversation.make({ conversationId: c1, title: "Opening hours post" })),
+      Story.then(
+        conversation,
+        ConversationNamed.make({ title: "Opening hours post", named: true }),
+      ),
       Story.replied({ title: "Opening hours post", starred: false, messages: 1 } as const),
       as(),
-      Story.when(new StarConversation({ conversationId: c1, starred: true })),
-      Story.then(conversation, new ConversationStarred({ starred: true })),
+      Story.when(StarConversation.make({ conversationId: c1, starred: true })),
+      Story.then(conversation, ConversationStarred.make({ starred: true })),
       Story.replied({ title: "Opening hours post", starred: true, messages: 1 } as const),
     ),
   );
@@ -151,13 +211,13 @@ describe("keeping a conversation", () => {
     story(
       Story.clock(morning),
       as(),
-      Story.when(new StartConversation({ conversationId: c1, workspaceId: ws })),
+      Story.when(StartConversation.make({ conversationId: c1, workspaceId: ws })),
       Story.then(conversation, started),
       Story.replied({ title: null, starred: false, messages: 0 } as const),
       Story.clock("2026-12-01T08:59:00Z"),
       Story.then(conversation),
       Story.clock("2026-12-01T09:00:00Z"),
-      Story.then(conversation, new ConversationExpired()),
+      Story.then(conversation, ConversationExpired.make()),
       Story.call(Sessions.end, { conversationId: c1 }),
       Story.succeed(Sessions.end, {}),
     ),
@@ -167,12 +227,16 @@ describe("keeping a conversation", () => {
     story(
       Story.clock(morning),
       as(),
-      Story.when(new StartConversation({ conversationId: c1, workspaceId: ws })),
+      Story.when(StartConversation.make({ conversationId: c1, workspaceId: ws })),
       Story.then(conversation, started),
       Story.replied({ title: null, starred: false, messages: 0 } as const),
       Story.clock("2026-11-30T10:00:00Z"),
       Story.when(send("Hello")),
-      Story.then(conversation, sent("Hello"), new ConversationNamed({ title: "Hello", named: false })),
+      Story.then(
+        conversation,
+        sent("Hello"),
+        ConversationNamed.make({ title: "Hello", named: false }),
+      ),
       Story.replied({ title: "Hello", starred: false, messages: 1 } as const),
       Story.call(Sessions.tell, {
         conversationId: c1,
@@ -184,7 +248,7 @@ describe("keeping a conversation", () => {
       Story.clock("2026-12-01T09:00:00Z"),
       Story.then(conversation),
       Story.clock("2027-02-28T10:00:00Z"),
-      Story.then(conversation, new ConversationExpired()),
+      Story.then(conversation, ConversationExpired.make()),
       Story.call(Sessions.end, { conversationId: c1 }),
       Story.succeed(Sessions.end, {}),
     ),
@@ -194,8 +258,8 @@ describe("keeping a conversation", () => {
     story(
       Story.given(conversation, started, sent()),
       as(),
-      Story.when(new DeleteConversation({ conversationId: c1 })),
-      Story.then(conversation, new ConversationDeleted()),
+      Story.when(DeleteConversation.make({ conversationId: c1 })),
+      Story.then(conversation, ConversationDeleted.make()),
       Story.replied({ title: null, starred: false, messages: 0 } as const),
       Story.call(Sessions.end, { conversationId: c1 }),
       Story.succeed(Sessions.end, {}),

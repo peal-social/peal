@@ -7,7 +7,9 @@ import * as Layer from "effect/Layer";
 export type SendKind = "single" | "bulk";
 
 /** The count could not be read or kept: the send is refused. */
-export class CountUnavailable extends Data.TaggedError("CountUnavailable")<{ readonly cause?: unknown }> {}
+export class CountUnavailable extends Data.TaggedError("CountUnavailable")<{
+  readonly cause?: unknown;
+}> {}
 
 /**
  * What a workspace's members sent by hand, per kind and fixed UTC hour,
@@ -39,8 +41,12 @@ export class SendCounts extends Context.Service<
 
 /** The counts in memory, fresh each time the Layer is built. */
 export const MemorySendCounts = Layer.sync(SendCounts, () => {
-  const counts = new Map<string, { readonly workspaceId: string; readonly hour: Date; sent: number }>();
-  const keyOf = (workspaceId: string, kind: SendKind, hour: Date) => `${workspaceId}|${kind}|${hour.toISOString()}`;
+  const counts = new Map<
+    string,
+    { readonly workspaceId: string; readonly hour: Date; sent: number }
+  >();
+  const keyOf = (workspaceId: string, kind: SendKind, hour: Date) =>
+    `${workspaceId}|${kind}|${hour.toISOString()}`;
   return SendCounts.of({
     take: ({ workspaceId, kind, hour, count, allowed, forgetBefore }) =>
       Effect.sync(() => {

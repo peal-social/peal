@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import { NoticeId } from "../Notice/Notice.id.ts";
 import { CloseEmail, EmailClosed } from "./CloseEmail.command.ts";
 import { EmailId, emailIdOf } from "./Email.id.ts";
@@ -15,7 +15,11 @@ import { EmailFailed, EmailSent, EmailSkipped, RecordEmail } from "./RecordEmail
 export const OutboxState = Schema.Struct({
   opened: Schema.Int,
   open: Schema.NullOr(
-    Schema.Struct({ emailId: EmailId, closesAt: Schema.DateTimeUtc, noticeIds: Schema.Array(NoticeId) }),
+    Schema.Struct({
+      emailId: EmailId,
+      closesAt: Schema.DateTimeUtc,
+      noticeIds: Schema.Array(NoticeId),
+    }),
   ),
   sending: Schema.Array(EmailId),
 });
@@ -35,9 +39,16 @@ export class Outbox extends Domain.Aggregate("Outbox", {
     QueueNotice: (s, cmd, { now }) => {
       if (s.open !== null && s.open.noticeIds.includes(cmd.noticeId)) return [];
       return s.open !== null
-        ? [new NoticeQueued({ noticeId: cmd.noticeId, emailId: s.open.emailId, closesAt: s.open.closesAt, opened: false })]
+        ? [
+            NoticeQueued.make({
+              noticeId: cmd.noticeId,
+              emailId: s.open.emailId,
+              closesAt: s.open.closesAt,
+              opened: false,
+            }),
+          ]
         : [
-            new NoticeQueued({
+            NoticeQueued.make({
               noticeId: cmd.noticeId,
               emailId: emailIdOf(cmd.userId, s.opened + 1),
               closesAt: DateTime.addDuration(now, window),
@@ -47,22 +58,38 @@ export class Outbox extends Domain.Aggregate("Outbox", {
     },
     CloseEmail: (s, cmd) =>
       s.open !== null && s.open.emailId === cmd.emailId
-        ? [new EmailClosed({ emailId: cmd.emailId, noticeIds: s.open.noticeIds })]
+        ? [EmailClosed.make({ emailId: cmd.emailId, noticeIds: s.open.noticeIds })]
         : [],
     RecordEmail: (s, cmd) => {
       if (!s.sending.includes(cmd.emailId)) return [];
       const outcome = cmd.outcome;
       return outcome._tag === "Sent"
-        ? [new EmailSent({ emailId: cmd.emailId, sent: outcome.sent, skipped: outcome.skipped })]
+        ? [EmailSent.make({ emailId: cmd.emailId, sent: outcome.sent, skipped: outcome.skipped })]
         : outcome._tag === "Skipped"
-          ? [new EmailSkipped({ emailId: cmd.emailId, reason: outcome.reason, skipped: outcome.skipped })]
-          : [new EmailFailed({ emailId: cmd.emailId, reason: outcome.reason, noticeIds: outcome.noticeIds })];
+          ? [
+              EmailSkipped.make({
+                emailId: cmd.emailId,
+                reason: outcome.reason,
+                skipped: outcome.skipped,
+              }),
+            ]
+          : [
+              EmailFailed.make({
+                emailId: cmd.emailId,
+                reason: outcome.reason,
+                noticeIds: outcome.noticeIds,
+              }),
+            ];
     },
   },
   evolve: {
     NoticeQueued: (s, e) =>
       e.opened
-        ? { ...s, opened: s.opened + 1, open: { emailId: e.emailId, closesAt: e.closesAt, noticeIds: [e.noticeId] } }
+        ? {
+            ...s,
+            opened: s.opened + 1,
+            open: { emailId: e.emailId, closesAt: e.closesAt, noticeIds: [e.noticeId] },
+          }
         : s.open !== null
           ? { ...s, open: { ...s.open, noticeIds: [...s.open.noticeIds, e.noticeId] } }
           : s,

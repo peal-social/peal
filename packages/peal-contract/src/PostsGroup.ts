@@ -59,7 +59,9 @@ export const PartSchema = Schema.Struct({
   /** The files the part shows, by id, in order. */
   media: Schema.optionalKey(mediaIds),
   /** How long after the part before it went live this one goes, in seconds; 0 by default. */
-  delaySeconds: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxDelaySeconds }))),
+  delaySeconds: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxDelaySeconds })),
+  ),
   /** A text, and files, of its own on some social accounts. */
   overrides: Schema.optionalKey(
     Schema.Array(
@@ -67,9 +69,10 @@ export const PartSchema = Schema.Struct({
     ).check(Schema.isMaxLength(maxTargets)),
   ),
   /** What each file shows, for people who cannot see it, for this post only. */
-  altTexts: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ mediaId: Schema.String, text: Schema.String.check(Schema.isMaxLength(5000)) })),
-  ),
+  altTexts: Schema.Struct({
+    mediaId: Schema.String,
+    text: Schema.String.check(Schema.isMaxLength(5000)),
+  }).pipe(Schema.Array, Schema.optionalKey),
 }).annotate({ identifier: "PostPart" });
 
 export const PollSchema = Schema.Struct({
@@ -95,9 +98,14 @@ export const NewTargetSchema = Schema.Struct({
   options: Schema.optionalKey(TargetOptionsSchema),
 }).annotate({ identifier: "NewPostTarget" });
 
-const targets = Schema.Array(NewTargetSchema).check(Schema.isMinLength(1), Schema.isMaxLength(maxTargets));
+const targets = Schema.Array(NewTargetSchema).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxTargets),
+);
 
-const timeZone = Schema.String.annotate({ description: "An IANA time zone, such as `Europe/Paris`." });
+const timeZone = Schema.String.annotate({
+  description: "An IANA time zone, such as `Europe/Paris`.",
+});
 
 /**
  * When a post goes out: now, at an instant, at a date and time on a zone's
@@ -137,7 +145,9 @@ export const NewPostSchema = Schema.Struct({
   allowDuplicate: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "NewPost" });
 
-export const EditPostSchema = Schema.Struct({ content: ContentSchema, targets }).annotate({ identifier: "EditPost" });
+export const EditPostSchema = Schema.Struct({ content: ContentSchema, targets }).annotate({
+  identifier: "EditPost",
+});
 
 export const PostStatusSchema = Schema.Literals([
   "draft",
@@ -148,7 +158,13 @@ export const PostStatusSchema = Schema.Literals([
   "cancelled",
 ]).annotate({ identifier: "PostStatus" });
 
-export const PostResultSchema = Schema.Literals(["published", "partiallyPublished", "unconfirmed", "failed", "cancelled"]).annotate({
+export const PostResultSchema = Schema.Literals([
+  "published",
+  "partiallyPublished",
+  "unconfirmed",
+  "failed",
+  "cancelled",
+]).annotate({
   identifier: "PostResult",
   description: "How a finished post ended across its social accounts.",
 });
@@ -229,7 +245,9 @@ export const PostItemSchema = Schema.Struct({
 
 export const PostPageSchema = pageOf(PostItemSchema, "PostPage");
 
-export const ScheduleRequestSchema = Schema.Struct({ schedule: ScheduleSchema }).annotate({ identifier: "SchedulePost" });
+export const ScheduleRequestSchema = Schema.Struct({ schedule: ScheduleSchema }).annotate({
+  identifier: "SchedulePost",
+});
 
 export const DecisionSchema = Schema.Struct({
   requestId: Schema.String,
@@ -239,8 +257,8 @@ export const DecisionSchema = Schema.Struct({
 export const ConfirmSchema = Schema.Struct({
   /** Whether the post is live on the platform. */
   found: Schema.Boolean,
-  platformPostId: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  permalink: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  platformPostId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  permalink: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "ConfirmTarget" });
 
 export const LiveEditSchema = Schema.Struct({
@@ -275,7 +293,9 @@ const scheduling = [
   ContentRejected,
 ];
 
-const postsDocs = OpenApi.annotations({ externalDocs: docsLink("/developers/posting", "Posting through the API") });
+const postsDocs = OpenApi.annotations({
+  externalDocs: docsLink("/developers/posting", "Posting through the API"),
+});
 const doc = (summary: string, description: string, page?: string) =>
   OpenApi.annotations({
     summary,
@@ -303,7 +323,13 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       headers: commandHeaders,
       payload: NewPostSchema,
       success: PostSchema,
-      error: [...workspaceErrors, IdempotencyKeyReused, DuplicateSocialAccount, DuplicatePost, ...scheduling],
+      error: [
+        ...workspaceErrors,
+        IdempotencyKeyReused,
+        DuplicateSocialAccount,
+        DuplicatePost,
+        ...scheduling,
+      ],
     }).annotateMerge(
       doc(
         "Create a post",
@@ -374,7 +400,10 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       success: PostSchema,
       error: [...found, InvalidTransition, ...scheduling],
     }).annotateMerge(
-      doc("Send a post now", "Sends a draft, or a post waiting for its time, now. Needs post:schedule."),
+      doc(
+        "Send a post now",
+        "Sends a draft, or a post waiting for its time, now. Needs post:schedule.",
+      ),
     ),
   )
   .add(
@@ -411,7 +440,10 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       success: PostTagsSchema,
       error: [...found, TagNotFound, TooManyTags],
     }).annotateMerge(
-      doc("Tag a post", "Gives a post its tags, in place of those it had: 10 at most. An empty list takes them all off. Needs post:update."),
+      doc(
+        "Tag a post",
+        "Gives a post its tags, in place of those it had: 10 at most. An empty list takes them all off. Needs post:update.",
+      ),
     ),
   )
   .add(
@@ -533,7 +565,10 @@ export class ApprovalsGroup extends HttpApiGroup.make("approvals")
       success: ApprovalsSchema,
       error: workspaceErrors,
     }).annotateMerge(
-      doc("Get the approval settings", "Answers which of the workspace's posts wait for an approval. Needs post:read."),
+      doc(
+        "Get the approval settings",
+        "Answers which of the workspace's posts wait for an approval. Needs post:read.",
+      ),
     ),
   )
   .add(
@@ -549,7 +584,9 @@ export class ApprovalsGroup extends HttpApiGroup.make("approvals")
       ),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/posts/review", "Approvals") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/guides/posts/review", "Approvals") }),
+  )
   .prefix("/api/v1/approval-settings") {}
 
 /** The posts waiting for an approval, `/api/v1/approvals`. */
@@ -568,5 +605,7 @@ export class PendingApprovalsGroup extends HttpApiGroup.make("pendingApprovals")
       ),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/posts/review", "Approvals") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/guides/posts/review", "Approvals") }),
+  )
   .prefix("/api/v1/approvals") {}

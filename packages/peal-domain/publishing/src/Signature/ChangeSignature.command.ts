@@ -25,7 +25,12 @@ export class ChangeSignature extends Domain.Command(
   "ChangeSignature",
   {
     middleware: [Session, Audited],
-    input: { signatureId: SignatureId, workspaceId: WorkspaceId, isDefault: Schema.Boolean, ...SignatureDetails },
+    input: {
+      signatureId: SignatureId,
+      workspaceId: WorkspaceId,
+      isDefault: Schema.Boolean,
+      ...SignatureDetails,
+    },
     events: [SignatureChanged, NameTaken, DefaultSignatureChosen],
     rejects: [MissingPermission, SignatureNotFound, NameInUse],
     reply: { name: Schema.String },

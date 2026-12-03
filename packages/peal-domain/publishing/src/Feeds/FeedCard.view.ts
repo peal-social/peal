@@ -47,7 +47,8 @@ export class FeedCard extends Domain.View(
 export const FeedCardLive = FeedCard.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Following") return yield* new FeedNotFound({ feedId: request.key.id });
+      if (state === null || state._tag !== "Following")
+        return yield* FeedNotFound.make({ feedId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

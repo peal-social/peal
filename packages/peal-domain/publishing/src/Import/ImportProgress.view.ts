@@ -39,7 +39,8 @@ export class ImportProgress extends Domain.View(
 export const ImportProgressLive = ImportProgress.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Accepted") return yield* new ImportNotFound({ importId: request.key.id });
+      if (state === null || state._tag !== "Accepted")
+        return yield* ImportNotFound.make({ importId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

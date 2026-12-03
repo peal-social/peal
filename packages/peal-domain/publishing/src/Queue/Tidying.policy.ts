@@ -24,11 +24,14 @@ export const QueueTidyingLive = QueueTidying.toLayer(
     const saved = yield* Saved;
     const queues = yield* Queue;
     return Effect.fn(function* ({ source, event }) {
-      if (event.freedName !== null) yield* names.send(new FreeName({ nameKey: event.freedName, itemId: source.id }));
+      if (event.freedName !== null)
+        yield* names.send(FreeName.make({ nameKey: event.freedName, itemId: source.id }));
       if (event._tag !== "QueueRemoved") return;
       const queue = yield* queues.get(source);
       if (queue._tag !== "Removed") return;
-      yield* saved.send(new Unshelve({ workspaceId: queue.workspaceId, kind: "queue", itemId: source.id }));
+      yield* saved.send(
+        Unshelve.make({ workspaceId: queue.workspaceId, kind: "queue", itemId: source.id }),
+      );
     });
   }),
 );

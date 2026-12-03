@@ -15,5 +15,8 @@ export class ForgetFollowUpCount extends Domain.Rewrite(
       FollowUpCounted: (event, { followUpId }) => (event.followUpId === followUpId ? null : event),
     },
   },
-  { description: "Removes a deleted workspace's follow-up from a social account's day of follow-ups." },
+  {
+    description:
+      "Removes a deleted workspace's follow-up from a social account's day of follow-ups.",
+  },
 ) {}

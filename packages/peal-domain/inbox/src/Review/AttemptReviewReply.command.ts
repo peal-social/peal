@@ -1,10 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
-import { Call } from "../Comment/StartReply.command.ts";
 import { ReplyId } from "../Comment/Reply.id.ts";
+import { Call } from "../Comment/StartReply.command.ts";
 import { ReviewId } from "./Review.id.ts";
 
 /** A run set out to put the reply on the review, recorded and committed before the call leaves. */
-export class ReviewReplyAttempted extends Domain.Event("ReviewReplyAttempted", { replyId: ReplyId }) {}
+export class ReviewReplyAttempted extends Domain.Event("ReviewReplyAttempted", {
+  replyId: ReplyId,
+}) {}
 
 /**
  * Ask to call Google with a reply to a review. Sent by `ReviewDelivery`.
@@ -13,6 +15,10 @@ export class ReviewReplyAttempted extends Domain.Event("ReviewReplyAttempted", {
  */
 export class AttemptReviewReply extends Domain.Command(
   "AttemptReviewReply",
-  { input: { reviewId: ReviewId, replyId: ReplyId }, events: [ReviewReplyAttempted], reply: { call: Call } },
+  {
+    input: { reviewId: ReviewId, replyId: ReplyId },
+    events: [ReviewReplyAttempted],
+    reply: { call: Call },
+  },
   { description: "Records that a reply to a review is about to be sent." },
 ) {}

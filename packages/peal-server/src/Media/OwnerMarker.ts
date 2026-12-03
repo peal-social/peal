@@ -28,7 +28,7 @@ export type Marker = typeof Marker.Type;
 
 const MarkerJson = Schema.fromJsonString(Marker);
 const decodeMarker = Schema.decodeUnknownOption(MarkerJson);
-const encodeMarker = Schema.encodeSync(MarkerJson);
+const encodeMarker = (marker: Marker) => Schema.encodeEffect(MarkerJson)(marker).pipe(Effect.orDie);
 
 /** The marker as read: what it says (none when it says nothing readable) and its version, for a conditional write. */
 export interface MarkerRead {
@@ -66,7 +66,10 @@ export class MarkerStore extends Context.Service<
 const strongTag = (tag: string) => (tag.startsWith("W/") ? tag.slice(2) : tag);
 
 const same = (one: Marker, other: Marker) =>
-  one.id === other.id && one.epoch === other.epoch && one.system === other.system && one.timeline === other.timeline;
+  one.id === other.id &&
+  one.epoch === other.epoch &&
+  one.system === other.system &&
+  one.timeline === other.timeline;
 
 /** The marker of an S3-compatible bucket, with the SDK, under the deployment's prefix. */
 export const s3MarkerStore = (settings: S3Settings) =>
@@ -77,31 +80,55 @@ export const s3MarkerStore = (settings: S3Settings) =>
       const Bucket = settings.bucket;
       const Key = `${settings.prefix}${markerKey}`;
       const run = <A, E, R>(call: Effect.Effect<A, E, R>) =>
-        call.pipe(Effect.provide(services), Effect.orDie) as Effect.Effect<A, never, never>;
+        call.pipe(Effect.provide(services), Effect.orDie);
       const read = run(
         S3.getObject({ Bucket, Key }).pipe(
           Effect.flatMap((object) =>
-            (object.Body === undefined ? Effect.succeed("") : object.Body.pipe(Stream.decodeText(), Stream.mkString)).pipe(
+            (object.Body === undefined
+              ? Effect.succeed("")
+              : object.Body.pipe(Stream.decodeText(), Stream.mkString)
+            ).pipe(
               Effect.map((text) =>
-                Option.some({ marker: decodeMarker(text), version: Option.map(Option.fromUndefinedOr(object.ETag), strongTag) }),
+                Option.some({
+                  marker: decodeMarker(text),
+                  version: Option.map(Option.fromUndefinedOr(object.ETag), strongTag),
+                }),
               ),
             ),
           ),
           Effect.catchTag("NoSuchKey", () => Effect.succeed(Option.none<MarkerRead>())),
         ),
       );
-      const write = (marker: Marker, condition: { readonly IfMatch?: string; readonly IfNoneMatch?: string }) =>
-        run(
-          S3.putObject({ Bucket, Key, Body: encodeMarker(marker), ContentType: "application/json", ...condition }).pipe(
-            Effect.as(true),
-            Effect.catchTag(["PreconditionFailed", "ConditionalRequestConflict"], () => Effect.succeed(false)),
+      const write = (
+        marker: Marker,
+        condition: { readonly IfMatch?: string; readonly IfNoneMatch?: string },
+      ) =>
+        encodeMarker(marker).pipe(
+          Effect.flatMap((Body) =>
+            run(
+              S3.putObject({
+                Bucket,
+                Key,
+                Body,
+                ContentType: "application/json",
+                ...condition,
+              }).pipe(
+                Effect.as(true),
+                Effect.catchTag(["PreconditionFailed", "ConditionalRequestConflict"], () =>
+                  Effect.succeed(false),
+                ),
+              ),
+            ),
           ),
         );
       return MarkerStore.of({
         read,
         create: (marker) => write(marker, { IfNoneMatch: "*" }),
         replace: (marker, version) =>
-          write(marker, Option.match(version, { onNone: () => ({}), onSome: (tag) => ({ IfMatch: tag }) })).pipe(
+          write(
+            marker,
+            Option.match(version, { onNone: () => ({}), onSome: (tag) => ({ IfMatch: tag }) }),
+          ).pipe(
             Effect.flatMap((wrote) =>
               wrote
                 ? Effect.map(read, (found) =>
@@ -124,7 +151,10 @@ export const memoryMarkerStore = () => {
   const read = Effect.sync(() =>
     stored === undefined
       ? Option.none<MarkerRead>()
-      : Option.some({ marker: decodeMarker(stored.text), version: Option.some(String(stored.version)) }),
+      : Option.some({
+          marker: decodeMarker(stored.text),
+          version: Option.some(String(stored.version)),
+        }),
   );
   const put = (text: string) => Effect.sync(() => void (stored = { text, version: ++versions }));
   return {
@@ -133,19 +163,26 @@ export const memoryMarkerStore = () => {
       MarkerStore.of({
         read,
         create: (marker) =>
-          Effect.suspend(() => (stored === undefined ? Effect.as(put(encodeMarker(marker)), true) : Effect.succeed(false))),
+          Effect.suspend(() =>
+            stored === undefined
+              ? encodeMarker(marker).pipe(Effect.flatMap(put), Effect.as(true))
+              : Effect.succeed(false),
+          ),
         replace: (marker, version) =>
-          Effect.suspend(() => Option.match(version, {
-            onNone: () => Effect.as(put(encodeMarker(marker)), true),
-            onSome: (tag) =>
-              stored !== undefined && String(stored.version) !== tag
-                ? Effect.succeed(false)
-                : Effect.as(put(encodeMarker(marker)), true),
-          })),
+          Effect.suspend(() =>
+            Option.match(version, {
+              onNone: () => encodeMarker(marker).pipe(Effect.flatMap(put), Effect.as(true)),
+              onSome: (tag) =>
+                stored !== undefined && String(stored.version) !== tag
+                  ? Effect.succeed(false)
+                  : encodeMarker(marker).pipe(Effect.flatMap(put), Effect.as(true)),
+            }),
+          ),
       }),
     ),
     /** For the tests: another writer's marker, or text that is none. */
-    put: (marker: Marker | string) => put(typeof marker === "string" ? marker : encodeMarker(marker)),
+    put: (marker: Marker | string) =>
+      typeof marker === "string" ? put(marker) : encodeMarker(marker).pipe(Effect.flatMap(put)),
     remove: Effect.sync(() => void (stored = undefined)),
     peek: Effect.map(read, (found) => Option.flatMap(found, (it) => it.marker)),
   };

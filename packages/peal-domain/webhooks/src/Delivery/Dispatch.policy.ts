@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { DeliveryCreated } from "./CreateDelivery.command.ts";
+import { Deliver } from "./Deliver.saga.ts";
 import { Delivery } from "./Delivery.aggregate.ts";
 import { runIdOf } from "./Delivery.id.ts";
 import { DeliveryResent } from "./DeliveryResent.event.ts";
-import { Deliver } from "./Deliver.saga.ts";
 
 /**
  * Whenever a delivery is created or resent, start the run of attempts. A

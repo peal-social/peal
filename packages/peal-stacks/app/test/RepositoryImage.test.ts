@@ -2,10 +2,14 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-
+import { PlatformServices } from "alchemy/Util/PlatformServices";
+import * as Effect from "effect/Effect";
 import { afterAll, describe, expect, it } from "vitest";
-
 import { copiedPaths, imageSources, treeTag, uncommittedPaths } from "../src/RepositoryImage.ts";
+
+/** Runs one of the image's effects with the machine's files and processes. */
+const run = <A>(effect: Effect.Effect<A, never, PlatformServices>) =>
+  Effect.runPromise(effect.pipe(Effect.provide(PlatformServices)));
 
 /** The images a server's stage builds from the repository (`Web.ts`, `Site.ts`, `DocsServer.ts`, `Blog.ts`). */
 const images = ["web", "static", "docs", "blog"];
@@ -14,10 +18,19 @@ const images = ["web", "static", "docs", "blog"];
 const rootInputs = ["package.json", "bun.lock", "patches", "tsconfig.base.json"];
 
 describe("what an image's tag hashes", () => {
-  it.each(images)("the %s image's tag covers the root files its Dockerfile copies", (name) => {
-    const sources = imageSources(name);
-    expect(sources).toEqual(expect.arrayContaining([`packages/peal-docker/${name}.Dockerfile`, ".dockerignore", ...rootInputs]));
-  });
+  it.each(images)(
+    "the %s image's tag covers the root files its Dockerfile copies",
+    async (name) => {
+      const sources = await run(imageSources(name));
+      expect(sources).toEqual(
+        expect.arrayContaining([
+          `packages/peal-docker/${name}.Dockerfile`,
+          ".dockerignore",
+          ...rootInputs,
+        ]),
+      );
+    },
+  );
 
   it("reads every plain COPY, its sources and not its destination, and leaves out what comes from a stage", () => {
     const dockerfile = [
@@ -53,10 +66,14 @@ describe("a tag names the commit, and a change not committed is seen", () => {
   const root = mkdtempSync(path.join(tmpdir(), "peal-repository-image-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=Synthetic", "-c", "user.email=synthetic@example.test", ...args], {
-      cwd: root,
-      encoding: "utf8",
-    });
+    execFileSync(
+      "git",
+      ["-c", "user.name=Synthetic", "-c", "user.email=synthetic@example.test", ...args],
+      {
+        cwd: root,
+        encoding: "utf8",
+      },
+    );
   const repository = `${root}/`;
   git("init", "--quiet");
   mkdirSync(path.join(root, "packages", "app"), { recursive: true });
@@ -67,23 +84,23 @@ describe("a tag names the commit, and a change not committed is seen", () => {
   git("commit", "--quiet", "-m", "first");
   const paths = ["bun.lock", "packages/app"];
 
-  it("a commit of the lockfile alone moves the tag", () => {
-    const before = treeTag(paths, {}, repository);
+  it("a commit of the lockfile alone moves the tag", async () => {
+    const before = await run(treeTag(paths, {}, repository));
     writeFileSync(path.join(root, "bun.lock"), "lock 2\n");
     git("commit", "--quiet", "-am", "lockfile");
-    expect(treeTag(paths, {}, repository)).not.toBe(before);
+    expect(await run(treeTag(paths, {}, repository))).not.toBe(before);
   });
 
-  it("an edit, a staged change or a new file under the paths is uncommitted; one elsewhere is not", () => {
-    expect(uncommittedPaths(paths, repository)).toEqual([]);
+  it("an edit, a staged change or a new file under the paths is uncommitted; one elsewhere is not", async () => {
+    expect(await run(uncommittedPaths(paths, repository))).toEqual([]);
     writeFileSync(path.join(root, "elsewhere.txt"), "changed\n");
-    expect(uncommittedPaths(paths, repository)).toEqual([]);
+    expect(await run(uncommittedPaths(paths, repository))).toEqual([]);
     writeFileSync(path.join(root, "bun.lock"), "lock 3\n");
-    expect(uncommittedPaths(paths, repository)).toEqual(["bun.lock"]);
+    expect(await run(uncommittedPaths(paths, repository))).toEqual(["bun.lock"]);
     git("add", "bun.lock");
-    expect(uncommittedPaths(paths, repository)).toEqual(["bun.lock"]);
+    expect(await run(uncommittedPaths(paths, repository))).toEqual(["bun.lock"]);
     git("commit", "--quiet", "-m", "lockfile again");
     writeFileSync(path.join(root, "packages", "app", "new.ts"), "export {};\n");
-    expect(uncommittedPaths(paths, repository)).toEqual(["packages/app/new.ts"]);
+    expect(await run(uncommittedPaths(paths, repository))).toEqual(["packages/app/new.ts"]);
   });
 });

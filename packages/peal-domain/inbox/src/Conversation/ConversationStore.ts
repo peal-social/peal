@@ -8,9 +8,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
 import { Platform } from "../Platform.ts";
 import { conversationsKeptForDays } from "../SocialAccount/Mailbox.ts";
-import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
 import { ConversationId } from "./Conversation.id.ts";
 
 /** Someone in a conversation, as the platform shows them publicly. Nothing else is read or kept. */
@@ -64,7 +64,10 @@ export type MessageFact = typeof MessageFact.Type;
 
 /** One conversation as a read of its social account found it. */
 export interface ConversationRead {
-  readonly conversation: Omit<ConversationFact, "unlistedAt" | "lastMessageAt" | "lastFromOthersAt">;
+  readonly conversation: Omit<
+    ConversationFact,
+    "unlistedAt" | "lastMessageAt" | "lastFromOthersAt"
+  >;
   /** Whether its messages were read back whole: then a message it did not see is taken for deleted. */
   readonly complete: boolean;
   /** Every message the read saw, cleaned and bounded. */
@@ -150,13 +153,21 @@ export const conversationsKeptFor = Duration.days(conversationsKeptForDays);
 export class ConversationStore extends Context.Service<
   ConversationStore,
   {
-    readonly write: (
-      read: MailRead,
-    ) => Effect.Effect<{ readonly received: ReadonlyArray<ConversationId>; readonly lastMessageAt: DateTime.Utc | null }>;
+    readonly write: (read: MailRead) => Effect.Effect<{
+      readonly received: ReadonlyArray<ConversationId>;
+      readonly lastMessageAt: DateTime.Utc | null;
+    }>;
     /** The revision each kept conversation of the social account was read at, by the platform's id. */
-    readonly revisions: (socialAccountId: SocialAccountId) => Effect.Effect<ReadonlyMap<string, string | null>>;
-    readonly facts: (conversationId: ConversationId) => Effect.Effect<Option.Option<ConversationFact>>;
-    readonly takeBack: (socialAccountId: SocialAccountId, platformMessageIds: ReadonlyArray<string>) => Effect.Effect<void>;
+    readonly revisions: (
+      socialAccountId: SocialAccountId,
+    ) => Effect.Effect<ReadonlyMap<string, string | null>>;
+    readonly facts: (
+      conversationId: ConversationId,
+    ) => Effect.Effect<Option.Option<ConversationFact>>;
+    readonly takeBack: (
+      socialAccountId: SocialAccountId,
+      platformMessageIds: ReadonlyArray<string>,
+    ) => Effect.Effect<void>;
     readonly purge: (now: DateTime.Utc) => Effect.Effect<void>;
     readonly forgetSocialAccount: (socialAccountId: SocialAccountId) => Effect.Effect<void>;
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
@@ -185,20 +196,27 @@ export interface ConversationRows {
   readonly reads: Map<string, DateTime.Utc>;
 }
 
-const keyOf = (conversationId: string, platformMessageId: string) => `${conversationId}\u0000${platformMessageId}`;
+const keyOf = (conversationId: string, platformMessageId: string) =>
+  `${conversationId}\u0000${platformMessageId}`;
 
 /** A store in memory, for stories and tests. Returns the layer and its rows. */
 export const memoryConversationStore = () => {
-  const rows: ConversationRows = { conversations: new Map(), messages: new Map(), reads: new Map() };
+  const rows: ConversationRows = {
+    conversations: new Map(),
+    messages: new Map(),
+    reads: new Map(),
+  };
   const dropConversation = (conversationId: string) => {
     rows.conversations.delete(conversationId);
     rows.reads.delete(conversationId);
-    for (const [key, message] of rows.messages) if (message.conversationId === conversationId) rows.messages.delete(key);
+    for (const [key, message] of rows.messages)
+      if (message.conversationId === conversationId) rows.messages.delete(key);
   };
   const latest = (conversationId: string, fromOthers: boolean): DateTime.Utc | null => {
     let found: DateTime.Utc | null = null;
     for (const message of rows.messages.values()) {
-      if (message.conversationId !== conversationId || (fromOthers && message.fromSocialAccount)) continue;
+      if (message.conversationId !== conversationId || (fromOthers && message.fromSocialAccount))
+        continue;
       if (found === null || ms(message.sentAt) > ms(found)) found = message.sentAt;
     }
     return found;
@@ -214,7 +232,9 @@ export const memoryConversationStore = () => {
       lastMessageAt: fact.lastMessageAt,
       lastFromOthersAt: fact.lastFromOthersAt,
       readAt,
-      unread: fact.lastFromOthersAt !== null && (readAt === null || ms(readAt) < ms(fact.lastFromOthersAt)),
+      unread:
+        fact.lastFromOthersAt !== null &&
+        (readAt === null || ms(readAt) < ms(fact.lastFromOthersAt)),
     };
   };
   const layer = Layer.succeed(ConversationStore, {
@@ -232,15 +252,21 @@ export const memoryConversationStore = () => {
             if (ms(message.sentAt) < keptSince) continue;
             seen.add(message.platformMessageId);
             const key = keyOf(id, message.platformMessageId);
-            if (!rows.messages.has(key) && !message.fromSocialAccount && ms(message.sentAt) >= ms(read.since)) {
+            if (
+              !rows.messages.has(key) &&
+              !message.fromSocialAccount &&
+              ms(message.sentAt) >= ms(read.since)
+            ) {
               received.add(id);
             }
             rows.messages.set(key, { ...message, conversationId: id });
           }
-          for (const platformMessageId of deleted) rows.messages.delete(keyOf(id, platformMessageId));
+          for (const platformMessageId of deleted)
+            rows.messages.delete(keyOf(id, platformMessageId));
           if (complete) {
             for (const [key, message] of rows.messages) {
-              if (message.conversationId === id && !seen.has(message.platformMessageId)) rows.messages.delete(key);
+              if (message.conversationId === id && !seen.has(message.platformMessageId))
+                rows.messages.delete(key);
             }
           }
           const last = latest(id, false);
@@ -255,14 +281,16 @@ export const memoryConversationStore = () => {
         if (read.listedWhole && read.conversations.length > 0) {
           for (const [id, fact] of rows.conversations) {
             if (fact.socialAccountId !== read.socialAccountId || listed.has(id)) continue;
-            if (fact.unlistedAt === null) rows.conversations.set(id, { ...fact, unlistedAt: read.at });
+            if (fact.unlistedAt === null)
+              rows.conversations.set(id, { ...fact, unlistedAt: read.at });
             else dropConversation(id);
           }
         }
         let lastMessageAt: DateTime.Utc | null = null;
         for (const fact of rows.conversations.values()) {
           if (fact.socialAccountId !== read.socialAccountId) continue;
-          if (lastMessageAt === null || ms(fact.lastMessageAt) > ms(lastMessageAt)) lastMessageAt = fact.lastMessageAt;
+          if (lastMessageAt === null || ms(fact.lastMessageAt) > ms(lastMessageAt))
+            lastMessageAt = fact.lastMessageAt;
         }
         return { received: [...received], lastMessageAt };
       }),
@@ -270,32 +298,39 @@ export const memoryConversationStore = () => {
       Effect.sync(() => {
         const found = new Map<string, string | null>();
         for (const fact of rows.conversations.values()) {
-          if (fact.socialAccountId === socialAccountId) found.set(fact.platformConversationId, fact.revision);
+          if (fact.socialAccountId === socialAccountId)
+            found.set(fact.platformConversationId, fact.revision);
         }
         return found;
       }),
-    facts: (conversationId) => Effect.sync(() => Option.fromUndefinedOr(rows.conversations.get(conversationId))),
+    facts: (conversationId) =>
+      Effect.sync(() => Option.fromUndefinedOr(rows.conversations.get(conversationId))),
     takeBack: (socialAccountId, platformMessageIds) =>
       Effect.sync(() => {
         const wanted = new Set(platformMessageIds);
         for (const [key, message] of rows.messages) {
           const fact = rows.conversations.get(message.conversationId);
-          if (fact?.socialAccountId === socialAccountId && wanted.has(message.platformMessageId)) rows.messages.delete(key);
+          if (fact?.socialAccountId === socialAccountId && wanted.has(message.platformMessageId))
+            rows.messages.delete(key);
         }
       }),
     purge: (now) =>
       Effect.sync(() => {
         const keptSince = ms(now) - Duration.toMillis(conversationsKeptFor);
-        for (const [key, message] of rows.messages) if (ms(message.sentAt) < keptSince) rows.messages.delete(key);
-        for (const [id, fact] of rows.conversations) if (ms(fact.lastMessageAt) < keptSince) dropConversation(id);
+        for (const [key, message] of rows.messages)
+          if (ms(message.sentAt) < keptSince) rows.messages.delete(key);
+        for (const [id, fact] of rows.conversations)
+          if (ms(fact.lastMessageAt) < keptSince) dropConversation(id);
       }),
     forgetSocialAccount: (socialAccountId) =>
       Effect.sync(() => {
-        for (const [id, fact] of rows.conversations) if (fact.socialAccountId === socialAccountId) dropConversation(id);
+        for (const [id, fact] of rows.conversations)
+          if (fact.socialAccountId === socialAccountId) dropConversation(id);
       }),
     removeWorkspace: (workspaceId) =>
       Effect.sync(() => {
-        for (const [id, fact] of rows.conversations) if (fact.workspaceId === workspaceId) dropConversation(id);
+        for (const [id, fact] of rows.conversations)
+          if (fact.workspaceId === workspaceId) dropConversation(id);
       }),
     markRead: (conversationId, at) =>
       Effect.sync(() => {
@@ -308,12 +343,16 @@ export const memoryConversationStore = () => {
           .filter(
             (fact) =>
               fact.workspaceId === workspaceId &&
-              (filter.socialAccountId === undefined || fact.socialAccountId === filter.socialAccountId) &&
-              (filter.conversationId === undefined || fact.conversationId === filter.conversationId),
+              (filter.socialAccountId === undefined ||
+                fact.socialAccountId === filter.socialAccountId) &&
+              (filter.conversationId === undefined ||
+                fact.conversationId === filter.conversationId),
           )
           .map((fact) => ({ at: fact.lastMessageAt, id: fact.conversationId, row: rowOf(fact) }))
           .sort(newestFirst)
-          .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));
+          .filter((entry) =>
+            Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),
+          );
         const entries = all.slice(0, page.take);
         const last = entries.at(-1);
         return {
@@ -338,7 +377,9 @@ export const memoryConversationStore = () => {
             },
           }))
           .sort(newestFirst)
-          .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));
+          .filter((entry) =>
+            Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),
+          );
         const entries = all.slice(0, page.take);
         const last = entries.at(-1);
         return {

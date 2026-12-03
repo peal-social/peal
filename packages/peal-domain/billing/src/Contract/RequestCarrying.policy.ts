@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { CreditProblem } from "../CreditProblem/CreditProblem.aggregate.ts";
 import { RecordCreditProblem } from "../CreditProblem/RecordCreditProblem.command.ts";
-import { Contracts } from "./Contracts.external.ts";
 import { ContractRequest } from "./ContractRequest.aggregate.ts";
+import { Contracts } from "./Contracts.external.ts";
 import { RequestDecided } from "./DecideRequest.command.ts";
 import { LeaveToStaff } from "./LeaveToStaff.command.ts";
 import { RecordApplied } from "./RecordApplied.command.ts";
@@ -26,7 +26,10 @@ import { RecordApplied } from "./RecordApplied.command.ts";
 export class RequestCarrying extends Domain.Policy(
   "RequestCarrying",
   { from: ContractRequest, on: [RequestDecided] },
-  { description: "Carries a decided request out at the payment provider, each credit once per subscription and invoice, then records it applied." },
+  {
+    description:
+      "Carries a decided request out at the payment provider, each credit once per subscription and invoice, then records it applied.",
+  },
 ) {}
 
 export const RequestCarryingLive = RequestCarrying.toLayer(
@@ -54,35 +57,48 @@ export const RequestCarryingLive = RequestCarrying.toLayer(
             ),
           );
         if (!set) {
-          yield* requests.send(new LeaveToStaff({ requestId, why: "providerRefused" }));
+          yield* requests.send(LeaveToStaff.make({ requestId, why: "providerRefused" }));
           return;
         }
-        yield* requests.send(new RecordApplied({ requestId, refunded: null }));
+        yield* requests.send(RecordApplied.make({ requestId, refunded: null }));
         return;
       }
       const credited = yield* Effect.forEach(event.credits, ({ invoiceId, amount }) =>
-        contracts.credit({ invoiceId, amount, idempotencyKey: `credit-${event.subscriptionId}-${invoiceId}` }).pipe(
-          Effect.map(({ credited }) => credited),
-          Effect.catchTag("CreditRefused", ({ code }) =>
-            problems
-              .send(
-                new RecordCreditProblem({
-                  key: `credit:${requestId}:${invoiceId}`,
-                  kind: "creditRefused",
-                  amount,
-                  currency: event.currency,
-                  code,
-                  reference: invoiceId,
-                }),
-              )
-              .pipe(Effect.as(0)),
+        contracts
+          .credit({
+            invoiceId,
+            amount,
+            idempotencyKey: `credit-${event.subscriptionId}-${invoiceId}`,
+          })
+          .pipe(
+            Effect.map(({ credited }) => credited),
+            Effect.catchTag("CreditRefused", ({ code }) =>
+              problems
+                .send(
+                  RecordCreditProblem.make({
+                    key: `credit:${requestId}:${invoiceId}`,
+                    kind: "creditRefused",
+                    amount,
+                    currency: event.currency,
+                    code,
+                    reference: invoiceId,
+                  }),
+                )
+                .pipe(Effect.as(0)),
+            ),
           ),
-        ),
       );
-      yield* contracts.end({ subscriptionId: event.subscriptionId, invoiceNow: event.invoiceNow, idempotencyKey: `${key}-end` });
+      yield* contracts.end({
+        subscriptionId: event.subscriptionId,
+        invoiceNow: event.invoiceNow,
+        idempotencyKey: `${key}-end`,
+      });
       const refunded = credited.reduce((sum, amount) => sum + amount, 0);
       yield* requests.send(
-        new RecordApplied({ requestId, refunded: refunded > 0 ? { amount: refunded, currency: event.currency } : null }),
+        RecordApplied.make({
+          requestId,
+          refunded: refunded > 0 ? { amount: refunded, currency: event.currency } : null,
+        }),
       );
     });
   }),

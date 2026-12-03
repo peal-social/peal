@@ -9,14 +9,18 @@ import { maxKeyLength } from "./Rows.ts";
  * same workspace names the same import, so a file sent again after a lost
  * answer is answered, never imported twice.
  */
-export const ImportId = Schema.String.check(Schema.isPattern(/^import-[0-9a-f]{32}$/u)).pipe(Schema.brand("ImportId"));
+export const ImportId = Schema.String.check(Schema.isPattern(/^import-[0-9a-f]{32}$/u)).pipe(
+  Schema.brand("ImportId"),
+);
 export type ImportId = typeof ImportId.Type;
 
 /** The idempotency key a client sends an import under: what it names the import by. */
 export const ImportKey = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(maxKeyLength),
-  Schema.makeFilter((key: string) => !/\p{Cc}/u.test(key), { expected: "a key without control characters" }),
+  Schema.makeFilter((key: string) => !/\p{Cc}/u.test(key), {
+    expected: "a key without control characters",
+  }),
 );
 
 /** The import a workspace's key names. */

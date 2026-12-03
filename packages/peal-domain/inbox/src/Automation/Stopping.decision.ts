@@ -17,12 +17,12 @@ export class Stopping extends Domain.Decision(StopAutomation, {
     yield* memberActing(replyInInbox, cmd.workspaceId);
     const s = automation.state;
     if (s._tag === "Absent" || s.workspaceId !== cmd.workspaceId) {
-      return yield* new AutomationNotFound({ automationId: cmd.automationId });
+      return yield* AutomationNotFound.make({ automationId: cmd.automationId });
     }
     if (s._tag === "Ended") return [];
     return [
-      automation.record(new AutomationEnded({ reason: "stopped" })),
-      workspace.record(new AutomationUnlisted({ automationId: cmd.automationId })),
+      automation.record(AutomationEnded.make({ reason: "stopped" })),
+      workspace.record(AutomationUnlisted.make({ automationId: cmd.automationId })),
     ];
   }),
 }) {}

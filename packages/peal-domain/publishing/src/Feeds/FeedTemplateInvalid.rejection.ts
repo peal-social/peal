@@ -12,5 +12,9 @@ export class FeedTemplateInvalid extends Domain.Rejection(
     reason: Schema.Literals(["empty", "tooLong", "unknownPlaceholder"]),
     placeholder: Schema.NullOr(Schema.String),
   },
-  { httpApiStatus: 422, description: "The template writes no post: it is empty, too long, or names an unknown placeholder." },
+  {
+    httpApiStatus: 422,
+    description:
+      "The template writes no post: it is empty, too long, or names an unknown placeholder.",
+  },
 ) {}

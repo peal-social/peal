@@ -32,6 +32,7 @@ import { AllowanceClaim } from "./Claim.context.ts";
  * A post that later stops going out in that month gives its unit back
  * through the `Release` policy.
  */
-export class MonthlyAllowance extends RpcMiddleware.Service<MonthlyAllowance, { provides: AllowanceClaim }>()(
-  "Peal/Publishing/MonthlyAllowance",
-) {}
+export class MonthlyAllowance extends RpcMiddleware.Service<
+  MonthlyAllowance,
+  { provides: AllowanceClaim }
+>()("Peal/Publishing/MonthlyAllowance") {}

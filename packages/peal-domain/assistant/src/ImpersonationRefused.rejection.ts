@@ -8,5 +8,9 @@ import * as Domain from "@alchemy.run/domain";
 export class ImpersonationRefused extends Domain.Rejection(
   "ImpersonationRefused",
   {},
-  { httpApiStatus: 403, description: "Staff acting as a member may not configure or spend at the workspace's own providers." },
+  {
+    httpApiStatus: 403,
+    description:
+      "Staff acting as a member may not configure or spend at the workspace's own providers.",
+  },
 ) {}

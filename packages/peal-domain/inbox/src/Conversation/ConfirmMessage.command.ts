@@ -15,13 +15,19 @@ import { MessageId } from "./Message.id.ts";
  * (`found`, now sent), or it never went out (failed `notSent`, its outbound
  * message given back). Final.
  */
-export class MessageConfirmed extends Domain.Event("MessageConfirmed", { messageId: MessageId, found: Schema.Boolean }) {}
+export class MessageConfirmed extends Domain.Event("MessageConfirmed", {
+  messageId: MessageId,
+  found: Schema.Boolean,
+}) {}
 
 /** The conversation has no message of the workspace's with this id. */
 export class MessageNotFound extends Domain.Rejection(
   "MessageNotFound",
   { messageId: MessageId },
-  { httpApiStatus: 404, description: "This conversation has no message sent from Peal with this id." },
+  {
+    httpApiStatus: 404,
+    description: "This conversation has no message sent from Peal with this id.",
+  },
 ) {}
 
 /** Say what a member found on the platform for a message Peal could not confirm. */
@@ -31,7 +37,13 @@ export class ConfirmMessage extends Domain.Command(
     middleware: [Session, Audited, ConversationLookup],
     input: { conversationId: ConversationId, messageId: MessageId, found: Schema.Boolean },
     events: [MessageConfirmed],
-    rejects: [MissingPermission, ConsentNeeded, ConversationNotFound, MessageNotFound, NotUnconfirmed],
+    rejects: [
+      MissingPermission,
+      ConsentNeeded,
+      ConversationNotFound,
+      MessageNotFound,
+      NotUnconfirmed,
+    ],
   },
   {
     description:

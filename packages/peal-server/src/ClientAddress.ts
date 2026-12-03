@@ -21,8 +21,14 @@ const listOf = (text: string) =>
  * without the `Auth` service.
  */
 export const clientAddressSettings: Config.Config<ClientAddressSettings> = Config.all({
-  ipAddressHeaders: Config.String("AUTH_IP_HEADERS").pipe(Config.withDefault("x-forwarded-for"), Config.map(listOf)),
-  trustedProxies: Config.String("AUTH_TRUSTED_PROXIES").pipe(Config.withDefault(""), Config.map(listOf)),
+  ipAddressHeaders: Config.String("AUTH_IP_HEADERS").pipe(
+    Config.withDefault("x-forwarded-for"),
+    Config.map(listOf),
+  ),
+  trustedProxies: Config.String("AUTH_TRUSTED_PROXIES").pipe(
+    Config.withDefault(""),
+    Config.map(listOf),
+  ),
 });
 
 /**
@@ -32,11 +38,17 @@ export const clientAddressSettings: Config.Config<ClientAddressSettings> = Confi
  * names one. Only the HTTP request's own headers are given here, never a
  * Domain-protocol message's, which the client writes.
  */
-export const clientAddressOf = (headers: Headers.Headers, settings: ClientAddressSettings): string | null => {
+export const clientAddressOf = (
+  headers: Headers.Headers,
+  settings: ClientAddressSettings,
+): string | null => {
   for (const name of settings.ipAddressHeaders) {
     const value = Headers.get(headers, name.toLowerCase());
     if (Option.isNone(value)) continue;
-    const address = getIPFromHeader(value.value, { ipv6Subnet: 128, trustedProxies: [...settings.trustedProxies] });
+    const address = getIPFromHeader(value.value, {
+      ipv6Subnet: 128,
+      trustedProxies: [...settings.trustedProxies],
+    });
     if (address !== null) return address;
   }
   return null;

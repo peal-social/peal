@@ -15,4 +15,5 @@ export const deliveryIdOf = (eventId: string, endpointId: string): DeliveryId =>
 export const RunId = Schema.NonEmptyString.pipe(Schema.brand("RunId"));
 export type RunId = typeof RunId.Type;
 
-export const runIdOf = (deliveryId: DeliveryId, run: number): RunId => RunId.make(`${deliveryId}#${run}`);
+export const runIdOf = (deliveryId: DeliveryId, run: number): RunId =>
+  RunId.make(`${deliveryId}#${run}`);

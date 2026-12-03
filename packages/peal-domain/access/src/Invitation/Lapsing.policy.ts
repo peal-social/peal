@@ -15,8 +15,14 @@ import { inviteeSubject } from "./Invitee.ts";
  */
 export class Lapsing extends Domain.Policy(
   "Lapsing",
-  { from: Workspace, on: [InvitationSent, InvitationAccepted, InvitationCancelled, InvitationExpired] },
-  { description: "Ends each invitation at its expiry, and forgets its address once it ends by shredding its key." },
+  {
+    from: Workspace,
+    on: [InvitationSent, InvitationAccepted, InvitationCancelled, InvitationExpired],
+  },
+  {
+    description:
+      "Ends each invitation at its expiry, and forgets its address once it ends by shredding its key.",
+  },
 ) {}
 
 export const LapsingLive = Lapsing.toLayer(
@@ -26,7 +32,10 @@ export const LapsingLive = Lapsing.toLayer(
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "InvitationSent") {
         yield* workspaces.schedule(
-          new ExpireInvitation({ workspaceId: WorkspaceId.make(source.id), invitationId: event.invitationId }),
+          ExpireInvitation.make({
+            workspaceId: WorkspaceId.make(source.id),
+            invitationId: event.invitationId,
+          }),
           { at: event.expiresAt, commandId: `expire:${source.id}:${event.invitationId}` },
         );
         return;

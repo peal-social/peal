@@ -14,9 +14,9 @@ import { FollowUpId } from "../FollowUps/FollowUp.id.ts";
 import { FollowUpRule } from "../FollowUps/FollowUpRule.aggregate.ts";
 import { FollowUpRuleId, ScopeKey, scopeKeyOf } from "../FollowUps/FollowUpRule.id.ts";
 import type { FollowUpRuleStarted } from "../FollowUps/StartFollowUpRule.command.ts";
-import type { ImportAccepted } from "../Import/ImportPosts.command.ts";
 import { Import } from "../Import/Import.aggregate.ts";
 import { ImportId } from "../Import/Import.id.ts";
+import type { ImportAccepted } from "../Import/ImportPosts.command.ts";
 import type { QueueCreated } from "../Queue/CreateQueue.command.ts";
 import { Queue } from "../Queue/Queue.aggregate.ts";
 import { QueueId } from "../Queue/Slot.id.ts";
@@ -65,10 +65,12 @@ export const noHoldings: HoldingsState = {
   names: [],
 };
 
-const added = <A>(list: ReadonlyArray<A>, id: A): ReadonlyArray<A> => (list.includes(id) ? list : [...list, id]);
+const added = <A>(list: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
+  list.includes(id) ? list : [...list, id];
 
 /** The workspace a name key is in: `<workspaceId>/<kind>/<name>`. */
-const workspaceOfName = (nameKey: string): WorkspaceId => WorkspaceId.make(nameKey.slice(0, nameKey.indexOf("/")));
+const workspaceOfName = (nameKey: string): WorkspaceId =>
+  WorkspaceId.make(nameKey.slice(0, nameKey.indexOf("/")));
 
 /**
  * Every automation and saved thing a workspace ever had, by id, removed
@@ -82,7 +84,19 @@ const workspaceOfName = (nameKey: string): WorkspaceId => WorkspaceId.make(nameK
 export class Holdings extends Domain.View(
   "Holdings",
   {
-    from: [Feed, FollowUpRule, FollowUp, RecyclingRule, Queue, Import, Defaults, Tag, Signature, SocialAccountSet, Name],
+    from: [
+      Feed,
+      FollowUpRule,
+      FollowUp,
+      RecyclingRule,
+      Queue,
+      Import,
+      Defaults,
+      Tag,
+      Signature,
+      SocialAccountSet,
+      Name,
+    ],
     key: WorkspaceId,
     keyOf: {
       FeedStarted: ({ event }) => event.workspaceId,
@@ -100,7 +114,10 @@ export class Holdings extends Domain.View(
     state: HoldingsState,
     initial: noHoldings,
     evolve: {
-      FeedStarted: (s, _: FeedStarted, { source }) => ({ ...s, feeds: added(s.feeds, FeedId.make(source.id)) }),
+      FeedStarted: (s, _: FeedStarted, { source }) => ({
+        ...s,
+        feeds: added(s.feeds, FeedId.make(source.id)),
+      }),
       FollowUpRuleStarted: (s, e: FollowUpRuleStarted, { source }) =>
         s.followUpRules.some((rule) => rule.ruleId === source.id)
           ? s
@@ -108,22 +125,58 @@ export class Holdings extends Domain.View(
               ...s,
               followUpRules: [
                 ...s.followUpRules,
-                { ruleId: FollowUpRuleId.make(source.id), scopeKey: scopeKeyOf(e.workspaceId, e.scope) },
+                {
+                  ruleId: FollowUpRuleId.make(source.id),
+                  scopeKey: scopeKeyOf(e.workspaceId, e.scope),
+                },
               ],
             },
-      FollowUpArmed: (s, _: FollowUpArmed, { source }) => ({ ...s, followUps: added(s.followUps, FollowUpId.make(source.id)) }),
+      FollowUpArmed: (s, _: FollowUpArmed, { source }) => ({
+        ...s,
+        followUps: added(s.followUps, FollowUpId.make(source.id)),
+      }),
       RecyclingStarted: (s, e: RecyclingStarted, { source }) =>
         s.recyclingRules.some((rule) => rule.ruleId === source.id)
           ? s
-          : { ...s, recyclingRules: [...s.recyclingRules, { ruleId: RecyclingRuleId.make(source.id), sourcePostId: e.sourcePostId }] },
-      QueueCreated: (s, _: QueueCreated, { source }) => ({ ...s, queues: added(s.queues, QueueId.make(source.id)) }),
-      ImportAccepted: (s, _: ImportAccepted, { source }) => ({ ...s, imports: added(s.imports, ImportId.make(source.id)) }),
-      DefaultsSet: (s, _: DefaultsSet, { source }) => ({ ...s, defaults: added(s.defaults, SocialAccountId.make(source.id)) }),
-      TagCreated: (s, _: TagCreated, { source }) => ({ ...s, tags: added(s.tags, TagId.make(source.id)) }),
-      SignatureCreated: (s, _: SignatureCreated, { source }) => ({ ...s, signatures: added(s.signatures, SignatureId.make(source.id)) }),
-      SocialAccountSetCreated: (s, _: SocialAccountSetCreated, { source }) => ({ ...s, sets: added(s.sets, SocialAccountSetId.make(source.id)) }),
-      NameTaken: (s, _: NameTaken, { source }) => ({ ...s, names: added(s.names, NameKey.make(source.id)) }),
+          : {
+              ...s,
+              recyclingRules: [
+                ...s.recyclingRules,
+                { ruleId: RecyclingRuleId.make(source.id), sourcePostId: e.sourcePostId },
+              ],
+            },
+      QueueCreated: (s, _: QueueCreated, { source }) => ({
+        ...s,
+        queues: added(s.queues, QueueId.make(source.id)),
+      }),
+      ImportAccepted: (s, _: ImportAccepted, { source }) => ({
+        ...s,
+        imports: added(s.imports, ImportId.make(source.id)),
+      }),
+      DefaultsSet: (s, _: DefaultsSet, { source }) => ({
+        ...s,
+        defaults: added(s.defaults, SocialAccountId.make(source.id)),
+      }),
+      TagCreated: (s, _: TagCreated, { source }) => ({
+        ...s,
+        tags: added(s.tags, TagId.make(source.id)),
+      }),
+      SignatureCreated: (s, _: SignatureCreated, { source }) => ({
+        ...s,
+        signatures: added(s.signatures, SignatureId.make(source.id)),
+      }),
+      SocialAccountSetCreated: (s, _: SocialAccountSetCreated, { source }) => ({
+        ...s,
+        sets: added(s.sets, SocialAccountSetId.make(source.id)),
+      }),
+      NameTaken: (s, _: NameTaken, { source }) => ({
+        ...s,
+        names: added(s.names, NameKey.make(source.id)),
+      }),
     },
   },
-  { description: "Every automation and saved thing a workspace had, by id: what its erasure removes." },
+  {
+    description:
+      "Every automation and saved thing a workspace had, by id: what its erasure removes.",
+  },
 ) {}

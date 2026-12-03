@@ -38,7 +38,7 @@ export class Change extends Domain.Decision(UpdateEndpoint, {
     let url: Url = current.listing.url;
     if (cmd.url !== undefined) {
       const parsed = parseUrl(cmd.url);
-      if (parsed._tag === "Refused") return yield* new InvalidUrl({ problem: parsed.problem });
+      if (parsed._tag === "Refused") return yield* InvalidUrl.make({ problem: parsed.problem });
       url = parsed.url;
     }
     const origin = originOf(url);
@@ -46,20 +46,25 @@ export class Change extends Domain.Decision(UpdateEndpoint, {
 
     let headers: Headers | null = current.headers;
     if (cmd.headers === undefined) {
-      if (moved && current.headers !== null) return yield* new HeaderValuesRequired();
+      if (moved && current.headers !== null) return yield* HeaderValuesRequired.make();
     } else {
       const names = cmd.headers.headers.map((header: typeof HeaderChange.Type) => header.name);
-      if (!areAllowed(names) || (names.length > 0) !== (cmd.headers.setId !== null)) return yield* new HeadersRefused();
+      if (!areAllowed(names) || names.length > 0 !== (cmd.headers.setId !== null))
+        return yield* HeadersRefused.make();
       const had = (current.headers?.names ?? []).map((name) => name.toLowerCase());
       const kept = cmd.headers.headers.filter((header: typeof HeaderChange.Type) => !header.given);
-      if (kept.some((header: typeof HeaderChange.Type) => !had.includes(header.name.toLowerCase()))) return yield* new HeadersRefused();
-      if (moved && kept.length > 0) return yield* new HeaderValuesRequired();
+      if (kept.some((header: typeof HeaderChange.Type) => !had.includes(header.name.toLowerCase())))
+        return yield* HeadersRefused.make();
+      if (moved && kept.length > 0) return yield* HeaderValuesRequired.make();
       // A set sealed for another origin than the address now has (the address changed meanwhile) opens nowhere.
-      if (cmd.headers.setId !== null && cmd.headers.origin !== origin) return yield* new HeaderValuesRequired();
+      if (cmd.headers.setId !== null && cmd.headers.origin !== origin)
+        return yield* HeaderValuesRequired.make();
       // A kept header the issuer could not copy is not in the set.
       const copied = cmd.headers.copied.map((name: string) => name.toLowerCase());
-      if (kept.some((header: typeof HeaderChange.Type) => !copied.includes(header.name.toLowerCase()))) {
-        return yield* new HeaderValuesRequired();
+      if (
+        kept.some((header: typeof HeaderChange.Type) => !copied.includes(header.name.toLowerCase()))
+      ) {
+        return yield* HeaderValuesRequired.make();
       }
       headers = cmd.headers.setId === null ? null : { setId: cmd.headers.setId, names, origin };
     }
@@ -77,8 +82,12 @@ export class Change extends Domain.Decision(UpdateEndpoint, {
       ...current.listing,
       url,
       description: cmd.description ?? current.listing.description,
-      eventTypes: cmd.eventTypes === undefined ? current.listing.eventTypes : typesOnce(cmd.eventTypes),
-      socialAccountIds: cmd.socialAccountIds === undefined ? current.listing.socialAccountIds : once(cmd.socialAccountIds),
+      eventTypes:
+        cmd.eventTypes === undefined ? current.listing.eventTypes : typesOnce(cmd.eventTypes),
+      socialAccountIds:
+        cmd.socialAccountIds === undefined
+          ? current.listing.socialAccountIds
+          : once(cmd.socialAccountIds),
       headerNames: headers?.names ?? [],
       status,
       updatedAt: now,
@@ -86,9 +95,13 @@ export class Change extends Domain.Decision(UpdateEndpoint, {
     const enabledAgain = was._tag === "Disabled" && status._tag === "Enabled";
     return [
       endpoint.record(
-        new EndpointUpdated({ listing, headers, failingSince: enabledAgain ? null : current.failingSince }),
+        EndpointUpdated.make({
+          listing,
+          headers,
+          failingSince: enabledAgain ? null : current.failingSince,
+        }),
       ),
-      roster.record(new EndpointListed({ endpointId: cmd.endpointId, listing })),
+      roster.record(EndpointListed.make({ endpointId: cmd.endpointId, listing })),
     ];
   }),
   reply: ({ endpoint }) => ({ endpoint: listingOf(endpoint) }),

@@ -7,7 +7,10 @@ import type { Closure } from "./LinkClosed.rejection.ts";
  * nothing left to review, and its links show it no more.
  */
 export const reviewable = (post: Written): boolean =>
-  post.status._tag === "Draft" || post.status._tag === "PendingApproval" || post.status._tag === "Scheduled";
+  post.status._tag === "Draft" ||
+  post.status._tag === "PendingApproval" ||
+  post.status._tag === "Scheduled";
 
 /** Why a post's links no longer show it, for one that may not be reviewed. */
-export const closureOf = (post: Written): Closure => (post.status._tag === "Cancelled" ? "cancelled" : "published");
+export const closureOf = (post: Written): Closure =>
+  post.status._tag === "Cancelled" ? "cancelled" : "published";

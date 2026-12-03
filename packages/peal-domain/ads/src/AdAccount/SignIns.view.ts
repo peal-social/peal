@@ -46,17 +46,29 @@ export class SignIns extends Domain.View(
       SignedIn: (v, e, { at, source }) => ({
         signIns: {
           ...v.signIns,
-          [source.id]: { network: e.network, userId: e.userId, access: "working" as const, signedInAt: at },
+          [source.id]: {
+            network: e.network,
+            userId: e.userId,
+            access: "working" as const,
+            signedInAt: at,
+          },
         },
       }),
       ReconnectNeeded: (v, _, { source }) => {
         const signIn = v.signIns[source.id];
         return signIn === undefined
           ? v
-          : { signIns: { ...v.signIns, [source.id]: { ...signIn, access: "reconnectNeeded" as const } } };
+          : {
+              signIns: {
+                ...v.signIns,
+                [source.id]: { ...signIn, access: "reconnectNeeded" as const },
+              },
+            };
       },
       SignInRemoved: (v, _, { source }) => ({
-        signIns: Object.fromEntries(Object.entries(v.signIns).filter(([connectionId]) => connectionId !== source.id)),
+        signIns: Object.fromEntries(
+          Object.entries(v.signIns).filter(([connectionId]) => connectionId !== source.id),
+        ),
       }),
     },
   },

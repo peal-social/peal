@@ -22,7 +22,12 @@ export type Failed =
   /** No answer came back: never sent, or maybe landed. */
   | { readonly _tag: "NoAnswer"; readonly noAnswer: NoAnswer }
   /** The PDS answered a failure: its status and its XRPC error name. */
-  | { readonly _tag: "Answered"; readonly status: number; readonly name: string | null; readonly retryAfterMillis: number | null }
+  | {
+      readonly _tag: "Answered";
+      readonly status: number;
+      readonly name: string | null;
+      readonly retryAfterMillis: number | null;
+    }
   /** A 2xx whose body is not the Lexicon's shape. */
   | { readonly _tag: "Unreadable" };
 
@@ -67,9 +72,14 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error instanceof HttpClientError.HttpClientError) {
     // A redirect, never followed (`SdkHttp`): answered with its status.
     const redirect = redirectOf(error);
-    if (redirect !== undefined) return { _tag: "Answered", status: redirect.status, name: null, retryAfterMillis: null };
+    if (redirect !== undefined)
+      return { _tag: "Answered", status: redirect.status, name: null, retryAfterMillis: null };
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
-    const noAnswer: NoAnswer = noAnswerOf(error) ?? { _tag: "NoAnswer", sent: "unsent", reason: null };
+    const noAnswer: NoAnswer = noAnswerOf(error) ?? {
+      _tag: "NoAnswer",
+      sent: "unsent",
+      reason: null,
+    };
     return { _tag: "NoAnswer", noAnswer };
   }
   if (error._tag === "BlueskyParseError") return { _tag: "Unreadable" };
@@ -77,7 +87,12 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   const fields = Option.getOrElse(Schema.decodeUnknownOption(Fields)(error), () => none);
   const classStatus = statusOfClass[error._tag];
   if (classStatus !== undefined) {
-    return { _tag: "Answered", status: classStatus, name: nameInBody(fields.body), retryAfterMillis: retryAfterOf(error) };
+    return {
+      _tag: "Answered",
+      status: classStatus,
+      name: nameInBody(fields.body),
+      retryAfterMillis: retryAfterOf(error),
+    };
   }
   if (error._tag === "UnknownBlueskyError") {
     return {
@@ -91,7 +106,12 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     // A Lexicon's typed error: its class is the XRPC name (`XrpcNotFound` for `NotFound`). The SDK
     // leaves its `code` at 0 (at 4a00df6): XRPC answers a named error 400, so 0 reads as 400.
     const status = fields.code === 0 ? 400 : fields.code;
-    return { _tag: "Answered", status, name: error._tag.replace(/^Xrpc/u, ""), retryAfterMillis: null };
+    return {
+      _tag: "Answered",
+      status,
+      name: error._tag.replace(/^Xrpc/u, ""),
+      retryAfterMillis: null,
+    };
   }
   // The SDK could not make the request (its input, its configuration): nothing left.
   return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
@@ -105,7 +125,11 @@ export const sessionOf = (service: string, token: string | null): Session =>
 export const xrpc =
   (session: Session, limits: Partial<Limits> = {}) =>
   <A, E extends { readonly _tag: string }, R>(call: Effect.Effect<A, E, R>) =>
-    call.pipe(withSdk({ credentials: Credentials, retry: Retry }, session), withLimits(limits), Effect.mapError(failedOf));
+    call.pipe(
+      withSdk({ credentials: Credentials, retry: Retry }, session),
+      withLimits(limits),
+      Effect.mapError(failedOf),
+    );
 
 /** A token the SDK may give as `Redacted`, as Peal seals it. */
 export const reveal = (value: string | Redacted.Redacted<string>): string =>

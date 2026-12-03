@@ -9,12 +9,17 @@
 // `peal --version` prints. npm refuses the bare name `peal`, as too close
 // to other packages' names, so the package lives in Peal's organisation
 // beside the SDK (`@peal-social/sdk`); its command is `peal`.
-import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
+import { ScriptFailed } from "./ScriptFailed.ts";
 
 /** The package people install. */
 export const mainPackage = "@peal-social/cli";
@@ -24,13 +29,16 @@ export const nodeFloor = ">=22.19.0";
 
 const root = path.join(import.meta.dirname, "..");
 
-const decodeManifest = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ version: Schema.String }))
+const decodeManifest = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
 );
 
 /** The version packages/peal-cli/package.json carries. */
-export const workspaceVersion = (): string =>
-  decodeManifest(readFileSync(path.join(root, "package.json"), "utf-8")).version;
+export const workspaceVersion = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const manifest = yield* decodeManifest(yield* fs.readFileString(path.join(root, "package.json")));
+  return manifest.version;
+});
 
 /** The package.json npm gets. */
 export const mainManifest = (version: string) => ({
@@ -78,36 +86,46 @@ Apache-2.0.
  * at bin/peal.js with its shebang, the manifest, the README and the licence.
  * Answers the folder.
  */
-export const writePackage = (out: string, version: string) => {
-  const current = workspaceVersion();
-  if (version !== current) {
-    throw new Error(`The package is ${current}, not ${version}: bump packages/peal-cli first`);
-  }
-  const folder = path.join(out, mainPackage);
-  const bin = path.join(folder, "bin", "peal.js");
-  mkdirSync(path.dirname(bin), { recursive: true });
-  execFileSync(
-    "bun",
-    [
-      "build",
-      "--target=node",
-      "--format=esm",
-      "--minify",
-      "--banner",
-      "#!/usr/bin/env node",
-      "--outfile",
-      bin,
-      path.join(root, "src", "node.ts"),
-    ],
-    { cwd: root, stdio: ["ignore", "ignore", "inherit"] }
-  );
-  chmodSync(bin, 0o755);
-  const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
-  writeFileSync(path.join(folder, "package.json"), json(mainManifest(version)));
-  writeFileSync(path.join(folder, "README.md"), readme(version));
-  copyFileSync(path.join(root, "..", "..", "LICENSE.md"), path.join(folder, "LICENSE.md"));
-  return folder;
-};
+export const writePackage = (out: string, version: string) =>
+  Effect.gen(function* () {
+    const current = yield* workspaceVersion;
+    if (version !== current) {
+      return yield* ScriptFailed.make({
+        message: `The package is ${current}, not ${version}: bump packages/peal-cli first`,
+      });
+    }
+    const fs = yield* FileSystem.FileSystem;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const folder = path.join(out, mainPackage);
+    const bin = path.join(folder, "bin", "peal.js");
+    yield* fs.makeDirectory(path.dirname(bin), { recursive: true });
+    const built = yield* spawner.exitCode(
+      ChildProcess.make(
+        "bun",
+        [
+          "build",
+          "--target=node",
+          "--format=esm",
+          "--minify",
+          "--banner",
+          "#!/usr/bin/env node",
+          "--outfile",
+          bin,
+          path.join(root, "src", "node.ts"),
+        ],
+        { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "inherit" },
+      ),
+    );
+    if (built !== 0) {
+      return yield* ScriptFailed.make({ message: `bun build exited with ${built}` });
+    }
+    yield* fs.chmod(bin, 0o755);
+    const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+    yield* fs.writeFileString(path.join(folder, "package.json"), json(mainManifest(version)));
+    yield* fs.writeFileString(path.join(folder, "README.md"), readme(version));
+    yield* fs.copyFile(path.join(root, "..", "..", "LICENSE.md"), path.join(folder, "LICENSE.md"));
+    return folder;
+  });
 
 if (import.meta.main === true) {
   const { values } = parseArgs({
@@ -116,8 +134,13 @@ if (import.meta.main === true) {
       version: { type: "string" },
     },
   });
-  if (values.out === undefined || values.version === undefined) {
-    throw new Error("Usage: bun scripts/npm.ts --out <folder> --version <x.y.z>");
-  }
-  process.stdout.write(`${writePackage(values.out, values.version)}\n`);
+  const { out, version } = values;
+  (out === undefined || version === undefined
+    ? Effect.fail(
+        ScriptFailed.make({
+          message: "Usage: bun scripts/npm.ts --out <folder> --version <x.y.z>",
+        }),
+      )
+    : writePackage(out, version).pipe(Effect.flatMap(Console.log))
+  ).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);
 }

@@ -6,8 +6,8 @@ import { ExpireComments } from "./ExpireComments.command.ts";
 import { ThreadFollowed } from "./FollowThread.command.ts";
 import { ThreadRead } from "./RecordRead.command.ts";
 import { RemoveThread } from "./RemoveThread.command.ts";
-import { ThreadEnded } from "./ThreadEnded.event.ts";
 import { Thread } from "./Thread.aggregate.ts";
+import { ThreadEnded } from "./ThreadEnded.event.ts";
 
 /**
  * A thread's clock, with no cron scanning for what is due: its window's
@@ -29,26 +29,31 @@ export const DeadlinesLive = Deadlines.toLayer(
     return Effect.fn(function* ({ source, event, envelope }) {
       switch (event._tag) {
         case "ThreadFollowed":
-          yield* threads.schedule(new CloseThread({ threadId: source.id }), {
+          yield* threads.schedule(CloseThread.make({ threadId: source.id }), {
             at: event.windowEndsAt,
             commandId: `close:${source.id}`,
           });
           return;
         case "ThreadRead":
           if (event.refreshBy === null) return;
-          yield* threads.schedule(new ExpireComments({ threadId: source.id }), {
+          yield* threads.schedule(ExpireComments.make({ threadId: source.id }), {
             at: event.refreshBy,
             commandId: `refresh:${source.id}`,
           });
           return;
         case "ThreadEnded":
-          yield* threads.schedule(new RemoveThread({ threadId: source.id }), {
+          yield* threads.schedule(RemoveThread.make({ threadId: source.id }), {
             at: removalOf(envelope.at),
             commandId: `remove:${source.id}`,
           });
           yield* threads
             .unschedule(source, `close:${source.id}`)
-            .pipe(Effect.catchTag(["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"], () => Effect.void));
+            .pipe(
+              Effect.catchTag(
+                ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+                () => Effect.void,
+              ),
+            );
           return;
       }
     });

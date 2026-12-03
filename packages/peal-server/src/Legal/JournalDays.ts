@@ -1,10 +1,10 @@
 import type * as Domain from "@alchemy.run/domain";
-import { InternalApi as LegalInternalApi } from "peal-domain-legal/InternalApi.api";
-import type { CalendarDay } from "peal-domain-shared/CalendarDay";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import { InternalApi as LegalInternalApi } from "peal-domain-legal/InternalApi.api";
+import type { CalendarDay } from "peal-domain-shared/CalendarDay";
 
 /**
  * Marks the days the connection journal holds connections of, so each
@@ -38,7 +38,9 @@ export const JournalDaysLive = Layer.effect(
           yield* Ref.update(opened, (days) => new Set([...days, day]));
         }).pipe(
           Effect.provide(context),
-          Effect.catchCause((cause) => Effect.logWarning("Could not open a day of the connection journal", cause)),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not open a day of the connection journal", cause),
+          ),
         ),
     };
   }),

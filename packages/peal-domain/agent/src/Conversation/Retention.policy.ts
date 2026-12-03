@@ -15,15 +15,21 @@ import { ConversationStarted } from "./StartConversation.command.ts";
 export class Retention extends Domain.Policy(
   "Retention",
   { from: Conversation, on: [ConversationStarted, MessageSent] },
-  { description: "Schedules the end of a conversation: a day after it starts, 90 days after its last message." },
+  {
+    description:
+      "Schedules the end of a conversation: a day after it starts, 90 days after its last message.",
+  },
 ) {}
 
 export const RetentionLive = Retention.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
     return Effect.fn(function* ({ source, event, envelope }) {
-      yield* conversations.schedule(new ExpireConversation({ conversationId: source.id }), {
-        at: DateTime.addDuration(envelope.at, event._tag === "ConversationStarted" ? emptyRetention : retention),
+      yield* conversations.schedule(ExpireConversation.make({ conversationId: source.id }), {
+        at: DateTime.addDuration(
+          envelope.at,
+          event._tag === "ConversationStarted" ? emptyRetention : retention,
+        ),
         commandId: `expire:${source.id}`,
       });
     });

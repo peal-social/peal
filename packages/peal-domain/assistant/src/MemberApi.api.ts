@@ -10,7 +10,13 @@ export class MemberApi extends Domain.Api(
   "assistant",
   {
     model: Assistant,
-    commands: ["ConnectProvider", "DisconnectProvider", "ChooseModel", "ClearModel", "RequestGeneration"],
+    commands: [
+      "ConnectProvider",
+      "DisconnectProvider",
+      "ChooseModel",
+      "ClearModel",
+      "RequestGeneration",
+    ],
     views: ["Providers", "Progress"],
     streams: [],
     queries: [],

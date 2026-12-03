@@ -1,5 +1,18 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { type AnyColumn, and, asc, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import {
+  type AnyColumn,
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,13 +20,18 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { applyChange, cursorOf, DeliveryIndex, Row } from "peal-domain-webhooks/Delivery/DeliveryIndex";
-import { CountUnavailable, SendCounts } from "./SendCounts.ts";
-import { type HeaderRow, SecretRows, type SecretRow } from "./SecretRows.ts";
+import {
+  applyChange,
+  cursorOf,
+  DeliveryIndex,
+  Row,
+} from "peal-domain-webhooks/Delivery/DeliveryIndex";
 import { deliveries, headerValues, sendCounts, signingSecrets } from "./schema.ts";
+import { type HeaderRow, SecretRows, type SecretRow } from "./SecretRows.ts";
+import { CountUnavailable, SendCounts } from "./SendCounts.ts";
 
 const RowJson = Schema.toCodecJson(Row);
-const encodeRow = Schema.encodeSync(RowJson);
+const encodeRow = (row: Row) => Schema.encodeEffect(RowJson)(row).pipe(Effect.orDie);
 const decodeRow = Schema.decodeUnknownEffect(RowJson);
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
 
@@ -39,25 +57,34 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
       const query = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) => run(effect).pipe(Effect.orDie);
-      const columnsOf = (row: Row) => ({
-        workspaceId: row.workspaceId,
-        endpointId: row.endpointId,
-        eventId: row.eventId,
-        type: row.type,
-        resourceId: row.resourceId,
-        status: row.status,
-        createdAt: toDate(row.createdAt),
-        row: encodeRow(row),
-      });
-      const apply = (deliveryId: string, seq: number, change: Parameters<typeof applyChange>[1]): Effect.Effect<void> =>
+      const columnsOf = (row: Row) =>
+        encodeRow(row).pipe(
+          Effect.map((encoded) => ({
+            workspaceId: row.workspaceId,
+            endpointId: row.endpointId,
+            eventId: row.eventId,
+            type: row.type,
+            resourceId: row.resourceId,
+            status: row.status,
+            createdAt: toDate(row.createdAt),
+            row: encoded,
+          })),
+        );
+      const apply = (
+        deliveryId: string,
+        seq: number,
+        change: Parameters<typeof applyChange>[1],
+      ): Effect.Effect<void> =>
         Effect.gen(function* () {
-          const [kept] = yield* query(db.select().from(deliveries).where(eq(deliveries.deliveryId, deliveryId)).limit(1));
+          const [kept] = yield* query(
+            db.select().from(deliveries).where(eq(deliveries.deliveryId, deliveryId)).limit(1),
+          );
           if (kept === undefined || kept.seq >= seq) return;
           const next = applyChange(yield* decodeRow(kept.row).pipe(Effect.orDie), change);
           const written = yield* query(
             db
               .update(deliveries)
-              .set({ ...columnsOf(next), seq })
+              .set({ ...(yield* columnsOf(next)), seq })
               .where(and(eq(deliveries.deliveryId, deliveryId), eq(deliveries.seq, kept.seq)))
               .returning({ deliveryId: deliveries.deliveryId }),
           );
@@ -65,17 +92,24 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
         });
       return DeliveryIndex.of({
         create: (row, seq) =>
-          query(
-            db
-              .insert(deliveries)
-              .values({ deliveryId: row.deliveryId, ...columnsOf(row), seq })
-              .onConflictDoNothing({ target: deliveries.deliveryId }),
-          ).pipe(Effect.asVoid),
+          columnsOf(row).pipe(
+            Effect.flatMap((columns) =>
+              query(
+                db
+                  .insert(deliveries)
+                  .values({ deliveryId: row.deliveryId, ...columns, seq })
+                  .onConflictDoNothing({ target: deliveries.deliveryId }),
+              ),
+            ),
+            Effect.asVoid,
+          ),
         apply,
         remove: (deliveryIds) =>
           deliveryIds.length === 0
             ? Effect.void
-            : query(db.delete(deliveries).where(inArray(deliveries.deliveryId, [...deliveryIds]))).pipe(Effect.asVoid),
+            : query(
+                db.delete(deliveries).where(inArray(deliveries.deliveryId, [...deliveryIds])),
+              ).pipe(Effect.asVoid),
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const rows = yield* query(
@@ -85,10 +119,22 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
                 .where(
                   and(
                     eq(deliveries.workspaceId, workspaceId),
-                    ...Option.match(filter.endpointId, { onNone: () => [], onSome: (id) => [eq(deliveries.endpointId, id)] }),
-                    ...Option.match(filter.type, { onNone: () => [], onSome: (type) => [eq(deliveries.type, type)] }),
-                    ...Option.match(filter.status, { onNone: () => [], onSome: (status) => [eq(deliveries.status, status)] }),
-                    ...Option.match(filter.resourceId, { onNone: () => [], onSome: (id) => [eq(deliveries.resourceId, id)] }),
+                    ...Option.match(filter.endpointId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(deliveries.endpointId, id)],
+                    }),
+                    ...Option.match(filter.type, {
+                      onNone: () => [],
+                      onSome: (type) => [eq(deliveries.type, type)],
+                    }),
+                    ...Option.match(filter.status, {
+                      onNone: () => [],
+                      onSome: (status) => [eq(deliveries.status, status)],
+                    }),
+                    ...Option.match(filter.resourceId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(deliveries.resourceId, id)],
+                    }),
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
@@ -100,9 +146,14 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
                 .orderBy(desc(deliveries.createdAt), desc(deliveries.deliveryId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), ({ row }) => decodeRow(row).pipe(Effect.orDie));
+            const entries = yield* Effect.forEach(rows.slice(0, page.take), ({ row }) =>
+              decodeRow(row).pipe(Effect.orDie),
+            );
             const last = entries.at(-1);
-            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+            return {
+              entries,
+              cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
+            };
           }),
         ofWorkspace: (workspaceId) =>
           query(
@@ -113,9 +164,9 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
           ).pipe(
             Effect.flatMap((rows) =>
               Effect.forEach(rows, (row) =>
-                Schema.decodeUnknownEffect(Schema.Struct({ deliveryId: Row.fields.deliveryId, eventId: Row.fields.eventId }))(row).pipe(
-                  Effect.orDie,
-                ),
+                Schema.decodeEffect(
+                  Schema.Struct({ deliveryId: Row.fields.deliveryId, eventId: Row.fields.eventId }),
+                )(row).pipe(Effect.orDie),
               ),
             ),
           ),
@@ -150,12 +201,15 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
             db
               .insert(signingSecrets)
               .values(row)
-              .onConflictDoUpdate({ target: signingSecrets.secretId, set: { sealed: row.sealed, keyId: row.keyId } }),
+              .onConflictDoUpdate({
+                target: signingSecrets.secretId,
+                set: { sealed: row.sealed, keyId: row.keyId },
+              }),
           ).pipe(Effect.asVoid),
         secret: (secretId) =>
-          query(db.select().from(signingSecrets).where(eq(signingSecrets.secretId, secretId)).limit(1)).pipe(
-            Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), secretOf)),
-          ),
+          query(
+            db.select().from(signingSecrets).where(eq(signingSecrets.secretId, secretId)).limit(1),
+          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), secretOf))),
         secretsOf: (endpointId) =>
           query(
             db
@@ -165,11 +219,17 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
               .orderBy(asc(signingSecrets.createdAt), asc(signingSecrets.secretId)),
           ).pipe(Effect.map((rows) => rows.map(secretOf))),
         putHeaders: (rows) =>
-          rows.length === 0 ? Effect.void : query(db.insert(headerValues).values([...rows])).pipe(Effect.asVoid),
+          rows.length === 0
+            ? Effect.void
+            : query(db.insert(headerValues).values([...rows])).pipe(Effect.asVoid),
         headers: (setId) =>
-          query(db.select().from(headerValues).where(eq(headerValues.setId, setId)).orderBy(asc(headerValues.position))).pipe(
-            Effect.map((rows) => rows.map(headerOf)),
-          ),
+          query(
+            db
+              .select()
+              .from(headerValues)
+              .where(eq(headerValues.setId, setId))
+              .orderBy(asc(headerValues.position)),
+          ).pipe(Effect.map((rows) => rows.map(headerOf))),
         record: (endpointId, keep, version) =>
           query(
             db.transaction((tx) =>
@@ -188,8 +248,20 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                   if (kept.length > 0) {
                     yield* tx
                       .update(signingSecrets)
-                      .set({ recorded: true, version: versionOf(version, signingSecrets.version, signingSecrets.recorded) })
-                      .where(and(eq(signingSecrets.endpointId, endpointId), inArray(signingSecrets.secretId, kept)));
+                      .set({
+                        recorded: true,
+                        version: versionOf(
+                          version,
+                          signingSecrets.version,
+                          signingSecrets.recorded,
+                        ),
+                      })
+                      .where(
+                        and(
+                          eq(signingSecrets.endpointId, endpointId),
+                          inArray(signingSecrets.secretId, kept),
+                        ),
+                      );
                   }
                 }
                 if (keep.setId !== undefined) {
@@ -206,8 +278,13 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                   if (kept !== null) {
                     yield* tx
                       .update(headerValues)
-                      .set({ recorded: true, version: versionOf(version, headerValues.version, headerValues.recorded) })
-                      .where(and(eq(headerValues.endpointId, endpointId), eq(headerValues.setId, kept)));
+                      .set({
+                        recorded: true,
+                        version: versionOf(version, headerValues.version, headerValues.recorded),
+                      })
+                      .where(
+                        and(eq(headerValues.endpointId, endpointId), eq(headerValues.setId, kept)),
+                      );
                   }
                 }
               }),
@@ -217,16 +294,31 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
           Effect.gen(function* () {
             if (secretIds.length > 0) {
               yield* query(
-                db.delete(signingSecrets).where(and(inArray(signingSecrets.secretId, [...secretIds]), eq(signingSecrets.recorded, false))),
+                db
+                  .delete(signingSecrets)
+                  .where(
+                    and(
+                      inArray(signingSecrets.secretId, [...secretIds]),
+                      eq(signingSecrets.recorded, false),
+                    ),
+                  ),
               );
             }
             if (setIds.length > 0) {
-              yield* query(db.delete(headerValues).where(and(inArray(headerValues.setId, [...setIds]), eq(headerValues.recorded, false))));
+              yield* query(
+                db
+                  .delete(headerValues)
+                  .where(
+                    and(inArray(headerValues.setId, [...setIds]), eq(headerValues.recorded, false)),
+                  ),
+              );
             }
           }),
         discard: (endpointId) =>
           Effect.gen(function* () {
-            yield* query(db.delete(signingSecrets).where(eq(signingSecrets.endpointId, endpointId)));
+            yield* query(
+              db.delete(signingSecrets).where(eq(signingSecrets.endpointId, endpointId)),
+            );
             yield* query(db.delete(headerValues).where(eq(headerValues.endpointId, endpointId)));
           }),
         unsettled: (before, limit) =>
@@ -249,13 +341,23 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
               db
                 .delete(signingSecrets)
                 .where(
-                  and(eq(signingSecrets.endpointId, endpointId), eq(signingSecrets.recorded, false), lt(signingSecrets.createdAt, before)),
+                  and(
+                    eq(signingSecrets.endpointId, endpointId),
+                    eq(signingSecrets.recorded, false),
+                    lt(signingSecrets.createdAt, before),
+                  ),
                 ),
             );
             yield* query(
               db
                 .delete(headerValues)
-                .where(and(eq(headerValues.endpointId, endpointId), eq(headerValues.recorded, false), lt(headerValues.createdAt, before))),
+                .where(
+                  and(
+                    eq(headerValues.endpointId, endpointId),
+                    eq(headerValues.recorded, false),
+                    lt(headerValues.createdAt, before),
+                  ),
+                ),
             );
           }),
       });
@@ -281,7 +383,13 @@ export const DrizzleSendCounts = <E, R>(url: Effect.Effect<Redacted.Redacted<str
         take: ({ workspaceId, kind, hour, count, allowed, forgetBefore }) =>
           Effect.gen(function* () {
             if (count > allowed) return false;
-            yield* query(db.delete(sendCounts).where(and(eq(sendCounts.workspaceId, workspaceId), lt(sendCounts.hour, forgetBefore))));
+            yield* query(
+              db
+                .delete(sendCounts)
+                .where(
+                  and(eq(sendCounts.workspaceId, workspaceId), lt(sendCounts.hour, forgetBefore)),
+                ),
+            );
             const rows = yield* query(
               db
                 .insert(sendCounts)
@@ -301,7 +409,11 @@ export const DrizzleSendCounts = <E, R>(url: Effect.Effect<Redacted.Redacted<str
               .update(sendCounts)
               .set({ sent: sql`greatest(${sendCounts.sent} - ${count}, 0)` })
               .where(
-                and(eq(sendCounts.workspaceId, workspaceId), eq(sendCounts.kind, kind), eq(sendCounts.hour, hour)),
+                and(
+                  eq(sendCounts.workspaceId, workspaceId),
+                  eq(sendCounts.kind, kind),
+                  eq(sendCounts.hour, hour),
+                ),
               ),
           ).pipe(Effect.asVoid),
       });

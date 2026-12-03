@@ -1,13 +1,19 @@
 import * as Output from "alchemy/Output";
 import { CurrentRuntimeContext } from "alchemy/RuntimeContext";
+import { Stack } from "alchemy/Stack";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { Settings, serverEnvironment, localSecrets, settingsOf } from "./Settings.ts";
-import { generated, isStandIn, type StageSecret, stageSecrets, whileDeploying } from "./StageSecrets.ts";
-import { Stack } from "alchemy/Stack";
+import {
+  generated,
+  isStandIn,
+  type StageSecret,
+  stageSecrets,
+  whileDeploying,
+} from "./StageSecrets.ts";
 
 /**
  * Every setting the server reads that a stage may give through the
@@ -194,7 +200,11 @@ export const bindServerSettings = Effect.gen(function* () {
     if (Option.isSome(value)) {
       // A deploy's stand-in is public: bound, it would be the process's secret.
       if (isStandIn(name, Redacted.value(value.value))) {
-        return yield* Effect.die(new Error(`${name} reads as the deploy's public stand-in: it must never be bound onto a process`));
+        return yield* Effect.die(
+          new Error(
+            `${name} reads as the deploy's public stand-in: it must never be bound onto a process`,
+          ),
+        );
       }
       yield* context.set(name, Output.asOutput(value.value as never));
       given.add(name);
@@ -204,7 +214,10 @@ export const bindServerSettings = Effect.gen(function* () {
   if (settings.kind === "local") return none;
   const made = stageSecrets.filter((secret) => !given.has(secret.name));
   for (const secret of made) {
-    const value = yield* generated(secret).pipe(Effect.provideService(Stack, stack.value), Effect.orDie);
+    const value = yield* generated(secret).pipe(
+      Effect.provideService(Stack, stack.value),
+      Effect.orDie,
+    );
     yield* context.set(secret.name, Output.asOutput(value as never));
   }
   return made;
@@ -228,11 +241,14 @@ export const serverStartUp = <A, E, R>(startUp: Effect.Effect<A, E, R>) =>
  * declares (`test/StageBindings.test.ts`). A developer's stage,
  * and a process at run time, read their settings as they are.
  */
-export const whileDeployingServer = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+export const whileDeployingServer = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
   Effect.gen(function* () {
     if (globalThis.__ALCHEMY_RUNTIME__) return yield* effect;
     const stack = yield* Effect.serviceOption(Stack);
-    if (Option.isNone(stack) || settingsOf(stack.value.stage).kind === "local") return yield* effect;
+    if (Option.isNone(stack) || settingsOf(stack.value.stage).kind === "local")
+      return yield* effect;
     return yield* effect.pipe(whileDeploying(stageSecrets));
   });
 
@@ -245,4 +261,4 @@ export const whileDeployingServer = <A, E, R>(effect: Effect.Effect<A, E, R>): E
  * (`bindServerSettings`). The Api runs the same at the start of its own
  * construction (`PealApi.ts`).
  */
-export const RunnerSettings = Layer.effectDiscard(Effect.asVoid(bindServerSettings));
+export const RunnerSettings = bindServerSettings.pipe(Effect.asVoid, Layer.effectDiscard);

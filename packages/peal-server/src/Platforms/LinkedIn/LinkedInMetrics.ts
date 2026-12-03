@@ -1,15 +1,25 @@
-import { findOrganizationalEntityShareStatisticsByOrganizationalEntity, getNetworkSize } from "@distilled.cloud/linkedin/linkedin";
+import {
+  findOrganizationalEntityShareStatisticsByOrganizationalEntity,
+  getNetworkSize,
+} from "@distilled.cloud/linkedin/linkedin";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
-import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
-import { answerAs } from "../SdkHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { type Failed, failedOfAnswer, isOrganization, onLinkedIn, tokenRefused, ugcPostStatistics } from "./LinkedInApi.ts";
+import { answerAs } from "../SdkHttp.ts";
+import {
+  type Failed,
+  failedOfAnswer,
+  isOrganization,
+  onLinkedIn,
+  tokenRefused,
+  ugcPostStatistics,
+} from "./LinkedInApi.ts";
 import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 
 // A company page's metrics on LinkedIn: a post's lifetime organic
@@ -26,22 +36,18 @@ const share = /^urn:li:share:\d+$/u;
 const ugcPost = /^urn:li:ugcPost:\d+$/u;
 
 const Statistics = Schema.Struct({
-  elements: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        share: Schema.optional(Schema.String),
-        ugcPost: Schema.optional(Schema.String),
-        totalShareStatistics: Schema.Struct({
-          clickCount: Schema.optional(Schema.Number),
-          commentCount: Schema.optional(Schema.Number),
-          impressionCount: Schema.optional(Schema.Number),
-          likeCount: Schema.optional(Schema.Number),
-          shareCount: Schema.optional(Schema.Number),
-          uniqueImpressionsCount: Schema.optional(Schema.Number),
-        }),
-      }),
-    ),
-  ),
+  elements: Schema.Struct({
+    share: Schema.optional(Schema.String),
+    ugcPost: Schema.optional(Schema.String),
+    totalShareStatistics: Schema.Struct({
+      clickCount: Schema.optional(Schema.Number),
+      commentCount: Schema.optional(Schema.Number),
+      impressionCount: Schema.optional(Schema.Number),
+      likeCount: Schema.optional(Schema.Number),
+      shareCount: Schema.optional(Schema.Number),
+      uniqueImpressionsCount: Schema.optional(Schema.Number),
+    }),
+  }).pipe(Schema.Array, Schema.optional),
 });
 
 /** A count as Peal keeps it: whole and never negative (LinkedIn says a like count "can become negative"); none above a column's. */
@@ -59,31 +65,42 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
     const pageOf = (call: ReadCall) =>
       Effect.gen(function* () {
         const page = call.secret.account?.id ?? "";
-        if (!isOrganization(page)) return yield* new Unreadable({ reason: "unsupported" });
-        if (!call.scopes.includes(statisticsScope)) return yield* new Unreadable({ reason: "paused" });
+        if (!isOrganization(page)) return yield* Unreadable.make({ reason: "unsupported" });
+        if (!call.scopes.includes(statisticsScope))
+          return yield* Unreadable.make({ reason: "paused" });
         return page;
       });
 
     /** A read's refusal: LinkedIn's own 401 the token's, a 403 the member's role (unsupported), anything else put off. */
     const refused = (failed: Failed): Effect.Effect<never, TokenRefused | Unreadable | PutOff> =>
       tokenRefused(failed)
-        ? Effect.fail(new TokenRefused())
+        ? Effect.fail(TokenRefused.make())
         : failed._tag === "Answered" && failed.status === 403
-          ? Effect.fail(new Unreadable({ reason: "unsupported" }))
-          : Effect.fail(new PutOff());
+          ? Effect.fail(Unreadable.make({ reason: "unsupported" }))
+          : Effect.fail(PutOff.make());
 
     /** A post's statistics: a share's through the SDK, a `ugcPost`'s by hand. */
     const statisticsOf = (call: ReadCall, page: string, urn: string, list: "shares" | "ugcPosts") =>
       list === "shares"
-        ? findOrganizationalEntityShareStatisticsByOrganizationalEntity({ organizationalEntity: page, shares: [urn] }).pipe(
+        ? findOrganizationalEntityShareStatisticsByOrganizationalEntity({
+            organizationalEntity: page,
+            shares: [urn],
+          }).pipe(
             answerAs(Statistics),
             onLinkedIn(http, settings, call.secret.accessToken),
             Effect.catch(refused),
           )
         : Effect.gen(function* () {
-            const answer = yield* ugcPostStatistics(http, settings, call.secret.accessToken, page, urn).pipe(Effect.mapError(() => new PutOff()));
-            if (answer.status !== 200) return yield* refused(failedOfAnswer(answer, Date.now()));
-            return yield* Option.match(bodyAs(Statistics)(answer), { onNone: () => Effect.fail(new PutOff()), onSome: Effect.succeed });
+            const answer = yield* ugcPostStatistics(
+              http,
+              settings,
+              call.secret.accessToken,
+              page,
+              urn,
+            ).pipe(Effect.mapError(() => PutOff.make()));
+            if (answer.status !== 200)
+              return yield* refused(failedOfAnswer(answer, yield* Clock.currentTimeMillis));
+            return yield* Effect.fromOption(bodyAs(Statistics)(answer), () => PutOff.make());
           });
 
     const post = (call: ReadCall & { readonly platformPostId: string }) =>
@@ -99,7 +116,8 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
         const likes = given(statistics.likeCount ?? 0);
         const comments = given(statistics.commentCount ?? 0);
         const shares = given(statistics.shareCount ?? 0);
-        if (likes === null || comments === null || shares === null) return { _tag: "Failed" } satisfies PostFound;
+        if (likes === null || comments === null || shares === null)
+          return { _tag: "Failed" } satisfies PostFound;
         const counted: PostFound = {
           _tag: "Counted",
           metrics: {
@@ -119,12 +137,15 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
     const socialAccount = (call: ReadCall) =>
       Effect.gen(function* () {
         const page = yield* pageOf(call);
-        const { firstDegreeSize } = yield* getNetworkSize({ networkSizeId: page, edgeType: "COMPANY_FOLLOWED_BY_MEMBER" }).pipe(
-          onLinkedIn(http, settings, call.secret.accessToken),
-          Effect.catch(refused),
-        );
-        if (firstDegreeSize === undefined) return yield* new PutOff();
-        return { counters: { followers: given(firstDegreeSize), following: null, posts: null }, days: [] };
+        const { firstDegreeSize } = yield* getNetworkSize({
+          networkSizeId: page,
+          edgeType: "COMPANY_FOLLOWED_BY_MEMBER",
+        }).pipe(onLinkedIn(http, settings, call.secret.accessToken), Effect.catch(refused));
+        if (firstDegreeSize === undefined) return yield* PutOff.make();
+        return {
+          counters: { followers: given(firstDegreeSize), following: null, posts: null },
+          days: [],
+        };
       });
 
     const adapter: MetricsAdapter = { post, socialAccount };

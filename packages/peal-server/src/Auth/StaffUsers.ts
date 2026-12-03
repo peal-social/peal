@@ -1,11 +1,11 @@
 import { RuntimeContext } from "alchemy";
-import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { UserId } from "peal-domain-shared/User.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import { UserId } from "peal-domain-shared/User.id";
 import { Auth } from "./Auth.ts";
 import { Authenticator } from "./Authenticator.ts";
 
@@ -36,7 +36,9 @@ const staffOnly = <E, R>(read: Effect.Effect<HttpServerResponse.HttpServerRespon
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
     const authenticator = yield* Authenticator;
-    const actor = yield* authenticator.authenticate(request.headers, { write: false }).pipe(Effect.option);
+    const actor = yield* authenticator
+      .authenticate(request.headers, { write: false })
+      .pipe(Effect.option);
     if (actor._tag === "None") return answer(401, { _tag: "Unauthorized" });
     if (actor.value._tag !== "Staff") return answer(403, { _tag: "StaffOnly" });
     return yield* read;
@@ -71,7 +73,15 @@ const users = staffOnly(
     const instance = yield* inAuth(auth.auth);
     const { adapter } = yield* Effect.promise(() => instance.$context);
     const by = (field: "email" | "name") =>
-      query === "" ? [] : [{ field, operator: "contains" as const, value: field === "email" ? query.toLowerCase() : query }];
+      query === ""
+        ? []
+        : [
+            {
+              field,
+              operator: "contains" as const,
+              value: field === "email" ? query.toLowerCase() : query,
+            },
+          ];
     const [byEmail, byName] = yield* Effect.promise(() =>
       Promise.all(
         (["email", "name"] as const).map((field) =>
@@ -87,7 +97,9 @@ const users = staffOnly(
     const seen = new Set<string>();
     const found = [...(byEmail ?? []), ...(query === "" ? [] : (byName ?? []))]
       .filter((row) => (seen.has(String(row["id"])) ? false : (seen.add(String(row["id"])), true)))
-      .toSorted((a, b) => String(isoOf(b["createdAt"])).localeCompare(String(isoOf(a["createdAt"]))));
+      .toSorted((a, b) =>
+        String(isoOf(b["createdAt"])).localeCompare(String(isoOf(a["createdAt"]))),
+      );
     const page = found.slice(offset, offset + usersPageSize);
     return answer(200, {
       items: page.map(summaryOf),
@@ -110,22 +122,35 @@ const user = staffOnly(
     const instance = yield* inAuth(auth.auth);
     const context = yield* Effect.promise(() => instance.$context);
     const row = yield* Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({ model: "user", where: [{ field: "id", value: userId }] }),
+      context.adapter.findOne<Record<string, unknown>>({
+        model: "user",
+        where: [{ field: "id", value: userId }],
+      }),
     ).pipe(Effect.orElseSucceed(() => null));
     if (row === null) return answer(404, { _tag: "UserNotFound" });
     const accounts = yield* Effect.promise(() => context.internalAdapter.findAccounts(userId));
     const sessions = yield* Effect.promise(() => context.internalAdapter.listSessions(userId));
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const access = yield* AccessInternalApi.Client;
-    const { workspaces } = yield* access.WorkspacesOf({ userId: UserId.make(userId) }).pipe(Effect.orDie);
+    const { workspaces } = yield* access
+      .WorkspacesOf({ userId: UserId.make(userId) })
+      .pipe(Effect.orDie);
     return answer(200, {
       ...summaryOf(row),
       twoStepEnabled: row["twoFactorEnabled"] === true,
       banReason: typeof row["banReason"] === "string" ? row["banReason"] : null,
       banExpiresAt: isoOf(row["banExpires"]),
-      signInMethods: accounts.map((account) => (account.providerId === "credential" ? "password" : account.providerId)),
-      openSessions: sessions.filter((session) => new Date(session.expiresAt).getTime() > now).length,
-      workspaces: workspaces.map(({ workspaceId, name, slug, role }) => ({ workspaceId, name, slug, role })),
+      signInMethods: accounts.map((account) =>
+        account.providerId === "credential" ? "password" : account.providerId,
+      ),
+      openSessions: sessions.filter((session) => new Date(session.expiresAt).getTime() > now)
+        .length,
+      workspaces: workspaces.map(({ workspaceId, name, slug, role }) => ({
+        workspaceId,
+        name,
+        slug,
+        role,
+      })),
     });
   }),
 );

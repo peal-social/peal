@@ -8,5 +8,9 @@ import * as Domain from "@alchemy.run/domain";
 export class WorkspaceOverPlan extends Domain.Rejection(
   "WorkspaceOverPlan",
   {},
-  { httpApiStatus: 409, description: "The post cannot be approved now. The workspace has been told nothing; try again later." },
+  {
+    httpApiStatus: 409,
+    description:
+      "The post cannot be approved now. The workspace has been told nothing; try again later.",
+  },
 ) {}

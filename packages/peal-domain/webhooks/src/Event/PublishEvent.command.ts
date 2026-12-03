@@ -52,7 +52,7 @@ export class PublishEvent extends Domain.Command(
       workspaceId: WorkspaceId,
       occurredAt: Schema.DateTimeUtc,
       resourceId: Schema.String,
-      socialAccountIds: Schema.NullOr(Schema.Array(SocialAccountId)),
+      socialAccountIds: SocialAccountId.pipe(Schema.Array, Schema.NullOr),
       payload: Told,
     },
     events: [EventPublished],

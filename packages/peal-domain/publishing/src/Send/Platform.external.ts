@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Live, Unknown } from "../Post/Target.ts";
 import { BadRequest } from "./BadRequest.rejection.ts";
 import { MediaRejected } from "./MediaRejected.rejection.ts";
@@ -79,8 +79,15 @@ export class Platform extends Domain.ExternalSystem(
   {
     publish: { args: CallArgs, success: Schema.Union([Live, Unknown]), error: Refusals },
     resume: { args: CallArgs, success: Schema.Union([Live, Unknown]), error: Refusals },
-    remove: { args: ChangeArgs, success: Schema.Struct({ alreadyGone: Schema.Boolean }), error: Refusals },
+    remove: {
+      args: ChangeArgs,
+      success: Schema.Struct({ alreadyGone: Schema.Boolean }),
+      error: Refusals,
+    },
     edit: { args: ChangeArgs, success: Schema.Struct({}), error: Refusals },
   },
-  { description: "The social platforms, through the connected social accounts' gate: publish one part, or find out what became of a call." },
+  {
+    description:
+      "The social platforms, through the connected social accounts' gate: publish one part, or find out what became of a call.",
+  },
 ) {}

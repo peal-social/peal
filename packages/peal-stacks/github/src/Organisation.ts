@@ -2,7 +2,6 @@ import * as GitHub from "@alchemy.run/github";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
-
 import type { GitHubSettings } from "./Settings.ts";
 
 /**
@@ -40,7 +39,7 @@ export const organisation = (settings: GitHubSettings) =>
     yield* GitHub.Ruleset("HomebrewTapMain", {
       owner,
       repository: repository.fullName.pipe(
-        Output.map((fullName) => fullName.slice(fullName.indexOf("/") + 1))
+        Output.map((fullName) => fullName.slice(fullName.indexOf("/") + 1)),
       ),
       name: "main: keep its history",
       target: "branch",

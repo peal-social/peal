@@ -23,7 +23,10 @@ import { Reading } from "./Reading.projection.ts";
 export class Conversations extends Domain.Query(
   "Conversations",
   {
-    input: { socialAccountId: Schema.optionalKey(SocialAccountId), conversationId: Schema.optionalKey(ConversationId) },
+    input: {
+      socialAccountId: Schema.optionalKey(SocialAccountId),
+      conversationId: Schema.optionalKey(ConversationId),
+    },
     success: ConversationRow,
     paged: true,
     waitsFor: [Reading],
@@ -42,12 +45,14 @@ export const ConversationsLive = Conversations.toLayer(
     const workspaces = yield* Workspace;
     return Effect.fn(function* (input, page) {
       const member = yield* memberActing(readMessages);
-      if (member._tag !== "Member") return yield* new MissingPermission({ permission: readMessages });
+      if (member._tag !== "Member")
+        return yield* MissingPermission.make({ permission: readMessages });
       const consents = yield* workspaces.get(member.workspaceId);
       const actor = yield* messagesActing(readMessages, member.workspaceId, consents.applications);
-      if (actor._tag !== "Member") return yield* new MissingPermission({ permission: readMessages });
+      if (actor._tag !== "Member")
+        return yield* MissingPermission.make({ permission: readMessages });
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* store.page(actor.workspaceId, input, { after, take: page.take });
     });
   }),

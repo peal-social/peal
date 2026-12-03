@@ -15,7 +15,12 @@ import { CommitmentAdjusted } from "./CommitmentAdjusted.event.ts";
 export class AdjustCommitment extends Domain.Command(
   "AdjustCommitment",
   {
-    input: { networkAccountId: NetworkAccountId, boostId: BoostId, committed: Amount, standing: Standing },
+    input: {
+      networkAccountId: NetworkAccountId,
+      boostId: BoostId,
+      committed: Amount,
+      standing: Standing,
+    },
     events: [CommitmentAdjusted],
   },
   { description: "Follows a boost's new commitment and standing on its account's ceiling." },

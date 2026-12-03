@@ -3,8 +3,8 @@ import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ConnectLinkId } from "./ConnectLink.id.ts";
 import { LinkSlotTaken } from "./CreateLink.command.ts";
-import { maxPending } from "./Rules.ts";
 import { LinkSlotReleased, ReleaseLinkSlot } from "./ReleaseLinkSlot.command.ts";
+import { maxPending } from "./Rules.ts";
 
 /**
  * A workspace's links waiting to be used, by id: 100 at most. Every link
@@ -22,10 +22,12 @@ export class LinkSlots extends Domain.Aggregate(
     commands: [ReleaseLinkSlot],
     keyOf: (command) => command.workspaceId,
     decide: {
-      ReleaseLinkSlot: (s, cmd) => (s.pending.includes(cmd.linkId) ? [new LinkSlotReleased({ linkId: cmd.linkId })] : []),
+      ReleaseLinkSlot: (s, cmd) =>
+        s.pending.includes(cmd.linkId) ? [LinkSlotReleased.make({ linkId: cmd.linkId })] : [],
     },
     evolve: {
-      LinkSlotTaken: (s, e) => (s.pending.includes(e.linkId) ? s : { pending: [...s.pending, e.linkId] }),
+      LinkSlotTaken: (s, e) =>
+        s.pending.includes(e.linkId) ? s : { pending: [...s.pending, e.linkId] },
       LinkSlotReleased: (s, e) => ({ pending: s.pending.filter((id) => id !== e.linkId) }),
     },
     invariants: {

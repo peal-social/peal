@@ -29,14 +29,18 @@ export class Discussion extends Domain.View(
       ThreadReopened: (s, e) => threadFold.ThreadReopened(s, e),
     },
   },
-  { description: "A thread of comments on a post, from members and visitors, and whether it is resolved. Needs post:read." },
+  {
+    description:
+      "A thread of comments on a post, from members and visitors, and whether it is resolved. Needs post:read.",
+  },
 ) {}
 
 /** A member of the thread's workspace with post:read. */
 export const DiscussionLive = Discussion.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Open") return yield* new ThreadNotFound({ threadId: request.key.id });
+      if (state === null || state._tag !== "Open")
+        return yield* ThreadNotFound.make({ threadId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

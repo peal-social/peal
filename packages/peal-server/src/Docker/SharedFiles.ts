@@ -1,5 +1,6 @@
-import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 
 /**
  * Files a deploy writes on the deploying machine for an image to copy:
@@ -18,27 +19,32 @@ export const sharedFolderMode = 0o755;
 export const sharedFileMode = 0o644;
 
 /** A folder and the folders above it that this makes, readable by every user. */
-export const sharedFolder = (path: string): string => {
-  const made = mkdirSync(path, { recursive: true });
-  if (made !== undefined) {
-    // Each folder made, from the first one up to `path`.
-    for (let folder = path; folder.length >= made.length; folder = dirname(folder)) {
-      chmodSync(folder, sharedFolderMode);
-      if (folder === made) break;
-    }
-  }
-  chmodSync(path, sharedFolderMode);
+export const sharedFolder = Effect.fn("sharedFolder")(function* (path: string) {
+  const fs = yield* FileSystem.FileSystem;
+  // The folders missing before the call, from `path` up: the ones it makes.
+  const missing: Array<string> = [];
+  for (
+    let folder = path;
+    dirname(folder) !== folder && !(yield* fs.exists(folder));
+    folder = dirname(folder)
+  )
+    missing.push(folder);
+  yield* fs.makeDirectory(path, { recursive: true });
+  for (const folder of missing) yield* fs.chmod(folder, sharedFolderMode);
+  yield* fs.chmod(path, sharedFolderMode);
   return path;
-};
+}, Effect.orDie);
 
 /** A file of `text`, readable by every user. */
-export const writeShared = (path: string, text: string): void => {
-  writeFileSync(path, text);
-  chmodSync(path, sharedFileMode);
-};
+export const writeShared = Effect.fn("writeShared")(function* (path: string, text: string) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.writeFileString(path, text);
+  yield* fs.chmod(path, sharedFileMode);
+}, Effect.orDie);
 
 /** A copy of `from`, readable by every user. */
-export const copyShared = (from: string, to: string): void => {
-  copyFileSync(from, to);
-  chmodSync(to, sharedFileMode);
-};
+export const copyShared = Effect.fn("copyShared")(function* (from: string, to: string) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.copyFile(from, to);
+  yield* fs.chmod(to, sharedFileMode);
+}, Effect.orDie);

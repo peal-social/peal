@@ -26,5 +26,8 @@ export class RenameConversation extends Domain.Command(
     rejects: [MissingPermission, ConversationNotFound],
     reply: Summary,
   },
-  { description: "Names one of your conversations, in one line of at most 120 characters. Needs assistant:use." },
+  {
+    description:
+      "Names one of your conversations, in one line of at most 120 characters. Needs assistant:use.",
+  },
 ) {}
