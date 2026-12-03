@@ -18,6 +18,8 @@ import {
   PrivateReplyExists,
   PrivateReplyNotPossible,
   PrivateReplyUnavailable,
+  ReactionPending,
+  ReactionUnavailable,
   ReplyEmpty,
   ReplyNotFound,
   ReplyPending,
@@ -173,6 +175,16 @@ export const OutgoingReplySchema = Schema.Struct({
   description: "A public reply initiated through Peal and its at-most-once delivery status.",
 });
 
+export const YouTubeModerationStatusSchema = Schema.Literals([
+  "published",
+  "heldForReview",
+  "rejected",
+]).annotate({
+  identifier: "YouTubeModerationStatus",
+  description:
+    "Explicit YouTube comment moderation status: `published`, `heldForReview`, or `rejected`.",
+});
+
 const commentItemFields = {
   /** URL-safe comment identifier for Peal API routes. */
   id: Schema.String,
@@ -200,12 +212,21 @@ const commentItemFields = {
   archived: Schema.Boolean,
   /** Whether the comment is currently hidden on the platform. */
   isHidden: Schema.Boolean,
+  /** Whether the connected social account currently likes this comment. */
+  isLiked: Schema.Boolean,
+  /** Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise. */
+  moderationStatus: Schema.NullOr(YouTubeModerationStatusSchema).annotateKey({
+    description:
+      "Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise.",
+  }),
   /** Whether the connected account can currently post a public reply to this comment. */
   canReply: Schema.Boolean,
   /** Whether the connected account can currently hide or unhide this comment. */
   canHide: Schema.Boolean,
   /** Whether the connected account can currently delete this comment. */
   canDelete: Schema.Boolean,
+  /** Whether the connected account can currently like or unlike this comment. */
+  canLike: Schema.Boolean,
   /** Whether the connected account can currently send a one-time private reply to this comment's author. */
   canPrivateReply: Schema.Boolean,
   /** Public replies initiated through Peal for this comment. */
@@ -306,6 +327,70 @@ export const CommentModerationResultSchema = Schema.Struct({
 }).annotate({
   identifier: "CommentModerationResult",
   description: "Result of hiding, unhiding, or deleting a comment.",
+});
+
+export const SetCommentModerationStatusSchema = Schema.Struct({
+  status: YouTubeModerationStatusSchema.annotateKey({
+    description: "Target YouTube moderation status: `published`, `heldForReview`, or `rejected`.",
+  }),
+  /** Disambiguates the social account when `{postId}` is a multi-channel Peal post. */
+  socialAccountId: Schema.optionalKey(Schema.String),
+  /** Optional platform post id for posts published outside Peal. */
+  platformPostId: Schema.optionalKey(Schema.String),
+}).annotate({
+  identifier: "SetCommentModerationStatus",
+  description: "Request body for setting a YouTube comment's explicit moderation status.",
+});
+
+export const CommentModerationStatusResultSchema = Schema.Struct({
+  /** The URL-safe comment identifier. */
+  commentId: Schema.String,
+  /** The thread identifier. */
+  threadId: Schema.String,
+  moderationStatus: YouTubeModerationStatusSchema.annotateKey({
+    description: "The YouTube moderation status requested.",
+  }),
+  status: CommentModerationStatusSchema.annotateKey({
+    description: "Whether the moderation request is pending, done, or failed.",
+  }),
+}).annotate({
+  identifier: "CommentModerationStatusResult",
+  description: "Result of setting a YouTube comment's explicit moderation status.",
+});
+
+export const ReactionActionSchema = Schema.Literals(["like", "unlike"]).annotate({
+  identifier: "ReactionAction",
+  description: "Reaction action requested: `like` or `unlike`.",
+});
+
+export const CommentReactionResultSchema = Schema.Struct({
+  /** The URL-safe comment identifier. */
+  commentId: Schema.String,
+  /** The thread identifier. */
+  threadId: Schema.String,
+  action: ReactionActionSchema.annotateKey({
+    description: "The reaction action applied or requested.",
+  }),
+  status: CommentModerationStatusSchema.annotateKey({
+    description: "Whether the reaction request is pending, done, or failed.",
+  }),
+}).annotate({
+  identifier: "CommentReactionResult",
+  description: "Result of liking or unliking a comment.",
+});
+
+export const PostReactionResultSchema = Schema.Struct({
+  /** The thread identifier. */
+  threadId: Schema.String,
+  action: ReactionActionSchema.annotateKey({
+    description: "The reaction action applied or requested.",
+  }),
+  status: CommentModerationStatusSchema.annotateKey({
+    description: "Whether the reaction request is pending, done, or failed.",
+  }),
+}).annotate({
+  identifier: "PostReactionResult",
+  description: "Result of liking or unliking a post.",
 });
 
 export const CreatePrivateReplySchema = Schema.Struct({
@@ -566,7 +651,76 @@ export class CommentsGroup extends HttpApiGroup.make("comments")
       OpenApi.annotations({
         summary: "Delete a comment",
         description:
-          "Deletes a comment on platforms that permit apps to delete it. Needs `inbox:reply`.",
+          "Deletes a comment on platforms that permit apps to delete it (any comment on Instagram, Facebook, LinkedIn organization pages, and TikTok; own comments on X, Threads, YouTube, Bluesky, and Mastodon). Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("like", "/:postId/:commentId/like", {
+      headers: commandHeaders,
+      params: commentParams,
+      query: postScopeQuery,
+      success: CommentReactionResultSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        CommentNotFound,
+        CommentGone,
+        ReactionUnavailable,
+        ReactionPending,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Like a comment",
+        description:
+          "Likes a comment on platforms that support comment likes (Instagram via Facebook Login, Facebook, X, LinkedIn, Bluesky, TikTok). Idempotent if already liked. Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("unlike", "/:postId/:commentId/like", {
+      headers: commandHeaders,
+      params: commentParams,
+      query: postScopeQuery,
+      success: CommentReactionResultSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        CommentNotFound,
+        CommentGone,
+        ReactionUnavailable,
+        ReactionPending,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Unlike a comment",
+        description:
+          "Removes the connected social account's like from a comment. Idempotent if not liked. Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("setModerationStatus", "/:postId/:commentId/moderation", {
+      headers: commandHeaders,
+      params: commentParams,
+      payload: SetCommentModerationStatusSchema,
+      success: CommentModerationStatusResultSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        CommentNotFound,
+        CommentGone,
+        ModerationUnavailable,
+        ModerationPending,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Set YouTube comment moderation status",
+        description:
+          "Sets a YouTube comment's explicit moderation status (`published`, `heldForReview`, or `rejected`). Returns `moderation_unavailable` (409) on non-YouTube platforms. Needs `inbox:reply`.",
       }),
     ),
   )
@@ -752,6 +906,58 @@ export class AdCommentsGroup extends HttpApiGroup.make("adComments")
       title: "Ad comments",
       description:
         "Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.",
+      externalDocs: docsLink("/developers", "Peal's developer docs"),
+    }),
+  ) {}
+
+export class InboxPostsGroup extends HttpApiGroup.make("inboxPosts")
+  .add(
+    HttpApiEndpoint.post("like", "/:postId/like", {
+      headers: commandHeaders,
+      params: postParams,
+      query: postScopeQuery,
+      success: PostReactionResultSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        ReactionUnavailable,
+        ReactionPending,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Like a post",
+        description:
+          "Likes a post on platforms that support post likes (Instagram via Facebook Login, Facebook, X, LinkedIn, Bluesky). Accepts a thread id, Peal post id, or external post (`platformPostId` + `socialAccountId`). Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("unlike", "/:postId/like", {
+      headers: commandHeaders,
+      params: postParams,
+      query: postScopeQuery,
+      success: PostReactionResultSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        ReactionUnavailable,
+        ReactionPending,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Unlike a post",
+        description:
+          "Removes the connected social account's like from a post. Idempotent if not liked. Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .prefix("/api/v1/inbox/posts")
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "Inbox posts",
+      description: "React to posts (like / unlike) across connected social networks.",
       externalDocs: docsLink("/developers", "Peal's developer docs"),
     }),
   ) {}

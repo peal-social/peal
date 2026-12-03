@@ -85,6 +85,11 @@ export const mastodonInbox = (settings: MastodonSettings) =>
         send: (call) => inbox.sendMessage(call),
         find: (call) => inbox.findMessage(call),
       },
+      // Mastodon allows deleting the connected account's own replies/statuses.
+      moderate: ({ secret, platformCommentId, action }) =>
+        action === "delete"
+          ? inbox.deleteStatus(secret, platformCommentId)
+          : Effect.fail(InboxRefused.make({ reason: "refused" })),
     } satisfies InboxAdapter;
     return adapter;
   });

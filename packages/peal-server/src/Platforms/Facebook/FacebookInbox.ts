@@ -1,9 +1,13 @@
 import {
   createCommentComments,
+  createCommentLikes,
   createPageSubscribedApps,
   createPostComments,
+  createPostLikes,
   deleteComment,
+  deleteCommentLikes,
   deletePageSubscribedApps,
+  deletePostLikes,
   getPage,
   listCommentComments,
   listPostComments,
@@ -42,6 +46,7 @@ import {
   metaMessages,
   moderated,
   readFailed,
+  refusedAs,
   replyCodes,
   sendFailed,
 } from "../Meta/MetaInbox.ts";
@@ -290,14 +295,38 @@ export const facebookInbox = (settings: {
       comments: { read: readComments, reply, findReply, comment, findComment },
       // Hides, shows or deletes someone's comment under the Page's post (`POST /{comment}` `is_hidden`, `DELETE /{comment}`).
       moderate: ({ secret, platformCommentId, action }) =>
-        moderated(
-          action,
-          action === "delete"
-            ? on(secret, deleteComment({ comment_id: platformCommentId }))
-            : on(
-                secret,
-                updateComment({ comment_id: platformCommentId, is_hidden: action === "hide" }),
-              ),
+        action !== "hide" && action !== "unhide" && action !== "delete"
+          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
+          : moderated(
+              action,
+              action === "delete"
+                ? on(secret, deleteComment({ comment_id: platformCommentId }))
+                : on(
+                    secret,
+                    updateComment({ comment_id: platformCommentId, is_hidden: action === "hide" }),
+                  ),
+            ),
+      likeComment: ({ secret, platformCommentId, action }) =>
+        (action === "like"
+          ? on(secret, createCommentLikes({ comment_id: platformCommentId })).pipe(Effect.asVoid)
+          : on(secret, deleteCommentLikes({ comment_id: platformCommentId })).pipe(Effect.asVoid)
+        ).pipe(
+          Effect.catch((failed) =>
+            action === "unlike" && failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
+              ? Effect.void
+              : Effect.fail(refusedAs(failed)),
+          ),
+        ),
+      likePost: ({ secret, platformPostId, action }) =>
+        (action === "like"
+          ? on(secret, createPostLikes({ post_id: platformPostId })).pipe(Effect.asVoid)
+          : on(secret, deletePostLikes({ post_id: platformPostId })).pipe(Effect.asVoid)
+        ).pipe(
+          Effect.catch((failed) =>
+            action === "unlike" && failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
+              ? Effect.void
+              : Effect.fail(refusedAs(failed)),
+          ),
         ),
       messages: {
         ...messages.messages,

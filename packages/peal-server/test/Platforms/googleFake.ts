@@ -370,6 +370,15 @@ export const fakeYouTube = (
       for (const comment of found) comment.moderationStatus = status;
       return { status: 204, text: "" };
     }
+    if (request.path === "/youtube/v3/comments" && request.method === "DELETE") {
+      const id = query.get("id") ?? "";
+      const index = comments.findIndex((comment) => comment.id === id);
+      if (index === -1) return googleError(404, "NOT_FOUND", "commentNotFound");
+      if (comments[index]!.authorChannelId !== channelId)
+        return googleError(403, "PERMISSION_DENIED", "forbidden");
+      comments.splice(index, 1);
+      return { status: 204, text: "" };
+    }
     if (request.path === "/youtube/v3/comments" && request.method === "POST") {
       const body = request.json as { snippet: { parentId: string; textOriginal: string } };
       const parent = comments.find((comment) => comment.id === body.snippet.parentId);

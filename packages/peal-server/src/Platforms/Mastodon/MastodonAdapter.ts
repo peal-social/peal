@@ -540,19 +540,22 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         return unknown;
       });
 
-    const remove = (call: { readonly grant: Grant; readonly platformPostId: string }) =>
+    const deleteBySecret = (secret: Secret, platformPostId: string) =>
       Effect.gen(function* () {
-        if (!/^\d+$/u.test(call.platformPostId))
+        if (!/^\d+$/u.test(platformPostId))
           return yield* ContentRefused.make({ code: "invalidPlatformId" });
-        const answer = yield* api(call.grant.secret, {
+        const answer = yield* api(secret, {
           method: "DELETE",
-          path: `/api/v1/statuses/${call.platformPostId}`,
+          path: `/api/v1/statuses/${platformPostId}`,
           // A delete whose answer was lost is made again (a status gone says so): unavailable, never a defect.
         }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.fail(unanswered(noAnswer))));
         if (answer.status === 404) return { alreadyGone: true };
         if (answer.status !== 200) return yield* refusalOf(answer);
         return { alreadyGone: false };
       });
+
+    const remove = (call: { readonly grant: Grant; readonly platformPostId: string }) =>
+      deleteBySecret(call.grant.secret, call.platformPostId);
 
     const edit = (call: {
       readonly grant: Grant;
@@ -1090,11 +1093,29 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         );
       });
 
+    const deleteStatus = (secret: Secret, statusId: string) =>
+      deleteBySecret(secret, statusId).pipe(
+        Effect.asVoid,
+        Effect.mapError((refusal) => {
+          switch (refusal._tag) {
+            case "TokenRefused":
+              return InboxRefused.make({ reason: "reconnectNeeded" });
+            case "RateLimited":
+              return InboxRefused.make({ reason: "rateLimited" });
+            case "Unavailable":
+              return InboxRefused.make({ reason: "platformUnavailable" });
+            default:
+              return InboxRefused.make({ reason: "refused" });
+          }
+        }),
+      );
+
     const inbox = {
       thread,
       reply: (call: InboxCall & { readonly platformCommentId: string }) => answer(call, "send"),
       findReply: (call: InboxCall & { readonly platformCommentId: string }) =>
         resumed(call.startedAt, answer(call, "resume")),
+      deleteStatus,
       readMessages,
       sendMessage: (call: InboxCall & { readonly platformConversationId: string }) =>
         message(call, "send"),

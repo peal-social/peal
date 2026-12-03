@@ -24,6 +24,8 @@ import {
   PrivateReplyExists,
   PrivateReplyNotPossible,
   PrivateReplyUnavailable,
+  ReactionPending,
+  ReactionUnavailable,
   ReplyEmpty,
   ReplyNotFound,
   ReplyPending,
@@ -33,7 +35,12 @@ import {
 } from "peal-contract/Errors";
 import { PlatformSchema } from "peal-contract/platform";
 import { PublicApi } from "peal-contract/PublicApi";
-import { type CommentState, moderatedAs } from "peal-domain-inbox/Comment/Comment.aggregate";
+import {
+  type CommentState,
+  likedAs,
+  moderatedAs,
+  youtubeModerationStatusOf,
+} from "peal-domain-inbox/Comment/Comment.aggregate";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
 import type { Reply } from "peal-domain-inbox/Comment/Reply";
@@ -152,9 +159,15 @@ const buildCommentItem = (
     answered: row.answered,
     archived: handling._tag === "Known" ? handling.archived : row.archived,
     isHidden: mod === "hidden",
+    isLiked: likedAs(handling),
+    moderationStatus: youtubeModerationStatusOf(handling),
     canReply: active && abilities?.reply === "available",
     canHide: active && abilities?.hide === "available",
-    canDelete: active && abilities?.delete === "available",
+    canDelete:
+      active &&
+      (abilities?.delete === "available" ||
+        (row.fromSocialAccount && abilities?.deleteOwn === "available")),
+    canLike: active && abilities?.likeComment === "available",
     canPrivateReply:
       active &&
       !row.fromSocialAccount &&
@@ -198,6 +211,80 @@ const commandOptionsOf = (
     consistency: "strong" as const,
     ...(commandId === undefined ? {} : { commandId }),
   };
+};
+
+type InboxClient = Effect.Success<typeof InboxApi.Client>;
+
+/** Resolves thread id for mutations, allowing write-only keys (without `inbox:read`) to address a thread by its `threadId`, and attaching external posts on demand when `socialAccountId` is given. */
+const resolveThreadIdForWriteWith = Effect.fn(function* (
+  inbox: InboxClient,
+  workspaceId: WorkspaceId,
+  postId: string,
+  socialAccountId: string | undefined,
+  platformPostId: string | undefined,
+  requestHeaders: Headers.Headers,
+) {
+  const apiHeaders = atSurface("api", requestHeaders);
+  const isExternalSentinel = postId === "external" && platformPostId !== undefined;
+  if (!isExternalSentinel) {
+    const byThread = yield* inbox
+      .Threads({ threadId: ThreadId.make(postId) }, { headers: apiHeaders, take: 1 })
+      .pipe(
+        Effect.matchEffect({
+          onSuccess: (page) => Effect.succeed(page.entries[0]),
+          onFailure: (err) =>
+            (err as { readonly _tag?: string })._tag === "MissingPermission"
+              ? Effect.succeed(undefined)
+              : Effect.fail(err),
+        }),
+        answer({}),
+      );
+    if (byThread !== undefined) return byThread.threadId;
+    const byPost = yield* inbox
+      .Threads(
+        {
+          postId: PostId.make(postId),
+          ...(socialAccountId === undefined
+            ? {}
+            : { socialAccountId: SocialAccountId.make(socialAccountId) }),
+        },
+        { headers: apiHeaders, take: 1 },
+      )
+      .pipe(
+        Effect.matchEffect({
+          onSuccess: (page) => Effect.succeed(page.entries[0]),
+          onFailure: (err) =>
+            (err as { readonly _tag?: string })._tag === "MissingPermission"
+              ? Effect.succeed("writeOnly" as const)
+              : Effect.fail(err),
+        }),
+        answer({}),
+      );
+    if (byPost === "writeOnly" && socialAccountId === undefined) return ThreadId.make(postId);
+    if (byPost !== undefined && byPost !== "writeOnly") return byPost.threadId;
+  }
+  if (socialAccountId !== undefined) {
+    const externalPlatformPostId = platformPostId ?? postId;
+    const sa = SocialAccountId.make(socialAccountId);
+    const attached = yield* attachExternalThread({
+      workspaceId,
+      socialAccountId: sa,
+      platformPostId: externalPlatformPostId,
+    });
+    if (attached !== null) return attached;
+  }
+  return yield* ThreadNotFound.make({ postId });
+});
+
+const youtubeActionOf = (status: "published" | "heldForReview" | "rejected") => {
+  switch (status) {
+    case "published":
+      return "publish" as const;
+    case "heldForReview":
+      return "holdForReview" as const;
+    case "rejected":
+      return "reject" as const;
+  }
 };
 
 /**
@@ -283,65 +370,21 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
       return yield* ThreadNotFound.make({ postId });
     });
 
-    /** Resolves thread id for mutations, allowing write-only keys (without `inbox:read`) to address a thread by its `threadId`, and attaching external posts on demand when `socialAccountId` is given. */
-    const resolveThreadIdForWrite = Effect.fn(function* (
+    const resolveThreadIdForWrite = (
       workspaceId: WorkspaceId,
       postId: string,
       socialAccountId: string | undefined,
       platformPostId: string | undefined,
       requestHeaders: Headers.Headers,
-    ) {
-      const apiHeaders = atSurface("api", requestHeaders);
-      const isExternalSentinel = postId === "external" && platformPostId !== undefined;
-      if (!isExternalSentinel) {
-        const byThread = yield* inbox
-          .Threads({ threadId: ThreadId.make(postId) }, { headers: apiHeaders, take: 1 })
-          .pipe(
-            Effect.matchEffect({
-              onSuccess: (page) => Effect.succeed(page.entries[0]),
-              onFailure: (err) =>
-                (err as { readonly _tag?: string })._tag === "MissingPermission"
-                  ? Effect.succeed(undefined)
-                  : Effect.fail(err),
-            }),
-            answer({}),
-          );
-        if (byThread !== undefined) return byThread.threadId;
-        const byPost = yield* inbox
-          .Threads(
-            {
-              postId: PostId.make(postId),
-              ...(socialAccountId === undefined
-                ? {}
-                : { socialAccountId: SocialAccountId.make(socialAccountId) }),
-            },
-            { headers: apiHeaders, take: 1 },
-          )
-          .pipe(
-            Effect.matchEffect({
-              onSuccess: (page) => Effect.succeed(page.entries[0]),
-              onFailure: (err) =>
-                (err as { readonly _tag?: string })._tag === "MissingPermission"
-                  ? Effect.succeed("writeOnly" as const)
-                  : Effect.fail(err),
-            }),
-            answer({}),
-          );
-        if (byPost === "writeOnly" && socialAccountId === undefined) return ThreadId.make(postId);
-        if (byPost !== undefined && byPost !== "writeOnly") return byPost.threadId;
-      }
-      if (socialAccountId !== undefined) {
-        const externalPlatformPostId = platformPostId ?? postId;
-        const sa = SocialAccountId.make(socialAccountId);
-        const attached = yield* attachExternalThread({
-          workspaceId,
-          socialAccountId: sa,
-          platformPostId: externalPlatformPostId,
-        });
-        if (attached !== null) return attached;
-      }
-      return yield* ThreadNotFound.make({ postId });
-    });
+    ) =>
+      resolveThreadIdForWriteWith(
+        inbox,
+        workspaceId,
+        postId,
+        socialAccountId,
+        platformPostId,
+        requestHeaders,
+      );
 
     const partialFailuresOf = Effect.fn(function* (
       workspaceId: WorkspaceId,
@@ -443,6 +486,73 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             ? mod.status._tag === "Done"
               ? "done"
               : mod.status._tag === "Failed"
+                ? "failed"
+                : "pending"
+            : "pending";
+        return {
+          commentId: encodePublicCommentId(commentId),
+          threadId,
+          action,
+          status,
+        };
+      });
+
+    const reactToComment = (
+      action: "like" | "unlike",
+      operation: string,
+      {
+        headers,
+        params,
+        query,
+        request,
+      }: {
+        readonly headers: {
+          readonly "peal-workspace"?: string;
+          readonly "idempotency-key"?: string;
+        };
+        readonly params: { readonly postId: string; readonly commentId: string };
+        readonly query: {
+          readonly socialAccountId?: string;
+          readonly platformPostId?: string;
+        };
+        readonly request: { readonly headers: Headers.Headers };
+      },
+    ) =>
+      Effect.gen(function* () {
+        const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+        const threadId = yield* resolveThreadIdForWrite(
+          workspaceId,
+          params.postId,
+          query.socialAccountId,
+          query.platformPostId,
+          request.headers,
+        );
+        const commentId = resolveCommentId(threadId, params.commentId);
+        yield* inbox
+          .ReactToComment(
+            { commentId, action },
+            commandOptions(workspaceId, operation, headers["idempotency-key"], request.headers, {
+              threadId,
+              commentId,
+              action,
+            }),
+          )
+          .pipe(
+            answer({
+              CommentNotFound,
+              CommentGone,
+              ReactionUnavailable,
+              ReactionPending,
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
+        const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+        const react = state._tag === "Known" ? state.reaction : undefined;
+        const status: "pending" | "done" | "failed" =
+          react?.action === action
+            ? react.status._tag === "Done"
+              ? "done"
+              : react.status._tag === "Failed"
                 ? "failed"
                 : "pending"
             : "pending";
@@ -646,6 +756,59 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
       .handle("hide", (input) => moderateComment("hide", "comments.hide", input))
       .handle("unhide", (input) => moderateComment("unhide", "comments.unhide", input))
       .handle("remove", (input) => moderateComment("delete", "comments.remove", input))
+      .handle("like", (input) => reactToComment("like", "comments.like", input))
+      .handle("unlike", (input) => reactToComment("unlike", "comments.unlike", input))
+      .handle(
+        "setModerationStatus",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const threadId = yield* resolveThreadIdForWrite(
+            workspaceId,
+            params.postId,
+            payload.socialAccountId,
+            payload.platformPostId,
+            request.headers,
+          );
+          const commentId = resolveCommentId(threadId, params.commentId);
+          const action = youtubeActionOf(payload.status);
+          yield* inbox
+            .ModerateComment(
+              { commentId, action },
+              commandOptions(
+                workspaceId,
+                "comments.setModerationStatus",
+                headers["idempotency-key"],
+                request.headers,
+                { threadId, commentId, status: payload.status },
+              ),
+            )
+            .pipe(
+              answer({
+                CommentNotFound,
+                CommentGone,
+                ModerationUnavailable,
+                ModerationPending,
+                CommandIdReused: () => IdempotencyKeyReused.make({}),
+              }),
+            );
+          const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+          const mod = state._tag === "Known" ? state.moderation : undefined;
+          const status: "pending" | "done" | "failed" =
+            mod?.action === action
+              ? mod.status._tag === "Done"
+                ? "done"
+                : mod.status._tag === "Failed"
+                  ? "failed"
+                  : "pending"
+              : "pending";
+          return {
+            commentId: encodePublicCommentId(commentId),
+            threadId,
+            moderationStatus: payload.status,
+            status,
+          };
+        }),
+      )
       .handle(
         "privateReply",
         Effect.fn(function* ({ headers, params, payload, request }) {
@@ -1088,5 +1251,85 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
           };
         }),
       );
+  }),
+);
+
+/**
+ * The inbox posts group (`/api/v1/inbox/posts/:postId/like`), for reacting to
+ * posts (including external posts resolved on demand).
+ */
+export const InboxPostsGroupLive = HttpApiBuilder.group(PublicApi, "inboxPosts", (handlers) =>
+  Effect.gen(function* () {
+    const inbox = yield* InboxApi.Client;
+
+    const reactToPost = (
+      action: "like" | "unlike",
+      operation: string,
+      {
+        headers,
+        params,
+        query,
+        request,
+      }: {
+        readonly headers: {
+          readonly "peal-workspace"?: string;
+          readonly "idempotency-key"?: string;
+        };
+        readonly params: { readonly postId: string };
+        readonly query: {
+          readonly socialAccountId?: string;
+          readonly platformPostId?: string;
+        };
+        readonly request: { readonly headers: Headers.Headers };
+      },
+    ) =>
+      Effect.gen(function* () {
+        const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+        const threadId = yield* resolveThreadIdForWriteWith(
+          inbox,
+          workspaceId,
+          params.postId,
+          query.socialAccountId,
+          query.platformPostId,
+          request.headers,
+        );
+        yield* inbox
+          .ReactToPost(
+            { threadId, action },
+            commandOptionsOf(workspaceId, operation, headers["idempotency-key"], request.headers, {
+              threadId,
+              action,
+            }),
+          )
+          .pipe(
+            answer({
+              ThreadNotFound,
+              ReactionUnavailable,
+              ReactionPending,
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
+        const threadState = yield* inbox.ThreadHandling.get(threadId, {
+          headers: atSurface("api", request.headers),
+        }).pipe(Effect.orElseSucceed(() => null));
+        const react = threadState?._tag === "Known" ? threadState.reaction : undefined;
+        const status: "pending" | "done" | "failed" =
+          react?.action === action
+            ? react.status._tag === "Done"
+              ? "done"
+              : react.status._tag === "Failed"
+                ? "failed"
+                : "pending"
+            : "pending";
+        return {
+          threadId,
+          action,
+          status,
+        };
+      });
+
+    return handlers
+      .handle("like", (input) => reactToPost("like", "inboxPosts.like", input))
+      .handle("unlike", (input) => reactToPost("unlike", "inboxPosts.unlike", input));
   }),
 );

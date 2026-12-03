@@ -1,4 +1,5 @@
 import {
+  deleteComments,
   insertComments,
   insertCommentThreads,
   listComments,
@@ -350,40 +351,54 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
       });
 
     /**
-     * Holds someone's comment back from view (`comments.setModerationStatus`
-     * `rejected`, which hides its replies too), or shows it again
-     * (`published`): the channel's owner only, 50 units, a state, so a
-     * second call changes nothing more. `banAuthor` is never sent. Only
-     * its author deletes a comment: the inbox offers YouTube no delete, and
-     * this refuses one. A comment gone is `commentGone`; no answer, or a
-     * 5xx, is the platform unavailable (asking again is harmless).
+     * Moderates comments on the channel's videos:
+     * - `hide` / `reject`: `comments.setModerationStatus` (`rejected`)
+     * - `unhide` / `publish`: `comments.setModerationStatus` (`published`)
+     * - `holdForReview`: `comments.setModerationStatus` (`heldForReview`)
+     * - `delete`: `comments.delete` (own comments only; 404 treated as idempotent done)
+     * `banAuthor` is never sent.
      */
     const moderate: NonNullable<InboxAdapter["moderate"]> = ({
       secret,
       platformCommentId,
       action,
-    }) =>
-      action === "delete"
-        ? Effect.fail(InboxRefused.make({ reason: "refused" }))
-        : setModerationStatusComments({
-            id: [platformCommentId],
-            moderationStatus: action === "hide" ? "rejected" : "published",
-          }).pipe(
-            sdk(secret),
-            Effect.asVoid,
-            Effect.catch((failed: Failed) =>
-              Effect.gen(function* () {
-                if (
-                  failed._tag === "NoAnswer" ||
-                  failed._tag === "Unreadable" ||
-                  failed.status >= 500
-                ) {
-                  return yield* InboxRefused.make({ reason: "platformUnavailable" });
-                }
-                yield* sendFailed(failed);
-              }),
-            ),
-          );
+    }) => {
+      const request =
+        action === "delete"
+          ? deleteComments({ id: platformCommentId })
+          : setModerationStatusComments({
+              id: [platformCommentId],
+              moderationStatus:
+                action === "hide" || action === "reject"
+                  ? "rejected"
+                  : action === "holdForReview"
+                    ? "heldForReview"
+                    : "published",
+            });
+      return request.pipe(
+        sdk(secret),
+        Effect.asVoid,
+        Effect.catch((failed: Failed) =>
+          Effect.gen(function* () {
+            if (
+              action === "delete" &&
+              failed._tag === "Answered" &&
+              (failed.status === 404 || (failed.reason !== null && commentsGone.has(failed.reason)))
+            ) {
+              return;
+            }
+            if (
+              failed._tag === "NoAnswer" ||
+              failed._tag === "Unreadable" ||
+              failed.status >= 500
+            ) {
+              return yield* InboxRefused.make({ reason: "platformUnavailable" });
+            }
+            yield* sendFailed(failed);
+          }),
+        ),
+      );
+    };
 
     const commentOnPost: NonNullable<CommentCalls["comment"]> = ({
       secret,

@@ -1,6 +1,13 @@
 import { check, Credentials } from "@distilled.cloud/linkedin/Credentials";
+import {
+  createReaction,
+  createSocialActionComment,
+  deleteReaction,
+  deleteSocialActionComment,
+  listSocialActionComments,
+  type ListSocialActionCommentsResponse,
+} from "@distilled.cloud/linkedin/linkedin";
 import { Retry } from "@distilled.cloud/linkedin/Retry";
-import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -25,9 +32,9 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 // account's token per call, `LINKEDIN_API_VERSION` as the SDK's
 // `apiVersion` (without which LinkedIn answers 400, and 426 once it is
 // retired), and the API's and the token endpoint's origins from the
-// settings. Two reads and a write the SDK cannot make stay written by hand
-// here, each marked as an SDK gap; the bytes of an upload go to the presigned address
-// LinkedIn gave (its storage, not its API), also by hand.
+// settings. One read the SDK cannot yet make (`ugcPostStatistics`) stays
+// written by hand here, marked as an SDK gap; the bytes of an upload go to
+// the presigned address LinkedIn gave (its storage, not its API), also by hand.
 
 /** A URN as Rest.li 2.0 takes one in a path or a query: every reserved character escaped, parentheses included. */
 export const encodedUrn = (urn: string): string =>
@@ -254,18 +261,9 @@ const restGet = (
     maxBytes: readLimits.maxBytes ?? 2 * 1024 * 1024,
   });
 
-// What a new comment's answer may give: its URN in the body, its id in `x-restli-id`.
-const MadeComment = Schema.Struct({ commentUrn: Schema.optional(Schema.String) });
-
 /**
- * A new comment under a post or a comment (`on`), as `actor`.
- *
- * SDK gap: `createSocialActionComment` puts `on` in its path with
- * `encodeURIComponent`, which leaves a comment URN's parentheses as they
- * are; Rest.li 2.0 takes them escaped (`%28`, `%29`), so a reply to a
- * comment is refused. This write stays written by hand, with `encodedUrn`.
- * It answers what the SDK's would: the URN LinkedIn gave, its id header,
- * or how it failed.
+ * A new comment under a post or a comment (`on`), as `actor`, via
+ * `@distilled.cloud/linkedin`'s `createSocialActionComment`.
  */
 export const createComment = (
   http: PlatformHttp["Service"],
@@ -282,51 +280,74 @@ export const createComment = (
   { readonly commentUrn?: string | undefined; readonly xRestliId?: string | undefined },
   Failed
 > =>
-  http
-    .send({
-      url: new URL(`/rest/socialActions/${encodedUrn(on)}/comments`, settings.api),
-      method: "POST",
-      headers: { ...restHeaders(settings, accessToken), "content-type": "application/json" },
-      body: new TextEncoder().encode(JSON.stringify(comment)),
-      maxBytes: readLimits.maxBytes ?? 2 * 1024 * 1024,
-    })
-    .pipe(
-      Effect.mapError((noAnswer): Failed => ({ _tag: "NoAnswer", noAnswer })),
-      Effect.flatMap((answer) =>
-        answer.status >= 200 && answer.status < 300
-          ? Effect.succeed({
-              commentUrn: Option.getOrUndefined(bodyAs(MadeComment)(answer))?.commentUrn,
-              xRestliId: answer.headers["x-restli-id"],
-            })
-          : Effect.flatMap(DateTime.now, (now) =>
-              Effect.fail(failedOfAnswer(answer, DateTime.toEpochMillis(now))),
-            ),
-      ),
-    );
+  createSocialActionComment({ socialActionId: on, ...comment }).pipe(
+    onLinkedIn(http, settings, accessToken),
+  );
 
 /**
- * One page of the comments under a post or a comment.
- *
- * SDK gap: `listSocialActionComments` takes no `start` or `count`, so it
- * reads LinkedIn's first ten only and cannot page. This read stays
- * written by hand until distilled gives it both
- * (https://github.com/alchemy-run/distilled/issues/2145); it then moves to
- * the SDK, but for a comment's own list, whose URN the SDK's path leaves
- * with bare parentheses (see `createComment`).
+ * One page of the comments under a post or a comment via
+ * `@distilled.cloud/linkedin`'s `listSocialActionComments`.
  */
-export const commentsPage = (
+export const listComments = (
   http: PlatformHttp["Service"],
   settings: LinkedInSettings,
   accessToken: string,
   on: string,
   page: { readonly start: number; readonly count: number },
-) =>
-  restGet(
-    http,
-    settings,
-    accessToken,
-    `/rest/socialActions/${encodedUrn(on)}/comments`,
-    `start=${page.start}&count=${page.count}`,
+): Effect.Effect<ListSocialActionCommentsResponse, Failed> =>
+  listSocialActionComments({
+    socialActionId: on,
+    start: page.start,
+    count: page.count,
+  }).pipe(onLinkedIn(http, settings, accessToken));
+
+/**
+ * Deletes a comment on an organization's post via `@distilled.cloud/linkedin`'s
+ * `deleteSocialActionComment` (`DELETE /rest/socialActions/{urn}/comments/{id}?actor={orgUrn}`).
+ */
+export const deleteComment = (
+  http: PlatformHttp["Service"],
+  settings: LinkedInSettings,
+  accessToken: string,
+  on: string,
+  commentId: string,
+  actor: string,
+): Effect.Effect<void, Failed> =>
+  deleteSocialActionComment({ socialActionId: on, commentId, actor }).pipe(
+    onLinkedIn(http, settings, accessToken),
+    Effect.asVoid,
+  );
+
+/**
+ * Likes a post or comment as an organization via `@distilled.cloud/linkedin`'s
+ * `createReaction` (`POST /rest/reactions?actor={orgUrn}`).
+ */
+export const createLike = (
+  http: PlatformHttp["Service"],
+  settings: LinkedInSettings,
+  accessToken: string,
+  actor: string,
+  rootUrn: string,
+): Effect.Effect<void, Failed> =>
+  createReaction({ actor, root: rootUrn, reactionType: "LIKE" }).pipe(
+    onLinkedIn(http, settings, accessToken),
+    Effect.asVoid,
+  );
+
+/**
+ * Removes a like reaction on a post or comment via `@distilled.cloud/linkedin`'s
+ * `deleteReaction` (`DELETE /rest/reactions/(actor:{orgUrn},entity:{urn})`).
+ */
+export const deleteLike = (
+  http: PlatformHttp["Service"],
+  settings: LinkedInSettings,
+  accessToken: string,
+  actor: string,
+  entityUrn: string,
+): Effect.Effect<void, Failed> =>
+  deleteReaction({ actor, entity: entityUrn }).pipe(
+    onLinkedIn(http, settings, accessToken),
+    Effect.asVoid,
   );
 
 /**

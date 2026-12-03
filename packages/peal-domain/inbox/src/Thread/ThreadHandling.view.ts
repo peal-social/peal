@@ -5,6 +5,7 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
+import { Reaction } from "../Comment/Comment.aggregate.ts";
 import { ThreadNotFound } from "../Comment/Comments.query.ts";
 import { Reply, type ReplyStatus, webAddress } from "../Comment/Reply.ts";
 import { readInbox } from "../Permissions.ts";
@@ -15,6 +16,7 @@ const ThreadHandlingState = Schema.Union([
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,
     comments: Schema.Array(Reply),
+    reaction: Schema.optionalKey(Reaction),
   }),
 ]);
 type ThreadHandlingState = typeof ThreadHandlingState.Type;
@@ -77,6 +79,29 @@ export class ThreadHandling extends Domain.View(
             ? { _tag: "Sent", at, platformReplyId: null, permalink: null }
             : { _tag: "Failed", at, reason: "notSent" },
         ),
+      PostReactionRequested: (s, e) =>
+        s._tag === "Known"
+          ? { ...s, reaction: { action: e.action, status: { _tag: "Pending" as const } } }
+          : {
+              _tag: "Known" as const,
+              workspaceId: e.workspaceId,
+              comments: [],
+              reaction: { action: e.action, status: { _tag: "Pending" as const } },
+            },
+      PostReacted: (s, e, { at }) =>
+        s._tag === "Known"
+          ? { ...s, reaction: { action: e.action, status: { _tag: "Done" as const, at } } }
+          : s,
+      PostReactionFailed: (s, e, { at }) =>
+        s._tag === "Known"
+          ? {
+              ...s,
+              reaction: {
+                action: e.action,
+                status: { _tag: "Failed" as const, at, reason: e.reason },
+              },
+            }
+          : s,
     },
   },
   {

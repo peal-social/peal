@@ -1,10 +1,8 @@
-import * as Clock from "effect/Clock";
+import type { ListSocialActionCommentsResponseElementsItem } from "@distilled.cloud/linkedin/linkedin";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import {
   type CommentsRead,
   type InboxAdapter,
@@ -13,16 +11,17 @@ import {
   type Sending,
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import { bodyAs } from "../Exchange.ts";
 import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
 import { QuotaLedger } from "../Google/Quota.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import {
-  commentsPage,
   createComment,
+  createLike,
+  deleteComment,
+  deleteLike,
   type Failed,
-  failedOfAnswer,
   isOrganization,
+  listComments,
 } from "./LinkedInApi.ts";
 import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 
@@ -31,10 +30,7 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // has some (LinkedIn has two levels). A comment by the page is the
 // account's own. A reply is one request, as the page, under the comment;
 // LinkedIn takes no idempotency key, so a lost reply is looked for among
-// the comments under that one, never sent again. The reply and the
-// comments are written by hand (`LinkedInApi.ts`): the SDK leaves a
-// comment URN's parentheses unescaped in the reply's path, and its read
-// cannot page by 100 (alchemy-run/distilled#2145). LinkedIn bounds keeping
+// the comments under that one, never sent again. LinkedIn bounds keeping
 // what it gave to a day (`refreshBy`).
 //
 // The Development tier allows 500 calls a day to the app and 100 to each
@@ -58,33 +54,19 @@ const listPages = 10;
 const keptFor = Duration.hours(24);
 const clockSkew = Duration.minutes(1);
 
-const Comment = Schema.Struct({
-  actor: Schema.optional(Schema.String),
-  commentUrn: Schema.optional(Schema.String),
-  id: Schema.optional(Schema.String),
-  parentComment: Schema.optional(Schema.String),
-  created: Schema.optional(Schema.Struct({ time: Schema.optional(Schema.Number) })),
-  message: Schema.optional(Schema.Struct({ text: Schema.optional(Schema.String) })),
-  commentsSummary: Schema.optional(
-    Schema.Struct({
-      aggregatedTotalComments: Schema.optional(Schema.Number),
-      totalFirstLevelComments: Schema.optional(Schema.Number),
-    }),
-  ),
-});
-const Page = Schema.Struct({
-  elements: Schema.Array(Comment),
-  paging: Schema.optional(Schema.Struct({ total: Schema.optional(Schema.Number) })),
-});
-
-/** The thread inside a comment's URN, `urn:li:comment:(<thread>,<id>)`: what a reply names as its `object`. */
-const threadOf = (commentUrn: string): string | null => {
+/** The thread and comment id inside `urn:li:comment:(<thread>,<id>)`. */
+const commentPartsOf = (
+  commentUrn: string,
+): { readonly thread: string; readonly id: string } | null => {
   const prefix = "urn:li:comment:(";
   if (!commentUrn.startsWith(prefix) || !commentUrn.endsWith(")")) return null;
   const inside = commentUrn.slice(prefix.length, -1);
   const comma = inside.lastIndexOf(",");
-  return comma <= 0 ? null : inside.slice(0, comma);
+  if (comma <= 0) return null;
+  return { thread: inside.slice(0, comma), id: inside.slice(comma + 1) };
 };
+
+const threadOf = (commentUrn: string): string | null => commentPartsOf(commentUrn)?.thread ?? null;
 
 export const linkedinInbox = (settings: LinkedInSettings) =>
   Effect.gen(function* () {
@@ -123,11 +105,14 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
     type Listed =
       | {
           readonly _tag: "Listed";
-          readonly comments: ReadonlyArray<typeof Comment.Type>;
+          readonly comments: ReadonlyArray<ListSocialActionCommentsResponseElementsItem>;
           readonly whole: boolean;
         }
       | { readonly _tag: "Gone" }
-      | { readonly _tag: "Stopped"; readonly comments: ReadonlyArray<typeof Comment.Type> };
+      | {
+          readonly _tag: "Stopped";
+          readonly comments: ReadonlyArray<ListSocialActionCommentsResponseElementsItem>;
+        };
 
     /** One list of comments, every page of it, within the day's calls. */
     const listOf = (
@@ -136,34 +121,30 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
       at: DateTime.Utc,
     ): Effect.Effect<Listed, InboxRefused> =>
       Effect.gen(function* () {
-        const comments: Array<typeof Comment.Type> = [];
+        const comments: Array<ListSocialActionCommentsResponseElementsItem> = [];
         for (let page = 0; page < listPages; page += 1) {
           if (!(yield* spendCall(secret, at)))
             return { _tag: "Stopped", comments } satisfies Listed;
-          const answer = yield* commentsPage(http, settings, secret.accessToken, urn, {
+          const result = yield* listComments(http, settings, secret.accessToken, urn, {
             start: comments.length,
             count: pageSize,
-          }).pipe(Effect.option);
-          if (Option.isNone(answer)) return { _tag: "Stopped", comments } satisfies Listed;
-          const { status } = answer.value;
-          const now = yield* Clock.currentTimeMillis;
-          const own = status !== 200 && failedOfAnswer(answer.value, now).own;
-          if (status === 401 && own) return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-          // A post or comment LinkedIn no longer has: its own 404.
-          if (status === 404 && own)
-            return page === 0
-              ? ({ _tag: "Gone" } satisfies Listed)
-              : ({ _tag: "Listed", comments, whole: true } satisfies Listed);
-          if (status !== 200) return { _tag: "Stopped", comments } satisfies Listed;
-          const body = bodyAs(Page)(answer.value);
-          if (Option.isNone(body)) return { _tag: "Stopped", comments } satisfies Listed;
-          comments.push(...body.value.elements);
-          const total = body.value.paging?.total;
+          }).pipe(Effect.result);
+          if (result._tag === "Failure") {
+            const failed = result.failure;
+            if (failed._tag === "Answered" && failed.status === 401 && failed.own)
+              return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+            // A post or comment LinkedIn no longer has: its own 404.
+            if (failed._tag === "Answered" && failed.status === 404 && failed.own)
+              return page === 0
+                ? ({ _tag: "Gone" } satisfies Listed)
+                : ({ _tag: "Listed", comments, whole: true } satisfies Listed);
+            return { _tag: "Stopped", comments } satisfies Listed;
+          }
+          const elements = result.success.elements ?? [];
+          comments.push(...elements);
+          const total = result.success.paging?.total;
           // Only an empty page, or the total LinkedIn gave, ends a list: a short page may be one LinkedIn capped.
-          if (
-            body.value.elements.length === 0 ||
-            (total !== undefined && comments.length >= total)
-          ) {
+          if (elements.length === 0 || (total !== undefined && comments.length >= total)) {
             return { _tag: "Listed", comments, whole: true } satisfies Listed;
           }
         }
@@ -171,7 +152,7 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
       });
 
     const readingOf = (
-      comment: typeof Comment.Type,
+      comment: ListSocialActionCommentsResponseElementsItem,
       page: string,
       parentId: string | null,
     ): ReadComment | null => {
@@ -342,7 +323,34 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         });
       });
 
-    // Comments only: no reviews, messages or private replies here, which the inbox refuses before any call.
+    const actionFailed = (
+      failed: Failed,
+      treatGoneAsDone: boolean,
+    ): Effect.Effect<void, InboxRefused> => {
+      if (failed._tag !== "Answered")
+        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
+      if (failed.status === 401 && failed.own)
+        return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
+      if (failed.status === 429) return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
+      if (failed.status >= 500)
+        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
+      if (failed.status === 404)
+        return treatGoneAsDone
+          ? Effect.void
+          : Effect.fail(InboxRefused.make({ reason: "commentGone" }));
+      return Effect.fail(InboxRefused.make({ reason: "refused" }));
+    };
+
+    const reactUrn = (secret: Secret, urn: string, action: "like" | "unlike") => {
+      const page = secret.account?.id ?? "";
+      if (!isOrganization(page)) return Effect.fail(InboxRefused.make({ reason: "refused" }));
+      return (
+        action === "like"
+          ? createLike(http, settings, secret.accessToken, page, urn)
+          : deleteLike(http, settings, secret.accessToken, page, urn)
+      ).pipe(Effect.catch((failed) => actionFailed(failed, action === "unlike")));
+    };
+
     const adapter = {
       comments: {
         read: readComments,
@@ -352,6 +360,20 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         findComment: ({ platformPostId, ...rest }) =>
           findReply({ ...rest, platformCommentId: platformPostId }),
       },
+      // Organization pages may delete any comment on their posts.
+      moderate: ({ secret, platformCommentId, action }) => {
+        if (action !== "delete") return Effect.fail(InboxRefused.make({ reason: "refused" }));
+        const page = secret.account?.id ?? "";
+        const parts = commentPartsOf(platformCommentId);
+        if (!isOrganization(page) || parts === null)
+          return Effect.fail(InboxRefused.make({ reason: "refused" }));
+        return deleteComment(http, settings, secret.accessToken, parts.thread, parts.id, page).pipe(
+          Effect.catch((failed) => actionFailed(failed, true)),
+        );
+      },
+      likeComment: ({ secret, platformCommentId, action }) =>
+        reactUrn(secret, platformCommentId, action),
+      likePost: ({ secret, platformPostId, action }) => reactUrn(secret, platformPostId, action),
     } satisfies InboxAdapter;
     return adapter;
   });

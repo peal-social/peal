@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import type { Author } from "peal-domain-inbox/Comment/CommentStore";
 import { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
-import type { ModerationAction, Platform } from "peal-domain-inbox/Platform";
+import type { ModerationAction, Platform, ReactionAction } from "peal-domain-inbox/Platform";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 
 /**
@@ -202,6 +202,14 @@ export interface InboxAdapter {
    */
   readonly moderate?: (
     call: Granted & OnComment & { readonly action: ModerationAction },
+  ) => Effect.Effect<void, InboxRefused>;
+  /** Likes or unlikes a comment (idempotent). Absent where the platform does not support it. */
+  readonly likeComment?: (
+    call: Granted & OnComment & { readonly action: ReactionAction },
+  ) => Effect.Effect<void, InboxRefused>;
+  /** Likes or unlikes a post (idempotent). Absent where the platform does not support it. */
+  readonly likePost?: (
+    call: Granted & { readonly platformPostId: string; readonly action: ReactionAction },
   ) => Effect.Effect<void, InboxRefused>;
 }
 

@@ -70,8 +70,10 @@ interface AccountStanding {
   readonly privateReplying: Standing;
   /** A location's reviews: where the adapter reads and answers them. */
   readonly reviewing: Standing;
-  /** Hiding and deleting others' comments: where the platform's adapter has the call. */
+  /** Hiding and deleting comments: where the platform's adapter has the call. */
   readonly moderating: Standing;
+  /** Liking and unliking comments/posts: where the platform's adapter has the call (Facebook Login required on Instagram). */
+  readonly liking: Standing;
 }
 
 /**
@@ -129,6 +131,10 @@ export const StandingsLive = Layer.effect(
               ),
               reviewing: where(adapter?.reviews !== undefined),
               moderating: where(adapter?.moderate !== undefined),
+              liking: where(
+                (adapter?.likeComment !== undefined || adapter?.likePost !== undefined) &&
+                  !(platform === "instagram" && access.login === "instagramLogin"),
+              ),
             });
           }),
         ),
@@ -173,7 +179,7 @@ export const LookupLive = Layer.effect(
         ) {
           return yield* Effect.provideService(effect, Facts, { _tag: "Unknown" });
         }
-        const { platform, replying, privateReplying, moderating } = standing.value;
+        const { platform, replying, privateReplying, moderating, liking } = standing.value;
         const on = yield* reader.messagesSwitch(fact.socialAccountId);
         return yield* Effect.provideService(effect, Facts, {
           _tag: "Known",
@@ -184,6 +190,7 @@ export const LookupLive = Layer.effect(
           shown: fact.shown,
           replying,
           moderating,
+          liking,
           maxLength: replyLimits[platform] ?? null,
           writtenAt: fact.writtenAt,
           fromSocialAccount: fact.fromSocialAccount,
@@ -286,13 +293,22 @@ export const AccountLookupLive = Layer.effect(
           AccountFacts,
           Option.match(standing, {
             onNone: () => ({ _tag: "Unknown" as const }),
-            onSome: ({ workspaceId, platform, replying, reviewing, moderating, messaging }) => ({
+            onSome: ({
+              workspaceId,
+              platform,
+              replying,
+              reviewing,
+              moderating,
+              liking,
+              messaging,
+            }) => ({
               _tag: "Known" as const,
               workspaceId,
               platform,
               // Answering, for the account: its comments, or a location's reviews.
               replying: replying === "unsupported" ? reviewing : replying,
               moderating,
+              liking,
               messaging,
             }),
           }),
@@ -329,6 +345,7 @@ export const ThreadLookupLive = Layer.effect(
           socialAccountId: row.value.socialAccountId,
           platform: standing.value.platform,
           commenting: standing.value.replying,
+          liking: standing.value.liking,
           maxLength: replyLimits[standing.value.platform] ?? null,
         });
       });

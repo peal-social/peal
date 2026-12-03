@@ -17,6 +17,8 @@ export const ThreadFactsState = Schema.Union([
     socialAccountId: SocialAccountId,
     platform: Platform,
     commenting: Standing,
+    /** Whether the social account can like or unlike posts now, where its platform lets it. */
+    liking: Schema.optionalKey(Standing),
     maxLength: Schema.NullOr(Schema.Int),
   }),
 ]);

@@ -18,8 +18,10 @@ export const AccountFactsValue = Schema.Union([
     platform: Platform,
     /** Whether the inbox reads and answers its comments and reviews now. */
     replying: Standing,
-    /** Whether it can hide or delete others' comments now, where its platform lets it. */
+    /** Whether it can hide or delete comments now, where its platform lets it. */
     moderating: Standing,
+    /** Whether it can like or unlike comments/posts now, where its platform lets it. */
+    liking: Schema.optionalKey(Standing),
     messaging: Standing,
   }),
 ]);

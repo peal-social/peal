@@ -127,14 +127,16 @@ export const blueskyInbox = (settings: BlueskySettings) =>
             ),
           ),
       },
-      // Hides a reply under the account's post, or shows it again, in the post's thread gate.
-      // Nobody deletes another account's record: the inbox offers Bluesky no delete, and this refuses one.
+      // Hides/unhides replies under the account's post (threadgate), or deletes the account's own reply record.
       moderate: ({ secret, platformCommentId, action }) =>
-        action === "delete"
-          ? Effect.fail(InboxRefused.make({ reason: "refused" }))
-          : inbox
-              .hideReply(secret, platformCommentId, action === "hide")
-              .pipe(Effect.mapError(refusedAs)),
+        (action === "delete"
+          ? inbox.deleteReply(secret, platformCommentId)
+          : inbox.hideReply(secret, platformCommentId, action === "hide")
+        ).pipe(Effect.mapError(refusedAs)),
+      likeComment: ({ secret, platformCommentId, action }) =>
+        inbox.like(secret, platformCommentId, action === "like").pipe(Effect.mapError(refusedAs)),
+      likePost: ({ secret, platformPostId, action }) =>
+        inbox.like(secret, platformPostId, action === "like").pipe(Effect.mapError(refusedAs)),
     } satisfies InboxAdapter;
     return adapter;
   });

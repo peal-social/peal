@@ -1281,6 +1281,66 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         };
       });
 
+    const likeCollection = "app.bsky.feed.like";
+
+    /** Deletes the account's own reply record (`com.atproto.repo.deleteRecord`). Idempotent when already gone. */
+    const deleteReply = (secret: Secret, commentUri: string) =>
+      Effect.gen(function* () {
+        const { did } = yield* accountOf(secret);
+        if (!commentUri.startsWith(`at://${did}/${postCollection}/`))
+          return yield* ContentRefused.make({ code: "notOwnComment" });
+        const rkey = keyOf(commentUri);
+        yield* call(
+          secret,
+          Repo.deleteRecord({ repo: did, collection: postCollection, rkey }),
+        ).pipe(
+          Effect.asVoid,
+          Effect.catch((failed) => {
+            if (failed._tag === "Answered" && failed.status === 404) return Effect.void;
+            return Effect.fail(failed._tag === "TokenRefused" ? failed : refusalOf(failed));
+          }),
+        );
+      });
+
+    /** Likes or unlikes a Bluesky post/reply using a deterministic `app.bsky.feed.like` record key. */
+    const like = (secret: Secret, targetUri: string, liking: boolean) =>
+      Effect.gen(function* () {
+        const { did } = yield* accountOf(secret);
+        const rkey = recordKeyOf(DateTime.makeUnsafe(0), `like:${targetUri}`);
+        if (!liking) {
+          yield* call(
+            secret,
+            Repo.deleteRecord({ repo: did, collection: likeCollection, rkey }),
+          ).pipe(
+            Effect.asVoid,
+            Effect.catch((failed) => {
+              if (failed._tag === "Answered" && failed.status === 404) return Effect.void;
+              return Effect.fail(failed._tag === "TokenRefused" ? failed : refusalOf(failed));
+            }),
+          );
+          return;
+        }
+        const { parent } = yield* answerTarget(secret, targetUri);
+        yield* call(
+          secret,
+          Repo.putRecord({
+            repo: did,
+            collection: likeCollection,
+            rkey,
+            record: {
+              $type: likeCollection,
+              subject: { uri: parent.uri, cid: parent.cid },
+              createdAt: DateTime.formatIso(DateTime.nowUnsafe()),
+            },
+          }),
+        ).pipe(
+          Effect.asVoid,
+          Effect.mapError((failed) =>
+            failed._tag === "TokenRefused" ? failed : refusalOf(failed),
+          ),
+        );
+      });
+
     const adapter: PlatformAdapter = {
       platform: "bluesky",
       capabilities: { server: false, threads: true, maxMedia: maxImages, lookUp: true },
@@ -1299,7 +1359,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       comments,
       listPosts,
     };
-    return { adapter, inbox: { thread, answer, findAnswer, hideReply } };
+    return { adapter, inbox: { thread, answer, findAnswer, hideReply, deleteReply, like } };
   });
 
 /** The platform adapter alone: what the platforms' registry holds. */

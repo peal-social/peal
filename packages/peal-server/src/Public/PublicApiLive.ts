@@ -5,7 +5,11 @@ import { AdsGroupLive } from "./AdsGroupLive.ts";
 import { AnalyticsGroupLive } from "./AnalyticsGroupLive.ts";
 import { AnswersLive } from "./Answers.ts";
 import { AuditLogsLive } from "./AuditLogs.ts";
-import { AdCommentsGroupLive, CommentsGroupLive } from "./CommentsGroupLive.ts";
+import {
+  AdCommentsGroupLive,
+  CommentsGroupLive,
+  InboxPostsGroupLive,
+} from "./CommentsGroupLive.ts";
 import { ConnectGroupLive } from "./ConnectGroupLive.ts";
 import {
   QueuesGroupLive,
@@ -47,6 +51,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   AdsGroupLive,
   CommentsGroupLive,
   AdCommentsGroupLive,
+  InboxPostsGroupLive,
   AuditLogsLive,
   WebhooksGroupLive,
 ).pipe(Layer.provideMerge(PublicMiddlewareLive));

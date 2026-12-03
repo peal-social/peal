@@ -9,6 +9,8 @@ import { type Standing as StandingType, Standing } from "../Comment/Facts.contex
 import { readInbox } from "../Permissions.ts";
 import {
   automationAllowed,
+  likeCommentAllowed,
+  likePostAllowed,
   messagesAllowed,
   moderationAllowed,
   Platform,
@@ -32,6 +34,9 @@ export const AbilitiesRow = Schema.Struct({
   reply: Standing,
   hide: Standing,
   delete: Standing,
+  deleteOwn: Schema.optionalKey(Standing),
+  likeComment: Schema.optionalKey(Standing),
+  likePost: Schema.optionalKey(Standing),
   privateReply: Standing,
   messages: Standing,
   automations: Standing,
@@ -69,12 +74,16 @@ export const AbilitiesLive = Abilities.toLayer(
       if (facts._tag !== "Known" || facts.workspaceId !== actor.workspaceId)
         return yield* SocialAccountNotFound.make({ socialAccountId });
       const { platform, replying, moderating, messaging } = facts;
+      const liking = facts.liking ?? replying;
       return {
         socialAccountId,
         platform,
         reply: replying,
         hide: when(moderationAllowed(platform, "hide"), moderating),
-        delete: when(moderationAllowed(platform, "delete"), moderating),
+        delete: when(moderationAllowed(platform, "delete", false), moderating),
+        deleteOwn: when(moderationAllowed(platform, "delete", true), moderating),
+        likeComment: when(likeCommentAllowed(platform), liking),
+        likePost: when(likePostAllowed(platform), liking),
         privateReply: when(privateRepliesAllowed(platform), messaging),
         messages: when(messagesAllowed(platform), messaging),
         automations: when(automationAllowed(platform), replying),

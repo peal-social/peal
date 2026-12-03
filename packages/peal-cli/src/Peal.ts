@@ -168,6 +168,8 @@ export const inboxCommands = [
   "ConfirmMessage",
   "MarkConversationRead",
   "ModerateComment",
+  "ReactToComment",
+  "ReactToPost",
   "ArchiveReview",
   "OpenReview",
   "WithdrawReviewReply",

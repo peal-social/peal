@@ -143,36 +143,115 @@ export const windowOpen = (window: Window, now: DateTime.Utc): boolean =>
  */
 export const privateReplyWindow = Duration.subtract(Duration.days(7), Duration.hours(1));
 
-/** What a member may ask the social account to do about someone's comment: hide it, show it again, or delete it. */
-export const ModerationAction = Schema.Literals(["hide", "unhide", "delete"]);
+/**
+ * What a member may ask the social account to do about a comment:
+ * - `hide` / `unhide` — hide or restore a comment
+ * - `delete` — delete a comment (any comment where supported, or own comments on platforms with `deleteOwn`)
+ * - `publish` / `holdForReview` / `reject` — explicit YouTube moderation statuses
+ */
+export const ModerationAction = Schema.Literals([
+  "hide",
+  "unhide",
+  "delete",
+  "publish",
+  "holdForReview",
+  "reject",
+]);
 export type ModerationAction = typeof ModerationAction.Type;
 
+/** Explicit moderation statuses supported by YouTube (`comments.setModerationStatus`). */
+export const YouTubeModerationStatus = Schema.Literals(["published", "heldForReview", "rejected"]);
+export type YouTubeModerationStatus = typeof YouTubeModerationStatus.Type;
+
 /**
- * What each platform lets a social account do about others' comments under
- * its posts, as main's engagement abilities held it: Facebook Pages and
- * Instagram hide and delete them; YouTube holds one back from view (its
- * `rejected` moderation status), which is hiding; Bluesky hides a reply
- * under the account's post (a threadgate's hidden replies). Hiding is
- * undone by showing again. The others offer nothing to an app.
+ * What each platform lets a social account moderate under its posts:
+ * - `hide`: hide/unhide replies/comments (Facebook Pages, Instagram, YouTube, Bluesky, X own-thread replies, Threads top-level replies, TikTok Business)
+ * - `delete`: delete any comment under the account's posts (Facebook Pages, Instagram, LinkedIn org pages, TikTok Business)
+ * - `deleteOwn`: delete the connected account's own replies/comments (X, Threads, YouTube, Bluesky, Mastodon)
  */
-export const moderationSupport: { readonly [P in Platform]: ReadonlyArray<"hide" | "delete"> } = {
-  bluesky: ["hide"],
-  discord: [],
-  facebook: ["hide", "delete"],
-  googleBusiness: [],
-  instagram: ["hide", "delete"],
-  linkedin: [],
-  mastodon: [],
-  pinterest: [],
-  slack: [],
-  snapchat: [],
-  telegram: [],
-  threads: [],
-  tiktok: [],
-  x: [],
-  youtube: ["hide"],
+export type ModerationCapability = "hide" | "delete" | "deleteOwn";
+
+export const moderationSupport: { readonly [P in Platform]: ReadonlyArray<ModerationCapability> } =
+  {
+    bluesky: ["hide", "deleteOwn"],
+    discord: [],
+    facebook: ["hide", "delete"],
+    googleBusiness: [],
+    instagram: ["hide", "delete"],
+    linkedin: ["delete"],
+    mastodon: ["deleteOwn"],
+    pinterest: [],
+    slack: [],
+    snapchat: [],
+    telegram: [],
+    threads: ["hide", "deleteOwn"],
+    tiktok: ["hide", "delete"],
+    x: ["hide", "deleteOwn"],
+    youtube: ["hide", "deleteOwn"],
+  };
+
+/** Whether the platform takes the moderation action (`fromSocialAccount` unlocks `deleteOwn` platforms). */
+export const moderationAllowed = (
+  platform: Platform,
+  action: ModerationAction,
+  fromSocialAccount = false,
+): boolean => {
+  if (action === "publish" || action === "holdForReview" || action === "reject") {
+    return platform === "youtube";
+  }
+  if (action === "hide" || action === "unhide") {
+    return moderationSupport[platform].includes("hide");
+  }
+  return (
+    moderationSupport[platform].includes("delete") ||
+    (fromSocialAccount && moderationSupport[platform].includes("deleteOwn"))
+  );
 };
 
-/** Whether the platform takes the action at all (`unhide` with `hide`). */
-export const moderationAllowed = (platform: Platform, action: ModerationAction): boolean =>
-  moderationSupport[platform].includes(action === "unhide" ? "hide" : action);
+/** Like or unlike reaction action on a comment or post. */
+export const ReactionAction = Schema.Literals(["like", "unlike"]);
+export type ReactionAction = typeof ReactionAction.Type;
+
+/** Platforms that support liking/unliking comments via API (Instagram requires Facebook Login). */
+export const likeCommentSupport: { readonly [P in Platform]: boolean } = {
+  bluesky: true,
+  discord: false,
+  facebook: true,
+  googleBusiness: false,
+  instagram: true,
+  linkedin: true,
+  mastodon: false,
+  pinterest: false,
+  slack: false,
+  snapchat: false,
+  telegram: false,
+  threads: false,
+  tiktok: true,
+  x: true,
+  youtube: false,
+};
+
+/** Platforms that support liking/unliking posts via API (Instagram requires Facebook Login). */
+export const likePostSupport: { readonly [P in Platform]: boolean } = {
+  bluesky: true,
+  discord: false,
+  facebook: true,
+  googleBusiness: false,
+  instagram: true,
+  linkedin: true,
+  mastodon: false,
+  pinterest: false,
+  slack: false,
+  snapchat: false,
+  telegram: false,
+  threads: false,
+  tiktok: false,
+  x: true,
+  youtube: false,
+};
+
+/** Whether the platform supports liking/unliking comments. */
+export const likeCommentAllowed = (platform: Platform): boolean => likeCommentSupport[platform];
+
+/** Whether the platform supports liking/unliking posts. */
+export const likePostAllowed = (platform: Platform): boolean => likePostSupport[platform];

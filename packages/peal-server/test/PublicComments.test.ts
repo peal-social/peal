@@ -654,4 +654,209 @@ describe("the public comments API (/api/v1/inbox/comments)", () => {
       }).pipe(Effect.provide(served())),
     60_000,
   );
+
+  it.live(
+    "likes/unlikes comments and posts, sets YouTube moderation statuses, and enforces deleteOwn",
+    () =>
+      Effect.gen(function* () {
+        const reactWs = WorkspaceId.make("ws-public-comments-react");
+        const ownerSession = yield* openWorkspace(reactWs);
+        const ownerHeaders = browser(ownerSession, reactWs);
+        const fullKey = yield* keyOf(ownerSession, reactWs, ["inbox:read", "inbox:reply"]);
+
+        const fbAccount = yield* connectAccount(reactWs, "facebook", "fb-react-page", ownerHeaders);
+        const ytAccount = yield* connectAccount(
+          reactWs,
+          "youtube",
+          "yt-react-channel",
+          ownerHeaders,
+        );
+
+        const fake = yield* FakeInbox;
+        const now = yield* DateTime.now;
+        const fbPostId = "fb-react-post-1";
+        const ytVideoId = "yt-react-video-1";
+
+        yield* fake.change(
+          plantComments(fbPostId, [
+            {
+              platformCommentId: "fb-rc-1",
+              parentId: null,
+              author: { platformId: "fb-u1", handle: "fb-u1", displayName: "Synthetic Fan" },
+              fromSocialAccount: false,
+              text: "Great launch!",
+              permalink: null,
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(5)),
+            },
+          ]),
+        );
+        yield* fake.change(
+          plantComments(ytVideoId, [
+            {
+              platformCommentId: "yt-rc-other",
+              parentId: null,
+              author: { platformId: "yt-u1", handle: "@viewer", displayName: "Viewer" },
+              fromSocialAccount: false,
+              text: "Needs review",
+              permalink: null,
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(10)),
+            },
+            {
+              platformCommentId: "yt-rc-own",
+              parentId: null,
+              author: { platformId: "yt-ch", handle: "@channel", displayName: "Channel" },
+              fromSocialAccount: true,
+              text: "Pinned note from creator",
+              permalink: null,
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(5)),
+            },
+          ]),
+        );
+
+        // Attach Facebook thread and inspect comment capabilities.
+        const fbGet = yield* call(
+          HttpClientRequest.get(`/api/v1/inbox/comments/${fbPostId}?socialAccountId=${fbAccount}`),
+          fullKey,
+        );
+        assert.strictEqual(fbGet.status, 200, JSON.stringify(fbGet.body));
+        const fbThreadId = fbGet.body.thread.id;
+        const fbComment = fbGet.body.items[0];
+        assert.strictEqual(fbComment.canLike, true);
+        assert.strictEqual(fbComment.isLiked, false);
+        assert.strictEqual(fbComment.moderationStatus, null);
+
+        // Like & unlike the Facebook comment.
+        const likeCommentRes = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/comments/${fbThreadId}/${fbComment.id}/like`),
+          { ...fullKey, "idempotency-key": "like-cmt-1" },
+        );
+        assert.strictEqual(likeCommentRes.status, 200, JSON.stringify(likeCommentRes.body));
+        assert.strictEqual(likeCommentRes.body.action, "like");
+        yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/inbox/comments/${fbThreadId}`), fullKey),
+          (res) => res.body.items[0]?.isLiked === true,
+        );
+
+        const unlikeCommentRes = yield* call(
+          HttpClientRequest.delete(`/api/v1/inbox/comments/${fbThreadId}/${fbComment.id}/like`),
+          fullKey,
+        );
+        assert.strictEqual(unlikeCommentRes.status, 200, JSON.stringify(unlikeCommentRes.body));
+        assert.strictEqual(unlikeCommentRes.body.action, "unlike");
+        yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/inbox/comments/${fbThreadId}`), fullKey),
+          (res) => res.body.items[0]?.isLiked === false,
+        );
+
+        // Like & unlike the Facebook post.
+        const likePostRes = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/posts/${fbThreadId}/like`),
+          { ...fullKey, "idempotency-key": "like-post-1" },
+        );
+        assert.strictEqual(likePostRes.status, 200, JSON.stringify(likePostRes.body));
+        assert.strictEqual(likePostRes.body.action, "like");
+
+        const unlikePostRes = yield* call(
+          HttpClientRequest.delete(`/api/v1/inbox/posts/${fbThreadId}/like`),
+          fullKey,
+        );
+        assert.strictEqual(unlikePostRes.status, 200, JSON.stringify(unlikePostRes.body));
+        assert.strictEqual(unlikePostRes.body.action, "unlike");
+
+        // Explicit YouTube moderation status is rejected on Facebook with 409.
+        const fbYtMod = yield* call(
+          HttpClientRequest.post(
+            `/api/v1/inbox/comments/${fbThreadId}/${fbComment.id}/moderation`,
+          ).pipe(HttpClientRequest.bodyJsonUnsafe({ status: "heldForReview" })),
+          fullKey,
+        );
+        assert.strictEqual(fbYtMod.status, 409, JSON.stringify(fbYtMod.body));
+        assert.strictEqual(fbYtMod.body.code, "moderation_unavailable");
+
+        // Attach YouTube thread and inspect capabilities.
+        const ytGet = yield* call(
+          HttpClientRequest.get(`/api/v1/inbox/comments/${ytVideoId}?socialAccountId=${ytAccount}`),
+          fullKey,
+        );
+        assert.strictEqual(ytGet.status, 200, JSON.stringify(ytGet.body));
+        const ytThreadId = ytGet.body.thread.id;
+        const ytOther = ytGet.body.items.find(
+          (item: { platformCommentId: string }) => item.platformCommentId === "yt-rc-other",
+        );
+        const ytOwn = ytGet.body.items.find(
+          (item: { platformCommentId: string }) => item.platformCommentId === "yt-rc-own",
+        );
+        assert.strictEqual(ytOther.canLike, false);
+        assert.strictEqual(ytOther.canDelete, false);
+        assert.strictEqual(ytOwn.canDelete, true);
+
+        // Liking a YouTube comment or post returns 409 reaction_unavailable.
+        const ytLikeCmt = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/comments/${ytThreadId}/${ytOther.id}/like`),
+          fullKey,
+        );
+        assert.strictEqual(ytLikeCmt.status, 409, JSON.stringify(ytLikeCmt.body));
+        assert.strictEqual(ytLikeCmt.body.code, "reaction_unavailable");
+
+        const ytLikePost = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/posts/${ytThreadId}/like`),
+          fullKey,
+        );
+        assert.strictEqual(ytLikePost.status, 409, JSON.stringify(ytLikePost.body));
+        assert.strictEqual(ytLikePost.body.code, "reaction_unavailable");
+
+        // Set explicit YouTube moderation statuses: heldForReview -> rejected -> published.
+        const holdRes = yield* call(
+          HttpClientRequest.post(
+            `/api/v1/inbox/comments/${ytThreadId}/${ytOther.id}/moderation`,
+          ).pipe(HttpClientRequest.bodyJsonUnsafe({ status: "heldForReview" })),
+          fullKey,
+        );
+        assert.strictEqual(holdRes.status, 200, JSON.stringify(holdRes.body));
+        assert.strictEqual(holdRes.body.moderationStatus, "heldForReview");
+        yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/inbox/comments/${ytThreadId}`), fullKey),
+          (res) => {
+            const item = res.body.items.find(
+              (c: { platformCommentId: string }) => c.platformCommentId === "yt-rc-other",
+            );
+            return item?.moderationStatus === "heldForReview" && item?.isHidden === true;
+          },
+        );
+
+        const pubRes = yield* call(
+          HttpClientRequest.post(
+            `/api/v1/inbox/comments/${ytThreadId}/${ytOther.id}/moderation`,
+          ).pipe(HttpClientRequest.bodyJsonUnsafe({ status: "published" })),
+          fullKey,
+        );
+        assert.strictEqual(pubRes.status, 200, JSON.stringify(pubRes.body));
+        assert.strictEqual(pubRes.body.moderationStatus, "published");
+        yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/inbox/comments/${ytThreadId}`), fullKey),
+          (res) => {
+            const item = res.body.items.find(
+              (c: { platformCommentId: string }) => c.platformCommentId === "yt-rc-other",
+            );
+            return item?.moderationStatus === "published" && item?.isHidden === false;
+          },
+        );
+
+        // Delete enforcement: cannot delete someone else's YouTube comment, can delete own.
+        const delOther = yield* call(
+          HttpClientRequest.delete(`/api/v1/inbox/comments/${ytThreadId}/${ytOther.id}`),
+          fullKey,
+        );
+        assert.strictEqual(delOther.status, 409, JSON.stringify(delOther.body));
+        assert.strictEqual(delOther.body.code, "moderation_unavailable");
+
+        const delOwn = yield* call(
+          HttpClientRequest.delete(`/api/v1/inbox/comments/${ytThreadId}/${ytOwn.id}`),
+          fullKey,
+        );
+        assert.strictEqual(delOwn.status, 200, JSON.stringify(delOwn.body));
+        assert.strictEqual(delOwn.body.action, "delete");
+      }).pipe(Effect.provide(served())),
+    60_000,
+  );
 });

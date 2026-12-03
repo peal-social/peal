@@ -15489,8 +15489,502 @@
             }
           }
         },
-        "description": "Deletes a comment on platforms that permit apps to delete it. Needs `inbox:reply`.",
+        "description": "Deletes a comment on platforms that permit apps to delete it (any comment on Instagram, Facebook, LinkedIn organization pages, and TikTok; own comments on X, Threads, YouTube, Bluesky, and Mastodon). Needs `inbox:reply`.",
         "summary": "Delete a comment"
+      }
+    },
+    "/api/v1/inbox/comments/{postId}/{commentId}/like": {
+      "post": {
+        "tags": [
+          "Comments"
+        ],
+        "operationId": "comments.like",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
+            },
+            "required": true
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The URL-safe comment id (`id` from list post comments) or platform comment id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of liking or unliking a comment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentReactionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommentNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommentGoneEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReactionUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReactionPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Likes a comment on platforms that support comment likes (Instagram via Facebook Login, Facebook, X, LinkedIn, Bluesky, TikTok). Idempotent if already liked. Needs `inbox:reply`.",
+        "summary": "Like a comment"
+      },
+      "delete": {
+        "tags": [
+          "Comments"
+        ],
+        "operationId": "comments.unlike",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
+            },
+            "required": true
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The URL-safe comment id (`id` from list post comments) or platform comment id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of liking or unliking a comment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentReactionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommentNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommentGoneEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReactionUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReactionPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Removes the connected social account's like from a comment. Idempotent if not liked. Needs `inbox:reply`.",
+        "summary": "Unlike a comment"
+      }
+    },
+    "/api/v1/inbox/comments/{postId}/{commentId}/moderation": {
+      "post": {
+        "tags": [
+          "Comments"
+        ],
+        "operationId": "comments.setModerationStatus",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
+            },
+            "required": true
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The URL-safe comment id (`id` from list post comments) or platform comment id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of setting a YouTube comment's explicit moderation status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentModerationStatusResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommentNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommentGoneEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ModerationUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ModerationPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Sets a YouTube comment's explicit moderation status (`published`, `heldForReview`, or `rejected`). Returns `moderation_unavailable` (409) on non-YouTube platforms. Needs `inbox:reply`.",
+        "summary": "Set YouTube comment moderation status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCommentModerationStatus"
+              }
+            }
+          },
+          "required": true
+        }
       }
     },
     "/api/v1/inbox/comments/{postId}/{commentId}/private-reply": {
@@ -16150,6 +16644,310 @@
           },
           "required": true
         }
+      }
+    },
+    "/api/v1/inbox/posts/{postId}/like": {
+      "post": {
+        "tags": [
+          "Inbox posts"
+        ],
+        "operationId": "inboxPosts.like",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of liking or unliking a post.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostReactionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReactionUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReactionPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Likes a post on platforms that support post likes (Instagram via Facebook Login, Facebook, X, LinkedIn, Bluesky). Accepts a thread id, Peal post id, or external post (`platformPostId` + `socialAccountId`). Needs `inbox:reply`.",
+        "summary": "Like a post"
+      },
+      "delete": {
+        "tags": [
+          "Inbox posts"
+        ],
+        "operationId": "inboxPosts.unlike",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of liking or unliking a post.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostReactionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReactionUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReactionPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Removes the connected social account's like from a post. Idempotent if not liked. Needs `inbox:reply`.",
+        "summary": "Unlike a post"
       }
     },
     "/api/v1/ads/{adId}/comments": {
@@ -19294,6 +20092,24 @@
           "isHidden": {
             "type": "boolean"
           },
+          "isLiked": {
+            "type": "boolean"
+          },
+          "moderationStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YouTubeModerationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise."
+              }
+            ]
+          },
           "canReply": {
             "type": "boolean"
           },
@@ -19301,6 +20117,9 @@
             "type": "boolean"
           },
           "canDelete": {
+            "type": "boolean"
+          },
+          "canLike": {
             "type": "boolean"
           },
           "canPrivateReply": {
@@ -19333,9 +20152,12 @@
           "answered",
           "archived",
           "isHidden",
+          "isLiked",
+          "moderationStatus",
           "canReply",
           "canHide",
           "canDelete",
+          "canLike",
           "canPrivateReply",
           "outgoingReplies",
           "replies"
@@ -19406,6 +20228,24 @@
           "isHidden": {
             "type": "boolean"
           },
+          "isLiked": {
+            "type": "boolean"
+          },
+          "moderationStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YouTubeModerationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise."
+              }
+            ]
+          },
           "canReply": {
             "type": "boolean"
           },
@@ -19413,6 +20253,9 @@
             "type": "boolean"
           },
           "canDelete": {
+            "type": "boolean"
+          },
+          "canLike": {
             "type": "boolean"
           },
           "canPrivateReply": {
@@ -19439,14 +20282,26 @@
           "answered",
           "archived",
           "isHidden",
+          "isLiked",
+          "moderationStatus",
           "canReply",
           "canHide",
           "canDelete",
+          "canLike",
           "canPrivateReply",
           "outgoingReplies"
         ],
         "additionalProperties": false,
         "description": "A nested reply under a top-level comment."
+      },
+      "YouTubeModerationStatus": {
+        "type": "string",
+        "enum": [
+          "published",
+          "heldForReview",
+          "rejected"
+        ],
+        "description": "Explicit YouTube comment moderation status: `published`, `heldForReview`, or `rejected`."
       },
       "CommentAuthor": {
         "type": "object",
@@ -19619,6 +20474,108 @@
           "snapchat"
         ],
         "description": "A social network a channel connects to."
+      },
+      "ReactionPendingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReactionPending"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReactionUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReactionUnavailable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "available",
+              "reconnect",
+              "unsupported"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PostReactionResult": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReactionAction"
+              },
+              {
+                "description": "The reaction action applied or requested."
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentModerationStatus"
+              },
+              {
+                "description": "Whether the reaction request is pending, done, or failed."
+              }
+            ]
+          }
+        },
+        "required": [
+          "threadId",
+          "action",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Result of liking or unliking a post."
+      },
+      "ReactionAction": {
+        "type": "string",
+        "enum": [
+          "like",
+          "unlike"
+        ],
+        "description": "Reaction action requested: `like` or `unlike`."
       },
       "NotUnconfirmedEncoded": {
         "type": "object",
@@ -19946,6 +20903,110 @@
         ],
         "additionalProperties": false,
         "description": "Request body for sending a one-time private reply to a comment's author."
+      },
+      "CommentModerationStatusResult": {
+        "type": "object",
+        "properties": {
+          "commentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "moderationStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/YouTubeModerationStatus"
+              },
+              {
+                "description": "The YouTube moderation status requested."
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentModerationStatus"
+              },
+              {
+                "description": "Whether the moderation request is pending, done, or failed."
+              }
+            ]
+          }
+        },
+        "required": [
+          "commentId",
+          "threadId",
+          "moderationStatus",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Result of setting a YouTube comment's explicit moderation status."
+      },
+      "SetCommentModerationStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/YouTubeModerationStatus"
+              },
+              {
+                "description": "Target YouTube moderation status: `published`, `heldForReview`, or `rejected`."
+              }
+            ]
+          },
+          "socialAccountId": {
+            "type": "string"
+          },
+          "platformPostId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Request body for setting a YouTube comment's explicit moderation status."
+      },
+      "CommentReactionResult": {
+        "type": "object",
+        "properties": {
+          "commentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReactionAction"
+              },
+              {
+                "description": "The reaction action applied or requested."
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentModerationStatus"
+              },
+              {
+                "description": "Whether the reaction request is pending, done, or failed."
+              }
+            ]
+          }
+        },
+        "required": [
+          "commentId",
+          "threadId",
+          "action",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Result of liking or unliking a comment."
       },
       "CommentThreadPage": {
         "type": "object",
@@ -28736,6 +29797,14 @@
     {
       "name": "Comments",
       "description": "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
+      "externalDocs": {
+        "description": "Peal's developer docs",
+        "url": "https://docs.peal.social/developers"
+      }
+    },
+    {
+      "name": "Inbox posts",
+      "description": "React to posts (like / unlike) across connected social networks.",
       "externalDocs": {
         "description": "Peal's developer docs",
         "url": "https://docs.peal.social/developers"

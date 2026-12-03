@@ -30,7 +30,7 @@
     "@distilled.cloud/core": "1.0.0-rc.23",
     "@distilled.cloud/discord": "1.0.0-rc.23",
     "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/pr:2026:f2f3dae",
-    "@distilled.cloud/linkedin": "1.0.0-rc.23",
+    "@distilled.cloud/linkedin": "https://pkg.distilled.cloud/@distilled.cloud/linkedin/pr:2294:3a117ab",
     "@distilled.cloud/meta-business": "https://pkg.distilled.cloud/@distilled.cloud/meta-business/pr:2014:f6b0c71",
     "@distilled.cloud/meta-threads": "1.0.0-rc.23",
     "@distilled.cloud/pinterest": "1.0.0-rc.23",

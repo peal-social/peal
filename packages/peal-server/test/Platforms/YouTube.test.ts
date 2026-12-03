@@ -689,12 +689,39 @@ describe("YouTube", () => {
         assert.strictEqual(statusOf(), "rejected");
         yield* inbox.moderate({ secret, platformCommentId: top, action: "unhide" });
         assert.strictEqual(statusOf(), "published");
+        yield* inbox.moderate({ secret, platformCommentId: top, action: "holdForReview" });
+        assert.strictEqual(statusOf(), "heldForReview");
+        yield* inbox.moderate({ secret, platformCommentId: top, action: "reject" });
+        assert.strictEqual(statusOf(), "rejected");
+        yield* inbox.moderate({ secret, platformCommentId: top, action: "publish" });
+        assert.strictEqual(statusOf(), "published");
+        // Someone else's comment cannot be deleted.
         assert.strictEqual(
           (yield* inbox
             .moderate({ secret, platformCommentId: top, action: "delete" })
             .pipe(Effect.flip)).reason,
           "refused",
         );
+        // The channel's own reply can be deleted.
+        const ownReply = yield* inbox.comments.reply({
+          secret,
+          platformCommentId: top,
+          text: "Own reply to delete",
+          idempotencyKey: "r-del",
+          startedAt: DateTime.makeUnsafe("2026-11-30T12:00:00Z"),
+        });
+        assert.strictEqual(ownReply._tag, "Sent");
+        if (ownReply._tag === "Sent") {
+          yield* inbox.moderate({
+            secret,
+            platformCommentId: ownReply.platformReplyId,
+            action: "delete",
+          });
+          assert.strictEqual(
+            youtube.comments().some((c) => c.id === ownReply.platformReplyId),
+            false,
+          );
+        }
         const gone = yield* inbox
           .moderate({ secret, platformCommentId: "gone", action: "hide" })
           .pipe(Effect.flip);

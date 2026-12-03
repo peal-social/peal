@@ -7,15 +7,17 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
 import { AttachmentNotSupported } from "../Comment/AttachmentNotSupported.rejection.ts";
-import { checkText } from "../Comment/Comment.aggregate.ts";
+import { checkText, Reaction } from "../Comment/Comment.aggregate.ts";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { ThreadNotFound } from "../Comment/Comments.query.ts";
 import { NotUnconfirmed, ReplyNotFound } from "../Comment/ConfirmReply.command.ts";
+import { ReactionPending } from "../Comment/ReactionPending.rejection.ts";
+import { ReactionUnavailable } from "../Comment/ReactionUnavailable.rejection.ts";
 import { ReplyId } from "../Comment/Reply.id.ts";
 import { blocks, Reply, type ReplyStatus, webAddress } from "../Comment/Reply.ts";
 import { ReplyPending, ReplyUnavailable } from "../Comment/ReplyToComment.command.ts";
 import { replyInInbox } from "../Permissions.ts";
-import { Platform } from "../Platform.ts";
+import { likePostAllowed, Platform } from "../Platform.ts";
 import { nextReadOf, putOffFor } from "./Cadence.ts";
 import { CloseThread } from "./CloseThread.command.ts";
 import { CommentOnPost, PostCommentWritten } from "./CommentOnPost.command.ts";
@@ -26,10 +28,12 @@ import {
   PostCommentSent,
   PostCommentUnconfirmed,
 } from "./EndPostComment.command.ts";
+import { EndPostReaction, PostReacted, PostReactionFailed } from "./EndPostReaction.command.ts";
 import { EndThread } from "./EndThread.command.ts";
 import { CommentsExpired, ExpireComments } from "./ExpireComments.command.ts";
 import { ThreadFollowed } from "./FollowThread.command.ts";
 import { HandOverPostComment } from "./HandOverPostComment.command.ts";
+import { PostReactionRequested, ReactToPost } from "./ReactToPost.command.ts";
 import { ReadPutOff, RecordRead, ThreadRead } from "./RecordRead.command.ts";
 import { RemoveThread, ThreadRemoved } from "./RemoveThread.command.ts";
 import { PostCommentAttempted, StartPostComment } from "./StartPostComment.command.ts";
@@ -64,6 +68,8 @@ export const ThreadState = Schema.Union([
     comments: Schema.Array(CommentId),
     /** Top-level comments written by the workspace on this post. */
     postComments: Reply.pipe(Schema.Array, Schema.optionalKey),
+    /** The last like or unlike action asked on this post; absent until one did. */
+    reaction: Schema.optionalKey(Reaction),
     /** True when this thread tracks comments on a paid ad creative. */
     isAd: Schema.optionalKey(Schema.Boolean),
     /** Platform ad identifier when `isAd` is true. */
@@ -129,6 +135,8 @@ export class Thread extends Domain.Aggregate(
       EndPostComment,
       HandOverPostComment,
       ConfirmPostComment,
+      ReactToPost,
+      EndPostReaction,
     ],
     keyOf: (command) => command.threadId,
     decide: {
@@ -253,6 +261,50 @@ export class Thread extends Domain.Aggregate(
           return yield* NotUnconfirmed.make({ status: found.status._tag });
         return [PostCommentConfirmed.make({ replyId: cmd.replyId, found: cmd.found })];
       }),
+      ReactToPost: Effect.fn(function* (s, cmd) {
+        const facts = yield* ThreadFacts;
+        const actor = yield* memberActing(replyInInbox);
+        if (
+          s._tag !== "Followed" ||
+          facts._tag !== "Known" ||
+          actor._tag !== "Member" ||
+          actor.workspaceId !== s.workspaceId ||
+          actor.workspaceId !== facts.workspaceId
+        ) {
+          return yield* ThreadNotFound.make({ threadId: cmd.threadId });
+        }
+        if (!likePostAllowed(facts.platform))
+          return yield* ReactionUnavailable.make({ standing: "unsupported" });
+        const liking = facts.liking ?? facts.commenting;
+        if (liking !== "available") return yield* ReactionUnavailable.make({ standing: liking });
+        const last = s.reaction;
+        if (last?.status._tag === "Pending") {
+          return last.action === cmd.action
+            ? []
+            : yield* ReactionPending.make({ action: last.action });
+        }
+        if (
+          (cmd.action === "like" && last?.status._tag === "Done" && last.action === "like") ||
+          (cmd.action === "unlike" && last?.status._tag === "Done" && last.action === "unlike")
+        ) {
+          return [];
+        }
+        return [
+          PostReactionRequested.make({
+            action: cmd.action,
+            workspaceId: s.workspaceId,
+            socialAccountId: s.socialAccountId,
+          }),
+        ];
+      }),
+      EndPostReaction: (s, cmd) => {
+        if (s._tag !== "Followed") return [];
+        const last = s.reaction;
+        if (last?.status._tag !== "Pending" || last.action !== cmd.action) return [];
+        return cmd.outcome._tag === "Done"
+          ? [PostReacted.make({ action: cmd.action })]
+          : [PostReactionFailed.make({ action: cmd.action, reason: cmd.outcome.reason })];
+      },
     },
     evolve: {
       ThreadFollowed: (_, e) => ({
@@ -322,6 +374,24 @@ export class Thread extends Domain.Aggregate(
         withPostCommentStatus(s, e.replyId, { _tag: "Failed", at, reason: e.reason }),
       PostCommentUnconfirmed: (s, e, { at }) =>
         withPostCommentStatus(s, e.replyId, { _tag: "Unconfirmed", at, reason: e.reason }),
+      PostReactionRequested: (s, e) =>
+        s._tag === "Followed"
+          ? { ...s, reaction: { action: e.action, status: { _tag: "Pending" as const } } }
+          : s,
+      PostReacted: (s, e, { at }) =>
+        s._tag === "Followed"
+          ? { ...s, reaction: { action: e.action, status: { _tag: "Done" as const, at } } }
+          : s,
+      PostReactionFailed: (s, e, { at }) =>
+        s._tag === "Followed"
+          ? {
+              ...s,
+              reaction: {
+                action: e.action,
+                status: { _tag: "Failed" as const, at, reason: e.reason },
+              },
+            }
+          : s,
       PostCommentConfirmed: (s, e, { at }) =>
         withPostCommentStatus(
           s,

@@ -125,7 +125,16 @@ export class FakeInbox extends Context.Service<
   {
     readonly adapter: InboxAdapter &
       Required<
-        Pick<InboxAdapter, "comments" | "reviews" | "messages" | "privateReplies" | "moderate">
+        Pick<
+          InboxAdapter,
+          | "comments"
+          | "reviews"
+          | "messages"
+          | "privateReplies"
+          | "moderate"
+          | "likeComment"
+          | "likePost"
+        >
       >;
     /** What it holds and was sent, now. */
     readonly state: Effect.Effect<FakeInboxState>;
@@ -368,6 +377,14 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
             }
           : state,
       ).pipe(Effect.asVoid),
+    likeComment: ({ platformCommentId, action }) =>
+      sending("moderate", `like:comment:${platformCommentId}`, action, (state) => state).pipe(
+        Effect.asVoid,
+      ),
+    likePost: ({ platformPostId, action }) =>
+      sending("moderate", `like:post:${platformPostId}`, action, (state) => state).pipe(
+        Effect.asVoid,
+      ),
   } satisfies InboxAdapter;
   return {
     adapter,

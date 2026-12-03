@@ -1,9 +1,13 @@
 import {
+  createCommentLikes,
   createIGCommentReplies,
   createIGMediaComments,
   createIGUserForIGOnlyAPISubscribedApps,
+  createPostLikes,
+  deleteCommentLikes,
   deleteIGComment,
   deleteIGUserForIGOnlyAPISubscribedApps,
+  deletePostLikes,
   getIGUser,
   listIGCommentReplies,
   listIGMediaComments,
@@ -42,6 +46,7 @@ import {
   metaMessages,
   moderated,
   readFailed,
+  refusedAs,
   replyCodes,
   sendFailed,
 } from "../Meta/MetaInbox.ts";
@@ -296,15 +301,52 @@ export const instagramInbox = (settings: {
       comments: { read: readComments, reply, findReply, comment, findComment },
       // Hides, shows or deletes someone's comment under the account's post (`POST /{comment}` `hide`, `DELETE /{comment}`).
       moderate: ({ secret, platformCommentId, action }) =>
-        moderated(
-          action,
-          action === "delete"
-            ? on(secret, deleteIGComment({ ig_comment_id: platformCommentId }))
-            : on(
-                secret,
-                updateIGComment({ ig_comment_id: platformCommentId, hide: action === "hide" }),
+        action !== "hide" && action !== "unhide" && action !== "delete"
+          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
+          : moderated(
+              action,
+              action === "delete"
+                ? on(secret, deleteIGComment({ ig_comment_id: platformCommentId }))
+                : on(
+                    secret,
+                    updateIGComment({ ig_comment_id: platformCommentId, hide: action === "hide" }),
+                  ),
+            ),
+      // Like / unlike via Facebook Graph API (Facebook Login only; Instagram Login tokens do not expose likes).
+      likeComment: ({ secret, platformCommentId, action }) =>
+        viaLogin(secret)
+          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
+          : (action === "like"
+              ? on(secret, createCommentLikes({ comment_id: platformCommentId })).pipe(
+                  Effect.asVoid,
+                )
+              : on(secret, deleteCommentLikes({ comment_id: platformCommentId })).pipe(
+                  Effect.asVoid,
+                )
+            ).pipe(
+              Effect.catch((failed) =>
+                action === "unlike" &&
+                failed._tag === "Answered" &&
+                refusalOf(failed)._tag === "gone"
+                  ? Effect.void
+                  : Effect.fail(refusedAs(failed)),
               ),
-        ),
+            ),
+      likePost: ({ secret, platformPostId, action }) =>
+        viaLogin(secret)
+          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
+          : (action === "like"
+              ? on(secret, createPostLikes({ post_id: platformPostId })).pipe(Effect.asVoid)
+              : on(secret, deletePostLikes({ post_id: platformPostId })).pipe(Effect.asVoid)
+            ).pipe(
+              Effect.catch((failed) =>
+                action === "unlike" &&
+                failed._tag === "Answered" &&
+                refusalOf(failed)._tag === "gone"
+                  ? Effect.void
+                  : Effect.fail(refusedAs(failed)),
+              ),
+            ),
       messages: {
         ...messages.messages,
         // Instagram Login's webhook subscription to the account's messages (`POST /me/subscribed_apps`), renewed daily, dropped

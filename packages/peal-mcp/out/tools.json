@@ -32990,12 +32990,309 @@
               "enum": [
                 "hide",
                 "unhide",
-                "delete"
+                "delete",
+                "publish",
+                "holdForReview",
+                "reject"
               ]
             }
           },
           "required": [
             "commentId",
+            "action"
+          ],
+          "additionalProperties": true
+        },
+        "consistency": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "strong",
+                "eventual"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "reply": {
+          "type": "null"
+        },
+        "stream": {
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stream": {
+                "type": "string"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "sig": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "stream",
+              "version"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "sig": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "reply",
+        "stream",
+        "version",
+        "commits"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "inbox_ReactToComment_send",
+    "description": "Likes or unlikes a comment on a supported platform (Facebook, Instagram via Facebook Login, X, LinkedIn, Bluesky, TikTok Business). Needs inbox:reply.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "commandId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "commentId": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "like",
+                "unlike"
+              ]
+            }
+          },
+          "required": [
+            "commentId",
+            "action"
+          ],
+          "additionalProperties": true
+        },
+        "consistency": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "strong",
+                "eventual"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "reply": {
+          "type": "null"
+        },
+        "stream": {
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stream": {
+                "type": "string"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "sig": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "stream",
+              "version"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "sig": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "reply",
+        "stream",
+        "version",
+        "commits"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "inbox_ReactToPost_send",
+    "description": "Likes or unlikes a post on a supported platform (Facebook, Instagram via Facebook Login, X, LinkedIn, Bluesky). Needs inbox:reply.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "commandId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "like",
+                "unlike"
+              ]
+            }
+          },
+          "required": [
+            "threadId",
             "action"
           ],
           "additionalProperties": true
@@ -34125,7 +34422,105 @@
                       "enum": [
                         "hide",
                         "unhide",
-                        "delete"
+                        "delete",
+                        "publish",
+                        "holdForReview",
+                        "reject"
+                      ]
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Pending"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "_tag"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Done"
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "_tag",
+                            "at"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Failed"
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "socialAccountUnavailable",
+                                "reconnectNeeded",
+                                "rateLimited",
+                                "platformUnavailable",
+                                "commentGone",
+                                "reviewGone",
+                                "refused",
+                                "tooLong",
+                                "notSent",
+                                "limitReached",
+                                "stranded",
+                                "messagesOff",
+                                "windowClosed",
+                                "conversationGone",
+                                "alreadyAnswered"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "_tag",
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": true
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "status"
+                  ],
+                  "additionalProperties": true
+                },
+                "reaction": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "like",
+                        "unlike"
                       ]
                     },
                     "status": {
@@ -34775,6 +35170,101 @@
                     ],
                     "additionalProperties": true
                   }
+                },
+                "reaction": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "like",
+                        "unlike"
+                      ]
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Pending"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "_tag"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Done"
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "_tag",
+                            "at"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Failed"
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "socialAccountUnavailable",
+                                "reconnectNeeded",
+                                "rateLimited",
+                                "platformUnavailable",
+                                "commentGone",
+                                "reviewGone",
+                                "refused",
+                                "tooLong",
+                                "notSent",
+                                "limitReached",
+                                "stranded",
+                                "messagesOff",
+                                "windowClosed",
+                                "conversationGone",
+                                "alreadyAnswered"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "_tag",
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": true
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "status"
+                  ],
+                  "additionalProperties": true
                 }
               },
               "required": [
@@ -37271,6 +37761,30 @@
           ]
         },
         "delete": {
+          "type": "string",
+          "enum": [
+            "available",
+            "reconnect",
+            "unsupported"
+          ]
+        },
+        "deleteOwn": {
+          "type": "string",
+          "enum": [
+            "available",
+            "reconnect",
+            "unsupported"
+          ]
+        },
+        "likeComment": {
+          "type": "string",
+          "enum": [
+            "available",
+            "reconnect",
+            "unsupported"
+          ]
+        },
+        "likePost": {
           "type": "string",
           "enum": [
             "available",

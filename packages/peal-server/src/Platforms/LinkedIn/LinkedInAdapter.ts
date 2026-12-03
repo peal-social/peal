@@ -35,7 +35,7 @@ import type {
   ReplyCall,
 } from "../Adapter.ts";
 import { CallNotes } from "../CallNotes.ts";
-import { bodyAs, unanswered, unknownOutcome } from "../Exchange.ts";
+import { unanswered, unknownOutcome } from "../Exchange.ts";
 import { MediaFiles, streamOf } from "../MediaFiles.ts";
 import { clientErrors, type OAuthClient, scopesOf, type TokenAnswer } from "../OAuthCode.ts";
 import { type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
@@ -47,11 +47,11 @@ import { Unavailable } from "../Refusal/Unavailable.ts";
 import { answerAs } from "../SdkHttp.ts";
 import {
   authorUrnOf,
-  commentsPage,
   createComment,
   type Failed,
   failedOfAnswer,
   isOrganization,
+  listComments,
   onLinkedIn,
   postUrn,
   put,
@@ -163,18 +163,6 @@ const UploadInstruction = Schema.Struct({
   uploadUrl: Schema.NonEmptyString,
 });
 const UploadInstructions = Schema.NonEmptyArray(UploadInstruction);
-// What the comments' read written by hand (an SDK gap, `LinkedInApi.ts`) gives back.
-const Comments = Schema.Struct({
-  elements: Schema.Array(
-    Schema.Struct({
-      actor: Schema.optional(Schema.String),
-      commentUrn: Schema.optional(Schema.String),
-      id: Schema.optional(Schema.String),
-      created: Schema.optional(Schema.Struct({ time: Schema.optional(Schema.Number) })),
-      message: Schema.optional(Schema.Struct({ text: Schema.optional(Schema.String) })),
-    }),
-  ),
-});
 
 type UploadInstruction = typeof UploadInstruction.Type;
 
@@ -972,19 +960,16 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const account = yield* accountOf(call.grant.secret);
         if (call.kind === "repost" || !isOrganization(account)) return unknown;
         if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* reply(call);
-        const answer = yield* commentsPage(
+        const page = yield* listComments(
           http,
           settings,
           call.grant.secret.accessToken,
           call.platformPostId,
           { start: 0, count: 100 },
         ).pipe(Effect.option);
-        if (Option.isNone(answer) || answer.value.status !== 200) return unknown;
+        if (Option.isNone(page)) return unknown;
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
-        const found = Option.getOrElse(
-          Option.map(bodyAs(Comments)(answer.value), ({ elements }) => elements),
-          () => [],
-        ).filter(
+        const found = (page.value.elements ?? []).filter(
           (comment) =>
             comment.actor === account &&
             (comment.message?.text ?? "") === (call.text ?? "") &&

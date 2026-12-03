@@ -1,6 +1,8 @@
 import {
+  createReplyManageReply,
   createUserThreads,
   createUserThreadsPublish,
+  deleteMedia,
   getContainer,
   getUser,
   listMediaConversation,
@@ -257,7 +259,7 @@ export const threadsInbox = (settings: { readonly hosts: MetaHosts; readonly pol
         Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
       );
 
-    // Threads has no direct messages, private replies or reviews: its adapter has comments only.
+    // Threads supports reading/replying, hiding top-level replies (`manage_reply`), and deleting own replies.
     const adapter = {
       comments: {
         read: readComments,
@@ -268,6 +270,26 @@ export const threadsInbox = (settings: { readonly hosts: MetaHosts; readonly pol
         findComment: ({ platformPostId, ...rest }) =>
           findReply({ ...rest, platformCommentId: platformPostId }),
       },
+      moderate: ({ secret, platformCommentId, action }) =>
+        (action === "delete"
+          ? on(secret, deleteMedia({ threads_media_id: platformCommentId }))
+          : on(
+              secret,
+              createReplyManageReply({
+                threads_reply_id: platformCommentId,
+                hide: action === "hide",
+              }),
+            )
+        ).pipe(
+          Effect.asVoid,
+          Effect.catch((failed) => {
+            if (failed._tag !== "Answered")
+              return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
+            const refusal = refusalOf(failed);
+            if (action === "delete" && refusal._tag === "gone") return Effect.void;
+            return Effect.fail(sendFailedReason(failed));
+          }),
+        ),
     } satisfies InboxAdapter;
     return adapter;
   });

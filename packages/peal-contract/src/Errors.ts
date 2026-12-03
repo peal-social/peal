@@ -1053,3 +1053,25 @@ export class AttachmentNotSupported extends Schema.TaggedError<AttachmentNotSupp
       "Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook.",
   },
 ) {}
+
+export class ReactionUnavailable extends Schema.TaggedError<ReactionUnavailable>()(
+  "ReactionUnavailable",
+  {
+    ...errorEnvelope,
+    standing: Schema.optionalKey(Schema.Literals(["available", "reconnect", "unsupported"])),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes).",
+  },
+) {}
+
+export class ReactionPending extends Schema.TaggedError<ReactionPending>()(
+  "ReactionPending",
+  { ...errorEnvelope, action: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "Another like or unlike action on this target is already in progress.",
+  },
+) {}

@@ -1,4 +1,10 @@
-import { createPosts } from "@distilled.cloud/x/x";
+import {
+  createPosts,
+  deletePosts,
+  hidePostsReply,
+  likePost,
+  unlikePost,
+} from "@distilled.cloud/x/x";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -202,7 +208,49 @@ export const xInbox = (settings: XSettings) =>
         return sent;
       });
 
-    // Comments only: no reviews, messages or private replies here, which the inbox refuses before any call.
+    const actionFailed = (
+      failed: Failed,
+      treatGoneAsDone: boolean,
+    ): Effect.Effect<void, InboxRefused> => {
+      if (failed._tag !== "Answered")
+        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
+      if (failed.status === 401)
+        return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
+      if (failed.status === 429) return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
+      if (
+        failed.status >= 500 ||
+        failed.status === 402 ||
+        kindOf(failed.problem) === "usage-capped"
+      )
+        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
+      if (
+        failed.status === 404 ||
+        kindOf(failed.problem) === "resource-not-found" ||
+        says(failed.problem, "deleted")
+      ) {
+        return treatGoneAsDone
+          ? Effect.void
+          : Effect.fail(InboxRefused.make({ reason: "commentGone" }));
+      }
+      return Effect.fail(InboxRefused.make({ reason: "refused" }));
+    };
+
+    const reactTweet = (secret: Secret, tweetId: string, action: "like" | "unlike") => {
+      const userId = secret.account?.id;
+      if (userId === undefined || userId === "")
+        return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
+      return (
+        action === "like"
+          ? likePost({ id: userId, tweet_id: tweetId })
+          : unlikePost({ id: userId, tweet_id: tweetId })
+      ).pipe(
+        onX(settings.api.origin, secret.accessToken),
+        Effect.provideService(PlatformHttp, http),
+        Effect.asVoid,
+        Effect.catch((failed) => actionFailed(failed, action === "unlike")),
+      );
+    };
+
     const adapter = {
       comments: {
         read: readComments,
@@ -213,6 +261,25 @@ export const xInbox = (settings: XSettings) =>
         findComment: ({ platformPostId, ...rest }) =>
           findReply({ ...rest, platformCommentId: platformPostId }),
       },
+      moderate: ({ secret, platformCommentId, action }) =>
+        action !== "hide" && action !== "unhide" && action !== "delete"
+          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
+          : (action === "delete"
+              ? deletePosts({ id: platformCommentId }).pipe(
+                  onX(settings.api.origin, secret.accessToken),
+                  Effect.asVoid,
+                )
+              : hidePostsReply({ tweet_id: platformCommentId, hidden: action === "hide" }).pipe(
+                  onX(settings.api.origin, secret.accessToken),
+                  Effect.asVoid,
+                )
+            ).pipe(
+              Effect.provideService(PlatformHttp, http),
+              Effect.catch((failed) => actionFailed(failed, action === "delete")),
+            ),
+      likeComment: ({ secret, platformCommentId, action }) =>
+        reactTweet(secret, platformCommentId, action),
+      likePost: ({ secret, platformPostId, action }) => reactTweet(secret, platformPostId, action),
     } satisfies InboxAdapter;
     return adapter;
   });

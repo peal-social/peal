@@ -2132,6 +2132,8 @@ SUBCOMMANDS
   confirm-message     Settles a message whose outcome Peal could not tell: found on the platform, it counts as sent; not found, as never sent. Needs messages:send.
   mark-conversation-read Marks a conversation read in Peal, until someone writes in it again. Needs messages:read.
   moderate-comment    Hides someone's comment under the social account's post, shows it again, or deletes it, where the platform lets an app do it (Facebook Pages and Instagram hide and delete, YouTube and Bluesky hide). Needs inbox:reply.
+  react-to-comment    Likes or unlikes a comment on a supported platform (Facebook, Instagram via Facebook Login, X, LinkedIn, Bluesky, TikTok Business). Needs inbox:reply.
+  react-to-post       Likes or unlikes a post on a supported platform (Facebook, Instagram via Facebook Login, X, LinkedIn, Bluesky). Needs inbox:reply.
   archive-review      Sets a review aside: it needs no answer. Needs inbox:reply.
   open-review         Brings an archived review back among those that wait. Needs inbox:reply.
   withdraw-review-reply Takes the location's reply off a review, in person only. Google keeps one reply a review; the next read shows it gone. Needs inbox:reply.
@@ -2523,7 +2525,49 @@ FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
   --command-id string     
   --comment-id string     Required.
-  --action choice         Required. (choices: hide, unhide, delete)
+  --action choice         Required. (choices: hide, unhide, delete, publish, holdForReview, reject)
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox react-to-comment --help
+DESCRIPTION
+  Likes or unlikes a comment on a supported platform (Facebook, Instagram via Facebook Login, X, LinkedIn, Bluesky, TikTok Business). Needs inbox:reply.
+
+USAGE
+  peal inbox react-to-comment [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --comment-id string     Required.
+  --action choice         Required. (choices: like, unlike)
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox react-to-post --help
+DESCRIPTION
+  Likes or unlikes a post on a supported platform (Facebook, Instagram via Facebook Login, X, LinkedIn, Bluesky). Needs inbox:reply.
+
+USAGE
+  peal inbox react-to-post [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --thread-id string      Required.
+  --action choice         Required. (choices: like, unlike)
   --consistency choice    (choices: strong, eventual)
 
 GLOBAL FLAGS

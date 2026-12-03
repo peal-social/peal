@@ -13,6 +13,7 @@ import { Stopping } from "./Automation/Stopping.decision.ts";
 import { RuleTelling, RuleTellingLive } from "./Automation/Telling.policy.ts";
 import { Triggering, TriggeringLive } from "./Automation/Triggering.policy.ts";
 import { Comment } from "./Comment/Comment.aggregate.ts";
+import { CommentReaction, CommentReactionLive } from "./Comment/CommentReaction.policy.ts";
 import { Comments, CommentsLive } from "./Comment/Comments.query.ts";
 import { Delivery, DeliveryLive } from "./Comment/Delivery.saga.ts";
 import { Dispatch, DispatchLive } from "./Comment/Dispatch.policy.ts";
@@ -83,6 +84,7 @@ import {
   PostCommentDispatchLive,
 } from "./Thread/PostCommentDispatch.policy.ts";
 import { PostCommentRefund, PostCommentRefundLive } from "./Thread/PostCommentRefund.policy.ts";
+import { PostReaction, PostReactionLive } from "./Thread/PostReaction.policy.ts";
 import { Removal, RemovalLive } from "./Thread/Removal.policy.ts";
 import { Schedule, ScheduleLive } from "./Thread/Schedule.projection.ts";
 import { Telling, TellingLive } from "./Thread/Telling.policy.ts";
@@ -154,6 +156,8 @@ export class Inbox extends Domain.Model(
       ConversationRemoval,
       Enlisting,
       Moderation,
+      CommentReaction,
+      PostReaction,
       Withdrawal,
     ],
     projections: [Schedule, Marking, Matching, ReviewDoubts, MailboxSchedule, Reading],
@@ -255,6 +259,8 @@ export const InboxHandlers = Layer.mergeAll(
   PrivateDeliveryLive,
   MessageDeliveryLive,
   ModerationLive,
+  CommentReactionLive,
+  PostReactionLive,
   WithdrawalLive,
   AutomationsLive,
   ReviewsLive,

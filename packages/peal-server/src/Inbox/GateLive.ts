@@ -9,7 +9,12 @@ import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
 import { Gate, ReplyRefused } from "peal-domain-inbox/Gate.external";
-import { moderationAllowed, Platform as InboxPlatform } from "peal-domain-inbox/Platform";
+import {
+  likeCommentAllowed,
+  likePostAllowed,
+  moderationAllowed,
+  Platform as InboxPlatform,
+} from "peal-domain-inbox/Platform";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
@@ -328,7 +333,7 @@ export const GateLive = Gate.toLayer(
         asGate(
           inbox.through(args.socialAccountId, ({ adapter, secret, platform }) =>
             Effect.gen(function* () {
-              if (adapter.moderate === undefined || !moderationAllowed(platform, args.action)) {
+              if (adapter.moderate === undefined) {
                 return yield* refused("platformUnavailable");
               }
               const [fact] = yield* comments.facts([args.commentId]);
@@ -337,9 +342,48 @@ export const GateLive = Gate.toLayer(
                 if (args.action === "delete") return {};
                 return yield* refused("commentGone");
               }
+              if (!moderationAllowed(platform, args.action, fact.fromSocialAccount)) {
+                return yield* refused("platformUnavailable");
+              }
               yield* adapter.moderate({
                 secret,
                 platformCommentId: fact.platformCommentId,
+                action: args.action,
+              });
+              return {};
+            }),
+          ),
+        ),
+      reactComment: (args) =>
+        asGate(
+          inbox.through(args.socialAccountId, ({ adapter, secret, platform }) =>
+            Effect.gen(function* () {
+              if (adapter.likeComment === undefined || !likeCommentAllowed(platform)) {
+                return yield* refused("platformUnavailable");
+              }
+              const [fact] = yield* comments.facts([args.commentId]);
+              if (fact === undefined) return yield* refused("commentGone");
+              yield* adapter.likeComment({
+                secret,
+                platformCommentId: fact.platformCommentId,
+                action: args.action,
+              });
+              return {};
+            }),
+          ),
+        ),
+      reactPost: (args) =>
+        asGate(
+          inbox.through(args.socialAccountId, ({ adapter, secret, platform }) =>
+            Effect.gen(function* () {
+              if (adapter.likePost === undefined || !likePostAllowed(platform)) {
+                return yield* refused("platformUnavailable");
+              }
+              const row = yield* threads.get(args.threadId);
+              if (Option.isNone(row)) return yield* refused("commentGone");
+              yield* adapter.likePost({
+                secret,
+                platformPostId: row.value.platformPostId,
                 action: args.action,
               });
               return {};

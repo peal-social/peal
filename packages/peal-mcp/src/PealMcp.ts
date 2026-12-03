@@ -136,6 +136,8 @@ export const inboxTools = [
   "SendMessage",
   "MarkConversationRead",
   "ModerateComment",
+  "ReactToComment",
+  "ReactToPost",
   "ArchiveReview",
   "OpenReview",
   "Handling.get",
