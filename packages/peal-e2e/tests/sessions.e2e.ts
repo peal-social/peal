@@ -92,17 +92,8 @@ describe("the sessions list", () => {
       .getByRole("button", "Sign out everywhere else")
       .tap();
 
-    const confirmation = screen.getByRole(
-      "alertdialog",
-      "Sign out of every other session?"
-    );
-
-    await confirmation.getByRole("button", "Sign out everywhere else").tap();
-    await expect(confirmation).toBeHidden();
     await expect(
-      screen
-        .getByRole("region", "Notifications")
-        .getByText("Every other session is signed out.")
+      screen.getByText("Every other session is signed out.")
     ).toBeVisible({ timeout: 15_000 });
     expect(await sessionLives(app.baseUrl, elsewhere)).toBe(false);
     await expect(screen.getByText(notFresh)).toBeVisible();
@@ -153,8 +144,7 @@ describe("the sessions list", () => {
     // page loaded anew has none.
     await browser.evaluate("window.pealSamePage = true");
 
-    await screen.getByRole("button", "Account of Sam Example").tap();
-    await screen.getByRole("menuitem", "Sign out").tap();
+    await screen.getByRole("button", "Sign out").tap();
     await expect(browser).toHaveURL(/\/login/u, { timeout: 30_000 });
     expect(await browser.evaluate("'pealSamePage' in window")).toBe(false);
 

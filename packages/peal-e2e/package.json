@@ -18,7 +18,6 @@
     "effect": "4.2.0",
     "peal-domain-access": "workspace:*",
     "peal-domain-media": "workspace:*",
-    "peal-domain-publishing": "workspace:*",
     "peal-domain-shared": "workspace:*",
     "typescript": "7.0.2"
   }

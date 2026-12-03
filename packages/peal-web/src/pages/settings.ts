@@ -27,7 +27,7 @@ import {
   ShortLinksUI,
   WebhooksUI,
 } from "#api/domain-ui.ts";
-import { loadAnew } from "#app-context.ts";
+import { loadAnew, ShowToastCommand } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
 import { authClient } from "#auth/client.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -597,6 +597,173 @@ export const renderAccountProfilePage = <Msg>(
     ),
   );
 };
+
+const AccountSecuritySession = Schema.Struct({
+  id: Schema.String,
+  userAgent: Schema.NullOr(Schema.String),
+});
+
+const AccountSecurityMsg = UiSchema.TaggedEnum({
+  ClickedRevokeOthers: {},
+  ClickedSignInAgain: {},
+  Loaded: {
+    fresh: Schema.Boolean,
+    sessions: Schema.Array(AccountSecuritySession),
+  },
+  RevokedOthers: {},
+  RevokeFailed: { message: Schema.String },
+});
+
+const loadSessionsCmd = Command.make("AccountSecurity/Load", {}, () =>
+  Effect.promise(async () => {
+    try {
+      const res = await authClient.listSessions();
+
+      if (res.error) {
+        const code = String(res.error.code ?? "").toUpperCase();
+        const fresh = !(
+          res.error.status === 403 ||
+          code.includes("FRESH") ||
+          String(res.error.message ?? "")
+            .toLowerCase()
+            .includes("fresh")
+        );
+
+        return AccountSecurityMsg.Loaded({ fresh, sessions: [] });
+      }
+
+      const list = Array.isArray(res.data)
+        ? res.data.map((s) => ({
+            id: String(s.id ?? ""),
+            userAgent: typeof s.userAgent === "string" ? s.userAgent : null,
+          }))
+        : [];
+
+      return AccountSecurityMsg.Loaded({ fresh: true, sessions: list });
+    } catch {
+      return AccountSecurityMsg.Loaded({ fresh: true, sessions: [] });
+    }
+  }),
+);
+
+const revokeOtherSessionsCmd = Command.make("AccountSecurity/RevokeOthers", {}, () =>
+  Effect.promise(async () => {
+    const res = await authClient.revokeOtherSessions();
+
+    return res.error
+      ? AccountSecurityMsg.RevokeFailed({
+          message: res.error.message ?? "Failed to sign out other sessions.",
+        })
+      : AccountSecurityMsg.RevokedOthers();
+  }),
+);
+
+const signInAgainCmd = Command.make(
+  "AccountSecurity/SignInAgain",
+  { args: Schema.Struct({ next: Schema.String }) },
+  ({ next }) =>
+    Effect.sync(() => {
+      loadAnew(`/login?next=${encodeURIComponent(next)}`);
+    }),
+);
+
+export const AccountSecurityPage = Html.component({
+  message: AccountSecurityMsg,
+  model: Schema.Struct({
+    error: Schema.NullOr(Schema.String),
+    fresh: Schema.Boolean,
+    loaded: Schema.Boolean,
+    revoking: Schema.Boolean,
+    sessions: Schema.Array(AccountSecuritySession),
+  }),
+  name: "AccountSecurityPage",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    pathname: Schema.String,
+  }),
+}).make({
+  init: ($) =>
+    $.set({
+      error: null,
+      fresh: true,
+      loaded: false,
+      revoking: false,
+      sessions: [],
+    }).run(loadSessionsCmd.make()),
+  update: {
+    ClickedRevokeOthers: ($) =>
+      $.model.revoking
+        ? $.model
+        : $.evolve({ error: null, revoking: true }).run(revokeOtherSessionsCmd.make()),
+    ClickedSignInAgain: ($) =>
+      $.run(signInAgainCmd.make({ next: $.props.pathname }).pipe(Command.asNoop)),
+    Loaded: ($, { fresh, sessions }) => $.evolve({ fresh, loaded: true, sessions }),
+    RevokedOthers: ($) =>
+      $.evolve({ revoking: false }).run(
+        ShowToastCommand.make({
+          id: "sessions-revoked",
+          title: "Every other session is signed out.",
+          type: "success",
+        }).pipe(Command.asNoop),
+      ),
+    RevokeFailed: ($, { message }) => $.evolve({ error: message, revoking: false }),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return uiSettingsPage(
+      h,
+      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      uiSettingsGroup(
+        h,
+        { title: tr.t("WorkspaceShell.pages.accountSecurity") },
+        uiSettingsCard(
+          h,
+          uiSettingsCardBody(
+            h,
+            !model.loaded
+              ? uiSkeleton(h, "h-16 w-full")
+              : !model.fresh
+                ? h.div.class("flex flex-col gap-3").children(
+                    h.p
+                      .class("text-sm text-muted-foreground")
+                      .children(
+                        "This list shows only for a short while after you sign in. Sign in again to see it.",
+                      ),
+                    h.div.class("flex flex-wrap items-center gap-2").children(
+                      uiButton(h, {
+                        onPress: AccountSecurityMsg.ClickedSignInAgain(),
+                        size: "sm",
+                      }).children("Sign in again"),
+                      uiButton(h, {
+                        disabled: model.revoking,
+                        onPress: AccountSecurityMsg.ClickedRevokeOthers(),
+                        size: "sm",
+                        variant: "outline",
+                      }).children("Sign out everywhere else"),
+                    ),
+                  )
+                : h.div.class("flex flex-col gap-3").children(
+                    h.div.class("flex items-center justify-between gap-2").children(
+                      h.span.class("text-sm font-medium text-foreground").children("This session"),
+                      uiButton(h, {
+                        disabled: model.revoking,
+                        onPress: AccountSecurityMsg.ClickedRevokeOthers(),
+                        size: "sm",
+                        variant: "outline",
+                      }).children("Sign out everywhere else"),
+                    ),
+                    model.sessions.length > 0 &&
+                      h.p
+                        .class("text-xs text-muted-foreground")
+                        .children(`${model.sessions.length} active session(s)`),
+                  ),
+          ),
+        ),
+      ),
+    );
+  },
+});
 
 export const renderGenericSettingsPage = <Msg>(
   h: Html.H<Msg>,

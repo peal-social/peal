@@ -3,6 +3,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Plus, Trash2 } from "lucide";
+import { Body } from "peal-domain-blogs/Article/Body";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
@@ -19,6 +20,7 @@ import {
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { BlogsUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizePath } from "#routes.ts";
 import { PealTiptap } from "#ui/widgets.ts";
@@ -84,12 +86,15 @@ export const BlogsPage = Html.component({
           return uiListFrame(
             h,
             ...sites.map((site) =>
-              h.a
+              h.div
                 .key(site.socialAccountId)
-                .attr("href", localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale))
                 .class("flex items-center justify-between px-4 py-3 text-sm hover:bg-muted/40")
                 .children(
-                  h.span
+                  h.a
+                    .attr(
+                      "href",
+                      localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale),
+                    )
                     .class("inline-flex items-center gap-2 font-medium text-foreground")
                     .children(
                       platformMark(h, site.platform, "size-4 shrink-0"),
@@ -123,8 +128,7 @@ export const BlogChannelPage = Html.component({
       args: ({ props }) => ({
         input: {
           socialAccountId: SocialAccountId.make(props.channelId),
-          workspaceId: WorkspaceId.make(props.workspaceId),
-        } as never,
+        },
       }),
       query: BlogsUI.List,
     },
@@ -172,19 +176,19 @@ export const BlogChannelPage = Html.component({
           return uiListFrame(
             h,
             ...items.map((article) =>
-              h.a
+              h.div
                 .key(article.articleId)
-                .attr(
-                  "href",
-                  localizePath(
-                    `/${h.props.workspaceId}/blogs/${h.props.channelId}/${article.articleId}`,
-                    h.props.locale,
-                  ),
-                )
                 .class("flex items-center justify-between px-4 py-3 text-sm hover:bg-muted/40")
                 .children(
-                  h.span
-                    .class("truncate font-medium text-foreground")
+                  h.a
+                    .attr(
+                      "href",
+                      localizePath(
+                        `/${h.props.workspaceId}/blogs/${h.props.channelId}/${article.articleId}`,
+                        h.props.locale,
+                      ),
+                    )
+                    .class("truncate font-medium text-foreground hover:underline")
                     .children(article.title || tr.t("Articles.list.untitled")),
                   uiBadge(h, article.status, "secondary"),
                 ),
@@ -210,6 +214,29 @@ const ArticleMsg = UiSchema.TaggedEnum({
   Saved: { articleId: Schema.String },
 });
 
+const decodeArticleBody = Schema.decodeUnknownOption(Body);
+
+const emptyBody: Body = { content: [], type: "doc" };
+
+const bodyFromHtml = (html: string): Body => {
+  const plain = html
+    .replace(/<[^>]+>/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+
+  if (plain === "") {
+    return emptyBody;
+  }
+
+  return Option.getOrElse(
+    decodeArticleBody({
+      content: [{ content: [{ text: plain, type: "text" }], type: "paragraph" }],
+      type: "doc",
+    }),
+    () => emptyBody,
+  );
+};
+
 const newArticleId = (): string =>
   `art_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
 
@@ -228,6 +255,13 @@ export const ArticleEditorPage = Html.component({
     locale: Schema.Literals(["en", "fr"]),
     workspaceId: Schema.String,
   }),
+  queries: {
+    details: {
+      args: ({ props }) =>
+        props.articleId === null ? undefined : { key: props.articleId as never },
+      query: BlogsUI.Details,
+    },
+  },
 }).make({
   init: () => ({ error: null, html: "", submitting: false, title: "" }),
   update: {
@@ -261,9 +295,16 @@ export const ArticleEditorPage = Html.component({
           BlogsUI.CreateArticle.make({
             input: {
               articleId: id,
-              bodyHtml: $.model.html,
+              content: {
+                body: bodyFromHtml($.model.html),
+                categories: [],
+                coverId: null,
+                excerpt: null,
+                siteStatus: "publish",
+                tags: [],
+                title: $.model.title.trim(),
+              },
               socialAccountId: SocialAccountId.make($.props.channelId),
-              title: $.model.title.trim(),
               workspaceId: WorkspaceId.make($.props.workspaceId),
             } as never,
           }).pipe(
@@ -279,8 +320,15 @@ export const ArticleEditorPage = Html.component({
         BlogsUI.EditArticle.make({
           input: {
             articleId: id,
-            bodyHtml: $.model.html,
-            title: $.model.title.trim(),
+            content: {
+              body: bodyFromHtml($.model.html),
+              categories: [],
+              coverId: null,
+              excerpt: null,
+              siteStatus: "publish",
+              tags: [],
+              title: $.model.title.trim(),
+            },
           } as never,
         }).pipe(
           Command.match({
@@ -305,6 +353,10 @@ export const ArticleEditorPage = Html.component({
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
     Saved: ($, { articleId }) =>
       $.evolve({ submitting: false }).run(
+        ShowToastCommand.make({
+          id: `article-saved-${articleId}`,
+          title: createTranslator($.props.locale).t("Articles.editor.saved"),
+        }).pipe(Command.asNoop),
         Router.push(
           AppRoute,
           AppRoute.WorkspaceBlogArticle({
@@ -319,6 +371,25 @@ export const ArticleEditorPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+
+    if (h.props.articleId !== null && AsyncResult.isSuccess(h.queries.details)) {
+      const state = h.queries.details.value.state;
+
+      if (Option.isSome(state) && state.value._tag === "Created") {
+        const ownerChannel = state.value.socialAccountId;
+
+        if (ownerChannel !== h.props.channelId && typeof globalThis.window !== "undefined") {
+          const target = localizePath(
+            `/${h.props.workspaceId}/blogs/${ownerChannel}/${h.props.articleId}`,
+            h.props.locale,
+          );
+
+          if (globalThis.window.location.pathname !== target) {
+            globalThis.window.history.replaceState(null, "", target);
+          }
+        }
+      }
+    }
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
       model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),

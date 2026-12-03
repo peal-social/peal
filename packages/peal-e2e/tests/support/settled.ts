@@ -13,7 +13,7 @@ export const settled = `(() => {
 
   return (
     main !== null &&
-    Object.keys(main).some((key) => key.startsWith("__reactFiber$")) &&
+    document.documentElement.dataset.pealHydrated === "true" &&
     main.querySelector('[aria-busy="true"]') === null
   );
 })()`;

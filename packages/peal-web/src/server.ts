@@ -228,6 +228,38 @@ const handleRequest = async (
     return;
   }
 
+  if (/^(?:\/fr)?\/admin(?:\/|$)/u.test(pathname)) {
+    const base = Effect.runSync(serverUrl).replace(/\/+$/u, "");
+    const cookie = webRequest.headers.get("cookie");
+    const sessionRes = await fetch(`${base}/api/auth/get-session`, {
+      headers: cookie === null ? {} : { cookie },
+    }).catch(() => null);
+
+    const sessionData =
+      sessionRes !== null && sessionRes.ok
+        ? ((await sessionRes.json().catch(() => null)) as {
+            readonly user?: { readonly role?: string | null };
+          } | null)
+        : null;
+
+    const isAdmin = sessionData?.user?.role?.split(",").some((r) => r.trim() === "admin") ?? false;
+
+    if (!isAdmin) {
+      const rendered404 = await ssrModule.handler(webRequest);
+
+      await sendWebResponse(
+        res,
+        applySecurityHeaders(
+          new Response(rendered404.body, { headers: rendered404.headers, status: 404 }),
+          pathname,
+          isProduction,
+        ),
+      );
+
+      return;
+    }
+  }
+
   const rendered = await ssrModule.handler(webRequest);
 
   await sendWebResponse(res, applySecurityHeaders(rendered, pathname, isProduction));

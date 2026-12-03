@@ -158,10 +158,40 @@ export const AgentPage = Html.component({
         h.div.class("flex-1 overflow-y-auto").children(
           model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
           h.props.chatId === null
-            ? uiEmptyState(h, {
-                description: tr.t("Agent.welcomeLine"),
-                title: tr.t("Agent.welcome"),
-              })
+            ? h.div.class("flex flex-col gap-6").children(
+                uiEmptyState(h, {
+                  description: tr.t("Agent.welcomeLine"),
+                  title: tr.t("Agent.welcome"),
+                }),
+                h.section
+                  .attrs({
+                    "aria-label": tr.t("Agent.examples.title"),
+                    role: "region",
+                  })
+                  .class("mx-auto grid w-full max-w-2xl gap-2 sm:grid-cols-3")
+                  .children(
+                    ...(["plan", "draft", "comments"] as const).map((key) =>
+                      h.button
+                        .key(key)
+                        .attr("type", "button")
+                        .on(
+                          "click",
+                          AgentMsg.ChangedPrompt({ value: tr.t(`Agent.examples.${key}.prompt`) }),
+                        )
+                        .class(
+                          "flex flex-col gap-1 rounded-xl border border-border bg-card p-3 text-left text-xs transition-colors hover:bg-accent cursor-pointer",
+                        )
+                        .children(
+                          h.span
+                            .class("font-medium text-foreground")
+                            .children(tr.t(`Agent.examples.${key}.title`)),
+                          h.span
+                            .class("text-muted-foreground")
+                            .children(tr.t(`Agent.examples.${key}.line`)),
+                        ),
+                    ),
+                  ),
+              )
             : h.p.class("text-sm text-muted-foreground").children(h.props.chatId),
         ),
         h.form

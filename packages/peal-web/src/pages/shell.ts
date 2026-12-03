@@ -18,6 +18,7 @@ import {
   LogOut,
   Megaphone,
   Menu as MenuIcon,
+  Minus,
   PenSquare,
   Plus,
   Radio,
@@ -27,6 +28,7 @@ import {
   Sparkles,
   Users,
   Webhook,
+  X,
 } from "lucide";
 import type { IconNode } from "lucide";
 import { icon } from "peal-ui/effect/icon";
@@ -170,6 +172,9 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly permissions: readonly string[];
   readonly unreadNotifications: number;
   readonly mobileMenuOpen: boolean;
+  readonly agentPanelOpen?: boolean;
+  readonly onToggleAgentPanel?: Msg;
+  readonly onCloseAgentPanel?: Msg;
   readonly onToggleMobileMenu: Msg;
   readonly onSignOut: Msg;
   readonly onOpenCommandMenu?: Msg;
@@ -417,19 +422,29 @@ export const workspaceFrame = <Msg, R = never>(
                   size: "icon-sm",
                   variant: "ghost",
                 }).children(icon(h, MenuIcon, "size-4")),
-                ...nav.breadcrumb.trail.map((crumb) =>
-                  h.span
-                    .key(crumb)
-                    .class("inline-flex items-center gap-1 text-sm text-muted-foreground")
-                    .children(
-                      h.a
-                        .attr("href", linkHref(crumbHrefOf(options.workspaceId, crumb, nav.site)))
-                        .class("hover:text-foreground")
-                        .children(pageLabel(crumb)),
-                      icon(h, ChevronRight, "size-3.5"),
+                h.nav
+                  .attr("aria-label", options.tr.t("WorkspaceShell.breadcrumb"))
+                  .class("flex min-w-0 items-center gap-1")
+                  .children(
+                    ...nav.breadcrumb.trail.map((crumb) =>
+                      h.span
+                        .key(crumb)
+                        .class("inline-flex items-center gap-1 text-sm text-muted-foreground")
+                        .children(
+                          h.a
+                            .attr(
+                              "href",
+                              linkHref(crumbHrefOf(options.workspaceId, crumb, nav.site)),
+                            )
+                            .class("hover:text-foreground")
+                            .children(pageLabel(crumb)),
+                          icon(h, ChevronRight, "size-3.5"),
+                        ),
                     ),
-                ),
-                h.h1.class("truncate text-sm font-semibold text-foreground").children(activeTitle),
+                    h.h1
+                      .class("truncate text-sm font-semibold text-foreground")
+                      .children(activeTitle),
+                  ),
               ),
               options.actions !== undefined &&
                 h.div.class("flex shrink-0 items-center gap-1.5").children(options.actions),
@@ -502,12 +517,18 @@ export const workspaceFrame = <Msg, R = never>(
               "inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground",
             )
             .children(icon(h, HelpCircle, "size-3.5"), options.tr.t("WorkspaceShell.docs")),
-          h.a
-            .attr("href", linkHref(`/${options.workspaceId}/agent`))
-            .class(
-              "inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground",
-            )
-            .children(icon(h, Bot, "size-3.5"), options.tr.t("WorkspaceShell.pages.agent")),
+          options.onToggleAgentPanel !== undefined
+            ? uiButton(h, {
+                onPress: options.onToggleAgentPanel,
+                size: "xs",
+                variant: "ghost",
+              }).children(icon(h, Bot, "size-3.5"), options.tr.t("WorkspaceShell.pages.agent"))
+            : h.a
+                .attr("href", linkHref(`/${options.workspaceId}/agent`))
+                .class(
+                  "inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground",
+                )
+                .children(icon(h, Bot, "size-3.5"), options.tr.t("WorkspaceShell.pages.agent")),
           uiButton(h, {
             onPress: options.onSignOut,
             size: "xs",
@@ -515,5 +536,57 @@ export const workspaceFrame = <Msg, R = never>(
           }).children(icon(h, LogOut, "size-3.5"), options.tr.t("UserMenu.signOut")),
         ),
       ),
+    options.agentPanelOpen === true &&
+      h.section
+        .attrs({
+          "aria-label": "Peal's agent",
+          role: "region",
+        })
+        .class(
+          "fixed right-4 bottom-14 z-40 flex h-[420px] w-full max-w-sm flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg",
+        )
+        .children(
+          h.div
+            .class("flex h-11 shrink-0 items-center justify-between border-b border-border px-3")
+            .children(
+              h.span
+                .class("inline-flex items-center gap-2 text-xs font-semibold text-foreground")
+                .children(
+                  icon(h, Bot, "size-4 text-brand"),
+                  options.tr.t("WorkspaceShell.pages.agent"),
+                ),
+              h.div.class("flex items-center gap-1").children(
+                options.onToggleAgentPanel !== undefined &&
+                  uiButton(h, {
+                    ariaLabel: "Minimize",
+                    onPress: options.onToggleAgentPanel,
+                    size: "icon-xs",
+                    variant: "ghost",
+                  }).children(icon(h, Minus, "size-3.5")),
+                options.onCloseAgentPanel !== undefined &&
+                  uiButton(h, {
+                    ariaLabel: "Close",
+                    onPress: options.onCloseAgentPanel,
+                    size: "icon-xs",
+                    variant: "ghost",
+                  }).children(icon(h, X, "size-3.5")),
+              ),
+            ),
+          h.div
+            .class("flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center")
+            .children(
+              h.p
+                .class("text-sm font-semibold text-foreground")
+                .children(options.tr.t("Agent.welcome")),
+              h.p
+                .class("text-xs text-muted-foreground")
+                .children(options.tr.t("Agent.welcomeLine")),
+              uiLinkButton(h, {
+                href: linkHref(`/${options.workspaceId}/agent`),
+                size: "sm",
+                variant: "outline",
+              }).children(options.tr.t("WorkspaceShell.pages.agent")),
+            ),
+        ),
   );
 };

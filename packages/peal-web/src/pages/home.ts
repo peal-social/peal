@@ -56,9 +56,14 @@ export const WorkspaceHomePage = Html.component({
       // Quickstart cards
       h.div.class("grid gap-4 sm:grid-cols-3").children(
         uiCard(h).children(
-          h.div
+          h.h2
             .class("flex items-center gap-2 font-medium text-foreground")
-            .children(icon(h, Radio, "size-4 text-brand"), tr.t("WorkspaceShell.pages.channels")),
+            .children(
+              icon(h, Radio, "size-4 text-brand"),
+              accounts !== undefined && accounts !== null && accounts.length === 0
+                ? tr.t("WorkspaceHome.channels.title")
+                : tr.t("WorkspaceShell.pages.channels"),
+            ),
           h.p.class("text-xs text-muted-foreground").children(
             accounts === undefined
               ? tr.t("WorkspaceHome.channels.title")

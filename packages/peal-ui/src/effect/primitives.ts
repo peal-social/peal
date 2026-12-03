@@ -500,7 +500,10 @@ const uiEmptyState = <Msg, R = never>(
       )
     )
     .children(
-      h.p.class(emptyStateTitleClass).children(options.title),
+      h.h2
+        .attr("data-slot", "empty-state-title")
+        .class(emptyStateTitleClass)
+        .children(options.title),
       options.description !== undefined &&
         h.p.class(emptyStateDescriptionClass).children(options.description),
       options.action !== undefined &&

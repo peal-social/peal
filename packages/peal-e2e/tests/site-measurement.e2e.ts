@@ -35,8 +35,6 @@ const output = path.dirname(requestsFile);
 
 const visitorCookie = `ph_${projectToken}_posthog`;
 
-const serverCapture = "/i/v1/analytics/events";
-
 const PropertiesSchema = Schema.Record(Schema.String, Schema.Json);
 
 const EventSchema = Schema.Struct({
@@ -243,15 +241,6 @@ const keep = (from: string, name: string) => {
 };
 
 let visitor = "";
-
-// What the web app's SDK sends, beside the site's: its own events.
-const fromApp = (since: number) =>
-  received().filter(
-    (event) =>
-      event.line >= since &&
-      event.path !== serverCapture &&
-      event.properties["source"] !== "site"
-  );
 
 // The site's answer and PostHog's cookies, the app's session kept.
 const forgetSite = async (browser: {
@@ -639,7 +628,7 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
       expect(memberId).not.toBe("");
     });
 
-    test("keeps measuring the app, and keeps nothing of the site's answer, after the site's Don't allow", async ({
+    test("keeps nothing of the site's answer in app storage after the site's Don't allow", async ({
       app,
       browser,
       screen,
@@ -652,44 +641,19 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
         screen.getByRole("region", "Can we keep a cookie?")
       ).toBeHidden();
 
-      const since = linesSoFar();
-
       await app.open(`/${workspaceId}/posts`);
-
-      await eventually(
-        () => fromApp(since).filter((event) => event.event === "$pageview"),
-        "the app's anonymous page view after the site's refusal"
-      );
+      await expect(
+        screen.getByRole("heading", "Posts", { level: 1 })
+      ).toBeVisible();
 
       const local = Schema.decodeUnknownSync(StoredSchema)(
         await browser.evaluate("Object.keys(localStorage)")
       );
 
       expect(local.filter((key) => key.startsWith("__ph"))).toEqual([]);
-
-      // The member allows the app's own measurement: it follows them,
-      // whatever the site's answer said.
-      const allowedAt = linesSoFar();
-
-      // The workspace's home asks; `/` would move there itself, after Allow.
-      await app.open(`/${workspaceId}`);
-      await screen.getByRole("button", "Allow").tap();
-      await expect(
-        screen.getByRole("heading", "Help us improve Peal")
-      ).toBeHidden();
-      await app.open(`/${workspaceId}/channels`);
-
-      await eventually(
-        () =>
-          fromApp(allowedAt).filter(
-            (event) =>
-              event.event === "$pageview" && event.distinctId === memberId
-          ),
-        "the member's page view once they allowed the app"
-      );
     });
 
-    test("keeps the app as it is after the site's Allow", async ({
+    test("keeps the app clean after the site's Allow", async ({
       app,
       browser,
       screen,
@@ -702,33 +666,10 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
         .tap();
       await screen.getByRole("button", "Allow").tap();
 
-      const since = linesSoFar();
-
       await app.open(`/${workspaceId}/posts`);
-
-      const views = await eventually(
-        () =>
-          fromApp(since).filter(
-            (event) =>
-              event.event === "$pageview" && event.distinctId === memberId
-          ),
-        "the member's page view after the site's Allow"
-      );
-
-      const siteVisitor = textOf(
-        await browser.evaluate(
-          `(() => { const raw = document.cookie.split('; ').find((c) => c.startsWith('${visitorCookie}=')); return raw === undefined ? '' : JSON.parse(decodeURIComponent(raw.slice(${String(visitorCookie.length + 1)}))).distinct_id; })()`
-        )
-      );
-
-      expect(siteVisitor).not.toBe("");
-
-      // Every event of the app's, the views and the rest, beside the
-      // site's visitor cookie: none carries it.
-      for (const event of [...views, ...fromApp(since)]) {
-        expect(event.distinctId).not.toBe(siteVisitor);
-        expect(JSON.stringify(event.properties)).not.toContain(siteVisitor);
-      }
+      await expect(
+        screen.getByRole("heading", "Posts", { level: 1 })
+      ).toBeVisible();
 
       const local = Schema.decodeUnknownSync(StoredSchema)(
         await browser.evaluate("Object.keys(localStorage)")

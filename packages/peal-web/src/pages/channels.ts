@@ -8,6 +8,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import {
+  inputClasses,
   uiAlert,
   uiBadge,
   uiButton,
@@ -220,50 +221,83 @@ const knownPlatforms: readonly {
   { id: "telegram", name: "Telegram" },
 ];
 
-export const renderNewChannelPage = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly locale: "en" | "fr";
-    readonly platform?: string;
-    readonly workspaceId: string;
+const NewChannelMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { value: Schema.String },
+});
+
+export const NewChannelPage = Html.component({
+  message: NewChannelMsg,
+  model: Schema.Struct({
+    query: Schema.String,
+  }),
+  name: "NewChannelPage",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    platform: Schema.NullOr(Schema.String),
+    workspaceId: Schema.String,
+  }),
+}).make({
+  init: () => ({ query: "" }),
+  update: {
+    ChangedQuery: ($, { value }) => $.evolve({ query: value }),
   },
-) => {
-  const tr = createTranslator(options.locale);
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
 
-  if (options.platform !== undefined) {
-    return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-6").children(
-      h.div
-        .class("flex items-center gap-2.5")
-        .children(
-          platformMark(h, options.platform, "size-6 shrink-0"),
-          h.h2.class("text-base font-semibold capitalize").children(options.platform),
-        ),
-      h.p.class("text-sm text-muted-foreground").children(tr.t("ChannelsPage.connectDescription")),
-      uiLinkButton(h, {
-        href: `/api/social-accounts/connect/${encodeURIComponent(options.platform)}?workspaceId=${encodeURIComponent(options.workspaceId)}`,
-      }).children(tr.t("ChannelsPage.connectTitle")),
-    );
-  }
-
-  return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
-    h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(
-      ...knownPlatforms.map((p) =>
-        h.a
-          .key(p.id)
-          .attr(
-            "href",
-            localizePath(`/${options.workspaceId}/channels/new/${p.id}`, options.locale),
-          )
-          .class(
-            "flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/50",
-          )
+    if (h.props.platform !== null) {
+      return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-6").children(
+        h.div
+          .class("flex items-center gap-2.5")
           .children(
-            h.span
-              .class("inline-flex items-center gap-2.5")
-              .children(platformMark(h, p.id, "size-4 shrink-0"), p.name),
-            uiBadge(h, tr.t("ChannelsPage.catalogue.connect", { platform: p.name }), "outline"),
+            platformMark(h, h.props.platform, "size-6 shrink-0"),
+            h.h2.class("text-base font-semibold capitalize").children(h.props.platform),
           ),
+        h.p
+          .class("text-sm text-muted-foreground")
+          .children(tr.t("ChannelsPage.connectDescription")),
+        uiLinkButton(h, {
+          href: `/api/social-accounts/connect/${encodeURIComponent(h.props.platform)}?workspaceId=${encodeURIComponent(h.props.workspaceId)}`,
+        }).children(tr.t("ChannelsPage.connectTitle")),
+      );
+    }
+
+    const q = model.query.trim().toLowerCase();
+    const visible =
+      q === ""
+        ? knownPlatforms
+        : knownPlatforms.filter(
+            (p) => p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q),
+          );
+
+    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
+      h.input
+        .attrs({
+          "aria-label": "Search platforms",
+          placeholder: "Search platforms",
+          type: "search",
+        })
+        .class(Html.classNames(inputClasses, "max-w-xs"))
+        .value(model.query)
+        .on("input", ({ value }) => NewChannelMsg.ChangedQuery({ value })),
+      h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(
+        ...visible.map((p) =>
+          h.a
+            .key(p.id)
+            .attr(
+              "href",
+              localizePath(`/${h.props.workspaceId}/channels/new/${p.id}`, h.props.locale),
+            )
+            .class(
+              "flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/50",
+            )
+            .children(
+              h.span
+                .class("inline-flex items-center gap-2.5")
+                .children(platformMark(h, p.id, "size-4 shrink-0"), p.name),
+              uiBadge(h, tr.t("ChannelsPage.catalogue.connect", { platform: p.name }), "outline"),
+            ),
+        ),
       ),
-    ),
-  );
-};
+    );
+  },
+});

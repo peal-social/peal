@@ -3,7 +3,7 @@ import { Component, Query, Router } from "effect/ui";
 import { BrowserHost, BrowserRouter, HtmlHydrate } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
 import { BrowserDomainLayer } from "#api/domain-ui.ts";
-import { AppRuntimeServicesLayer } from "#app-context.ts";
+import { AppRuntimeServicesLayer, ShowToastCommand } from "#app-context.ts";
 import { App } from "#App.ts";
 import { AppRoute } from "#routes.ts";
 import { registerTiptapElement, registerTurnstileElement } from "#ui/widgets.ts";
@@ -12,7 +12,7 @@ registerTiptapElement();
 
 registerTurnstileElement();
 
-const Root = Component.provide(App, Toaster.layer);
+const Root = Component.provide(App, Layer.provideMerge(ShowToastCommand.layer, Toaster.layer));
 
 const container = document.querySelector("#app");
 const stateScript = document.querySelector("#state");
@@ -41,4 +41,5 @@ if (container !== null) {
   }
 
   Layer.launch(main).pipe(Effect.runFork);
+  document.documentElement.dataset["pealHydrated"] = "true";
 }

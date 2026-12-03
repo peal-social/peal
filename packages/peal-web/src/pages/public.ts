@@ -1,14 +1,9 @@
 import { Effect, Schema } from "effect";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import {
-  inputClasses,
-  labelClasses,
-  uiAlert,
-  uiButton,
-  uiLinkButton,
-} from "peal-ui/effect/primitives";
+import { inputClasses, labelClasses, uiAlert, uiButton } from "peal-ui/effect/primitives";
 import { AccessUI } from "#api/domain-ui.ts";
 import { loadAnew } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
@@ -27,36 +22,74 @@ const CreateWsMsg = UiSchema.TaggedEnum({
   ChangedSlug: { value: Schema.String },
   Created: { workspaceId: Schema.String },
   Failed: { message: Schema.String, slug: Schema.String },
+  Hydrated: {},
   Submitted: {},
 });
+
+const markCreateWsHydratedCmd = Command.make(
+  "CreateWorkspace/Hydrated",
+  { args: Schema.Struct({}) },
+  () => Effect.succeed(CreateWsMsg.Hydrated()),
+);
 
 const newWorkspaceId = (): WorkspaceId =>
   WorkspaceId.make(`ws_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`);
 
 const randomSlugTail = (): string => globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 6);
 
+const failureCode = (
+  failure:
+    | { readonly _tag: "Rejected"; readonly rejection: { readonly _tag: string } }
+    | { readonly _tag: "Denied"; readonly error: { readonly _tag: string } }
+    | { readonly _tag: "Unknown" },
+): string => {
+  switch (failure._tag) {
+    case "Rejected": {
+      return failure.rejection._tag;
+    }
+
+    case "Denied": {
+      return failure.error._tag;
+    }
+
+    case "Unknown": {
+      return failure._tag;
+    }
+  }
+};
+
 export const CreateWorkspaceComponent = Html.component({
   message: CreateWsMsg,
   model: Schema.Struct({
     customSlug: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
+    hydrated: Schema.Boolean,
     name: Schema.String,
     slug: Schema.String,
     submitting: Schema.Boolean,
   }),
   name: "CreateWorkspaceComponent",
   props: Schema.Struct({
+    autoOpen: Schema.Boolean,
     defaultName: Schema.String,
     locale: Schema.Literals(["en", "fr"]),
   }),
+  queries: {
+    workspaces: {
+      args: ({ props }) => (props.autoOpen ? { input: {} } : undefined),
+      query: AccessUI.Workspaces,
+    },
+  },
 }).make({
-  init: ($) => ({
-    customSlug: false,
-    error: null,
-    name: $.props.defaultName,
-    slug: suggestedSlugOf($.props.defaultName, "ws"),
-    submitting: false,
-  }),
+  init: ($) =>
+    $.set({
+      customSlug: false,
+      error: null,
+      hydrated: false,
+      name: $.props.defaultName,
+      slug: suggestedSlugOf($.props.defaultName, "ws"),
+      submitting: false,
+    }).run(markCreateWsHydratedCmd.make({})),
   update: {
     ChangedName: ($, { value }) =>
       $.evolve({
@@ -71,6 +104,7 @@ export const CreateWorkspaceComponent = Html.component({
           Command.asNoop,
         ),
       ),
+    Hydrated: ($) => $.evolve({ hydrated: true }),
     Failed: ($, { message, slug }) => {
       const refusal = createRefusalOf({
         code: message,
@@ -89,7 +123,7 @@ export const CreateWorkspaceComponent = Html.component({
           }).pipe(
             Command.match({
               onFailure: (failure) =>
-                CreateWsMsg.Failed({ message: failure._tag, slug: refusal.slug }),
+                CreateWsMsg.Failed({ message: failureCode(failure), slug: refusal.slug }),
               onSuccess: () => CreateWsMsg.Created({ workspaceId }),
             }),
           ),
@@ -117,7 +151,7 @@ export const CreateWorkspaceComponent = Html.component({
           input: { name, slug: slug as never, workspaceId },
         }).pipe(
           Command.match({
-            onFailure: (failure) => CreateWsMsg.Failed({ message: failure._tag, slug }),
+            onFailure: (failure) => CreateWsMsg.Failed({ message: failureCode(failure), slug }),
             onSuccess: () => CreateWsMsg.Created({ workspaceId }),
           }),
         ),
@@ -126,6 +160,30 @@ export const CreateWorkspaceComponent = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+
+    if (h.props.autoOpen) {
+      const existing = AsyncResult.match(h.queries.workspaces, {
+        onFailure: () => null,
+        onInitial: () => "loading" as const,
+        onSuccess: ({ value }) => value.workspaces[0]?.workspaceId ?? null,
+      });
+
+      if (existing === "loading") {
+        return h.div.class("py-6 text-center text-sm text-muted-foreground").children("…");
+      }
+
+      if (existing !== null) {
+        if (typeof globalThis.window !== "undefined") {
+          const target = localizePath(`/${existing}`, h.props.locale);
+
+          if (globalThis.window.location.pathname !== target) {
+            globalThis.window.location.replace(target);
+          }
+        }
+
+        return h.div.class("py-6 text-center text-sm text-muted-foreground").children("…");
+      }
+    }
 
     return h.form
       .attr("data-create-workspace", "")
@@ -175,7 +233,7 @@ export const CreateWorkspaceComponent = Html.component({
         ),
         uiButton(h, {
           className: "w-full",
-          disabled: model.submitting,
+          disabled: !model.hydrated || model.submitting,
           type: "submit",
         }).children(model.submitting ? tr.t("AppPage.creating") : tr.t("AppPage.create")),
       );
@@ -213,17 +271,32 @@ export const renderSetupChannelsPage = <Msg>(
           h.h1.class("text-lg font-semibold text-foreground").children(tr.t("SetupCard.title")),
           h.p.class("text-xs text-muted-foreground").children(tr.t("SetupCard.description")),
         ),
+      h.div
+        .attrs({
+          "aria-label": tr.t("SetupCard.listLabel"),
+          role: "group",
+        })
+        .class("rounded-lg border border-border bg-muted/30 p-4 text-xs text-muted-foreground")
+        .children(
+          h.p.children(
+            tr.t("SetupCard.otherWays").replace(/<link>.*<\/link>/u, ""),
+            h.a
+              .attr("href", localizePath(`/${options.workspaceId}/channels/new`, options.locale))
+              .class("font-medium text-brand underline underline-offset-4")
+              .children(tr.t("WorkspaceShell.pages.newChannel")),
+          ),
+        ),
       h.div.class("flex items-center justify-between gap-2 pt-2").children(
         h.a
           .attr("href", localizePath(`/${options.workspaceId}`, options.locale))
-          .attr("data-setup-skip", "true")
+          .attrs({ "data-setup-skip": "true", role: "button" })
           .class(
             "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
           )
           .children(tr.t("SetupCard.notNow")),
-        uiLinkButton(h, {
-          href: localizePath(`/${options.workspaceId}/channels/new`, options.locale),
-        }).children(tr.t("WorkspaceHome.channels.connect")),
+        uiButton(h, {
+          disabled: true,
+        }).children(tr.t("SetupCard.connect", { count: 0 })),
       ),
     ),
   );

@@ -4,6 +4,8 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Calendar, List, PenSquare, Plus, Send, Trash2 } from "lucide";
 import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
@@ -22,6 +24,7 @@ import {
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizePath } from "#routes.ts";
 
@@ -189,6 +192,9 @@ const ComposerMsg = UiSchema.TaggedEnum({
 const newPostId = (): PostId =>
   PostId.make(`post_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`);
 
+const newTargetId = (): PostTargetId =>
+  PostTargetId.make(`tgt_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`);
+
 export const PostComposerPage = Html.component({
   message: ComposerMsg,
   model: Schema.Struct({
@@ -233,15 +239,16 @@ export const PostComposerPage = Html.component({
       return $.evolve({ error: null, submitting: true }).run(
         PublishingUI.CreatePost.make({
           input: {
+            content: {
+              parts: [{ delaySeconds: 0, media: [], text: $.model.text }],
+            },
             postId,
             targets: $.model.selectedChannels.map((id) => ({
-              media: [],
-              socialAccountId: id as never,
-              text: $.model.text,
-            })) as never,
-            title: $.model.title.trim() || null,
+              socialAccountId: SocialAccountId.make(id),
+              targetId: newTargetId(),
+            })),
             workspaceId: WorkspaceId.make($.props.workspaceId),
-          } as never,
+          },
         }).pipe(
           Command.match({
             onFailure: (f) => ComposerMsg.Failed({ message: f._tag }),
@@ -260,15 +267,16 @@ export const PostComposerPage = Html.component({
       return $.evolve({ error: null, submitting: true }).run(
         PublishingUI.CreatePost.make({
           input: {
+            content: {
+              parts: [{ delaySeconds: 0, media: [], text: $.model.text }],
+            },
             postId,
             targets: $.model.selectedChannels.map((id) => ({
-              media: [],
-              socialAccountId: id as never,
-              text: $.model.text,
-            })) as never,
-            title: $.model.title.trim() || null,
+              socialAccountId: SocialAccountId.make(id),
+              targetId: newTargetId(),
+            })),
             workspaceId: WorkspaceId.make($.props.workspaceId),
-          } as never,
+          },
         }).pipe(
           Command.match({
             onFailure: (f) => ComposerMsg.Failed({ message: f._tag }),
@@ -279,15 +287,23 @@ export const PostComposerPage = Html.component({
     },
     ClickedSchedule: ($) => $.evolve({ error: null }),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
-    Saved: ($, { postId }) =>
-      $.evolve({ submitting: false }).run(
+    Saved: ($, { postId }) => {
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({ submitting: false }).run(
+        ShowToastCommand.make({
+          id: `draft-saved-${postId}`,
+          title: tr.t("Posts.Composer.saved"),
+          type: "success",
+        }).pipe(Command.asNoop),
         Router.push(
           AppRoute,
           AppRoute.WorkspacePostDetail({
             params: { postId, workspaceId: $.props.workspaceId },
           }),
         ).pipe(Command.asNoop),
-      ),
+      );
+    },
     ToggledChannel: ($, { accountId, checked }) =>
       $.evolve({
         selectedChannels: checked
@@ -512,6 +528,13 @@ export const PostDetailPage = Html.component({
                         }).children(icon(h, Trash2, "size-3.5"), tr.t("Posts.Composer.discard")),
                       ),
                     ),
+                    "content" in post &&
+                      post.content.parts.length > 0 &&
+                      h.div
+                        .class(
+                          "rounded-xl border border-border bg-card p-4 text-sm text-foreground",
+                        )
+                        .children(post.content.parts[0]?.text ?? ""),
                   ),
           }),
       }),
@@ -523,24 +546,58 @@ export const PostDetailPage = Html.component({
 // CSV Post Import Page (/posts/import)
 // ---------------------------------------------------------------------------
 
-export const renderPostImportPage = <Msg>(
-  h: Html.H<Msg>,
-  options: { readonly locale: "en" | "fr" },
-) => {
-  const tr = createTranslator(options.locale);
+export const PostImportPage = Html.component({
+  message: UiSchema.TaggedEnum({}),
+  model: Schema.Struct({}),
+  name: "PostImportPage",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    workspaceId: Schema.String,
+  }),
+  queries: {
+    roster: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: SocialAccountsUI.Roster,
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
 
-  return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
-    h.p.class("text-sm text-muted-foreground").children(tr.t("Posts.Import.fileHint")),
-    h.div
-      .class(
-        "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-10 text-center",
-      )
-      .children(
-        h.input.attrs({
-          accept: ".csv,text/csv",
-          "aria-label": tr.t("Posts.Import.file"),
-          type: "file",
-        }),
-      ),
-  );
-};
+    return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
+      AsyncResult.match(h.queries.roster, {
+        onFailure: () => null,
+        onInitial: () => uiSkeleton(h, "h-24 w-full"),
+        onSuccess: ({ value }) => {
+          const accounts = Option.match(value.state, {
+            onNone: () => [],
+            onSome: (s) => Object.values(s.accounts),
+          });
+
+          if (accounts.length === 0) {
+            return uiAlert(h, {
+              description: tr.t("Posts.Import.channels.none"),
+            });
+          }
+
+          return h.div.class("flex flex-col gap-4").children(
+            h.p.class("text-sm text-muted-foreground").children(tr.t("Posts.Import.fileHint")),
+            h.div
+              .class(
+                "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-10 text-center",
+              )
+              .children(
+                h.input.attrs({
+                  accept: ".csv,text/csv",
+                  "aria-label": tr.t("Posts.Import.file"),
+                  type: "file",
+                }),
+              ),
+          );
+        },
+      }),
+    );
+  },
+});

@@ -1,6 +1,7 @@
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { Command, Query } from "effect/ui";
+import { Toaster } from "effect/ui/kit";
 import { serverUrl } from "#api/server-url.ts";
 import { authClient } from "#auth/client.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
@@ -194,6 +195,24 @@ export class SignOutCommand extends Command.Service<SignOutCommand>()("peal/Sign
         }
       }),
     ),
+  );
+}
+
+/** Shows a toast notification via the root `Toaster` service. */
+export class ShowToastCommand extends Command.Service<ShowToastCommand>()("peal/ShowToast", {
+  args: Schema.Struct({
+    description: Schema.optional(Schema.String),
+    id: Schema.String,
+    title: Schema.String,
+    type: Schema.optional(Schema.String),
+  }),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const toaster = yield* Toaster;
+
+      return (args) => toaster.add(args);
+    }),
   );
 }
 

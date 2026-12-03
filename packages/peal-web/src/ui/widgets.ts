@@ -192,6 +192,13 @@ export const registerTiptapElement = (): void => {
       this.#editor = new Editor({
         content: this.#initialHtml,
         editable: this.#editable,
+        editorProps: {
+          attributes: {
+            "aria-label": this.getAttribute("aria-label") ?? "Body",
+            "aria-multiline": "true",
+            role: "textbox",
+          },
+        },
         element: host,
         extensions: [StarterKit],
         onUpdate: ({ editor }) => {

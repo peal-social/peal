@@ -24,11 +24,11 @@ import {
   renderStudioEditorPage,
 } from "#pages/billing-notifications-studio.ts";
 import { ArticleEditorPage, BlogChannelPage, BlogsPage } from "#pages/blogs.ts";
-import { ChannelsPage, renderNewChannelPage } from "#pages/channels.ts";
+import { ChannelsPage, NewChannelPage } from "#pages/channels.ts";
 import { PlatformsPage, WorkspaceHomePage } from "#pages/home.ts";
 import { InboxPage } from "#pages/inbox.ts";
 import { MediaPage } from "#pages/media.ts";
-import { PostComposerPage, PostDetailPage, PostsPage, renderPostImportPage } from "#pages/posts.ts";
+import { PostComposerPage, PostDetailPage, PostImportPage, PostsPage } from "#pages/posts.ts";
 import {
   ConnectLinkPage,
   CreateWorkspaceComponent,
@@ -42,6 +42,7 @@ import {
 } from "#pages/public.ts";
 import {
   AccountPreferencesPage,
+  AccountSecurityPage,
   AuditLogSettingsPage,
   GeneralSettingsPage,
   MembersSettingsPage,
@@ -58,7 +59,9 @@ import { AppRoute, localizePath, unwrapLocaleRoute } from "#routes.ts";
 
 const AppMsg = UiSchema.TaggedEnum({
   ClickedSignOut: {},
+  ClosedAgentPanel: {},
   Navigated: { route: AppRoute },
+  ToggledAgentPanel: {},
   ToggledMobileMenu: {},
 });
 
@@ -91,6 +94,7 @@ const defaultPermissions: readonly string[] = [
 export const App = Html.component({
   message: AppMsg,
   model: Schema.Struct({
+    agentPanelOpen: Schema.Boolean,
     mobileMenuOpen: Schema.Boolean,
     route: AppRoute,
   }),
@@ -125,14 +129,16 @@ export const App = Html.component({
       }),
     ];
   },
-  init: ($) => ({ mobileMenuOpen: false, route: $.props.route }),
+  init: ($) => ({ agentPanelOpen: false, mobileMenuOpen: false, route: $.props.route }),
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMsg.Navigated({ route })),
   ],
   update: {
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
+    ClosedAgentPanel: ($) => $.evolve({ agentPanelOpen: false }),
     Navigated: ($, { route }) => $.evolve({ mobileMenuOpen: false, route }),
+    ToggledAgentPanel: ($) => $.evolve({ agentPanelOpen: (open) => !open }),
     ToggledMobileMenu: ($) => $.evolve({ mobileMenuOpen: (open) => !open }),
   },
   view: (h, model) => {
@@ -431,9 +437,12 @@ export const App = Html.component({
             return workspaceFrame(
               h,
               {
+                agentPanelOpen: model.agentPanelOpen,
                 locale,
                 mobileMenuOpen: model.mobileMenuOpen,
+                onCloseAgentPanel: AppMsg.ClosedAgentPanel(),
                 onSignOut: AppMsg.ClickedSignOut(),
+                onToggleAgentPanel: AppMsg.ToggledAgentPanel(),
                 onToggleMobileMenu: AppMsg.ToggledMobileMenu(),
                 pathname: `/${user.activeWorkspaceId}`,
                 permissions: defaultPermissions,
@@ -468,7 +477,7 @@ export const App = Html.component({
             },
             CreateWorkspaceComponent(h, {
               key: `create-ws-${route._tag}`,
-              props: { defaultName, locale },
+              props: { autoOpen: route._tag === "Home", defaultName, locale },
             }),
           );
         }
@@ -516,13 +525,17 @@ export const App = Html.component({
             }
           }
 
-          const wrap = (inner: unknown) =>
+          const wrap = (inner: unknown, actions?: unknown) =>
             workspaceFrame(
               h,
               {
+                actions: actions as never,
+                agentPanelOpen: model.agentPanelOpen,
                 locale,
                 mobileMenuOpen: model.mobileMenuOpen,
+                onCloseAgentPanel: AppMsg.ClosedAgentPanel(),
                 onSignOut: AppMsg.ClickedSignOut(),
+                onToggleAgentPanel: AppMsg.ToggledAgentPanel(),
                 onToggleMobileMenu: AppMsg.ToggledMobileMenu(),
                 pathname,
                 permissions: defaultPermissions,
@@ -564,15 +577,23 @@ export const App = Html.component({
             }
 
             case "WorkspaceChannelsNew": {
-              return wrap(renderNewChannelPage(h, { locale, workspaceId: wsId }));
+              return wrap(
+                NewChannelPage(h, {
+                  key: `channels-new-${wsId}`,
+                  props: { locale, platform: null, workspaceId: wsId },
+                }),
+              );
             }
 
             case "WorkspaceChannelsNewPlatform": {
               return wrap(
-                renderNewChannelPage(h, {
-                  locale,
-                  platform: route.params.platform,
-                  workspaceId: wsId,
+                NewChannelPage(h, {
+                  key: `channels-new-${wsId}-${route.params.platform}`,
+                  props: {
+                    locale,
+                    platform: route.params.platform,
+                    workspaceId: wsId,
+                  },
                 }),
               );
             }
@@ -606,6 +627,11 @@ export const App = Html.component({
                     workspaceId: wsId,
                   },
                 }),
+                uiLinkButton(h, {
+                  href: localizePath(`/${wsId}/posts/import`, locale),
+                  size: "sm",
+                  variant: "outline",
+                }).children(tr.t("Posts.List.importPosts")),
               );
             }
 
@@ -632,7 +658,12 @@ export const App = Html.component({
             }
 
             case "WorkspacePostsImport": {
-              return wrap(renderPostImportPage(h, { locale }));
+              return wrap(
+                PostImportPage(h, {
+                  key: `posts-import-${wsId}`,
+                  props: { locale, workspaceId: wsId },
+                }),
+              );
             }
 
             case "WorkspaceMedia": {
@@ -860,9 +891,9 @@ export const App = Html.component({
 
             case "WorkspaceSettingsAccountSecurity": {
               return wrap(
-                renderGenericSettingsPage(h, {
-                  locale,
-                  pageKey: "accountSecurity",
+                AccountSecurityPage(h, {
+                  key: `settings-security-${wsId}`,
+                  props: { locale, pathname },
                 }),
               );
             }

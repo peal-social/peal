@@ -539,6 +539,17 @@ const ConfirmMsg = UiSchema.TaggedEnum({
   Succeeded: {},
 });
 
+const stripConfirmTokenCmd = Command.make(
+  "ConfirmEmail/StripToken",
+  { args: Schema.Struct({}) },
+  () =>
+    Effect.sync(() => {
+      if (typeof globalThis.window !== "undefined" && globalThis.window.location.search !== "") {
+        globalThis.window.history.replaceState(null, "", globalThis.window.location.pathname);
+      }
+    }),
+);
+
 const confirmEmailCmd = Command.make(
   "ConfirmEmail/Verify",
   {
@@ -572,6 +583,7 @@ export const ConfirmEmailPage = Html.component({
     confirmed: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
+    token: Schema.NullOr(Schema.String),
   }),
   name: "ConfirmEmailPage",
   props: Schema.Struct({
@@ -581,14 +593,20 @@ export const ConfirmEmailPage = Html.component({
     token: Schema.NullOr(Schema.String),
   }),
 }).make({
-  init: () => ({ confirmed: false, error: null, submitting: false }),
+  init: ($) =>
+    $.set({
+      confirmed: false,
+      error: null,
+      submitting: false,
+      token: $.props.token,
+    }).run(stripConfirmTokenCmd.make({}).pipe(Command.asNoop)),
   update: {
     ClickedConfirm: ($) =>
-      $.props.token === null || $.model.submitting
+      $.model.token === null || $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
             confirmEmailCmd.make({
-              token: $.props.token,
+              token: $.model.token,
             }),
           ),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
@@ -630,7 +648,7 @@ export const ConfirmEmailPage = Html.component({
       },
       h.div.class("flex flex-col gap-4").children(
         model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-        h.props.token === null
+        model.token === null
           ? h.p.class("text-sm text-muted-foreground").children(tr.t("SignUpPage.checkInbox"))
           : uiButton(h, {
               className: "w-full",
