@@ -639,3 +639,67 @@ export class ImportFailed extends Schema.TaggedError<ImportFailed>()(
       "The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes.",
   },
 ) {}
+
+// Ads.
+
+export class AdAccountNotFound extends Schema.TaggedError<AdAccountNotFound>()(
+  "AdAccountNotFound",
+  { ...errorEnvelope, adAccountId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "The workspace has no connected ad account with this id." },
+) {}
+
+export class SpendingUnavailable extends Schema.TaggedError<SpendingUnavailable>()(
+  "SpendingUnavailable",
+  { ...errorEnvelope, network: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description:
+      "This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only.",
+  },
+) {}
+
+export class CurrencyMismatch extends Schema.TaggedError<CurrencyMismatch>()(
+  "CurrencyMismatch",
+  {
+    ...errorEnvelope,
+    /** The ad account's ISO 4217 currency code. */
+    expected: Schema.optionalKey(Schema.String),
+    /** The currency code sent in the request. */
+    given: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted.",
+  },
+) {}
+
+export class CeilingEmpty extends Schema.TaggedError<CeilingEmpty>()(
+  "CeilingEmpty",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 422,
+    description:
+      "The monthly spending ceiling must be greater than zero. To spend nothing, stop spending on the account.",
+  },
+) {}
+
+export class HeldElsewhere extends Schema.TaggedError<HeldElsewhere>()(
+  "HeldElsewhere",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 409,
+    description:
+      "Another workspace holds this ad account's spending at the network. Its owner must stop spending there first.",
+  },
+) {}
+
+export class BoostsRunning extends Schema.TaggedError<BoostsRunning>()(
+  "BoostsRunning",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 409,
+    description:
+      "A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first.",
+  },
+) {}

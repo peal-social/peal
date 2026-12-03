@@ -1,10 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
+import { AdNetworkSchema } from "peal-contract/ad-network";
+import * as Ads from "peal-contract/AdsGroup";
 import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
 import { retentionPeriods } from "peal-contract/data-processing";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
 import * as Webhooks from "peal-contract/WebhooksGroup";
+import { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
+import { Standing } from "peal-domain-ads/Ceiling/CeilingState";
+import { Mode } from "peal-domain-ads/Mode";
+import { maxAmount } from "peal-domain-ads/Money";
+import { Network } from "peal-domain-ads/Network";
 import * as AnalyticsRange from "peal-domain-analytics/Range";
 import * as AnalyticsRetention from "peal-domain-analytics/Retention";
 import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
@@ -126,5 +133,13 @@ describe("the contract keeps the models' promises", () => {
       maxWebhookUrlLength: maxUrlLength,
       webhookTestsPerHour: WebhookLimits.manualSendsPerHour,
     });
+  });
+
+  it("the ads' networks, statuses, standings and money limits", () => {
+    expect(AdNetworkSchema.literals).toStrictEqual(Network.literals);
+    expect(Ads.AdNetworkModeSchema.literals).toStrictEqual(Mode.literals);
+    expect(Ads.AdAccountStatusSchema.literals).toStrictEqual(AccountStatus.literals);
+    expect(Ads.AdCommitmentStandingSchema.literals).toStrictEqual(Standing.literals);
+    expect(Ads.maxAdMoneyAmount).toBe(maxAmount);
   });
 });

@@ -2,6 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { authorizeAds, manageAds, readAds, spendAds } from "peal-domain-ads/Permissions";
 import { readMedia, uploadMedia } from "peal-domain-media/Grants";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
@@ -87,6 +89,11 @@ export class SocialAccountAnswers extends Context.Service<
   Domain.Api.ClientOf<typeof SocialAccountsApi>
 >()("Peal/Public/SocialAccountAnswers") {}
 
+/** Ads, as a command's answer or dry-run check is read: `ads:read`, for a caller who may manage, spend or authorize ads. */
+export class AdsAnswers extends Context.Service<AdsAnswers, Domain.Api.ClientOf<typeof AdsApi>>()(
+  "Peal/Public/AdsAnswers",
+) {}
+
 /**
  * Each answering client over its model's host, served in process by that
  * host with the answering session in place of its own. A host is the same
@@ -123,6 +130,17 @@ export const socialAccountAnswers = <P, E, R>(socialAccounts: Layer.Layer<P, E, 
         answeringSession([connectSocialAccounts, createPosts], [readSocialAccounts]).pipe(
           Layer.provide(socialAccounts),
         ),
+      ),
+    ),
+  );
+
+export const adsAnswers = <P, E, R>(ads: Layer.Layer<P, E, R>) =>
+  Layer.effect(AdsAnswers, AdsApi.client).pipe(
+    Layer.provide(Domain.protocolInProcess(AdsApi)),
+    Layer.provide(
+      Layer.merge(
+        ads,
+        answeringSession([manageAds, spendAds, authorizeAds], [readAds]).pipe(Layer.provide(ads)),
       ),
     ),
   );

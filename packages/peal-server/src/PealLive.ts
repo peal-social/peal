@@ -121,7 +121,7 @@ import { LinkClientsLive } from "./Platforms/Connect/LinkClients.ts";
 import { MemorySignInStore, type SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { fillMediaFiles } from "./Platforms/MediaFiles.ts";
-import { mediaAnswers, postAnswers, socialAccountAnswers } from "./Public/Answering.ts";
+import { adsAnswers, mediaAnswers, postAnswers, socialAccountAnswers } from "./Public/Answering.ts";
 import { MemoryRateWindows, RateWindows } from "./Public/RateLimit.ts";
 import { MemoryWorkspaceLimits, WorkspaceLimits } from "./Public/WorkspaceLimits.ts";
 import {
@@ -666,6 +666,7 @@ export const hostPeal = <RP = never, RS = never>(
     postAnswers(publishing),
     mediaAnswers(media),
     socialAccountAnswers(socialAccounts),
+    adsAnswers(adsHost.ads),
     Layer.mergeAll(
       webhooksClient,
       webhooksApis.member.layerClientInProcess,

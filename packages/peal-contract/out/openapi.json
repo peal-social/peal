@@ -8608,6 +8608,702 @@
         "summary": "Export the analytics"
       }
     },
+    "/api/v1/ads/networks": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.listNetworks",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every ad network Peal supports and its mode on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists every ad network Peal supports and what this server offers of each: `off`, `read` (accounts connect and numbers are read) or `spend` (boosts too), and whether the network can ever spend. Needs ads:read.",
+        "summary": "List the ad networks"
+      }
+    },
+    "/api/v1/ads/accounts": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.listAccounts",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AdAccountPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAccountPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists the workspace's connected ad accounts, by id, 50 a page unless `limit` says otherwise, with each account's network, currency, time zone, status and last read spend cap. Needs ads:read.",
+        "summary": "List the ad accounts"
+      }
+    },
+    "/api/v1/ads/accounts/{adAccountId}": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.getAccount",
+        "parameters": [
+          {
+            "name": "adAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A connected ad account with its Peal spending authorization and commitments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAccountDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Answers one connected ad account: its network, name, currency, time zone, status and its monthly spending ceiling and commitments when this workspace holds its spending. Needs ads:read.",
+        "summary": "Get an ad account"
+      },
+      "delete": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.disconnectAccount",
+        "parameters": [
+          {
+            "name": "adAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoostsRunningEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Disconnects an ad account from the workspace. Refused while any boost of the workspace on it is requested, active, unconfirmed or paused. Stops spending if this workspace held it; records of money committed stay. Needs ads:manage.",
+        "summary": "Disconnect an ad account"
+      }
+    },
+    "/api/v1/ads/accounts/{adAccountId}/spending": {
+      "put": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.allowSpending",
+        "parameters": [
+          {
+            "name": "adAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An ad account's monthly spending ceiling and its boost commitments, when this workspace holds its spending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAccountSpending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SpendingUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HeldElsewhereEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The monthly spending ceiling must be greater than zero. To spend nothing, stop spending on the account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CurrencyMismatchEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CeilingEmptyEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Allows an ad account to spend through Peal up to a monthly ceiling in integer minor units of its own currency, or changes that ceiling (lowering is always allowed). Owners only (ads:authorize), in their own session.",
+        "summary": "Allow spending or change the monthly ceiling",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowSpending"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.stopSpending",
+        "parameters": [
+          {
+            "name": "adAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoostsRunningEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Stops an ad account spending through Peal. Refused while a boost on it is requested, active or unconfirmed. Stopping what is already stopped changes nothing. Owners only (ads:authorize), in their own session.",
+        "summary": "Stop spending on an ad account"
+      }
+    },
     "/api/v1/audit-logs": {
       "get": {
         "tags": [
@@ -10641,6 +11337,513 @@
           "id"
         ],
         "additionalProperties": false
+      },
+      "BoostsRunningEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "BoostsRunning"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "adAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CeilingEmptyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CeilingEmpty"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CurrencyMismatchEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CurrencyMismatch"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "given": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "HeldElsewhereEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "HeldElsewhere"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SpendingUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SpendingUnavailable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountSpending": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether an owner of this workspace has allowed the account to spend through Peal."
+          },
+          "ceiling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdMoney"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The monthly spending ceiling in minor units of the account's currency; null while spending is off or held by another workspace."
+          },
+          "authorizedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user id of the owner who last set the ceiling; null while spending is off or held by another workspace."
+          },
+          "commitments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdCommitment"
+            },
+            "description": "Boost commitments counted against the monthly ceiling; empty while spending is off or held by another workspace."
+          }
+        },
+        "required": [
+          "enabled",
+          "ceiling",
+          "authorizedBy",
+          "commitments"
+        ],
+        "additionalProperties": false,
+        "description": "An ad account's monthly spending ceiling and its boost commitments, when this workspace holds its spending."
+      },
+      "AdCommitment": {
+        "type": "object",
+        "properties": {
+          "boostId": {
+            "type": "string",
+            "description": "The boost holding this commitment."
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "description": "A calendar month (`YYYY-MM`) in the ad account's time zone."
+            },
+            "description": "Every calendar month of the account's time zone the run touches."
+          },
+          "committed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "standing": {
+            "$ref": "#/components/schemas/AdCommitmentStanding"
+          }
+        },
+        "required": [
+          "boostId",
+          "months",
+          "committed",
+          "standing"
+        ],
+        "additionalProperties": false,
+        "description": "What one boost commits against an ad account's monthly spending ceiling."
+      },
+      "AdCommitmentStanding": {
+        "type": "string",
+        "enum": [
+          "open",
+          "paused",
+          "closed"
+        ],
+        "description": "`open` while the boost is requested, active or unconfirmed; `paused` while paused; `closed` once completed, stopped or failed."
+      },
+      "AdMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "additionalProperties": false,
+        "description": "An integer amount in the minor units of its ISO 4217 currency. Amounts of different currencies are never added, compared or converted."
+      },
+      "AllowSpending": {
+        "type": "object",
+        "properties": {
+          "ceiling": {
+            "$ref": "#/components/schemas/AdMoney"
+          }
+        },
+        "required": [
+          "ceiling"
+        ],
+        "additionalProperties": false,
+        "description": "The monthly spending ceiling to authorize on the ad account, in integer minor units of the account's own currency. Must be greater than zero."
+      },
+      "AdAccountDetails": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The workspace's ad account id (`<network>:<networkAccountId>@<workspaceId>`)."
+          },
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "networkAccountId": {
+            "type": "string",
+            "description": "The account's id at its ad network (`<network>:<id>`)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The account's name as its ad network gave it."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "The account's IANA time zone, used for monthly ceilings and daily insights."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AdAccountStatus"
+          },
+          "spending": {
+            "$ref": "#/components/schemas/AdAccountSpending"
+          }
+        },
+        "required": [
+          "id",
+          "network",
+          "networkAccountId",
+          "name",
+          "currency",
+          "timeZone",
+          "status",
+          "spending"
+        ],
+        "additionalProperties": false,
+        "description": "A connected ad account with its Peal spending authorization and commitments."
+      },
+      "AdAccountStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "inGracePeriod",
+          "unsettled",
+          "pendingReview",
+          "disabled",
+          "closed",
+          "unknown"
+        ],
+        "description": "The account's standing at its ad network: only an `active` account can run new boosts."
+      },
+      "AdNetwork": {
+        "type": "string",
+        "enum": [
+          "meta",
+          "google"
+        ],
+        "description": "An ad network: `meta` is Meta's, for ads on Facebook and Instagram; `google` is Google Ads, read only (campaigns and their daily numbers, no ads, no boosts). Others may join them."
+      },
+      "AdAccountPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdAccount"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The workspace's ad account id (`<network>:<networkAccountId>@<workspaceId>`)."
+          },
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "networkAccountId": {
+            "type": "string",
+            "description": "The account's id at its ad network (`<network>:<id>`)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The account's name as its ad network gave it."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "The account's IANA time zone, used for monthly ceilings and daily insights."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AdAccountStatus"
+          },
+          "spendCap": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000000,
+                "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account-level spend cap set at the network, in minor units; null when none or not read yet."
+          },
+          "amountSpent": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000000,
+                "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the account spent against its network spend cap on the last read, in minor units; null when not reported or not read yet."
+          },
+          "readAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Peal last read the account from its network; null until the first read."
+          }
+        },
+        "required": [
+          "id",
+          "network",
+          "networkAccountId",
+          "name",
+          "currency",
+          "timeZone",
+          "status",
+          "spendCap",
+          "amountSpent",
+          "readAt"
+        ],
+        "additionalProperties": false,
+        "description": "A connected ad account with the network's last reported spend cap and read time."
+      },
+      "AdNetworkList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdNetworkOffer"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Every ad network Peal supports and its mode on this server."
+      },
+      "AdNetworkOffer": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/AdNetworkMode"
+          },
+          "spends": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "network",
+          "mode",
+          "spends"
+        ],
+        "additionalProperties": false,
+        "description": "One ad network and what this server offers of it."
+      },
+      "AdNetworkMode": {
+        "type": "string",
+        "enum": [
+          "off",
+          "read",
+          "spend"
+        ],
+        "description": "`off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending."
       },
       "InvalidDateRangeEncoded": {
         "type": "object",
@@ -15066,6 +16269,13 @@
       "externalDocs": {
         "description": "Analytics",
         "url": "https://docs.peal.social/guides/engage/analytics#api"
+      }
+    },
+    {
+      "name": "ads",
+      "externalDocs": {
+        "description": "Ads",
+        "url": "https://docs.peal.social/developers/ads#api"
       }
     },
     {

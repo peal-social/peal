@@ -279,6 +279,224 @@ export type AuditLogActor = {
     id: string;
 };
 
+export type BoostsRunningEncoded = {
+    _tag: 'BoostsRunning';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type AdAccountNotFoundEncoded = {
+    _tag: 'AdAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    adAccountId?: string;
+};
+
+export type CeilingEmptyEncoded = {
+    _tag: 'CeilingEmpty';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type CurrencyMismatchEncoded = {
+    _tag: 'CurrencyMismatch';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    expected?: string;
+    given?: string;
+};
+
+export type HeldElsewhereEncoded = {
+    _tag: 'HeldElsewhere';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type SpendingUnavailableEncoded = {
+    _tag: 'SpendingUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    network?: string;
+};
+
+/**
+ * An ad account's monthly spending ceiling and its boost commitments, when this workspace holds its spending.
+ */
+export type AdAccountSpending = {
+    /**
+     * Whether an owner of this workspace has allowed the account to spend through Peal.
+     */
+    enabled: boolean;
+    /**
+     * The monthly spending ceiling in minor units of the account's currency; null while spending is off or held by another workspace.
+     */
+    ceiling: AdMoney | null;
+    /**
+     * The user id of the owner who last set the ceiling; null while spending is off or held by another workspace.
+     */
+    authorizedBy: string | null;
+    /**
+     * Boost commitments counted against the monthly ceiling; empty while spending is off or held by another workspace.
+     */
+    commitments: Array<AdCommitment>;
+};
+
+/**
+ * What one boost commits against an ad account's monthly spending ceiling.
+ */
+export type AdCommitment = {
+    /**
+     * The boost holding this commitment.
+     */
+    boostId: string;
+    /**
+     * Every calendar month of the account's time zone the run touches.
+     */
+    months: Array<string>;
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    committed: number;
+    standing: AdCommitmentStanding;
+};
+
+/**
+ * `open` while the boost is requested, active or unconfirmed; `paused` while paused; `closed` once completed, stopped or failed.
+ */
+export type AdCommitmentStanding = 'open' | 'paused' | 'closed';
+
+/**
+ * An integer amount in the minor units of its ISO 4217 currency. Amounts of different currencies are never added, compared or converted.
+ */
+export type AdMoney = {
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    amount: number;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+};
+
+/**
+ * The monthly spending ceiling to authorize on the ad account, in integer minor units of the account's own currency. Must be greater than zero.
+ */
+export type AllowSpending = {
+    ceiling: AdMoney;
+};
+
+/**
+ * A connected ad account with its Peal spending authorization and commitments.
+ */
+export type AdAccountDetails = {
+    /**
+     * The workspace's ad account id (`<network>:<networkAccountId>@<workspaceId>`).
+     */
+    id: string;
+    network: AdNetwork;
+    /**
+     * The account's id at its ad network (`<network>:<id>`).
+     */
+    networkAccountId: string;
+    /**
+     * The account's name as its ad network gave it.
+     */
+    name: string;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    /**
+     * The account's IANA time zone, used for monthly ceilings and daily insights.
+     */
+    timeZone: string;
+    status: AdAccountStatus;
+    spending: AdAccountSpending;
+};
+
+/**
+ * The account's standing at its ad network: only an `active` account can run new boosts.
+ */
+export type AdAccountStatus = 'active' | 'inGracePeriod' | 'unsettled' | 'pendingReview' | 'disabled' | 'closed' | 'unknown';
+
+/**
+ * An ad network: `meta` is Meta's, for ads on Facebook and Instagram; `google` is Google Ads, read only (campaigns and their daily numbers, no ads, no boosts). Others may join them.
+ */
+export type AdNetwork = 'meta' | 'google';
+
+export type AdAccountPage = {
+    items: Array<AdAccount>;
+    nextCursor: string | null;
+};
+
+/**
+ * A connected ad account with the network's last reported spend cap and read time.
+ */
+export type AdAccount = {
+    /**
+     * The workspace's ad account id (`<network>:<networkAccountId>@<workspaceId>`).
+     */
+    id: string;
+    network: AdNetwork;
+    /**
+     * The account's id at its ad network (`<network>:<id>`).
+     */
+    networkAccountId: string;
+    /**
+     * The account's name as its ad network gave it.
+     */
+    name: string;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    /**
+     * The account's IANA time zone, used for monthly ceilings and daily insights.
+     */
+    timeZone: string;
+    status: AdAccountStatus;
+    /**
+     * The account-level spend cap set at the network, in minor units; null when none or not read yet.
+     */
+    spendCap: number | null;
+    /**
+     * What the account spent against its network spend cap on the last read, in minor units; null when not reported or not read yet.
+     */
+    amountSpent: number | null;
+    /**
+     * When Peal last read the account from its network; null until the first read.
+     */
+    readAt: string | null;
+};
+
+/**
+ * Every ad network Peal supports and its mode on this server.
+ */
+export type AdNetworkList = {
+    items: Array<AdNetworkOffer>;
+};
+
+/**
+ * One ad network and what this server offers of it.
+ */
+export type AdNetworkOffer = {
+    network: AdNetwork;
+    mode: AdNetworkMode;
+    spends: boolean;
+};
+
+/**
+ * `off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending.
+ */
+export type AdNetworkMode = 'off' | 'read' | 'spend';
+
 export type InvalidDateRangeEncoded = {
     _tag: 'InvalidDateRange';
     code?: string;
@@ -5137,6 +5355,342 @@ export type AnalyticsExportResponses = {
 };
 
 export type AnalyticsExportResponse = AnalyticsExportResponses[keyof AnalyticsExportResponses];
+
+export type AdsListNetworksData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/networks';
+};
+
+export type AdsListNetworksErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsListNetworksError = AdsListNetworksErrors[keyof AdsListNetworksErrors];
+
+export type AdsListNetworksResponses = {
+    /**
+     * Every ad network Peal supports and its mode on this server.
+     */
+    200: AdNetworkList;
+};
+
+export type AdsListNetworksResponse = AdsListNetworksResponses[keyof AdsListNetworksResponses];
+
+export type AdsListAccountsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/accounts';
+};
+
+export type AdsListAccountsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsListAccountsError = AdsListAccountsErrors[keyof AdsListAccountsErrors];
+
+export type AdsListAccountsResponses = {
+    /**
+     * AdAccountPage
+     */
+    200: AdAccountPage;
+};
+
+export type AdsListAccountsResponse = AdsListAccountsResponses[keyof AdsListAccountsResponses];
+
+export type AdsDisconnectAccountData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/accounts/{adAccountId}';
+};
+
+export type AdsDisconnectAccountErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded;
+    /**
+     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first.
+     */
+    409: BoostsRunningEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsDisconnectAccountError = AdsDisconnectAccountErrors[keyof AdsDisconnectAccountErrors];
+
+export type AdsDisconnectAccountResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type AdsDisconnectAccountResponse = AdsDisconnectAccountResponses[keyof AdsDisconnectAccountResponses];
+
+export type AdsGetAccountData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/accounts/{adAccountId}';
+};
+
+export type AdsGetAccountErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsGetAccountError = AdsGetAccountErrors[keyof AdsGetAccountErrors];
+
+export type AdsGetAccountResponses = {
+    /**
+     * A connected ad account with its Peal spending authorization and commitments.
+     */
+    200: AdAccountDetails;
+};
+
+export type AdsGetAccountResponse = AdsGetAccountResponses[keyof AdsGetAccountResponses];
+
+export type AdsStopSpendingData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/accounts/{adAccountId}/spending';
+};
+
+export type AdsStopSpendingErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded;
+    /**
+     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first.
+     */
+    409: BoostsRunningEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsStopSpendingError = AdsStopSpendingErrors[keyof AdsStopSpendingErrors];
+
+export type AdsStopSpendingResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type AdsStopSpendingResponse = AdsStopSpendingResponses[keyof AdsStopSpendingResponses];
+
+export type AdsAllowSpendingData = {
+    body: AllowSpending;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/accounts/{adAccountId}/spending';
+};
+
+export type AdsAllowSpendingErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded;
+    /**
+     * This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first.
+     */
+    409: SpendingUnavailableEncoded | HeldElsewhereEncoded;
+    /**
+     * The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The monthly spending ceiling must be greater than zero. To spend nothing, stop spending on the account.
+     */
+    422: CurrencyMismatchEncoded | CeilingEmptyEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsAllowSpendingError = AdsAllowSpendingErrors[keyof AdsAllowSpendingErrors];
+
+export type AdsAllowSpendingResponses = {
+    /**
+     * An ad account's monthly spending ceiling and its boost commitments, when this workspace holds its spending.
+     */
+    200: AdAccountSpending;
+};
+
+export type AdsAllowSpendingResponse = AdsAllowSpendingResponses[keyof AdsAllowSpendingResponses];
 
 export type AuditLogsListData = {
     body?: never;

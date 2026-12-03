@@ -2,7 +2,14 @@ import { Memory } from "@alchemy.run/better-auth/Memory";
 import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { createPeal, postsCreate, postsList, workspaceGet } from "@peal-social/sdk";
+import {
+  adsListAccounts,
+  adsListNetworks,
+  createPeal,
+  postsCreate,
+  postsList,
+  workspaceGet,
+} from "@peal-social/sdk";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
@@ -66,6 +73,7 @@ describe("the TypeScript SDK", () => {
           "member:read",
           "post:read",
           "post:create",
+          "ads:read",
         ]);
 
         const client = createPeal({ apiKey, baseUrl });
@@ -95,6 +103,17 @@ describe("the TypeScript SDK", () => {
         );
         assert.strictEqual(draft.response?.status, 200, JSON.stringify(draft.error));
         assert.deepInclude(draft.data, { status: "draft" });
+
+        const networks = yield* Effect.promise(() => adsListNetworks({ client }));
+        assert.strictEqual(networks.response?.status, 200, JSON.stringify(networks.error));
+        assert.deepStrictEqual(networks.data?.items, [
+          { network: "meta", mode: "spend", spends: true },
+          { network: "google", mode: "read", spends: false },
+        ]);
+
+        const adAccounts = yield* Effect.promise(() => adsListAccounts({ client }));
+        assert.strictEqual(adAccounts.response?.status, 200, JSON.stringify(adAccounts.error));
+        assert.deepStrictEqual(adAccounts.data?.items, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

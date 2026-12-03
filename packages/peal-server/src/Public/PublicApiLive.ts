@@ -1,6 +1,7 @@
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Layer from "effect/Layer";
 import { PublicApi } from "peal-contract/PublicApi";
+import { AdsGroupLive } from "./AdsGroupLive.ts";
 import { AnalyticsGroupLive } from "./AnalyticsGroupLive.ts";
 import { AnswersLive } from "./Answers.ts";
 import { AuditLogsLive } from "./AuditLogs.ts";
@@ -36,6 +37,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   UsageGroupLive,
   ShortLinksGroupLive,
   AnalyticsGroupLive,
+  AdsGroupLive,
   AuditLogsLive,
   WebhooksGroupLive,
 ).pipe(Layer.provideMerge(PublicMiddlewareLive));
