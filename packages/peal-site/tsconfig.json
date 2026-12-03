@@ -11,7 +11,6 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "test/**/*.ts",
-    "astro.config.ts",
-    "vitest.config.ts"
+    "astro.config.ts"
   ]
 }

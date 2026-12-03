@@ -22,7 +22,7 @@
     "noPropertyAccessFromIndexSignature": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "types": [],
+    "types": ["node"],
     // Effect's language service: diagnostics in the editor and in tsc,
     // which `effect-tsgo patch` (the root package's prepare) makes Effect's.
     // Errors and warnings fail typecheck; suggestions show in the editor.

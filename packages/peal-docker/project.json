@@ -10,7 +10,7 @@
       }
     },
     "test": {
-      "command": "vitest run",
+      "command": "bun test --parallel --isolate --randomize --timeout=30000",
       "options": {
         "cwd": "{projectRoot}"
       }

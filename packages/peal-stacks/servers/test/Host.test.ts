@@ -277,7 +277,7 @@ describe.skipIf(!hasDocker)("the configuration, run on an Ubuntu 24.04 system", 
     rmSync(folder, { recursive: true, force: true });
   });
 
-  it("makes the server on the first run, and the engine's restart waits for its own unit", async () => {
+  it("configures the server, stays idempotent, leaves ops ready, detects drift, and toggles sshd penalties", async () => {
     const first = await statusOf("apply");
     expect(Object.keys(first)).toEqual(steps.map((step) => step.name));
     expect(first["admin-user"]).toBe("changed");
@@ -289,14 +289,12 @@ describe.skipIf(!hasDocker)("the configuration, run on an Ubuntu 24.04 system", 
     expect(first["masked-named-service"]).toBe("ok");
     expect(first["docker-engine"]).toBe("scheduled");
     expect(Object.values(first)).not.toContain("failed");
-  }, 180_000);
 
-  it("changes nothing on the second run", async () => {
+    // Second run changes nothing.
     const second = await statusOf("apply");
     expect(Object.entries(second).filter(([, status]) => status !== "ok")).toEqual([]);
-  }, 180_000);
 
-  it("left the administrators' account as the deploys need it", () => {
+    // The administrators' account is ready for deploys.
     expect(docker("exec", container, "id", "-nG", "ops").trim().split(" ").toSorted()).toEqual([
       "docker",
       "ops",
@@ -321,9 +319,8 @@ describe.skipIf(!hasDocker)("the configuration, run on an Ubuntu 24.04 system", 
     expect(
       spawnSync("docker", ["exec", container, "id", "install"], { stdio: "ignore" }).status,
     ).not.toBe(0);
-  });
 
-  it("shows a file changed by hand as drift, reading only, and puts it back on the next run", async () => {
+    // Drift detection reads without changing, and apply restores the file.
     docker(
       "exec",
       container,
@@ -335,7 +332,6 @@ describe.skipIf(!hasDocker)("the configuration, run on an Ubuntu 24.04 system", 
     expect(Object.entries(drift).filter(([, status]) => status !== "ok")).toEqual([
       ["sshd", "drift"],
     ]);
-    // A check changes nothing.
     expect(
       docker("exec", container, "tail", "-n", "1", "/etc/ssh/sshd_config.d/000-peal.conf").trim(),
     ).toBe("MaxSessions 10");
@@ -346,11 +342,9 @@ describe.skipIf(!hasDocker)("the configuration, run on an Ubuntu 24.04 system", 
     expect(docker("exec", container, "cat", "/etc/ssh/sshd_config.d/000-peal.conf")).toBe(
       sshdConfig,
     );
-  }, 180_000);
 
-  it("writes the penalties' exemption where sshd knows the keyword, and takes it away where it does not", async () => {
+    // Penalties exemption is written where sshd supports it, removed where not, and restored on upgrade.
     expect(docker("exec", container, "cat", sshdPenaltiesPath)).toBe(sshdPenaltiesConfig);
-    // An sshd older than 9.8, as Ubuntu 24.04's: the file would stop it.
     docker("exec", container, "touch", "/var/lib/fake/sshd-without-penalties");
     const older = await statusOf("check");
     expect(Object.entries(older).filter(([, status]) => status !== "ok")).toEqual([
@@ -363,7 +357,6 @@ describe.skipIf(!hasDocker)("the configuration, run on an Ubuntu 24.04 system", 
     expect(
       spawnSync("docker", ["exec", container, "test", "-e", sshdPenaltiesPath]).status,
     ).not.toBe(0);
-    // Upgraded to an sshd that has them: the exemption comes back.
     docker("exec", container, "rm", "/var/lib/fake/sshd-without-penalties");
     const upgraded = await statusOf("apply");
     expect(Object.entries(upgraded).filter(([, status]) => status !== "ok")).toEqual([

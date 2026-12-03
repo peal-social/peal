@@ -14,7 +14,7 @@ describe(queuedSlotFormat, () => {
       new Intl.DateTimeFormat("en-GB", queuedSlotFormat(slot.timeZone)).format(
         DateTime.toDate(slot.at),
       ),
-    ).toBe("15 Jun 2026, 09:30 CEST");
+    ).toMatch(/^15 Jun 2026(?:, | at )09:30 CEST$/u);
   });
 });
 

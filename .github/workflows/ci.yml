@@ -51,6 +51,10 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
       - id: ci-tools-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -128,6 +132,10 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
       - if: matrix.part == 'ultracite'
         run: |
@@ -152,6 +160,10 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           nx-cache: typecheck
@@ -182,6 +194,10 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           nx-cache: build
@@ -197,34 +213,172 @@ jobs:
             .nx/workspace-data
           key: nx-${{ runner.os }}-build-${{ github.sha }}
 
-  # Every project's tests but the parked projects'. The server's store suites start their own Postgres in
-  # Docker. The nightly run alone also runs the slow proofs
-  # (PEAL_PROVE_SLOW: the billing model's forgiveness proof, about two
-  # minutes), which no pull request waits for.
-  test:
+  # All non-server, non-prove workspace unit tests under `bun test --parallel
+  # --isolate --randomize`, balanced across 2 shards from recorded file times.
+  test-unit:
+    name: test unit (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
-          nx-cache: test
-      - run: bun nx run-many --target=test --exclude=tag:parked
+          node: "false"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-timings
+          key: test-timings-${{ runner.os }}-unit-${{ github.sha }}
+          restore-keys: test-timings-${{ runner.os }}-unit-
+      - run: |
+          mkdir -p .ci-timings
+          slug="${SHARD//\//-}"
+          if [ "$IS_MAIN" = "true" ]; then
+            bun scripts/run-tests.ts --group=unit --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/unit-${slug}.json"
+          else
+            bun scripts/run-tests.ts --group=unit --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
+          fi
         env:
-          PEAL_PROVE_SLOW: ${{ github.event_name == 'schedule' && '1' || '0' }}
-      # Only main saves Nx's cache, which every branch restores: a branch's
-      # copy would be readable by that branch alone, and push main's out of
-      # the repository's 10 GB.
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          SHARD: ${{ matrix.shard }}
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
         with:
-          path: |
-            .nx/cache
-            .nx/workspace-data
-          key: nx-${{ runner.os }}-test-${{ github.sha }}
+          path: .ci-timings
+          key: test-timings-${{ runner.os }}-unit-${{ matrix.shard }}-${{ github.sha }}
+
+  # Server integration and Postgres store suites under `bun test --parallel
+  # --isolate --randomize`, balanced across 4 shards, each with its own
+  # throwaway tmpfs Postgres 17 container.
+  test-server:
+    name: test server (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env:
+          POSTGRES_PASSWORD: synthetic-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+        with:
+          node: "false"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-timings
+          key: test-timings-${{ runner.os }}-server-${{ github.sha }}
+          restore-keys: test-timings-${{ runner.os }}-server-
+      - run: |
+          mkdir -p .ci-timings
+          slug="${SHARD//\//-}"
+          if [ "$IS_MAIN" = "true" ]; then
+            bun scripts/run-tests.ts --group=server --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/server-${slug}.json"
+          else
+            bun scripts/run-tests.ts --group=server --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
+          fi
+        env:
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          PEAL_TEST_DATABASE_URL: postgres://postgres:synthetic-test-password@127.0.0.1:5432/postgres
+          SHARD: ${{ matrix.shard }}
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: .ci-timings
+          key: test-timings-${{ runner.os }}-server-${{ matrix.shard }}-${{ github.sha }}
+
+  # Documentation validation, French typography, and docs script tests.
+  test-docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+      - run: bun nx run peal-docs:test
+
+  # SMT solver proofs (*.prove.test.ts), split across 2 parallel shards.
+  # Nightly runs also enable PEAL_PROVE_SLOW=1 (billing's forgiveness proof).
+  test-prove:
+    name: test prove (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+        with:
+          node: "false"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-timings
+          key: test-timings-${{ runner.os }}-prove-${{ github.sha }}
+          restore-keys: test-timings-${{ runner.os }}-prove-
+      - run: |
+          mkdir -p .ci-timings
+          slug="${SHARD//\//-}"
+          if [ "$IS_MAIN" = "true" ]; then
+            bun scripts/run-tests.ts --group=prove --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/prove-${slug}.json"
+          else
+            bun scripts/run-tests.ts --group=prove --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
+          fi
+        env:
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          PEAL_PROVE_SLOW: ${{ github.event_name == 'schedule' && '1' || '0' }}
+          SHARD: ${{ matrix.shard }}
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: .ci-timings
+          key: test-timings-${{ runner.os }}-prove-${{ matrix.shard }}-${{ github.sha }}
 
   # The command line's install scripts on macOS and Windows (the Linux
   # shellcheck + dash check runs inside the folded `checks` job).
@@ -295,6 +449,10 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           nx-cache: e2e
@@ -425,6 +583,10 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
       - id: plan
         run: bun scripts/ci-plan.ts
@@ -451,6 +613,10 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/repos/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
       - id: plan
         run: bun scripts/ci-plan.ts
@@ -465,7 +631,21 @@ jobs:
   # added without changing the ruleset.
   ci:
     if: ${{ always() }}
-    needs: [checks, lint, typecheck, build, test, installers, e2e, blog, n8n]
+    needs:
+      [
+        checks,
+        lint,
+        typecheck,
+        build,
+        test-unit,
+        test-server,
+        test-docs,
+        test-prove,
+        installers,
+        e2e,
+        blog,
+        n8n,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

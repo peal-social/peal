@@ -65,7 +65,9 @@ describe(languageLabel, () => {
     const english = new Intl.DisplayNames(["en"], { type: "language" });
 
     expect(languageLabel(french, "fr", "de")).toBe("Allemand");
-    expect(languageLabel(english, "en", "zh-Hans")).toBe("Simplified Chinese");
+    expect(["Simplified Chinese", "Chinese, Simplified"]).toContain(
+      languageLabel(english, "en", "zh-Hans"),
+    );
   });
 });
 

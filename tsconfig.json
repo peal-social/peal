@@ -3,10 +3,5 @@
   "compilerOptions": {
     "types": ["bun"]
   },
-  "include": [
-    "*.config.ts",
-    "packages/*/oxlint.config.ts",
-    "packages/*/vitest.config.ts",
-    "scripts/**/*.ts"
-  ]
+  "include": ["*.config.ts", "packages/*/oxlint.config.ts", "scripts/**/*.ts"]
 }

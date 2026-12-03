@@ -17,6 +17,20 @@ export default defineConfig({
   ],
   // Rules that read types, through tsgolint: floating promises, unsafe `any` and the like.
   options: { typeAware: true },
+  overrides: [
+    {
+      // `scripts/test-preload.ts` implements Chai's untyped `assert` runtime
+      // bridge for `@effect/vitest` under `bun test`, where assertions inspect
+      // arbitrary test values with runtime `typeof`/property checks.
+      files: ["scripts/test-preload.ts"],
+      rules: {
+        "anti-slop/no-runtime-typeof": "off",
+        "anti-slop/no-unknown-parameters": "off",
+        "anti-slop/no-unsafe-dictionary-type": "off",
+        "typescript/strict-boolean-expressions": "off",
+      },
+    },
+  ],
   rules: {
     // Oxlint reports any call to a function named `…Error`, so it flags the
     // `Schema.TaggedError<Self>()(…)` factory that every error is declared

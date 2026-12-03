@@ -12,7 +12,6 @@
     "scripts/**/*.ts",
     "server/**/*.ts",
     "test/**/*.ts",
-    "astro.config.ts",
-    "vitest.config.ts"
+    "astro.config.ts"
   ]
 }

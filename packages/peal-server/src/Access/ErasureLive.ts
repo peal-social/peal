@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { Erasure } from "peal-domain-access/Erasure/Erasure.external";
 import type { Outcome, PersonStep, WorkspaceStep } from "peal-domain-access/Erasure/Step";
@@ -141,7 +142,14 @@ export const erasureCalls = Effect.gen(function* () {
     switch (step) {
       case "publishing": {
         yield* publishing.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
+        // The publishing erasure saga finishes in a couple of seconds when no
+        // post is in flight; poll briefly before yielding to the 1-minute durable wait.
         const status = yield* publishing.ErasureStatus.get(workspaceId, { atLeast: [] }).pipe(
+          Effect.repeat({
+            schedule: Schedule.spaced("50 millis"),
+            until: (read) => read?.status === "erased",
+            times: 120,
+          }),
           Effect.orDie,
         );
         return status?.status === "erased" ? done : wait;
