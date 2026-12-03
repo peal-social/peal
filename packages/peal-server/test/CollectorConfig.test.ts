@@ -269,6 +269,30 @@ describe("the collector's configuration", () => {
       expect(filterExpr).toContain(`name == "${metricName}"`);
     }
   });
+
+  it("configures the read-only postgresql receiver using env password indirection when postgres is provided", () => {
+    const config = collectorConfig(
+      options({
+        postgres: {
+          endpoint: "postgres:5432",
+          username: "peal_metrics",
+          database: "peal",
+        },
+      }),
+    );
+    expect(config.service.pipelines.metrics.receivers).toStrictEqual([
+      "otlp",
+      "host_metrics",
+      "postgresql",
+    ]);
+    expect(config.receivers).toHaveProperty("postgresql");
+    const serialized = JSON.stringify(config.receivers);
+    expect(serialized).toContain("peal_metrics");
+    expect(serialized).toContain("${env:POSTGRES_METRICS_PASSWORD}");
+    expect(serialized).toContain("postgresql.deadlocks");
+    expect(serialized).toContain("postgresql.backends");
+    expect(serialized).toContain("postgresql.connection.max");
+  });
 });
 
 describe("the operator's headers", () => {

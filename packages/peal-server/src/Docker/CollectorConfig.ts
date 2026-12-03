@@ -24,7 +24,23 @@ export interface CollectorOptions {
    * Errors, 5xx, slow traces, publishing, billing, and auth failures are always kept at 100%.
    */
   readonly traceSamplePercent?: number;
+  /**
+   * Optional Postgres monitoring target for the collector's `postgresql` receiver
+   * (read-only `peal_metrics` role; password travels only via env var).
+   */
+  readonly postgres?: PostgresScrapeOptions;
 }
+
+/** Connection settings for the collector's `postgresql` receiver (secret stays in env). */
+export interface PostgresScrapeOptions {
+  readonly endpoint: string;
+  readonly username: string;
+  readonly database: string;
+  readonly passwordVariable?: string;
+}
+
+/** Environment variable carrying the read-only `peal_metrics` Postgres password into the collector. */
+export const postgresMetricsPasswordVariable = "POSTGRES_METRICS_PASSWORD";
 
 /** Default tail-sampling rate (%) for fast, healthy traces. */
 export const defaultTraceSamplePercent = 10;
@@ -330,7 +346,11 @@ export const collectorConfig = (options: CollectorOptions) => {
     exporters: [],
   };
   const metrics: Pipeline = {
-    receivers: server ? ["otlp", "host_metrics"] : ["otlp"],
+    receivers: [
+      "otlp",
+      ...(server ? ["host_metrics"] : []),
+      ...(options.postgres !== undefined ? ["postgresql"] : []),
+    ],
     processors: [...first, "filter/collector_internal", "batch/metrics"],
     exporters: [],
   };
@@ -394,6 +414,32 @@ export const collectorConfig = (options: CollectorOptions) => {
                 filesystem: { include_mount_points: { match_type: "strict", mount_points: ["/"] } },
                 memory: {},
                 load: {},
+              },
+            },
+          }
+        : {}),
+      ...(options.postgres !== undefined
+        ? {
+            // Read-only Postgres operational telemetry (connections, cache hit ratio,
+            // deadlocks, locks, commits/rollbacks, DB size, dead tuples).
+            postgresql: {
+              endpoint: options.postgres.endpoint,
+              transport: "tcp",
+              username: options.postgres.username,
+              password: `\${env:${options.postgres.passwordVariable ?? postgresMetricsPasswordVariable}}`,
+              databases: [options.postgres.database],
+              collection_interval: "60s",
+              tls: { insecure: true },
+              metrics: {
+                "postgresql.backends": { enabled: true },
+                "postgresql.connection.max": { enabled: true },
+                "postgresql.blocks_read": { enabled: true },
+                "postgresql.commits": { enabled: true },
+                "postgresql.rollbacks": { enabled: true },
+                "postgresql.db_size": { enabled: true },
+                "postgresql.deadlocks": { enabled: true },
+                "postgresql.database.locks": { enabled: true },
+                "postgresql.rows": { enabled: true },
               },
             },
           }

@@ -160,6 +160,7 @@ describe("the steps of a server Peal does not create", () => {
   it("refuse every incoming connection, report the disks, and mask the image's idle units", () => {
     assert.isDefined(steps.find((step) => step.name === "firewall"));
     assert.isDefined(steps.find((step) => step.name === "disk-health-timer-on"));
+    assert.isDefined(steps.find((step) => step.name === "container-health-timer-on"));
     assert.strictEqual(
       steps.filter((step) => step.name.startsWith("masked-")).length,
       host.maskedUnits.length,

@@ -19,6 +19,11 @@ import {
   swappiness,
   unattendedUpgrades,
 } from "./Baseline.ts";
+import {
+  containerHealthScript,
+  containerHealthService,
+  containerHealthTimer,
+} from "./ContainerHealth.ts";
 import { diskHealthScript, diskHealthService, diskHealthTimer } from "./DiskHealth.ts";
 import {
   absentStep,
@@ -149,6 +154,14 @@ export const hostSteps = (
     fileStep("reboot-service", pealRebootService, { after: "systemctl daemon-reload" }),
     fileStep("reboot-timer", pealRebootTimer, { after: "systemctl daemon-reload" }),
     unitStep("reboot-timer-on", "peal-reboot.timer"),
+    fileStep("container-health-script", containerHealthScript),
+    fileStep("container-health-service", containerHealthService, {
+      after: "systemctl daemon-reload",
+    }),
+    fileStep("container-health-timer", containerHealthTimer, {
+      after: "systemctl daemon-reload",
+    }),
+    unitStep("container-health-timer-on", "peal-container-health.timer"),
     ...(host.diskHealth
       ? [
           fileStep("disk-health-script", diskHealthScript),

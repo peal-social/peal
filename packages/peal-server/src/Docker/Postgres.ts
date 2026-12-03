@@ -24,6 +24,12 @@ const database = "peal";
 /** The superuser role Peal's processes, and the backups, sign in as. */
 export const databaseUser = user;
 
+/** The main database name Peal's processes and metrics collector connect to. */
+export const databaseName = database;
+
+/** Dedicated read-only monitoring role (`pg_monitor`) used by the OTel collector's `postgresql` receiver. */
+export const metricsUser = "peal_metrics";
+
 /** What the services on the network reach Postgres by. */
 export const alias = "postgres";
 
@@ -94,6 +100,9 @@ export const PostgresImage = Effect.gen(function* () {
 
 /** The superuser's password, generated once and kept in the stack's state. */
 export const PostgresPassword = makeRandom("PostgresPassword", { bytes: 24 });
+
+/** The read-only monitoring role's password, generated once and kept in the stack's state. */
+export const PostgresMetricsPassword = makeRandom("PostgresMetricsPassword", { bytes: 24 });
 
 /**
  * Where a server's stage keeps its backups: the Environment stack's backups
@@ -210,6 +219,7 @@ export const Postgres = Effect.gen(function* () {
   const network = yield* Network;
   const blogNetwork = settings.blog ? yield* BlogDatabaseNetwork : undefined;
   const password = yield* PostgresPassword;
+  const metricsPassword = yield* PostgresMetricsPassword;
   const image = yield* PostgresImage;
   const data = yield* Docker.Volume("PostgresData", engine).pipe(
     RemovalPolicy.retain(settings.keepData),
@@ -274,7 +284,18 @@ export const Postgres = Effect.gen(function* () {
       Redacted.make(`postgres://${user}:${Redacted.value(text)}@${alias}:5432/${database}`),
     ),
   );
-  return { network, blogNetwork, url, service, password, image, data, socket, backups };
+  return {
+    network,
+    blogNetwork,
+    url,
+    service,
+    password,
+    metricsRole: { user: metricsUser, password: metricsPassword },
+    image,
+    data,
+    socket,
+    backups,
+  };
 });
 
 /**

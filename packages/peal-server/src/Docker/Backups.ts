@@ -4,7 +4,14 @@ import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 import { CollectorRuns, collectorUrl } from "../Telemetry.ts";
 import { Swarm } from "./Engine.ts";
-import { databaseUser, localRepositoryPath, Postgres, stanza } from "./Postgres.ts";
+import {
+  databaseName,
+  databaseUser,
+  localRepositoryPath,
+  metricsUser,
+  Postgres,
+  stanza,
+} from "./Postgres.ts";
 
 /** A server's backups bucket, from the Environment stack: its S3 endpoint's host, its name and its key. */
 export interface BackupBucket {
@@ -75,9 +82,46 @@ last_backups() {
     print "$any $full\\n";'
 }
 
+# Reconciles the dedicated read-only pg_monitor role used by the OTel collector.
+reconcile_metrics_role() {
+  as_postgres psql --no-psqlrc --quiet --username=${databaseUser} --dbname=${databaseName} \\
+    -v ON_ERROR_STOP=1 -v metrics_password="\${POSTGRES_METRICS_PASSWORD:-}" <<'SQL'
+SELECT format('CREATE ROLE ${metricsUser} LOGIN PASSWORD %L', :'metrics_password')
+  WHERE :'metrics_password' <> '' AND NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${metricsUser}') \\gexec
+SELECT format('ALTER ROLE ${metricsUser} LOGIN PASSWORD %L SET default_transaction_read_only = on', :'metrics_password')
+  WHERE :'metrics_password' <> '' \\gexec
+SELECT 'GRANT pg_monitor TO ${metricsUser}'
+  WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = '${metricsUser}') \\gexec
+SELECT 'GRANT CONNECT ON DATABASE ${databaseName} TO ${metricsUser}'
+  WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = '${metricsUser}') \\gexec
+SQL
+}
+
+# Collects low-cardinality Postgres operational gauges (long/blocked queries, WAL size, bloat ratio).
+pg_health_pairs() {
+  if ! as_postgres pg_isready --quiet --username=${databaseUser}; then
+    echo "peal_postgres_up=0"
+  else
+    stats="$(as_postgres psql --no-psqlrc --tuples-only --no-align --field-separator=' ' --username=${databaseUser} --dbname=${databaseName} <<'SQL' 2>/dev/null || echo '0 0 0 0'
+SELECT
+  (SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND backend_type = 'client backend' AND pid <> pg_backend_pid() AND now() - query_start > interval '30 seconds'),
+  (SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND backend_type = 'client backend'),
+  (SELECT COALESCE(sum(size), 0)::bigint FROM pg_ls_waldir()),
+  (SELECT COALESCE(round(max(100.0 * n_dead_tup / NULLIF(n_live_tup + n_dead_tup, 0))), 0)::bigint FROM pg_stat_user_tables WHERE n_live_tup + n_dead_tup >= 1000);
+SQL
+)"
+    read -r long_q blocked_q wal_bytes dead_pct <<EOF
+$stats
+EOF
+    echo "peal_postgres_up=1 peal_postgres_long_queries=\${long_q:-0} peal_postgres_blocked_queries=\${blocked_q:-0} peal_postgres_wal_bytes=\${wal_bytes:-0} peal_postgres_max_dead_tuple_ratio=\${dead_pct:-0}"
+  fi
+}
+
 until as_postgres pg_isready --quiet --username=${databaseUser}; do sleep 5; done
+reconcile_metrics_role || echo "peal-backup: could not reconcile ${metricsUser} role" >&2
 
 while true; do
+  reconcile_metrics_role || echo "peal-backup: could not reconcile ${metricsUser} role" >&2
   current="$(as_postgres psql --no-psqlrc --tuples-only --no-align --username=${databaseUser} --dbname=postgres --command='SHOW archive_command')"
   if [ "$current" != "pgbackrest archive-push %p" ]; then
     as_postgres psql --no-psqlrc --quiet --username=${databaseUser} --dbname=postgres \\
@@ -105,11 +149,9 @@ EOF
     failed_at="$(date +%s)"
     echo "peal-backup: the stanza ${stanza} does not match the database (a database made again?)" >&2
   fi
-  pairs=""
-  [ "\${any:-0}" -gt 0 ] && pairs="peal_backup_last_success_timestamp=$any"
-  [ "$failed_at" -gt 0 ] && pairs="$pairs peal_backup_last_failure_timestamp=$failed_at"
+  pairs="peal_backup_last_success_timestamp=\${any:-0} peal_backup_last_failure_timestamp=\${failed_at:-0} $(pg_health_pairs)"
   # shellcheck disable=SC2086
-  [ -n "$pairs" ] && report $pairs
+  report $pairs
   sleep ${checkEverySeconds}
 done
 `;
@@ -140,6 +182,7 @@ export const Backups = Effect.gen(function* () {
     command: ["bash", "-c", schedulerCommand],
     environment: {
       ...postgres.backups.environment,
+      POSTGRES_METRICS_PASSWORD: postgres.metricsRole.password,
       PEAL_BACKUP_SCRIPT: Buffer.from(schedulerScript(reports)).toString("base64"),
     },
     volumes: [

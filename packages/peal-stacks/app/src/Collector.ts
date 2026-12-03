@@ -18,11 +18,17 @@ import {
   operatorHeaderVariable,
   parseOperatorHeaders,
   parseTraceSamplePercent,
+  postgresMetricsPasswordVariable,
 } from "peal-server/Docker/CollectorConfig";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
 import { pealDockerfileText } from "peal-server/Docker/PealDocker";
-import { Network } from "peal-server/Docker/Postgres";
+import {
+  alias as postgresAlias,
+  databaseName,
+  metricsUser,
+  Postgres,
+} from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
@@ -111,7 +117,8 @@ export const Collector = (destinations: TelemetryDestinations) =>
     const settings = yield* Settings;
     const budget = yield* MemoryBudget;
     const { stage } = yield* Stack;
-    const app = yield* Network;
+    const postgres = yield* Postgres;
+    const app = postgres.network;
     const { axiom } = destinations;
     const operator =
       destinations.operator === undefined
@@ -131,6 +138,12 @@ export const Collector = (destinations: TelemetryDestinations) =>
       axiom: axiom === undefined ? undefined : { edgeUrl: axiom.edgeUrl, datasets: axiom.datasets },
       operator,
       traceSamplePercent,
+      postgres: {
+        endpoint: `${postgresAlias}:5432`,
+        username: metricsUser,
+        database: databaseName,
+        passwordVariable: postgresMetricsPasswordVariable,
+      },
     });
     const dockerfile = yield* collectorDockerfile;
     const tag = createHash("sha256").update(dockerfile).update(config).digest("hex").slice(0, 16);
@@ -152,7 +165,9 @@ export const Collector = (destinations: TelemetryDestinations) =>
     const secrets: Record<
       string,
       Output.Output<Redacted.Redacted<string>> | Redacted.Redacted<string>
-    > = {};
+    > = {
+      [postgresMetricsPasswordVariable]: postgres.metricsRole.password,
+    };
     if (axiom !== undefined) secrets[axiomTokenVariable] = axiom.token;
     if (operator !== undefined) {
       operatorHeaders.forEach((header, index) => {
