@@ -5,7 +5,7 @@
   "implicitDependencies": ["peal-contract", "peal-sdk", "peal-cli", "peal-mcp"],
   "targets": {
     "typecheck": {
-      "command": "tsc --noEmit && blume check --strict --isolated",
+      "command": "bun check --no-script && blume check --strict --isolated",
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["peal-contract:generate"]
     },
