@@ -19,12 +19,6 @@ interface Reference {
 
 const references: readonly Reference[] = [
   {
-    name: "effect",
-    packageName: "effect",
-    repository: "Effect-TS/effect",
-    tag: (version) => `effect@${version}`,
-  },
-  {
     name: "drizzle-orm",
     packageName: "drizzle-orm",
     repository: "drizzle-team/drizzle-orm",

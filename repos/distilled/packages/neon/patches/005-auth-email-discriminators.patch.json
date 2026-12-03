@@ -1,0 +1,95 @@
+{
+  "description": "Materialize the required type literals declared by NeonAuthEmailServerConfig and NeonAuthEmailServerConfigResponse discriminator mappings in https://neon.com/api_spec/release/v2.json and https://api-docs.neon.tech/reference/updateneonauthemailprovider. Preserve the documented optional PATCH fields and required response fields.",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.neon.api#StandardEmailServerResponse/members/type",
+      "value": {
+        "target": "com.neon.api#StandardEmailServerResponseType",
+        "traits": {
+          "smithy.api#documentation": "Use a custom SMTP server to send authentication emails.",
+          "smithy.api#required": {}
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.neon.api#SharedEmailServer/members/type",
+      "value": {
+        "target": "com.neon.api#SharedEmailServerType",
+        "traits": {
+          "smithy.api#documentation": "Use the shared email server to send authentication emails.",
+          "smithy.api#required": {}
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.neon.api#StandardEmailServer/members/type",
+      "value": {
+        "target": "com.neon.api#StandardEmailServerType",
+        "traits": {
+          "smithy.api#documentation": "Use a custom SMTP server to send authentication emails.",
+          "smithy.api#required": {}
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.neon.api#StandardEmailServerResponseType",
+      "before": "com.neon.api#SharedEmailServer",
+      "value": {
+        "type": "enum",
+        "members": {
+          "STANDARD": {
+            "target": "smithy.api#Unit",
+            "traits": {
+              "smithy.api#enumValue": "standard"
+            }
+          }
+        },
+        "traits": {
+          "smithy.api#documentation": "Use a custom SMTP server to send authentication emails."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.neon.api#SharedEmailServerType",
+      "before": "com.neon.api#GetNeonAuthEmailProviderResponse",
+      "value": {
+        "type": "enum",
+        "members": {
+          "SHARED": {
+            "target": "smithy.api#Unit",
+            "traits": {
+              "smithy.api#enumValue": "shared"
+            }
+          }
+        },
+        "traits": {
+          "smithy.api#documentation": "Use the shared email server to send authentication emails."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.neon.api#StandardEmailServerType",
+      "before": "com.neon.api#UpdateNeonAuthEmailProviderRequest",
+      "value": {
+        "type": "enum",
+        "members": {
+          "STANDARD": {
+            "target": "smithy.api#Unit",
+            "traits": {
+              "smithy.api#enumValue": "standard"
+            }
+          }
+        },
+        "traits": {
+          "smithy.api#documentation": "Use a custom SMTP server to send authentication emails."
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@distilled.cloud/bench-typecheck",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node run.ts",
+    "bench:full": "node run.ts --full",
+    "bench:record": "node run.ts --record",
+    "typecheck": "tsrs -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "tsrs": "catalog:"
+  }
+}

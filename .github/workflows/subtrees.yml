@@ -1,0 +1,46 @@
+name: Subtrees
+
+# Keeps the vendored git subtrees under repos/ (alchemy, effect, distilled)
+# aligned with the exact release versions pinned in package.json when
+# Dependabot pushes a branch that updates those packages.
+on:
+  push:
+    branches:
+      - "dependabot/**"
+    paths:
+      - package.json
+      - "packages/**/package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: subtrees-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Sync vendored subtrees
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          before="$(git rev-parse HEAD)"
+          bun run subtrees
+          after="$(git rev-parse HEAD)"
+          if [ "$before" != "$after" ]; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+              push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

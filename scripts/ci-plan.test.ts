@@ -241,6 +241,20 @@ describe("the CI plan", () => {
     expect(plan({ affected: [], files: ["DESIGN.md"], roots })).toEqual(none);
   });
 
+  it("runs no long job for vendored reference subtrees under repos/", () => {
+    expect(
+      plan({
+        affected: [],
+        files: [
+          "repos/effect/packages/effect/src/Effect.ts",
+          "repos/alchemy/packages/alchemy/src/index.ts",
+          "repos/distilled/packages/core/src/index.ts",
+        ],
+        roots,
+      })
+    ).toEqual(none);
+  });
+
   it("fails a change that moves the public API's document without generating the SDK again", () => {
     expect(sdkStale({ files: [contractDocument] })).toBe(true);
     expect(

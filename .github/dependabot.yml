@@ -10,7 +10,7 @@
 #   which Dependabot does not read): moved to distilled's release once the
 #   pull request merges (AGENTS.md);
 # - not asked of Dependabot: the dependencies ignored below;
-# - not read by Dependabot: CI's service images and Betterleaks' version and checksum (.github/workflows/ci.yml); each
+# - not read by Dependabot: CI's service images (.github/workflows/ci.yml); each
 #   Dockerfile's `# syntax=` image and the server's `COPY --from` ffmpeg
 #   image (it reads FROM lines only); pgBackRest's apt pin
 #   (postgres.Dockerfile); the packages the server's runtime
@@ -100,6 +100,8 @@ updates:
       # SDKs run on the same Effect, and CI says whether the set holds. Each
       # upstream's packages are released at one version. @effect/tsgo is in
       # the typescript group above, which comes first.
+      # `.github/workflows/subtrees.yml` runs `bun run subtrees` on Dependabot
+      # branches to pull the matching tags into `repos/`.
       alchemy-effect:
         patterns:
           - alchemy

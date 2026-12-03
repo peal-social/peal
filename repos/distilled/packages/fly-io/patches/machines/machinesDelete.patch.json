@@ -1,0 +1,12 @@
+{
+  "description": "Type Conflict (409) on machinesDelete so busy/lease races can be retried.",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.flyio.machines#MachinesDelete/errors/1",
+      "value": {
+        "target": "com.flyio.machines#Conflict"
+      }
+    }
+  ]
+}
