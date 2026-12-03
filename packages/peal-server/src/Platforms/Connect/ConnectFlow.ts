@@ -27,6 +27,7 @@ import { QuotaLedger } from "../Google/Quota.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import type { Unavailable } from "../Refusal/Unavailable.ts";
 import { PlatformAdapters } from "../Registry.ts";
+import { OAuthAppsStore } from "./OAuthAppsStore.ts";
 import { SignInStore } from "./SignInStore.ts";
 
 /** The server has no sign-in of this kind for the platform: nothing is offered. */
@@ -181,8 +182,17 @@ export class ConnectFlow extends Context.Service<
         readonly accountId: SocialAccountId | null;
         /** The way in the member chose, where the platform has several; null takes the first. */
         readonly login?: Login | null;
+        /** Optional custom OAuth callback URL; null or omitted uses `<PUBLIC_URL>/connect/<platform>/callback`. */
+        readonly redirectUrl?: string | null;
+        /** Optional custom OAuth scopes to request; null or omitted uses the platform's defaults. */
+        readonly scopes?: ReadonlyArray<string> | null;
+        /** Optional workspace BYO OAuth app id; null or omitted uses Peal's default app. */
+        readonly oauthAppId?: string | null;
       },
-    ) => Effect.Effect<{ readonly url: string; readonly expiresAt: DateTime.Utc }, ConnectFailure>;
+    ) => Effect.Effect<
+      { readonly url: string; readonly expiresAt: DateTime.Utc; readonly redirectUri: string },
+      ConnectFailure
+    >;
     readonly callback: (
       client: SocialAccountsClient,
       headers: Headers.Headers,
@@ -243,6 +253,7 @@ const ConnectFlowOverLedger = Layer.effect(
     const ledger = yield* QuotaLedger;
     const adapters = yield* PlatformAdapters;
     const store = yield* SignInStore;
+    const oauthApps = yield* OAuthAppsStore;
     const cipher = yield* TokenCipher;
     const vault = yield* TokenVault;
     const origin = yield* publicUrl;
@@ -367,10 +378,39 @@ const ConnectFlowOverLedger = Layer.effect(
       });
 
     return ConnectFlow.of({
-      start: (client, headers, { workspaceId, platform, server, accountId, login: chosen }) =>
+      start: (
+        client,
+        headers,
+        {
+          workspaceId,
+          platform,
+          server,
+          accountId,
+          login: chosen,
+          redirectUrl,
+          scopes,
+          oauthAppId,
+        },
+      ) =>
         Effect.gen(function* () {
           const signIn = yield* redirectOf(platform);
           const login = yield* loginOf(platform, chosen ?? null);
+          const byo =
+            oauthAppId === undefined || oauthAppId === null
+              ? null
+              : Option.getOrUndefined(yield* oauthApps.credentials(workspaceId, oauthAppId));
+          if (oauthAppId !== undefined && oauthAppId !== null) {
+            if (byo === null || byo === undefined || byo.platform !== platform) {
+              return yield* SignInRefused.make({ reason: "failed" });
+            }
+          }
+          const resolvedRedirectUri = redirectUrl ?? byo?.redirectUri ?? redirectUriOf(platform);
+          const resolvedScopes =
+            scopes !== undefined && scopes !== null && scopes.length > 0
+              ? scopes
+              : byo !== null && byo !== undefined && byo.scopes.length > 0
+                ? byo.scopes
+                : null;
           const state = drawn();
           const attemptId = AttemptId.make(state.digest);
           const started = yield* client.StartAttempt(
@@ -379,15 +419,28 @@ const ConnectFlowOverLedger = Layer.effect(
           );
           const answer = yield* signIn.start({
             state: state.value,
-            redirectUri: redirectUriOf(platform),
+            redirectUri: resolvedRedirectUri,
             server,
             login,
+            ...(resolvedScopes === null ? {} : { scopes: resolvedScopes }),
+            ...(byo === null || byo === undefined
+              ? {}
+              : { client: { clientId: byo.clientId, clientSecret: byo.clientSecret } }),
           });
           yield* keep(
             `attempt:${attemptId}`,
-            JSON.stringify({ kept: answer.kept, server: answer.server }),
+            JSON.stringify({
+              kept: answer.kept,
+              server: answer.server,
+              redirectUri: resolvedRedirectUri,
+              oauthAppId: byo?.id ?? null,
+            }),
           );
-          return { url: answer.url, expiresAt: started.reply.expiresAt };
+          return {
+            url: answer.url,
+            expiresAt: started.reply.expiresAt,
+            redirectUri: resolvedRedirectUri,
+          };
         }),
       callback: (client, headers, { platform, state, code, error, issuer }) =>
         Effect.gen(function* () {
@@ -401,20 +454,47 @@ const ConnectFlowOverLedger = Layer.effect(
           if (error !== null) return yield* refusedOnPage(platform, error);
           if (code === null) return yield* SignInRefused.make({ reason: "denied" });
           if (Option.isNone(kept)) return yield* SignInRefused.make({ reason: "failed" });
-          const { kept: value, server } = yield* Schema.decodeEffect(
+          const {
+            kept: value,
+            server,
+            redirectUri,
+            oauthAppId,
+          } = yield* Schema.decodeEffect(
             Schema.fromJsonString(
-              Schema.Struct({ kept: Schema.String, server: Schema.NullOr(Schema.String) }),
+              Schema.Struct({
+                kept: Schema.String,
+                server: Schema.NullOr(Schema.String),
+                redirectUri: Schema.optionalKey(Schema.String),
+                oauthAppId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
+              }),
             ),
           )(kept.value).pipe(Effect.orDie);
           const { reply } = attempt;
+          const byo =
+            oauthAppId === undefined || oauthAppId === null
+              ? null
+              : Option.getOrUndefined(yield* oauthApps.credentials(reply.workspaceId, oauthAppId));
+          if (oauthAppId !== undefined && oauthAppId !== null && byo === undefined) {
+            return yield* SignInRefused.make({ reason: "failed" });
+          }
           const reached = yield* signIn.complete({
             code,
-            redirectUri: redirectUriOf(platform),
+            redirectUri: redirectUri ?? redirectUriOf(platform),
             kept: value,
             server,
             login: reply.login,
             issuer: issuer ?? null,
+            ...(byo === null || byo === undefined
+              ? {}
+              : { client: { clientId: byo.clientId, clientSecret: byo.clientSecret } }),
           });
+          const tagged =
+            byo === null || byo === undefined
+              ? reached
+              : reached.map((each) => ({
+                  ...each,
+                  secret: { ...each.secret, oauthAppId: byo.id },
+                }));
           return yield* ended(
             client,
             headers,
@@ -424,7 +504,7 @@ const ConnectFlowOverLedger = Layer.effect(
               login: reply.login,
               accountId: reply.accountId,
             },
-            reached,
+            tagged,
           );
         }),
       choose: (client, headers, { platform, selection, picked }) =>

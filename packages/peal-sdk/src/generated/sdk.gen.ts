@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.ts';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.ts';
-import type { AdsAllowSpendingData, AdsAllowSpendingErrors, AdsAllowSpendingResponses, AdsBoostData, AdsBoostErrors, AdsBoostResponses, AdsDisconnectAccountData, AdsDisconnectAccountErrors, AdsDisconnectAccountResponses, AdsGetAccountData, AdsGetAccountErrors, AdsGetAccountInsightsData, AdsGetAccountInsightsErrors, AdsGetAccountInsightsResponses, AdsGetAccountResponses, AdsGetBoostData, AdsGetBoostErrors, AdsGetBoostResponses, AdsGetCampaignInsightsData, AdsGetCampaignInsightsErrors, AdsGetCampaignInsightsResponses, AdsGetPostInsightsData, AdsGetPostInsightsErrors, AdsGetPostInsightsResponses, AdsListAccountsData, AdsListAccountsErrors, AdsListAccountsResponses, AdsListBoostsData, AdsListBoostsErrors, AdsListBoostsResponses, AdsListCampaignsData, AdsListCampaignsErrors, AdsListCampaignsResponses, AdsListNetworksData, AdsListNetworksErrors, AdsListNetworksResponses, AdsPauseBoostData, AdsPauseBoostErrors, AdsPauseBoostResponses, AdsResumeBoostData, AdsResumeBoostErrors, AdsResumeBoostResponses, AdsStopBoostData, AdsStopBoostErrors, AdsStopBoostResponses, AdsStopSpendingData, AdsStopSpendingErrors, AdsStopSpendingResponses, AnalyticsExportData, AnalyticsExportErrors, AnalyticsExportResponses, ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsCreatePinterestBoardData, LookupsCreatePinterestBoardErrors, LookupsCreatePinterestBoardResponses, LookupsCreateYouTubePlaylistData, LookupsCreateYouTubePlaylistErrors, LookupsCreateYouTubePlaylistResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaPrepareData, MediaPrepareErrors, MediaPrepareResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsBulkImportData, PostsBulkImportErrors, PostsBulkImportResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCopyData, PostsCopyErrors, PostsCopyResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetBulkImportData, PostsGetBulkImportErrors, PostsGetBulkImportResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsPinTargetData, PostsPinTargetErrors, PostsPinTargetResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryData, PostsRetryErrors, PostsRetryResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsSetCommentsEnabledData, PostsSetCommentsEnabledErrors, PostsSetCommentsEnabledResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpinTargetData, PostsUnpinTargetErrors, PostsUnpinTargetResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, PostsUpdateTargetMetadataData, PostsUpdateTargetMetadataErrors, PostsUpdateTargetMetadataResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsClearDefaultsData, SocialAccountsClearDefaultsErrors, SocialAccountsClearDefaultsResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetDefaultsData, SocialAccountsGetDefaultsErrors, SocialAccountsGetDefaultsResponses, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsHealthData, SocialAccountsHealthErrors, SocialAccountsHealthResponses, SocialAccountsHealthSummaryData, SocialAccountsHealthSummaryErrors, SocialAccountsHealthSummaryResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListPostsData, SocialAccountsListPostsErrors, SocialAccountsListPostsResponses, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, SocialAccountsSetDefaultsData, SocialAccountsSetDefaultsErrors, SocialAccountsSetDefaultsResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, ValidateMediaData, ValidateMediaErrors, ValidateMediaResponses, ValidatePostData, ValidatePostErrors, ValidatePostLengthData, ValidatePostLengthErrors, ValidatePostLengthResponses, ValidatePostResponses, WebhooksCreateData, WebhooksCreateErrors, WebhooksCreateResponses, WebhooksDeleteData, WebhooksDeleteErrors, WebhooksDeleteResponses, WebhooksEventTypesData, WebhooksEventTypesErrors, WebhooksEventTypesResponses, WebhooksGetData, WebhooksGetErrors, WebhooksGetResponses, WebhooksListData, WebhooksListErrors, WebhooksListResponses, WebhooksRotateSecretData, WebhooksRotateSecretErrors, WebhooksRotateSecretResponses, WebhooksTestData, WebhooksTestErrors, WebhooksTestResponses, WebhooksUpdateData, WebhooksUpdateErrors, WebhooksUpdateResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
+import type { AdsAllowSpendingData, AdsAllowSpendingErrors, AdsAllowSpendingResponses, AdsBoostData, AdsBoostErrors, AdsBoostResponses, AdsDisconnectAccountData, AdsDisconnectAccountErrors, AdsDisconnectAccountResponses, AdsGetAccountData, AdsGetAccountErrors, AdsGetAccountInsightsData, AdsGetAccountInsightsErrors, AdsGetAccountInsightsResponses, AdsGetAccountResponses, AdsGetBoostData, AdsGetBoostErrors, AdsGetBoostResponses, AdsGetCampaignInsightsData, AdsGetCampaignInsightsErrors, AdsGetCampaignInsightsResponses, AdsGetPostInsightsData, AdsGetPostInsightsErrors, AdsGetPostInsightsResponses, AdsListAccountsData, AdsListAccountsErrors, AdsListAccountsResponses, AdsListBoostsData, AdsListBoostsErrors, AdsListBoostsResponses, AdsListCampaignsData, AdsListCampaignsErrors, AdsListCampaignsResponses, AdsListNetworksData, AdsListNetworksErrors, AdsListNetworksResponses, AdsPauseBoostData, AdsPauseBoostErrors, AdsPauseBoostResponses, AdsResumeBoostData, AdsResumeBoostErrors, AdsResumeBoostResponses, AdsStopBoostData, AdsStopBoostErrors, AdsStopBoostResponses, AdsStopSpendingData, AdsStopSpendingErrors, AdsStopSpendingResponses, AnalyticsExportData, AnalyticsExportErrors, AnalyticsExportResponses, ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectCallbackData, ConnectCallbackErrors, ConnectCallbackResponses, ConnectChooseData, ConnectChooseErrors, ConnectChooseResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, ConnectPlatformsData, ConnectPlatformsErrors, ConnectPlatformsResponses, ConnectSecretData, ConnectSecretErrors, ConnectSecretResponses, ConnectStartData, ConnectStartErrors, ConnectStartResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsCreatePinterestBoardData, LookupsCreatePinterestBoardErrors, LookupsCreatePinterestBoardResponses, LookupsCreateYouTubePlaylistData, LookupsCreateYouTubePlaylistErrors, LookupsCreateYouTubePlaylistResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaPrepareData, MediaPrepareErrors, MediaPrepareResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, OauthAppsCreateData, OauthAppsCreateErrors, OauthAppsCreateResponses, OauthAppsGetData, OauthAppsGetErrors, OauthAppsGetResponses, OauthAppsListData, OauthAppsListErrors, OauthAppsListResponses, OauthAppsRemoveData, OauthAppsRemoveErrors, OauthAppsRemoveResponses, OauthAppsUpdateData, OauthAppsUpdateErrors, OauthAppsUpdateResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsBulkImportData, PostsBulkImportErrors, PostsBulkImportResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCopyData, PostsCopyErrors, PostsCopyResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetBulkImportData, PostsGetBulkImportErrors, PostsGetBulkImportResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsPinTargetData, PostsPinTargetErrors, PostsPinTargetResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryData, PostsRetryErrors, PostsRetryResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsSetCommentsEnabledData, PostsSetCommentsEnabledErrors, PostsSetCommentsEnabledResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpinTargetData, PostsUnpinTargetErrors, PostsUnpinTargetResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, PostsUpdateTargetMetadataData, PostsUpdateTargetMetadataErrors, PostsUpdateTargetMetadataResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsClearDefaultsData, SocialAccountsClearDefaultsErrors, SocialAccountsClearDefaultsResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetDefaultsData, SocialAccountsGetDefaultsErrors, SocialAccountsGetDefaultsResponses, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsHealthData, SocialAccountsHealthErrors, SocialAccountsHealthResponses, SocialAccountsHealthSummaryData, SocialAccountsHealthSummaryErrors, SocialAccountsHealthSummaryResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListPostsData, SocialAccountsListPostsErrors, SocialAccountsListPostsResponses, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, SocialAccountsSetDefaultsData, SocialAccountsSetDefaultsErrors, SocialAccountsSetDefaultsResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, ValidateMediaData, ValidateMediaErrors, ValidateMediaResponses, ValidatePostData, ValidatePostErrors, ValidatePostLengthData, ValidatePostLengthErrors, ValidatePostLengthResponses, ValidatePostResponses, WebhooksCreateData, WebhooksCreateErrors, WebhooksCreateResponses, WebhooksDeleteData, WebhooksDeleteErrors, WebhooksDeleteResponses, WebhooksEventTypesData, WebhooksEventTypesErrors, WebhooksEventTypesResponses, WebhooksGetData, WebhooksGetErrors, WebhooksGetResponses, WebhooksListData, WebhooksListErrors, WebhooksListResponses, WebhooksRotateSecretData, WebhooksRotateSecretErrors, WebhooksRotateSecretResponses, WebhooksTestData, WebhooksTestErrors, WebhooksTestResponses, WebhooksUpdateData, WebhooksUpdateErrors, WebhooksUpdateResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -236,6 +236,140 @@ export const lookupsCreateYouTubePlaylist = <ThrowOnError extends boolean = fals
 export const lookupsCreatePinterestBoard = <ThrowOnError extends boolean = false>(options: Options<LookupsCreatePinterestBoardData, ThrowOnError>): RequestResult<LookupsCreatePinterestBoardResponses, LookupsCreatePinterestBoardErrors, ThrowOnError> => (options.client ?? client).post<LookupsCreatePinterestBoardResponses, LookupsCreatePinterestBoardErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/social-accounts/{socialAccountId}/pinterest-boards',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List connectable platforms and capabilities
+ *
+ * Lists every platform configured on this server, how it signs in (`oauth` or `secret`), its login modes, and which publishing and live-change capabilities it supports. Needs social-accounts:read.
+ */
+export const connectPlatforms = <ThrowOnError extends boolean = false>(options?: Options<ConnectPlatformsData, ThrowOnError>): RequestResult<ConnectPlatformsResponses, ConnectPlatformsErrors, ThrowOnError> => (options?.client ?? client).get<ConnectPlatformsResponses, ConnectPlatformsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/connect/platforms',
+    ...options
+});
+
+/**
+ * Start a programmatic OAuth connection
+ *
+ * Starts an OAuth sign-in for a platform and returns the platform authorization URL and exact `redirectUri` without requiring the Peal dashboard. Supports custom `redirectUrl`, custom `scopes`, reconnecting an existing account via `reconnectAccountId`, and bring-your-own OAuth app credentials via `oauthAppId`. Needs social-accounts:connect.
+ */
+export const connectStart = <ThrowOnError extends boolean = false>(options: Options<ConnectStartData, ThrowOnError>): RequestResult<ConnectStartResponses, ConnectStartErrors, ThrowOnError> => (options.client ?? client).post<ConnectStartResponses, ConnectStartErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/connect/{platform}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Complete a programmatic OAuth callback
+ *
+ * Exchanges the `state` and `code` received at your OAuth callback URL and connects the account(s) to the workspace, or returns a `choose` list when multiple pages/accounts were authorized. Needs social-accounts:connect.
+ */
+export const connectCallback = <ThrowOnError extends boolean = false>(options: Options<ConnectCallbackData, ThrowOnError>): RequestResult<ConnectCallbackResponses, ConnectCallbackErrors, ThrowOnError> => (options.client ?? client).post<ConnectCallbackResponses, ConnectCallbackErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/connect/{platform}/callback',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Select accounts from a multi-account OAuth sign-in
+ *
+ * Connects the platform account ids chosen from a `choose` outcome returned by `POST /api/v1/connect/{platform}/callback`. Needs social-accounts:connect.
+ */
+export const connectChoose = <ThrowOnError extends boolean = false>(options: Options<ConnectChooseData, ThrowOnError>): RequestResult<ConnectChooseResponses, ConnectChooseErrors, ThrowOnError> => (options.client ?? client).post<ConnectChooseResponses, ConnectChooseErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/connect/{platform}/accounts',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Connect a secret-based platform account
+ *
+ * Connects a platform that authenticates with a secret (such as a Bluesky app password, Telegram bot token, or Discord webhook URL) directly through the API. Rate-limited per workspace per hour. Needs social-accounts:connect.
+ */
+export const connectSecret = <ThrowOnError extends boolean = false>(options: Options<ConnectSecretData, ThrowOnError>): RequestResult<ConnectSecretResponses, ConnectSecretErrors, ThrowOnError> => (options.client ?? client).post<ConnectSecretResponses, ConnectSecretErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/connect/{platform}/secret',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List custom OAuth applications
+ *
+ * Lists the workspace's bring-your-own OAuth applications (metadata only; client secrets are encrypted at rest and never returned). Needs social-accounts:connect.
+ */
+export const oauthAppsList = <ThrowOnError extends boolean = false>(options?: Options<OauthAppsListData, ThrowOnError>): RequestResult<OauthAppsListResponses, OauthAppsListErrors, ThrowOnError> => (options?.client ?? client).get<OauthAppsListResponses, OauthAppsListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/oauth-apps',
+    ...options
+});
+
+/**
+ * Register a custom OAuth application
+ *
+ * Registers bring-your-own OAuth app credentials for multi-tenant white-label connections. The client secret is encrypted with workspace-scoped authenticated encryption and never returned. Pass the returned `id` as `oauthAppId` to `POST /api/v1/connect/{platform}`. Needs social-accounts:connect.
+ */
+export const oauthAppsCreate = <ThrowOnError extends boolean = false>(options: Options<OauthAppsCreateData, ThrowOnError>): RequestResult<OauthAppsCreateResponses, OauthAppsCreateErrors, ThrowOnError> => (options.client ?? client).post<OauthAppsCreateResponses, OauthAppsCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/oauth-apps',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a custom OAuth application
+ *
+ * Removes a custom OAuth application from the workspace. Already-connected accounts keep their current access tokens until renewal. Needs social-accounts:connect.
+ */
+export const oauthAppsRemove = <ThrowOnError extends boolean = false>(options: Options<OauthAppsRemoveData, ThrowOnError>): RequestResult<OauthAppsRemoveResponses, OauthAppsRemoveErrors, ThrowOnError> => (options.client ?? client).delete<OauthAppsRemoveResponses, OauthAppsRemoveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/oauth-apps/{oauthAppId}',
+    ...options
+});
+
+/**
+ * Get a custom OAuth application
+ *
+ * Returns metadata for one custom OAuth application in the workspace without exposing its client secret. Needs social-accounts:connect.
+ */
+export const oauthAppsGet = <ThrowOnError extends boolean = false>(options: Options<OauthAppsGetData, ThrowOnError>): RequestResult<OauthAppsGetResponses, OauthAppsGetErrors, ThrowOnError> => (options.client ?? client).get<OauthAppsGetResponses, OauthAppsGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/oauth-apps/{oauthAppId}',
+    ...options
+});
+
+/**
+ * Update a custom OAuth application
+ *
+ * Updates a custom OAuth application's name, client ID, rotated client secret, default redirect URI, or default scopes. Needs social-accounts:connect.
+ */
+export const oauthAppsUpdate = <ThrowOnError extends boolean = false>(options: Options<OauthAppsUpdateData, ThrowOnError>): RequestResult<OauthAppsUpdateResponses, OauthAppsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<OauthAppsUpdateResponses, OauthAppsUpdateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/oauth-apps/{oauthAppId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',

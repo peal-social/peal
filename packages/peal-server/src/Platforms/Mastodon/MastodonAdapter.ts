@@ -291,10 +291,12 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
       state,
       redirectUri,
       server,
+      scopes,
     }: {
       readonly state: string;
       readonly redirectUri: string;
       readonly server: string | null;
+      readonly scopes?: ReadonlyArray<string> | null;
     }) =>
       Effect.gen(function* () {
         const instance = Option.flatMap(Option.fromNullOr(server), instanceOf);
@@ -302,13 +304,17 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const app = yield* appFor(instance.value, redirectUri);
         const verifier = randomBytes(32).toString("base64url");
         const url = new URL("/oauth/authorize", instance.value);
+        const requestedScope =
+          scopes !== undefined && scopes !== null && scopes.length > 0
+            ? scopes.join(" ")
+            : app.scopes;
         url.search = new URLSearchParams({
           client_id: app.clientId,
           code_challenge: createHash("sha256").update(verifier).digest("base64url"),
           code_challenge_method: "S256",
           redirect_uri: redirectUri,
           response_type: "code",
-          scope: app.scopes,
+          scope: requestedScope,
           state,
         }).toString();
         return { url: url.href, kept: verifier, server: instance.value };

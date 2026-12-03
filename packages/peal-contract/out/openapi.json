@@ -2304,6 +2304,1310 @@
         }
       }
     },
+    "/api/v1/connect/platforms": {
+      "get": {
+        "tags": [
+          "connect"
+        ],
+        "operationId": "connect.platforms",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ConnectPlatformList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectPlatformList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists every platform configured on this server, how it signs in (`oauth` or `secret`), its login modes, and which publishing and live-change capabilities it supports. Needs social-accounts:read.",
+        "summary": "List connectable platforms and capabilities"
+      }
+    },
+    "/api/v1/connect/{platform}": {
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "operationId": "connect.start",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "StartedConnect",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedConnect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No custom OAuth application with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthAppNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConflictEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectFailedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This workspace reached the hourly limit for secret-based account connections. Wait before retrying. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectRateLimitedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Starts an OAuth sign-in for a platform and returns the platform authorization URL and exact `redirectUri` without requiring the Peal dashboard. Supports custom `redirectUrl`, custom `scopes`, reconnecting an existing account via `reconnectAccountId`, and bring-your-own OAuth app credentials via `oauthAppId`. Needs social-accounts:connect.",
+        "summary": "Start a programmatic OAuth connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartConnect"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/connect/{platform}/callback": {
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "operationId": "connect.callback",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ConnectOutcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No custom OAuth application with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthAppNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConflictEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectFailedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This workspace reached the hourly limit for secret-based account connections. Wait before retrying. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectRateLimitedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Exchanges the `state` and `code` received at your OAuth callback URL and connects the account(s) to the workspace, or returns a `choose` list when multiple pages/accounts were authorized. Needs social-accounts:connect.",
+        "summary": "Complete a programmatic OAuth callback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectCallback"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/connect/{platform}/accounts": {
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "operationId": "connect.choose",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ConnectOutcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No custom OAuth application with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthAppNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConflictEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectFailedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This workspace reached the hourly limit for secret-based account connections. Wait before retrying. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectRateLimitedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Connects the platform account ids chosen from a `choose` outcome returned by `POST /api/v1/connect/{platform}/callback`. Needs social-accounts:connect.",
+        "summary": "Select accounts from a multi-account OAuth sign-in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectChoose"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/connect/{platform}/secret": {
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "operationId": "connect.secret",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ConnectOutcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No custom OAuth application with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthAppNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConflictEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectFailedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This workspace reached the hourly limit for secret-based account connections. Wait before retrying. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectRateLimitedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Connects a platform that authenticates with a secret (such as a Bluesky app password, Telegram bot token, or Discord webhook URL) directly through the API. Rate-limited per workspace per hour. Needs social-accounts:connect.",
+        "summary": "Connect a secret-based platform account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectSecret"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/oauth-apps": {
+      "get": {
+        "tags": [
+          "oauthApps"
+        ],
+        "operationId": "oauthApps.list",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OAuthAppList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthAppList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists the workspace's bring-your-own OAuth applications (metadata only; client secrets are encrypted at rest and never returned). Needs social-accounts:connect.",
+        "summary": "List custom OAuth applications"
+      },
+      "post": {
+        "tags": [
+          "oauthApps"
+        ],
+        "operationId": "oauthApps.create",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OAuthApp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthApp"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Registers bring-your-own OAuth app credentials for multi-tenant white-label connections. The client secret is encrypted with workspace-scoped authenticated encryption and never returned. Pass the returned `id` as `oauthAppId` to `POST /api/v1/connect/{platform}`. Needs social-accounts:connect.",
+        "summary": "Register a custom OAuth application",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOAuthApp"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/oauth-apps/{oauthAppId}": {
+      "get": {
+        "tags": [
+          "oauthApps"
+        ],
+        "operationId": "oauthApps.get",
+        "parameters": [
+          {
+            "name": "oauthAppId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OAuthApp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthApp"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthAppNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns metadata for one custom OAuth application in the workspace without exposing its client secret. Needs social-accounts:connect.",
+        "summary": "Get a custom OAuth application"
+      },
+      "patch": {
+        "tags": [
+          "oauthApps"
+        ],
+        "operationId": "oauthApps.update",
+        "parameters": [
+          {
+            "name": "oauthAppId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OAuthApp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthApp"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthAppNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Updates a custom OAuth application's name, client ID, rotated client secret, default redirect URI, or default scopes. Needs social-accounts:connect.",
+        "summary": "Update a custom OAuth application",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOAuthApp"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "oauthApps"
+        ],
+        "operationId": "oauthApps.remove",
+        "parameters": [
+          {
+            "name": "oauthAppId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthAppNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Removes a custom OAuth application from the workspace. Already-connected accounts keep their current access tokens until renewal. Needs social-accounts:connect.",
+        "summary": "Delete a custom OAuth application"
+      }
+    },
     "/api/v1/connect-links": {
       "get": {
         "tags": [
@@ -21837,13 +23141,200 @@
         ],
         "additionalProperties": false
       },
-      "PlatformRateLimitedEncoded": {
+      "OAuthAppNotFoundEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "PlatformRateLimited"
+              "OAuthAppNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "oauthAppId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "OAuthApp": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "redirectUri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "name",
+          "clientId",
+          "redirectUri",
+          "scopes",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateOAuthApp": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "clientId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "clientSecret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "redirectUri": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 50
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateOAuthApp": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "clientId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "clientSecret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "redirectUri": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "platform",
+          "name",
+          "clientId",
+          "clientSecret"
+        ],
+        "additionalProperties": false
+      },
+      "OAuthAppList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OAuthApp"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "PlatformUnreachableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PlatformUnreachable"
             ]
           },
           "code": {
@@ -21861,13 +23352,443 @@
         ],
         "additionalProperties": false
       },
-      "PlatformUnreachableEncoded": {
+      "ConnectRateLimitedEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "PlatformUnreachable"
+              "ConnectRateLimited"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectConflictEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ConnectConflict"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectFailedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ConnectFailed"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectOutcome": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "connected"
+                ]
+              },
+              "socialAccountIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "accounts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ConnectedAccount"
+                }
+              }
+            },
+            "required": [
+              "status",
+              "socialAccountIds",
+              "accounts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "choose"
+                ]
+              },
+              "selection": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "platformAccountId": {
+                      "type": "string"
+                    },
+                    "handle": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "platformAccountId",
+                    "handle",
+                    "displayName"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "status",
+              "selection",
+              "expiresAt",
+              "options"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ConnectedAccount": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "handle",
+          "displayName"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectSecret": {
+        "type": "object",
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "server": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "reconnectAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "login": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectChoose": {
+        "type": "object",
+        "properties": {
+          "selection": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "picked": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "selection",
+          "picked"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectCallback": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "error": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "iss": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "StartedConnect": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "redirectUri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt",
+          "redirectUri"
+        ],
+        "additionalProperties": false
+      },
+      "StartConnect": {
+        "type": "object",
+        "properties": {
+          "redirectUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 50
+          },
+          "reconnectAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "server": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "login": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "oauthAppId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectPlatformList": {
+        "type": "object",
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectPlatformInfo"
+            }
+          }
+        },
+        "required": [
+          "platforms"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectPlatformInfo": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "signIn": {
+            "type": "string",
+            "enum": [
+              "oauth",
+              "secret"
+            ]
+          },
+          "serverRequired": {
+            "type": "boolean"
+          },
+          "logins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "posts": {
+                "type": "boolean"
+              },
+              "threads": {
+                "type": "boolean"
+              },
+              "maxMedia": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unpublish": {
+                "type": "boolean"
+              },
+              "edit": {
+                "type": "boolean"
+              },
+              "pin": {
+                "type": "boolean"
+              },
+              "commentsEnabled": {
+                "type": "boolean"
+              },
+              "updateMetadata": {
+                "type": "boolean"
+              },
+              "listPosts": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "posts",
+              "threads",
+              "maxMedia",
+              "unpublish",
+              "edit",
+              "pin",
+              "commentsEnabled",
+              "updateMetadata",
+              "listPosts"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "platform",
+          "signIn",
+          "serverRequired",
+          "logins",
+          "capabilities"
+        ],
+        "additionalProperties": false
+      },
+      "PlatformRateLimitedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PlatformRateLimited"
             ]
           },
           "code": {
@@ -23217,6 +25138,20 @@
       "name": "lookups",
       "externalDocs": {
         "description": "Social accounts",
+        "url": "https://docs.peal.social/guides/channels"
+      }
+    },
+    {
+      "name": "connect",
+      "externalDocs": {
+        "description": "Programmatic connect",
+        "url": "https://docs.peal.social/guides/channels"
+      }
+    },
+    {
+      "name": "oauthApps",
+      "externalDocs": {
+        "description": "OAuth applications",
         "url": "https://docs.peal.social/guides/channels"
       }
     },

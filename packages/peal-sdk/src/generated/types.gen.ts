@@ -2208,15 +2208,156 @@ export type ConnectLinkList = {
     items: Array<ConnectLink>;
 };
 
-export type PlatformRateLimitedEncoded = {
-    _tag: 'PlatformRateLimited';
+export type OAuthAppNotFoundEncoded = {
+    _tag: 'OAuthAppNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    oauthAppId?: string;
+};
+
+export type OAuthApp = {
+    id: string;
+    platform: string;
+    name: string;
+    clientId: string;
+    redirectUri: string | null;
+    scopes: Array<string>;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type UpdateOAuthApp = {
+    name?: string;
+    clientId?: string;
+    clientSecret?: string;
+    redirectUri?: string | null;
+    scopes?: Array<string>;
+};
+
+export type CreateOAuthApp = {
+    platform: string;
+    name: string;
+    clientId: string;
+    clientSecret: string;
+    redirectUri?: string | null;
+    scopes?: Array<string>;
+};
+
+export type OAuthAppList = {
+    items: Array<OAuthApp>;
+};
+
+export type PlatformUnreachableEncoded = {
+    _tag: 'PlatformUnreachable';
     code?: string;
     message?: string;
     requestId?: string;
 };
 
-export type PlatformUnreachableEncoded = {
-    _tag: 'PlatformUnreachable';
+export type ConnectRateLimitedEncoded = {
+    _tag: 'ConnectRateLimited';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type ConnectConflictEncoded = {
+    _tag: 'ConnectConflict';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: string;
+};
+
+export type ConnectFailedEncoded = {
+    _tag: 'ConnectFailed';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: string;
+};
+
+export type ConnectOutcome = {
+    status: 'connected';
+    socialAccountIds: Array<string>;
+    accounts: Array<ConnectedAccount>;
+} | {
+    status: 'choose';
+    selection: string;
+    expiresAt: string;
+    options: Array<{
+        platformAccountId: string;
+        handle: string;
+        displayName: string | null;
+    }>;
+};
+
+export type ConnectedAccount = {
+    socialAccountId: string;
+    handle: string;
+    displayName: string | null;
+};
+
+export type ConnectSecret = {
+    identifier?: string;
+    secret: string;
+    server?: string;
+    reconnectAccountId?: string;
+    login?: string;
+};
+
+export type ConnectChoose = {
+    selection: string;
+    picked: Array<string>;
+};
+
+export type ConnectCallback = {
+    state: string;
+    code?: string;
+    error?: string;
+    iss?: string;
+};
+
+export type StartedConnect = {
+    url: string;
+    expiresAt: string;
+    redirectUri: string;
+};
+
+export type StartConnect = {
+    redirectUrl?: string;
+    scopes?: Array<string>;
+    reconnectAccountId?: string;
+    server?: string;
+    login?: string;
+    oauthAppId?: string;
+};
+
+export type ConnectPlatformList = {
+    platforms: Array<ConnectPlatformInfo>;
+};
+
+export type ConnectPlatformInfo = {
+    platform: string;
+    signIn: 'oauth' | 'secret';
+    serverRequired: boolean;
+    logins: Array<string>;
+    capabilities: {
+        posts: boolean;
+        threads: boolean;
+        maxMedia: number;
+        unpublish: boolean;
+        edit: boolean;
+        pin: boolean;
+        commentsEnabled: boolean;
+        updateMetadata: boolean;
+        listPosts: boolean;
+    };
+};
+
+export type PlatformRateLimitedEncoded = {
+    _tag: 'PlatformRateLimited';
     code?: string;
     message?: string;
     requestId?: string;
@@ -3506,6 +3647,566 @@ export type LookupsCreatePinterestBoardResponses = {
 };
 
 export type LookupsCreatePinterestBoardResponse = LookupsCreatePinterestBoardResponses[keyof LookupsCreatePinterestBoardResponses];
+
+export type ConnectPlatformsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/connect/platforms';
+};
+
+export type ConnectPlatformsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ConnectPlatformsError = ConnectPlatformsErrors[keyof ConnectPlatformsErrors];
+
+export type ConnectPlatformsResponses = {
+    /**
+     * ConnectPlatformList
+     */
+    200: ConnectPlatformList;
+};
+
+export type ConnectPlatformsResponse = ConnectPlatformsResponses[keyof ConnectPlatformsResponses];
+
+export type ConnectStartData = {
+    body: StartConnect;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        platform: string;
+    };
+    query?: never;
+    url: '/api/v1/connect/{platform}';
+};
+
+export type ConnectStartErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No custom OAuth application with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded | OAuthAppNotFoundEncoded;
+    /**
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
+     */
+    409: ConnectConflictEncoded;
+    /**
+     * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
+     */
+    422: ConnectFailedEncoded;
+    /**
+     * This workspace reached the hourly limit for secret-based account connections. Wait before retrying. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: ConnectRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type ConnectStartError = ConnectStartErrors[keyof ConnectStartErrors];
+
+export type ConnectStartResponses = {
+    /**
+     * StartedConnect
+     */
+    200: StartedConnect;
+};
+
+export type ConnectStartResponse = ConnectStartResponses[keyof ConnectStartResponses];
+
+export type ConnectCallbackData = {
+    body: ConnectCallback;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        platform: string;
+    };
+    query?: never;
+    url: '/api/v1/connect/{platform}/callback';
+};
+
+export type ConnectCallbackErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No custom OAuth application with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded | OAuthAppNotFoundEncoded;
+    /**
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
+     */
+    409: ConnectConflictEncoded;
+    /**
+     * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
+     */
+    422: ConnectFailedEncoded;
+    /**
+     * This workspace reached the hourly limit for secret-based account connections. Wait before retrying. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: ConnectRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type ConnectCallbackError = ConnectCallbackErrors[keyof ConnectCallbackErrors];
+
+export type ConnectCallbackResponses = {
+    /**
+     * ConnectOutcome
+     */
+    200: ConnectOutcome;
+};
+
+export type ConnectCallbackResponse = ConnectCallbackResponses[keyof ConnectCallbackResponses];
+
+export type ConnectChooseData = {
+    body: ConnectChoose;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        platform: string;
+    };
+    query?: never;
+    url: '/api/v1/connect/{platform}/accounts';
+};
+
+export type ConnectChooseErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No custom OAuth application with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded | OAuthAppNotFoundEncoded;
+    /**
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
+     */
+    409: ConnectConflictEncoded;
+    /**
+     * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
+     */
+    422: ConnectFailedEncoded;
+    /**
+     * This workspace reached the hourly limit for secret-based account connections. Wait before retrying. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: ConnectRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type ConnectChooseError = ConnectChooseErrors[keyof ConnectChooseErrors];
+
+export type ConnectChooseResponses = {
+    /**
+     * ConnectOutcome
+     */
+    200: ConnectOutcome;
+};
+
+export type ConnectChooseResponse = ConnectChooseResponses[keyof ConnectChooseResponses];
+
+export type ConnectSecretData = {
+    body: ConnectSecret;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        platform: string;
+    };
+    query?: never;
+    url: '/api/v1/connect/{platform}/secret';
+};
+
+export type ConnectSecretErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No custom OAuth application with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded | OAuthAppNotFoundEncoded;
+    /**
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
+     */
+    409: ConnectConflictEncoded;
+    /**
+     * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
+     */
+    422: ConnectFailedEncoded;
+    /**
+     * This workspace reached the hourly limit for secret-based account connections. Wait before retrying. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: ConnectRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type ConnectSecretError = ConnectSecretErrors[keyof ConnectSecretErrors];
+
+export type ConnectSecretResponses = {
+    /**
+     * ConnectOutcome
+     */
+    200: ConnectOutcome;
+};
+
+export type ConnectSecretResponse = ConnectSecretResponses[keyof ConnectSecretResponses];
+
+export type OauthAppsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/oauth-apps';
+};
+
+export type OauthAppsListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type OauthAppsListError = OauthAppsListErrors[keyof OauthAppsListErrors];
+
+export type OauthAppsListResponses = {
+    /**
+     * OAuthAppList
+     */
+    200: OAuthAppList;
+};
+
+export type OauthAppsListResponse = OauthAppsListResponses[keyof OauthAppsListResponses];
+
+export type OauthAppsCreateData = {
+    body: CreateOAuthApp;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/oauth-apps';
+};
+
+export type OauthAppsCreateErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type OauthAppsCreateError = OauthAppsCreateErrors[keyof OauthAppsCreateErrors];
+
+export type OauthAppsCreateResponses = {
+    /**
+     * OAuthApp
+     */
+    200: OAuthApp;
+};
+
+export type OauthAppsCreateResponse = OauthAppsCreateResponses[keyof OauthAppsCreateResponses];
+
+export type OauthAppsRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        oauthAppId: string;
+    };
+    query?: never;
+    url: '/api/v1/oauth-apps/{oauthAppId}';
+};
+
+export type OauthAppsRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | OAuthAppNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type OauthAppsRemoveError = OauthAppsRemoveErrors[keyof OauthAppsRemoveErrors];
+
+export type OauthAppsRemoveResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type OauthAppsRemoveResponse = OauthAppsRemoveResponses[keyof OauthAppsRemoveResponses];
+
+export type OauthAppsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        oauthAppId: string;
+    };
+    query?: never;
+    url: '/api/v1/oauth-apps/{oauthAppId}';
+};
+
+export type OauthAppsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | OAuthAppNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type OauthAppsGetError = OauthAppsGetErrors[keyof OauthAppsGetErrors];
+
+export type OauthAppsGetResponses = {
+    /**
+     * OAuthApp
+     */
+    200: OAuthApp;
+};
+
+export type OauthAppsGetResponse = OauthAppsGetResponses[keyof OauthAppsGetResponses];
+
+export type OauthAppsUpdateData = {
+    body: UpdateOAuthApp;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        oauthAppId: string;
+    };
+    query?: never;
+    url: '/api/v1/oauth-apps/{oauthAppId}';
+};
+
+export type OauthAppsUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | OAuthAppNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type OauthAppsUpdateError = OauthAppsUpdateErrors[keyof OauthAppsUpdateErrors];
+
+export type OauthAppsUpdateResponses = {
+    /**
+     * OAuthApp
+     */
+    200: OAuthApp;
+};
+
+export type OauthAppsUpdateResponse = OauthAppsUpdateResponses[keyof OauthAppsUpdateResponses];
 
 export type ConnectLinksListData = {
     body?: never;

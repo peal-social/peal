@@ -9,15 +9,21 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
   AccountIndex as SocialAccountIndex,
   Held,
 } from "peal-domain-social-accounts/Account/AccountIndex";
 import { Platform } from "peal-domain-social-accounts/Platform";
+import {
+  type OAuthAppRow,
+  OAuthAppsRows,
+  ScopesJson,
+} from "../Platforms/Connect/OAuthAppsStore.ts";
 import { SignInStore } from "../Platforms/Connect/SignInStore.ts";
 import { MastodonApps } from "../Platforms/Mastodon/MastodonApps.ts";
 import { DataDeletions, MetaApp } from "./DataDeletions.ts";
-import { accounts, dataDeletions, mastodonApps, signIns, tokens } from "./schema.ts";
+import { accounts, dataDeletions, mastodonApps, oauthApps, signIns, tokens } from "./schema.ts";
 import { TokenCipher } from "./TokenCipher.ts";
 import { TokenRows, type TokenSource } from "./TokenRows.ts";
 
@@ -346,5 +352,88 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               ),
             ),
       };
+    }),
+  );
+
+/** Workspace BYO OAuth apps on Postgres (`social_accounts.oauth_apps`), secrets sealed. */
+export const DrizzleOAuthAppsRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    OAuthAppsRows,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      const decodeRow = (row: typeof oauthApps.$inferSelect): Effect.Effect<OAuthAppRow> =>
+        Effect.map(decodePlatform(row.platform), (platform) => ({
+          id: row.id,
+          workspaceId: WorkspaceId.make(row.workspaceId),
+          platform,
+          name: row.name,
+          clientId: row.clientId,
+          sealedClientSecret: row.sealedClientSecret,
+          redirectUri: row.redirectUri,
+          scopes: Option.getOrElse(Schema.decodeOption(ScopesJson)(row.scopes), () => []),
+          createdAt: DateTime.makeUnsafe(row.createdAt),
+          updatedAt: DateTime.makeUnsafe(row.updatedAt),
+        }));
+      return OAuthAppsRows.of({
+        list: (workspaceId) =>
+          run(
+            db
+              .select()
+              .from(oauthApps)
+              .where(eq(oauthApps.workspaceId, workspaceId))
+              .orderBy(desc(oauthApps.createdAt)),
+          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, decodeRow))),
+        get: (workspaceId, id) =>
+          run(
+            db
+              .select()
+              .from(oauthApps)
+              .where(and(eq(oauthApps.workspaceId, workspaceId), eq(oauthApps.id, id))),
+          ).pipe(
+            Effect.flatMap((rows) =>
+              rows[0] === undefined
+                ? Effect.succeed(Option.none<OAuthAppRow>())
+                : Effect.asSome(decodeRow(rows[0])),
+            ),
+          ),
+        insert: (row) =>
+          run(
+            db.insert(oauthApps).values({
+              id: row.id,
+              workspaceId: row.workspaceId,
+              platform: row.platform,
+              name: row.name,
+              clientId: row.clientId,
+              sealedClientSecret: row.sealedClientSecret,
+              redirectUri: row.redirectUri,
+              scopes: JSON.stringify(row.scopes),
+              createdAt: DateTime.toDateUtc(row.createdAt),
+              updatedAt: DateTime.toDateUtc(row.updatedAt),
+            }),
+          ).pipe(Effect.asVoid),
+        update: (row) =>
+          run(
+            db
+              .update(oauthApps)
+              .set({
+                name: row.name,
+                clientId: row.clientId,
+                sealedClientSecret: row.sealedClientSecret,
+                redirectUri: row.redirectUri,
+                scopes: JSON.stringify(row.scopes),
+                updatedAt: DateTime.toDateUtc(row.updatedAt),
+              })
+              .where(and(eq(oauthApps.workspaceId, row.workspaceId), eq(oauthApps.id, row.id)))
+              .returning({ id: oauthApps.id }),
+          ).pipe(Effect.map((updated) => updated.length > 0)),
+        remove: (workspaceId, id) =>
+          run(
+            db
+              .delete(oauthApps)
+              .where(and(eq(oauthApps.workspaceId, workspaceId), eq(oauthApps.id, id)))
+              .returning({ id: oauthApps.id }),
+          ).pipe(Effect.map((deleted) => deleted.length > 0)),
+      });
     }),
   );

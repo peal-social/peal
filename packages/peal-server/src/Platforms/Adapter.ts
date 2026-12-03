@@ -1,5 +1,6 @@
 import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
 import type { Delivered } from "peal-domain-media/Asset/Delivery.query";
 import type { LiveMetadata } from "peal-domain-publishing/Change/Change";
 import type { Poll } from "peal-domain-publishing/Post/Content";
@@ -73,6 +74,12 @@ export interface Reached {
   readonly scopes: ReadonlyArray<string>;
 }
 
+/** Optional BYO OAuth app credentials overriding the server's default platform client. */
+export interface OAuthClientOverride {
+  readonly clientId: string;
+  readonly clientSecret: Redacted.Redacted<string>;
+}
+
 /**
  * A sign-in that sends the member to the platform's page and back to
  * `redirectUri` (`<PUBLIC_URL>/connect/<platform>/callback`, the address
@@ -90,6 +97,10 @@ export interface RedirectSignIn {
     readonly server: string | null;
     /** The way in the member chose, one of `capabilities.logins` (Instagram's three, LinkedIn's profile or page); null or absent where the platform has one. */
     readonly login?: Login | null;
+    /** Optional custom OAuth scopes requested programmatically; null or absent uses the adapter's defaults. */
+    readonly scopes?: ReadonlyArray<string> | null;
+    /** Optional workspace BYO OAuth app credentials; null or absent uses the server's configured client. */
+    readonly client?: OAuthClientOverride | null;
   }) => Effect.Effect<
     { readonly url: string; readonly kept: string; readonly server: string | null },
     SignInRefused | Unavailable
@@ -107,6 +118,8 @@ export interface RedirectSignIn {
      * a code another server sent back, before exchanging it.
      */
     readonly issuer?: string | null;
+    /** Optional workspace BYO OAuth app credentials used when `start` ran. */
+    readonly client?: OAuthClientOverride | null;
   }) => Effect.Effect<ReadonlyArray<Reached>, SignInRefused | Unavailable>;
 }
 

@@ -48,6 +48,8 @@ export const Secret = Schema.Struct({
       kid: Schema.optionalKey(Schema.String),
     }),
   ),
+  /** When connected using a workspace BYO OAuth app, its id in `social_accounts.oauth_apps`. */
+  oauthAppId: Schema.optionalKey(Schema.String),
 });
 export type Secret = typeof Secret.Type;
 // The lifetime's times as JSON text: a set must open as it was sealed.

@@ -7,9 +7,14 @@ import {
   adsListAccounts,
   adsListBoosts,
   adsListNetworks,
+  connectPlatforms,
+  connectSecret,
   createPeal,
   lookupsCreatePinterestBoard,
   lookupsCreateYouTubePlaylist,
+  oauthAppsCreate,
+  oauthAppsList,
+  oauthAppsRemove,
   postsBulkImport,
   postsCopy,
   postsCreate,
@@ -58,7 +63,6 @@ const served = () => {
         ConfigProvider.fromUnknown({
           PEAL_TEST_ROUTES: "on",
           AUTH_REQUIRE_EMAIL_VERIFICATION: "false",
-          INDEX_DATABASE_URL: "postgres://unused",
         }),
       ),
     ),
@@ -89,6 +93,7 @@ describe("the TypeScript SDK", () => {
         const apiKey = yield* secretOf(owner, workspaceId, [
           "member:read",
           "social-accounts:read",
+          "social-accounts:connect",
           "post:read",
           "post:create",
           "ads:read",
@@ -285,6 +290,58 @@ describe("the TypeScript SDK", () => {
           socialAccountsListPosts({ client, path: { socialAccountId: "synthetic-missing-acc" } }),
         );
         assert.strictEqual(missingPosts.response?.status, 404);
+
+        // Programmatic connect + BYO OAuth apps through the SDK
+        const platformsRes = yield* Effect.promise(() => connectPlatforms({ client }));
+        assert.strictEqual(platformsRes.response?.status, 200, JSON.stringify(platformsRes.error));
+        assert.isTrue((platformsRes.data?.platforms.length ?? 0) > 0);
+
+        const createdOAuthApp = yield* Effect.promise(() =>
+          oauthAppsCreate({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-oauth-app" },
+            body: {
+              platform: "slack",
+              name: "Synthetic SDK OAuth App",
+              clientId: "synthetic-sdk-client-id",
+              clientSecret: "synthetic-sdk-client-secret",
+            },
+          }),
+        );
+        assert.strictEqual(
+          createdOAuthApp.response?.status,
+          200,
+          JSON.stringify(createdOAuthApp.error),
+        );
+        const oauthAppId = createdOAuthApp.data!.id;
+
+        const listedOAuthApps = yield* Effect.promise(() => oauthAppsList({ client }));
+        assert.strictEqual(listedOAuthApps.response?.status, 200);
+        assert.strictEqual(listedOAuthApps.data?.items.length, 1);
+
+        const removedOAuthApp = yield* Effect.promise(() =>
+          oauthAppsRemove({
+            client,
+            path: { oauthAppId },
+            headers: { "idempotency-key": "synthetic-sdk-oauth-app-rm" },
+          }),
+        );
+        assert.strictEqual(removedOAuthApp.response?.status, 204);
+
+        const connectedSecret = yield* Effect.promise(() =>
+          connectSecret({
+            client,
+            path: { platform: "bluesky" },
+            headers: { "idempotency-key": "synthetic-sdk-secret-connect" },
+            body: { identifier: "synthetic-sdk.bsky.social", secret: "synthetic-sdk-app-pass" },
+          }),
+        );
+        assert.strictEqual(
+          connectedSecret.response?.status,
+          200,
+          JSON.stringify(connectedSecret.error),
+        );
+        assert.strictEqual(connectedSecret.data?.status, "connected");
       }).pipe(Effect.provide(served())),
     60_000,
   );

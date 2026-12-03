@@ -236,17 +236,26 @@ export const slackAdapter = (settings: SlackSettings) =>
     const start = ({
       state,
       redirectUri,
+      scopes,
+      client,
     }: {
       readonly state: string;
       readonly redirectUri: string;
       readonly server: string | null;
+      readonly scopes?: ReadonlyArray<string> | null;
+      readonly client?: {
+        readonly clientId: string;
+        readonly clientSecret: Redacted.Redacted<string>;
+      } | null;
     }) =>
       Effect.sync(() => {
         const url = new URL("/oauth/v2/authorize", new URL(api).origin);
+        const requestedScopes =
+          scopes !== undefined && scopes !== null && scopes.length > 0 ? scopes : slackScopes;
         url.search = new URLSearchParams({
-          client_id: settings.clientId,
+          client_id: client?.clientId ?? settings.clientId,
           redirect_uri: redirectUri,
-          scope: slackScopes.join(","),
+          scope: requestedScopes.join(","),
           state,
         }).toString();
         // Without PKCE, completing the install needs nothing kept.
@@ -256,16 +265,21 @@ export const slackAdapter = (settings: SlackSettings) =>
     const complete = ({
       code,
       redirectUri,
+      client,
     }: {
       readonly code: string;
       readonly redirectUri: string;
       readonly kept: string;
       readonly server: string | null;
+      readonly client?: {
+        readonly clientId: string;
+        readonly clientSecret: Redacted.Redacted<string>;
+      } | null;
     }) =>
       Effect.gen(function* () {
         const answer = yield* OAuth.v2Access({
-          client_id: settings.clientId,
-          client_secret: settings.clientSecret,
+          client_id: client?.clientId ?? settings.clientId,
+          client_secret: client?.clientSecret ?? settings.clientSecret,
           code,
           redirect_uri: redirectUri,
         }).pipe(

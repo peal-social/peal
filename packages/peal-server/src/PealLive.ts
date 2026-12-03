@@ -118,6 +118,11 @@ import { OutsideFromConfig, outsideInMemory, type OutsideServices } from "./Outs
 import { PlatformCallsLive } from "./Platforms/Calls.ts";
 import { ConnectFlowLive } from "./Platforms/Connect/ConnectFlow.ts";
 import { LinkClientsLive } from "./Platforms/Connect/LinkClients.ts";
+import {
+  MemoryOAuthAppsRows,
+  type OAuthAppsRows,
+  OAuthAppsStoreLive,
+} from "./Platforms/Connect/OAuthAppsStore.ts";
 import { MemorySignInStore, type SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { fillMediaFiles } from "./Platforms/MediaFiles.ts";
@@ -217,6 +222,7 @@ export type Stores =
   | AssetIndex
   | PostIndex
   | TokenRows
+  | OAuthAppsRows
   | ClaimLedger
   | SignInStore
   | DataDeletions
@@ -640,6 +646,8 @@ export const hostPeal = <RP = never, RS = never>(
     ),
   );
 
+  const oauthApps = OAuthAppsStoreLive.pipe(Layer.provide(shared));
+  const connectFlow = ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault, oauthApps)));
   const clients = Layer.mergeAll(
     Layer.mergeAll(
       ShortLinksInternalApi.layerClientInProcess,
@@ -700,6 +708,8 @@ export const hostPeal = <RP = never, RS = never>(
     fillMediaFiles.pipe(Layer.provide(Layer.mergeAll(mediaClient, shared))),
     session,
     vault,
+    oauthApps,
+    connectFlow,
     platformCalls,
     outside,
     roomFill,
@@ -731,7 +741,7 @@ export const hostPeal = <RP = never, RS = never>(
     onlyThe(WebhookVault, webhooks),
   );
   const serving = Layer.mergeAll(
-    ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault))),
+    connectFlow,
     AdsSignInLive.pipe(
       Layer.provide(Layer.mergeAll(shared, vault, adsHost.sweeping, adsHost.clients)),
     ),
@@ -796,6 +806,7 @@ export const MemoryStores = Layer.mergeAll(
   MemoryAssetIndex,
   MemoryPostIndex,
   MemoryTokenRows,
+  MemoryOAuthAppsRows,
   MemoryClaimLedger,
   MemorySignInStore,
   MemoryDataDeletions,

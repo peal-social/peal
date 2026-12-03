@@ -84,3 +84,25 @@ export const tokens = socialAccountsSchema.table(
   },
   (table) => [primaryKey({ columns: [table.accountId, table.generation] })],
 );
+
+/**
+ * Bring-your-own OAuth app credentials registered by a workspace for multi-tenant
+ * programmatic connections, its client secret sealed (`<keyId>.<iv>.<ciphertext>`,
+ * bound to `oauth-app:<workspaceId>:<id>`): never a secret in clear.
+ */
+export const oauthApps = socialAccountsSchema.table(
+  "oauth_apps",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    platform: text("platform").notNull(),
+    name: text("name").notNull(),
+    clientId: text("client_id").notNull(),
+    sealedClientSecret: text("sealed_client_secret").notNull(),
+    redirectUri: text("redirect_uri"),
+    scopes: text("scopes").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [index("oauth_apps_workspace").on(table.workspaceId, table.platform)],
+);

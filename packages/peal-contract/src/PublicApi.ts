@@ -4,6 +4,7 @@ import { AdsGroup } from "./AdsGroup.ts";
 import { AnalyticsGroup } from "./AnalyticsGroup.ts";
 import { AuditLogsGroup } from "./AuditLogsGroup.ts";
 import { Authentication, RateLimit, RequestValidation } from "./Authentication.ts";
+import { ConnectGroup } from "./ConnectGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import {
   QueuesGroup,
@@ -13,6 +14,7 @@ import {
 } from "./LibraryGroups.ts";
 import { LookupsGroup } from "./LookupsGroup.ts";
 import { MediaGroup } from "./MediaGroup.ts";
+import { OAuthAppsGroup } from "./OAuthAppsGroup.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { ShortLinksGroup } from "./ShortLinksGroup.ts";
 import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts";
@@ -34,6 +36,8 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(WorkspaceGroup)
   .add(SocialAccountsGroup)
   .add(LookupsGroup)
+  .add(ConnectGroup)
+  .add(OAuthAppsGroup)
   .add(ConnectLinksGroup)
   .add(MediaGroup)
   .add(PostsGroup)

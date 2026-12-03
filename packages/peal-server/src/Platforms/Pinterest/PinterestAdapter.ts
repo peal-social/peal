@@ -174,12 +174,21 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
     // SDK gap: `@distilled.cloud/pinterest` has no operation for the token
     // endpoint (`POST /v5/oauth/token`), so this one call stays written by
     // hand over `PlatformHttp`.
-    const tokenCall = (fields: Readonly<Record<string, string>>) => {
+    const tokenCall = (
+      fields: Readonly<Record<string, string>>,
+      clientOverride?: {
+        readonly clientId: string;
+        readonly clientSecret: Redacted.Redacted<string>;
+      } | null,
+    ) => {
       const body = form(fields);
       return http.send({
         url: new URL("/v5/oauth/token", settings.api),
         method: "POST",
-        headers: { ...body.headers, authorization: basicOf(settings.client) },
+        headers: {
+          ...body.headers,
+          authorization: basicOf(clientOverride ?? settings.client),
+        },
         body: body.body,
       });
     };
@@ -207,17 +216,26 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
     const start = ({
       state,
       redirectUri,
+      scopes,
+      client,
     }: {
       readonly state: string;
       readonly redirectUri: string;
+      readonly scopes?: ReadonlyArray<string> | null;
+      readonly client?: {
+        readonly clientId: string;
+        readonly clientSecret: Redacted.Redacted<string>;
+      } | null;
     }) =>
       Effect.sync(() => {
         const url = new URL(settings.authorization);
+        const requestedScopes =
+          scopes !== undefined && scopes !== null && scopes.length > 0 ? scopes : pinterestScopes;
         url.search = new URLSearchParams({
-          client_id: settings.client.clientId,
+          client_id: client?.clientId ?? settings.client.clientId,
           redirect_uri: redirectUri,
           response_type: "code",
-          scope: pinterestScopes.join(","),
+          scope: requestedScopes.join(","),
           state,
         }).toString();
         return { url: url.href, kept: "", server: null };
@@ -226,18 +244,26 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
     const complete = ({
       code,
       redirectUri,
+      client,
     }: {
       readonly code: string;
       readonly redirectUri: string;
+      readonly client?: {
+        readonly clientId: string;
+        readonly clientSecret: Redacted.Redacted<string>;
+      } | null;
     }) =>
       Effect.gen(function* () {
         const at = yield* DateTime.now;
-        const answer = yield* tokenCall({
-          code,
-          continuous_refresh: "true",
-          grant_type: "authorization_code",
-          redirect_uri: redirectUri,
-        }).pipe(Effect.mapError(unanswered));
+        const answer = yield* tokenCall(
+          {
+            code,
+            continuous_refresh: "true",
+            grant_type: "authorization_code",
+            redirect_uri: redirectUri,
+          },
+          client,
+        ).pipe(Effect.mapError(unanswered));
         if (answer.status === 429 || answer.status >= 500)
           return yield* Unavailable.make({ code: `http${answer.status}` });
         if (answer.status === 401) return yield* Unavailable.make({ code: "clientRefused" });

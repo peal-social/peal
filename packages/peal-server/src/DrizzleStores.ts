@@ -19,6 +19,7 @@ import { DrizzleClaimLedger, DrizzlePostIndex } from "./Publishing/DrizzleStores
 import { DrizzleLinkIndex } from "./ShortLinks/DrizzleLinkIndex.ts";
 import {
   DrizzleDataDeletions,
+  DrizzleOAuthAppsRows,
   DrizzleSignInStore,
   DrizzleSocialAccountIndex,
   DrizzleTokenRows,
@@ -47,6 +48,7 @@ export const DrizzleStores = Layer.mergeAll(
   // The inbox's directory of platform accounts (which Meta's events name) reads the social accounts' index.
   AccountDirectoryOverIndex.pipe(Layer.provideMerge(DrizzleSocialAccountIndex(indexDatabaseUrl))),
   DrizzleTokenRows(indexDatabaseUrl),
+  DrizzleOAuthAppsRows(indexDatabaseUrl),
   DrizzleSignInStore(indexDatabaseUrl),
   DrizzleDataDeletions(indexDatabaseUrl),
   DrizzleAssetIndex(indexDatabaseUrl),
