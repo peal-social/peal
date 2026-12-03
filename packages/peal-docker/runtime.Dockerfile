@@ -10,7 +10,7 @@
 # It copies nothing from its build context. The runners' image is this file
 # followed by the runner's own lines (Runtime.ts), built in the runner's
 # bundle folder; the Api's is built FROM the image this file makes.
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
 COPY --from=mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822 /ffprobe /usr/local/bin/ffprobe
 ENV NODE_ENV=production PEAL_FFPROBE_PATH=/usr/local/bin/ffprobe
 # sharp is native, so no bundle holds it: the bundles (/app/*.mjs) import it
