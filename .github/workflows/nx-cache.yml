@@ -40,6 +40,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
+          bun-canary: "true"
           node: "false"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
@@ -53,7 +54,7 @@ jobs:
             node_modules
             packages/*/node_modules
             packages/*/*/node_modules
-          key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-canary-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+          key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
