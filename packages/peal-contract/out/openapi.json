@@ -10092,6 +10092,494 @@
         "summary": "Stop a boost for good"
       }
     },
+    "/api/v1/ads/campaigns": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.listCampaigns",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AdCampaignPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdCampaignPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists the campaigns of one connected ad account, as last read from its ad network, 50 a page unless `limit` says otherwise. Needs ads:read.",
+        "summary": "List an ad account's campaigns"
+      }
+    },
+    "/api/v1/ads/insights/accounts": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.getAccountInsights",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First calendar day (`YYYY-MM-DD`, inclusive) in the ad account's time zone."
+            },
+            "required": true
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last calendar day (`YYYY-MM-DD`, inclusive) in the ad account's time zone."
+            },
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daily campaign spend, impressions, clicks and results for one connected ad account, with range totals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountInsights"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns daily spend (in minor units of the account's currency), impressions, clicks and results for a connected ad account from `since` to `until` (both included, at most 396 days), with totals over the range. Days with no read data are omitted. Needs ads:read.",
+        "summary": "Get account ad insights"
+      }
+    },
+    "/api/v1/ads/insights/campaigns": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.getCampaignInsights",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First calendar day (`YYYY-MM-DD`, inclusive) in the ad account's time zone."
+            },
+            "required": true
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last calendar day (`YYYY-MM-DD`, inclusive) in the ad account's time zone."
+            },
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per-campaign spend, impressions, clicks and results over a date range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignInsights"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns per-campaign spend (in minor units of the account's currency), impressions, clicks and results for a connected ad account from `since` to `until` (both included, at most 396 days), highest spend first (500 at most). Needs ads:read.",
+        "summary": "Get campaign ad insights"
+      }
+    },
+    "/api/v1/ads/insights/posts": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.getPostInsights",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "postId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The workspace's post id."
+            },
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid numbers across every boost of one post in the workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostInsights"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns every boost of a post in the workspace, newest first (100 at most), with its status and lifetime campaign spend (in minor units of its ad account's currency), impressions, clicks and results as last read from the ad network. Needs ads:read.",
+        "summary": "Get paid insights for a post"
+      }
+    },
     "/api/v1/audit-logs": {
       "get": {
         "tags": [
@@ -12126,6 +12614,467 @@
         ],
         "additionalProperties": false
       },
+      "PostInsights": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "description": "The workspace's post id."
+          },
+          "boosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostInsightBoost"
+            },
+            "description": "Boosts of this post in the workspace, newest first (at most 100)."
+          }
+        },
+        "required": [
+          "postId",
+          "boosts"
+        ],
+        "additionalProperties": false,
+        "description": "Paid numbers across every boost of one post in the workspace."
+      },
+      "PostInsightBoost": {
+        "type": "object",
+        "properties": {
+          "boostId": {
+            "type": "string",
+            "description": "The boost id."
+          },
+          "adAccountId": {
+            "type": "string",
+            "description": "The ad account that ran this boost."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BoostStatus"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "campaignId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ad network campaign id; null until created (with zeroed totals)."
+          },
+          "spend": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "impressions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total ad impressions."
+          },
+          "clicks": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total ad clicks."
+          },
+          "results": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total objective results reported by the ad network; null when none were reported."
+          }
+        },
+        "required": [
+          "boostId",
+          "adAccountId",
+          "status",
+          "currency",
+          "campaignId",
+          "spend",
+          "impressions",
+          "clicks",
+          "results"
+        ],
+        "additionalProperties": false,
+        "description": "One boost of a post with its lifetime campaign spend, impressions, clicks and results."
+      },
+      "BoostStatus": {
+        "type": "string",
+        "enum": [
+          "requested",
+          "active",
+          "paused",
+          "unconfirmed",
+          "completed",
+          "stopped",
+          "failed"
+        ],
+        "description": "`requested`: counted against the ceiling while objects are created paused; `active`: live and spending; `paused`: held at the network and still counted; `unconfirmed`: activation answer was lost and a person must settle it; `completed`: end date passed; `stopped`: stopped for good; `failed`: could not be placed and nothing ran."
+      },
+      "InvalidDateRangeEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidDateRange"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "adAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CampaignInsights": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string",
+            "description": "The connected ad account id."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "since": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "A calendar day (`YYYY-MM-DD`) in the ad account's own time zone."
+          },
+          "until": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "A calendar day (`YYYY-MM-DD`) in the ad account's own time zone."
+          },
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignInsight"
+            },
+            "description": "Campaigns with data in the range, highest spend first (at most 500)."
+          }
+        },
+        "required": [
+          "adAccountId",
+          "currency",
+          "since",
+          "until",
+          "campaigns"
+        ],
+        "additionalProperties": false,
+        "description": "Per-campaign spend, impressions, clicks and results over a date range."
+      },
+      "CampaignInsight": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string",
+            "description": "The campaign id at the ad network."
+          },
+          "name": {
+            "type": "string",
+            "description": "The campaign name as last read."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AdCampaignStatus"
+          },
+          "spend": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "impressions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total ad impressions."
+          },
+          "clicks": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total ad clicks."
+          },
+          "results": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total objective results reported by the ad network; null when none were reported."
+          }
+        },
+        "required": [
+          "campaignId",
+          "name",
+          "status",
+          "spend",
+          "impressions",
+          "clicks",
+          "results"
+        ],
+        "additionalProperties": false,
+        "description": "One campaign's totals over the requested date range."
+      },
+      "AdCampaignStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "paused",
+          "inReview",
+          "rejected",
+          "completed",
+          "archived",
+          "other"
+        ],
+        "description": "A campaign's standing as last read from its ad network (`archived` when a complete sync no longer lists it)."
+      },
+      "AccountInsights": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string",
+            "description": "The connected ad account id."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "since": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "A calendar day (`YYYY-MM-DD`) in the ad account's own time zone."
+          },
+          "until": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "A calendar day (`YYYY-MM-DD`) in the ad account's own time zone."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdInsightDay"
+            },
+            "description": "Daily totals in chronological order. Days with no read data are omitted."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AdInsightTotals"
+          }
+        },
+        "required": [
+          "adAccountId",
+          "currency",
+          "since",
+          "until",
+          "days",
+          "totals"
+        ],
+        "additionalProperties": false,
+        "description": "Daily campaign spend, impressions, clicks and results for one connected ad account, with range totals."
+      },
+      "AdInsightTotals": {
+        "type": "object",
+        "properties": {
+          "spend": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "impressions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total ad impressions."
+          },
+          "clicks": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total ad clicks."
+          },
+          "results": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total objective results reported by the ad network; null when none were reported."
+          }
+        },
+        "required": [
+          "spend",
+          "impressions",
+          "clicks",
+          "results"
+        ],
+        "additionalProperties": false,
+        "description": "Aggregated spend (in minor units of the account's currency), impressions, clicks and results. Reach is omitted because unique people do not add across days or ads."
+      },
+      "AdInsightDay": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "A calendar day (`YYYY-MM-DD`) in the ad account's own time zone."
+          },
+          "spend": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "impressions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total ad impressions."
+          },
+          "clicks": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total ad clicks."
+          },
+          "results": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total objective results reported by the ad network; null when none were reported."
+          }
+        },
+        "required": [
+          "day",
+          "spend",
+          "impressions",
+          "clicks",
+          "results"
+        ],
+        "additionalProperties": false,
+        "description": "One day's aggregated campaign numbers in the ad account's calendar."
+      },
+      "AdCampaignPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdCampaign"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "AdCampaign": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The campaign id at the ad network."
+          },
+          "name": {
+            "type": "string",
+            "description": "The campaign name as the ad network gave it."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AdCampaignStatus"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "A campaign on a connected ad account, as last read from its ad network."
+      },
       "CallInFlightEncoded": {
         "type": "object",
         "properties": {
@@ -12481,19 +13430,6 @@
           }
         ],
         "description": "A boost's budget in integer minor units of the account's currency: either `daily` or `lifetime`."
-      },
-      "BoostStatus": {
-        "type": "string",
-        "enum": [
-          "requested",
-          "active",
-          "paused",
-          "unconfirmed",
-          "completed",
-          "stopped",
-          "failed"
-        ],
-        "description": "`requested`: counted against the ceiling while objects are created paused; `active`: live and spending; `paused`: held at the network and still counted; `unconfirmed`: activation answer was lost and a person must settle it; `completed`: end date passed; `stopped`: stopped for good; `failed`: could not be placed and nothing ran."
       },
       "BoostPage": {
         "type": "object",
@@ -12874,33 +13810,6 @@
             "type": "string"
           },
           "network": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AdAccountNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdAccountNotFound"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "adAccountId": {
             "type": "string"
           }
         },
@@ -13466,30 +14375,6 @@
           "spend"
         ],
         "description": "`off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending."
-      },
-      "InvalidDateRangeEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidDateRange"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
       },
       "AnalyticsNdjson": {
         "type": "string",

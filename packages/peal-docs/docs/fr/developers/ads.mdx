@@ -1,11 +1,11 @@
 ---
 title: Publicités depuis le code
-description: Lire les comptes publicitaires, leurs campagnes et leurs chiffres, booster une publication dans le plafond d'un propriétaire, et suivre les boosts, en ligne de commande et par MCP.
+description: Lire les comptes publicitaires, leurs campagnes et leurs chiffres, booster une publication dans le plafond d'un propriétaire, et suivre les boosts par l'API HTTP, le SDK TypeScript, la ligne de commande et MCP.
 sidebar:
   icon: megaphone
 ---
 
-Peal lit les comptes publicitaires d'un espace de travail et leurs chiffres, et booste une publication sur un compte publicitaire dans le plafond mensuel qu'un propriétaire a autorisé. Depuis le code, vous le faites avec la [ligne de commande](/developers/cli) (`peal ads`) et les [outils MCP](/developers/mcp/tools#ads-tools), et suivez les boosts par les [webhooks](#webhooks).
+Vous pouvez lire les comptes publicitaires d'un espace de travail, leurs campagnes et leurs chiffres, et booster une publication dans le plafond mensuel qu'un propriétaire a autorisé. Appelez l'[API HTTP](#api) ou le [SDK TypeScript](/developers/sdks), utilisez la [ligne de commande](/developers/cli) (`peal ads`) et les [outils MCP](/developers/mcp/tools#ads-tools), et suivez les boosts par les [webhooks](#webhooks).
 
 ## Ce qu'offre un serveur [#networks]
 
@@ -87,11 +87,119 @@ La réponse dit ce que le boost engage et sur quels mois. Un boost qui dépasser
 
 ## Par MCP [#clients]
 
-Un assistant lit les comptes, les campagnes, les chiffres et les boosts avec les outils `ads_`, et peut arrêter un boost avec `ads_StopBoost_send`. Booster, autoriser un compte à dépenser et déconnecter restent aux personnes ([Outils MCP](/developers/mcp/tools#ads-tools)).
+Un assistant lit les comptes, les campagnes, les chiffres et les boosts avec les outils `ads_`, et peut mettre un boost en pause ou l'arrêter avec `ads_PauseBoost_send` et `ads_StopBoost_send`. Booster, reprendre un boost, autoriser un compte à dépenser et déconnecter restent aux personnes ([Outils MCP](/developers/mcp/tools#ads-tools)).
 
 ## Par l'API HTTP [#api]
 
-L'API HTTP n'a pas encore de points d'accès pour les publicités. Depuis le code, utilisez la ligne de commande ou MCP, ou suivez les boosts par les webhooks.
+Toutes les lectures et commandes de boost sont sous `/api/v1/ads` et exportées par `@peal-social/sdk` :
+
+| Point d'accès                                        | Fonction SDK             | Ce qu'il fait                                                                  |
+| ---------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------ |
+| `GET /api/v1/ads/networks`                           | `adsListNetworks`        | Lister les régies et leur mode sur ce serveur (`off`, `read`, `spend`)         |
+| `GET /api/v1/ads/accounts`                           | `adsListAccounts`        | Lister les comptes publicitaires connectés                                     |
+| `GET /api/v1/ads/accounts/{adAccountId}`             | `adsGetAccount`          | Lire un compte publicitaire, son plafond et ses engagements                    |
+| `DELETE /api/v1/ads/accounts/{adAccountId}`          | `adsDisconnectAccount`   | Déconnecter un compte quand aucun boost ne tourne                              |
+| `PUT /api/v1/ads/accounts/{adAccountId}/spending`    | `adsAllowSpending`       | Autoriser les dépenses ou changer le plafond mensuel (propriétaire en session) |
+| `DELETE /api/v1/ads/accounts/{adAccountId}/spending` | `adsStopSpending`        | Couper les dépenses quand aucun boost n'est actif (propriétaire en session)    |
+| `POST /api/v1/ads/boost`                             | `adsBoost`               | Booster une publication, ou simuler avec `validateOnly: true`                  |
+| `GET /api/v1/ads/boosts`                             | `adsListBoosts`          | Lister les boosts, avec filtre optionnel sur `adAccountId` ou `postId`         |
+| `GET /api/v1/ads/boosts/{boostId}`                   | `adsGetBoost`            | Lire l'état complet d'un boost et les identifiants créés chez la régie         |
+| `POST /api/v1/ads/boosts/{boostId}/pause`            | `adsPauseBoost`          | Mettre un boost actif en pause                                                 |
+| `POST /api/v1/ads/boosts/{boostId}/resume`           | `adsResumeBoost`         | Reprendre un boost en pause après revérification du plafond                    |
+| `POST /api/v1/ads/boosts/{boostId}/stop`             | `adsStopBoost`           | Arrêter un boost pour de bon                                                   |
+| `GET /api/v1/ads/campaigns`                          | `adsListCampaigns`       | Lister les campagnes d'un compte publicitaire connecté                         |
+| `GET /api/v1/ads/insights/accounts`                  | `adsGetAccountInsights`  | Lire les dépenses, impressions, clics et résultats par jour d'un compte        |
+| `GET /api/v1/ads/insights/campaigns`                 | `adsGetCampaignInsights` | Lire les totaux par campagne, des plus grosses dépenses aux plus petites       |
+| `GET /api/v1/ads/insights/posts`                     | `adsGetPostInsights`     | Lire les totaux payants cumulés pour chaque boost d'une publication            |
+
+Passez `validateOnly: true` à `POST /api/v1/ads/boost` pour vérifier les règles, le quota `managedAds`, l'état du compte, le plafond mensuel et l'éligibilité de la publication sans engager de dépense. Envoyez toujours un en-tête `Idempotency-Key` sur un boost réel pour qu'une nouvelle tentative ne crée pas de doublon :
+
+<CodeGroup>
+
+```ts TypeScript
+import { adsBoost, createPeal } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+// Vérification à blanc : contrôle les règles, le plafond et la publication sans engager de dépense.
+const check = await adsBoost({
+  client,
+  body: {
+    adAccountId: "meta:1234567890@0190f3a0-0000-7000-8000-00000000a001",
+    postId: "0190f3a0-0000-7000-8000-000000000d01",
+    targetId: "0190f3a0-0000-7000-8000-000000001001",
+    budget: { type: "daily", amount: 1500 },
+    currency: "EUR",
+    endsAt: "2026-12-08T00:00:00Z",
+    targeting: { countries: ["FR", "BE"], ageMin: 25, ageMax: 54 },
+    beneficiary: "Example Studio",
+    payer: "Example Studio",
+    validateOnly: true,
+  },
+});
+
+if (check.error) throw new Error(check.error.code);
+
+const { data } = await adsBoost({
+  client,
+  headers: { "idempotency-key": "boost-launch-2026-12" },
+  body: {
+    adAccountId: "meta:1234567890@0190f3a0-0000-7000-8000-00000000a001",
+    postId: "0190f3a0-0000-7000-8000-000000000d01",
+    targetId: "0190f3a0-0000-7000-8000-000000001001",
+    budget: { type: "daily", amount: 1500 },
+    currency: "EUR",
+    endsAt: "2026-12-08T00:00:00Z",
+    targeting: { countries: ["FR", "BE"], ageMin: 25, ageMax: 54 },
+    beneficiary: "Example Studio",
+    payer: "Example Studio",
+  },
+});
+```
+
+```bash curl
+curl -X POST https://app.peal.social/api/v1/ads/boost \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Idempotency-Key: boost-launch-2026-12" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "adAccountId": "meta:1234567890@0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-000000000d01",
+    "targetId": "0190f3a0-0000-7000-8000-000000001001",
+    "budget": { "type": "daily", "amount": 1500 },
+    "currency": "EUR",
+    "endsAt": "2026-12-08T00:00:00Z",
+    "targeting": { "countries": ["FR", "BE"], "ageMin": 25, "ageMax": 54 },
+    "beneficiary": "Example Studio",
+    "payer": "Example Studio"
+  }'
+```
+
+</CodeGroup>
+
+Lisez les chiffres quotidiens d'un compte sur 396 jours au plus de son calendrier :
+
+<CodeGroup>
+
+```ts TypeScript
+import { adsGetAccountInsights } from "@peal-social/sdk";
+
+const { data } = await adsGetAccountInsights({
+  client,
+  query: {
+    adAccountId: "meta:1234567890@0190f3a0-0000-7000-8000-00000000a001",
+    since: "2026-11-01",
+    until: "2026-11-30",
+  },
+});
+```
+
+```bash curl
+curl "https://app.peal.social/api/v1/ads/insights/accounts?adAccountId=meta:1234567890@0190f3a0-0000-7000-8000-00000000a001&since=2026-11-01&until=2026-11-30" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
 
 ## Événements de webhook [#webhooks]
 

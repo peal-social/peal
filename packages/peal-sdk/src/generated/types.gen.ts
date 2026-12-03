@@ -279,6 +279,236 @@ export type AuditLogActor = {
     id: string;
 };
 
+/**
+ * Paid numbers across every boost of one post in the workspace.
+ */
+export type PostInsights = {
+    /**
+     * The workspace's post id.
+     */
+    postId: string;
+    /**
+     * Boosts of this post in the workspace, newest first (at most 100).
+     */
+    boosts: Array<PostInsightBoost>;
+};
+
+/**
+ * One boost of a post with its lifetime campaign spend, impressions, clicks and results.
+ */
+export type PostInsightBoost = {
+    /**
+     * The boost id.
+     */
+    boostId: string;
+    /**
+     * The ad account that ran this boost.
+     */
+    adAccountId: string;
+    status: BoostStatus;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    /**
+     * The ad network campaign id; null until created (with zeroed totals).
+     */
+    campaignId: string | null;
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    spend: number;
+    /**
+     * Total ad impressions.
+     */
+    impressions: number;
+    /**
+     * Total ad clicks.
+     */
+    clicks: number;
+    /**
+     * Total objective results reported by the ad network; null when none were reported.
+     */
+    results: number | null;
+};
+
+/**
+ * `requested`: counted against the ceiling while objects are created paused; `active`: live and spending; `paused`: held at the network and still counted; `unconfirmed`: activation answer was lost and a person must settle it; `completed`: end date passed; `stopped`: stopped for good; `failed`: could not be placed and nothing ran.
+ */
+export type BoostStatus = 'requested' | 'active' | 'paused' | 'unconfirmed' | 'completed' | 'stopped' | 'failed';
+
+export type InvalidDateRangeEncoded = {
+    _tag: 'InvalidDateRange';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type AdAccountNotFoundEncoded = {
+    _tag: 'AdAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    adAccountId?: string;
+};
+
+/**
+ * Per-campaign spend, impressions, clicks and results over a date range.
+ */
+export type CampaignInsights = {
+    /**
+     * The connected ad account id.
+     */
+    adAccountId: string;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    /**
+     * A calendar day (`YYYY-MM-DD`) in the ad account's own time zone.
+     */
+    since: string;
+    /**
+     * A calendar day (`YYYY-MM-DD`) in the ad account's own time zone.
+     */
+    until: string;
+    /**
+     * Campaigns with data in the range, highest spend first (at most 500).
+     */
+    campaigns: Array<CampaignInsight>;
+};
+
+/**
+ * One campaign's totals over the requested date range.
+ */
+export type CampaignInsight = {
+    /**
+     * The campaign id at the ad network.
+     */
+    campaignId: string;
+    /**
+     * The campaign name as last read.
+     */
+    name: string;
+    status: AdCampaignStatus;
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    spend: number;
+    /**
+     * Total ad impressions.
+     */
+    impressions: number;
+    /**
+     * Total ad clicks.
+     */
+    clicks: number;
+    /**
+     * Total objective results reported by the ad network; null when none were reported.
+     */
+    results: number | null;
+};
+
+/**
+ * A campaign's standing as last read from its ad network (`archived` when a complete sync no longer lists it).
+ */
+export type AdCampaignStatus = 'active' | 'paused' | 'inReview' | 'rejected' | 'completed' | 'archived' | 'other';
+
+/**
+ * Daily campaign spend, impressions, clicks and results for one connected ad account, with range totals.
+ */
+export type AccountInsights = {
+    /**
+     * The connected ad account id.
+     */
+    adAccountId: string;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    /**
+     * A calendar day (`YYYY-MM-DD`) in the ad account's own time zone.
+     */
+    since: string;
+    /**
+     * A calendar day (`YYYY-MM-DD`) in the ad account's own time zone.
+     */
+    until: string;
+    /**
+     * Daily totals in chronological order. Days with no read data are omitted.
+     */
+    days: Array<AdInsightDay>;
+    totals: AdInsightTotals;
+};
+
+/**
+ * Aggregated spend (in minor units of the account's currency), impressions, clicks and results. Reach is omitted because unique people do not add across days or ads.
+ */
+export type AdInsightTotals = {
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    spend: number;
+    /**
+     * Total ad impressions.
+     */
+    impressions: number;
+    /**
+     * Total ad clicks.
+     */
+    clicks: number;
+    /**
+     * Total objective results reported by the ad network; null when none were reported.
+     */
+    results: number | null;
+};
+
+/**
+ * One day's aggregated campaign numbers in the ad account's calendar.
+ */
+export type AdInsightDay = {
+    /**
+     * A calendar day (`YYYY-MM-DD`) in the ad account's own time zone.
+     */
+    day: string;
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    spend: number;
+    /**
+     * Total ad impressions.
+     */
+    impressions: number;
+    /**
+     * Total ad clicks.
+     */
+    clicks: number;
+    /**
+     * Total objective results reported by the ad network; null when none were reported.
+     */
+    results: number | null;
+};
+
+export type AdCampaignPage = {
+    items: Array<AdCampaign>;
+    nextCursor: string | null;
+};
+
+/**
+ * A campaign on a connected ad account, as last read from its ad network.
+ */
+export type AdCampaign = {
+    /**
+     * The campaign id at the ad network.
+     */
+    id: string;
+    /**
+     * The campaign name as the ad network gave it.
+     */
+    name: string;
+    status: AdCampaignStatus;
+};
+
 export type CallInFlightEncoded = {
     _tag: 'CallInFlight';
     code?: string;
@@ -431,11 +661,6 @@ export type BoostBudget = {
     amount: number;
 };
 
-/**
- * `requested`: counted against the ceiling while objects are created paused; `active`: live and spending; `paused`: held at the network and still counted; `unconfirmed`: activation answer was lost and a person must settle it; `completed`: end date passed; `stopped`: stopped for good; `failed`: could not be placed and nothing ran.
- */
-export type BoostStatus = 'requested' | 'active' | 'paused' | 'unconfirmed' | 'completed' | 'stopped' | 'failed';
-
 export type BoostPage = {
     items: Array<BoostItem>;
     nextCursor: string | null;
@@ -555,14 +780,6 @@ export type SpendingUnavailableEncoded = {
     message?: string;
     requestId?: string;
     network?: string;
-};
-
-export type AdAccountNotFoundEncoded = {
-    _tag: 'AdAccountNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    adAccountId?: string;
 };
 
 /**
@@ -823,13 +1040,6 @@ export type AdNetworkOffer = {
  * `off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending.
  */
 export type AdNetworkMode = 'off' | 'read' | 'spend';
-
-export type InvalidDateRangeEncoded = {
-    _tag: 'InvalidDateRange';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
 
 /**
  * One JSON object a line, a post or a social account's day, keyed by the columns.
@@ -6367,6 +6577,235 @@ export type AdsStopBoostResponses = {
 };
 
 export type AdsStopBoostResponse = AdsStopBoostResponses[keyof AdsStopBoostResponses];
+
+export type AdsListCampaignsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/campaigns';
+};
+
+export type AdsListCampaignsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsListCampaignsError = AdsListCampaignsErrors[keyof AdsListCampaignsErrors];
+
+export type AdsListCampaignsResponses = {
+    /**
+     * AdCampaignPage
+     */
+    200: AdCampaignPage;
+};
+
+export type AdsListCampaignsResponse = AdsListCampaignsResponses[keyof AdsListCampaignsResponses];
+
+export type AdsGetAccountInsightsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        /**
+         * First calendar day (`YYYY-MM-DD`, inclusive) in the ad account's time zone.
+         */
+        since: string;
+        /**
+         * Last calendar day (`YYYY-MM-DD`, inclusive) in the ad account's time zone.
+         */
+        until: string;
+    };
+    url: '/api/v1/ads/insights/accounts';
+};
+
+export type AdsGetAccountInsightsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsGetAccountInsightsError = AdsGetAccountInsightsErrors[keyof AdsGetAccountInsightsErrors];
+
+export type AdsGetAccountInsightsResponses = {
+    /**
+     * Daily campaign spend, impressions, clicks and results for one connected ad account, with range totals.
+     */
+    200: AccountInsights;
+};
+
+export type AdsGetAccountInsightsResponse = AdsGetAccountInsightsResponses[keyof AdsGetAccountInsightsResponses];
+
+export type AdsGetCampaignInsightsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        /**
+         * First calendar day (`YYYY-MM-DD`, inclusive) in the ad account's time zone.
+         */
+        since: string;
+        /**
+         * Last calendar day (`YYYY-MM-DD`, inclusive) in the ad account's time zone.
+         */
+        until: string;
+    };
+    url: '/api/v1/ads/insights/campaigns';
+};
+
+export type AdsGetCampaignInsightsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsGetCampaignInsightsError = AdsGetCampaignInsightsErrors[keyof AdsGetCampaignInsightsErrors];
+
+export type AdsGetCampaignInsightsResponses = {
+    /**
+     * Per-campaign spend, impressions, clicks and results over a date range.
+     */
+    200: CampaignInsights;
+};
+
+export type AdsGetCampaignInsightsResponse = AdsGetCampaignInsightsResponses[keyof AdsGetCampaignInsightsResponses];
+
+export type AdsGetPostInsightsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The workspace's post id.
+         */
+        postId: string;
+    };
+    url: '/api/v1/ads/insights/posts';
+};
+
+export type AdsGetPostInsightsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdsGetPostInsightsError = AdsGetPostInsightsErrors[keyof AdsGetPostInsightsErrors];
+
+export type AdsGetPostInsightsResponses = {
+    /**
+     * Paid numbers across every boost of one post in the workspace.
+     */
+    200: PostInsights;
+};
+
+export type AdsGetPostInsightsResponse = AdsGetPostInsightsResponses[keyof AdsGetPostInsightsResponses];
 
 export type AuditLogsListData = {
     body?: never;

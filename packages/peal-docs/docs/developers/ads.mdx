@@ -1,11 +1,11 @@
 ---
 title: Ads from code
-description: Read ad accounts, campaigns and their numbers, boost a published post within an owner's ceiling, and hear about boosts, from the command line and MCP.
+description: Read ad accounts, campaigns and insights, boost a published post within an owner's ceiling, and hear about boosts through the HTTP API, TypeScript SDK, command line and MCP.
 sidebar:
   icon: megaphone
 ---
 
-Peal reads a workspace's ad accounts and their numbers, and boosts a published post on an ad account within the monthly ceiling an owner allowed. From code, you do it with the [command line](/developers/cli) (`peal ads`) and the [MCP tools](/developers/mcp/tools#ads-tools), and hear about boosts through [webhooks](#webhooks).
+You can read a workspace's ad accounts, campaigns and insights, and boost a published post within the monthly ceiling an owner allowed. Call the [HTTP API](#api) or the [TypeScript SDK](/developers/sdks), use the [command line](/developers/cli) (`peal ads`) and the [MCP tools](/developers/mcp/tools#ads-tools), and hear about boosts through [webhooks](#webhooks).
 
 ## What a server offers [#networks]
 
@@ -86,11 +86,119 @@ The reply says what the boost commits and in which months. A boost that would pa
 
 ## Through MCP [#clients]
 
-An assistant reads accounts, campaigns, numbers and boosts with the `ads_` tools, and may stop a boost with `ads_StopBoost_send`. Boosting, allowing an account to spend and disconnecting stay with people ([MCP tools](/developers/mcp/tools#ads-tools)).
+An assistant reads accounts, campaigns, numbers and boosts with the `ads_` tools, and can pause or stop a boost with `ads_PauseBoost_send` and `ads_StopBoost_send`. Boosting, resuming, allowing an account to spend and disconnecting stay with people ([MCP tools](/developers/mcp/tools#ads-tools)).
 
 ## Through the HTTP API [#api]
 
-The HTTP API has no ads endpoints yet. Use the command line or MCP from code, or hear about boosts through webhooks.
+Every read and boost control is under `/api/v1/ads` and exported from `@peal-social/sdk`:
+
+| Endpoint                                             | SDK function             | What it does                                                     |
+| ---------------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
+| `GET /api/v1/ads/networks`                           | `adsListNetworks`        | List ad networks and their server mode (`off`, `read`, `spend`)  |
+| `GET /api/v1/ads/accounts`                           | `adsListAccounts`        | List connected ad accounts                                       |
+| `GET /api/v1/ads/accounts/{adAccountId}`             | `adsGetAccount`          | Read one ad account, its ceiling and its commitments             |
+| `DELETE /api/v1/ads/accounts/{adAccountId}`          | `adsDisconnectAccount`   | Disconnect an ad account when no boosts are running              |
+| `PUT /api/v1/ads/accounts/{adAccountId}/spending`    | `adsAllowSpending`       | Allow spending or change the monthly ceiling (owners in session) |
+| `DELETE /api/v1/ads/accounts/{adAccountId}/spending` | `adsStopSpending`        | Turn off spending when no boosts are live (owners in session)    |
+| `POST /api/v1/ads/boost`                             | `adsBoost`               | Boost a published post, or dry-run with `validateOnly: true`     |
+| `GET /api/v1/ads/boosts`                             | `adsListBoosts`          | List boosts, optionally filtered by `adAccountId` or `postId`    |
+| `GET /api/v1/ads/boosts/{boostId}`                   | `adsGetBoost`            | Read one boost's full state and network object ids               |
+| `POST /api/v1/ads/boosts/{boostId}/pause`            | `adsPauseBoost`          | Pause a running boost                                            |
+| `POST /api/v1/ads/boosts/{boostId}/resume`           | `adsResumeBoost`         | Resume a paused boost after re-checking the ceiling              |
+| `POST /api/v1/ads/boosts/{boostId}/stop`             | `adsStopBoost`           | Stop a boost permanently                                         |
+| `GET /api/v1/ads/campaigns`                          | `adsListCampaigns`       | List campaigns on one connected ad account                       |
+| `GET /api/v1/ads/insights/accounts`                  | `adsGetAccountInsights`  | Read daily account spend, impressions, clicks and results        |
+| `GET /api/v1/ads/insights/campaigns`                 | `adsGetCampaignInsights` | Read per-campaign totals ordered by spend                        |
+| `GET /api/v1/ads/insights/posts`                     | `adsGetPostInsights`     | Read lifetime paid totals for every boost of one post            |
+
+Set `validateOnly: true` on `POST /api/v1/ads/boost` to check plan rules, billing `managedAds` allowance, account standing, monthly ceiling and post eligibility without committing spend. Always send an `Idempotency-Key` header on live boosts so retries can't place the same boost twice:
+
+<CodeGroup>
+
+```ts TypeScript
+import { adsBoost, createPeal } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+// Dry-run first: checks rules, ceiling and post eligibility without committing spend.
+const check = await adsBoost({
+  client,
+  body: {
+    adAccountId: "meta:1234567890@0190f3a0-0000-7000-8000-00000000a001",
+    postId: "0190f3a0-0000-7000-8000-000000000d01",
+    targetId: "0190f3a0-0000-7000-8000-000000001001",
+    budget: { type: "daily", amount: 1500 },
+    currency: "EUR",
+    endsAt: "2026-12-08T00:00:00Z",
+    targeting: { countries: ["FR", "BE"], ageMin: 25, ageMax: 54 },
+    beneficiary: "Example Studio",
+    payer: "Example Studio",
+    validateOnly: true,
+  },
+});
+
+if (check.error) throw new Error(check.error.code);
+
+const { data } = await adsBoost({
+  client,
+  headers: { "idempotency-key": "boost-launch-2026-12" },
+  body: {
+    adAccountId: "meta:1234567890@0190f3a0-0000-7000-8000-00000000a001",
+    postId: "0190f3a0-0000-7000-8000-000000000d01",
+    targetId: "0190f3a0-0000-7000-8000-000000001001",
+    budget: { type: "daily", amount: 1500 },
+    currency: "EUR",
+    endsAt: "2026-12-08T00:00:00Z",
+    targeting: { countries: ["FR", "BE"], ageMin: 25, ageMax: 54 },
+    beneficiary: "Example Studio",
+    payer: "Example Studio",
+  },
+});
+```
+
+```bash curl
+curl -X POST https://app.peal.social/api/v1/ads/boost \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Idempotency-Key: boost-launch-2026-12" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "adAccountId": "meta:1234567890@0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-000000000d01",
+    "targetId": "0190f3a0-0000-7000-8000-000000001001",
+    "budget": { "type": "daily", "amount": 1500 },
+    "currency": "EUR",
+    "endsAt": "2026-12-08T00:00:00Z",
+    "targeting": { "countries": ["FR", "BE"], "ageMin": 25, "ageMax": 54 },
+    "beneficiary": "Example Studio",
+    "payer": "Example Studio"
+  }'
+```
+
+</CodeGroup>
+
+Read daily account insights over up to 396 days of the account's calendar:
+
+<CodeGroup>
+
+```ts TypeScript
+import { adsGetAccountInsights } from "@peal-social/sdk";
+
+const { data } = await adsGetAccountInsights({
+  client,
+  query: {
+    adAccountId: "meta:1234567890@0190f3a0-0000-7000-8000-00000000a001",
+    since: "2026-11-01",
+    until: "2026-11-30",
+  },
+});
+```
+
+```bash curl
+curl "https://app.peal.social/api/v1/ads/insights/accounts?adAccountId=meta:1234567890@0190f3a0-0000-7000-8000-00000000a001&since=2026-11-01&until=2026-11-30" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
 
 ## Webhook events [#webhooks]
 

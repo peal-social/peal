@@ -15,6 +15,10 @@ import { Standing } from "peal-domain-ads/Ceiling/CeilingState";
 import { Mode } from "peal-domain-ads/Mode";
 import { maxAmount } from "peal-domain-ads/Money";
 import { Network } from "peal-domain-ads/Network";
+import { maxCampaigns } from "peal-domain-ads/Reads/CampaignInsights.query";
+import { ObjectStatus } from "peal-domain-ads/Reads/Insights";
+import { maxBoosts } from "peal-domain-ads/Reads/PostInsights.query";
+import { maxRangeDays as maxAdsInsightsRangeDays } from "peal-domain-ads/Reads/Totals";
 import * as AnalyticsRange from "peal-domain-analytics/Range";
 import * as AnalyticsRetention from "peal-domain-analytics/Retention";
 import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
@@ -146,6 +150,7 @@ describe("the contract keeps the models' promises", () => {
     expect(Ads.BoostFailureReasonSchema.literals).toStrictEqual(FailureReason.literals);
     expect(Ads.BoostViolationSchema.literals).toStrictEqual(Violation.literals);
     expect(Ads.SpecialAdCategorySchema.literals).toStrictEqual(SpecialAdCategory.literals);
+    expect(Ads.AdCampaignStatusSchema.literals).toStrictEqual(ObjectStatus.literals);
     expect({
       maxAdMoneyAmount: Ads.maxAdMoneyAmount,
       maxBoostCountries: Ads.maxBoostCountries,
@@ -153,6 +158,9 @@ describe("the contract keeps the models' promises", () => {
       maxBoostAge: Ads.maxBoostAge,
       maxBoostRunDays: Ads.maxBoostRunDays,
       maxBoostStartAheadDays: Ads.maxBoostStartAheadDays,
+      maxInsightsRangeDays: Ads.maxInsightsRangeDays,
+      maxCampaignInsights: Ads.maxCampaignInsights,
+      maxPostInsightsBoosts: Ads.maxPostInsightsBoosts,
     }).toStrictEqual({
       maxAdMoneyAmount: maxAmount,
       maxBoostCountries: maxCountries,
@@ -160,6 +168,9 @@ describe("the contract keeps the models' promises", () => {
       maxBoostAge: maxAge,
       maxBoostRunDays: maxRunDays,
       maxBoostStartAheadDays: maxStartAheadDays,
+      maxInsightsRangeDays: maxAdsInsightsRangeDays,
+      maxCampaignInsights: maxCampaigns,
+      maxPostInsightsBoosts: maxBoosts,
     });
   });
 });

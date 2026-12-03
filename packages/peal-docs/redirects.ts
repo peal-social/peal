@@ -63,10 +63,15 @@ export const formerReferencePages: [string, string][] = [
   ["/reference/ads/ads-create-boost", "/reference/ads/ads-boost"],
   ["/reference/ads/ads-disconnect", "/reference/ads/ads-disconnect-account"],
   ["/reference/ads/ads-list-ads", "/guides/engage/ads"],
-  ["/reference/ads/ads-list-campaigns", "/guides/engage/ads"],
   ["/reference/ads/ads-list-connections", "/guides/engage/ads"],
-  ["/reference/ads/ads-list-insights", "/guides/engage/ads"],
-  ["/reference/ads/ads-post-performance", "/guides/engage/ads"],
+  [
+    "/reference/ads/ads-list-insights",
+    "/reference/ads/ads-get-account-insights",
+  ],
+  [
+    "/reference/ads/ads-post-performance",
+    "/reference/ads/ads-get-post-insights",
+  ],
   ["/reference/ads/ads-quote-boost", "/reference/ads/ads-boost"],
   ["/reference/ads/ads-reachable-accounts", "/reference/ads/ads-list-accounts"],
   [

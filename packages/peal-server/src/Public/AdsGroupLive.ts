@@ -10,6 +10,7 @@ import {
   type BoostStatus,
   defaultAdAccountPageSize,
   defaultBoostPageSize,
+  defaultCampaignPageSize,
 } from "peal-contract/AdsGroup";
 import {
   AccountUnusable,
@@ -26,6 +27,7 @@ import {
   IdempotencyKeyReused,
   InvalidBoost,
   InvalidCursor,
+  InvalidDateRange,
   ManagedAdsLimitReached,
   PostNotPromotable,
   SpendingOff,
@@ -184,6 +186,11 @@ const managedAdsLimit = (rejection: { readonly reason: string; readonly resetsAt
   ManagedAdsLimitReached.make({
     reason: rejection.reason,
     resetsAt: rejection.resetsAt,
+  });
+
+const invalidRange = ({ maxDays }: { readonly maxDays: number }) =>
+  InvalidDateRange.make({
+    message: `The range of days must run forwards and cover ${maxDays} days at most.`,
   });
 
 /**
@@ -672,6 +679,103 @@ export const AdsGroupLive = HttpApiBuilder.group(PublicApi, "ads", (handlers) =>
             )
             .pipe(answer({ BoostNotFound, CallInFlight }));
           return yield* readBoost(boostId, request.headers, answers);
+        }),
+      )
+      .handle(
+        "listCampaigns",
+        Effect.fn(function* ({ headers, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const adAccountId = yield* accountIdIn(query.adAccountId, workspaceId);
+          const decoded = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
+          if (decoded !== undefined && Option.isNone(decoded)) {
+            return yield* InvalidCursor.make({});
+          }
+          const after = decoded !== undefined && Option.isSome(decoded) ? decoded.value : undefined;
+          const page = yield* ads
+            .Campaigns(
+              { adAccountId },
+              {
+                headers: atSurface("api", request.headers),
+                take: query.limit ?? defaultCampaignPageSize,
+                ...(after === undefined ? {} : { after }),
+              },
+            )
+            .pipe(answer({ AdAccountNotFound }));
+          return {
+            items: page.entries.map((row) => ({
+              id: row.campaignId,
+              name: row.name,
+              status: row.status,
+            })),
+            nextCursor: page.cursor === null ? null : yield* encodeCursor(page.cursor),
+          };
+        }),
+      )
+      .handle(
+        "getAccountInsights",
+        Effect.fn(function* ({ headers, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const adAccountId = yield* accountIdIn(query.adAccountId, workspaceId);
+          const insights = yield* ads
+            .AccountInsights(
+              { adAccountId, since: query.since, until: query.until },
+              { headers: atSurface("api", request.headers) },
+            )
+            .pipe(answer({ AdAccountNotFound, InvalidRange: invalidRange }));
+          return {
+            adAccountId,
+            currency: insights.currency,
+            since: query.since,
+            until: query.until,
+            days: [...insights.days],
+            totals: insights.totals,
+          };
+        }),
+      )
+      .handle(
+        "getCampaignInsights",
+        Effect.fn(function* ({ headers, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const adAccountId = yield* accountIdIn(query.adAccountId, workspaceId);
+          const insights = yield* ads
+            .CampaignInsights(
+              { adAccountId, since: query.since, until: query.until },
+              { headers: atSurface("api", request.headers) },
+            )
+            .pipe(answer({ AdAccountNotFound, InvalidRange: invalidRange }));
+          return {
+            adAccountId,
+            currency: insights.currency,
+            since: query.since,
+            until: query.until,
+            campaigns: [...insights.campaigns],
+          };
+        }),
+      )
+      .handle(
+        "getPostInsights",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const rows = yield* ads
+            .PostInsights(
+              { postId: PostId.make(query.postId) },
+              { headers: atSurface("api", request.headers) },
+            )
+            .pipe(answer({}));
+          return {
+            postId: query.postId,
+            boosts: rows.map((row) => ({
+              boostId: row.boostId,
+              adAccountId: row.adAccountId,
+              status: boostStatuses[row.status],
+              currency: row.currency,
+              campaignId: row.campaignId,
+              spend: row.spend,
+              impressions: row.impressions,
+              clicks: row.clicks,
+              results: row.results,
+            })),
+          };
         }),
       );
   }),

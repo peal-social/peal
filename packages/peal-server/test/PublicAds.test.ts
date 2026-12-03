@@ -15,6 +15,7 @@ import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
 import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
 import { Currency } from "peal-domain-ads/Money";
 import { NetworkAccountId, networkOf } from "peal-domain-ads/Network";
+import { Insights } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { monthOf } from "peal-domain-billing/Period/Period.id";
@@ -33,15 +34,16 @@ import { ports } from "./support.ts";
 // in-memory models per test (Meta in `spend` mode, Google in `read` mode).
 
 const served = (extraConfig: Record<string, string> = {}) => {
+  const stores = MemoryStores;
   const host = hostPeal(
     Domain.InMemory,
-    MemoryStores,
+    stores,
     AuthLive(Memory(), { secret: inMemorySecret }),
     outsideInMemory(),
   );
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
-    Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
+    Layer.provideMerge(Layer.mergeAll(host.clients, stores, ports([]))),
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.fromUnknown({
@@ -799,6 +801,304 @@ describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
         });
         assert.isString(liveRefused.body.resetsAt);
       }).pipe(Effect.provide(served({ STRIPE_SECRET_KEY: "sk_test_synthetic_ads_metering" }))),
+    60_000,
+  );
+
+  it.live(
+    "lists campaigns with pagination and reads account, campaign, and post insights with range checks and workspace isolation",
+    () =>
+      Effect.gen(function* () {
+        const { owner, workspaceId, ownerBrowser, key } = yield* openAdsWorkspace("insights-a");
+        const other = yield* openAdsWorkspace("insights-b");
+
+        const metaId = yield* connectAdAccount({
+          workspaceId,
+          networkAccountId: NetworkAccountId.make("meta:7001"),
+          connectedBy: owner.userId,
+          currency: "EUR",
+          name: "Synthetic Insights Account",
+        });
+        yield* until(
+          call("GET", "/api/v1/ads/accounts", key),
+          (res) => res.status === 200 && res.body.items.length === 1,
+        );
+
+        // Empty campaigns before any sync snapshot is saved.
+        const emptyCampaigns = yield* call(
+          "GET",
+          `/api/v1/ads/campaigns?adAccountId=${encodeURIComponent(metaId)}`,
+          key,
+        );
+        assert.strictEqual(emptyCampaigns.status, 200, JSON.stringify(emptyCampaigns.body));
+        assert.deepStrictEqual(emptyCampaigns.body, { items: [], nextCursor: null });
+
+        // Seed 3 campaigns and daily insights into the shared Insights store.
+        const insights = yield* Insights;
+        yield* insights.save(
+          workspaceId,
+          metaId,
+          {
+            complete: true,
+            campaigns: [
+              { campaignId: "cmp-01", name: "Launch", status: "active" },
+              { campaignId: "cmp-02", name: "Retargeting", status: "paused" },
+              { campaignId: "cmp-03", name: "Winter Sale", status: "completed" },
+            ],
+            days: [
+              {
+                objectId: "cmp-01",
+                day: "2026-11-01",
+                spend: 1200,
+                impressions: 3000,
+                reach: 2400,
+                clicks: 90,
+                results: 12,
+              },
+              {
+                objectId: "cmp-02",
+                day: "2026-11-01",
+                spend: 2500,
+                impressions: 5000,
+                reach: 4100,
+                clicks: 150,
+                results: 30,
+              },
+              {
+                objectId: "cmp-01",
+                day: "2026-11-03",
+                spend: 800,
+                impressions: 2000,
+                reach: 1800,
+                clicks: 60,
+                results: null,
+              },
+            ],
+          },
+          new Date("2026-12-01T00:00:00Z"),
+        );
+
+        // Campaigns pagination: 2 per page then remainder.
+        const page1 = yield* call(
+          "GET",
+          `/api/v1/ads/campaigns?adAccountId=${encodeURIComponent(metaId)}&limit=2`,
+          key,
+        );
+        assert.strictEqual(page1.status, 200, JSON.stringify(page1.body));
+        assert.deepStrictEqual(page1.body.items, [
+          { id: "cmp-01", name: "Launch", status: "active" },
+          { id: "cmp-02", name: "Retargeting", status: "paused" },
+        ]);
+        assert.isString(page1.body.nextCursor);
+
+        const page2 = yield* call(
+          "GET",
+          `/api/v1/ads/campaigns?adAccountId=${encodeURIComponent(metaId)}&limit=2&cursor=${encodeURIComponent(page1.body.nextCursor)}`,
+          key,
+        );
+        assert.strictEqual(page2.status, 200, JSON.stringify(page2.body));
+        assert.deepStrictEqual(page2.body, {
+          items: [{ id: "cmp-03", name: "Winter Sale", status: "completed" }],
+          nextCursor: null,
+        });
+
+        // Malformed cursor -> 400 invalid_cursor.
+        const badCursor = yield* call(
+          "GET",
+          `/api/v1/ads/campaigns?adAccountId=${encodeURIComponent(metaId)}&cursor=!!!not-base64!!!`,
+          key,
+        );
+        assert.strictEqual(badCursor.status, 400);
+        assert.deepInclude(badCursor.body, { code: "invalid_cursor" });
+
+        // Account insights: chronological days (omitting 2026-11-02) and summed totals.
+        const accountInsights = yield* call(
+          "GET",
+          `/api/v1/ads/insights/accounts?adAccountId=${encodeURIComponent(metaId)}&since=2026-11-01&until=2026-11-05`,
+          key,
+        );
+        assert.strictEqual(accountInsights.status, 200, JSON.stringify(accountInsights.body));
+        assert.deepStrictEqual(accountInsights.body, {
+          adAccountId: metaId,
+          currency: "EUR",
+          since: "2026-11-01",
+          until: "2026-11-05",
+          days: [
+            { day: "2026-11-01", spend: 3700, impressions: 8000, clicks: 240, results: 42 },
+            { day: "2026-11-03", spend: 800, impressions: 2000, clicks: 60, results: null },
+          ],
+          totals: { spend: 4500, impressions: 10000, clicks: 300, results: 42 },
+        });
+
+        // Campaign insights: sorted by spend descending (cmp-02 spent 2500 > cmp-01 spent 2000).
+        const campaignInsights = yield* call(
+          "GET",
+          `/api/v1/ads/insights/campaigns?adAccountId=${encodeURIComponent(metaId)}&since=2026-11-01&until=2026-11-05`,
+          key,
+        );
+        assert.strictEqual(campaignInsights.status, 200, JSON.stringify(campaignInsights.body));
+        assert.deepStrictEqual(campaignInsights.body, {
+          adAccountId: metaId,
+          currency: "EUR",
+          since: "2026-11-01",
+          until: "2026-11-05",
+          campaigns: [
+            {
+              campaignId: "cmp-02",
+              name: "Retargeting",
+              status: "paused",
+              spend: 2500,
+              impressions: 5000,
+              clicks: 150,
+              results: 30,
+            },
+            {
+              campaignId: "cmp-01",
+              name: "Launch",
+              status: "active",
+              spend: 2000,
+              impressions: 5000,
+              clicks: 150,
+              results: 12,
+            },
+          ],
+        });
+
+        // Invalid ranges: inverted or > 396 days -> 400 invalid_date_range.
+        const invertedRange = yield* call(
+          "GET",
+          `/api/v1/ads/insights/accounts?adAccountId=${encodeURIComponent(metaId)}&since=2026-11-10&until=2026-11-01`,
+          key,
+        );
+        assert.strictEqual(invertedRange.status, 400);
+        assert.deepInclude(invertedRange.body, { code: "invalid_date_range" });
+
+        const tooWideRange = yield* call(
+          "GET",
+          `/api/v1/ads/insights/campaigns?adAccountId=${encodeURIComponent(metaId)}&since=2025-01-01&until=2026-11-01`,
+          key,
+        );
+        assert.strictEqual(tooWideRange.status, 400);
+        assert.deepInclude(tooWideRange.body, { code: "invalid_date_range" });
+
+        // Foreign workspace gets 404 ad_account_not_found on campaigns and insights.
+        for (const path of [
+          `/api/v1/ads/campaigns?adAccountId=${encodeURIComponent(metaId)}`,
+          `/api/v1/ads/insights/accounts?adAccountId=${encodeURIComponent(metaId)}&since=2026-11-01&until=2026-11-05`,
+          `/api/v1/ads/insights/campaigns?adAccountId=${encodeURIComponent(metaId)}&since=2026-11-01&until=2026-11-05`,
+        ]) {
+          const foreign = yield* call("GET", path, other.key);
+          assert.strictEqual(foreign.status, 404, path);
+          assert.deepInclude(foreign.body, { code: "ad_account_not_found" });
+        }
+
+        // Post insights: publish + boost a post, wait for campaignId, save its insights, read back.
+        const fbPost = yield* publishPost({ name: "insights-fb", workspaceId, key });
+        const emptyPostInsights = yield* call(
+          "GET",
+          `/api/v1/ads/insights/posts?postId=${encodeURIComponent(fbPost.postId)}`,
+          key,
+        );
+        assert.strictEqual(emptyPostInsights.status, 200);
+        assert.deepStrictEqual(emptyPostInsights.body, { postId: fbPost.postId, boosts: [] });
+
+        const allowed = yield* call(
+          "PUT",
+          `/api/v1/ads/accounts/${encodeURIComponent(metaId)}/spending`,
+          ownerBrowser,
+          { ceiling: { amount: 20_000, currency: "EUR" } },
+        );
+        assert.strictEqual(allowed.status, 200);
+
+        const endsAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 4 }));
+        const boosted = yield* call("POST", "/api/v1/ads/boost", key, {
+          adAccountId: metaId,
+          postId: fbPost.postId,
+          targetId: fbPost.targetId,
+          budget: { type: "lifetime", amount: 1500 },
+          currency: "EUR",
+          endsAt,
+          targeting: { countries: ["FR"], ageMin: 21, ageMax: 55 },
+          beneficiary: "Synthetic Studio",
+          payer: "Synthetic Studio",
+        });
+        assert.strictEqual(boosted.status, 200, JSON.stringify(boosted.body));
+        const boostId: string = boosted.body.boost.id;
+
+        const active = yield* until(
+          call("GET", `/api/v1/ads/boosts/${encodeURIComponent(boostId)}`, key),
+          (res) => res.status === 200 && res.body.status === "active",
+        );
+        const boostCampaignId: string = active.body.objects.campaignId;
+        assert.isString(boostCampaignId);
+
+        yield* insights.save(
+          workspaceId,
+          metaId,
+          {
+            complete: false,
+            campaigns: [{ campaignId: boostCampaignId, name: "Boosted post", status: "active" }],
+            days: [
+              {
+                objectId: boostCampaignId,
+                day: "2026-11-04",
+                spend: 650,
+                impressions: 1800,
+                reach: 1500,
+                clicks: 54,
+                results: 9,
+              },
+              {
+                objectId: boostCampaignId,
+                day: "2026-11-05",
+                spend: 450,
+                impressions: 1200,
+                reach: 1000,
+                clicks: 36,
+                results: 6,
+              },
+            ],
+          },
+          new Date("2026-12-01T00:00:00Z"),
+        );
+
+        const postInsights = yield* until(
+          call(
+            "GET",
+            `/api/v1/ads/insights/posts?postId=${encodeURIComponent(fbPost.postId)}`,
+            key,
+          ),
+          (res) =>
+            res.status === 200 &&
+            res.body.boosts.length === 1 &&
+            res.body.boosts[0]?.status === "active",
+        );
+        assert.strictEqual(postInsights.status, 200, JSON.stringify(postInsights.body));
+        assert.deepStrictEqual(postInsights.body, {
+          postId: fbPost.postId,
+          boosts: [
+            {
+              boostId,
+              adAccountId: metaId,
+              status: "active",
+              currency: "EUR",
+              campaignId: boostCampaignId,
+              spend: 1100,
+              impressions: 3000,
+              clicks: 90,
+              results: 15,
+            },
+          ],
+        });
+
+        // Another workspace querying the same postId sees no boosts.
+        const foreignPostInsights = yield* call(
+          "GET",
+          `/api/v1/ads/insights/posts?postId=${encodeURIComponent(fbPost.postId)}`,
+          other.key,
+        );
+        assert.strictEqual(foreignPostInsights.status, 200);
+        assert.deepStrictEqual(foreignPostInsights.body, { postId: fbPost.postId, boosts: [] });
+      }).pipe(Effect.provide(served())),
     60_000,
   );
 });

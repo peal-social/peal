@@ -3,6 +3,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  adsGetPostInsights,
   adsListAccounts,
   adsListBoosts,
   adsListNetworks,
@@ -119,6 +120,12 @@ describe("the TypeScript SDK", () => {
         const boosts = yield* Effect.promise(() => adsListBoosts({ client }));
         assert.strictEqual(boosts.response?.status, 200, JSON.stringify(boosts.error));
         assert.deepStrictEqual(boosts.data?.items, []);
+
+        const postInsights = yield* Effect.promise(() =>
+          adsGetPostInsights({ client, query: { postId: draft.data!.id } }),
+        );
+        assert.strictEqual(postInsights.response?.status, 200, JSON.stringify(postInsights.error));
+        assert.deepStrictEqual(postInsights.data, { postId: draft.data!.id, boosts: [] });
       }).pipe(Effect.provide(served())),
     60_000,
   );
