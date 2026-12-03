@@ -2,6 +2,7 @@ import * as S3 from "@distilled.cloud/s3";
 import { Credentials } from "@distilled.cloud/s3/Credentials";
 import { Endpoint } from "@distilled.cloud/s3/Endpoint";
 import { presignRequest } from "@distilled.cloud/s3/Presign";
+import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import { Bucket, FolderNotOwned } from "peal-domain-media/Systems/Bucket.external";
 import { Signer } from "peal-domain-media/Systems/Signer";
+import { type MediaS3Op, recordMediaS3 } from "../DomainMetrics.ts";
 import { memoryFolderRecord, postgresFolderRecord } from "./FolderRecord.ts";
 import { s3MarkerStore } from "./OwnerMarker.ts";
 import { Ownership, OwnershipLive } from "./Ownership.ts";
@@ -103,11 +105,30 @@ export const s3BucketOwnedBy = (settings: S3Settings) =>
         );
       const Bucket = settings.bucket;
       const at = (key: string) => `${settings.prefix}${key}`;
-      const run = <A, E, R>(call: Effect.Effect<A, E, R>) =>
-        call.pipe(Effect.provide(services), Effect.orDie);
+      const run = <A, E, R>(call: Effect.Effect<A, E, R>, op: MediaS3Op = "inspect") =>
+        Effect.gen(function* () {
+          const started = yield* Clock.currentTimeMillis;
+          return yield* call.pipe(
+            Effect.provide(services),
+            Effect.tap(() =>
+              Effect.flatMap(Clock.currentTimeMillis, (ended) =>
+                recordMediaS3(op, "ok", Math.max(0, ended - started)),
+              ),
+            ),
+            Effect.tapCause(() =>
+              Effect.flatMap(Clock.currentTimeMillis, (ended) =>
+                recordMediaS3(op, "error", Math.max(0, ended - started)),
+              ),
+            ),
+            Effect.orDie,
+          );
+        });
       return {
         open: ({ key, contentType }) =>
-          run(S3.createMultipartUpload({ Bucket, Key: at(key), ContentType: contentType })).pipe(
+          run(
+            S3.createMultipartUpload({ Bucket, Key: at(key), ContentType: contentType }),
+            "open",
+          ).pipe(
             Effect.flatMap(({ UploadId }) =>
               UploadId === undefined
                 ? Effect.die(new Error("The store opened no upload"))
@@ -163,28 +184,29 @@ export const s3BucketOwnedBy = (settings: S3Settings) =>
             );
           }),
         remove: ({ key }) =>
-          S3.deleteObject({ Bucket, Key: at(key) }).pipe(run, Effect.asVoid, owned),
+          run(S3.deleteObject({ Bucket, Key: at(key) }), "remove").pipe(Effect.asVoid, owned),
         abort: ({ key, uploadId }) =>
-          S3.abortMultipartUpload({ Bucket, Key: at(key), UploadId: uploadId }).pipe(
-            Effect.catchTag(["NoSuchUpload", "NotFound"], () => Effect.void),
-            run,
-            Effect.asVoid,
-            owned,
-          ),
+          run(
+            S3.abortMultipartUpload({ Bucket, Key: at(key), UploadId: uploadId }).pipe(
+              Effect.catchTag(["NoSuchUpload", "NotFound"], () => Effect.void),
+            ),
+            "abort",
+          ).pipe(Effect.asVoid, owned),
         empty: ({ workspaceId }) =>
           Effect.gen(function* () {
             for (;;) {
               const page = yield* run(
                 S3.listObjectsV2({ Bucket, Prefix: at(`media/${workspaceId}/`), MaxKeys: batch }),
+                "empty",
               );
               const keys = (page.Contents ?? []).flatMap((object) =>
                 object.Key === undefined ? [] : [{ Key: object.Key }],
               );
               if (keys.length === 0) return;
-              yield* S3.deleteObjects({ Bucket, Delete: { Objects: keys, Quiet: true } }).pipe(
-                run,
-                owned,
-              );
+              yield* run(
+                S3.deleteObjects({ Bucket, Delete: { Objects: keys, Quiet: true } }),
+                "empty",
+              ).pipe(owned);
             }
           }),
       };

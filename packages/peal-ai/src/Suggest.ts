@@ -4,6 +4,7 @@ import { Hashtagging } from "./Hashtagging.process.ts";
 import { Rewriting } from "./Rewriting.process.ts";
 import { Shortening } from "./Shortening.process.ts";
 import { letterOf, suggestionOf, type Task } from "./Suggestion.ts";
+import { CurrentAiTask } from "./Telemetry.ts";
 import { Translating } from "./Translating.process.ts";
 
 /** The process that does a task. */
@@ -37,6 +38,7 @@ export const suggest = Effect.fn("Peal.AI.suggest")(function* (
   const writing = yield* processOf(task);
   const reply = yield* writing
     .get(requestId)
-    .prompt(letterOf(requestId, task, text), { requestId });
+    .prompt(letterOf(requestId, task, text), { requestId })
+    .pipe(Effect.provideService(CurrentAiTask, task._tag));
   return yield* Effect.fromResult(suggestionOf(task, reply.text));
 });

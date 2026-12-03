@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import { ClusterCron } from "effect/cluster";
 import * as DateTime from "effect/DateTime";
 import type * as Duration from "effect/Duration";
@@ -117,29 +118,100 @@ export type JobName = keyof typeof jobs;
 /** What every job reads: the services `hostPeal`'s `jobs` gives. */
 export type JobServices = (typeof jobs)[JobName] extends Job<infer R> ? R : never;
 
+/** Every cron job name emitted to metrics, including the S3 orphan sweep. */
+export const allCronNames = [...(Object.keys(jobs) as Array<JobName>), "mediaOrphanSweep"] as const;
+
+export type CronName = (typeof allCronNames)[number];
+
 /**
  * When each cron last finished a run, in seconds since the epoch, by
- * `cron`: a state the Telemetry stack's monitors `crons-stopped` and
- * `daily-crons-stopped` read in Axiom to tell a cron that stopped running
- * (`peal-stacks/telemetry/src/Monitors.ts`).
+ * `cron`: a state the Telemetry stack's monitors read in Axiom.
  */
 export const cronLastSuccess = Metric.gauge("peal.cron.last_success", {
   description: "When a cron's job last finished a run, in seconds since the epoch",
 });
 
 /**
+ * Cron execution outcomes (`ok` | `failed`), by `cron` and `outcome`.
+ * Initialized to 0 on runner startup (`initCronMetrics`) so fresh stages and
+ * runner restarts never go blind waiting for historical offsets.
+ */
+export const cronRuns = Metric.counter("peal.cron.runs", {
+  description: "Count of scheduled cron executions by cron name and outcome",
+  incremental: true,
+});
+
+/** Duration of each scheduled cron execution, in seconds, by `cron`. */
+export const cronDuration = Metric.histogram("peal.cron.duration", {
+  description: "Duration of scheduled cron executions in seconds",
+  boundaries: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15, 30, 60, 180],
+});
+
+/** Records a cron execution outcome and duration. */
+export const recordCronRun = (
+  name: string,
+  outcome: "ok" | "failed",
+  durationMs: number,
+): Effect.Effect<void> =>
+  Effect.all(
+    [
+      Metric.update(Metric.withAttributes(cronRuns, { cron: name, outcome }), 1),
+      Metric.update(
+        Metric.withAttributes(cronDuration, { cron: name }),
+        Math.max(0, durationMs) / 1000,
+      ),
+    ],
+    { discard: true },
+  );
+
+/**
+ * Seeds `peal.cron.runs` with zero increments for every known cron on startup
+ * so monitoring queries see active series immediately after a fresh deploy or
+ * runner restart rather than returning empty series.
+ */
+export const initCronMetrics: Effect.Effect<void> = Effect.forEach(
+  allCronNames,
+  (cron) =>
+    Effect.all(
+      [
+        Metric.update(Metric.withAttributes(cronRuns, { cron, outcome: "ok" }), 0),
+        Metric.update(Metric.withAttributes(cronRuns, { cron, outcome: "failed" }), 0),
+      ],
+      { discard: true },
+    ),
+  { discard: true },
+);
+
+/**
  * One run of a cron's job, at the time it was scheduled for. A failed run
- * is logged by name: the next one runs anyway. A run that finished sets
- * {@link cronLastSuccess}.
+ * is logged by name and counted in {@link cronRuns}: the next one runs
+ * anyway. A run that finished sets {@link cronLastSuccess} and increments
+ * {@link cronRuns}.
  */
 export const cronRun = <R>(name: string, definition: Job<R>) =>
   Effect.gen(function* () {
+    const started = yield* Clock.currentTimeMillis;
     const time = yield* ClusterCron.CurrentScheduledTime;
-    const result = yield* definition.run(DateTime.makeUnsafe(time.epochMilliseconds));
+    const result = yield* definition
+      .run(DateTime.makeUnsafe(time.epochMilliseconds))
+      .pipe(
+        Effect.tapCause(() =>
+          Effect.flatMap(Clock.currentTimeMillis, (ended) =>
+            recordCronRun(name, "failed", Math.max(0, ended - started)),
+          ),
+        ),
+      );
+    const ended = yield* Clock.currentTimeMillis;
     const now = yield* DateTime.now;
-    yield* Metric.update(
-      Metric.withAttributes(cronLastSuccess, { cron: name }),
-      Math.floor(DateTime.toEpochMillis(now) / 1000),
+    yield* Effect.all(
+      [
+        Metric.update(
+          Metric.withAttributes(cronLastSuccess, { cron: name }),
+          Math.floor(DateTime.toEpochMillis(now) / 1000),
+        ),
+        recordCronRun(name, "ok", Math.max(0, ended - started)),
+      ],
+      { discard: true },
     );
     return result;
   }).pipe(

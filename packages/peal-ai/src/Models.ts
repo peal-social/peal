@@ -2,12 +2,14 @@ import * as AI from "@alchemy.run/ai";
 import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic";
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat";
 import * as OpenAiImages from "@effect/ai-openai/Generated";
-import type { LanguageModel } from "effect/ai";
+import { LanguageModel } from "effect/ai";
+import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
+import * as Exit from "effect/Exit";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -16,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { homeOf, offersUse, ProviderId } from "peal-domain-assistant/Provider/Catalogue";
+import { instrumentLanguageModel, recordGenAiOutcome } from "./Telemetry.ts";
 
 /**
  * The language model Peal writes with: the agent's sessions and the
@@ -59,18 +62,26 @@ const chatAddressOf = (endpoint: Endpoint): string =>
  * serves (`openai-compatible` included), through Effect AI. The key is
  * sent to that address alone.
  */
-export const languageModelOf = (endpoint: Endpoint): Layer.Layer<LanguageModel.LanguageModel> =>
-  endpoint.provider === "anthropic"
-    ? AnthropicLanguageModel.layer({ model: endpoint.model }).pipe(
-        Layer.provide(AnthropicClient.layer({ apiKey: endpoint.key, apiUrl: endpoint.address })),
-        Layer.provide(FetchHttpClient.layer),
-      )
-    : OpenAiLanguageModel.layer({ model: endpoint.model }).pipe(
-        Layer.provide(
-          OpenAiClient.layer({ apiKey: endpoint.key, apiUrl: chatAddressOf(endpoint) }),
-        ),
-        Layer.provide(FetchHttpClient.layer),
-      );
+export const languageModelOf = (endpoint: Endpoint): Layer.Layer<LanguageModel.LanguageModel> => {
+  const base =
+    endpoint.provider === "anthropic"
+      ? AnthropicLanguageModel.layer({ model: endpoint.model }).pipe(
+          Layer.provide(AnthropicClient.layer({ apiKey: endpoint.key, apiUrl: endpoint.address })),
+          Layer.provide(FetchHttpClient.layer),
+        )
+      : OpenAiLanguageModel.layer({ model: endpoint.model }).pipe(
+          Layer.provide(
+            OpenAiClient.layer({ apiKey: endpoint.key, apiUrl: chatAddressOf(endpoint) }),
+          ),
+          Layer.provide(FetchHttpClient.layer),
+        );
+  return Layer.effect(
+    LanguageModel.LanguageModel,
+    Effect.map(LanguageModel.LanguageModel, (model) =>
+      instrumentLanguageModel(model, { system: endpoint.provider, model: endpoint.model }),
+    ),
+  ).pipe(Layer.provide(base));
+};
 
 /** The server's setting named a provider the assistant does not know, or one that writes no text. */
 export class UnknownProvider extends Data.TaggedError("UnknownProvider")<{
@@ -150,28 +161,41 @@ export const illustratorOf = (endpoint: Endpoint): Layer.Layer<Illustrator> =>
       );
       const images = OpenAiImages.make(http);
       return {
-        draw: (prompt, { size }) =>
-          images
-            .createImage({
-              payload: { prompt, model: endpoint.model, size, n: 1 },
-              config: undefined,
-            })
-            .pipe(
-              Effect.catchTag(["HttpClientError", "SchemaError"], () =>
-                Effect.fail(new DrawingFailed({ reason: "unreachable" })),
+        draw: Effect.fn("gen_ai.generate_image")(function* (prompt, { size }) {
+          const started = yield* Clock.currentTimeMillis;
+          const exit = yield* Effect.exit(
+            images
+              .createImage({
+                payload: { prompt, model: endpoint.model, size, n: 1 },
+                config: undefined,
+              })
+              .pipe(
+                Effect.catchTag(["HttpClientError", "SchemaError"], () =>
+                  Effect.fail(new DrawingFailed({ reason: "unreachable" })),
+                ),
+                Effect.mapError(() => new DrawingFailed({ reason: "refused" })),
+                Effect.flatMap((answer) => {
+                  const encoded = answer.data?.[0]?.b64_json;
+                  if (encoded === undefined)
+                    return Effect.fail(new DrawingFailed({ reason: "unusableAnswer" }));
+                  return Effect.mapError(
+                    Effect.fromResult(Base64.decode(encoded)),
+                    () => new DrawingFailed({ reason: "unusableAnswer" }),
+                  );
+                }),
+                Effect.map((data): Drawing => ({ data, mediaType: "image/png" })),
               ),
-              Effect.mapError(() => new DrawingFailed({ reason: "refused" })),
-              Effect.flatMap((answer) => {
-                const encoded = answer.data?.[0]?.b64_json;
-                if (encoded === undefined)
-                  return Effect.fail(new DrawingFailed({ reason: "unusableAnswer" }));
-                return Effect.mapError(
-                  Effect.fromResult(Base64.decode(encoded)),
-                  () => new DrawingFailed({ reason: "unusableAnswer" }),
-                );
-              }),
-              Effect.map((data): Drawing => ({ data, mediaType: "image/png" })),
-            ),
+          );
+          const ended = yield* Clock.currentTimeMillis;
+          yield* recordGenAiOutcome({
+            system: endpoint.provider,
+            model: endpoint.model,
+            task: "image",
+            durationMs: Math.max(0, ended - started),
+            ...(Exit.isFailure(exit) ? { errorType: "DrawingFailed" } : {}),
+          });
+          return yield* exit;
+        }),
       };
     }),
   ).pipe(Layer.provide(FetchHttpClient.layer));

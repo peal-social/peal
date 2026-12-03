@@ -1,7 +1,9 @@
 import * as Resend from "@distilled.cloud/resend";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import type * as Redacted from "effect/Redacted";
+import { mailSends } from "../DomainMetrics.ts";
 import { MailDeliveryFailed } from "./MailDeliveryFailed.ts";
 import { Mailer } from "./Mailer.ts";
 
@@ -49,8 +51,23 @@ export const ResendMailer = (options: {
             ...(email.idempotencyKey === undefined ? {} : { idempotencyKey: email.idempotencyKey }),
           }).pipe(
             Effect.asVoid,
+            Effect.tap(() =>
+              Metric.update(
+                Metric.withAttributes(mailSends, { transport: "resend", outcome: "ok" }),
+                1,
+              ),
+            ),
             Effect.mapError((cause) =>
               MailDeliveryFailed.make({ cause, retryable: retryable.has(cause._tag) }),
+            ),
+            Effect.tapError((failed) =>
+              Metric.update(
+                Metric.withAttributes(mailSends, {
+                  transport: "resend",
+                  outcome: failed.retryable ? "retryable_error" : "permanent_error",
+                }),
+                1,
+              ),
             ),
             Effect.withSpan("Mailer.resend"),
           ),

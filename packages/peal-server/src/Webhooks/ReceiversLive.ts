@@ -1,10 +1,12 @@
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Metric from "effect/Metric";
 import { signingAt } from "peal-domain-webhooks/Endpoint/Secret";
 import { originOf } from "peal-domain-webhooks/Endpoint/Url";
 import { requestTimeout } from "peal-domain-webhooks/Limits";
 import { type Outcome, Receivers } from "peal-domain-webhooks/Receivers.external";
+import { webhookDeliveries, webhookDeliveryDuration } from "../DomainMetrics.ts";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
 import { excerptOf, signedContent, signedHeaders } from "./Signature.ts";
 import { WebhookVault } from "./WebhookVault.ts";
@@ -83,7 +85,24 @@ export const ReceiversLive = Receivers.toLayer(
               }),
             );
           const ended = yield* Clock.currentTimeMillis;
-          return { at, durationMs: Math.max(0, Math.round(ended - started)), outcome };
+          const durationMs = Math.max(0, Math.round(ended - started));
+          const metricOutcome =
+            outcome._tag === "Answered"
+              ? outcome.status >= 200 && outcome.status < 300
+                ? "ok"
+                : "failed"
+              : outcome.reason;
+          yield* Effect.all(
+            [
+              Metric.update(
+                Metric.withAttributes(webhookDeliveries, { outcome: metricOutcome }),
+                1,
+              ),
+              Metric.update(webhookDeliveryDuration, durationMs / 1000),
+            ],
+            { discard: true },
+          );
+          return { at, durationMs, outcome };
         }).pipe(Effect.withTracerEnabled(false)),
     };
   }),

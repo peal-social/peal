@@ -1,9 +1,13 @@
 import * as Cluster from "@alchemy.run/effect-cluster";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import { Pool } from "../Docker/Peal.ts";
 import { indexDatabaseUrl } from "../DrizzleStores.ts";
+import { cronLastSuccess, recordCronRun } from "../Jobs.ts";
 import { DrizzleAssetIndex } from "./DrizzleAssetIndex.ts";
 import { OrphanSweep, orphanSweep, s3FolderListing, sweepSettings } from "./OrphanSweep.ts";
 import { FolderRecordFromConfig, s3Ownership, s3Settings } from "./S3Bucket.ts";
@@ -51,12 +55,32 @@ export default MediaOrphanSweep.make(
   { main: import.meta.url, cron: "23 * * * *", skipIfOlderThan: "1 hour" },
   Effect.gen(function* () {
     const sweep = yield* OrphanSweep;
-    return sweep.run.pipe(
-      Effect.tap((report) =>
-        Effect.logInfo("The media folder's orphan sweep ran").pipe(
-          Effect.annotateLogs({ ...report, stopped: Option.getOrNull(report.stopped) }),
+    return Effect.gen(function* () {
+      const started = yield* Clock.currentTimeMillis;
+      const report = yield* sweep.run.pipe(
+        Effect.tapCause(() =>
+          Effect.flatMap(Clock.currentTimeMillis, (ended) =>
+            recordCronRun("mediaOrphanSweep", "failed", Math.max(0, ended - started)),
+          ),
         ),
-      ),
+      );
+      const ended = yield* Clock.currentTimeMillis;
+      const now = yield* DateTime.now;
+      yield* Effect.all(
+        [
+          Effect.logInfo("The media folder's orphan sweep ran").pipe(
+            Effect.annotateLogs({ ...report, stopped: Option.getOrNull(report.stopped) }),
+          ),
+          Metric.update(
+            Metric.withAttributes(cronLastSuccess, { cron: "mediaOrphanSweep" }),
+            Math.floor(DateTime.toEpochMillis(now) / 1000),
+          ),
+          recordCronRun("mediaOrphanSweep", "ok", Math.max(0, ended - started)),
+        ],
+        { discard: true },
+      );
+    }).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("The job mediaOrphanSweep failed", cause)),
       Effect.asVoid,
     );
   }).pipe(Effect.provide(Layer.merge(OrphanSweepFromConfig, Pool))),

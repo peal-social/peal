@@ -8,6 +8,7 @@ import type * as Redacted from "effect/Redacted";
 import { routesOf } from "../Http.ts";
 import { Ports } from "../Ports.ts";
 import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
+import { RuntimeMetricsLive } from "../RuntimeMetrics.ts";
 import { ExportToCollector, UntracedRedirect } from "../Telemetry.ts";
 import { answering } from "./Answers.ts";
 import { EdgeNetwork, edgeOrigins } from "./Edge.ts";
@@ -124,6 +125,11 @@ export default class PealApi extends Docker.Service<PealApi>()(
       // Product analytics first, so that it is released after everything
       // that captures into it (it is off unless `PEAL_POSTHOG_KEY` is set).
       yield* build(ProductAnalyticsLive);
+      // Sample Node runtime metrics (event-loop lag, GC, heap vs limit, starts)
+      // in the container only — never spawn background fibers during deploy plan.
+      if (globalThis.__ALCHEMY_RUNTIME__) {
+        yield* build(RuntimeMetricsLive());
+      }
       // Each model's host on its own, as the routes serve each Api over its own model.
       const hosted = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
         Effect.map(build(layer), (context) => Layer.succeedContext(context));

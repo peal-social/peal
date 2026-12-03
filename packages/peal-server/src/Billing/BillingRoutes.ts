@@ -6,6 +6,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { orderConsentVersion } from "peal-contract/billing-plans";
@@ -14,6 +15,7 @@ import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Auth } from "../Auth/Auth.ts";
 import { trustedOriginsOf } from "../Auth/AuthSettings.ts";
+import { billingWebhookDuration, billingWebhooks } from "../DomainMetrics.ts";
 import { openCheckout, openPortal } from "./Checkout.ts";
 import { receiveEvent, receiveThinEvent } from "./StripeEvents.ts";
 import { type StripeSettings, stripeSettings } from "./StripeSettings.ts";
@@ -49,16 +51,42 @@ const refused = (error: unknown) => {
 
 /** One delivery of the provider's events: its raw body and its signature, answered as `receive` says. */
 const delivery = <R>(
+  kind: "standard" | "thin",
   receive: (
     payload: string,
     signature: string | undefined,
   ) => Effect.Effect<{ readonly status: number; readonly outcome: string }, never, R>,
 ) =>
   Effect.gen(function* () {
+    const started = yield* Clock.currentTimeMillis;
+    yield* Effect.annotateCurrentSpan({ "peal.critical": "true" });
     const request = yield* HttpServerRequest;
     const payload = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
-    if (payload.length > deliveryLimit) return json(413, { outcome: "tooLarge" });
+    if (payload.length > deliveryLimit) {
+      yield* Metric.update(
+        Metric.withAttributes(billingWebhooks, { kind, outcome: "rejected" }),
+        1,
+      );
+      return json(413, { outcome: "tooLarge" });
+    }
     const answered = yield* receive(payload, request.headers["stripe-signature"]);
+    const ended = yield* Clock.currentTimeMillis;
+    const outcome =
+      answered.status >= 200 && answered.status < 300
+        ? "ok"
+        : answered.status >= 500
+          ? "failed"
+          : "rejected";
+    yield* Effect.all(
+      [
+        Metric.update(Metric.withAttributes(billingWebhooks, { kind, outcome }), 1),
+        Metric.update(
+          Metric.withAttributes(billingWebhookDuration, { kind }),
+          Math.max(0, ended - started) / 1000,
+        ),
+      ],
+      { discard: true },
+    );
     return json(answered.status, { outcome: answered.outcome });
   });
 
@@ -93,12 +121,12 @@ const routesWith = (settings: StripeSettings) =>
     HttpRouter.route(
       "POST",
       "/api/stripe/events",
-      delivery((payload, signature) => receiveEvent(settings, payload, signature)),
+      delivery("standard", (payload, signature) => receiveEvent(settings, payload, signature)),
     ),
     HttpRouter.route(
       "POST",
       "/api/stripe/events/thin",
-      delivery((payload, signature) => receiveThinEvent(settings, payload, signature)),
+      delivery("thin", (payload, signature) => receiveThinEvent(settings, payload, signature)),
     ),
     HttpRouter.route(
       "POST",

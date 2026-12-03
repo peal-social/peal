@@ -9,6 +9,7 @@ import type { AccessState } from "peal-domain-social-accounts/Account/Access.vie
 import { type Lost, Gate, type NotTaken } from "peal-domain-social-accounts/Gate";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
+import { CurrentPlatform, recordPublishRetry } from "../DomainMetrics.ts";
 import { type OpenSet, TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { type AnyAdapter, type Grant, makesPosts, type PlatformAdapter } from "./Adapter.ts";
 import { TokenRefused } from "./Refusal/TokenRefused.ts";
@@ -158,19 +159,22 @@ export const PlatformCallsLive = Layer.effect(
           const use = yield* call(adapter, access);
           const current = yield* vault.current(socialAccountId);
           if (Option.isNone(current)) return yield* Unusable.make({ reason: "noToken" });
+          const withPlatform = <X, Y>(eff: Effect.Effect<X, Y>) =>
+            eff.pipe(Effect.provideService(CurrentPlatform, access.platform));
           let set = current.value;
           if (adapter?.renew !== undefined && isRunningOut(set, yield* DateTime.now)) {
-            set = yield* renewed(adapter, socialAccountId, set);
+            set = yield* withPlatform(renewed(adapter, socialAccountId, set));
           }
           const grantOf = (of: OpenSet): Grant => ({ socialAccountId, secret: of.secret });
-          const first = yield* use(grantOf(set)).pipe(Effect.result);
+          const first = yield* withPlatform(use(grantOf(set))).pipe(Effect.result);
           if (first._tag === "Success") return first.success;
           if (!refused(first.failure)) return yield* Effect.fail(first.failure);
           // Refused once: renew, and try once more with the new set.
           if (adapter?.renew === undefined)
             return yield* reject(socialAccountId, set.generation, "tokenRefused");
-          const again = yield* renewed(adapter, socialAccountId, set);
-          const second = yield* use(grantOf(again)).pipe(Effect.result);
+          yield* recordPublishRetry(access.platform, "token_renew");
+          const again = yield* withPlatform(renewed(adapter, socialAccountId, set));
+          const second = yield* withPlatform(use(grantOf(again))).pipe(Effect.result);
           if (second._tag === "Success") return second.success;
           if (!refused(second.failure)) return yield* Effect.fail(second.failure);
           return yield* reject(socialAccountId, again.generation, "tokenRefused");

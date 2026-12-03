@@ -7,11 +7,12 @@ import * as Layer from "effect/Layer";
 import { AuthLive, inMemorySecret } from "../Auth/Auth.ts";
 import { MemoryAuthDatabase, PostgresAuthDatabase } from "../Auth/AuthDatabase.ts";
 import { DrizzleStores, indexDatabaseUrl } from "../DrizzleStores.ts";
-import { cronJobOf, cronRun, type Job } from "../Jobs.ts";
+import { cronJobOf, cronRun, initCronMetrics, type Job } from "../Jobs.ts";
 import { AuthMailLive } from "../Mail/AuthMailLive.ts";
 import { MailerLive } from "../Mail/MailerLive.ts";
 import { hostPeal, MemoryStores } from "../PealLive.ts";
 import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
+import { RuntimeMetricsLive } from "../RuntimeMetrics.ts";
 import { RunnerExporters, RunnerTelemetry } from "../Telemetry.ts";
 import { contextNameOf, Engine } from "./Engine.ts";
 import { MemoryBudget } from "./Memory.ts";
@@ -117,10 +118,15 @@ export const RunnerHost = hostPeal(
  * its modules (this one, a cron's) the runner builds first
  * (`oncePerProcess`).
  */
-const RunnerProcess = Layer.mergeAll(RunnerHost.models, RunnerHost.jobs).pipe(
-  Layer.provideMerge(ProductAnalyticsLive),
-  Layer.provide(RunnerExporters),
-);
+const RunnerRuntimeTelemetry = globalThis.__ALCHEMY_RUNTIME__
+  ? Layer.mergeAll(RuntimeMetricsLive(), Layer.effectDiscard(initCronMetrics))
+  : Layer.empty;
+
+const RunnerProcess = Layer.mergeAll(
+  RunnerHost.models,
+  RunnerHost.jobs,
+  RunnerRuntimeTelemetry,
+).pipe(Layer.provideMerge(ProductAnalyticsLive), Layer.provide(RunnerExporters));
 
 /**
  * A cron's Construction phase over a job (`Docker/Crons/`). While the

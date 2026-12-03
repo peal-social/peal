@@ -1,4 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import type { Reading } from "peal-domain-media/Asset/RecordProbe.command";
 import type { ProbeFailure } from "peal-domain-media/Asset/State";
 import { Probe } from "peal-domain-media/Systems/Probe.external";
 import type Sharp from "sharp";
+import { type MediaProbeEngine, recordMediaProbe } from "../DomainMetrics.ts";
 import { decodeOutput, ffprobeArguments, metadataFromFfprobe, runFfprobe } from "./Ffprobe.ts";
 import { countPdfPages, isPdf } from "./PdfPages.ts";
 import { agrees, signatureLength } from "./Signature.ts";
@@ -193,15 +195,43 @@ export const fileProbe = (settings: ProbeSettings) =>
         }
       };
 
+      const engineOf = (contentType: ContentType): MediaProbeEngine => {
+        const kind = kindOf(contentType);
+        if (kind === "image") return "sharp";
+        if (kind === "document") return "pdf";
+        return "ffprobe";
+      };
+
+      const outcomeOfReading = (reading: Reading) => {
+        if (reading._tag === "Read") return "read" as const;
+        if (reading._tag === "Contradicted") return "contradicted" as const;
+        return "failed" as const;
+      };
+
       return {
         read: ({ key, contentType }) =>
-          probe(key, contentType).pipe(
-            Effect.timeoutOrElse({
-              duration: probeTimeout,
-              orElse: () => Effect.succeed(failed("timedOut")),
-            }),
-            slots.withPermits(1),
-          ),
+          Effect.gen(function* () {
+            const engine = engineOf(contentType);
+            const started = yield* Clock.currentTimeMillis;
+            const reading = yield* probe(key, contentType).pipe(
+              Effect.timeoutOrElse({
+                duration: probeTimeout,
+                orElse: () => Effect.succeed(failed("timedOut")),
+              }),
+              Effect.tapCause(() =>
+                Effect.flatMap(Clock.currentTimeMillis, (ended) =>
+                  recordMediaProbe(engine, "error", Math.max(0, ended - started)),
+                ),
+              ),
+            );
+            const ended = yield* Clock.currentTimeMillis;
+            yield* recordMediaProbe(
+              engine,
+              outcomeOfReading(reading),
+              Math.max(0, ended - started),
+            );
+            return reading;
+          }).pipe(slots.withPermits(1)),
       };
     }),
   ).pipe(

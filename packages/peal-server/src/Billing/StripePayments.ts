@@ -2,8 +2,10 @@ import { Retry } from "@distilled.cloud/stripe";
 import { CreateBillingMeterEvent } from "@distilled.cloud/stripe/stripe";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Metric from "effect/Metric";
 import { isBilled } from "peal-domain-billing/Meter";
 import { Payments, UsageRefused } from "peal-domain-billing/Payments.external";
+import { billingMetering } from "../DomainMetrics.ts";
 import { meterEventRefusals, outcomeOf } from "./ProviderOutcome.ts";
 import { ProviderUnavailable } from "./ProviderUnavailable.ts";
 import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
@@ -37,17 +39,27 @@ const meterEvent =
       idempotencyKey: `${report.identifier}:${seconds}`,
     }).pipe(
       Effect.as({}),
+      Effect.tap(() => Metric.update(Metric.withAttributes(billingMetering, { outcome: "ok" }), 1)),
       Effect.catch((error) => {
         const outcome = outcomeOf(error, meterEventRefusals);
         return outcome.sort === "refused"
-          ? Effect.fail(UsageRefused.make({ code: outcome.code }))
-          : Effect.die(new ProviderUnavailable({ operation: "meterEvent", outcome }));
+          ? Metric.update(Metric.withAttributes(billingMetering, { outcome: "refused" }), 1).pipe(
+              Effect.andThen(Effect.fail(UsageRefused.make({ code: outcome.code }))),
+            )
+          : Metric.update(
+              Metric.withAttributes(billingMetering, { outcome: "unavailable" }),
+              1,
+            ).pipe(
+              Effect.andThen(
+                Effect.die(new ProviderUnavailable({ operation: "meterEvent", outcome })),
+              ),
+            );
       }),
       // One attempt per run, as before (`maxNetworkRetries: 0`): the policy is what runs again.
       Retry.none,
       Effect.provide(client),
       Effect.withSpan("Peal.Billing.meterEvent", {
-        attributes: { "peal.billing.event_name": eventName },
+        attributes: { "peal.billing.event_name": eventName, "peal.critical": "true" },
       }),
     );
   };

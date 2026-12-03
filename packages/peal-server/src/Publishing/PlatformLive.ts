@@ -9,6 +9,11 @@ import { PlatformUnavailable } from "peal-domain-publishing/Send/PlatformUnavail
 import { RateLimited } from "peal-domain-publishing/Send/RateLimited.rejection";
 import { ownRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
 import { TokenExpired } from "peal-domain-publishing/Send/TokenExpired.rejection";
+import {
+  type PublishMetricOutcome,
+  recordPublishOutcome,
+  recordPublishRetry,
+} from "../DomainMetrics.ts";
 import type { Grant, Outcome, PlatformAdapter, PublishCall } from "../Platforms/Adapter.ts";
 import { type GateFailure, PlatformCalls, PlatformCallsLive } from "../Platforms/Calls.ts";
 import type { ContentRefused } from "../Platforms/Refusal/ContentRefused.ts";
@@ -182,24 +187,42 @@ export const PlatformLive = Platform.toLayer(
         return call?.dispatched === true ? unknown("interrupted") : notSent;
       });
 
+    const refusalOutcome = (refusal: Refusal): PublishMetricOutcome => {
+      switch (refusal._tag) {
+        case "RateLimited":
+          return "rate_limited";
+        case "TokenExpired":
+          return "token_expired";
+        case "MediaRejected":
+          return "media_rejected";
+        case "BadRequest":
+          return "bad_request";
+        case "PlatformUnavailable":
+          return "unavailable";
+      }
+    };
+
     const publishing = (
       args: Args,
       run: (adapter: PlatformAdapter, call: PublishCall) => Effect.Effect<Outcome, Failed>,
       dispatch: boolean,
-    ) =>
-      calls
-        .through(args.socialAccountId, (adapter, grant) =>
-          callOf(args, grant, adapter.platform).pipe(
+    ) => {
+      let seenPlatform = "other";
+      return calls
+        .through(args.socialAccountId, (adapter, grant) => {
+          seenPlatform = adapter.platform;
+          return callOf(args, grant, adapter.platform).pipe(
             Effect.flatMap((call) =>
               Effect.gen(function* () {
+                if (!dispatch) yield* recordPublishRetry(adapter.platform, "resume");
                 const stopped = dispatch ? yield* dispatching(args) : null;
                 if (stopped === null) return asTarget(yield* run(adapter, call));
                 if (stopped._tag === "Unknown") return stopped;
                 return yield* stopped;
               }),
             ),
-          ),
-        )
+          );
+        })
         .pipe(
           Effect.catchTag("Lost", () => Effect.succeed(unknown("interrupted"))),
           Effect.mapError((failure) =>
@@ -208,7 +231,12 @@ export const PlatformLive = Platform.toLayer(
               : asRefusal(failure),
           ),
           Effect.catchDefect(() => Effect.succeed(unknown("adapterFailure"))),
+          Effect.tap((target) =>
+            recordPublishOutcome(seenPlatform, target._tag === "Live" ? "live" : "unknown"),
+          ),
+          Effect.tapError((refusal) => recordPublishOutcome(seenPlatform, refusalOutcome(refusal))),
         );
+    };
 
     const changing = <A>(
       args: ChangeArgs,

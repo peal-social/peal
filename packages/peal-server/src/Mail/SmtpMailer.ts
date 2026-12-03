@@ -1,9 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { createTransport } from "nodemailer";
+import { mailSends } from "../DomainMetrics.ts";
 import { MailDeliveryFailed } from "./MailDeliveryFailed.ts";
 import { Mailer } from "./Mailer.ts";
 
@@ -49,7 +51,25 @@ export const SmtpMailer = (options: {
                 headers: { ...email.headers },
               }),
             catch: (cause) => MailDeliveryFailed.make({ cause, retryable: isRetryable(cause) }),
-          }).pipe(Effect.asVoid, Effect.withSpan("Mailer.smtp")),
+          }).pipe(
+            Effect.asVoid,
+            Effect.tap(() =>
+              Metric.update(
+                Metric.withAttributes(mailSends, { transport: "smtp", outcome: "ok" }),
+                1,
+              ),
+            ),
+            Effect.tapError((failed) =>
+              Metric.update(
+                Metric.withAttributes(mailSends, {
+                  transport: "smtp",
+                  outcome: failed.retryable ? "retryable_error" : "permanent_error",
+                }),
+                1,
+              ),
+            ),
+            Effect.withSpan("Mailer.smtp"),
+          ),
       });
     }),
   );

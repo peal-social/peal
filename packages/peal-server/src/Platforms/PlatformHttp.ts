@@ -1,8 +1,10 @@
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import { classifyPlatformStatus, CurrentPlatform, recordPlatformHttp } from "../DomainMetrics.ts";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
 import { type Method, TransportFailed } from "../Outbound/Transport.ts";
 
@@ -83,7 +85,9 @@ export const PlatformHttpLive = Layer.effect(
     const http = yield* PublicHttp;
     return PlatformHttp.of({
       send: <E>({ url, method, headers, body, stream, maxBytes, timeout }: PlatformRequest<E>) =>
-        Effect.suspend(() => {
+        Effect.gen(function* () {
+          const platform = yield* CurrentPlatform;
+          const started = yield* Clock.currentTimeMillis;
           // The streamed body's own failure, kept apart from the transport's: the request was cut before its end.
           let cut: { readonly error: E } | undefined;
           const streamed =
@@ -100,7 +104,7 @@ export const PlatformHttpLive = Layer.effect(
                     ),
                   },
                 };
-          return http
+          return yield* http
             .send({
               url,
               method,
@@ -111,6 +115,27 @@ export const PlatformHttpLive = Layer.effect(
               timeout: timeout ?? defaultTimeout,
             })
             .pipe(
+              Effect.tap(({ status }) =>
+                Effect.flatMap(Clock.currentTimeMillis, (ended) => {
+                  const { statusClass, outcome } = classifyPlatformStatus(status);
+                  return recordPlatformHttp({
+                    platform,
+                    statusClass,
+                    outcome,
+                    durationMs: Math.max(0, ended - started),
+                  });
+                }),
+              ),
+              Effect.tapError((failure) =>
+                Effect.flatMap(Clock.currentTimeMillis, (ended) =>
+                  recordPlatformHttp({
+                    platform,
+                    statusClass: failure._tag === "OutboundRefused" ? "unsent" : "lost",
+                    outcome: "error",
+                    durationMs: Math.max(0, ended - started),
+                  }),
+                ),
+              ),
               Effect.map(({ status, headers: answered, body: bytes }) => ({
                 status,
                 headers: answered,
