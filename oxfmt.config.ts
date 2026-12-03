@@ -1,4 +1,4 @@
-import ultracite from "ultracite/oxfmt";
+import core from "ultracite/oxlint/core";
 
 // Generated files and the reference clones in .local stay as their tools wrote
 // them. Trail-code writes .trail/ (its hook shim and the learnings) and
@@ -52,14 +52,20 @@ export const alchemyPackages = [
 // scripts and CI leave out.
 export const parked = ["packages/peal-load/**"];
 
+// Ultracite's formatting options inlined directly so `bun fmt` formats natively
+// without depending on the `oxfmt` package (ultracite/oxfmt imports `oxfmt`).
 export default {
-  ...ultracite,
+  arrowParens: "always",
+  bracketSameLine: false,
+  bracketSpacing: true,
+  endOfLine: "lf",
   ignorePatterns: [
-    ...(ultracite.ignorePatterns ?? []),
+    ...(core.ignorePatterns ?? []),
     ...generated,
     ...alchemyPackages,
     ...parked,
   ],
+  jsxSingleQuote: false,
   overrides: [
     {
       // Compose and Nx files keep a wider layout.
@@ -67,6 +73,22 @@ export default {
       options: { printWidth: 100 },
     },
   ],
+  printWidth: 80,
   // Keep prose wrapped as written rather than joining each paragraph into one line.
   proseWrap: "preserve",
+  quoteProps: "as-needed",
+  semi: true,
+  singleQuote: false,
+  sortImports: {
+    ignoreCase: true,
+    newlinesBetween: true,
+    order: "asc",
+  },
+  sortPackageJson: true,
+  sortTailwindcss: {
+    functions: ["clsx", "cva", "tw", "twMerge", "cn", "twJoin", "tv"],
+  },
+  tabWidth: 2,
+  trailingComma: "es5",
+  useTabs: false,
 };
