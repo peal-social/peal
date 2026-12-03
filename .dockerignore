@@ -25,7 +25,7 @@
 .e2e
 .local
 .claude
-repos
+.repos
 
 # Secrets and local data
 **/.env*

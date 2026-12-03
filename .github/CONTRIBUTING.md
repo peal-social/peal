@@ -204,7 +204,7 @@ How the code is organised, and the rules it follows, are in
 
 The repository is set up for coding agents: `AGENTS.md` files hold the rules,
 with a `CLAUDE.md` beside each that includes it. Core stack sources (Effect,
-Alchemy and distilled) are vendored as read-only git subtrees under `repos/` at
+Alchemy and distilled) are vendored as read-only git subtrees under `.repos/` at
 their pinned release tags, and `bun run references` clones the remaining
 fast-moving frameworks Peal uses (Drizzle, Better Auth, ui-sdk and others) into
 `.local/references/` at the installed versions: read them, not memory, before

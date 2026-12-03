@@ -66,7 +66,7 @@ export interface Change {
 
 /**
  * The files that belong to no project, which may change any of them. Prose
- * and vendored reference repositories (`repos/`) are left out: agent
+ * and vendored reference repositories (`.repos/`) are left out: agent
  * instructions, upstream subtrees, the README, the contributing guide and the
  * like, which no target reads. A rule names the one a test reads.
  */
@@ -74,7 +74,7 @@ export const outsideProjects = (change: Change): readonly string[] =>
   change.files.filter(
     (file) =>
       !file.endsWith(".md") &&
-      !file.startsWith("repos/") &&
+      !file.startsWith(".repos/") &&
       !change.roots.some((root) => file.startsWith(`${root}/`))
   );
 

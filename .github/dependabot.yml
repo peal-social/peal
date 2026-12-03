@@ -30,6 +30,8 @@ updates:
   # versioning-strategy; an exact version stays exact when it moves.
   - package-ecosystem: bun
     directory: /
+    exclude-paths:
+      - ".repos/**"
     schedule:
       interval: weekly
       day: monday
@@ -99,7 +101,7 @@ updates:
       # upstream's packages are released at one version. @effect/tsgo is in
       # the typescript group above, which comes first.
       # `.github/workflows/subtrees.yml` runs `bun run subtrees` on Dependabot
-      # branches to pull the matching tags into `repos/`.
+      # branches to pull the matching tags into `.repos/`.
       alchemy-effect:
         patterns:
           - alchemy
@@ -268,3 +270,63 @@ updates:
         patterns:
           - "*"
         update-types: [minor, patch]
+
+  # Vendored upstream reference repositories under `.repos/` (git subtrees
+  # synced by `.github/workflows/subtrees.yml`). Disable both version updates
+  # (`open-pull-requests-limit: 0`) and security update pull requests
+  # (`ignore` with `dependency-name: "*"`) for every ecosystem whose manifests
+  # appear inside `.repos/`.
+  - package-ecosystem: npm
+    directories:
+      - "/.repos/**"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: bun
+    directories:
+      - "/.repos/**"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: cargo
+    directories:
+      - "/.repos/**"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: gomod
+    directories:
+      - "/.repos/**"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: pip
+    directories:
+      - "/.repos/**"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"

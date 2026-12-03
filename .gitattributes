@@ -1,0 +1,3 @@
+# Vendored upstream reference repositories (git subtrees): collapse in diffs
+# and exclude from GitHub language statistics.
+.repos/** linguist-vendored

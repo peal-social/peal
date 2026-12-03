@@ -1,4 +1,4 @@
-// Syncs the vendored upstream repositories under repos/ (git subtrees) to the
+// Syncs the vendored upstream repositories under .repos/ (git subtrees) to the
 // exact release tags pinned in this workspace's package.json files.
 // Run `bun run subtrees` to pull any out-of-date subtree, or
 // `bun run subtrees -- --check` to report drift without modifying git.
@@ -8,7 +8,7 @@ import { $, Glob } from "bun";
 import { Schema } from "effect";
 
 export interface Subtree {
-  /** Short name and folder under repos/. */
+  /** Short name and folder under .repos/. */
   readonly name: string;
   /** Workspace dependency whose pinned version chooses the upstream tag. */
   readonly packageName: string;
@@ -24,21 +24,21 @@ export const subtrees: readonly Subtree[] = [
   {
     name: "alchemy",
     packageName: "alchemy",
-    prefix: "repos/alchemy",
+    prefix: ".repos/alchemy",
     repository: "https://github.com/alchemy-run/alchemy.git",
     tag: (version) => `v${version}`,
   },
   {
     name: "effect",
     packageName: "effect",
-    prefix: "repos/effect",
+    prefix: ".repos/effect",
     repository: "https://github.com/Effect-TS/effect.git",
     tag: (version) => `effect@${version}`,
   },
   {
     name: "distilled",
     packageName: "@distilled.cloud/core",
-    prefix: "repos/distilled",
+    prefix: ".repos/distilled",
     repository: "https://github.com/alchemy-run/distilled.git",
     tag: (version) => `v${version}`,
   },
@@ -56,13 +56,42 @@ const decodeManifest = Schema.decodeUnknownSync(
 );
 
 const SEMVER_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
-const SUBTREE_SPLIT = /^git-subtree-split:\s*(?<sha>[0-9a-f]{40})\s*$/mu;
+const SUBTREE_DIR = /^git-subtree-dir:\s*(?<dir>.+?)\/*\s*$/u;
+const SUBTREE_MAINLINE = /^git-subtree-mainline:\s*[0-9a-f]{40}\s*$/u;
+const SUBTREE_SPLIT = /^git-subtree-split:\s*(?<sha>[0-9a-f]{40})\s*$/u;
 
 /** Extracts the upstream commit SHA recorded by the latest git-subtree commit. */
-export const parseSubtreeSplit = (logOutput: string): string | null => {
-  const match = SUBTREE_SPLIT.exec(logOutput);
+export const parseSubtreeSplit = (
+  logOutput: string,
+  prefix?: string
+): string | null => {
+  const targetDir = prefix?.replace(/\/+$/u, "");
+  let matchedDir = targetDir === undefined;
 
-  return match?.groups?.["sha"] ?? null;
+  for (const line of logOutput.split("\n")) {
+    const trimmed = line.trim();
+    const dirMatch = SUBTREE_DIR.exec(trimmed);
+
+    if (dirMatch !== null) {
+      matchedDir =
+        targetDir === undefined || dirMatch.groups?.["dir"] === targetDir;
+      continue;
+    }
+
+    if (matchedDir) {
+      const splitMatch = SUBTREE_SPLIT.exec(trimmed);
+
+      if (splitMatch !== null) {
+        return splitMatch.groups?.["sha"] ?? null;
+      }
+
+      if (trimmed.length > 0 && !SUBTREE_MAINLINE.test(trimmed)) {
+        matchedDir = targetDir === undefined;
+      }
+    }
+  }
+
+  return null;
 };
 
 /**
@@ -141,10 +170,12 @@ const currentSubtreeSplit = async (
   root: string,
   prefix: string
 ): Promise<string | null> => {
-  const output =
-    await $`git -C ${root} log --grep=${`^git-subtree-dir: ${prefix}$`} -n 1 --format=%B`.text();
+  const escapedPrefix = prefix.replaceAll(".", "\\.");
 
-  return parseSubtreeSplit(output);
+  const output =
+    await $`git -C ${root} log --grep=${`^git-subtree-dir: ${escapedPrefix}$`} -n 1 --format=%B`.text();
+
+  return parseSubtreeSplit(output, prefix);
 };
 
 const remoteTagCommit = async (

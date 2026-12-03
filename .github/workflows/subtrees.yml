@@ -1,6 +1,6 @@
 name: Subtrees
 
-# Keeps the vendored git subtrees under repos/ (alchemy, effect, distilled)
+# Keeps the vendored git subtrees under .repos/ (alchemy, effect, distilled)
 # aligned with the exact release versions pinned in package.json when
 # Dependabot pushes a branch that updates those packages.
 on:

@@ -40,7 +40,7 @@ const config: KnipConfig = {
       ],
       // Trail-code's hook shim, which Trail writes and runs, and the vendored
       // upstream reference repositories (git subtrees).
-      ignore: [".trail/**", "repos/**"],
+      ignore: [".trail/**", ".repos/**"],
       // Effect's language service: `effect-tsgo patch` (scripts/patch-typescript.ts)
       // patches TypeScript with it, and tsconfig.base.json names it as a
       // plugin, `@effect/language-service`.

@@ -29,18 +29,18 @@ on **Effect 4**, **Alchemy** (`alchemy`, `@alchemy.run/*`) and **distilled**
   `@alchemy.run/*` package (Resend, PostHog, Scaleway today) — enforced by `oxlint.effect.config.ts`.
 - **Read the sources, not memory:** Effect 4, `@effect/tsgo`, Alchemy, distilled, Drizzle 1.0,
   Better Auth, ui-sdk, Tiptap, Blume and Astro move faster than training data.
-  - **Vendored repositories (`repos/`):** `repos/effect`, `repos/alchemy` and `repos/distilled` are
+  - **Vendored repositories (`.repos/`):** `.repos/effect`, `.repos/alchemy` and `.repos/distilled` are
     vendored via `git subtree` at the pinned release tags from `package.json`. Use them as
     **read-only reference material** — prefer examples and patterns from the vendored source over
-    guesses or web search. Never edit files under `repos/` unless explicitly asked, and never import
-    from `repos/` (always import from normal package dependencies).
-    - **Effect:** Read `repos/effect/LLMS.md` before writing Effect code, and inspect
-      `repos/effect/ai-docs/` and `repos/effect/packages/` for idiomatic usage and tests.
-    - **Alchemy:** Inspect `repos/alchemy/` (`AGENTS.md`, `website/src/content/docs/`, skills,
+    guesses or web search. Never edit files under `.repos/` unless explicitly asked, and never import
+    from `.repos/` (always import from normal package dependencies).
+    - **Effect:** Read `.repos/effect/LLMS.md` before writing Effect code, and inspect
+      `.repos/effect/ai-docs/` and `.repos/effect/packages/` for idiomatic usage and tests.
+    - **Alchemy:** Inspect `.repos/alchemy/` (`AGENTS.md`, `website/src/content/docs/`, skills,
       `CHANGELOG.md`, `packages/`).
-    - **distilled:** Inspect `repos/distilled/` (`AGENTS.md`, `CHANGELOG.md`, `packages/`).
+    - **distilled:** Inspect `.repos/distilled/` (`AGENTS.md`, `CHANGELOG.md`, `packages/`).
     - Update subtrees when bumping pinned versions with `bun run subtrees` (runs
-      `git subtree pull --prefix=repos/<name> <repo-url> <tag> --squash`; automated for Dependabot
+      `git subtree pull --prefix=.repos/<name> <repo-url> <tag> --squash`; automated for Dependabot
       branches by `.github/workflows/subtrees.yml`).
   - **Other frameworks:** Run `bun run references` to clone remaining installed dependency sources
     into `.local/references/<name>` (Next.js docs live in
