@@ -97,6 +97,22 @@ export const partitionTypecheckProjects = (
   return { domain, packages, server, stacks, web };
 };
 
+const parallelByPart: Record<TypecheckPart, string> = {
+  domain: "4",
+  packages: "8",
+  server: "1",
+  stacks: "4",
+  web: "1",
+};
+
+const orderProjects = (
+  part: TypecheckPart,
+  projects: readonly string[]
+): readonly string[] =>
+  part === "packages" && projects.includes("peal-docs")
+    ? ["peal-docs", ...projects.filter((name) => name !== "peal-docs")]
+    : projects;
+
 const run = (cmd: readonly string[]): number => {
   const result = Bun.spawnSync([...cmd], {
     env: { ...process.env, NX_TUI: "false" },
@@ -200,7 +216,7 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  const parallel = partArg === "domain" || partArg === "packages" ? "4" : "1";
+  const ordered = orderProjects(partArg, selected);
 
   process.exitCode = run([
     process.execPath,
@@ -208,8 +224,8 @@ const main = async (): Promise<void> => {
     "run-many",
     "-t",
     "typecheck",
-    `--projects=${selected.join(",")}`,
-    `--parallel=${parallel}`,
+    `--projects=${ordered.join(",")}`,
+    `--parallel=${parallelByPart[partArg]}`,
   ]);
 };
 
