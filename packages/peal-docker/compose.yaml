@@ -60,7 +60,7 @@ services:
   # pair below becomes an admin identity, and the media bucket is created at
   # startup if it is missing.
   seaweedfs:
-    image: chrislusf/seaweedfs:4.54
+    image: chrislusf/seaweedfs:4.55
     command:
       - mini
       - -dir=/data
@@ -126,7 +126,7 @@ services:
       - collector-wget:/tools
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     volumes:
       - ./config/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
       # busybox's wget, for the health check (collector-wget).
@@ -148,7 +148,7 @@ services:
       test: [CMD, /busybox/wget, -q, -O, /dev/null, http://127.0.0.1:13133/]
 
   loki:
-    image: grafana/loki:3.7.10
+    image: grafana/loki:3.7.11
     command: [-config.file=/etc/loki/config.yaml]
     volumes:
       - ./config/loki.yaml:/etc/loki/config.yaml:ro
@@ -191,7 +191,7 @@ services:
   # never for a shared or production Grafana. Grafana 13 logs that an
   # anonymous role other than Viewer is deprecated, but still grants it.
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.3.2
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
