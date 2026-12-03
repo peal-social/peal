@@ -22,10 +22,12 @@ export const DueRow = Schema.Struct({
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
   platform: Platform,
-  postId: PostId,
+  postId: Schema.NullOr(PostId),
   platformPostId: Schema.String,
   publishedAt: Schema.DateTimeUtc,
   nextReadAt: Schema.NullOr(Schema.DateTimeUtc),
+  isAd: Schema.optionalKey(Schema.Boolean),
+  adId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
 });
 export type DueRow = typeof DueRow.Type;
 
@@ -43,7 +45,10 @@ export interface ThreadFilter {
   readonly socialAccountId?: SocialAccountId;
   readonly threadId?: ThreadId;
   readonly postId?: PostId;
+  readonly platformPostId?: string;
   readonly platform?: Platform;
+  readonly isAd?: boolean;
+  readonly adId?: string;
   readonly minComments?: number;
   readonly since?: DateTime.Utc;
   readonly inboxStatus?: InboxThreadStatus;
@@ -56,8 +61,10 @@ export const ThreadRow = Schema.Struct({
   threadId: ThreadId,
   socialAccountId: SocialAccountId,
   platform: Platform,
-  postId: PostId,
+  postId: Schema.NullOr(PostId),
   platformPostId: Schema.String,
+  isAd: Schema.Boolean,
+  adId: Schema.NullOr(Schema.String),
   publishedAt: Schema.DateTimeUtc,
   status: ThreadStatus,
   /** The comments others wrote that the platform still shows. */
@@ -86,6 +93,7 @@ export class ThreadIndex extends Context.Service<
       threadId: ThreadId,
       nextReadAt: DateTime.Utc | null,
     ) => Effect.Effect<void>;
+    readonly tagAd: (threadId: ThreadId, adId: string) => Effect.Effect<void>;
     readonly remove: (threadId: ThreadId) => Effect.Effect<void>;
     /** The threads due at `before`, those that waited longest first, at most `limit`. */
     readonly due: (before: DateTime.Utc, limit: number) => Effect.Effect<ReadonlyArray<DueRow>>;
@@ -110,6 +118,11 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
       Effect.sync(() => {
         const row = rows.get(threadId);
         if (row !== undefined) rows.set(threadId, { ...row, nextReadAt });
+      }),
+    tagAd: (threadId, adId) =>
+      Effect.sync(() => {
+        const row = rows.get(threadId);
+        if (row !== undefined) rows.set(threadId, { ...row, isAd: true, adId });
       }),
     remove: (threadId) => Effect.sync(() => void rows.delete(threadId)),
     due: (before, limit) =>
@@ -143,6 +156,8 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
               platform: row.platform,
               postId: row.postId,
               platformPostId: row.platformPostId,
+              isAd: row.isAd === true,
+              adId: row.adId ?? null,
               publishedAt: row.publishedAt,
               status: row.nextReadAt === null ? "ended" : "reading",
               comments: others.length,
@@ -165,7 +180,11 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
                 row.socialAccountId === filter.socialAccountId) &&
               (filter.threadId === undefined || row.threadId === filter.threadId) &&
               (filter.postId === undefined || row.postId === filter.postId) &&
+              (filter.platformPostId === undefined ||
+                row.platformPostId === filter.platformPostId) &&
               (filter.platform === undefined || row.platform === filter.platform) &&
+              (filter.isAd === undefined || row.isAd === filter.isAd) &&
+              (filter.adId === undefined || row.adId === filter.adId) &&
               (filter.minComments === undefined || row.comments >= filter.minComments) &&
               (filter.since === undefined || ms(activityAt) >= ms(filter.since)) &&
               (filter.inboxStatus === undefined || threadInboxStatus === filter.inboxStatus) &&

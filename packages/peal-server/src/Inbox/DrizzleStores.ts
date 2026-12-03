@@ -92,6 +92,8 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           platform: row.platform,
           postId: row.postId,
           platformPostId: row.platformPostId,
+          isAd: row.isAd,
+          adId: row.adId,
           publishedAt: utcOf(row.publishedAt),
           nextReadAt: utcOrNull(row.nextReadAt),
         }) as DueRow;
@@ -107,12 +109,18 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 platform: row.platform,
                 postId: row.postId,
                 platformPostId: row.platformPostId,
+                isAd: row.isAd === true,
+                adId: row.adId ?? null,
                 publishedAt: dateOf(row.publishedAt),
                 nextReadAt: dateOrNull(row.nextReadAt),
               })
               .onConflictDoUpdate({
                 target: threads.threadId,
-                set: { nextReadAt: dateOrNull(row.nextReadAt) },
+                set: {
+                  nextReadAt: dateOrNull(row.nextReadAt),
+                  isAd: row.isAd === true,
+                  adId: row.adId ?? null,
+                },
               }),
           ).pipe(Effect.asVoid),
         reschedule: (threadId, nextReadAt) =>
@@ -121,6 +129,10 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
               .update(threads)
               .set({ nextReadAt: dateOrNull(nextReadAt) })
               .where(eq(threads.threadId, threadId)),
+          ).pipe(Effect.asVoid),
+        tagAd: (threadId, adId) =>
+          run(
+            db.update(threads).set({ isAd: true, adId }).where(eq(threads.threadId, threadId)),
           ).pipe(Effect.asVoid),
         remove: (threadId) =>
           run(db.delete(threads).where(eq(threads.threadId, threadId))).pipe(Effect.asVoid),
@@ -178,9 +190,14 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                       ? []
                       : [eq(threads.threadId, filter.threadId)]),
                     ...(filter.postId === undefined ? [] : [eq(threads.postId, filter.postId)]),
+                    ...(filter.platformPostId === undefined
+                      ? []
+                      : [eq(threads.platformPostId, filter.platformPostId)]),
                     ...(filter.platform === undefined
                       ? []
                       : [eq(threads.platform, filter.platform)]),
+                    ...(filter.isAd === undefined ? [] : [eq(threads.isAd, filter.isAd)]),
+                    ...(filter.adId === undefined ? [] : [eq(threads.adId, filter.adId)]),
                     ...(filter.minComments === undefined
                       ? []
                       : [sql`${totalCount} >= ${filter.minComments}`]),
@@ -218,6 +235,8 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                   platform: due.platform,
                   postId: due.postId,
                   platformPostId: due.platformPostId,
+                  isAd: due.isAd === true,
+                  adId: due.adId ?? null,
                   publishedAt: due.publishedAt,
                   status: due.nextReadAt === null ? "ended" : "reading",
                   comments: count,

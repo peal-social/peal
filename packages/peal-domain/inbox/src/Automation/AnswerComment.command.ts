@@ -61,7 +61,7 @@ export class AnswerComment extends Domain.Command(
       threadId: ThreadId,
       workspaceId: WorkspaceId,
       socialAccountId: SocialAccountId,
-      postId: PostId,
+      postId: Schema.NullOr(PostId),
       writtenAt: Schema.DateTimeUtc,
       authorKey: Schema.NullOr(Schema.String),
     },

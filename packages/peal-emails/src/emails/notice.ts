@@ -94,7 +94,7 @@ export type NoticeEvent =
   | {
       readonly _tag: "CommentsReceived";
       readonly count: number;
-      readonly postId: string;
+      readonly postId: string | null;
       readonly threadId: string;
     }
   | {

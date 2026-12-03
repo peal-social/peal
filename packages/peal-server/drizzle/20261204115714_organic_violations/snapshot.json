@@ -1,0 +1,210 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "055ed3d1-0ecb-4e70-be54-55ef687fa7c4",
+  "prevIds": [
+    "20121386-d4ce-4e02-8904-07173cc841c8"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "threads",
+        "is_ad"
+      ],
+      "writes": [
+        "s|col|inbox.threads.is_ad",
+        "n|col|inbox.threads.is_ad",
+        "e|col|inbox.threads.is_ad"
+      ],
+      "reads": [
+        "n|tbl|inbox.threads",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "threads",
+        "ad_id"
+      ],
+      "writes": [
+        "s|col|inbox.threads.ad_id",
+        "n|col|inbox.threads.ad_id",
+        "e|col|inbox.threads.ad_id"
+      ],
+      "reads": [
+        "n|tbl|inbox.threads",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "threads",
+        "post_id"
+      ],
+      "writes": [
+        "s|colprop|inbox.threads.post_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|inbox.threads",
+        "n|sch|inbox",
+        "n|col|inbox.threads.post_id"
+      ],
+      "sqlHash": "0f9d2c479f7f7768"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "threads",
+        "threads_account_platform_post"
+      ],
+      "writes": [
+        "s|idx|inbox.threads_account_platform_post",
+        "n|idx|inbox.threads_account_platform_post",
+        "e|idx|inbox.threads_account_platform_post",
+        "n|rel|inbox.threads_account_platform_post"
+      ],
+      "reads": [
+        "n|tbl|inbox.threads",
+        "n|sch|inbox",
+        "n|col|inbox.threads.social_account_id",
+        "n|col|inbox.threads.platform_post_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "threads",
+        "threads_workspace_ad"
+      ],
+      "writes": [
+        "s|idx|inbox.threads_workspace_ad",
+        "n|idx|inbox.threads_workspace_ad",
+        "e|idx|inbox.threads_workspace_ad",
+        "n|rel|inbox.threads_workspace_ad"
+      ],
+      "reads": [
+        "n|tbl|inbox.threads",
+        "n|sch|inbox",
+        "n|col|inbox.threads.workspace_id",
+        "n|col|inbox.threads.ad_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "threads",
+        "name": "is_ad",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "threads",
+        "name": "ad_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "threads",
+        "name": "threads_account_platform_post",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "social_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "platform_post_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "threads",
+        "name": "threads_workspace_ad",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "ad_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"inbox\",\"threads\",\"post_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

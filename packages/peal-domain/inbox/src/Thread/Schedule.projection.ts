@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { ThreadFollowed } from "./FollowThread.command.ts";
 import { ReadPutOff, ThreadRead } from "./RecordRead.command.ts";
+import { ThreadMarkedAsAd } from "./TagThreadAsAd.command.ts";
 import { Thread } from "./Thread.aggregate.ts";
 import { ThreadEnded } from "./ThreadEnded.event.ts";
 import { ThreadIndex } from "./ThreadIndex.ts";
@@ -15,7 +16,11 @@ import { ThreadIndex } from "./ThreadIndex.ts";
  */
 export class Schedule extends Domain.Projection(
   "Schedule",
-  { from: [Thread], key: Thread, on: [ThreadFollowed, ThreadRead, ReadPutOff, ThreadEnded] },
+  {
+    from: [Thread],
+    key: Thread,
+    on: [ThreadFollowed, ThreadMarkedAsAd, ThreadRead, ReadPutOff, ThreadEnded],
+  },
   { description: "When each followed thread is next due, for the comments sweep." },
 ) {}
 
@@ -36,7 +41,12 @@ export const ScheduleLive = Schedule.toLayer(
                 platformPostId: event.platformPostId,
                 publishedAt: event.publishedAt,
                 nextReadAt: event.nextReadAt,
+                ...(event.isAd === undefined ? {} : { isAd: event.isAd }),
+                ...(event.adId === undefined ? {} : { adId: event.adId }),
               });
+              break;
+            case "ThreadMarkedAsAd":
+              yield* index.tagAd(key.id, event.adId);
               break;
             case "ThreadRead":
             case "ReadPutOff":

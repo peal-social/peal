@@ -64,7 +64,6 @@ export const AnnouncementsLive = Layer.effect(
           });
         }
         case "CommentReplied":
-          if (fact.postId === null) return;
           return yield* publishEvent({
             eventId: fact.eventId,
             workspaceId: fact.workspaceId,

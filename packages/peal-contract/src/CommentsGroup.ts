@@ -82,6 +82,8 @@ export const CommentThreadSchema = Schema.Struct({
   lastCommentAt: Schema.NullOr(Schema.DateTimeUtc),
   /** Whether this thread belongs to an ad creative. */
   isAd: Schema.Boolean,
+  /** Platform ad identifier when `isAd` is true; null for organic posts. */
+  adId: Schema.NullOr(Schema.String),
 }).annotate({
   identifier: "CommentThread",
   description: "One commented post on one social account, with its comment counts and status.",
@@ -243,8 +245,10 @@ export const CreateCommentReplySchema = Schema.Struct({
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxCommentReplyLength)),
   /** The comment id to reply to. Omit to post a top-level comment directly under the post. */
   commentId: Schema.optionalKey(Schema.String),
-  /** Disambiguates the social account when `{postId}` is a multi-channel Peal post. */
+  /** Disambiguates the social account when `{postId}` is a multi-channel Peal post, or identifies the account when attaching an external post on demand. */
   socialAccountId: Schema.optionalKey(Schema.String),
+  /** Optional platform post id for posts published outside Peal (use alongside `socialAccountId`, especially when the platform id contains slashes such as Bluesky AT-URIs). */
+  platformPostId: Schema.optionalKey(Schema.String),
   /** Optional public HTTPS photo URL to attach to the comment (Facebook only). */
   attachmentUrl: Schema.optionalKey(Schema.String),
 }).annotate({
@@ -401,12 +405,24 @@ const listQuery = {
       description: "Filter by inbox status: `open` or `archived`.",
     }),
   ),
+  isAd: Schema.optionalKey(
+    Schema.Literals(["true", "false"]).annotate({
+      description: "Filter to paid ad threads (`true`) or organic post threads (`false`).",
+    }),
+  ),
 };
 
 const postScopeQuery = {
   socialAccountId: Schema.optionalKey(
     Schema.String.annotate({
-      description: "Disambiguates the social account when `{postId}` is a multi-channel Peal post.",
+      description:
+        "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.",
+    }),
+  ),
+  platformPostId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).",
     }),
   ),
 };
@@ -418,7 +434,8 @@ const getCommentsQuery = {
 
 const postParams = {
   postId: Schema.String.annotate({
-    description: "A thread id (`id` from list comments) or Peal post id.",
+    description:
+      "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.",
   }),
 };
 
@@ -637,7 +654,104 @@ export class CommentsGroup extends HttpApiGroup.make("comments")
     OpenApi.annotations({
       title: "Comments",
       description:
-        "Read commented posts, inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
+        "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
+      externalDocs: docsLink("/developers", "Peal's developer docs"),
+    }),
+  ) {}
+
+const adParams = {
+  adId: Schema.String.annotate({
+    description: "The platform ad identifier (for example, a Meta ad id).",
+  }),
+};
+
+const adCommentParams = {
+  ...adParams,
+  commentId: Schema.String.annotate({
+    description: "The URL-safe comment id (`id` from list ad comments) or platform comment id.",
+  }),
+};
+
+const adScopeQuery = {
+  socialAccountId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Optional connected social account id to associate with the ad creative when multiple accounts share the platform.",
+    }),
+  ),
+};
+
+export class AdCommentsGroup extends HttpApiGroup.make("adComments")
+  .add(
+    HttpApiEndpoint.get("list", "/:adId/comments", {
+      headers: workspaceHeaders,
+      params: adParams,
+      query: { ...pageQuery(maxCommentPageSize), ...adScopeQuery },
+      success: PostCommentsPageSchema,
+      error: [...workspaceErrors, ThreadNotFound, InvalidCursor],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List comments on an ad",
+        description:
+          "Lists comments and nested replies on a paid ad creative (such as a Meta ad). Resolves and attaches the ad creative's underlying post on demand when an ad account is connected. Needs `inbox:read`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("reply", "/:adId/comments", {
+      headers: commandHeaders,
+      params: adParams,
+      payload: CreateCommentReplySchema,
+      success: CommentReplyAcceptedSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        CommentNotFound,
+        CommentGone,
+        ReplyEmpty,
+        ReplyTooLong,
+        ReplyPending,
+        ReplyUnavailable,
+        AttachmentNotSupported,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Reply to an ad comment or comment on an ad",
+        description:
+          "Replies to a comment on a paid ad when `commentId` is provided, or posts a top-level comment on the ad creative when omitted. Uses at-most-once delivery with `Idempotency-Key` support. Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("delete", "/:adId/comments/:commentId", {
+      headers: commandHeaders,
+      params: adCommentParams,
+      query: adScopeQuery,
+      success: CommentModerationResultSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        CommentNotFound,
+        CommentGone,
+        ModerationPending,
+        ModerationUnavailable,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Delete an ad comment",
+        description:
+          "Deletes a comment on a paid ad creative where supported by the platform. Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .prefix("/api/v1/ads")
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "Ad comments",
+      description:
+        "Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.",
       externalDocs: docsLink("/developers", "Peal's developer docs"),
     }),
   ) {}

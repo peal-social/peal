@@ -279,20 +279,28 @@ export type AuditLogActor = {
     id: string;
 };
 
-export type NotUnconfirmedEncoded = {
-    _tag: 'NotUnconfirmed';
+export type ModerationUnavailableEncoded = {
+    _tag: 'ModerationUnavailable';
     code?: string;
     message?: string;
     requestId?: string;
-    status?: string;
+    standing?: 'available' | 'reconnect' | 'unsupported';
 };
 
-export type ReplyNotFoundEncoded = {
-    _tag: 'ReplyNotFound';
+export type ModerationPendingEncoded = {
+    _tag: 'ModerationPending';
     code?: string;
     message?: string;
     requestId?: string;
-    replyId?: string;
+    action?: string;
+};
+
+export type CommentGoneEncoded = {
+    _tag: 'CommentGone';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    commentId?: string;
 };
 
 export type CommentNotFoundEncoded = {
@@ -310,140 +318,6 @@ export type ThreadNotFoundEncoded = {
     requestId?: string;
     postId?: string;
     threadId?: string;
-};
-
-export type ConsentNeededEncoded = {
-    _tag: 'ConsentNeeded';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    clientId?: string;
-};
-
-/**
- * Result of confirming an unconfirmed reply.
- */
-export type ConfirmReplyResult = {
-    commentId: string | null;
-    threadId: string;
-    replyId: string;
-    /**
-     * Final settled status of the reply.
-     */
-    status: 'sent' | 'failed';
-};
-
-/**
- * Request body for settling an unconfirmed public or private reply.
- */
-export type ConfirmCommentReply = {
-    replyId: string;
-    found: boolean;
-    private?: boolean;
-    socialAccountId?: string;
-};
-
-/**
- * Result of archiving or reopening a comment.
- */
-export type CommentArchiveResult = {
-    commentId: string;
-    threadId: string;
-    archived: boolean;
-};
-
-export type ReplyTooLongEncoded = {
-    _tag: 'ReplyTooLong';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    length?: number;
-    maximum?: number;
-};
-
-export type ReplyEmptyEncoded = {
-    _tag: 'ReplyEmpty';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
-
-export type PrivateReplyExistsEncoded = {
-    _tag: 'PrivateReplyExists';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    replyId?: string;
-};
-
-export type PrivateReplyUnavailableEncoded = {
-    _tag: 'PrivateReplyUnavailable';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    standing?: 'available' | 'reconnect' | 'unsupported';
-};
-
-export type MessagesOffEncoded = {
-    _tag: 'MessagesOff';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
-
-export type PrivateReplyNotPossibleEncoded = {
-    _tag: 'PrivateReplyNotPossible';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    reason?: 'ownComment' | 'gone' | 'tooOld';
-};
-
-/**
- * Receipt for a one-time private reply queued for at-most-once delivery.
- */
-export type PrivateReplyAccepted = {
-    replyId: string;
-    commentId: string;
-    threadId: string;
-    status: OutgoingReplyStatus & unknown;
-};
-
-/**
- * Delivery state of a reply sent through Peal: `pending`, `sent`, `failed`, or `unconfirmed` (network outcome unknown; confirm via `/confirm`).
- */
-export type OutgoingReplyStatus = 'pending' | 'sent' | 'failed' | 'unconfirmed';
-
-/**
- * Request body for sending a one-time private reply to a comment's author.
- */
-export type CreatePrivateReply = {
-    text: string;
-    socialAccountId?: string;
-};
-
-export type ModerationPendingEncoded = {
-    _tag: 'ModerationPending';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    action?: string;
-};
-
-export type ModerationUnavailableEncoded = {
-    _tag: 'ModerationUnavailable';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    standing?: 'available' | 'reconnect' | 'unsupported';
-};
-
-export type CommentGoneEncoded = {
-    _tag: 'CommentGone';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    commentId?: string;
 };
 
 /**
@@ -472,6 +346,22 @@ export type AttachmentNotSupportedEncoded = {
     message?: string;
     requestId?: string;
     platform?: string;
+};
+
+export type ReplyTooLongEncoded = {
+    _tag: 'ReplyTooLong';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    length?: number;
+    maximum?: number;
+};
+
+export type ReplyEmptyEncoded = {
+    _tag: 'ReplyEmpty';
+    code?: string;
+    message?: string;
+    requestId?: string;
 };
 
 export type ReplyUnavailableEncoded = {
@@ -503,12 +393,18 @@ export type CommentReplyAccepted = {
 };
 
 /**
+ * Delivery state of a reply sent through Peal: `pending`, `sent`, `failed`, or `unconfirmed` (network outcome unknown; confirm via `/confirm`).
+ */
+export type OutgoingReplyStatus = 'pending' | 'sent' | 'failed' | 'unconfirmed';
+
+/**
  * Request body for replying to a comment or posting a top-level comment on a post.
  */
 export type CreateCommentReply = {
     text: string;
     commentId?: string;
     socialAccountId?: string;
+    platformPostId?: string;
     attachmentUrl?: string;
 };
 
@@ -611,6 +507,7 @@ export type CommentThread = {
     unansweredCount: number;
     lastCommentAt: string | null;
     isAd: boolean;
+    adId: string | null;
 };
 
 /**
@@ -627,6 +524,111 @@ export type InboxThreadStatus = 'open' | 'archived';
  * A social network a channel connects to.
  */
 export type Platform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat';
+
+export type NotUnconfirmedEncoded = {
+    _tag: 'NotUnconfirmed';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
+};
+
+export type ReplyNotFoundEncoded = {
+    _tag: 'ReplyNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    replyId?: string;
+};
+
+export type ConsentNeededEncoded = {
+    _tag: 'ConsentNeeded';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    clientId?: string;
+};
+
+/**
+ * Result of confirming an unconfirmed reply.
+ */
+export type ConfirmReplyResult = {
+    commentId: string | null;
+    threadId: string;
+    replyId: string;
+    /**
+     * Final settled status of the reply.
+     */
+    status: 'sent' | 'failed';
+};
+
+/**
+ * Request body for settling an unconfirmed public or private reply.
+ */
+export type ConfirmCommentReply = {
+    replyId: string;
+    found: boolean;
+    private?: boolean;
+    socialAccountId?: string;
+};
+
+/**
+ * Result of archiving or reopening a comment.
+ */
+export type CommentArchiveResult = {
+    commentId: string;
+    threadId: string;
+    archived: boolean;
+};
+
+export type PrivateReplyExistsEncoded = {
+    _tag: 'PrivateReplyExists';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    replyId?: string;
+};
+
+export type PrivateReplyUnavailableEncoded = {
+    _tag: 'PrivateReplyUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    standing?: 'available' | 'reconnect' | 'unsupported';
+};
+
+export type MessagesOffEncoded = {
+    _tag: 'MessagesOff';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type PrivateReplyNotPossibleEncoded = {
+    _tag: 'PrivateReplyNotPossible';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'ownComment' | 'gone' | 'tooOld';
+};
+
+/**
+ * Receipt for a one-time private reply queued for at-most-once delivery.
+ */
+export type PrivateReplyAccepted = {
+    replyId: string;
+    commentId: string;
+    threadId: string;
+    status: OutgoingReplyStatus & unknown;
+};
+
+/**
+ * Request body for sending a one-time private reply to a comment's author.
+ */
+export type CreatePrivateReply = {
+    text: string;
+    socialAccountId?: string;
+};
 
 /**
  * One page of commented posts, plus partial-failure metadata for accounts needing reconnect.
@@ -9434,6 +9436,10 @@ export type CommentsListData = {
         minComments?: string;
         since?: string;
         status?: InboxThreadStatus & unknown;
+        /**
+         * Filter to paid ad threads (`true`) or organic post threads (`false`).
+         */
+        isAd?: 'true' | 'false';
     };
     url: '/api/v1/inbox/comments';
 };
@@ -9482,7 +9488,7 @@ export type CommentsGetData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
     };
@@ -9493,9 +9499,13 @@ export type CommentsGetData = {
         cursor?: string;
         limit?: string;
         /**
-         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         * Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.
          */
         socialAccountId?: string;
+        /**
+         * Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).
+         */
+        platformPostId?: string;
     };
     url: '/api/v1/inbox/comments/{postId}';
 };
@@ -9548,7 +9558,7 @@ export type CommentsReplyData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
     };
@@ -9612,7 +9622,7 @@ export type CommentsUnhideData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
         /**
@@ -9622,9 +9632,13 @@ export type CommentsUnhideData = {
     };
     query?: {
         /**
-         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         * Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.
          */
         socialAccountId?: string;
+        /**
+         * Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).
+         */
+        platformPostId?: string;
     };
     url: '/api/v1/inbox/comments/{postId}/{commentId}/hide';
 };
@@ -9681,7 +9695,7 @@ export type CommentsHideData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
         /**
@@ -9691,9 +9705,13 @@ export type CommentsHideData = {
     };
     query?: {
         /**
-         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         * Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.
          */
         socialAccountId?: string;
+        /**
+         * Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).
+         */
+        platformPostId?: string;
     };
     url: '/api/v1/inbox/comments/{postId}/{commentId}/hide';
 };
@@ -9750,7 +9768,7 @@ export type CommentsRemoveData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
         /**
@@ -9760,9 +9778,13 @@ export type CommentsRemoveData = {
     };
     query?: {
         /**
-         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         * Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.
          */
         socialAccountId?: string;
+        /**
+         * Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).
+         */
+        platformPostId?: string;
     };
     url: '/api/v1/inbox/comments/{postId}/{commentId}';
 };
@@ -9819,7 +9841,7 @@ export type CommentsPrivateReplyData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
         /**
@@ -9887,7 +9909,7 @@ export type CommentsReopenData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
         /**
@@ -9897,9 +9919,13 @@ export type CommentsReopenData = {
     };
     query?: {
         /**
-         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         * Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.
          */
         socialAccountId?: string;
+        /**
+         * Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).
+         */
+        platformPostId?: string;
     };
     url: '/api/v1/inbox/comments/{postId}/{commentId}/archive';
 };
@@ -9956,7 +9982,7 @@ export type CommentsArchiveData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
         /**
@@ -9966,9 +9992,13 @@ export type CommentsArchiveData = {
     };
     query?: {
         /**
-         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         * Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.
          */
         socialAccountId?: string;
+        /**
+         * Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).
+         */
+        platformPostId?: string;
     };
     url: '/api/v1/inbox/comments/{postId}/{commentId}/archive';
 };
@@ -10025,7 +10055,7 @@ export type CommentsConfirmData = {
     };
     path: {
         /**
-         * A thread id (`id` from list comments) or Peal post id.
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
          */
         postId: string;
         /**
@@ -10074,6 +10104,201 @@ export type CommentsConfirmResponses = {
 };
 
 export type CommentsConfirmResponse = CommentsConfirmResponses[keyof CommentsConfirmResponses];
+
+export type AdCommentsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The platform ad identifier (for example, a Meta ad id).
+         */
+        adId: string;
+    };
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        /**
+         * Optional connected social account id to associate with the ad creative when multiple accounts share the platform.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/ads/{adId}/comments';
+};
+
+export type AdCommentsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdCommentsListError = AdCommentsListErrors[keyof AdCommentsListErrors];
+
+export type AdCommentsListResponses = {
+    /**
+     * One page of comments and nested replies for a post.
+     */
+    200: PostCommentsPage;
+};
+
+export type AdCommentsListResponse = AdCommentsListResponses[keyof AdCommentsListResponses];
+
+export type AdCommentsReplyData = {
+    body: CreateCommentReply;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The platform ad identifier (for example, a Meta ad id).
+         */
+        adId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/{adId}/comments';
+};
+
+export type AdCommentsReplyErrors = {
+    /**
+     * Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: AttachmentNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: CommentGoneEncoded | ReplyPendingEncoded | ReplyUnavailableEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The reply has no text. | The reply is longer than this platform allows (`maximum`).
+     */
+    422: ReplyEmptyEncoded | ReplyTooLongEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdCommentsReplyError = AdCommentsReplyErrors[keyof AdCommentsReplyErrors];
+
+export type AdCommentsReplyResponses = {
+    /**
+     * Receipt for a public comment reply or top-level comment queued for at-most-once delivery.
+     */
+    200: CommentReplyAccepted;
+};
+
+export type AdCommentsReplyResponse = AdCommentsReplyResponses[keyof AdCommentsReplyResponses];
+
+export type AdCommentsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The platform ad identifier (for example, a Meta ad id).
+         */
+        adId: string;
+        /**
+         * The URL-safe comment id (`id` from list ad comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: {
+        /**
+         * Optional connected social account id to associate with the ad creative when multiple accounts share the platform.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/ads/{adId}/comments/{commentId}';
+};
+
+export type AdCommentsDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The platform no longer shows this comment. | Another moderation action on this comment is already on its way. | The social account cannot hide, unhide or delete this comment now. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: CommentGoneEncoded | ModerationPendingEncoded | ModerationUnavailableEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdCommentsDeleteError = AdCommentsDeleteErrors[keyof AdCommentsDeleteErrors];
+
+export type AdCommentsDeleteResponses = {
+    /**
+     * Result of hiding, unhiding, or deleting a comment.
+     */
+    200: CommentModerationResult;
+};
+
+export type AdCommentsDeleteResponse = AdCommentsDeleteResponses[keyof AdCommentsDeleteResponses];
 
 export type AuditLogsListData = {
     body?: never;

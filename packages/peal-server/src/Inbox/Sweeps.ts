@@ -112,6 +112,107 @@ const digestOf = (
     .digest("base64url");
 
 /**
+ * Reads a single thread through its social account's gate, writes its comments
+ * to the store, records the read on `Thread` (`RecordRead`), and retracts from
+ * the store if the thread ended meanwhile. Shared between the scheduled
+ * comments sweep and on-demand external/ad thread attachment.
+ */
+export const readOneThread = Effect.fn("Peal.Inbox.readOneThread")(function* (
+  row: DueRow,
+  now: DateTime.Utc,
+) {
+  const inbox = yield* InboxInternalApi.Client;
+  const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
+  const gate = yield* InboxGate;
+  const store = yield* CommentStore;
+  const settings = yield* InboxSettings;
+  const meter = yield* InboxMeter;
+  const record = (result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
+    inbox
+      .RecordRead(
+        { threadId: row.threadId, result },
+        { commandId: `read:${row.threadId}:${iso(now)}`, consistency: "strong" },
+      )
+      .pipe(
+        Effect.map(({ reply }) => reply.kept),
+        Effect.catchTag("CommandIdReused", () =>
+          inbox.Kept({ ask: { _tag: "Thread", threadId: row.threadId } }),
+        ),
+        Effect.orDie,
+        Effect.provide(context),
+      );
+  if (!settings.platforms.has(row.platform)) {
+    yield* record({ _tag: "Unsupported" });
+    return;
+  }
+  const metering = {
+    workspaceId: row.workspaceId,
+    platform: row.platform,
+    readId: `${row.threadId}@${iso(now)}`,
+  };
+  const claimed = yield* meter.claim(metering);
+  if (claimed === "refused") {
+    yield* record({ _tag: "PutOff" });
+    return;
+  }
+  const read = yield* gate
+    .through(
+      row.socialAccountId,
+      ({
+        adapter,
+        secret,
+      }): Effect.Effect<CommentsRead | { readonly _tag: "Unsupported" }, InboxRefused> =>
+        adapter.comments === undefined
+          ? Effect.succeed({ _tag: "Unsupported" as const })
+          : adapter.comments.read({ secret, platformPostId: row.platformPostId }),
+    )
+    .pipe(
+      Effect.catchTag("InboxRefused", () =>
+        Effect.succeed({ _tag: "PutOff" as const, until: null }),
+      ),
+    );
+  if (read._tag !== "Read") yield* meter.giveBack(metering, claimed);
+  if (read._tag === "Unsupported") {
+    yield* record({ _tag: "Unsupported" });
+    return;
+  }
+  if (read._tag !== "Read") {
+    yield* record(read._tag === "Missing" ? { _tag: "Missing" } : { _tag: "PutOff" });
+    return;
+  }
+  const comments = read.comments.map((comment) => ({
+    commentId: CommentId.make(`${row.threadId}/${comment.platformCommentId}`),
+    threadId: row.threadId,
+    workspaceId: row.workspaceId,
+    socialAccountId: row.socialAccountId,
+    platformCommentId: comment.platformCommentId,
+    parentId: comment.parentId,
+    author: comment.author,
+    authorKey:
+      comment.author === null
+        ? null
+        : digestOf(settings.digestKey, row.socialAccountId, comment.author.platformId),
+    fromSocialAccount: comment.fromSocialAccount,
+    text: comment.text,
+    permalink: comment.permalink,
+    writtenAt: comment.writtenAt,
+  }));
+  yield* store.write({
+    threadId: row.threadId,
+    at: now,
+    complete: read.complete,
+    comments,
+  });
+  const kept = yield* record({
+    _tag: "Read",
+    complete: read.complete,
+    seen: comments.map((comment) => comment.commentId),
+    refreshBy: read.refreshBy,
+  });
+  if (!kept) yield* store.retract(row.threadId, now);
+});
+
+/**
  * The comments sweep: the threads due (`Due`), each read through the gate,
  * written to the comments' store first, then recorded (`RecordRead`, its
  * command id named after the thread and the run's instant). A read the
@@ -121,108 +222,9 @@ const digestOf = (
  */
 export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (now: DateTime.Utc) {
   const inbox = yield* InboxInternalApi.Client;
-  const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
-  const gate = yield* InboxGate;
-  const store = yield* CommentStore;
-  const settings = yield* InboxSettings;
-  const meter = yield* InboxMeter;
   const due = yield* inbox.Due({ before: dueBefore(now), limit: batch }).pipe(Effect.orDie);
-  const record = (row: DueRow, result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
-    inbox
-      .RecordRead(
-        { threadId: row.threadId, result },
-        { commandId: `read:${row.threadId}:${iso(now)}` },
-      )
-      .pipe(
-        Effect.map(({ reply }) => reply.kept),
-        // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
-        // the thread is still kept is read now, as the reply would have said it.
-        Effect.catchTag("CommandIdReused", () =>
-          inbox.Kept({ ask: { _tag: "Thread", threadId: row.threadId } }),
-        ),
-        Effect.orDie,
-        Effect.provide(context),
-      );
-  yield* eachAccount(due, threadsPerAccount, (socialAccountId, rows) =>
-    Effect.forEach(
-      rows,
-      (row) =>
-        Effect.gen(function* () {
-          if (!settings.platforms.has(row.platform)) {
-            yield* record(row, { _tag: "Unsupported" });
-            return;
-          }
-          // A read the platform bills the server for (X's) is claimed on its meter first: past the workspace's room, put off.
-          const metering = {
-            workspaceId: row.workspaceId,
-            platform: row.platform,
-            readId: `${row.threadId}@${iso(now)}`,
-          };
-          const claimed = yield* meter.claim(metering);
-          if (claimed === "refused") {
-            yield* record(row, { _tag: "PutOff" });
-            return;
-          }
-          const read = yield* gate
-            .through(
-              socialAccountId,
-              ({
-                adapter,
-                secret,
-              }): Effect.Effect<CommentsRead | { readonly _tag: "Unsupported" }, InboxRefused> =>
-                // A platform whose adapter reads no comments: nothing is asked of it.
-                adapter.comments === undefined
-                  ? Effect.succeed({ _tag: "Unsupported" as const })
-                  : adapter.comments.read({ secret, platformPostId: row.platformPostId }),
-            )
-            .pipe(
-              Effect.catchTag("InboxRefused", () =>
-                Effect.succeed({ _tag: "PutOff" as const, until: null }),
-              ),
-            );
-          // Nothing came back: what was claimed is given back.
-          if (read._tag !== "Read") yield* meter.giveBack(metering, claimed);
-          if (read._tag === "Unsupported") {
-            yield* record(row, { _tag: "Unsupported" });
-            return;
-          }
-          if (read._tag !== "Read") {
-            yield* record(row, read._tag === "Missing" ? { _tag: "Missing" } : { _tag: "PutOff" });
-            return;
-          }
-          const comments = read.comments.map((comment) => ({
-            commentId: CommentId.make(`${row.threadId}/${comment.platformCommentId}`),
-            threadId: row.threadId,
-            workspaceId: row.workspaceId,
-            socialAccountId,
-            platformCommentId: comment.platformCommentId,
-            parentId: comment.parentId,
-            author: comment.author,
-            authorKey:
-              comment.author === null
-                ? null
-                : digestOf(settings.digestKey, socialAccountId, comment.author.platformId),
-            fromSocialAccount: comment.fromSocialAccount,
-            text: comment.text,
-            permalink: comment.permalink,
-            writtenAt: comment.writtenAt,
-          }));
-          yield* store.write({
-            threadId: row.threadId,
-            at: now,
-            complete: read.complete,
-            comments,
-          });
-          const kept = yield* record(row, {
-            _tag: "Read",
-            complete: read.complete,
-            seen: comments.map((comment) => comment.commentId),
-            refreshBy: read.refreshBy,
-          });
-          if (!kept) yield* store.retract(row.threadId, now);
-        }),
-      { discard: true },
-    ),
+  yield* eachAccount(due, threadsPerAccount, (_socialAccountId, rows) =>
+    Effect.forEach(rows, (row) => readOneThread(row, now), { discard: true }),
   );
 });
 

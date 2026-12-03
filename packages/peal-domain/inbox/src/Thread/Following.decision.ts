@@ -48,6 +48,8 @@ export class Following extends Domain.Decision(FollowThread, {
           publishedAt: cmd.publishedAt,
           windowEndsAt,
           nextReadAt: now,
+          ...(cmd.isAd === undefined ? {} : { isAd: cmd.isAd }),
+          ...(cmd.adId === undefined ? {} : { adId: cmd.adId }),
         }),
       ),
       socialAccount.record(

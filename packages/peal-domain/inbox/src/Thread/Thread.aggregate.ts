@@ -33,6 +33,7 @@ import { HandOverPostComment } from "./HandOverPostComment.command.ts";
 import { ReadPutOff, RecordRead, ThreadRead } from "./RecordRead.command.ts";
 import { RemoveThread, ThreadRemoved } from "./RemoveThread.command.ts";
 import { PostCommentAttempted, StartPostComment } from "./StartPostComment.command.ts";
+import { TagThreadAsAd, ThreadMarkedAsAd } from "./TagThreadAsAd.command.ts";
 import { ThreadId } from "./Thread.id.ts";
 import { EndReason, ThreadEnded } from "./ThreadEnded.event.ts";
 import { ThreadFacts } from "./ThreadFacts.context.ts";
@@ -49,7 +50,7 @@ export const ThreadState = Schema.Union([
   Schema.TaggedStruct("Followed", {
     workspaceId: WorkspaceId,
     socialAccountId: SocialAccountId,
-    postId: PostId,
+    postId: Schema.NullOr(PostId),
     platform: Platform,
     publishedAt: Schema.DateTimeUtc,
     windowEndsAt: Schema.DateTimeUtc,
@@ -63,6 +64,10 @@ export const ThreadState = Schema.Union([
     comments: Schema.Array(CommentId),
     /** Top-level comments written by the workspace on this post. */
     postComments: Reply.pipe(Schema.Array, Schema.optionalKey),
+    /** True when this thread tracks comments on a paid ad creative. */
+    isAd: Schema.optionalKey(Schema.Boolean),
+    /** Platform ad identifier when `isAd` is true. */
+    adId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
   }),
 ]);
 export type ThreadState = typeof ThreadState.Type;
@@ -118,6 +123,7 @@ export class Thread extends Domain.Aggregate(
       EndThread,
       ExpireComments,
       RemoveThread,
+      TagThreadAsAd,
       CommentOnPost,
       StartPostComment,
       EndPostComment,
@@ -232,6 +238,11 @@ export class Thread extends Domain.Aggregate(
           ? [PostCommentFailed.make({ replyId: cmd.replyId, reason: "stranded" })]
           : [];
       },
+      TagThreadAsAd: (s, cmd) => {
+        if (s._tag !== "Followed") return [];
+        if (s.isAd === true && s.adId === cmd.adId) return [];
+        return [ThreadMarkedAsAd.make({ adId: cmd.adId })];
+      },
       ConfirmPostComment: Effect.fn(function* (s, cmd) {
         const actor = yield* memberActing(replyInInbox);
         if (s._tag !== "Followed" || actor._tag !== "Member" || actor.workspaceId !== s.workspaceId)
@@ -257,7 +268,10 @@ export class Thread extends Domain.Aggregate(
         refreshBy: null,
         expiredFor: null,
         comments: [],
+        ...(e.isAd === undefined ? {} : { isAd: e.isAd }),
+        ...(e.adId === undefined ? {} : { adId: e.adId }),
       }),
+      ThreadMarkedAsAd: (s, e) => (s._tag === "Followed" ? { ...s, isAd: true, adId: e.adId } : s),
       ThreadRead: (s, e, { at }) =>
         s._tag === "Followed"
           ? {

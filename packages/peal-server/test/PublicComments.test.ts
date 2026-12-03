@@ -6,15 +6,26 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
+import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
+import { Currency } from "peal-domain-ads/Money";
+import { NetworkAccountId } from "peal-domain-ads/Network";
+import { TimeZone } from "peal-domain-ads/TimeZone";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { Platform } from "peal-domain-social-accounts/Platform";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
+import { ConnectionTokens } from "../src/Ads/ConnectionTokens.ts";
+import { FakeNetwork } from "../src/Ads/FakeNetwork.ts";
 import { servePeal } from "../src/Http.ts";
 import { FakeInbox, plantComments } from "../src/Inbox/FakeInbox.ts";
 import { sweepComments } from "../src/Inbox/Sweeps.ts";
@@ -442,6 +453,204 @@ describe("the public comments API (/api/v1/inbox/comments)", () => {
           freshComment.id,
           encodePublicCommentId(`${threadId}/fb-c-fresh` as never),
         );
+      }).pipe(Effect.provide(served())),
+    60_000,
+  );
+
+  it.live(
+    "attaches external posts (including slash-bearing Bluesky AT-URIs) on demand and exposes Meta ad comments under /api/v1/inbox/comments and /api/v1/ads/:adId/comments",
+    () =>
+      Effect.gen(function* () {
+        const extWs = WorkspaceId.make("ws-public-comments-ext");
+        const ownerSession = yield* openWorkspace(extWs);
+        const ownerHeaders = browser(ownerSession, extWs);
+        const fullKey = yield* keyOf(ownerSession, extWs, ["inbox:read", "inbox:reply"]);
+
+        const fbAccount = yield* connectAccount(extWs, "facebook", "fb-ext-page", ownerHeaders);
+        const bskyAccount = yield* connectAccount(extWs, "bluesky", "bsky-ext", ownerHeaders);
+
+        const fake = yield* FakeInbox;
+        const now = yield* DateTime.now;
+        const externalPostId = "fb-external-post-42";
+        const blueskyUri = "at://did:plc:synthetic/app.bsky.feed.post/3k2ext";
+        const metaAdStoryId = "platform-account-fb-ext-page_998877";
+        const metaAdId = "meta-ad-12021";
+
+        yield* fake.change(
+          plantComments(externalPostId, [
+            {
+              platformCommentId: "ext-c-1",
+              parentId: null,
+              author: { platformId: "u-ext-1", handle: "", displayName: "Synthetic External" },
+              fromSocialAccount: false,
+              text: "Saw this on Facebook outside Peal!",
+              permalink: "https://facebook.com/post/42?comment_id=ext-c-1",
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(10)),
+            },
+          ]),
+        );
+        yield* fake.change(
+          plantComments(blueskyUri, [
+            {
+              platformCommentId: "at://did:plc:synthetic/app.bsky.feed.post/reply1",
+              parentId: null,
+              author: {
+                platformId: "did:plc:synthetic",
+                handle: "synthetic.bsky.social",
+                displayName: "Synthetic Sky",
+              },
+              fromSocialAccount: false,
+              text: "Hello from Bluesky!",
+              permalink: null,
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(5)),
+            },
+          ]),
+        );
+        yield* fake.change(
+          plantComments(metaAdStoryId, [
+            {
+              platformCommentId: "ad-c-1",
+              parentId: null,
+              author: { platformId: "u-ad-1", handle: "", displayName: "Synthetic Prospect" },
+              fromSocialAccount: false,
+              text: "Is this ad offer still available?",
+              permalink: "https://facebook.com/ad/998877?comment_id=ad-c-1",
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(3)),
+            },
+          ]),
+        );
+
+        // 1. Attach external Facebook post on demand via platformPostId + socialAccountId.
+        const extComments = yield* call(
+          HttpClientRequest.get(
+            `/api/v1/inbox/comments/${externalPostId}?socialAccountId=${fbAccount}`,
+          ),
+          fullKey,
+        );
+        assert.strictEqual(extComments.status, 200, JSON.stringify(extComments.body));
+        assert.strictEqual(extComments.body.thread.postId, null);
+        assert.strictEqual(extComments.body.thread.platformPostId, externalPostId);
+        assert.strictEqual(extComments.body.thread.isAd, false);
+        assert.strictEqual(extComments.body.items.length, 1);
+        assert.strictEqual(extComments.body.items[0].text, "Saw this on Facebook outside Peal!");
+
+        // Reply to the external post comment on demand.
+        const extReply = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/comments/${externalPostId}`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              socialAccountId: fbAccount,
+              commentId: extComments.body.items[0].id,
+              text: "Thanks for reaching out!",
+            }),
+          ),
+          { ...fullKey, "idempotency-key": "ext-reply-1" },
+        );
+        assert.strictEqual(extReply.status, 200, JSON.stringify(extReply.body));
+        assert.strictEqual(extReply.body.threadId, extComments.body.thread.id);
+
+        // 2. Attach slash-bearing Bluesky AT-URI via `external` sentinel + query param.
+        const bskyComments = yield* call(
+          HttpClientRequest.get(
+            `/api/v1/inbox/comments/external?socialAccountId=${bskyAccount}&platformPostId=${encodeURIComponent(blueskyUri)}`,
+          ),
+          fullKey,
+        );
+        assert.strictEqual(bskyComments.status, 200, JSON.stringify(bskyComments.body));
+        assert.strictEqual(bskyComments.body.thread.platformPostId, blueskyUri);
+        assert.strictEqual(bskyComments.body.items.length, 1);
+        assert.strictEqual(bskyComments.body.items[0].text, "Hello from Bluesky!");
+
+        // 3. Connect a Meta ad account with a synthetic AdStory and test unified + /api/v1/ads/:adId/comments.
+        const fakeAds = yield* FakeNetwork;
+        const networkAccountId = NetworkAccountId.make("meta:9001");
+        const adAccountId = adAccountIdOf(extWs, networkAccountId);
+        const connectionId = ConnectionId.make("conn-meta-ext-1");
+        yield* fakeAds.adStoriesAs(networkAccountId, [
+          {
+            adId: metaAdId,
+            platform: "facebook",
+            platformAccountId: "platform-account-fb-ext-page",
+            platformPostId: metaAdStoryId,
+            createdAt: now,
+          },
+        ]);
+        const adTokens = yield* ConnectionTokens;
+        yield* adTokens.save(connectionId, "meta", Redacted.make("synthetic-meta-ads-token"));
+        const adsInternal = yield* AdsInternalApi.Client;
+        yield* adsInternal
+          .RecordSignIn(
+            {
+              connectionId,
+              workspaceId: extWs,
+              network: "meta",
+              userId: UserId.make(ownerSession.userId),
+            },
+            { consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+        yield* adsInternal
+          .ConnectAdAccount(
+            {
+              adAccountId,
+              connectionId,
+              connectedBy: UserId.make(ownerSession.userId),
+              name: "Synthetic Meta Ad Account",
+              currency: Currency.make("EUR"),
+              timeZone: TimeZone.make("Europe/Paris"),
+              status: "active",
+            },
+            { consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+        const adAccountIndex = yield* AccountIndex;
+        yield* eventually(adAccountIndex.page(extWs, { after: null, take: 10 }), (page) =>
+          page.entries.some((row) => row.adAccountId === adAccountId),
+        );
+
+        // Unified listing with isAd=true discovers and returns the Meta ad thread.
+        const adThreads = yield* call(
+          HttpClientRequest.get("/api/v1/inbox/comments?isAd=true"),
+          fullKey,
+        );
+        assert.strictEqual(adThreads.status, 200, JSON.stringify(adThreads.body));
+        assert.strictEqual(adThreads.body.items.length, 1);
+        assert.strictEqual(adThreads.body.items[0].isAd, true);
+        assert.strictEqual(adThreads.body.items[0].adId, metaAdId);
+        assert.strictEqual(adThreads.body.items[0].platformPostId, metaAdStoryId);
+
+        // Dedicated GET /api/v1/ads/:adId/comments.
+        const adComments = yield* call(
+          HttpClientRequest.get(`/api/v1/ads/${metaAdId}/comments`),
+          fullKey,
+        );
+        assert.strictEqual(adComments.status, 200, JSON.stringify(adComments.body));
+        assert.strictEqual(adComments.body.thread.isAd, true);
+        assert.strictEqual(adComments.body.thread.adId, metaAdId);
+        assert.strictEqual(adComments.body.items.length, 1);
+        assert.strictEqual(adComments.body.items[0].text, "Is this ad offer still available?");
+
+        // Dedicated POST /api/v1/ads/:adId/comments (reply).
+        const adReply = yield* call(
+          HttpClientRequest.post(`/api/v1/ads/${metaAdId}/comments`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              commentId: adComments.body.items[0].id,
+              text: "Yes! Still live this week.",
+            }),
+          ),
+          { ...fullKey, "idempotency-key": "ad-reply-1" },
+        );
+        assert.strictEqual(adReply.status, 200, JSON.stringify(adReply.body));
+        assert.strictEqual(adReply.body.commentId, adComments.body.items[0].id);
+
+        // Dedicated DELETE /api/v1/ads/:adId/comments/:commentId.
+        const adDelete = yield* call(
+          HttpClientRequest.delete(
+            `/api/v1/ads/${metaAdId}/comments/${adComments.body.items[0].id}`,
+          ),
+          fullKey,
+        );
+        assert.strictEqual(adDelete.status, 200, JSON.stringify(adDelete.body));
+        assert.strictEqual(adDelete.body.action, "delete");
       }).pipe(Effect.provide(served())),
     60_000,
   );

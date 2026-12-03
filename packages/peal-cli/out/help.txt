@@ -2828,7 +2828,10 @@ FLAGS
   --social-account-id string    
   --thread-id string            
   --post-id string              
+  --platform-post-id string     
   --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat)
+  --is-ad                       
+  --ad-id string                
   --min-comments number         
   --since json                  A JSON value.
   --inbox-status choice         (choices: open, archived)

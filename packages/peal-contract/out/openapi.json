@@ -14578,6 +14578,19 @@
               ]
             },
             "required": false
+          },
+          {
+            "name": "isAd",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Filter to paid ad threads (`true`) or organic post threads (`false`)."
+            },
+            "required": false
           }
         ],
         "security": [
@@ -14670,7 +14683,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -14706,7 +14719,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "description": "Disambiguates the social account when `{postId}` is a multi-channel Peal post."
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
             },
             "required": false
           }
@@ -14806,7 +14828,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -14981,7 +15003,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -15019,7 +15041,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "description": "Disambiguates the social account when `{postId}` is a multi-channel Peal post."
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
             },
             "required": false
           }
@@ -15138,7 +15169,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -15176,7 +15207,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "description": "Disambiguates the social account when `{postId}` is a multi-channel Peal post."
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
             },
             "required": false
           }
@@ -15297,7 +15337,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -15335,7 +15375,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "description": "Disambiguates the social account when `{postId}` is a multi-channel Peal post."
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
             },
             "required": false
           }
@@ -15456,7 +15505,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -15643,7 +15692,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -15681,7 +15730,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "description": "Disambiguates the social account when `{postId}` is a multi-channel Peal post."
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
             },
             "required": false
           }
@@ -15787,7 +15845,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -15825,7 +15883,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "description": "Disambiguates the social account when `{postId}` is a multi-channel Peal post."
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
             },
             "required": false
           }
@@ -15933,7 +16000,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "A thread id (`id` from list comments) or Peal post id."
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
             },
             "required": true
           },
@@ -16083,6 +16150,476 @@
           },
           "required": true
         }
+      }
+    },
+    "/api/v1/ads/{adId}/comments": {
+      "get": {
+        "tags": [
+          "Ad comments"
+        ],
+        "operationId": "adComments.list",
+        "parameters": [
+          {
+            "name": "adId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The platform ad identifier (for example, a Meta ad id)."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional connected social account id to associate with the ad creative when multiple accounts share the platform."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of comments and nested replies for a post.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostCommentsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists comments and nested replies on a paid ad creative (such as a Meta ad). Resolves and attaches the ad creative's underlying post on demand when an ad account is connected. Needs `inbox:read`.",
+        "summary": "List comments on an ad"
+      },
+      "post": {
+        "tags": [
+          "Ad comments"
+        ],
+        "operationId": "adComments.reply",
+        "parameters": [
+          {
+            "name": "adId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The platform ad identifier (for example, a Meta ad id)."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipt for a public comment reply or top-level comment queued for at-most-once delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentReplyAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AttachmentNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommentNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommentGoneEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReplyPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReplyUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The reply has no text. | The reply is longer than this platform allows (`maximum`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReplyEmptyEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReplyTooLongEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Replies to a comment on a paid ad when `commentId` is provided, or posts a top-level comment on the ad creative when omitted. Uses at-most-once delivery with `Idempotency-Key` support. Needs `inbox:reply`.",
+        "summary": "Reply to an ad comment or comment on an ad",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCommentReply"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/ads/{adId}/comments/{commentId}": {
+      "delete": {
+        "tags": [
+          "Ad comments"
+        ],
+        "operationId": "adComments.delete",
+        "parameters": [
+          {
+            "name": "adId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The platform ad identifier (for example, a Meta ad id)."
+            },
+            "required": true
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The URL-safe comment id (`id` from list ad comments) or platform comment id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional connected social account id to associate with the ad creative when multiple accounts share the platform."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of hiding, unhiding, or deleting a comment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentModerationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommentNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform no longer shows this comment. | Another moderation action on this comment is already on its way. | The social account cannot hide, unhide or delete this comment now. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommentGoneEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ModerationPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ModerationUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Deletes a comment on a paid ad creative where supported by the platform. Needs `inbox:reply`.",
+        "summary": "Delete an ad comment"
       }
     },
     "/api/v1/audit-logs": {
@@ -18119,13 +18656,13 @@
         ],
         "additionalProperties": false
       },
-      "NotUnconfirmedEncoded": {
+      "ModerationUnavailableEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "NotUnconfirmed"
+              "ModerationUnavailable"
             ]
           },
           "code": {
@@ -18137,7 +18674,39 @@
           "requestId": {
             "type": "string"
           },
-          "status": {
+          "standing": {
+            "type": "string",
+            "enum": [
+              "available",
+              "reconnect",
+              "unsupported"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ModerationPendingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ModerationPending"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "action": {
             "type": "string"
           }
         },
@@ -18146,13 +18715,13 @@
         ],
         "additionalProperties": false
       },
-      "ReplyNotFoundEncoded": {
+      "CommentGoneEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "ReplyNotFound"
+              "CommentGone"
             ]
           },
           "code": {
@@ -18164,7 +18733,7 @@
           "requestId": {
             "type": "string"
           },
-          "replyId": {
+          "commentId": {
             "type": "string"
           }
         },
@@ -18222,433 +18791,6 @@
             "type": "string"
           },
           "threadId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ConsentNeededEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ConsentNeeded"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "clientId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ConfirmReplyResult": {
-        "type": "object",
-        "properties": {
-          "commentId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "threadId": {
-            "type": "string"
-          },
-          "replyId": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "sent",
-              "failed"
-            ],
-            "description": "Final settled status of the reply."
-          }
-        },
-        "required": [
-          "commentId",
-          "threadId",
-          "replyId",
-          "status"
-        ],
-        "additionalProperties": false,
-        "description": "Result of confirming an unconfirmed reply."
-      },
-      "ConfirmCommentReply": {
-        "type": "object",
-        "properties": {
-          "replyId": {
-            "type": "string"
-          },
-          "found": {
-            "type": "boolean"
-          },
-          "private": {
-            "type": "boolean"
-          },
-          "socialAccountId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "replyId",
-          "found"
-        ],
-        "additionalProperties": false,
-        "description": "Request body for settling an unconfirmed public or private reply."
-      },
-      "CommentArchiveResult": {
-        "type": "object",
-        "properties": {
-          "commentId": {
-            "type": "string"
-          },
-          "threadId": {
-            "type": "string"
-          },
-          "archived": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "commentId",
-          "threadId",
-          "archived"
-        ],
-        "additionalProperties": false,
-        "description": "Result of archiving or reopening a comment."
-      },
-      "ReplyTooLongEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ReplyTooLong"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "length": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "maximum": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ReplyEmptyEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ReplyEmpty"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PrivateReplyExistsEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PrivateReplyExists"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "replyId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PrivateReplyUnavailableEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PrivateReplyUnavailable"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "standing": {
-            "type": "string",
-            "enum": [
-              "available",
-              "reconnect",
-              "unsupported"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "MessagesOffEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "MessagesOff"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PrivateReplyNotPossibleEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PrivateReplyNotPossible"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "ownComment",
-              "gone",
-              "tooOld"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PrivateReplyAccepted": {
-        "type": "object",
-        "properties": {
-          "replyId": {
-            "type": "string"
-          },
-          "commentId": {
-            "type": "string"
-          },
-          "threadId": {
-            "type": "string"
-          },
-          "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OutgoingReplyStatus"
-              },
-              {
-                "description": "Current delivery status of the private reply."
-              }
-            ]
-          }
-        },
-        "required": [
-          "replyId",
-          "commentId",
-          "threadId",
-          "status"
-        ],
-        "additionalProperties": false,
-        "description": "Receipt for a one-time private reply queued for at-most-once delivery."
-      },
-      "OutgoingReplyStatus": {
-        "type": "string",
-        "enum": [
-          "pending",
-          "sent",
-          "failed",
-          "unconfirmed"
-        ],
-        "description": "Delivery state of a reply sent through Peal: `pending`, `sent`, `failed`, or `unconfirmed` (network outcome unknown; confirm via `/confirm`)."
-      },
-      "CreatePrivateReply": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
-          },
-          "socialAccountId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "additionalProperties": false,
-        "description": "Request body for sending a one-time private reply to a comment's author."
-      },
-      "ModerationPendingEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ModerationPending"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ModerationUnavailableEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ModerationUnavailable"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "standing": {
-            "type": "string",
-            "enum": [
-              "available",
-              "reconnect",
-              "unsupported"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "CommentGoneEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "CommentGone"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "commentId": {
             "type": "string"
           }
         },
@@ -18733,6 +18875,64 @@
             "type": "string"
           },
           "platform": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReplyTooLongEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReplyTooLong"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "length": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "maximum": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReplyEmptyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReplyEmpty"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
             "type": "string"
           }
         },
@@ -18861,6 +19061,16 @@
         "additionalProperties": false,
         "description": "Receipt for a public comment reply or top-level comment queued for at-most-once delivery."
       },
+      "OutgoingReplyStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "sent",
+          "failed",
+          "unconfirmed"
+        ],
+        "description": "Delivery state of a reply sent through Peal: `pending`, `sent`, `failed`, or `unconfirmed` (network outcome unknown; confirm via `/confirm`)."
+      },
       "CreateCommentReply": {
         "type": "object",
         "properties": {
@@ -18873,6 +19083,9 @@
             "type": "string"
           },
           "socialAccountId": {
+            "type": "string"
+          },
+          "platformPostId": {
             "type": "string"
           },
           "attachmentUrl": {
@@ -19340,6 +19553,16 @@
           },
           "isAd": {
             "type": "boolean"
+          },
+          "adId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -19354,7 +19577,8 @@
           "commentCount",
           "unansweredCount",
           "lastCommentAt",
-          "isAd"
+          "isAd",
+          "adId"
         ],
         "additionalProperties": false,
         "description": "One commented post on one social account, with its comment counts and status."
@@ -19395,6 +19619,333 @@
           "snapchat"
         ],
         "description": "A social network a channel connects to."
+      },
+      "NotUnconfirmedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "NotUnconfirmed"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReplyNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReplyNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "replyId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ConsentNeededEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ConsentNeeded"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ConfirmReplyResult": {
+        "type": "object",
+        "properties": {
+          "commentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "replyId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "failed"
+            ],
+            "description": "Final settled status of the reply."
+          }
+        },
+        "required": [
+          "commentId",
+          "threadId",
+          "replyId",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Result of confirming an unconfirmed reply."
+      },
+      "ConfirmCommentReply": {
+        "type": "object",
+        "properties": {
+          "replyId": {
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "socialAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "replyId",
+          "found"
+        ],
+        "additionalProperties": false,
+        "description": "Request body for settling an unconfirmed public or private reply."
+      },
+      "CommentArchiveResult": {
+        "type": "object",
+        "properties": {
+          "commentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "commentId",
+          "threadId",
+          "archived"
+        ],
+        "additionalProperties": false,
+        "description": "Result of archiving or reopening a comment."
+      },
+      "PrivateReplyExistsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PrivateReplyExists"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "replyId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PrivateReplyUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PrivateReplyUnavailable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "available",
+              "reconnect",
+              "unsupported"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "MessagesOffEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MessagesOff"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PrivateReplyNotPossibleEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PrivateReplyNotPossible"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ownComment",
+              "gone",
+              "tooOld"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PrivateReplyAccepted": {
+        "type": "object",
+        "properties": {
+          "replyId": {
+            "type": "string"
+          },
+          "commentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OutgoingReplyStatus"
+              },
+              {
+                "description": "Current delivery status of the private reply."
+              }
+            ]
+          }
+        },
+        "required": [
+          "replyId",
+          "commentId",
+          "threadId",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Receipt for a one-time private reply queued for at-most-once delivery."
+      },
+      "CreatePrivateReply": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "socialAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "Request body for sending a one-time private reply to a comment's author."
       },
       "CommentThreadPage": {
         "type": "object",
@@ -28184,7 +28735,15 @@
     },
     {
       "name": "Comments",
-      "description": "Read commented posts, inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
+      "description": "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
+      "externalDocs": {
+        "description": "Peal's developer docs",
+        "url": "https://docs.peal.social/developers"
+      }
+    },
+    {
+      "name": "Ad comments",
+      "description": "Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.",
       "externalDocs": {
         "description": "Peal's developer docs",
         "url": "https://docs.peal.social/developers"

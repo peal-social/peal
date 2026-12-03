@@ -47,6 +47,11 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import {
+  attachExternalThread,
+  resolveAdThread,
+  syncMetaAdThreadsForWorkspace,
+} from "../Inbox/ExternalThreads.ts";
 import { answer, atSurface, idempotency, workspaceOf } from "./Domain.ts";
 
 type PublicThread = typeof CommentThreadSchema.Type;
@@ -85,7 +90,8 @@ const threadOf = (row: ThreadRow): PublicThread => ({
   commentCount: row.comments,
   unansweredCount: row.unanswered,
   lastCommentAt: row.lastCommentAt,
-  isAd: false,
+  isAd: row.isAd,
+  adId: row.adId,
 });
 
 const outgoingOf = (reply: Reply): PublicOutgoingReply => {
@@ -121,6 +127,79 @@ const replyStatusOf = (reply: Reply | undefined) => {
   };
 };
 
+const buildCommentItem = (
+  row: CommentRow,
+  handling: CommentState,
+  abilities: AbilitiesRow | null,
+  now: DateTime.Utc,
+): PublicReply => {
+  const mod = moderatedAs(handling);
+  const active = row.shown && !row.expired && mod !== "deleted";
+  const inPrivateWindow =
+    DateTime.toEpochMillis(DateTime.addDuration(row.writtenAt, privateReplyWindow)) >
+    DateTime.toEpochMillis(now);
+  return {
+    id: encodePublicCommentId(row.commentId),
+    platformCommentId: row.platformCommentId,
+    parentId: row.parentId,
+    author: row.author === null ? null : { ...row.author },
+    fromSocialAccount: row.fromSocialAccount,
+    text: row.text,
+    permalink: row.permalink,
+    writtenAt: row.writtenAt,
+    shown: row.shown,
+    expired: row.expired,
+    answered: row.answered,
+    archived: handling._tag === "Known" ? handling.archived : row.archived,
+    isHidden: mod === "hidden",
+    canReply: active && abilities?.reply === "available",
+    canHide: active && abilities?.hide === "available",
+    canDelete: active && abilities?.delete === "available",
+    canPrivateReply:
+      active &&
+      !row.fromSocialAccount &&
+      inPrivateWindow &&
+      abilities?.privateReply === "available",
+    outgoingReplies: handling._tag === "Known" ? handling.replies.map(outgoingOf) : [],
+  };
+};
+
+const nestComments = (built: ReadonlyArray<PublicReply>): ReadonlyArray<PublicComment> => {
+  const topIds = new Set(
+    built.filter((item) => item.parentId === null).map((item) => item.platformCommentId),
+  );
+  const childrenByParent = new Map<string, Array<PublicReply>>();
+  const roots: Array<PublicReply> = [];
+  for (const item of built) {
+    if (item.parentId !== null && topIds.has(item.parentId)) {
+      const bucket = childrenByParent.get(item.parentId) ?? [];
+      bucket.push(item);
+      childrenByParent.set(item.parentId, bucket);
+    } else {
+      roots.push(item);
+    }
+  }
+  return roots.map((root) => ({
+    ...root,
+    replies: (childrenByParent.get(root.platformCommentId) ?? []).toReversed(),
+  }));
+};
+
+const commandOptionsOf = (
+  workspaceId: string,
+  operation: string,
+  key: string | undefined,
+  requestHeaders: Headers.Headers,
+  body: unknown,
+) => {
+  const { commandId } = idempotency(workspaceId, operation, key, body);
+  return {
+    headers: atSurface("api", requestHeaders),
+    consistency: "strong" as const,
+    ...(commandId === undefined ? {} : { commandId }),
+  };
+};
+
 /**
  * The comments group (`/api/v1/inbox/comments`), over the inbox Api in process.
  * Preserves at-most-once delivery sagas, `Idempotency-Key` receipts, platform
@@ -147,79 +226,120 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
     };
 
     const resolveThread = Effect.fn(function* (
+      workspaceId: WorkspaceId,
       postId: string,
       socialAccountId: string | undefined,
+      platformPostId: string | undefined,
       requestHeaders: Headers.Headers,
     ) {
       const apiHeaders = atSurface("api", requestHeaders);
-      const byThread = yield* inbox
-        .Threads({ threadId: ThreadId.make(postId) }, { headers: apiHeaders, take: 1 })
-        .pipe(answer({}));
-      const direct = byThread.entries[0];
-      if (
-        direct !== undefined &&
-        (socialAccountId === undefined || direct.socialAccountId === socialAccountId)
-      ) {
-        return direct;
+      const isExternalSentinel = postId === "external" && platformPostId !== undefined;
+      if (!isExternalSentinel) {
+        const byThread = yield* inbox
+          .Threads({ threadId: ThreadId.make(postId) }, { headers: apiHeaders, take: 1 })
+          .pipe(answer({}));
+        const direct = byThread.entries[0];
+        if (
+          direct !== undefined &&
+          (socialAccountId === undefined || direct.socialAccountId === socialAccountId)
+        ) {
+          return direct;
+        }
+        const byPost = yield* inbox
+          .Threads(
+            {
+              postId: PostId.make(postId),
+              ...(socialAccountId === undefined
+                ? {}
+                : { socialAccountId: SocialAccountId.make(socialAccountId) }),
+            },
+            { headers: apiHeaders, take: 1 },
+          )
+          .pipe(answer({}));
+        if (byPost.entries[0] !== undefined) return byPost.entries[0];
       }
-      const byPost = yield* inbox
-        .Threads(
-          {
-            postId: PostId.make(postId),
-            ...(socialAccountId === undefined
-              ? {}
-              : { socialAccountId: SocialAccountId.make(socialAccountId) }),
-          },
-          { headers: apiHeaders, take: 1 },
-        )
-        .pipe(answer({}));
-      const matched = byPost.entries[0];
-      if (matched === undefined) return yield* ThreadNotFound.make({ postId });
-      return matched;
+      if (socialAccountId !== undefined) {
+        const externalPlatformPostId = platformPostId ?? postId;
+        const sa = SocialAccountId.make(socialAccountId);
+        const byPlatform = yield* inbox
+          .Threads(
+            { socialAccountId: sa, platformPostId: externalPlatformPostId },
+            { headers: apiHeaders, take: 1 },
+          )
+          .pipe(answer({}));
+        if (byPlatform.entries[0] !== undefined) return byPlatform.entries[0];
+        const attached = yield* attachExternalThread({
+          workspaceId,
+          socialAccountId: sa,
+          platformPostId: externalPlatformPostId,
+        });
+        if (attached !== null) {
+          const loaded = yield* inbox
+            .Threads({ threadId: attached }, { headers: apiHeaders, take: 1 })
+            .pipe(answer({}));
+          if (loaded.entries[0] !== undefined) return loaded.entries[0];
+        }
+      }
+      return yield* ThreadNotFound.make({ postId });
     });
 
-    /** Resolves thread id for mutations, allowing write-only keys (without `inbox:read`) to address a thread by its `threadId`. */
+    /** Resolves thread id for mutations, allowing write-only keys (without `inbox:read`) to address a thread by its `threadId`, and attaching external posts on demand when `socialAccountId` is given. */
     const resolveThreadIdForWrite = Effect.fn(function* (
+      workspaceId: WorkspaceId,
       postId: string,
       socialAccountId: string | undefined,
+      platformPostId: string | undefined,
       requestHeaders: Headers.Headers,
     ) {
       const apiHeaders = atSurface("api", requestHeaders);
-      const byThread = yield* inbox
-        .Threads({ threadId: ThreadId.make(postId) }, { headers: apiHeaders, take: 1 })
-        .pipe(
-          Effect.matchEffect({
-            onSuccess: (page) => Effect.succeed(page.entries[0]),
-            onFailure: (err) =>
-              (err as { readonly _tag?: string })._tag === "MissingPermission"
-                ? Effect.succeed(undefined)
-                : Effect.fail(err),
-          }),
-          answer({}),
-        );
-      if (byThread !== undefined) return byThread.threadId;
-      const byPost = yield* inbox
-        .Threads(
-          {
-            postId: PostId.make(postId),
-            ...(socialAccountId === undefined
-              ? {}
-              : { socialAccountId: SocialAccountId.make(socialAccountId) }),
-          },
-          { headers: apiHeaders, take: 1 },
-        )
-        .pipe(
-          Effect.matchEffect({
-            onSuccess: (page) => Effect.succeed(page.entries[0]),
-            onFailure: (err) =>
-              (err as { readonly _tag?: string })._tag === "MissingPermission"
-                ? Effect.succeed("writeOnly" as const)
-                : Effect.fail(err),
-          }),
-          answer({}),
-        );
-      if (byPost === "writeOnly") return ThreadId.make(postId);
-      if (byPost !== undefined) return byPost.threadId;
+      const isExternalSentinel = postId === "external" && platformPostId !== undefined;
+      if (!isExternalSentinel) {
+        const byThread = yield* inbox
+          .Threads({ threadId: ThreadId.make(postId) }, { headers: apiHeaders, take: 1 })
+          .pipe(
+            Effect.matchEffect({
+              onSuccess: (page) => Effect.succeed(page.entries[0]),
+              onFailure: (err) =>
+                (err as { readonly _tag?: string })._tag === "MissingPermission"
+                  ? Effect.succeed(undefined)
+                  : Effect.fail(err),
+            }),
+            answer({}),
+          );
+        if (byThread !== undefined) return byThread.threadId;
+        const byPost = yield* inbox
+          .Threads(
+            {
+              postId: PostId.make(postId),
+              ...(socialAccountId === undefined
+                ? {}
+                : { socialAccountId: SocialAccountId.make(socialAccountId) }),
+            },
+            { headers: apiHeaders, take: 1 },
+          )
+          .pipe(
+            Effect.matchEffect({
+              onSuccess: (page) => Effect.succeed(page.entries[0]),
+              onFailure: (err) =>
+                (err as { readonly _tag?: string })._tag === "MissingPermission"
+                  ? Effect.succeed("writeOnly" as const)
+                  : Effect.fail(err),
+            }),
+            answer({}),
+          );
+        if (byPost === "writeOnly" && socialAccountId === undefined) return ThreadId.make(postId);
+        if (byPost !== undefined && byPost !== "writeOnly") return byPost.threadId;
+      }
+      if (socialAccountId !== undefined) {
+        const externalPlatformPostId = platformPostId ?? postId;
+        const sa = SocialAccountId.make(socialAccountId);
+        const attached = yield* attachExternalThread({
+          workspaceId,
+          socialAccountId: sa,
+          platformPostId: externalPlatformPostId,
+        });
+        if (attached !== null) return attached;
+      }
       return yield* ThreadNotFound.make({ postId });
     });
 
@@ -267,43 +387,6 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         }),
       );
 
-    const buildCommentItem = (
-      row: CommentRow,
-      handling: CommentState,
-      abilities: AbilitiesRow | null,
-      now: DateTime.Utc,
-    ): PublicReply => {
-      const mod = moderatedAs(handling);
-      const active = row.shown && !row.expired && mod !== "deleted";
-      const inPrivateWindow =
-        DateTime.toEpochMillis(DateTime.addDuration(row.writtenAt, privateReplyWindow)) >
-        DateTime.toEpochMillis(now);
-      return {
-        id: encodePublicCommentId(row.commentId),
-        platformCommentId: row.platformCommentId,
-        parentId: row.parentId,
-        author: row.author === null ? null : { ...row.author },
-        fromSocialAccount: row.fromSocialAccount,
-        text: row.text,
-        permalink: row.permalink,
-        writtenAt: row.writtenAt,
-        shown: row.shown,
-        expired: row.expired,
-        answered: row.answered,
-        archived: handling._tag === "Known" ? handling.archived : row.archived,
-        isHidden: mod === "hidden",
-        canReply: active && abilities?.reply === "available",
-        canHide: active && abilities?.hide === "available",
-        canDelete: active && abilities?.delete === "available",
-        canPrivateReply:
-          active &&
-          !row.fromSocialAccount &&
-          inPrivateWindow &&
-          abilities?.privateReply === "available",
-        outgoingReplies: handling._tag === "Known" ? handling.replies.map(outgoingOf) : [],
-      };
-    };
-
     const moderateComment = (
       action: "hide" | "unhide" | "delete",
       operation: string,
@@ -318,15 +401,20 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           readonly "idempotency-key"?: string;
         };
         readonly params: { readonly postId: string; readonly commentId: string };
-        readonly query: { readonly socialAccountId?: string };
+        readonly query: {
+          readonly socialAccountId?: string;
+          readonly platformPostId?: string;
+        };
         readonly request: { readonly headers: Headers.Headers };
       },
     ) =>
       Effect.gen(function* () {
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const threadId = yield* resolveThreadIdForWrite(
+          workspaceId,
           params.postId,
           query.socialAccountId,
+          query.platformPostId,
           request.headers,
         );
         const commentId = resolveCommentId(threadId, params.commentId);
@@ -372,6 +460,9 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         Effect.fn(function* ({ headers, query, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const apiHeaders = atSurface("api", request.headers);
+          if (query.isAd !== "false") {
+            yield* syncMetaAdThreadsForWorkspace(workspaceId);
+          }
           const page = yield* inbox
             .Threads(
               {
@@ -384,6 +475,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                 ...(query.minComments === undefined ? {} : { minComments: query.minComments }),
                 ...(query.since === undefined ? {} : { since: query.since }),
                 ...(query.status === undefined ? {} : { inboxStatus: query.status }),
+                ...(query.isAd === undefined ? {} : { isAd: query.isAd === "true" }),
               },
               {
                 headers: apiHeaders,
@@ -408,11 +500,13 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
       .handle(
         "get",
         Effect.fn(function* ({ headers, params, query, request }) {
-          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const apiHeaders = atSurface("api", request.headers);
           const thread = yield* resolveThread(
+            workspaceId,
             params.postId,
             query.socialAccountId,
+            query.platformPostId,
             request.headers,
           );
           const [commentsPage, abilities, threadHandling, now] = yield* Effect.all([
@@ -442,27 +536,9 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           const built = commentsPage.entries.map((row, index) =>
             buildCommentItem(row, handlings[index] ?? { _tag: "Absent" }, abilities, now),
           );
-          const topIds = new Set(
-            built.filter((item) => item.parentId === null).map((item) => item.platformCommentId),
-          );
-          const childrenByParent = new Map<string, Array<PublicReply>>();
-          const roots: Array<PublicReply> = [];
-          for (const item of built) {
-            if (item.parentId !== null && topIds.has(item.parentId)) {
-              const bucket = childrenByParent.get(item.parentId) ?? [];
-              bucket.push(item);
-              childrenByParent.set(item.parentId, bucket);
-            } else {
-              roots.push(item);
-            }
-          }
-          const items: ReadonlyArray<PublicComment> = roots.map((root) => ({
-            ...root,
-            replies: (childrenByParent.get(root.platformCommentId) ?? []).toReversed(),
-          }));
           return {
             thread: threadOf(thread),
-            items,
+            items: nestComments(built),
             postComments:
               threadHandling?._tag === "Known" ? threadHandling.comments.map(outgoingOf) : [],
             nextCursor: commentsPage.cursor,
@@ -474,8 +550,10 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         Effect.fn(function* ({ headers, params, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const threadId = yield* resolveThreadIdForWrite(
+            workspaceId,
             params.postId,
             payload.socialAccountId,
+            payload.platformPostId,
             request.headers,
           );
           const apiHeaders = atSurface("api", request.headers);
@@ -573,8 +651,10 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         Effect.fn(function* ({ headers, params, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const threadId = yield* resolveThreadIdForWrite(
+            workspaceId,
             params.postId,
             payload.socialAccountId,
+            undefined,
             request.headers,
           );
           const commentId = resolveCommentId(threadId, params.commentId);
@@ -615,8 +695,10 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         Effect.fn(function* ({ headers, params, query, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const threadId = yield* resolveThreadIdForWrite(
+            workspaceId,
             params.postId,
             query.socialAccountId,
+            query.platformPostId,
             request.headers,
           );
           const commentId = resolveCommentId(threadId, params.commentId);
@@ -649,8 +731,10 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         Effect.fn(function* ({ headers, params, query, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const threadId = yield* resolveThreadIdForWrite(
+            workspaceId,
             params.postId,
             query.socialAccountId,
+            query.platformPostId,
             request.headers,
           );
           const commentId = resolveCommentId(threadId, params.commentId);
@@ -683,8 +767,10 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         Effect.fn(function* ({ headers, params, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const threadId = yield* resolveThreadIdForWrite(
+            workspaceId,
             params.postId,
             payload.socialAccountId,
+            undefined,
             request.headers,
           );
           const replyId = ReplyId.make(payload.replyId);
@@ -763,6 +849,242 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             threadId,
             replyId,
             status: payload.found ? ("sent" as const) : ("failed" as const),
+          };
+        }),
+      );
+  }),
+);
+
+/**
+ * The ad comments group (`/api/v1/ads/:adId/comments`), resolving Meta ad
+ * creatives to inbox threads on demand while preserving at-most-once delivery
+ * and retention rules.
+ */
+export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments", (handlers) =>
+  Effect.gen(function* () {
+    const inbox = yield* InboxApi.Client;
+
+    const handlingOf = (commentId: CommentId, apiHeaders: Headers.Headers) =>
+      inbox.Handling.get(commentId, { headers: apiHeaders }).pipe(
+        Effect.match({
+          onSuccess: (state): CommentState => state ?? { _tag: "Absent" },
+          onFailure: (): CommentState => ({ _tag: "Absent" }),
+        }),
+      );
+
+    return handlers
+      .handle(
+        "list",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const resolvedId = yield* resolveAdThread(
+            workspaceId,
+            params.adId,
+            query.socialAccountId === undefined
+              ? undefined
+              : SocialAccountId.make(query.socialAccountId),
+          );
+          if (resolvedId === null) return yield* ThreadNotFound.make({ postId: params.adId });
+          const threadPage = yield* inbox
+            .Threads({ threadId: resolvedId }, { headers: apiHeaders, take: 1 })
+            .pipe(answer({}));
+          const thread = threadPage.entries[0];
+          if (thread === undefined) return yield* ThreadNotFound.make({ postId: params.adId });
+          const [commentsPage, abilities, threadHandling, now] = yield* Effect.all([
+            inbox
+              .Comments(
+                { threadId: thread.threadId, includeOwn: true },
+                {
+                  headers: apiHeaders,
+                  take: query.limit ?? defaultCommentPageSize,
+                  ...(query.cursor === undefined ? {} : { after: query.cursor }),
+                },
+              )
+              .pipe(answer({ ThreadNotFound, InvalidCursor })),
+            inbox
+              .Abilities({ socialAccountId: thread.socialAccountId }, { headers: apiHeaders })
+              .pipe(Effect.orElseSucceed((): AbilitiesRow | null => null)),
+            inbox.ThreadHandling.get(thread.threadId, { headers: apiHeaders }).pipe(
+              Effect.orElseSucceed(() => null),
+            ),
+            DateTime.now,
+          ]);
+          const handlings = yield* Effect.forEach(
+            commentsPage.entries,
+            (row) => handlingOf(row.commentId, apiHeaders),
+            { concurrency: 8 },
+          );
+          const built = commentsPage.entries.map((row, index) =>
+            buildCommentItem(row, handlings[index] ?? { _tag: "Absent" }, abilities, now),
+          );
+          return {
+            thread: threadOf(thread),
+            items: nestComments(built),
+            postComments:
+              threadHandling?._tag === "Known" ? threadHandling.comments.map(outgoingOf) : [],
+            nextCursor: commentsPage.cursor,
+          };
+        }),
+      )
+      .handle(
+        "reply",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const threadId = yield* resolveAdThread(
+            workspaceId,
+            params.adId,
+            payload.socialAccountId === undefined
+              ? undefined
+              : SocialAccountId.make(payload.socialAccountId),
+          );
+          if (threadId === null) return yield* ThreadNotFound.make({ postId: params.adId });
+          if (payload.commentId !== undefined) {
+            const commentId = resolveCommentId(threadId, payload.commentId);
+            const { reply } = yield* inbox
+              .ReplyToComment(
+                {
+                  commentId,
+                  text: payload.text,
+                  ...(payload.attachmentUrl === undefined
+                    ? {}
+                    : { attachmentUrl: payload.attachmentUrl }),
+                },
+                commandOptionsOf(
+                  workspaceId,
+                  "adComments.reply",
+                  headers["idempotency-key"],
+                  request.headers,
+                  {
+                    adId: params.adId,
+                    threadId,
+                    commentId,
+                    text: payload.text,
+                    attachmentUrl: payload.attachmentUrl,
+                  },
+                ),
+              )
+              .pipe(
+                answer({
+                  CommentNotFound,
+                  CommentGone,
+                  ReplyEmpty,
+                  ReplyTooLong,
+                  ReplyPending,
+                  ReplyUnavailable,
+                  AttachmentNotSupported,
+                  CommandIdReused: () => IdempotencyKeyReused.make({}),
+                }),
+              );
+            const state = yield* handlingOf(commentId, apiHeaders);
+            const found =
+              state._tag === "Known"
+                ? state.replies.find((each) => each.replyId === reply.replyId)
+                : undefined;
+            return {
+              replyId: reply.replyId,
+              commentId: encodePublicCommentId(commentId),
+              threadId,
+              ...replyStatusOf(found),
+            };
+          }
+          const { reply } = yield* inbox
+            .CommentOnPost(
+              {
+                threadId,
+                text: payload.text,
+                ...(payload.attachmentUrl === undefined
+                  ? {}
+                  : { attachmentUrl: payload.attachmentUrl }),
+              },
+              commandOptionsOf(
+                workspaceId,
+                "adComments.commentOnAd",
+                headers["idempotency-key"],
+                request.headers,
+                {
+                  adId: params.adId,
+                  threadId,
+                  text: payload.text,
+                  attachmentUrl: payload.attachmentUrl,
+                },
+              ),
+            )
+            .pipe(
+              answer({
+                ThreadNotFound,
+                ReplyEmpty,
+                ReplyTooLong,
+                ReplyPending,
+                ReplyUnavailable,
+                AttachmentNotSupported,
+                CommandIdReused: () => IdempotencyKeyReused.make({}),
+              }),
+            );
+          const threadState = yield* inbox.ThreadHandling.get(threadId, {
+            headers: apiHeaders,
+          }).pipe(Effect.orElseSucceed(() => null));
+          const found =
+            threadState?._tag === "Known"
+              ? threadState.comments.find((each) => each.replyId === reply.replyId)
+              : undefined;
+          return {
+            replyId: reply.replyId,
+            commentId: null,
+            threadId,
+            ...replyStatusOf(found),
+          };
+        }),
+      )
+      .handle(
+        "delete",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const threadId = yield* resolveAdThread(
+            workspaceId,
+            params.adId,
+            query.socialAccountId === undefined
+              ? undefined
+              : SocialAccountId.make(query.socialAccountId),
+          );
+          if (threadId === null) return yield* ThreadNotFound.make({ postId: params.adId });
+          const commentId = resolveCommentId(threadId, params.commentId);
+          yield* inbox
+            .ModerateComment(
+              { commentId, action: "delete" },
+              commandOptionsOf(
+                workspaceId,
+                "adComments.delete",
+                headers["idempotency-key"],
+                request.headers,
+                { adId: params.adId, threadId, commentId, action: "delete" },
+              ),
+            )
+            .pipe(
+              answer({
+                CommentNotFound,
+                CommentGone,
+                ModerationUnavailable,
+                ModerationPending,
+                CommandIdReused: () => IdempotencyKeyReused.make({}),
+              }),
+            );
+          const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+          const mod = state._tag === "Known" ? state.moderation : undefined;
+          const status: "pending" | "done" | "failed" =
+            mod?.action === "delete"
+              ? mod.status._tag === "Done"
+                ? "done"
+                : mod.status._tag === "Failed"
+                  ? "failed"
+                  : "pending"
+              : "pending";
+          return {
+            commentId: encodePublicCommentId(commentId),
+            threadId,
+            action: "delete" as const,
+            status,
           };
         }),
       );

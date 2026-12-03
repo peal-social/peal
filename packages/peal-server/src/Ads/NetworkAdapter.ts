@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 import type { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
@@ -26,6 +27,17 @@ export interface Reach {
 
 type Writes = OutcomeUnknown | NetworkRefused | NetworkUnavailable | TokenRejected;
 type Reads = NetworkRefused | NetworkUnavailable | TokenRejected;
+
+/** One ad creative's underlying post/media on its social platform, for reading and moderating ad comments. */
+export interface AdStory {
+  readonly adId: string;
+  readonly platform: "facebook" | "instagram";
+  /** Platform Page/IG account id when derivable from the creative (e.g., Page id prefix of `effective_object_story_id`). */
+  readonly platformAccountId: string | null;
+  /** `effective_object_story_id` (Facebook) or `effective_instagram_media_id` (Instagram). */
+  readonly platformPostId: string;
+  readonly createdAt: DateTime.Utc | null;
+}
 
 /** An ad account a person's sign-in reaches, as the network lists it. */
 export interface ListedAccount {
@@ -114,6 +126,12 @@ export interface NetworkAdapter {
   readonly read: (
     reach: Reach & { readonly adAccountId: AdAccountId; readonly since: string },
   ) => Effect.Effect<Snapshot, Reads>;
+  /** Lists active/paused ads' underlying social posts (`effective_object_story_id` / `effective_instagram_media_id`) for inbox comment tracking. */
+  readonly adStories?: (reach: Reach) => Effect.Effect<ReadonlyArray<AdStory>, Reads>;
+  /** Resolves one ad's underlying social post by its platform ad id, for on-demand ad comment access. */
+  readonly adStory?: (
+    reach: Reach & { readonly adId: string },
+  ) => Effect.Effect<AdStory | null, Reads>;
 }
 
 /** The adapters this server has, by network: none for a network it cannot reach. */

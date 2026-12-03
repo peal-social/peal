@@ -14,8 +14,10 @@ export const Scope = Schema.Union([
 export type Scope = typeof Scope.Type;
 
 /** Whether a scope covers a comment under `postId` on `socialAccountId`. */
-export const covers = (scope: Scope, postId: string, socialAccountId: string): boolean =>
-  scope._tag === "Post" ? scope.postId === postId : scope.socialAccountId === socialAccountId;
+export const covers = (scope: Scope, postId: string | null, socialAccountId: string): boolean =>
+  scope._tag === "Post"
+    ? postId !== null && scope.postId === postId
+    : scope.socialAccountId === socialAccountId;
 
 /** The most replies one automation writes a UTC day, whatever its comments. */
 export const maxRepliesPerDay = 25;

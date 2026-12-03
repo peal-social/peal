@@ -27,8 +27,10 @@ export const threads = inboxSchema.table(
     workspaceId: text("workspace_id").notNull(),
     socialAccountId: text("social_account_id").notNull(),
     platform: text("platform").notNull(),
-    postId: text("post_id").notNull(),
+    postId: text("post_id"),
     platformPostId: text("platform_post_id").notNull(),
+    isAd: boolean("is_ad").notNull().default(false),
+    adId: text("ad_id"),
     publishedAt: at("published_at").notNull(),
     nextReadAt: at("next_read_at"),
   },
@@ -39,6 +41,8 @@ export const threads = inboxSchema.table(
       table.publishedAt.desc(),
       table.threadId.desc(),
     ),
+    index("threads_account_platform_post").on(table.socialAccountId, table.platformPostId),
+    index("threads_workspace_ad").on(table.workspaceId, table.adId),
   ],
 );
 

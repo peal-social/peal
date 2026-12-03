@@ -2,6 +2,7 @@ import {
   createAdAccountAds,
   createAdAccountAdsets,
   createAdAccountCampaigns,
+  getAd,
   getAdAccount,
   getCampaign,
   getUser,
@@ -36,6 +37,7 @@ import type { RefusalKind } from "peal-domain-ads/Placement/Refusal";
 import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import type {
+  AdStory,
   ListedAccount,
   NetworkAdapter,
   NetworkSignIn,
@@ -675,6 +677,106 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         return snapshot;
       });
 
+    // --- Ad stories (creative posts for ad comment tracking) ----------------
+
+    const AdCreativeStory = Schema.Struct({
+      id: IdText,
+      created_time: Schema.optionalKey(Schema.String),
+      creative: Schema.optionalKey(
+        Schema.Struct({
+          effective_object_story_id: Schema.optionalKey(Schema.String),
+          effective_instagram_media_id: Schema.optionalKey(Schema.String),
+        }),
+      ),
+    });
+    const AdCreativeStories = Schema.Struct({
+      data: Schema.Array(AdCreativeStory),
+      paging: Schema.optionalKey(Paging),
+    });
+
+    const storiesFromAd = (ad: typeof AdCreativeStory.Type): ReadonlyArray<AdStory> => {
+      const adId = idOf(ad.id);
+      const createdAt =
+        ad.created_time === undefined
+          ? null
+          : Option.getOrNull(DateTime.make(new Date(ad.created_time)));
+      const creative = ad.creative;
+      if (creative === undefined) return [];
+      const found: Array<AdStory> = [];
+      if (
+        creative.effective_object_story_id !== undefined &&
+        creative.effective_object_story_id.length > 0
+      ) {
+        const storyId = creative.effective_object_story_id;
+        const pageId = storyId.includes("_") ? (storyId.split("_")[0] ?? null) : null;
+        found.push({
+          adId,
+          platform: "facebook",
+          platformAccountId: pageId !== null && pageId.length > 0 ? pageId : null,
+          platformPostId: storyId,
+          createdAt,
+        });
+      }
+      if (
+        creative.effective_instagram_media_id !== undefined &&
+        creative.effective_instagram_media_id.length > 0
+      ) {
+        found.push({
+          adId,
+          platform: "instagram",
+          platformAccountId: null,
+          platformPostId: creative.effective_instagram_media_id,
+          createdAt,
+        });
+      }
+      return found;
+    };
+
+    const adStories: NonNullable<NetworkAdapter["adStories"]> = (reach) =>
+      Effect.gen(function* () {
+        const watch = usageWatch();
+        const collected: Array<AdStory> = [];
+        let after: string | null = null;
+        for (let page = 0; page < maxPages; page += 1) {
+          if (watch.halted()) break;
+          const listed = yield* on(
+            reach.token,
+            listAdAccountAds({
+              ad_account_id: actOf(reach),
+              fields: [
+                "id",
+                "created_time",
+                "creative{effective_object_story_id,effective_instagram_media_id}",
+              ],
+              limit: pageSize,
+              ...(after === null ? {} : { after }),
+            }),
+            watch.observe,
+          ).pipe(Effect.flatMap(decoded(AdCreativeStories)), Effect.mapError(readFailure));
+          for (const row of listed.data) collected.push(...storiesFromAd(row));
+          after = nextCursor(listed.paging);
+          if (after === null) break;
+        }
+        return collected;
+      });
+
+    const adStory: NonNullable<NetworkAdapter["adStory"]> = (reach) =>
+      on(
+        reach.token,
+        getAd({
+          ad_id: reach.adId,
+          fields: [
+            "id",
+            "created_time",
+            "creative{effective_object_story_id,effective_instagram_media_id}",
+          ],
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(AdCreativeStory)),
+        Effect.map((ad) => storiesFromAd(ad)[0] ?? null),
+        Effect.mapError(readFailure),
+      );
+
     // --- The sign-in -------------------------------------------------------
 
     const scopes = settings.mode === "spend" ? [readScope, ...spendScopes] : [readScope];
@@ -794,6 +896,8 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
       setRunning,
       isRunning,
       read,
+      adStories,
+      adStory,
     };
     return adapter;
   });

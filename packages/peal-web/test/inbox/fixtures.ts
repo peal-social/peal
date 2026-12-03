@@ -42,7 +42,9 @@ export const account: InboxAccount = {
 };
 
 export const thread: ThreadRow = {
+  adId: null,
   comments: 12,
+  isAd: false,
   lastCommentAt: at("2026-11-10T08:30:00Z"),
   openComments: 3,
   platform: "mastodon",

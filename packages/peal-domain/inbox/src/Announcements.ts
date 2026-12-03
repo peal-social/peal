@@ -31,7 +31,7 @@ export type Fact =
   | (Told & {
       readonly _tag: "CommentsReceived";
       readonly threadId: string;
-      readonly postId: PostId;
+      readonly postId: PostId | null;
       readonly commentIds: ReadonlyArray<string>;
     })
   | (Told & {

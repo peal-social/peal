@@ -14,6 +14,7 @@ export class InternalApi extends Domain.Api(
     model: Inbox,
     commands: [
       "FollowThread",
+      "TagThreadAsAd",
       "RecordRead",
       "EndThread",
       "ForgetSocialAccount",

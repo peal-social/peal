@@ -35336,6 +35336,9 @@
             "postId": {
               "type": "string"
             },
+            "platformPostId": {
+              "type": "string"
+            },
             "platform": {
               "type": "string",
               "enum": [
@@ -35355,6 +35358,12 @@
                 "slack",
                 "snapchat"
               ]
+            },
+            "isAd": {
+              "type": "boolean"
+            },
+            "adId": {
+              "type": "string"
             },
             "minComments": {
               "type": "integer",
@@ -35532,10 +35541,30 @@
                 ]
               },
               "postId": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "platformPostId": {
                 "type": "string"
+              },
+              "isAd": {
+                "type": "boolean"
+              },
+              "adId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "publishedAt": {
                 "type": "string"
@@ -35579,6 +35608,8 @@
               "platform",
               "postId",
               "platformPostId",
+              "isAd",
+              "adId",
               "publishedAt",
               "status",
               "comments",

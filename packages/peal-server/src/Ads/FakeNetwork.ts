@@ -15,7 +15,7 @@ import {
 import type { RefusalKind } from "peal-domain-ads/Placement/Refusal";
 import type { Snapshot } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
-import type { ListedAccount, NetworkAdapter } from "./NetworkAdapter.ts";
+import type { AdStory, ListedAccount, NetworkAdapter } from "./NetworkAdapter.ts";
 import { SignInFailed } from "./SignInFailed.ts";
 
 /** What the fake answers a call: */
@@ -78,6 +78,10 @@ export class FakeNetwork extends Context.Service<
       networkAccountId: NetworkAccountId,
       snapshot: Snapshot,
     ) => Effect.Effect<void>;
+    readonly adStoriesAs: (
+      networkAccountId: NetworkAccountId,
+      stories: ReadonlyArray<AdStory>,
+    ) => Effect.Effect<void>;
     /** What a sign-in's token reaches from now on; by default one active account, `meta:2001` or `google:2001`. */
     readonly listsAs: (accounts: ReadonlyArray<ListedAccount>) => Effect.Effect<void>;
     readonly calls: Effect.Effect<ReadonlyArray<FakeCall>>;
@@ -106,6 +110,7 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
   const objects = new Map<string, FakeObject>();
   const facts = new Map<string, AccountFacts>();
   const snapshots = new Map<string, Snapshot>();
+  const stories = new Map<string, ReadonlyArray<AdStory>>();
   let listing: ReadonlyArray<ListedAccount> | undefined;
   let made = 0;
 
@@ -283,6 +288,13 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
           snapshots.get(reach.networkAccountId) ?? { campaigns: [], days: [], complete: true },
         );
       }),
+    adStories: (reach) => Effect.sync(() => stories.get(reach.networkAccountId) ?? []),
+    adStory: (reach) =>
+      Effect.sync(
+        () =>
+          (stories.get(reach.networkAccountId) ?? []).find((each) => each.adId === reach.adId) ??
+          null,
+      ),
   });
 
   return FakeNetwork.of({
@@ -295,6 +307,8 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
       Effect.sync(() => void facts.set(networkAccountId, given)),
     readsAs: (networkAccountId, snapshot) =>
       Effect.sync(() => void snapshots.set(networkAccountId, snapshot)),
+    adStoriesAs: (networkAccountId, given) =>
+      Effect.sync(() => void stories.set(networkAccountId, given)),
     listsAs: (accounts) => Effect.sync(() => void (listing = accounts)),
     calls: Effect.sync(() => [...calls]),
     objects: Effect.sync(() => [...objects.values()]),

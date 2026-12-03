@@ -371,7 +371,7 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
   } & Hosts,
 ) =>
   Layer.mergeAll(
-    PublicApiLive,
+    whenHosted(host.serving, PublicApiLive),
     HttpApiBuilder.layer(ServerApi).pipe(Layer.provide(Layer.mergeAll(RedirectLive, TestLive))),
     HttpApiBuilder.layer(StaffServerApi).pipe(
       Layer.provide(

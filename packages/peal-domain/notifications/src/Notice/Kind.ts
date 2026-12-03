@@ -145,8 +145,12 @@ export const Kind = Schema.Union([
   Schema.TaggedStruct("PostRejected", { postId: PostId, by: ReviewParty }),
   // Review: someone commented on the post.
   Schema.TaggedStruct("PostCommented", { postId: PostId, by: ReviewParty }),
-  // Inbox: `count` comments read for the first time under a live post.
-  Schema.TaggedStruct("CommentsReceived", { postId: PostId, threadId: Id, count: Schema.Int }),
+  // Inbox: `count` comments read for the first time under a live post or external/ad thread.
+  Schema.TaggedStruct("CommentsReceived", {
+    postId: Schema.NullOr(PostId),
+    threadId: Id,
+    count: Schema.Int,
+  }),
   // Inbox: `count` direct messages to the social account, read for the first time.
   Schema.TaggedStruct("MessagesReceived", {
     socialAccountId: SocialAccountId,

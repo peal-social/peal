@@ -44,7 +44,7 @@ const Party = Schema.Literals(["member", "visitor", "application"]);
 const socialAccount = { socialAccountId: SocialAccountId, platform: Schema.String };
 
 const comment = {
-  postId: PostId,
+  postId: Schema.NullOr(PostId),
   socialAccountId: SocialAccountId,
   commentId: Schema.String,
   threadId: Schema.String,
