@@ -68,7 +68,7 @@ export const plainFrame = <Msg, R = never>(
   h.div
     .class("flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10")
     .children(
-      h.div.class(Html.classNames("w-full", options.wide ? "max-w-2xl" : "max-w-sm")).children(
+      h.main.class(Html.classNames("w-full", options.wide ? "max-w-2xl" : "max-w-sm")).children(
         h.div
           .class("mb-6 flex flex-col items-center gap-2 text-center")
           .children(
@@ -83,7 +83,7 @@ export const plainFrame = <Msg, R = never>(
             options.subtitle !== undefined &&
               h.p.class("text-sm text-muted-foreground").children(options.subtitle),
           ),
-        h.main
+        h.div
           .class(
             "rounded-xl border border-border bg-card p-6 text-sm text-card-foreground shadow-xs",
           )

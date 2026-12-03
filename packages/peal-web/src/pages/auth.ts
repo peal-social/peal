@@ -542,12 +542,10 @@ const confirmEmailCmd = Command.make(
   "ConfirmEmail/Verify",
   {
     args: Schema.Struct({
-      locale: Schema.Literals(["en", "fr"]),
-      next: Schema.NullOr(Schema.String),
       token: Schema.String,
     }),
   },
-  ({ locale, next, token }) =>
+  ({ token }) =>
     Effect.tryPromise({
       catch: () => "CONFIRM_FAILED",
       try: async () => {
@@ -559,10 +557,6 @@ const confirmEmailCmd = Command.make(
             ok: false as const,
           };
         }
-
-        const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
-
-        loadAnew(localizePath(safeNext, locale));
 
         return { ok: true as const };
       },
@@ -577,6 +571,7 @@ const confirmEmailCmd = Command.make(
 export const ConfirmEmailPage = Html.component({
   message: ConfirmMsg,
   model: Schema.Struct({
+    confirmed: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
   }),
@@ -588,23 +583,46 @@ export const ConfirmEmailPage = Html.component({
     token: Schema.NullOr(Schema.String),
   }),
 }).make({
-  init: () => ({ error: null, submitting: false }),
+  init: () => ({ confirmed: false, error: null, submitting: false }),
   update: {
     ClickedConfirm: ($) =>
       $.props.token === null || $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
             confirmEmailCmd.make({
-              locale: $.props.locale,
-              next: $.props.next,
               token: $.props.token,
             }),
           ),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
-    Succeeded: ($) => $.evolve({ submitting: false }),
+    Succeeded: ($) => $.evolve({ confirmed: true, error: null, submitting: false }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+
+    if (model.confirmed) {
+      const safeNext = Option.getOrElse(nextPathOf(h.props.next ?? undefined), () => "/");
+
+      return plainFrame(
+        h,
+        {
+          locale: h.props.locale,
+          title: tr.t("VerifyEmailPage.title"),
+        },
+        h.div
+          .class("flex flex-col gap-4")
+          .children(
+            h.p
+              .class("text-sm text-muted-foreground")
+              .children(tr.t("VerifyEmailPage.description")),
+            h.a
+              .attr("href", localizePath(safeNext, h.props.locale))
+              .class(
+                "inline-flex h-8 w-full items-center justify-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/80",
+              )
+              .children(tr.t("VerifyEmailPage.continue")),
+          ),
+      );
+    }
 
     return plainFrame(
       h,

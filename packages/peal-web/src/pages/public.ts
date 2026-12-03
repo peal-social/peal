@@ -94,6 +94,7 @@ export const CreateWorkspaceComponent = Html.component({
     const tr = createTranslator(h.props.locale);
 
     return h.form
+      .attr("data-create-workspace", "")
       .on("submit", () => CreateWsMsg.Submitted(), { preventDefault: true })
       .class("flex flex-col gap-4 rounded-xl border border-border bg-card p-6")
       .children(
