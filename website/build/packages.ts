@@ -1,0 +1,374 @@
+/**
+ * The published `@distilled.cloud/*` catalogue, read from
+ * `packages/*\/package.json` at build time.
+ */
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+export interface Pkg {
+  /** npm name, e.g. `@distilled.cloud/aws`. */
+  readonly name: string;
+  /** `packages/<dir>`. */
+  readonly dir: string;
+  /** Name without the scope. */
+  readonly short: string;
+  readonly version: string;
+}
+
+export const readPackages = async (packagesDir: string): Promise<Pkg[]> => {
+  const entries = await readdir(packagesDir, { withFileTypes: true });
+  const packages: Pkg[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const pkgPath = join(packagesDir, entry.name, "package.json");
+    let pkg: { name?: unknown; version?: unknown; private?: unknown };
+    try {
+      pkg = JSON.parse(await readFile(pkgPath, "utf8"));
+    } catch {
+      continue;
+    }
+    if (pkg.private === true) continue;
+    if (typeof pkg.name !== "string" || !pkg.name.startsWith("@distilled.cloud/")) {
+      continue;
+    }
+    packages.push({
+      name: pkg.name,
+      dir: entry.name,
+      short: pkg.name.replace("@distilled.cloud/", ""),
+      version: typeof pkg.version === "string" ? pkg.version : "",
+    });
+  }
+  packages.sort((a, b) => a.name.localeCompare(b.name));
+  return packages;
+};
+
+/**
+ * Catalogue grouping, keyed by `packages/<dir>`. Anything not listed lands in
+ * "More", so a new package never breaks the build; add it here when it ships.
+ */
+export const GROUPS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+  [
+    "Clouds",
+    [
+      "aws",
+      "azure",
+      "gcp",
+      "cloudflare",
+      "digitalocean",
+      "hetzner",
+      "ovh",
+      "hostinger",
+      "stackit",
+      "scaleway",
+      "tencentcloud",
+      "yandex-cloud",
+    ],
+  ],
+  [
+    "Platforms",
+    [
+      "vercel",
+      "railway",
+      "render",
+      "fly-io",
+      "modal",
+      "namespacelabs",
+      "daytona",
+      "e2b",
+      "steel",
+      "browserbase",
+      "boat-dev",
+      "boxd",
+      "sproutboat",
+      "coolify",
+      "dokploy",
+      "expo-eas",
+      "kubernetes",
+      "docker",
+      "argocd",
+      "celld",
+      "rivet",
+      "remote",
+      "tailscale",
+      "netbird",
+      "unifi",
+      "technitium",
+      "proxmox",
+      "mux",
+    ],
+  ],
+  [
+    "Data",
+    [
+      "neon",
+      "supabase",
+      "planetscale",
+      "prisma",
+      "s2",
+      "s3",
+      "iceberg",
+      "starburst-galaxy",
+      "turso",
+      "clickhouse-cloud",
+      "tinybird",
+      "convex",
+      "xata",
+      "mongodb-atlas",
+      "redis-cloud",
+      "elasticsearch",
+      "opensearch",
+      "meilisearch",
+      "typesense",
+      "turbopuffer",
+      "hydradb",
+      "surrealdb",
+      "spacetimedb",
+      "archil",
+    ],
+  ],
+  ["Identity", ["auth0", "better-auth", "clerk", "workos", "okta", "microsoft-graph"]],
+  ["Secrets & certificates", ["onepassword", "doppler", "infisical", "unkey", "acme", "zerossl"]],
+  [
+    "Payments",
+    [
+      "stripe",
+      "adyen",
+      "paypal",
+      "plaid",
+      "coinbase",
+      "coinflow",
+      "polymarket",
+      "questrade",
+      "mercury",
+      "polar",
+      "whop",
+      "gusto",
+      "revenuecat",
+      "mollie",
+    ],
+  ],
+  [
+    "Observability",
+    [
+      "datadog",
+      "sentry",
+      "axiom",
+      "grafana",
+      "chronosphere",
+      "posthog",
+      "launchdarkly",
+      "growthbook",
+      "vanta",
+    ],
+  ],
+  [
+    "Messaging & support",
+    [
+      "slack",
+      "discord",
+      "telegram",
+      "bluesky",
+      "twitch",
+      "x",
+      "meta-threads",
+      "linkedin",
+      "pinterest",
+      "line",
+      "resend",
+      "whatsapp",
+      "wechat",
+      "intercom",
+      "zendesk",
+      "customerio",
+      "mailchimp",
+    ],
+  ],
+  [
+    "Developer tools",
+    [
+      "github",
+      "bitbucket",
+      "jira",
+      "forgejo",
+      "entire",
+      "npm",
+      "linear",
+      "temporal",
+      "inngest",
+      "trigger-dev",
+      "n8n",
+      "huggingface",
+      "anthropic",
+      "typesafe-ai",
+      "exa",
+      "opencode",
+    ],
+  ],
+  [
+    "Business & analytics",
+    [
+      "google-workspace",
+      "notion",
+      "squarespace",
+      "porkbun",
+      "metabase",
+      "apache-superset",
+      "meta-business",
+      "tiktok-business",
+    ],
+  ],
+];
+
+/** Extra words the catalogue filter matches on, keyed by `packages/<dir>`. */
+export const SEARCH_HINTS: Record<string, string> = {
+  mux: "video streaming live hls playback analytics",
+  n8n: "workflow automation executions credentials data tables low-code",
+  telegram: "bot api messaging chat groups channels forum topics",
+  bluesky: "at protocol atproto xrpc lexicon social posts feeds chat",
+  twitch: "helix live streaming chat eventsub clips moderation",
+  x: "twitter tweets posts social media direct messages",
+  pinterest: "pins boards social media ads analytics catalogs",
+  whatsapp: "meta messaging cloud api business templates chat",
+  line: "messaging api bot chat official account rich menu liff audiences insight",
+  wechat: "weixin mp official accounts platform drafts publishing media comments messages china",
+  "meta-business":
+    "facebook instagram graph api marketing ads campaigns pages messenger insights audiences",
+  "meta-threads": "threads social posts replies publishing graph api instagram",
+  linkedin:
+    "social posts pages organizations community management marketing ads campaigns analytics rest.li",
+  "tiktok-business":
+    "tiktok marketing api ads campaigns reporting business center audiences pixels catalogs",
+  neon: "postgres serverless",
+  supabase: "postgres auth storage",
+  planetscale: "mysql postgres",
+  prisma: "postgres",
+  s2: "streams durable log",
+  s3: "aws object storage buckets r2 tigris minio s3-compatible",
+  iceberg: "apache rest catalog lakehouse tables basin polaris",
+  "starburst-galaxy": "trino sql query engine data lake",
+  turso: "sqlite libsql",
+  "clickhouse-cloud": "olap analytics clickpipes clickstack postgres",
+  tinybird: "clickhouse olap analytics real-time events api endpoints",
+  hydradb: "ai agent memory context retrieval rag knowledge graph",
+  convex: "reactive backend database functions",
+  xata: "postgres",
+  "redis-cloud": "redis cache",
+  "mongodb-atlas": "mongo document",
+  opensearch: "search elasticsearch aws amazon serverless aoss knn vector",
+  archil: "disks storage s3 filesystem",
+  aws: "s3 lambda dynamodb sqs iam ec2 smithy",
+  stackit: "schwarz german cloud iaas",
+  scaleway: "french cloud iaas instances kubernetes serverless scw",
+  gcp: "google compute storage discovery",
+  azure: "microsoft arm",
+  tencentcloud: "tencent qcloud cvm vpc tke lighthouse dnspod",
+  cloudflare: "workers r2 kv d1",
+  github: "git repos actions",
+  bitbucket: "git repos pull requests pipelines atlassian",
+  jira: "issues projects jql agile atlassian",
+  forgejo: "git gitea",
+  npm: "registry packages publish javascript node trusted publishing",
+  linear: "issues project management",
+  auth0: "auth oidc",
+  clerk: "auth users platform applications",
+  workos: "auth sso",
+  okta: "auth sso",
+  "microsoft-graph": "entra azure ad active directory microsoft 365 office",
+  "better-auth": "auth sessions self-hosted",
+  onepassword: "secrets 1password connect events audit users partnership",
+  doppler: "secrets env",
+  infisical: "secrets env",
+  unkey: "api keys",
+  acme: "certificates tls lets encrypt",
+  zerossl: "certificates tls eab",
+  stripe: "payments billing",
+  adyen: "payments",
+  paypal: "payments",
+  mollie: "payments checkout refunds ideal",
+  plaid: "banking",
+  coinbase: "crypto",
+  coinflow: "payments payouts checkout stablecoin crypto",
+  polymarket: "prediction markets crypto order book clob trading",
+  questrade: "brokerage trading stocks options market data canada",
+  mercury: "banking",
+  polar: "payments open source",
+  whop: "payments",
+  gusto: "payroll",
+  revenuecat: "in-app purchases subscriptions entitlements",
+  datadog: "metrics logs",
+  sentry: "errors tracing",
+  axiom: "logs otel",
+  grafana: "dashboards",
+  posthog: "analytics flags",
+  launchdarkly: "feature flags",
+  growthbook: "feature flags",
+  resend: "email",
+  customerio: "email messaging",
+  intercom: "support chat",
+  zendesk: "support tickets",
+  temporal: "workflows",
+  inngest: "workflows queues",
+  "trigger-dev": "jobs workflows",
+  huggingface: "ai models",
+  anthropic: "claude ai llm messages managed agents sessions environments",
+  "typesafe-ai": "ai llm inference",
+  exa: "ai web search crawl contents answer websets agents",
+  "fly-io": "machines",
+  modal: "ai gpu",
+  namespacelabs: "namespace nsc compute devbox ci runners",
+  daytona: "sandboxes dev environments",
+  e2b: "sandboxes agents code interpreter firecracker",
+  steel: "headless browsers agents scraping captcha",
+  browserbase: "headless browsers agents scraping stagehand playwright",
+  "boat-dev": "sandboxes agents ascii",
+  boxd: "sandboxes agents microvms linux machines",
+  sproutboat: "deploy apps workers builds secrets domains d1 r2",
+  celld: "workers runtime nodes",
+  rivet: "actors durable objects",
+  dokploy: "paas self-hosted deploy docker compose traefik",
+  kubernetes: "k8s",
+  proxmox: "pve virtualization vms lxc qemu kvm containers self-hosted",
+  "expo-eas": "react native builds",
+  "google-workspace": "gmail drive calendar",
+  notion: "docs wiki pages databases blocks",
+  entire: "git forge agents sessions trails checkpoints",
+  porkbun: "domains dns",
+  hetzner: "servers",
+  ovh: "servers",
+  hostinger: "hosting",
+  metabase: "bi dashboards",
+  "apache-superset": "bi dashboards",
+  modrinth: "minecraft mods",
+  tailscale: "vpn wireguard tailnet zero trust",
+  "yandex-cloud": "yandex cloud compute vpc kubernetes postgresql serverless",
+  netbird: "vpn wireguard zero trust mesh",
+  unifi:
+    "ubiquiti unifi network protect innerspace mobility site manager carrier fabric wifi cameras switches access points firewall vlan hotspot",
+  technitium: "dns server zones records self-hosted",
+  core: "runtime shared",
+};
+
+export interface PackageGroup {
+  readonly title: string;
+  readonly packages: ReadonlyArray<Pkg>;
+}
+
+export const groupPackages = (packages: ReadonlyArray<Pkg>): PackageGroup[] => {
+  const byDir = new Map(packages.map((pkg) => [pkg.dir, pkg]));
+  const placed = new Set<string>();
+  const groups: PackageGroup[] = [];
+  for (const [title, dirs] of GROUPS) {
+    const members: Pkg[] = [];
+    for (const dir of dirs) {
+      const pkg = byDir.get(dir);
+      if (!pkg || placed.has(dir)) continue;
+      members.push(pkg);
+      placed.add(dir);
+    }
+    members.sort((a, b) => a.name.localeCompare(b.name));
+    if (members.length > 0) groups.push({ title, packages: members });
+  }
+  const rest = packages.filter((pkg) => !placed.has(pkg.dir));
+  if (rest.length > 0) groups.push({ title: "More", packages: rest });
+  return groups;
+};
