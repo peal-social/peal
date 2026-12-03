@@ -4,6 +4,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import { recordHttpRequest } from "../HttpMetrics.ts";
 import { normalizeHttpRoute, surfaceOfPath } from "../Route.ts";
 import { isUntraced } from "../Telemetry.ts";
 
@@ -72,8 +73,26 @@ export const answering = <E, R>(
       return yield* fetch.pipe(Effect.withTracerEnabled(false));
     }
     const started = yield* Clock.currentTimeMillis;
-    const response = yield* fetch;
+    const response = yield* fetch.pipe(
+      Effect.tapCause(() =>
+        Effect.flatMap(Clock.currentTimeMillis, (ended) =>
+          recordHttpRequest({
+            method: request.method,
+            rawPath: path,
+            status: 500,
+            durationMs: Math.max(0, ended - started),
+          }),
+        ),
+      ),
+    );
     const ended = yield* Clock.currentTimeMillis;
-    yield* logAnswer(request, response, Math.max(0, ended - started));
+    const durationMs = Math.max(0, ended - started);
+    yield* recordHttpRequest({
+      method: request.method,
+      rawPath: path,
+      status: response.status,
+      durationMs,
+    });
+    yield* logAnswer(request, response, durationMs);
     return response;
   }).pipe(withStdoutLine);
