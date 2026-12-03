@@ -1,0 +1,12 @@
+{
+  "description": "Type Conflict (409) on appsCreate so name-taken races are catchable.",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.flyio.machines#AppsCreate/errors/1",
+      "value": {
+        "target": "com.flyio.machines#Conflict"
+      }
+    }
+  ]
+}

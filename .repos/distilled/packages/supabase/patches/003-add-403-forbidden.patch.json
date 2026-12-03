@@ -1,0 +1,15 @@
+{
+  "description": "Add the 403 Forbidden response GET /v1/projects/available-regions omits (every other operation now declares 403 upstream)",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.supabase.api#V1GetAvailableRegions/errors",
+      "before": "traits",
+      "value": [
+        {
+          "target": "com.supabase.api#Forbidden"
+        }
+      ]
+    }
+  ]
+}

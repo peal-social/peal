@@ -1,0 +1,15 @@
+{
+  "description": "ASR ProtectionContainer `fabricSpecificDetails` is polymorphic on instanceType, but the spec declares no subtype of `ProtectionContainerFabricSpecificDetails`, so the converted model keeps only `instanceType` and S.Struct strips every other field on decode. Retype it as an untyped document.",
+  "patches": [
+    {
+      "op": "replace",
+      "path": "/shapes/com.azure.recoveryservicessiterecovery#ProtectionContainerProperties/members/fabricSpecificDetails",
+      "value": {
+        "target": "smithy.api#Document",
+        "traits": {
+          "smithy.api#documentation": "Fabric specific details. Polymorphic on `instanceType` (e.g. `{ instanceType: \"A2A\", ... }`)."
+        }
+      }
+    }
+  ]
+}
