@@ -202,6 +202,9 @@ export const analyticsCommands = [
   "Days",
   "Engagement",
   "CountedPlatforms",
+  "Delta",
+  "ContentDecay",
+  "PostingFrequency",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AnalyticsApi>>;
 
 /**

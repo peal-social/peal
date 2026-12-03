@@ -1,5 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { Announcements } from "../Announcements.ts";
 import { tellsSomething } from "../Metrics.ts";
 import { Reader } from "../Reader.external.ts";
 import { same } from "../Schedule.ts";
@@ -35,6 +38,7 @@ export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
     const reader = yield* Reader;
     const usage = yield* Usage;
     const snapshots = yield* Snapshots;
+    const announcements = yield* Effect.serviceOption(Announcements);
     return Effect.fn(function* ({ source, event }) {
       const socialAccountId = source.id;
       const { workspaceId, platform, due } = event;
@@ -79,6 +83,17 @@ export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
       const { reply } = yield* record(found.result);
       if (found.metrics !== null && same(reply.refreshedAt, due) && reply.tracked) {
         yield* snapshots.saveSocialAccount(socialAccountId, due, found.metrics);
+        if (Option.isSome(announcements)) {
+          yield* announcements.value.synced({
+            eventId: `analytics-synced:socialAccount:${socialAccountId}:${DateTime.toEpochMillis(due)}`,
+            workspaceId,
+            kind: "socialAccount",
+            socialAccountId,
+            platform,
+            targetId: null,
+            syncedAt: due,
+          });
+        }
       }
       if (claim !== null && fresh && found.result !== "counted") {
         yield* usage.giveBack({ claim, workspaceId });

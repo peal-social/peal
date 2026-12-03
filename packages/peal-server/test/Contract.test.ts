@@ -26,7 +26,9 @@ import { PostSource } from "peal-domain-analytics/Metrics";
 import { UntrackReason } from "peal-domain-analytics/Post/UntrackPost.command";
 import * as AnalyticsRange from "peal-domain-analytics/Range";
 import * as AnalyticsRetention from "peal-domain-analytics/Retention";
+import { defaultDeltaPageSize, maxDeltaPageSize } from "peal-domain-analytics/Snapshots";
 import * as AnalyticsBestTimes from "peal-domain-analytics/SocialAccount/BestTimes";
+import { minimumCorrelationWeeks } from "peal-domain-analytics/Workspace/PostingFrequency.query";
 import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
@@ -89,6 +91,9 @@ describe("the contract keeps the models' promises", () => {
     expect(AnalyticsExport.defaultExternalSyncMaxPosts).toBe(defaultExternalSyncMaxPosts);
     expect(AnalyticsExport.maxExternalSyncMaxPosts).toBe(maxExternalSyncMaxPosts);
     expect(AnalyticsExport.maxAccountsPerManualSync).toBe(maxAccountsPerManualSync);
+    expect(AnalyticsExport.defaultAnalyticsDeltaPageSize).toBe(defaultDeltaPageSize);
+    expect(AnalyticsExport.maxAnalyticsDeltaPageSize).toBe(maxDeltaPageSize);
+    expect(AnalyticsExport.postingFrequencyMinimumCorrelationWeeks).toBe(minimumCorrelationWeeks);
   });
 
   it("the audit logs' limits and retention", () => {

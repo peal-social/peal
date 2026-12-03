@@ -44,6 +44,10 @@ export const externalSyncLimitPerMinute = 1;
 export const defaultExternalSyncMaxPosts = 50;
 export const maxExternalSyncMaxPosts = 100;
 export const maxAccountsPerManualSync = 25;
+/** Warehouse delta sync and posting-frequency bounds repeated for documentation and contract tests. */
+export const defaultAnalyticsDeltaPageSize = 100;
+export const maxAnalyticsDeltaPageSize = 200;
+export const postingFrequencyMinimumCorrelationWeeks = 3;
 
 const nullableInt = (description: string) => Schema.NullOr(Schema.Int).annotate({ description });
 
@@ -589,6 +593,165 @@ export const AnalyticsSyncExternalResultSchema = Schema.Struct({
 });
 export type AnalyticsSyncExternalResult = typeof AnalyticsSyncExternalResultSchema.Type;
 
+/** One social account whose metrics were refreshed since a delta cursor. */
+export const AnalyticsDeltaSocialAccountSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
+  platform: PlatformSchema,
+  refreshedAt: Schema.DateTimeUtcFromString.annotate({
+    description: "Timestamp when these counters were last synced.",
+  }),
+  followers: nullableInt("Latest follower count, or null where the platform reports none."),
+  following: nullableInt("Latest following count, or null where the platform reports none."),
+  posts: nullableInt("Latest total post count, or null where the platform reports none."),
+}).annotate({
+  identifier: "AnalyticsDeltaSocialAccount",
+  description: "A connected social account whose counters changed since the prior delta cursor.",
+});
+export type AnalyticsDeltaSocialAccount = typeof AnalyticsDeltaSocialAccountSchema.Type;
+
+/** Response for `GET /api/v1/analytics/delta`. */
+export const AnalyticsDeltaPageSchema = Schema.Struct({
+  posts: Schema.Array(AnalyticsPostSchema).annotate({
+    description: "Tracked posts whose metrics were refreshed strictly after the cursor.",
+  }),
+  socialAccounts: Schema.Array(AnalyticsDeltaSocialAccountSchema).annotate({
+    description: "Active social accounts whose counters were refreshed strictly after the cursor.",
+  }),
+  nextCursor: Schema.String.annotate({
+    description: "Opaque high-water mark cursor to pass on the next incremental sync poll.",
+  }),
+  hasMore: Schema.Boolean.annotate({
+    description: "True when more changed posts or accounts wait beyond this page.",
+  }),
+}).annotate({
+  identifier: "AnalyticsDeltaPage",
+  description:
+    "Incremental delta page of posts and social accounts whose metrics changed since the prior cursor.",
+});
+export type AnalyticsDeltaPage = typeof AnalyticsDeltaPageSchema.Type;
+
+/** One elapsed-time bucket on a content performance decay curve. */
+export const AnalyticsContentDecayBucketSchema = Schema.Struct({
+  label: Schema.String.annotate({
+    description: "Human label for the elapsed-time bucket (for example `1h`, `24h`, `7d`, `30d`).",
+  }),
+  hoursSincePublish: Schema.Int.annotate({
+    description: "Upper bound of elapsed hours since publication for this bucket.",
+  }),
+  sampleSize: Schema.Int.annotate({
+    description: "Number of posts with a synced snapshot in this elapsed-time bucket.",
+  }),
+  averageEngagement: nullableNumber(
+    "Average total engagement across sampled posts in this bucket, or null when sampleSize is 0.",
+  ),
+  averagePercentOfFinal: nullableNumber(
+    "Average share (0–100%) of each post's latest engagement already achieved by this bucket, or null when no sampled posts have positive final engagement.",
+  ),
+  averageImpressions: nullableNumber(
+    "Average impressions across sampled posts reporting impressions, or null when none do.",
+  ),
+  averageViews: nullableNumber(
+    "Average video/reel views across sampled posts reporting views, or null when none do.",
+  ),
+  averageEngagementRate: nullableNumber(
+    "Average engagement rate (%) across sampled posts with positive exposure, or null when none do.",
+  ),
+}).annotate({
+  identifier: "AnalyticsContentDecayBucket",
+  description: "Average performance snapshot at one elapsed-time bucket after publish.",
+});
+export type AnalyticsContentDecayBucket = typeof AnalyticsContentDecayBucketSchema.Type;
+
+/** Response for `GET /api/v1/analytics/content-decay`. */
+export const AnalyticsContentDecaySchema = Schema.Struct({
+  period: AnalyticsPeriodSchema,
+  totalPosts: Schema.Int.annotate({
+    description: "Total tracked posts in the range with at least one synced snapshot.",
+  }),
+  buckets: Schema.Array(AnalyticsContentDecayBucketSchema).annotate({
+    description: "Ordered elapsed-time buckets from `1h` through `30d`.",
+  }),
+}).annotate({
+  identifier: "AnalyticsContentDecay",
+  description: "Average content performance decay curve by hours and days elapsed since publish.",
+});
+export type AnalyticsContentDecay = typeof AnalyticsContentDecaySchema.Type;
+
+/** One ISO week in the posting-frequency report. */
+export const AnalyticsPostingFrequencyWeekSchema = Schema.Struct({
+  weekStart: CalendarDay,
+  posts: Schema.Int.annotate({ description: "Number of posts published during this ISO week." }),
+  totalEngagement: Schema.Int.annotate({
+    description: "Total engagement across counted posts published this week.",
+  }),
+  averageEngagement: nullableNumber(
+    "Average engagement per counted post this week, or null when no counted posts were published.",
+  ),
+  averageEngagementRate: nullableNumber(
+    "Average engagement rate (%) per post with positive exposure this week, or null when none.",
+  ),
+  totalImpressions: nullableInt(
+    "Sum of impressions across posts this week, or null when none report impressions.",
+  ),
+  totalViews: nullableInt("Sum of views across posts this week, or null when none report views."),
+}).annotate({
+  identifier: "AnalyticsPostingFrequencyWeek",
+  description: "Weekly post volume and engagement statistics for one ISO week (Monday UTC).",
+});
+export type AnalyticsPostingFrequencyWeek = typeof AnalyticsPostingFrequencyWeekSchema.Type;
+
+/** One frequency tier summarizing weeks with similar weekly publishing volume. */
+export const AnalyticsPostingFrequencyBucketSchema = Schema.Struct({
+  bucket: Schema.String.annotate({
+    description: "Weekly cadence label (`1-2/wk`, `3-5/wk`, `6-10/wk`, `11+/wk`).",
+  }),
+  minPostsPerWeek: Schema.Int.annotate({ description: "Inclusive lower bound of posts per week." }),
+  maxPostsPerWeek: nullableInt(
+    "Inclusive upper bound of posts per week, or null for the top tier.",
+  ),
+  weeks: Schema.Int.annotate({
+    description: "Number of ISO weeks in the range falling in this tier.",
+  }),
+  averageEngagement: nullableNumber(
+    "Average per-post engagement across weeks in this tier, or null when no weeks match.",
+  ),
+  averageEngagementRate: nullableNumber(
+    "Average engagement rate (%) across weeks in this tier, or null when no weeks report exposure.",
+  ),
+}).annotate({
+  identifier: "AnalyticsPostingFrequencyBucket",
+  description: "Performance rollup for weeks grouped by weekly publishing frequency.",
+});
+export type AnalyticsPostingFrequencyBucket = typeof AnalyticsPostingFrequencyBucketSchema.Type;
+
+/** Response for `GET /api/v1/analytics/posting-frequency`. */
+export const AnalyticsPostingFrequencySchema = Schema.Struct({
+  period: AnalyticsPeriodSchema,
+  totalWeeks: Schema.Int.annotate({
+    description: "Total ISO weeks overlapping the requested range.",
+  }),
+  activeWeeks: Schema.Int.annotate({
+    description: "ISO weeks in the range with at least one published post.",
+  }),
+  averagePostsPerWeek: Schema.Number.annotate({
+    description: "Mean posts published per ISO week across the requested range.",
+  }),
+  correlation: nullableNumber(
+    `Pearson correlation coefficient (-1 to 1) between weekly post count and average per-post engagement across active weeks, or null when fewer than ${postingFrequencyMinimumCorrelationWeeks} active weeks exist or variance is zero.`,
+  ),
+  weeks: Schema.Array(AnalyticsPostingFrequencyWeekSchema).annotate({
+    description: "Chronological weekly series, oldest ISO week first.",
+  }),
+  buckets: Schema.Array(AnalyticsPostingFrequencyBucketSchema).annotate({
+    description: "Aggregated performance by weekly posting cadence tier.",
+  }),
+}).annotate({
+  identifier: "AnalyticsPostingFrequency",
+  description:
+    "Weekly posting-frequency vs engagement correlation report computed from synced snapshots.",
+});
+export type AnalyticsPostingFrequency = typeof AnalyticsPostingFrequencySchema.Type;
+
 const optionalRangeQuery = {
   from: Schema.optionalKey(CalendarDay),
   to: Schema.optionalKey(CalendarDay),
@@ -796,6 +959,65 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
       OpenApi.annotations({
         summary: "Sync external posts from connected platforms (live)",
         description: `**Live platform call.** Fetches recent posts published outside Peal from connected accounts (Instagram, Facebook Pages, LinkedIn Pages, TikTok, YouTube, X, Threads, Pinterest, Bluesky, Mastodon) and imports them into Peal's snapshot store, deduplicating against existing Peal and external posts and respecting platform retention. Guarded by per-account rate limiting (${externalSyncLimitPerMinute} live sync per account per minute) and \`SocialAccountGate\` (token serialization and renewal); up to ${maxAccountsPerManualSync} accounts per workspace-wide request. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("delta", "/delta", {
+      headers: workspaceHeaders,
+      query: {
+        ...optionalScopeQuery,
+        cursor: Schema.optionalKey(
+          Schema.String.check(Schema.isMaxLength(200)).annotate({
+            description:
+              "Opaque high-water mark returned as `nextCursor` by the previous delta response. Omit on the initial backfill.",
+          }),
+        ),
+        limit: positiveLimit(
+          maxAnalyticsDeltaPageSize,
+          `Maximum changed posts and accounts returned per entity type, 1 to ${maxAnalyticsDeltaPageSize} (default ${defaultAnalyticsDeltaPageSize}).`,
+        ),
+      },
+      success: AnalyticsDeltaPageSchema,
+      error: [...workspaceErrors, InvalidCursor],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Incremental analytics delta sync",
+        description: `Warehouse-friendly incremental sync reading Peal's snapshot store (never burns platform API quotas): returns only tracked posts and active social accounts whose \`refreshedAt\` advanced strictly past \`cursor\`, ordered ascending by refresh time. Always store \`nextCursor\` and poll until \`hasMore\` is false; subscribe to the \`analytics.synced\` webhook to be notified whenever fresh metrics land. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("contentDecay", "/content-decay", {
+      headers: workspaceHeaders,
+      query: {
+        ...optionalRangeQuery,
+        ...optionalScopeQuery,
+        source: Schema.optionalKey(AnalyticsPostSourceFilterSchema),
+      },
+      success: AnalyticsContentDecaySchema,
+      error: [...workspaceErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get content performance decay curve",
+        description: `Computes average engagement, percentage of final engagement reached, impressions, views, and engagement rate across elapsed-time buckets (\`1h\` through \`30d\` since publish) from Peal's synced snapshot history (never burns platform API quotas). Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}). Empty buckets and unreported metrics stay null. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("postingFrequency", "/posting-frequency", {
+      headers: workspaceHeaders,
+      query: {
+        ...optionalRangeQuery,
+        ...optionalScopeQuery,
+        source: Schema.optionalKey(AnalyticsPostSourceFilterSchema),
+      },
+      success: AnalyticsPostingFrequencySchema,
+      error: [...workspaceErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get posting frequency vs engagement correlation",
+        description: `Groups posts into ISO weeks (Monday UTC) and cadence tiers (\`1-2/wk\`, \`3-5/wk\`, \`6-10/wk\`, \`11+/wk\`) from Peal's synced snapshot store (never burns platform API quotas), returning the Pearson correlation between weekly post volume and average per-post engagement (null under ${postingFrequencyMinimumCorrelationWeeks} active weeks or zero variance). Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}). Needs analytics:read.`,
       }),
     ),
   )

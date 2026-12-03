@@ -38203,7 +38203,14 @@
           "type": "string"
         },
         "postId": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "workspaceId": {
           "type": "string"
@@ -38246,6 +38253,13 @@
         },
         "publishedAt": {
           "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "peal",
+            "external"
+          ]
         },
         "untracked": {
           "anyOf": [
@@ -38657,7 +38671,14 @@
           "type": "string"
         },
         "postId": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "workspaceId": {
           "type": "string"
@@ -38700,6 +38721,13 @@
         },
         "publishedAt": {
           "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "peal",
+            "external"
+          ]
         },
         "untracked": {
           "anyOf": [
@@ -40832,7 +40860,14 @@
                 "type": "string"
               },
               "postId": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "workspaceId": {
                 "type": "string"
@@ -40875,6 +40910,13 @@
               },
               "publishedAt": {
                 "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "peal",
+                  "external"
+                ]
               },
               "untracked": {
                 "anyOf": [
@@ -41595,6 +41637,1243 @@
       },
       "required": [
         "value"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "analytics_Delta_ask",
+    "description": "Ask the Delta query. Incremental delta sync for data warehouses: returns posts and active social accounts whose metrics changed since `cursor`, up to 200 per entity type (default 100), ordered by `refreshedAt` ascending, plus the next opaque `cursor` and `hasMore`. Needs analytics:read.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "take": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 200
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "platform": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "linkedin",
+                    "bluesky",
+                    "mastodon",
+                    "threads",
+                    "instagram",
+                    "facebook",
+                    "tiktok",
+                    "youtube",
+                    "pinterest",
+                    "googleBusiness",
+                    "discord",
+                    "telegram",
+                    "slack",
+                    "snapchat"
+                  ]
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "socialAccountId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true
+        },
+        "atLeast": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stream": {
+                  "type": "string"
+                },
+                "version": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "sig": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "stream",
+                "version"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "stream": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "sig": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "stream",
+                  "version"
+                ],
+                "additionalProperties": true
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "posts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "targetId": {
+                "type": "string"
+              },
+              "postId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "linkedin",
+                  "bluesky",
+                  "mastodon",
+                  "threads",
+                  "instagram",
+                  "facebook",
+                  "tiktok",
+                  "youtube",
+                  "pinterest",
+                  "googleBusiness",
+                  "discord",
+                  "telegram",
+                  "slack",
+                  "snapchat"
+                ]
+              },
+              "platformPostId": {
+                "type": "string"
+              },
+              "permalink": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "publishedAt": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "peal",
+                  "external"
+                ]
+              },
+              "untracked": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "window",
+                      "disconnected",
+                      "unsupported",
+                      "removed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "refreshedAt": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latest": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "likes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483647
+                      },
+                      "comments": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483647
+                      },
+                      "shares": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483647
+                      },
+                      "quotes": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "impressions": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "clicks": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reach": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "saves": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "views": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "likes",
+                      "comments",
+                      "shares",
+                      "quotes",
+                      "impressions",
+                      "clicks",
+                      "reach",
+                      "saves"
+                    ],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "targetId",
+              "postId",
+              "workspaceId",
+              "socialAccountId",
+              "platform",
+              "platformPostId",
+              "permalink",
+              "publishedAt",
+              "untracked",
+              "refreshedAt",
+              "latest"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "socialAccounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "linkedin",
+                  "bluesky",
+                  "mastodon",
+                  "threads",
+                  "instagram",
+                  "facebook",
+                  "tiktok",
+                  "youtube",
+                  "pinterest",
+                  "googleBusiness",
+                  "discord",
+                  "telegram",
+                  "slack",
+                  "snapchat"
+                ]
+              },
+              "refreshedAt": {
+                "type": "string"
+              },
+              "counters": {
+                "type": "object",
+                "properties": {
+                  "followers": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "following": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "posts": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "followers",
+                  "following",
+                  "posts"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "socialAccountId",
+              "platform",
+              "refreshedAt",
+              "counters"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "hasMore": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "posts",
+        "socialAccounts",
+        "cursor",
+        "hasMore"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "analytics_ContentDecay_ask",
+    "description": "Ask the ContentDecay query. Average post performance curve by hours and days since publish (1h through 30d) over `from` to `to` (at most 366 UTC days), computed from synced snapshots. Empty buckets or unreported metrics remain null. Needs analytics:read.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "socialAccountId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "platform": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "linkedin",
+                    "bluesky",
+                    "mastodon",
+                    "threads",
+                    "instagram",
+                    "facebook",
+                    "tiktok",
+                    "youtube",
+                    "pinterest",
+                    "googleBusiness",
+                    "discord",
+                    "telegram",
+                    "slack",
+                    "snapchat"
+                  ]
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "peal",
+                    "external"
+                  ]
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": true
+        },
+        "atLeast": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stream": {
+                  "type": "string"
+                },
+                "version": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "sig": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "stream",
+                "version"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "stream": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "sig": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "stream",
+                  "version"
+                ],
+                "additionalProperties": true
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "totalPosts": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "buckets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "hoursSincePublish": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "sampleSize": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "averageEngagement": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "averagePercentOfFinal": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "averageImpressions": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "averageViews": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "averageEngagementRate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "hoursSincePublish",
+              "sampleSize",
+              "averageEngagement",
+              "averagePercentOfFinal",
+              "averageImpressions",
+              "averageViews",
+              "averageEngagementRate"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "totalPosts",
+        "buckets"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "analytics_PostingFrequency_ask",
+    "description": "Ask the PostingFrequency query. Posts-per-week vs engagement correlation over `from` to `to` (at most 366 UTC days), grouped into ISO weeks and frequency tiers, with Pearson correlation coefficient (null under 3 active weeks or zero variance). Needs analytics:read.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "socialAccountId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "platform": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "linkedin",
+                    "bluesky",
+                    "mastodon",
+                    "threads",
+                    "instagram",
+                    "facebook",
+                    "tiktok",
+                    "youtube",
+                    "pinterest",
+                    "googleBusiness",
+                    "discord",
+                    "telegram",
+                    "slack",
+                    "snapchat"
+                  ]
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "peal",
+                    "external"
+                  ]
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": true
+        },
+        "atLeast": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stream": {
+                  "type": "string"
+                },
+                "version": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "sig": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "stream",
+                "version"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "stream": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "sig": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "stream",
+                  "version"
+                ],
+                "additionalProperties": true
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "totalWeeks": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "activeWeeks": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "averagePostsPerWeek": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "correlation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weeks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "weekStart": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "posts": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalEngagement": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "averageEngagement": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "averageEngagementRate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "totalImpressions": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "totalViews": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "weekStart",
+              "posts",
+              "totalEngagement",
+              "averageEngagement",
+              "averageEngagementRate",
+              "totalImpressions",
+              "totalViews"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "buckets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "bucket": {
+                "type": "string"
+              },
+              "minPostsPerWeek": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "maxPostsPerWeek": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "weeks": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "averageEngagement": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "averageEngagementRate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "bucket",
+              "minPostsPerWeek",
+              "maxPostsPerWeek",
+              "weeks",
+              "averageEngagement",
+              "averageEngagementRate"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "totalWeeks",
+        "activeWeeks",
+        "averagePostsPerWeek",
+        "correlation",
+        "weeks",
+        "buckets"
       ],
       "additionalProperties": true
     }
@@ -50301,7 +51580,8 @@
                 "boost.unconfirmed",
                 "boost.budget_reached",
                 "article.published",
-                "article.failed"
+                "article.failed",
+                "analytics.synced"
               ]
             }
           },
@@ -50955,7 +52235,8 @@
                             "boost.unconfirmed",
                             "boost.budget_reached",
                             "article.published",
-                            "article.failed"
+                            "article.failed",
+                            "analytics.synced"
                           ]
                         }
                       },
@@ -51495,6 +52776,7 @@
                 "boost.budget_reached",
                 "article.published",
                 "article.failed",
+                "analytics.synced",
                 "webhook.test"
               ]
             },
@@ -51699,6 +52981,7 @@
                   "boost.budget_reached",
                   "article.published",
                   "article.failed",
+                  "analytics.synced",
                   "webhook.test"
                 ]
               },

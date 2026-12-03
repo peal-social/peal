@@ -1,0 +1,133 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d5d943ad-1b00-48e3-9e95-24e77de543b0",
+  "prevIds": [
+    "558b153e-67fc-410f-9ebf-6e4b251c02be"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "posts",
+        "posts_workspace_refreshed"
+      ],
+      "writes": [
+        "s|idx|analytics.posts_workspace_refreshed",
+        "n|idx|analytics.posts_workspace_refreshed",
+        "e|idx|analytics.posts_workspace_refreshed",
+        "n|rel|analytics.posts_workspace_refreshed"
+      ],
+      "reads": [
+        "n|tbl|analytics.posts",
+        "n|sch|analytics",
+        "n|col|analytics.posts.workspace_id",
+        "n|col|analytics.posts.refreshed_at",
+        "n|col|analytics.posts.target_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "social_accounts",
+        "social_accounts_workspace_refreshed"
+      ],
+      "writes": [
+        "s|idx|analytics.social_accounts_workspace_refreshed",
+        "n|idx|analytics.social_accounts_workspace_refreshed",
+        "e|idx|analytics.social_accounts_workspace_refreshed",
+        "n|rel|analytics.social_accounts_workspace_refreshed"
+      ],
+      "reads": [
+        "n|tbl|analytics.social_accounts",
+        "n|sch|analytics",
+        "n|col|analytics.social_accounts.workspace_id",
+        "n|col|analytics.social_accounts.refreshed_at",
+        "n|col|analytics.social_accounts.social_account_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "posts",
+        "name": "posts_workspace_refreshed",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "refreshed_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "target_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "social_accounts",
+        "name": "social_accounts_workspace_refreshed",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "refreshed_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "social_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

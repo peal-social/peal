@@ -133,6 +133,70 @@ export interface Purged {
 /** The most posts a page holds. */
 export const maxPage = 500;
 
+/** Default and maximum items returned per entity type on a warehouse delta sync page. */
+export const defaultDeltaPageSize = 100;
+export const maxDeltaPageSize = 200;
+
+/** One social account whose metrics were refreshed since a delta cursor. */
+export const SocialAccountDeltaRow = Schema.Struct({
+  socialAccountId: SocialAccountId,
+  platform: Platform,
+  refreshedAt: Schema.DateTimeUtc,
+  counters: SocialAccountCounters,
+});
+export type SocialAccountDeltaRow = typeof SocialAccountDeltaRow.Type;
+
+/** High-water mark across posts and social accounts for incremental warehouse delta sync. */
+export interface DeltaWatermark {
+  readonly pAt: number;
+  readonly pId: string;
+  readonly aAt: number;
+  readonly aId: string;
+}
+
+/** One page of incremental changes since a delta cursor. */
+export const DeltaPage = Schema.Struct({
+  posts: Schema.Array(PostRow),
+  socialAccounts: Schema.Array(SocialAccountDeltaRow),
+  cursor: Cursor,
+  hasMore: Schema.Boolean,
+});
+export type DeltaPage = typeof DeltaPage.Type;
+
+export const emptyDeltaWatermark: DeltaWatermark = { pAt: 0, pId: "", aAt: 0, aId: "" };
+
+/** Encodes a delta watermark into an opaque cursor string. */
+export const encodeDeltaCursor = (watermark: DeltaWatermark): Cursor =>
+  `d1:${watermark.pAt}:${encodeURIComponent(watermark.pId)}|${watermark.aAt}:${encodeURIComponent(watermark.aId)}`;
+
+/** Decodes a delta cursor string back into its watermark, or undefined if malformed. */
+export const parseDeltaCursor = (cursor: Cursor): DeltaWatermark | undefined => {
+  if (!cursor.startsWith("d1:")) return undefined;
+  const body = cursor.slice(3);
+  const split = body.indexOf("|");
+  if (split < 1) return undefined;
+  const postPart = body.slice(0, split);
+  const accountPart = body.slice(split + 1);
+  const pColon = postPart.indexOf(":");
+  const aColon = accountPart.indexOf(":");
+  if (pColon < 1 || aColon < 1) return undefined;
+  const pAt = Number(postPart.slice(0, pColon));
+  const aAt = Number(accountPart.slice(0, aColon));
+  if (!Number.isSafeInteger(pAt) || pAt < 0 || !Number.isSafeInteger(aAt) || aAt < 0) {
+    return undefined;
+  }
+  try {
+    return {
+      pAt,
+      pId: decodeURIComponent(postPart.slice(pColon + 1)),
+      aAt,
+      aId: decodeURIComponent(accountPart.slice(aColon + 1)),
+    };
+  } catch {
+    return undefined;
+  }
+};
+
 /** A post's place in the order pages follow: when it went live, then its target. */
 export const cursorOf = (row: Pick<PostRow, "publishedAt" | "targetId">): Cursor =>
   `${DateTime.toEpochMillis(row.publishedAt)}:${row.targetId}`;
@@ -288,6 +352,34 @@ export class Snapshots extends Context.Service<
       range: Range,
     ) => Effect.Effect<Option.Option<SocialAccountHistory>>;
     readonly summary: (workspaceId: WorkspaceId, range: Range) => Effect.Effect<WorkspaceSummary>;
+    /**
+     * Incremental warehouse sync: posts and active social accounts whose
+     * `refreshedAt` advanced strictly past `after`, ordered ascending by
+     * `(refreshedAt, id)`.
+     */
+    readonly delta: (
+      workspaceId: WorkspaceId,
+      options: {
+        readonly after: DeltaWatermark | null;
+        readonly take: number;
+        readonly platform: Platform | null;
+        readonly socialAccountId: SocialAccountId | null;
+      },
+    ) => Effect.Effect<DeltaPage>;
+    /**
+     * All tracked posts in `range` matching the optional filters, together
+     * with their chronological snapshot histories (oldest first), for derived
+     * decay analysis.
+     */
+    readonly postTimelines: (
+      workspaceId: WorkspaceId,
+      filter: {
+        readonly socialAccountId: SocialAccountId | null;
+        readonly platform: Platform | null;
+        readonly source: PostSource | null;
+        readonly range: Range;
+      },
+    ) => Effect.Effect<ReadonlyArray<PostHistory>>;
   }
 >()("Analytics/Snapshots") {}
 
@@ -644,6 +736,94 @@ export const memorySnapshots = () => {
         const all = present.flatMap((entry) => published(entry.socialAccountId).flatMap(latestOf));
         return { socialAccounts: lines, totals: totalsOf(all) };
       }),
+    delta: (workspaceId, { after, take, platform, socialAccountId }) =>
+      Effect.sync(() => {
+        const mark = after ?? emptyDeltaWatermark;
+        const size = Math.min(Math.max(1, take), maxDeltaPageSize);
+        const changedPosts = [...posts.values()]
+          .filter(
+            (row): row is PostRow & { readonly refreshedAt: DateTime.Utc } =>
+              row.workspaceId === workspaceId &&
+              row.refreshedAt !== null &&
+              (platform === null || row.platform === platform) &&
+              (socialAccountId === null || row.socialAccountId === socialAccountId) &&
+              (millis(row.refreshedAt) > mark.pAt ||
+                (millis(row.refreshedAt) === mark.pAt && row.targetId > mark.pId)),
+          )
+          .sort(
+            (a, b) =>
+              millis(a.refreshedAt) - millis(b.refreshedAt) ||
+              (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0),
+          );
+        const pagePosts = changedPosts.slice(0, size);
+
+        const changedAccounts = [...socialAccounts.values()]
+          .filter(
+            (
+              entry,
+            ): entry is SocialAccountEntry & {
+              readonly refreshedAt: DateTime.Utc;
+              readonly counters: SocialAccountCounters;
+            } =>
+              entry.workspaceId === workspaceId &&
+              !entry.left &&
+              entry.refreshedAt !== null &&
+              entry.counters !== null &&
+              (platform === null || entry.platform === platform) &&
+              (socialAccountId === null || entry.socialAccountId === socialAccountId) &&
+              (millis(entry.refreshedAt) > mark.aAt ||
+                (millis(entry.refreshedAt) === mark.aAt && entry.socialAccountId > mark.aId)),
+          )
+          .sort(
+            (a, b) =>
+              millis(a.refreshedAt) - millis(b.refreshedAt) ||
+              (a.socialAccountId < b.socialAccountId
+                ? -1
+                : a.socialAccountId > b.socialAccountId
+                  ? 1
+                  : 0),
+          );
+        const pageAccounts = changedAccounts.slice(0, size).map((entry) => ({
+          socialAccountId: entry.socialAccountId,
+          platform: entry.platform,
+          refreshedAt: entry.refreshedAt,
+          counters: entry.counters,
+        }));
+
+        const lastPost = pagePosts.at(-1);
+        const lastAccount = pageAccounts.at(-1);
+        const nextMark: DeltaWatermark = {
+          pAt: lastPost === undefined ? mark.pAt : millis(lastPost.refreshedAt),
+          pId: lastPost === undefined ? mark.pId : lastPost.targetId,
+          aAt: lastAccount === undefined ? mark.aAt : millis(lastAccount.refreshedAt),
+          aId: lastAccount === undefined ? mark.aId : lastAccount.socialAccountId,
+        };
+        return {
+          posts: pagePosts,
+          socialAccounts: pageAccounts,
+          cursor: encodeDeltaCursor(nextMark),
+          hasMore: changedPosts.length > size || changedAccounts.length > size,
+        };
+      }),
+    postTimelines: (workspaceId, { socialAccountId, platform, source, range }) =>
+      Effect.sync(() =>
+        [...posts.values()]
+          .filter(
+            (row) =>
+              row.workspaceId === workspaceId &&
+              (socialAccountId === null || row.socialAccountId === socialAccountId) &&
+              (platform === null || row.platform === platform) &&
+              (source === null || row.source === source) &&
+              inRange(calendarDayOf(row.publishedAt), range),
+          )
+          .sort(byPublication)
+          .map((row) => ({
+            ...row,
+            snapshots: [...(snapshots.get(row.targetId)?.values() ?? [])].sort(
+              (a, b) => millis(a.at) - millis(b.at),
+            ),
+          })),
+      ),
   });
 };
 

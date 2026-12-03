@@ -1,5 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { Announcements } from "../Announcements.ts";
 import { Reader } from "../Reader.external.ts";
 import { same } from "../Schedule.ts";
 import { Snapshots } from "../Snapshots.ts";
@@ -39,6 +42,7 @@ export const PostRefreshLive = PostRefresh.toLayer(
     const reader = yield* Reader;
     const usage = yield* Usage;
     const snapshots = yield* Snapshots;
+    const announcements = yield* Effect.serviceOption(Announcements);
     return Effect.fn(function* ({ source, event }) {
       const targetId = source.id;
       const { workspaceId, socialAccountId, platform, platformPostId, due } = event;
@@ -95,6 +99,17 @@ export const PostRefreshLive = PostRefresh.toLayer(
       const { reply } = yield* record(found.result);
       if (found.metrics !== null && same(reply.refreshedAt, due) && !reply.removed) {
         yield* snapshots.savePost(targetId, due, found.metrics);
+        if (Option.isSome(announcements)) {
+          yield* announcements.value.synced({
+            eventId: `analytics-synced:post:${targetId}:${DateTime.toEpochMillis(due)}`,
+            workspaceId,
+            kind: "post",
+            socialAccountId,
+            platform,
+            targetId,
+            syncedAt: due,
+          });
+        }
       }
       if (claim !== null && fresh && found.result !== "counted") {
         yield* usage.giveBack({ claim, workspaceId });

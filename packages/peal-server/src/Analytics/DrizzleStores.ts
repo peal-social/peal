@@ -1,5 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, asc, count, eq, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,6 +17,10 @@ import { capDays, keptForDays } from "peal-domain-analytics/Retention";
 import {
   cursorOf,
   DayRow,
+  type DeltaWatermark,
+  emptyDeltaWatermark,
+  encodeDeltaCursor,
+  maxDeltaPageSize,
   maxPage,
   parseCursor,
   PostRow,
@@ -704,6 +708,138 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               ),
             );
             return { socialAccounts: lines, totals: addTotals(lines.map((line) => line.totals)) };
+          }),
+        delta: (workspaceId, { after, take, platform, socialAccountId }) =>
+          Effect.gen(function* () {
+            const mark = after ?? emptyDeltaWatermark;
+            const size = Math.min(Math.max(1, take), maxDeltaPageSize);
+            const postConditions: Array<SQL> = [
+              eq(posts.workspaceId, workspaceId),
+              isNotNull(posts.refreshedAt),
+            ];
+            if (platform !== null) postConditions.push(eq(posts.platform, platform));
+            if (socialAccountId !== null)
+              postConditions.push(eq(posts.socialAccountId, socialAccountId));
+            if (mark.pAt > 0 || mark.pId !== "") {
+              const markDate = dateAt(mark.pAt);
+              postConditions.push(
+                sql`(${posts.refreshedAt}, ${posts.targetId}) > (${markDate}::timestamptz, ${mark.pId})`,
+              );
+            }
+            const rawPosts = yield* run(
+              db
+                .select()
+                .from(posts)
+                .where(and(...postConditions))
+                .orderBy(asc(posts.refreshedAt), asc(posts.targetId))
+                .limit(size + 1),
+            );
+            const hasMorePosts = rawPosts.length > size;
+            const pagePosts = yield* Effect.forEach(rawPosts.slice(0, size), postRowOf);
+
+            const accountConditions: Array<SQL> = [
+              eq(socialAccounts.workspaceId, workspaceId),
+              eq(socialAccounts.left, false),
+              eq(socialAccounts.counted, true),
+              isNotNull(socialAccounts.refreshedAt),
+            ];
+            if (platform !== null) accountConditions.push(eq(socialAccounts.platform, platform));
+            if (socialAccountId !== null)
+              accountConditions.push(eq(socialAccounts.socialAccountId, socialAccountId));
+            if (mark.aAt > 0 || mark.aId !== "") {
+              const markDate = dateAt(mark.aAt);
+              accountConditions.push(
+                sql`(${socialAccounts.refreshedAt}, ${socialAccounts.socialAccountId}) > (${markDate}::timestamptz, ${mark.aId})`,
+              );
+            }
+            const rawAccounts = yield* run(
+              db
+                .select()
+                .from(socialAccounts)
+                .where(and(...accountConditions))
+                .orderBy(asc(socialAccounts.refreshedAt), asc(socialAccounts.socialAccountId))
+                .limit(size + 1),
+            );
+            const hasMoreAccounts = rawAccounts.length > size;
+            const pageAccounts = yield* Effect.forEach(rawAccounts.slice(0, size), (account) =>
+              Effect.all([
+                decodeAccountId(account.socialAccountId),
+                decodePlatform(account.platform),
+              ]).pipe(
+                Effect.map(([id, plat]) => ({
+                  socialAccountId: id,
+                  platform: plat,
+                  refreshedAt: utcOf(account.refreshedAt ?? new Date(0)),
+                  counters: {
+                    followers: account.followers,
+                    following: account.following,
+                    posts: account.posts,
+                  },
+                })),
+              ),
+            );
+
+            const lastPost = pagePosts.at(-1);
+            const lastAccount = pageAccounts.at(-1);
+            const nextMark: DeltaWatermark = {
+              pAt:
+                lastPost === undefined || lastPost.refreshedAt === null
+                  ? mark.pAt
+                  : DateTime.toEpochMillis(lastPost.refreshedAt),
+              pId: lastPost === undefined ? mark.pId : lastPost.targetId,
+              aAt:
+                lastAccount === undefined
+                  ? mark.aAt
+                  : DateTime.toEpochMillis(lastAccount.refreshedAt),
+              aId: lastAccount === undefined ? mark.aId : lastAccount.socialAccountId,
+            };
+            return {
+              posts: pagePosts,
+              socialAccounts: pageAccounts,
+              cursor: encodeDeltaCursor(nextMark),
+              hasMore: hasMorePosts || hasMoreAccounts,
+            };
+          }),
+        postTimelines: (workspaceId, { socialAccountId, platform, source, range }) =>
+          Effect.gen(function* () {
+            const conditions: Array<SQL> = [
+              eq(posts.workspaceId, workspaceId),
+              sql`${posts.publishedAt} >= ${startOf(range.from)}::timestamptz`,
+              sql`${posts.publishedAt} < ${endOf(range.to)}::timestamptz`,
+            ];
+            if (socialAccountId !== null)
+              conditions.push(eq(posts.socialAccountId, socialAccountId));
+            if (platform !== null) conditions.push(eq(posts.platform, platform));
+            if (source !== null) conditions.push(eq(posts.source, source));
+            const rawPosts = yield* run(
+              db
+                .select()
+                .from(posts)
+                .where(and(...conditions))
+                .orderBy(asc(posts.publishedAt), asc(posts.targetId)),
+            );
+            if (rawPosts.length === 0) return [];
+            const decodedPosts = yield* Effect.forEach(rawPosts, postRowOf);
+            const ids = decodedPosts.map((row) => row.targetId);
+            const rawSnaps = yield* run(
+              db
+                .select()
+                .from(snapshots)
+                .where(inArray(snapshots.targetId, ids))
+                .orderBy(asc(snapshots.targetId), asc(snapshots.at)),
+            );
+            const byTarget = new Map<string, Array<Snapshot>>();
+            for (const snap of rawSnaps) {
+              const metrics = metricsOf(snap);
+              if (metrics === null) continue;
+              const list = byTarget.get(snap.targetId) ?? [];
+              list.push({ at: utcOf(snap.at), metrics });
+              byTarget.set(snap.targetId, list);
+            }
+            return decodedPosts.map((row) => ({
+              ...row,
+              snapshots: byTarget.get(row.targetId) ?? [],
+            }));
           }),
       });
     }),

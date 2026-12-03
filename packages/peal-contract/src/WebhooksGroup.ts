@@ -124,6 +124,10 @@ export const webhookEventTypes = [
   },
   { type: "article.published", description: "An article went to its website." },
   { type: "article.failed", description: "An article did not go to its website." },
+  {
+    type: "analytics.synced",
+    description: "Fresh metrics were synced for a tracked post or social account.",
+  },
 ] as const satisfies ReadonlyArray<{ readonly type: string; readonly description: string }>;
 
 export const WebhookEventTypeSchema = Schema.Struct({

@@ -463,6 +463,103 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             respectRateLimit: true,
           });
         }),
+      )
+      .handle(
+        "delta",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const page = yield* analytics
+            .Delta(
+              {
+                ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+                ...(query.limit === undefined ? {} : { take: query.limit }),
+                ...(query.platform === undefined ? {} : { platform: query.platform }),
+                ...(query.socialAccountId === undefined
+                  ? {}
+                  : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
+              },
+              { headers: apiHeaders },
+            )
+            .pipe(answer({ InvalidDeltaCursor: () => InvalidCursor.make({}) }));
+          return {
+            posts: page.posts.map((row) => toPublicPost(row)),
+            socialAccounts: page.socialAccounts.map((account) => ({
+              socialAccountId: account.socialAccountId,
+              platform: account.platform,
+              refreshedAt: account.refreshedAt,
+              followers: account.counters.followers,
+              following: account.counters.following,
+              posts: account.counters.posts,
+            })),
+            nextCursor: page.cursor,
+            hasMore: page.hasMore,
+          };
+        }),
+      )
+      .handle(
+        "contentDecay",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const source = query.source === undefined || query.source === "all" ? null : query.source;
+          const report = yield* analytics
+            .ContentDecay(
+              {
+                from: range.from,
+                to: range.to,
+                ...(query.socialAccountId === undefined
+                  ? {}
+                  : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
+                ...(query.platform === undefined ? {} : { platform: query.platform }),
+                ...(source === null ? {} : { source }),
+              },
+              { headers: apiHeaders },
+            )
+            .pipe(answer({ InvalidRange: invalidRange }));
+          return {
+            period: range,
+            totalPosts: report.totalPosts,
+            buckets: [...report.buckets],
+          };
+        }),
+      )
+      .handle(
+        "postingFrequency",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const source = query.source === undefined || query.source === "all" ? null : query.source;
+          const report = yield* analytics
+            .PostingFrequency(
+              {
+                from: range.from,
+                to: range.to,
+                ...(query.socialAccountId === undefined
+                  ? {}
+                  : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
+                ...(query.platform === undefined ? {} : { platform: query.platform }),
+                ...(source === null ? {} : { source }),
+              },
+              { headers: apiHeaders },
+            )
+            .pipe(answer({ InvalidRange: invalidRange }));
+          return {
+            period: range,
+            totalWeeks: report.totalWeeks,
+            activeWeeks: report.activeWeeks,
+            averagePostsPerWeek: report.averagePostsPerWeek,
+            correlation: report.correlation,
+            weeks: [...report.weeks],
+            buckets: [...report.buckets],
+          };
+        }),
       );
   }),
 );

@@ -3082,6 +3082,9 @@ SUBCOMMANDS
   days                Each day from `from` to `to` (UTC days, both included, at most 366) of every social account still connected to the caller's workspace, by account then day: its followers, following and posts as read that day, and the views and reach its platform counted for it. Null where nothing told it. Needs analytics:read.
   engagement          What the posts the caller's workspace published from `from` to `to` (UTC days, both included, at most 366) gained on each of those days: the likes, comments, shares and quotes counted by the day's end beyond the day before. Every day of the range is listed, zero where nothing was gained. Needs analytics:read.
   counted-platforms   The platforms this server reads post and account metrics on: a post on another platform gets no counts. Needs analytics:read.
+  delta               Incremental delta sync for data warehouses: returns posts and active social accounts whose metrics changed since `cursor`, up to 200 per entity type (default 100), ordered by `refreshedAt` ascending, plus the next opaque `cursor` and `hasMore`. Needs analytics:read.
+  content-decay       Average post performance curve by hours and days since publish (1h through 30d) over `from` to `to` (at most 366 UTC days), computed from synced snapshots. Empty buckets or unreported metrics remain null. Needs analytics:read.
+  posting-frequency   Posts-per-week vs engagement correlation over `from` to `to` (at most 366 UTC days), grouped into ISO weeks and frequency tiers, with Pearson correlation coefficient (null under 3 active weeks or zero variance). Needs analytics:read.
 
 $ peal analytics post-snapshots --help
 DESCRIPTION
@@ -3277,6 +3280,74 @@ USAGE
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.
   --at-least json    A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal analytics delta --help
+DESCRIPTION
+  Incremental delta sync for data warehouses: returns posts and active social accounts whose metrics changed since `cursor`, up to 200 per entity type (default 100), ordered by `refreshedAt` ascending, plus the next opaque `cursor` and `hasMore`. Needs analytics:read.
+
+USAGE
+  peal analytics delta [flags]
+
+FLAGS
+  --json json                 The flags as one JSON object. Flags given as well override its fields.
+  --cursor json               A JSON value.
+  --take number               
+  --platform json             A JSON value.
+  --social-account-id json    A JSON value.
+  --at-least json             A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal analytics content-decay --help
+DESCRIPTION
+  Average post performance curve by hours and days since publish (1h through 30d) over `from` to `to` (at most 366 UTC days), computed from synced snapshots. Empty buckets or unreported metrics remain null. Needs analytics:read.
+
+USAGE
+  peal analytics content-decay [flags]
+
+FLAGS
+  --json json                 The flags as one JSON object. Flags given as well override its fields.
+  --from string               Required.
+  --to string                 Required.
+  --social-account-id json    A JSON value.
+  --platform json             A JSON value.
+  --source json               A JSON value.
+  --at-least json             A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal analytics posting-frequency --help
+DESCRIPTION
+  Posts-per-week vs engagement correlation over `from` to `to` (at most 366 UTC days), grouped into ISO weeks and frequency tiers, with Pearson correlation coefficient (null under 3 active weeks or zero variance). Needs analytics:read.
+
+USAGE
+  peal analytics posting-frequency [flags]
+
+FLAGS
+  --json json                 The flags as one JSON object. Flags given as well override its fields.
+  --from string               Required.
+  --to string                 Required.
+  --social-account-id json    A JSON value.
+  --platform json             A JSON value.
+  --source json               A JSON value.
+  --at-least json             A JSON value.
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -4059,7 +4130,7 @@ FLAGS
   --endpoint-id string     Required.
   --workspace-id string    Required.
   --event-id string        Required.
-  --type choice            (choices: post.scheduled, post.unscheduled, post.published, post.failed, post.unconfirmed, post.cancelled, post.finished, post.unpublished, post.unpublish_failed, post.edited, post.edit_failed, post.approval_requested, post.approved, post.changes_requested, social_account.connected, social_account.disconnected, social_account.reconnect_needed, social_account.disabled, social_account.enabled, social_account.expiring, media.ready, media.failed, comment.received, comment.replied, review.received, review.replied, message.received, message.sent, boost.started, boost.paused, boost.resumed, boost.stopped, boost.ended, boost.failed, boost.unconfirmed, boost.budget_reached, article.published, article.failed)
+  --type choice            (choices: post.scheduled, post.unscheduled, post.published, post.failed, post.unconfirmed, post.cancelled, post.finished, post.unpublished, post.unpublish_failed, post.edited, post.edit_failed, post.approval_requested, post.approved, post.changes_requested, social_account.connected, social_account.disconnected, social_account.reconnect_needed, social_account.disabled, social_account.enabled, social_account.expiring, media.ready, media.failed, comment.received, comment.replied, review.received, review.replied, message.received, message.sent, boost.started, boost.paused, boost.resumed, boost.stopped, boost.ended, boost.failed, boost.unconfirmed, boost.budget_reached, article.published, article.failed, analytics.synced)
   --consistency choice     (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -4197,7 +4268,7 @@ USAGE
 FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
   --endpoint-id string    
-  --type choice           (choices: post.scheduled, post.unscheduled, post.published, post.failed, post.unconfirmed, post.cancelled, post.finished, post.unpublished, post.unpublish_failed, post.edited, post.edit_failed, post.approval_requested, post.approved, post.changes_requested, social_account.connected, social_account.disconnected, social_account.reconnect_needed, social_account.disabled, social_account.enabled, social_account.expiring, media.ready, media.failed, comment.received, comment.replied, review.received, review.replied, message.received, message.sent, boost.started, boost.paused, boost.resumed, boost.stopped, boost.ended, boost.failed, boost.unconfirmed, boost.budget_reached, article.published, article.failed, webhook.test)
+  --type choice           (choices: post.scheduled, post.unscheduled, post.published, post.failed, post.unconfirmed, post.cancelled, post.finished, post.unpublished, post.unpublish_failed, post.edited, post.edit_failed, post.approval_requested, post.approved, post.changes_requested, social_account.connected, social_account.disconnected, social_account.reconnect_needed, social_account.disabled, social_account.enabled, social_account.expiring, media.ready, media.failed, comment.received, comment.replied, review.received, review.replied, message.received, message.sent, boost.started, boost.paused, boost.resumed, boost.stopped, boost.ended, boost.failed, boost.unconfirmed, boost.budget_reached, article.published, article.failed, analytics.synced, webhook.test)
   --status choice         (choices: pending, succeeded, failed)
   --resource-id string    
   --at-least json         A JSON value.

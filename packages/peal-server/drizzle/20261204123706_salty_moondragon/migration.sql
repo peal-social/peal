@@ -1,0 +1,2 @@
+CREATE INDEX "posts_workspace_refreshed" ON "analytics"."posts" ("workspace_id","refreshed_at","target_id");--> statement-breakpoint
+CREATE INDEX "social_accounts_workspace_refreshed" ON "analytics"."social_accounts" ("workspace_id","refreshed_at","social_account_id");

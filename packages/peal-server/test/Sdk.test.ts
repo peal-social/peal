@@ -7,10 +7,13 @@ import {
   adsListAccounts,
   adsListBoosts,
   adsListNetworks,
+  analyticsContentDecay,
   analyticsDailyMetrics,
   analyticsDashboard,
+  analyticsDelta,
   analyticsExternalPosts,
   analyticsFollowerStats,
+  analyticsPostingFrequency,
   analyticsPosts,
   analyticsSyncExternalPosts,
   commentsList,
@@ -414,6 +417,23 @@ describe("the TypeScript SDK", () => {
           skippedExisting: 0,
           skippedExpired: 0,
         });
+
+        const deltaRes = yield* Effect.promise(() => analyticsDelta({ client }));
+        assert.strictEqual(deltaRes.response?.status, 200);
+        assert.deepStrictEqual(deltaRes.data?.posts, []);
+        assert.strictEqual(deltaRes.data?.hasMore, false);
+
+        const decayRes = yield* Effect.promise(() =>
+          analyticsContentDecay({ client, query: { from: "2026-11-01", to: "2026-11-10" } }),
+        );
+        assert.strictEqual(decayRes.response?.status, 200);
+        assert.strictEqual(decayRes.data?.totalPosts, 0);
+
+        const freqRes = yield* Effect.promise(() =>
+          analyticsPostingFrequency({ client, query: { from: "2026-11-01", to: "2026-11-10" } }),
+        );
+        assert.strictEqual(freqRes.response?.status, 200);
+        assert.isNull(freqRes.data?.correlation);
       }).pipe(Effect.provide(served())),
     60_000,
   );

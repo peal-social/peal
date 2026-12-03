@@ -185,6 +185,13 @@ export const Subscribable = [
     failedAt: instant,
     reason: Schema.String,
   }),
+  event("analytics.synced", {
+    kind: Schema.Literals(["post", "socialAccount"]),
+    socialAccountId: SocialAccountId,
+    platform: Schema.String,
+    targetId: Schema.NullOr(PostTargetId),
+    syncedAt: instant,
+  }),
 ] as const;
 
 /** The event a member asks for on one endpoint, whatever it subscribes to. */
@@ -238,6 +245,7 @@ export const SubscribableType = Schema.Literals([
   "boost.budget_reached",
   "article.published",
   "article.failed",
+  "analytics.synced",
 ]);
 export type SubscribableType = typeof SubscribableType.Type;
 

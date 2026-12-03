@@ -76,6 +76,7 @@ export const hostAnalytics = <S, ES, RS, M, EM, RM, O, EO, RO>(
   const analytics = member.pipe(
     Layer.provideMerge(analyticsModel),
     Layer.provide(ports),
+    Layer.provide(others),
     Layer.provide(shared),
   );
   const internalClient = AnalyticsInternalApi.layerClientInProcess.pipe(Layer.provide(analytics));

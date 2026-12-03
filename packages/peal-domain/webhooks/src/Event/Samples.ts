@@ -184,6 +184,15 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
     type: "article.failed",
     data: { ...article, code: null, failedAt: at, reason: "unavailable" },
   }),
+  "analytics.synced": (at) => ({
+    type: "analytics.synced",
+    data: {
+      kind: "post",
+      ...socialAccount,
+      targetId,
+      syncedAt: at,
+    },
+  }),
 };
 
 /** A made-up event of the type, happening at `at`. */

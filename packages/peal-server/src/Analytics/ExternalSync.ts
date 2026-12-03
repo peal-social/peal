@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { RateLimited, SocialAccountNotFound } from "peal-contract/Errors";
+import { Announcements } from "peal-domain-analytics/Announcements";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import type { Platform } from "peal-domain-analytics/Platform";
 import { Unreadable } from "peal-domain-analytics/Reader.external";
@@ -121,7 +122,27 @@ export const ExternalSyncLive = Layer.effect(
     const analyticsInternal = yield* AnalyticsInternalApi.Client;
     const usage = yield* makeXUsage;
     const rateWindows = yield* RateWindows;
+    const announcements = yield* Effect.serviceOption(Announcements);
     const context = yield* Effect.context<Domain.Api.ClientKey<"analytics-internal">>();
+
+    const announcePost = (
+      workspaceId: WorkspaceId,
+      socialAccountId: SocialAccountId,
+      platform: Platform,
+      targetId: PostTargetId,
+      syncedAt: DateTime.Utc,
+    ) =>
+      Option.isSome(announcements)
+        ? announcements.value.synced({
+            eventId: `analytics-synced:post:${targetId}:${DateTime.toEpochMillis(syncedAt)}`,
+            workspaceId,
+            kind: "post",
+            socialAccountId,
+            platform,
+            targetId,
+            syncedAt,
+          })
+        : Effect.void;
 
     const syncOne = (
       account: {
@@ -275,6 +296,13 @@ export const ExternalSyncLive = Layer.effect(
           if (Option.isSome(existing)) {
             if (existing.value.source === "external" && post.metrics !== null) {
               yield* snapshots.savePost(existing.value.targetId, options.now, post.metrics);
+              yield* announcePost(
+                account.workspaceId,
+                account.socialAccountId,
+                account.platform,
+                existing.value.targetId,
+                options.now,
+              );
               updated += 1;
             } else {
               skippedExisting += 1;
@@ -303,6 +331,13 @@ export const ExternalSyncLive = Layer.effect(
             yield* snapshots.putPost(row);
             if (post.metrics !== null) {
               yield* snapshots.savePost(targetId, options.now, post.metrics);
+              yield* announcePost(
+                account.workspaceId,
+                account.socialAccountId,
+                account.platform,
+                targetId,
+                options.now,
+              );
             }
           } else {
             yield* snapshots.putPost(row);
@@ -310,6 +345,13 @@ export const ExternalSyncLive = Layer.effect(
             yield* snapshots.releasePost(targetId);
             if (post.metrics !== null) {
               yield* snapshots.savePost(targetId, options.now, post.metrics);
+              yield* announcePost(
+                account.workspaceId,
+                account.socialAccountId,
+                account.platform,
+                targetId,
+                options.now,
+              );
             }
           }
           imported += 1;

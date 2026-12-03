@@ -165,6 +165,9 @@ export const analyticsTools = [
   "Days",
   "Engagement",
   "CountedPlatforms",
+  "Delta",
+  "ContentDecay",
+  "PostingFrequency",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AnalyticsApi>>;
 
 /**

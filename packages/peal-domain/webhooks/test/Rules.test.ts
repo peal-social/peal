@@ -190,7 +190,7 @@ describe("the catalogue", () => {
       "social_account.enabled",
       "social_account.expiring",
     ]);
-    expect(SubscribableType.literals).toHaveLength(38);
+    expect(SubscribableType.literals).toHaveLength(39);
   });
 
   it("has a sample of every type that decodes as its payload", () => {

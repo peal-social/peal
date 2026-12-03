@@ -56,6 +56,8 @@ export const posts = analyticsSchema.table(
   (table) => [
     // A workspace's posts by when they went live, paged by (published_at, target_id).
     index("posts_workspace_published").on(table.workspaceId, table.publishedAt, table.targetId),
+    // Incremental delta sync by (refreshed_at, target_id).
+    index("posts_workspace_refreshed").on(table.workspaceId, table.refreshedAt, table.targetId),
     // A post's targets looked up by publishing post id.
     index("posts_workspace_post").on(table.workspaceId, table.postId),
     // A social account's posts: a return, a removal, best times.
@@ -95,7 +97,14 @@ export const socialAccounts = analyticsSchema.table(
     // Whether the counters were ever read: they may all be null when read.
     counted: boolean("counted").notNull().default(false),
   },
-  (table) => [index("social_accounts_workspace").on(table.workspaceId)],
+  (table) => [
+    index("social_accounts_workspace").on(table.workspaceId),
+    index("social_accounts_workspace_refreshed").on(
+      table.workspaceId,
+      table.refreshedAt,
+      table.socialAccountId,
+    ),
+  ],
 );
 
 /** One UTC day of a social account: the counters read that day, and the views and reach its platform dated to it. */

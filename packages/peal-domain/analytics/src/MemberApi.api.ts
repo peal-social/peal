@@ -25,6 +25,9 @@ export class MemberApi extends Domain.Api(
       "Days",
       "Engagement",
       "CountedPlatforms",
+      "Delta",
+      "ContentDecay",
+      "PostingFrequency",
     ],
   },
   {

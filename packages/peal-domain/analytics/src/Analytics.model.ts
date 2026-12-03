@@ -43,10 +43,13 @@ import {
 } from "./SocialAccount/SocialAccountSnapshots.query.ts";
 import { SocialAccountTracking } from "./SocialAccount/SocialAccountTracking.decision.ts";
 import { Comparison, ComparisonLive } from "./Workspace/Comparison.query.ts";
+import { ContentDecay, ContentDecayLive } from "./Workspace/ContentDecay.query.ts";
 import { CountedPlatforms, CountedPlatformsLive } from "./Workspace/CountedPlatforms.query.ts";
 import { Days, DaysLive } from "./Workspace/Days.query.ts";
+import { Delta, DeltaLive } from "./Workspace/Delta.query.ts";
 import { Engagement, EngagementLive } from "./Workspace/Engagement.query.ts";
 import { Erasure, ErasureLive } from "./Workspace/Erasure.policy.ts";
+import { PostingFrequency, PostingFrequencyLive } from "./Workspace/PostingFrequency.query.ts";
 import { Posts, PostsLive } from "./Workspace/Posts.query.ts";
 import { Summary, SummaryLive } from "./Workspace/Summary.query.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
@@ -87,6 +90,9 @@ export class Analytics extends Domain.Model(
       PostLikes,
       Engagement,
       CountedPlatforms,
+      Delta,
+      ContentDecay,
+      PostingFrequency,
     ],
     rewrites: [DropPost, DropSocialAccount],
     compactions: [Condense],
@@ -125,4 +131,7 @@ export const AnalyticsHandlers = Layer.mergeAll(
   EngagementLive,
   CountedPlatformsLive,
   PostLikesLive,
+  DeltaLive,
+  ContentDecayLive,
+  PostingFrequencyLive,
 );

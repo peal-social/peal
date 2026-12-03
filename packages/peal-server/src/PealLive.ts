@@ -71,6 +71,7 @@ import { PromotedPostsLive as AdsPromotedPostsLive } from "./Ads/PromotedPostsLi
 import { AdsSignInLive } from "./Ads/SignIn.ts";
 import { agentApis, hostAgent, ServerHarness } from "./Agent/Host.ts";
 import { hostAnalytics, MemoryAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
+import { AnalyticsAnnouncementsLive } from "./Analytics/Announcements.ts";
 import { ExternalSyncLive } from "./Analytics/ExternalSync.ts";
 import type { ReadClaims } from "./Analytics/ReadClaims.ts";
 import { announcingSlot } from "./Announcing.ts";
@@ -442,10 +443,11 @@ export const hostPeal = <RP = never, RS = never>(
   );
 
   // Analytics: members only read it; it reads platforms through the social accounts' gate, X's reads metered by billing.
+  const analyticsAnnouncements = AnalyticsAnnouncementsLive.pipe(Layer.provide(webhooksClient));
   const analyticsHost = hostAnalytics(
     shared,
     session,
-    Layer.mergeAll(billingClient, socialAccountsClient, vault, shared),
+    Layer.mergeAll(billingClient, socialAccountsClient, vault, analyticsAnnouncements, shared),
   );
 
   // The inbox: comments, reviews and messages, through the social accounts' gate.
@@ -650,7 +652,15 @@ export const hostPeal = <RP = never, RS = never>(
   const oauthApps = OAuthAppsStoreLive.pipe(Layer.provide(shared));
   const connectFlow = ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault, oauthApps)));
   const externalSync = ExternalSyncLive.pipe(
-    Layer.provide(Layer.mergeAll(analyticsHost.clients, platformCalls, billingClient, shared)),
+    Layer.provide(
+      Layer.mergeAll(
+        analyticsHost.clients,
+        platformCalls,
+        billingClient,
+        analyticsAnnouncements,
+        shared,
+      ),
+    ),
   );
   const clients = Layer.mergeAll(
     Layer.mergeAll(
