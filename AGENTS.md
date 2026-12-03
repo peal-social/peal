@@ -125,7 +125,6 @@ Read the relevant package/context `AGENTS.md` before changing its code or tests:
   `peal-docs`. Peal is **light-only**: no dark mode, no `dark:` classes.
 - Read [`packages/peal-docs/WRITING.md`](packages/peal-docs/WRITING.md) for voice, layout and code
   samples across docs, site and UI copy.
-- Use `.mcp.json` UI registries (shadcn/ui, 21st.dev) as inspiration only; build from `peal-ui`.
 
 ## Environments & infrastructure
 

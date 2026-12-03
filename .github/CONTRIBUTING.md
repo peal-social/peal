@@ -210,13 +210,6 @@ fast-moving frameworks Peal uses (Drizzle, Better Auth, ui-sdk and others) into
 `.local/references/` at the installed versions: read them, not memory, before
 using an API.
 
-`.mcp.json` gives agents two design references for the web app, the site and
-the docs: shadcn/ui's registry (`shadcn mcp`) and 21st.dev's component library.
-The second needs your own key from 21st.dev, exported as `TWENTYFIRST_API_KEY`
-in your shell; never commit it. It also runs Knip's MCP server
-(`@knip/mcp`), which runs Knip with the root's `knip.config.ts` and reads
-Knip's documentation.
-
 Claude Code also gets Trail-code, a map of the code and the learnings past
 sessions saved in `.trail/learnings/`. `.claude/settings.json` runs its hook
 at session start: without Trail-code installed, it shows Claude the learnings
