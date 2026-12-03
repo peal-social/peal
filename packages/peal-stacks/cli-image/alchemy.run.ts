@@ -8,7 +8,7 @@ import { readCliImageSettings } from "./src/Settings.ts";
 /**
  * The CLI image stack: `ghcr.io/peal-social/peal-cli` for one release of the
  * command line, deployed by the release workflow's `cli-image` job with its
- * own token (AGENTS.md). Its state is the run's own, on the runner: each
+ * own token (../AGENTS.md). Its state is the run's own, on the runner: each
  * release is one deploy, and nothing is ever destroyed (an image's tags
  * stay in the registry).
  */

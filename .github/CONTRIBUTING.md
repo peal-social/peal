@@ -275,7 +275,7 @@ from the TypeScript version in the status bar, or put in your
 | Stripe API mock (stripe-mock) | <http://127.0.0.1:12111>                    | any key that starts with `sk_test_`                               |
 
 It is an Alchemy stack on your Docker engine
-([`packages/peal-stacks/dev`](../packages/peal-stacks/dev/AGENTS.md)), one per
+([`packages/peal-stacks/dev`](../packages/peal-stacks/AGENTS.md)), one per
 machine. Every port listens on 127.0.0.1 only. To change one, copy
 `packages/peal-stacks/dev/.env.example` to `packages/peal-stacks/dev/.env`.
 

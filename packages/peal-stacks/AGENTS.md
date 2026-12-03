@@ -1,74 +1,48 @@
 # Stacks
 
-Peal's stacks: what runs Peal's own instance, one Nx project per folder,
-each with its own guide. Alchemy projects, one package per stack or
-tool, have replaced the Pulumi and Ansible projects (both deleted); the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
-Read the guide of the project a change touches:
+Peal's infrastructure and local-service stacks, one Nx project per folder (`peal-stacks-<name>`). Read the sub-guide of any stack you touch:
 
-- [`app/AGENTS.md`](app/AGENTS.md) (`peal-stacks-app`): the App stack,
-  Peal's server on Docker with its Postgres, the cluster's runners and the
-  collector that sends its telemetry to Axiom, on a developer's machine or
-  on one of Peal's servers.
-- [`dev/AGENTS.md`](dev/AGENTS.md) (`peal-stacks-dev`): the development
-  stack, Postgres, the S3 store, Mailpit and stripe-mock on a developer's
-  engine or CI's runner, with a state local to the checkout.
-- [`cli-image/AGENTS.md`](cli-image/AGENTS.md) (`peal-stacks-cli-image`):
-  the command line's container image on GHCR, built from each release's
-  own executables and pushed by the release workflow, with a state local
-  to that run.
-- [`account/AGENTS.md`](account/AGENTS.md) (`peal-stacks-account`): what
-  Peal's Cloudflare account holds once: the zones, Access policies and
-  Email Routing. Applied (stage `peal`, Alchemy profile `peal`): Alchemy's
-  state owns what Pulumi made.
-- [`environment/AGENTS.md`](environment/AGENTS.md)
-  (`peal-stacks-environment`): what each environment, sandbox and
-  production, has at Cloudflare: the tunnel, Access applications and R2
-  buckets. Applied (stages `sandbox` and `production`, profile `peal`).
-- [`github/AGENTS.md`](github/AGENTS.md) (`peal-stacks-github`):
-  what Peal's GitHub organisation holds besides the main repository's
-  code: the Homebrew tap (`peal-social/homebrew-tap`, with the Scoop
-  bucket), its branch rule, and the repository variables the release
-  workflow reads. Applied (stage `peal`, profile `peal`). GitHub is a
-  stack of its own, not part of the Account stack, which holds what the
-  Cloudflare account shares: one provider per stack, as each stack's
-  state and credentials follow its provider.
-- [`servers/AGENTS.md`](servers/AGENTS.md) (`peal-stacks-servers`): Peal's
-  two servers: the sandbox's Hetzner Cloud server, declared with its first
-  boot, SSH key and firewall; production's dedicated server, looked up by
-  host name, with its tags and reverse DNS, and its system configured over
-  SSH from the baseline the sandbox's first boot shares.
-- [`uptime/AGENTS.md`](uptime/AGENTS.md) (`peal-stacks-uptime`): the uptime
-  monitor and the public status page, on the sandbox's server, watching
-  production and the sandbox from outside.
-- [`telemetry/AGENTS.md`](telemetry/AGENTS.md) (`peal-stacks-telemetry`):
-  what Peal holds at Axiom, per stage: the datasets, the ingest token,
-  which the App stage of the same kind reads, the notifiers and the
-  monitors. Stages `sandbox` and `production`, profile `peal`, each with
-  its own deploy token (`.env.<stage>`, Varlock), on Axiom Cloud's paid plan.
-- [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
-  Peal's own Alchemy providers for PostHog and Resend, over the
-  `@distilled.cloud` SDKs.
+| Folder        | Nx project                | Stages                                      | State              | Notes / Guide                                                                           |
+| ------------- | ------------------------- | ------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------- |
+| `account`     | `peal-stacks-account`     | `peal`                                      | Cloudflare         | Deploy first — [`account/AGENTS.md`](account/AGENTS.md)                                 |
+| `environment` | `peal-stacks-environment` | `sandbox`, `production`                     | Cloudflare         | After `account` — [`environment/AGENTS.md`](environment/AGENTS.md)                      |
+| `servers`     | `peal-stacks-servers`     | `sandbox`, `production`                     | Cloudflare         | After `environment` (SSH tunnel) — [`servers/AGENTS.md`](servers/AGENTS.md)             |
+| `telemetry`   | `peal-stacks-telemetry`   | `sandbox`, `production`                     | Cloudflare         | Before `app` — [`telemetry/AGENTS.md`](telemetry/AGENTS.md)                             |
+| `app`         | `peal-stacks-app`         | local, `sandbox`, `production`, `self-host` | local / Cloudflare | After `environment`, `servers`, `telemetry` — [`app/AGENTS.md`](app/AGENTS.md)          |
+| `uptime`      | `peal-stacks-uptime`      | `peal`                                      | Cloudflare         | After `servers:sandbox`, `environment:sandbox` — [`uptime/AGENTS.md`](uptime/AGENTS.md) |
+| `github`      | `peal-stacks-github`      | `peal`                                      | Cloudflare         | Org repo/tap/vars (notes below)                                                         |
+| `cli-image`   | `peal-stacks-cli-image`   | `release`                                   | local              | GHCR multi-arch CLI image (notes below)                                                 |
+| `dev`         | `peal-stacks-dev`         | `local`                                     | local              | Local dev services (notes below)                                                        |
+| `providers`   | `peal-stacks-providers`   | —                                           | —                  | Custom PostHog/Resend providers — [`providers/AGENTS.md`](providers/AGENTS.md)          |
 
-A new stack or tool gets a folder and an Nx project of its own
-(`peal-stacks-<name>`), not a subfolder of another project.
+## Shared rules
 
-A secret a stack makes stays in its encrypted state, with a copy in the
-owner's Proton Pass vault where losing the state would lose data (`App
-stack · <stage>`, `app/scripts/keep-secrets.ts`), and production's
-deploy reads every setting from there through Varlock (`app/.env.production`,
-`app/scripts/production.sh`): never a copy in a file, GitHub or a chat.
-The move to the App stack carried one value from the old server, EmDash's
-key, piped from the SSH session into the owner's Proton Pass vault and
-given to the stack from there ([`app/CUTOVER.md`](app/CUTOVER.md)).
-A stack that reads settings from Proton Pass does it through Varlock
-(varlock.dev) and its Proton Pass plugin, never `pass-cli run` and a
-file of references: a `.env.schema` declares each setting (sensitive by
-default), and `.env.<stage>` holds the stage's values, plain or
-`protonPass("pass://Peal/<item>/<field>")`, with `ALCHEMY_STAGE` as the
-environment flag, which Alchemy reads too. Run a command with `varlock
-run --inject vars` (no blob of every value for the processes it starts),
-and `--filter` by tag when a command needs only some of them (the App
-stack's guide, "The settings' files"). A program that reads its settings
-through Effect's `Config` gets it generated from the schema by Varlock's
-Effect plugin, as the Telemetry stack does. `.varlock/config.json` at the
-repository's root turns Varlock's usage telemetry off.
+- **Layout:** A new stack or tool gets its own folder and Nx project (`peal-stacks-<name>`), never a subfolder of another project.
+- **Providers:** Use `alchemy` and `@alchemy.run/*` first; use `@distilled.cloud/*` only where no `@alchemy.run/*` package exists (enforced by `oxlint.effect.config.ts`).
+- **Profile & state:** Cloud/server stacks use Alchemy profile `peal` and `Cloudflare.state()` (`alchemy-state-store` Worker). Connect Cloudflare via `alchemy profile edit --profile peal --add Cloudflare` in your own terminal with Account API Token Provisioning enabled — OAuth is interactive only and fails in coding-agent sessions.
+- **Secrets & Varlock:** Never print, commit, or write secrets to files; never use `pass-cli run`. Stacks reading Proton Pass use Varlock and its Proton Pass plugin (`pass-cli login` first; `.varlock/config.json` disables Varlock telemetry):
+  - `.env.schema` declares each setting (sensitive by default); `.env.<stage>` holds plain values or `protonPass("pass://Peal/<item>/<field>")`; `ALCHEMY_STAGE` selects the stage for both Varlock and Alchemy.
+  - Run commands with `varlock run --inject vars --` (prevents `__VARLOCK_ENV` from leaking to child processes) and `--filter` by tag when a command only needs a subset. Inspect resolved values redacted with `ALCHEMY_STAGE=<stage> bunx varlock load --agent`.
+  - Programs reading settings via Effect `Config` generate them with Varlock's Effect plugin (`@generateEffectConfig`).
+- **Safety & testing:** Always `plan` before `deploy` (and `drift` where supported). Guard stateful or traffic-serving resources with `RemovalPolicy.protect()`, and rename logical IDs with `Alchemy.renamedFrom` (never by hand). Tests run against recording providers or local fakes with in-memory state — never live APIs.
+
+## Compact stack notes
+
+### `cli-image` (`peal-stacks-cli-image`)
+
+- Builds `ghcr.io/peal-social/peal-cli` (`linux/amd64`, `linux/arm64`) from release executables verified against `SHA256SUMS` with no `RUN` steps (no emulation). Multi-arch builds require Docker's containerd image store.
+- Uses `localState()` per release run (nothing to destroy). Omitting `GITHUB_ACTOR`/`GITHUB_TOKEN` runs a local dry-run without pushing.
+- GHCR package visibility (public) and repository link are manual — GitHub's API cannot set them.
+
+### `dev` (`peal-stacks-dev`)
+
+- `bun nx run peal-stacks-dev:up` / `:down` manages Postgres (`15432`), SeaweedFS (`18333`/`18888`), Mailpit (`11025`/`18025`), and stripe-mock (`12111`) on `127.0.0.1` with synthetic credentials (`.alchemy/` state).
+- Uses fixed `peal-dev-*` container/volume names (one stack per machine). `down` retains volumes (`RemovalPolicy.retain`); wipe data with `docker volume rm peal-dev-postgres peal-dev-seaweedfs peal-dev-mailpit`.
+- Keep Postgres `max_connections=400` (concurrent test runs) and Mailpit `MP_SMTP_DISABLE_RDNS` (otherwise SMTP greetings stall ~10s).
+- Never use `type: image` mounts (Docker drops them across daemon restarts). Bump pinned `devImages` digests in `src/Settings.ts` by hand — `app` imports them for local stages.
+
+### `github` (`peal-stacks-github`)
+
+- Stage `peal` only (refuses others). Manages `peal-social/homebrew-tap` (`HomebrewTap`, protected with `RemovalPolicy.protect()`), its `main` ruleset, main repo variable `CLI_NPM`, and `release` environment.
+- Pass `GITHUB_TOKEN="$(gh auth token)"` to `alchemy plan|deploy|drift --stage peal --profile peal`. Never add GitHub to the Alchemy profile (`gh-cli` copies the token into the profile file).
+- Flip `CLI_NPM` (`cliNpm` in `src/Settings.ts`) to `off` before a release if `@peal-social/cli`'s npm trusted publisher is ever removed.

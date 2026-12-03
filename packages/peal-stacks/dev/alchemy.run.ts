@@ -8,7 +8,7 @@ import { readDevSettings } from "./src/Settings.ts";
 /**
  * The development stack: Postgres, the S3 store (SeaweedFS), Mailpit and
  * the payment provider's mock on this machine's engine, their ports on
- * 127.0.0.1 (AGENTS.md). Its state is this checkout's own (`.alchemy/`).
+ * 127.0.0.1 (../AGENTS.md). Its state is this checkout's own (`.alchemy/`).
  */
 export default Alchemy.Stack(
   "Dev",
