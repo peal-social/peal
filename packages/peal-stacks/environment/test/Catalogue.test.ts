@@ -172,7 +172,7 @@ describe("the payment provider's catalogue", () => {
             unitAmountDecimal,
           })),
         );
-        // 300 account-days: 60 free, 240 at a thirtieth of $5.
+        // 300 account-days: 60 free, 240 at a thirtieth of $4.
         const tiers = price["tiers"] as ReadonlyArray<{
           readonly upTo: number | "inf";
           readonly unitAmountDecimal: string;

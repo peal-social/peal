@@ -277,8 +277,8 @@ export const rateCard: RateCard = {
       accounts: {
         bands: [
           { monthly: 0, upTo: 2 },
-          { monthly: 500, upTo: 10 },
-          { monthly: 300, upTo: 100 },
+          { monthly: 400, upTo: 10 },
+          { monthly: 200, upTo: 100 },
           { monthly: 100, upTo: null },
         ],
       },
@@ -393,7 +393,7 @@ export const partMonthAccountDays = (card: RateCard = rateCard): number =>
   pricingExamples.partMonth.allMonth * card.daysPerMonth +
   pricingExamples.partMonth.forDays.reduce((sum, days) => sum + days, 0);
 
-/** What `accounts` connected all month cost, in cents: 10 cost 4,000. */
+/** What `accounts` connected all month cost, in cents: 10 cost 3,200. */
 export const accountsMonthly = (
   accounts: number,
   currency: PriceCurrency = "usd",

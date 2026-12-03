@@ -24,8 +24,8 @@ describe(ladderOf, () => {
   it("lists the rate card's bands, from the first account, each price with the VAT shown beside", () => {
     expect(ladderOf()).toStrictEqual([
       { from: 1, monthly: { excluded: 0, included: 0 }, to: 2 },
-      { from: 3, monthly: { excluded: 500, included: 600 }, to: 10 },
-      { from: 11, monthly: { excluded: 300, included: 360 }, to: 100 },
+      { from: 3, monthly: { excluded: 400, included: 480 }, to: 10 },
+      { from: 11, monthly: { excluded: 200, included: 240 }, to: 100 },
       { from: 101, monthly: { excluded: 100, included: 120 }, to: null },
     ]);
   });
@@ -46,11 +46,11 @@ describe(nextAccountOf, () => {
     });
     expect(nextAccountOf(2)).toStrictEqual({
       position: 3,
-      price: { excluded: 500, included: 600 },
+      price: { excluded: 400, included: 480 },
     });
     expect(nextAccountOf(10)).toStrictEqual({
       position: 11,
-      price: { excluded: 300, included: 360 },
+      price: { excluded: 200, included: 240 },
     });
     expect(nextAccountOf(250)).toStrictEqual({
       position: 251,

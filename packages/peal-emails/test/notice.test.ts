@@ -279,8 +279,8 @@ describe(renderNoticeEmail, () => {
       rates: {
         bands: [
           { monthly: 0, upTo: 2 },
-          { monthly: 500, upTo: 10 },
-          { monthly: 300, upTo: 100 },
+          { monthly: 400, upTo: 10 },
+          { monthly: 200, upTo: 100 },
           { monthly: 100, upTo: null },
         ],
         currency: "usd",
@@ -295,12 +295,12 @@ describe(renderNoticeEmail, () => {
 
     expect(english.subject).toBe("Per-account pricing has started");
     expect(english.text).toContain(
-      "accounts 1 to 2 free, accounts 3 to 10 at $5.00 a month each, accounts 11 to 100 at $3.00 a month each, accounts 101 and up at $1.00 a month each, excluding tax"
+      "accounts 1 to 2 free, accounts 3 to 10 at $4.00 a month each, accounts 11 to 100 at $2.00 a month each, accounts 101 and up at $1.00 a month each, excluding tax"
     );
     expect(english.text).toContain("Nothing is charged now");
     expect(english.text).toContain("Contract number: 7K3M-9QXD-42TN");
     await expect(textOf(render(started, "fr"))).resolves.toContain(
-      "comptes 1 à 2 gratuits, comptes 3 à 10 à 5,00\u00A0$US par mois chacun"
+      "comptes 1 à 2 gratuits, comptes 3 à 10 à 4,00\u00A0$US par mois chacun"
     );
   });
 

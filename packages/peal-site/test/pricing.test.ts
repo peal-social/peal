@@ -79,13 +79,13 @@ describe("the pricing page", () => {
 
   it("pins the part month to the ladder's figures", () => {
     // 10 accounts all month and two for 7 days: 314 account-days, 10.467
-    // accounts through the ladder: 2 free, 8 at $5, 0.467 at $3.
+    // accounts through the ladder: 2 free, 8 at $4, 0.467 at $2.
     const { partMonth } = pageOf("en");
 
     expect(partMonth.accountDays).toBe("314");
     expect(partMonth.units).toBe("10.467");
-    expect(partMonth.price.excluded).toBe("$41.40");
-    expect(accountsCharge(314)).toBe(4140);
+    expect(partMonth.price.excluded).toBe("$32.93");
+    expect(accountsCharge(314)).toBe(3293);
   });
 
   it("shows each price excluding VAT and with France's VAT, labelled, in both languages", () => {
@@ -93,13 +93,13 @@ describe("the pricing page", () => {
     const fr = pageOf("fr");
 
     expect(en.ladder[1]?.price?.text).toBe(
-      "$5 excl. VAT · $6 with France's 20% VAT"
+      "$4 excl. VAT · $4.80 with France's 20% VAT"
     );
     expect(fr.ladder[1]?.price?.text).toBe(
-      `${dollars("fr", 500)} HT · ${dollars("fr", 600)} avec la TVA française de 20 %`
+      `${dollars("fr", 400)} HT · ${dollars("fr", 480)} avec la TVA française de 20 %`
     );
     expect(en.partMonth.price.text).toBe(
-      "$41.40 excl. VAT · $49.68 with France's 20% VAT"
+      "$32.93 excl. VAT · $39.516 with France's 20% VAT"
     );
     // The page says it once, after the rate card.
     expect(en.vat).toContain("French VAT of 20%");

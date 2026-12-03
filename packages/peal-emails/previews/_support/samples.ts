@@ -307,8 +307,8 @@ export const noticeSamples = {
     rates: {
       bands: [
         { monthly: 0, upTo: 2 },
-        { monthly: 500, upTo: 10 },
-        { monthly: 300, upTo: 100 },
+        { monthly: 400, upTo: 10 },
+        { monthly: 200, upTo: 100 },
         { monthly: 100, upTo: null },
       ],
       currency: "usd",

@@ -67,7 +67,7 @@ const dollars = (locale: Locale, cents: number) =>
   new Intl.NumberFormat(locale, {
     currency: "USD",
     maximumFractionDigits: 4,
-    // A whole amount without its cents ($40), any other with both ($41.40).
+    // A whole amount without its cents ($32), any other with both ($32.93).
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
     style: "currency",
   }).format(cents / 100);
