@@ -3121,6 +3121,8 @@ GLOBAL FLAGS
 SUBCOMMANDS
   request-boost       Boosts a published post on an ad account, within the monthly ceiling its owner allowed, in the account's currency. Replies what the boost commits, in which months. Needs ads:spend.
   stop-boost          Stops a boost for good: at once when nothing of it runs yet, else once the network confirms its campaign is paused. Needs ads:spend or ads:manage.
+  pause-boost         Pauses a running boost once the network confirms its campaign holds; it stays counted against the ceiling. Needs ads:spend or ads:manage.
+  resume-boost        Resumes a paused boost, once the ceiling, the owner's decision and the operator still allow it, and the network confirms its campaign runs. Needs ads:spend.
   allow-spending      Allows an ad account to spend through Peal up to a monthly ceiling in its own currency, or changes the ceiling. Owners only (ads:authorize), in their own session.
   stop-spending       Stops an ad account spending through Peal. Refused while one of its boosts runs or may run. Owners only (ads:authorize), in their own session.
   disconnect-ad-account Disconnects an ad account from the workspace. Refused while one of its boosts runs or may run; its records of money spent stay. Needs ads:manage.
@@ -3158,6 +3160,46 @@ FLAGS
   --beneficiary json              A JSON value. Required.
   --payer json                    A JSON value. Required.
   --consistency choice            (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal ads pause-boost --help
+DESCRIPTION
+  Pauses a running boost once the network confirms its campaign holds; it stays counted against the ceiling. Needs ads:spend or ads:manage.
+
+USAGE
+  peal ads pause-boost [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --boost-id string       Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal ads resume-boost --help
+DESCRIPTION
+  Resumes a paused boost, once the ceiling, the owner's decision and the operator still allow it, and the network confirms its campaign runs. Needs ads:spend.
+
+USAGE
+  peal ads resume-boost [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --boost-id string       Required.
+  --consistency choice    (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information

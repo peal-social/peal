@@ -243,24 +243,209 @@ export type AuditLogActor = {
     type: 'user' | 'apiKey';
     id: string;
 };
-export type BoostsRunningEncoded = {
-    _tag: 'BoostsRunning';
+export type CallInFlightEncoded = {
+    _tag: 'CallInFlight';
     code?: string;
     message?: string;
     requestId?: string;
 };
-export type AdAccountNotFoundEncoded = {
-    _tag: 'AdAccountNotFound';
+export type BoostNotFoundEncoded = {
+    _tag: 'BoostNotFound';
     code?: string;
     message?: string;
     requestId?: string;
-    adAccountId?: string;
+    boostId?: string;
 };
-export type CeilingEmptyEncoded = {
-    _tag: 'CeilingEmpty';
+/**
+ * Full state of a post boost, including its ceiling commitment and network objects.
+ */
+export type Boost = {
+    /**
+     * The boost id.
+     */
+    id: string;
+    /**
+     * The ad account running this boost.
+     */
+    adAccountId: string;
+    /**
+     * The promoted post id.
+     */
+    postId: string;
+    /**
+     * The promoted post target id.
+     */
+    targetId: string;
+    status: BoostStatus;
+    budget: BoostBudget;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    committed: number;
+    startsAt: string;
+    endsAt: string;
+    /**
+     * Calendar months in the account's time zone the run touches.
+     */
+    months: Array<string>;
+    /**
+     * The ad account's IANA time zone used to compute days and months.
+     */
+    timeZone: string;
+    targeting: BoostTargeting;
+    /**
+     * DSA beneficiary declared for this boost; null if none.
+     */
+    beneficiary: string | null;
+    /**
+     * DSA payer declared for this boost; null if none.
+     */
+    payer: string | null;
+    objects: BoostObjects;
+    failureReason: BoostFailureReason | null;
+    /**
+     * The ad network's coded refusal when failed; null otherwise (never raw error text).
+     */
+    failureCode: string | null;
+    /**
+     * True while a pause request is waiting for confirmation from the ad network.
+     */
+    pausing: boolean;
+    /**
+     * True while a resume request is waiting for ceiling check or network confirmation.
+     */
+    resuming: boolean;
+    /**
+     * True while a stop request is waiting for confirmation from the ad network.
+     */
+    stopping: boolean;
+    /**
+     * When the boost was first activated on the ad network; null if never activated.
+     */
+    activatedAt: string | null;
+};
+/**
+ * The coded reason a boost failed before spending.
+ */
+export type BoostFailureReason = 'accountUnusable' | 'accountSpendCap' | 'ceilingExceeded' | 'spendingOff' | 'currencyMismatch' | 'budgetTooLow' | 'postNotPromotable' | 'permissionMissing' | 'reconnectNeeded' | 'networkUnavailable' | 'refused' | 'spendingUnavailable' | 'runOver';
+/**
+ * The network object ids created for this boost.
+ */
+export type BoostObjects = {
+    /**
+     * The campaign id at the ad network; null until created.
+     */
+    campaignId: string | null;
+    /**
+     * The ad set id at the ad network; null until created.
+     */
+    adSetId: string | null;
+    /**
+     * The ad id at the ad network; null until created.
+     */
+    adId: string | null;
+};
+/**
+ * Countries and age bounds the boosted post is shown to.
+ */
+export type BoostTargeting = {
+    /**
+     * Between 1 and 25 ISO country codes.
+     */
+    countries: Array<string>;
+    /**
+     * Minimum audience age (18 to 65).
+     */
+    ageMin: number;
+    /**
+     * Maximum audience age (18 to 65).
+     */
+    ageMax: number;
+};
+/**
+ * A boost's budget in integer minor units of the account's currency: either `daily` or `lifetime`.
+ */
+export type BoostBudget = {
+    /**
+     * Daily budget: commits 175% per calendar day (capped at 7 days per Sunday–Saturday week) in every calendar month the run touches.
+     */
+    type: 'daily';
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    amount: number;
+} | {
+    /**
+     * Lifetime budget: commits its full amount in every calendar month the run touches.
+     */
+    type: 'lifetime';
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    amount: number;
+};
+/**
+ * `requested`: counted against the ceiling while objects are created paused; `active`: live and spending; `paused`: held at the network and still counted; `unconfirmed`: activation answer was lost and a person must settle it; `completed`: end date passed; `stopped`: stopped for good; `failed`: could not be placed and nothing ran.
+ */
+export type BoostStatus = 'requested' | 'active' | 'paused' | 'unconfirmed' | 'completed' | 'stopped' | 'failed';
+export type BoostPage = {
+    items: Array<BoostItem>;
+    nextCursor: string | null;
+};
+/**
+ * Summary of a boost on the workspace list.
+ */
+export type BoostItem = {
+    /**
+     * The boost id.
+     */
+    id: string;
+    /**
+     * The ad account running this boost.
+     */
+    adAccountId: string;
+    /**
+     * The promoted post id.
+     */
+    postId: string;
+    status: BoostStatus;
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    committed: number;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    startsAt: string;
+    endsAt: string;
+    requestedAt: string;
+};
+export type ManagedAdsLimitReachedEncoded = {
+    _tag: 'ManagedAdsLimitReached';
     code?: string;
     message?: string;
     requestId?: string;
+    reason?: string;
+    resetsAt?: string;
+};
+export type PostNotPromotableEncoded = {
+    _tag: 'PostNotPromotable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'notFound' | 'notPublished' | 'platform' | 'notFeedPost';
+};
+export type InvalidBoostEncoded = {
+    _tag: 'InvalidBoost';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    violations?: Array<string>;
 };
 export type CurrencyMismatchEncoded = {
     _tag: 'CurrencyMismatch';
@@ -270,11 +455,44 @@ export type CurrencyMismatchEncoded = {
     expected?: string;
     given?: string;
 };
+export type BoostExistsEncoded = {
+    _tag: 'BoostExists';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    boostId?: string;
+};
+export type CeilingExceededEncoded = {
+    _tag: 'CeilingExceeded';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    ceiling?: {
+        amount: number;
+        currency: string;
+    };
+    month?: string;
+    committed?: number;
+    requested?: number;
+};
 export type HeldElsewhereEncoded = {
     _tag: 'HeldElsewhere';
     code?: string;
     message?: string;
     requestId?: string;
+};
+export type SpendingOffEncoded = {
+    _tag: 'SpendingOff';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type AccountUnusableEncoded = {
+    _tag: 'AccountUnusable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
 };
 export type SpendingUnavailableEncoded = {
     _tag: 'SpendingUnavailable';
@@ -282,6 +500,95 @@ export type SpendingUnavailableEncoded = {
     message?: string;
     requestId?: string;
     network?: string;
+};
+export type AdAccountNotFoundEncoded = {
+    _tag: 'AdAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    adAccountId?: string;
+};
+/**
+ * The created boost and its ceiling commitment, or the dry-run validation result.
+ */
+export type BoostResult = {
+    /**
+     * True when `validateOnly: true` was sent: no boost was created and no spend was committed.
+     */
+    dryRun: boolean;
+    /**
+     * The created boost; null when `dryRun` is true.
+     */
+    boost: Boost | null;
+    /**
+     * An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value.
+     */
+    committed: number;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    /**
+     * Every calendar month of the account's time zone the run touches.
+     */
+    months: Array<string>;
+    startsAt: string;
+    endsAt: string;
+};
+/**
+ * Parameters to boost one published target of a post on a connected ad account.
+ */
+export type NewBoost = {
+    /**
+     * Optional caller-chosen boost id (1–64 letters, digits, `_` or `-`). When omitted, derived from `Idempotency-Key` or generated fresh.
+     */
+    boostId?: string;
+    /**
+     * The connected ad account id (`<network>:<id>@<workspaceId>`).
+     */
+    adAccountId: string;
+    /**
+     * The workspace's published post id.
+     */
+    postId: string;
+    /**
+     * The published target id on the post to promote (Facebook or Instagram feed post).
+     */
+    targetId: string;
+    budget: BoostBudget;
+    /**
+     * An ISO 4217 currency code in capitals (`EUR`, `USD`).
+     */
+    currency: string;
+    /**
+     * When the boost starts (UTC ISO-8601). Null, omitted, or a time in the past starts immediately.
+     */
+    startsAt?: string | null;
+    endsAt: string;
+    targeting: BoostTargeting;
+    specialAdCategory?: SpecialAdCategory;
+    beneficiary?: string | null;
+    payer?: string | null;
+    /**
+     * When true, validates plan rules, billing allowance, account/network standing, monthly ceiling, and post eligibility without creating a boost or committing spend.
+     */
+    validateOnly?: boolean;
+};
+/**
+ * The legal ad category declaration. Peal only boosts `none` and refuses regulated categories.
+ */
+export type SpecialAdCategory = 'none' | 'housing' | 'employment' | 'financialProductsServices' | 'issuesElectionsPolitics';
+export type BoostsRunningEncoded = {
+    _tag: 'BoostsRunning';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type CeilingEmptyEncoded = {
+    _tag: 'CeilingEmpty';
+    code?: string;
+    message?: string;
+    requestId?: string;
 };
 /**
  * An ad account's monthly spending ceiling and its boost commitments, when this workspace holds its spending.
@@ -920,12 +1227,6 @@ export type Schedule = {
 } | {
     type: 'nextSlot';
     queueId: string;
-};
-export type CallInFlightEncoded = {
-    _tag: 'CallInFlight';
-    code?: string;
-    message?: string;
-    requestId?: string;
 };
 export type DuplicateSocialAccountEncoded = {
     _tag: 'DuplicateSocialAccount';
@@ -5122,6 +5423,332 @@ export type AdsAllowSpendingResponses = {
     200: AdAccountSpending;
 };
 export type AdsAllowSpendingResponse = AdsAllowSpendingResponses[keyof AdsAllowSpendingResponses];
+export type AdsBoostData = {
+    body: NewBoost;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/boost';
+};
+export type AdsBoostErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's managed ads meter is paused for this month: `reason` says why and `resetsAt` says when the month resets. Nothing was reserved.
+     */
+    402: ManagedAdsLimitReachedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     */
+    409: IdempotencyKeyReusedEncoded | SpendingUnavailableEncoded | AccountUnusableEncoded | SpendingOffEncoded | HeldElsewhereEncoded | CeilingExceededEncoded | BoostExistsEncoded;
+    /**
+     * The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed. | The post target cannot be boosted: `reason` says why (`notFound`, `notPublished`, `platform`, or `notFeedPost`).
+     */
+    422: CurrencyMismatchEncoded | InvalidBoostEncoded | PostNotPromotableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AdsBoostError = AdsBoostErrors[keyof AdsBoostErrors];
+export type AdsBoostResponses = {
+    /**
+     * The created boost and its ceiling commitment, or the dry-run validation result.
+     */
+    200: BoostResult;
+};
+export type AdsBoostResponse = AdsBoostResponses[keyof AdsBoostResponses];
+export type AdsListBoostsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        /**
+         * Filter boosts to one connected ad account id.
+         */
+        adAccountId?: string;
+        /**
+         * Filter boosts to one post id.
+         */
+        postId?: string;
+    };
+    url: '/api/v1/ads/boosts';
+};
+export type AdsListBoostsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AdsListBoostsError = AdsListBoostsErrors[keyof AdsListBoostsErrors];
+export type AdsListBoostsResponses = {
+    /**
+     * BoostPage
+     */
+    200: BoostPage;
+};
+export type AdsListBoostsResponse = AdsListBoostsResponses[keyof AdsListBoostsResponses];
+export type AdsGetBoostData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The boost id.
+         */
+        boostId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/boosts/{boostId}';
+};
+export type AdsGetBoostErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No boost of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | BoostNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AdsGetBoostError = AdsGetBoostErrors[keyof AdsGetBoostErrors];
+export type AdsGetBoostResponses = {
+    /**
+     * Full state of a post boost, including its ceiling commitment and network objects.
+     */
+    200: Boost;
+};
+export type AdsGetBoostResponse = AdsGetBoostResponses[keyof AdsGetBoostResponses];
+export type AdsPauseBoostData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The boost id.
+         */
+        boostId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/boosts/{boostId}/pause';
+};
+export type AdsPauseBoostErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No boost of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | BoostNotFoundEncoded;
+    /**
+     * A call to a platform is under way for this post. Try again in a moment.
+     */
+    409: CallInFlightEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AdsPauseBoostError = AdsPauseBoostErrors[keyof AdsPauseBoostErrors];
+export type AdsPauseBoostResponses = {
+    /**
+     * Full state of a post boost, including its ceiling commitment and network objects.
+     */
+    200: Boost;
+};
+export type AdsPauseBoostResponse = AdsPauseBoostResponses[keyof AdsPauseBoostResponses];
+export type AdsResumeBoostData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The boost id.
+         */
+        boostId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/boosts/{boostId}/resume';
+};
+export type AdsResumeBoostErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No boost of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | BoostNotFoundEncoded;
+    /**
+     * A call to a platform is under way for this post. Try again in a moment.
+     */
+    409: CallInFlightEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AdsResumeBoostError = AdsResumeBoostErrors[keyof AdsResumeBoostErrors];
+export type AdsResumeBoostResponses = {
+    /**
+     * Full state of a post boost, including its ceiling commitment and network objects.
+     */
+    200: Boost;
+};
+export type AdsResumeBoostResponse = AdsResumeBoostResponses[keyof AdsResumeBoostResponses];
+export type AdsStopBoostData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The boost id.
+         */
+        boostId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/boosts/{boostId}/stop';
+};
+export type AdsStopBoostErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No boost of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | BoostNotFoundEncoded;
+    /**
+     * A call to a platform is under way for this post. Try again in a moment.
+     */
+    409: CallInFlightEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AdsStopBoostError = AdsStopBoostErrors[keyof AdsStopBoostErrors];
+export type AdsStopBoostResponses = {
+    /**
+     * Full state of a post boost, including its ceiling commitment and network objects.
+     */
+    200: Boost;
+};
+export type AdsStopBoostResponse = AdsStopBoostResponses[keyof AdsStopBoostResponses];
 export type AuditLogsListData = {
     body?: never;
     headers?: {

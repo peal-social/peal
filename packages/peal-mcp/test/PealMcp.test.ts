@@ -15,6 +15,7 @@ describe("the MCP tools", () => {
         "ads_Campaigns_ask",
         "ads_Details_get",
         "ads_Networks_ask",
+        "ads_PauseBoost_send",
         "ads_PostInsights_ask",
         "ads_Spending_get",
         "ads_StopBoost_send",

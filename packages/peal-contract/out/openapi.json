@@ -9304,6 +9304,794 @@
         "summary": "Stop spending on an ad account"
       }
     },
+    "/api/v1/ads/boost": {
+      "post": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.boost",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The created boost and its ceiling commitment, or the dry-run validation result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoostResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The workspace's managed ads meter is paused for this month: `reason` says why and `resetsAt` says when the month resets. Nothing was reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedAdsLimitReachedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SpendingUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountUnusableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SpendingOffEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HeldElsewhereEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CeilingExceededEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BoostExistsEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed. | The post target cannot be boosted: `reason` says why (`notFound`, `notPublished`, `platform`, or `notFeedPost`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CurrencyMismatchEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidBoostEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostNotPromotableEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Boosts a published Facebook or Instagram feed post on a connected ad account, committing its budget atomically against the account's monthly spending ceiling before creating objects paused and activating innermost-out. Send `Idempotency-Key` so retries never place a boost twice. Send `validateOnly: true` to run a dry-run checking plan rules, billing `managedAds` allowance, account/network standing, monthly ceiling, and post eligibility without committing spend. Needs ads:spend.",
+        "summary": "Boost a published post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBoost"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/ads/boosts": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.listBoosts",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Filter boosts to one connected ad account id."
+            },
+            "required": false
+          },
+          {
+            "name": "postId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Filter boosts to one post id."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "BoostPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoostPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists the workspace's boosts, newest first, 30 a page unless `limit` says otherwise, optionally filtered by `adAccountId` or `postId`. Needs ads:read.",
+        "summary": "List the boosts"
+      }
+    },
+    "/api/v1/ads/boosts/{boostId}": {
+      "get": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.getBoost",
+        "parameters": [
+          {
+            "name": "boostId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The boost id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full state of a post boost, including its ceiling commitment and network objects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Boost"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No boost of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BoostNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Answers one boost's full details: its order, ceiling commitment, status, created network objects, pending pause/resume/stop flags, and coded failure reason if failed. Needs ads:read.",
+        "summary": "Get a boost"
+      }
+    },
+    "/api/v1/ads/boosts/{boostId}/pause": {
+      "post": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.pauseBoost",
+        "parameters": [
+          {
+            "name": "boostId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The boost id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full state of a post boost, including its ceiling commitment and network objects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Boost"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No boost of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BoostNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A call to a platform is under way for this post. Try again in a moment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallInFlightEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Asks the ad network to pause a running boost. Its ceiling commitment stays counted whole so a later resume always fits. Idempotent when already pausing or not active. Needs ads:spend or ads:manage.",
+        "summary": "Pause a running boost"
+      }
+    },
+    "/api/v1/ads/boosts/{boostId}/resume": {
+      "post": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.resumeBoost",
+        "parameters": [
+          {
+            "name": "boostId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The boost id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full state of a post boost, including its ceiling commitment and network objects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Boost"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No boost of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BoostNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A call to a platform is under way for this post. Try again in a moment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallInFlightEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Resumes a paused boost after re-checking the monthly spending ceiling, owner authorization, operator mode, and run end time, then activating the campaign at the network. Needs ads:spend.",
+        "summary": "Resume a paused boost"
+      }
+    },
+    "/api/v1/ads/boosts/{boostId}/stop": {
+      "post": {
+        "tags": [
+          "ads"
+        ],
+        "operationId": "ads.stopBoost",
+        "parameters": [
+          {
+            "name": "boostId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The boost id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full state of a post boost, including its ceiling commitment and network objects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Boost"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No boost of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BoostNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A call to a platform is under way for this post. Try again in a moment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallInFlightEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Stops a boost permanently: immediately if nothing has run yet, otherwise once the ad network confirms its campaign is paused. Idempotent when already stopping or ended. Needs ads:spend or ads:manage.",
+        "summary": "Stop a boost for good"
+      }
+    },
     "/api/v1/audit-logs": {
       "get": {
         "tags": [
@@ -11338,13 +12126,13 @@
         ],
         "additionalProperties": false
       },
-      "BoostsRunningEncoded": {
+      "CallInFlightEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "BoostsRunning"
+              "CallInFlight"
             ]
           },
           "code": {
@@ -11362,13 +12150,13 @@
         ],
         "additionalProperties": false
       },
-      "AdAccountNotFoundEncoded": {
+      "BoostNotFoundEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "AdAccountNotFound"
+              "BoostNotFound"
             ]
           },
           "code": {
@@ -11379,23 +12167,421 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "boostId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "Boost": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The boost id."
           },
           "adAccountId": {
+            "type": "string",
+            "description": "The ad account running this boost."
+          },
+          "postId": {
+            "type": "string",
+            "description": "The promoted post id."
+          },
+          "targetId": {
+            "type": "string",
+            "description": "The promoted post target id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BoostStatus"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/BoostBudget"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "committed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "description": "A calendar month (`YYYY-MM`) in the ad account's time zone."
+            },
+            "description": "Calendar months in the account's time zone the run touches."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "The ad account's IANA time zone used to compute days and months."
+          },
+          "targeting": {
+            "$ref": "#/components/schemas/BoostTargeting"
+          },
+          "beneficiary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "DSA beneficiary declared for this boost; null if none."
+          },
+          "payer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "DSA payer declared for this boost; null if none."
+          },
+          "objects": {
+            "$ref": "#/components/schemas/BoostObjects"
+          },
+          "failureReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoostFailureReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failureCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ad network's coded refusal when failed; null otherwise (never raw error text)."
+          },
+          "pausing": {
+            "type": "boolean",
+            "description": "True while a pause request is waiting for confirmation from the ad network."
+          },
+          "resuming": {
+            "type": "boolean",
+            "description": "True while a resume request is waiting for ceiling check or network confirmation."
+          },
+          "stopping": {
+            "type": "boolean",
+            "description": "True while a stop request is waiting for confirmation from the ad network."
+          },
+          "activatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the boost was first activated on the ad network; null if never activated."
+          }
+        },
+        "required": [
+          "id",
+          "adAccountId",
+          "postId",
+          "targetId",
+          "status",
+          "budget",
+          "currency",
+          "committed",
+          "startsAt",
+          "endsAt",
+          "months",
+          "timeZone",
+          "targeting",
+          "beneficiary",
+          "payer",
+          "objects",
+          "failureReason",
+          "failureCode",
+          "pausing",
+          "resuming",
+          "stopping",
+          "activatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "Full state of a post boost, including its ceiling commitment and network objects."
+      },
+      "BoostFailureReason": {
+        "type": "string",
+        "enum": [
+          "accountUnusable",
+          "accountSpendCap",
+          "ceilingExceeded",
+          "spendingOff",
+          "currencyMismatch",
+          "budgetTooLow",
+          "postNotPromotable",
+          "permissionMissing",
+          "reconnectNeeded",
+          "networkUnavailable",
+          "refused",
+          "spendingUnavailable",
+          "runOver"
+        ],
+        "description": "The coded reason a boost failed before spending."
+      },
+      "BoostObjects": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign id at the ad network; null until created."
+          },
+          "adSetId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ad set id at the ad network; null until created."
+          },
+          "adId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ad id at the ad network; null until created."
+          }
+        },
+        "required": [
+          "campaignId",
+          "adSetId",
+          "adId"
+        ],
+        "additionalProperties": false,
+        "description": "The network object ids created for this boost."
+      },
+      "BoostTargeting": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$",
+              "description": "An ISO 3166-1 alpha-2 country code in capitals (`FR`, `US`)."
+            },
+            "minItems": 1,
+            "maxItems": 25,
+            "description": "Between 1 and 25 ISO country codes."
+          },
+          "ageMin": {
+            "type": "integer",
+            "minimum": 18,
+            "maximum": 65,
+            "description": "Minimum audience age (18 to 65)."
+          },
+          "ageMax": {
+            "type": "integer",
+            "minimum": 18,
+            "maximum": 65,
+            "description": "Maximum audience age (18 to 65)."
+          }
+        },
+        "required": [
+          "countries",
+          "ageMin",
+          "ageMax"
+        ],
+        "additionalProperties": false,
+        "description": "Countries and age bounds the boosted post is shown to."
+      },
+      "BoostBudget": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "daily"
+                ],
+                "description": "Daily budget: commits 175% per calendar day (capped at 7 days per Sunday–Saturday week) in every calendar month the run touches."
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000000,
+                "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+              }
+            },
+            "required": [
+              "type",
+              "amount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "lifetime"
+                ],
+                "description": "Lifetime budget: commits its full amount in every calendar month the run touches."
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000000,
+                "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+              }
+            },
+            "required": [
+              "type",
+              "amount"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "A boost's budget in integer minor units of the account's currency: either `daily` or `lifetime`."
+      },
+      "BoostStatus": {
+        "type": "string",
+        "enum": [
+          "requested",
+          "active",
+          "paused",
+          "unconfirmed",
+          "completed",
+          "stopped",
+          "failed"
+        ],
+        "description": "`requested`: counted against the ceiling while objects are created paused; `active`: live and spending; `paused`: held at the network and still counted; `unconfirmed`: activation answer was lost and a person must settle it; `completed`: end date passed; `stopped`: stopped for good; `failed`: could not be placed and nothing ran."
+      },
+      "BoostPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoostItem"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "BoostItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The boost id."
+          },
+          "adAccountId": {
+            "type": "string",
+            "description": "The ad account running this boost."
+          },
+          "postId": {
+            "type": "string",
+            "description": "The promoted post id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BoostStatus"
+          },
+          "committed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          },
+          "requestedAt": {
             "type": "string"
           }
         },
         "required": [
-          "_tag"
+          "id",
+          "adAccountId",
+          "postId",
+          "status",
+          "committed",
+          "currency",
+          "startsAt",
+          "endsAt",
+          "requestedAt"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Summary of a boost on the workspace list."
       },
-      "CeilingEmptyEncoded": {
+      "ManagedAdsLimitReachedEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "CeilingEmpty"
+              "ManagedAdsLimitReached"
             ]
           },
           "code": {
@@ -11406,6 +12592,75 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resetsAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PostNotPromotableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostNotPromotable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "notFound",
+              "notPublished",
+              "platform",
+              "notFeedPost"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidBoostEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidBoost"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -11443,6 +12698,88 @@
         ],
         "additionalProperties": false
       },
+      "BoostExistsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "BoostExists"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "boostId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CeilingExceededEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CeilingExceeded"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "ceiling": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "month": {
+            "type": "string"
+          },
+          "committed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "requested": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "HeldElsewhereEncoded": {
         "type": "object",
         "properties": {
@@ -11459,6 +12796,57 @@
             "type": "string"
           },
           "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SpendingOffEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SpendingOff"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AccountUnusableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AccountUnusable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
             "type": "string"
           }
         },
@@ -11486,6 +12874,240 @@
             "type": "string"
           },
           "network": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "adAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "BoostResult": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "True when `validateOnly: true` was sent: no boost was created and no spend was committed."
+          },
+          "boost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Boost"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The created boost; null when `dryRun` is true."
+          },
+          "committed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). Never a fractional value."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "description": "A calendar month (`YYYY-MM`) in the ad account's time zone."
+            },
+            "description": "Every calendar month of the account's time zone the run touches."
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dryRun",
+          "boost",
+          "committed",
+          "currency",
+          "months",
+          "startsAt",
+          "endsAt"
+        ],
+        "additionalProperties": false,
+        "description": "The created boost and its ceiling commitment, or the dry-run validation result."
+      },
+      "NewBoost": {
+        "type": "object",
+        "properties": {
+          "boostId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Optional caller-chosen boost id (1–64 letters, digits, `_` or `-`). When omitted, derived from `Idempotency-Key` or generated fresh."
+          },
+          "adAccountId": {
+            "type": "string",
+            "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+          },
+          "postId": {
+            "type": "string",
+            "description": "The workspace's published post id."
+          },
+          "targetId": {
+            "type": "string",
+            "description": "The published target id on the post to promote (Facebook or Instagram feed post)."
+          },
+          "budget": {
+            "$ref": "#/components/schemas/BoostBudget"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "description": "An ISO 4217 currency code in capitals (`EUR`, `USD`)."
+          },
+          "startsAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the boost starts (UTC ISO-8601). Null, omitted, or a time in the past starts immediately."
+          },
+          "endsAt": {
+            "type": "string"
+          },
+          "targeting": {
+            "$ref": "#/components/schemas/BoostTargeting"
+          },
+          "specialAdCategory": {
+            "$ref": "#/components/schemas/SpecialAdCategory"
+          },
+          "beneficiary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "description": "Who benefits from the ad (required by the EU Digital Services Act when targeting any EU country)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "description": "Who pays for the ad (required by the EU Digital Services Act when targeting any EU country)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validateOnly": {
+            "type": "boolean",
+            "description": "When true, validates plan rules, billing allowance, account/network standing, monthly ceiling, and post eligibility without creating a boost or committing spend."
+          }
+        },
+        "required": [
+          "adAccountId",
+          "postId",
+          "targetId",
+          "budget",
+          "currency",
+          "endsAt",
+          "targeting"
+        ],
+        "additionalProperties": false,
+        "description": "Parameters to boost one published target of a post on a connected ad account."
+      },
+      "SpecialAdCategory": {
+        "type": "string",
+        "enum": [
+          "none",
+          "housing",
+          "employment",
+          "financialProductsServices",
+          "issuesElectionsPolitics"
+        ],
+        "description": "The legal ad category declaration. Peal only boosts `none` and refuses regulated categories."
+      },
+      "BoostsRunningEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "BoostsRunning"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CeilingEmptyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CeilingEmpty"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
             "type": "string"
           }
         },
@@ -14044,30 +15666,6 @@
           }
         ],
         "description": "`now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the queue's next free time. A time up to a minute ago means now."
-      },
-      "CallInFlightEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "CallInFlight"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
       },
       "DuplicateSocialAccountEncoded": {
         "type": "object",

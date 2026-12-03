@@ -3,6 +3,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -13,21 +14,25 @@ import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
 import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
 import { Currency } from "peal-domain-ads/Money";
-import { NetworkAccountId } from "peal-domain-ads/Network";
+import { NetworkAccountId, networkOf } from "peal-domain-ads/Network";
 import { TimeZone } from "peal-domain-ads/TimeZone";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import { monthOf } from "peal-domain-billing/Period/Period.id";
 import type { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { vaultKeyOf } from "../src/Ads/ConnectionTokens.ts";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
+import { TokenVault } from "../src/SocialAccounts/TokenVault.ts";
 import { browser, origin, secretOf, signUp, slugOf } from "./accounts.ts";
 import { ports } from "./support.ts";
 
 // The public Ads API (`/api/v1/ads/*`) through HTTP alone, over fresh
 // in-memory models per test (Meta in `spend` mode, Google in `read` mode).
 
-const served = () => {
+const served = (extraConfig: Record<string, string> = {}) => {
   const host = hostPeal(
     Domain.InMemory,
     MemoryStores,
@@ -43,6 +48,7 @@ const served = () => {
           PEAL_TEST_ROUTES: "on",
           AUTH_REQUIRE_EMAIL_VERIFICATION: "false",
           INDEX_DATABASE_URL: "postgres://unused",
+          ...extraConfig,
         }),
       ),
     ),
@@ -80,7 +86,16 @@ const until = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =
     Effect.orDie,
   );
 
-const allAdsPermissions = ["ads:read", "ads:manage", "ads:spend"];
+const allAdsPermissions = [
+  "ads:read",
+  "ads:manage",
+  "ads:spend",
+  "social-accounts:read",
+  "social-accounts:connect",
+  "post:read",
+  "post:create",
+  "post:schedule",
+];
 
 const openAdsWorkspace = (name: string) =>
   Effect.gen(function* () {
@@ -113,10 +128,31 @@ const connectAdAccount = (options: {
 }) =>
   Effect.gen(function* () {
     const adsInternal = yield* AdsInternalApi.Client;
+    const vault = yield* TokenVault;
     const adAccountId = adAccountIdOf(options.workspaceId, options.networkAccountId);
     const connectionId = ConnectionId.make(
       `conn-${options.workspaceId}-${options.networkAccountId.replace(":", "-")}`,
     );
+    const network = networkOf(options.networkAccountId);
+    yield* vault
+      .save(
+        vaultKeyOf(connectionId),
+        network === "meta" ? "facebook" : "youtube",
+        { accessToken: "synthetic-ads-token", refreshToken: null },
+        "signIn",
+      )
+      .pipe(Effect.orDie);
+    yield* adsInternal
+      .RecordSignIn(
+        {
+          connectionId,
+          workspaceId: options.workspaceId,
+          network,
+          userId: options.connectedBy,
+        },
+        { consistency: "strong" },
+      )
+      .pipe(Effect.orDie);
     yield* adsInternal
       .ConnectAdAccount(
         {
@@ -132,6 +168,50 @@ const connectAdAccount = (options: {
       )
       .pipe(Effect.orDie);
     return adAccountId;
+  });
+
+/** Connects a fake social account and publishes one feed post on it. */
+const publishPost = (options: {
+  readonly name: string;
+  readonly workspaceId: WorkspaceId;
+  readonly key: Record<string, string>;
+  readonly platform?: "facebook" | "mastodon";
+}) =>
+  Effect.gen(function* () {
+    const platform = options.platform ?? "facebook";
+    const connected = yield* call(
+      "POST",
+      "/test/connect",
+      { ...options.key, "peal-workspace": options.workspaceId, origin },
+      {
+        workspaceId: options.workspaceId,
+        platform,
+        platformAccountId: `fake-${platform}-${options.name}`,
+        handle: `@${options.name}`,
+      },
+    );
+    assert.strictEqual(connected.status, 200, JSON.stringify(connected.body));
+    const socialAccountId: string = connected.body.socialAccountId;
+    yield* until(
+      call("GET", `/api/v1/social-accounts/${socialAccountId}`, options.key),
+      (read) => read.body?.status === "active",
+    );
+    const created = yield* call("POST", "/api/v1/posts", options.key, {
+      content: { parts: [{ text: `Synthetic post for ${options.name}` }] },
+      targets: [{ socialAccountId }],
+      schedule: { type: "now" },
+    });
+    assert.strictEqual(created.status, 200, JSON.stringify(created.body));
+    const finished = yield* until(
+      call("GET", `/api/v1/posts/${created.body.id}`, options.key),
+      (read) => read.body?.status === "finished",
+    );
+    assert.strictEqual(finished.body.result, "published");
+    return {
+      socialAccountId,
+      postId: finished.body.id as string,
+      targetId: finished.body.targets[0].id as string,
+    };
   });
 
 describe("the public Ads API — accounts, ceilings and networks", () => {
@@ -369,6 +449,356 @@ describe("the public Ads API — accounts, ceilings and networks", () => {
         assert.strictEqual(gone.status, 404);
         assert.deepInclude(gone.body, { code: "ad_account_not_found" });
       }).pipe(Effect.provide(served())),
+    60_000,
+  );
+});
+
+describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
+  it.live(
+    "validates plan, ceiling, and post eligibility with validateOnly: true without committing spend",
+    () =>
+      Effect.gen(function* () {
+        const { owner, workspaceId, ownerBrowser, key } = yield* openAdsWorkspace("dryrun");
+        const metaId = yield* connectAdAccount({
+          workspaceId,
+          networkAccountId: NetworkAccountId.make("meta:4001"),
+          connectedBy: owner.userId,
+          currency: "EUR",
+        });
+        const disabledMetaId = yield* connectAdAccount({
+          workspaceId,
+          networkAccountId: NetworkAccountId.make("meta:4002"),
+          connectedBy: owner.userId,
+          currency: "EUR",
+          status: "disabled",
+        });
+        const fbPost = yield* publishPost({ name: "dryrun-fb", workspaceId, key });
+        const mastodonPost = yield* publishPost({
+          name: "dryrun-masto",
+          workspaceId,
+          key,
+          platform: "mastodon",
+        });
+        const endsAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 3 }));
+        const basePayload = {
+          adAccountId: metaId,
+          postId: fbPost.postId,
+          targetId: fbPost.targetId,
+          budget: { type: "lifetime", amount: 2000 },
+          currency: "EUR",
+          endsAt,
+          targeting: { countries: ["FR"], ageMin: 21, ageMax: 55 },
+          beneficiary: "Synthetic Studio",
+          payer: "Synthetic Studio",
+          validateOnly: true,
+        };
+
+        // Spending not allowed yet -> 409 spending_off.
+        const off = yield* call("POST", "/api/v1/ads/boost", key, basePayload);
+        assert.strictEqual(off.status, 409, JSON.stringify(off.body));
+        assert.deepInclude(off.body, { code: "spending_off" });
+
+        // Disabled account -> 409 account_unusable.
+        const unusable = yield* call("POST", "/api/v1/ads/boost", key, {
+          ...basePayload,
+          adAccountId: disabledMetaId,
+        });
+        assert.strictEqual(unusable.status, 409, JSON.stringify(unusable.body));
+        assert.deepInclude(unusable.body, { code: "account_unusable", status: "disabled" });
+
+        // Authorize a 30.00 EUR (3000 cents) monthly ceiling.
+        const allowed = yield* call(
+          "PUT",
+          `/api/v1/ads/accounts/${encodeURIComponent(metaId)}/spending`,
+          ownerBrowser,
+          { ceiling: { amount: 3000, currency: "EUR" } },
+        );
+        assert.strictEqual(allowed.status, 200);
+
+        // Missing EU DSA beneficiary/payer -> 422 invalid_boost.
+        const missingDsa = yield* call("POST", "/api/v1/ads/boost", key, {
+          ...basePayload,
+          beneficiary: null,
+          payer: null,
+        });
+        assert.strictEqual(missingDsa.status, 422, JSON.stringify(missingDsa.body));
+        assert.deepInclude(missingDsa.body, {
+          code: "invalid_boost",
+          violations: ["beneficiaryRequired"],
+        });
+
+        // Exceeds ceiling (4000 > 3000) -> 409 ceiling_exceeded.
+        const tooMuch = yield* call("POST", "/api/v1/ads/boost", key, {
+          ...basePayload,
+          budget: { type: "lifetime", amount: 4000 },
+        });
+        assert.strictEqual(tooMuch.status, 409, JSON.stringify(tooMuch.body));
+        assert.deepInclude(tooMuch.body, {
+          code: "ceiling_exceeded",
+          committed: 0,
+          requested: 4000,
+        });
+        assert.deepStrictEqual(tooMuch.body.ceiling, { amount: 3000, currency: "EUR" });
+
+        // Non-promotable platform (Mastodon) -> 422 post_not_promotable.
+        const wrongPlatform = yield* call("POST", "/api/v1/ads/boost", key, {
+          ...basePayload,
+          postId: mastodonPost.postId,
+          targetId: mastodonPost.targetId,
+        });
+        assert.strictEqual(wrongPlatform.status, 422, JSON.stringify(wrongPlatform.body));
+        assert.deepInclude(wrongPlatform.body, {
+          code: "post_not_promotable",
+          reason: "platform",
+        });
+
+        // Valid dry-run succeeds with committed amount and months, committing ZERO spend.
+        const dryRun = yield* call("POST", "/api/v1/ads/boost", key, basePayload);
+        assert.strictEqual(dryRun.status, 200, JSON.stringify(dryRun.body));
+        assert.strictEqual(dryRun.body.dryRun, true);
+        assert.isNull(dryRun.body.boost);
+        assert.strictEqual(dryRun.body.committed, 2000);
+        assert.strictEqual(dryRun.body.currency, "EUR");
+        assert.isAbove(dryRun.body.months.length, 0);
+
+        // Verify zero commitments and zero boosts were persisted.
+        const accountAfter = yield* call(
+          "GET",
+          `/api/v1/ads/accounts/${encodeURIComponent(metaId)}`,
+          key,
+        );
+        assert.deepStrictEqual(accountAfter.body.spending.commitments, []);
+        const boostsAfter = yield* call("GET", "/api/v1/ads/boosts", key);
+        assert.deepStrictEqual(boostsAfter.body.items, []);
+      }).pipe(Effect.provide(served())),
+    60_000,
+  );
+
+  it.live(
+    "boosts a published post idempotently, pauses, resumes, blocks revocation while running, and stops",
+    () =>
+      Effect.gen(function* () {
+        const { owner, workspaceId, ownerBrowser, key } = yield* openAdsWorkspace("lifecycle");
+        const metaId = yield* connectAdAccount({
+          workspaceId,
+          networkAccountId: NetworkAccountId.make("meta:5001"),
+          connectedBy: owner.userId,
+          currency: "EUR",
+        });
+        // Wait for AccountLedger to index the connection before Placement reaches the network.
+        yield* until(
+          call("GET", "/api/v1/ads/accounts", key),
+          (res) =>
+            res.status === 200 &&
+            (res.body?.items ?? []).some((item: { id: string }) => item.id === metaId),
+        );
+        const fbPost = yield* publishPost({ name: "lifecycle-fb", workspaceId, key });
+        const allowed = yield* call(
+          "PUT",
+          `/api/v1/ads/accounts/${encodeURIComponent(metaId)}/spending`,
+          ownerBrowser,
+          { ceiling: { amount: 5000, currency: "EUR" } },
+        );
+        assert.strictEqual(allowed.status, 200);
+
+        const endsAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 3 }));
+        const payload = {
+          adAccountId: metaId,
+          postId: fbPost.postId,
+          targetId: fbPost.targetId,
+          budget: { type: "lifetime", amount: 2000 },
+          currency: "EUR",
+          endsAt,
+          targeting: { countries: ["FR"], ageMin: 21, ageMax: 55 },
+          beneficiary: "Synthetic Studio",
+          payer: "Synthetic Studio",
+        };
+
+        // Narrow key with only ads:spend still receives the full boost response.
+        const spendOnlySecret = yield* secretOf(owner, workspaceId, ["ads:spend"]);
+        const spendOnlyKey = { authorization: `Bearer ${spendOnlySecret}` };
+
+        const created = yield* call(
+          "POST",
+          "/api/v1/ads/boost",
+          { ...spendOnlyKey, "idempotency-key": "synthetic-boost-key" },
+          payload,
+        );
+        assert.strictEqual(created.status, 200, JSON.stringify(created.body));
+        assert.strictEqual(created.body.dryRun, false);
+        assert.strictEqual(created.body.committed, 2000);
+        const boostId: string = created.body.boost.id;
+
+        // Same Idempotency-Key + same body returns the same boost without double-committing.
+        const retried = yield* call(
+          "POST",
+          "/api/v1/ads/boost",
+          { ...spendOnlyKey, "idempotency-key": "synthetic-boost-key" },
+          payload,
+        );
+        assert.strictEqual(retried.status, 200, JSON.stringify(retried.body));
+        assert.strictEqual(retried.body.boost.id, boostId);
+
+        // Same Idempotency-Key + different body -> 409 idempotency_key_reused.
+        const reused = yield* call(
+          "POST",
+          "/api/v1/ads/boost",
+          { ...spendOnlyKey, "idempotency-key": "synthetic-boost-key" },
+          { ...payload, budget: { type: "lifetime", amount: 2500 } },
+        );
+        assert.strictEqual(reused.status, 409, JSON.stringify(reused.body));
+        assert.deepInclude(reused.body, { code: "idempotency_key_reused" });
+
+        // Caller-supplied boostId reused for a different boost -> 409 boost_exists.
+        const explicitConflict = yield* call("POST", "/api/v1/ads/boost", key, {
+          ...payload,
+          boostId,
+          budget: { type: "lifetime", amount: 2500 },
+        });
+        assert.strictEqual(explicitConflict.status, 409, JSON.stringify(explicitConflict.body));
+        assert.deepInclude(explicitConflict.body, { code: "boost_exists", boostId });
+
+        // Narrow key cannot list boosts without ads:read.
+        const forbiddenList = yield* call("GET", "/api/v1/ads/boosts", spendOnlyKey);
+        assert.strictEqual(forbiddenList.status, 403);
+        assert.deepInclude(forbiddenList.body, { code: "forbidden", permission: "ads:read" });
+
+        // Placement saga activates the boost on FakeNetwork.
+        const active = yield* until(
+          call("GET", `/api/v1/ads/boosts/${boostId}`, key),
+          (res) => res.status === 200 && res.body?.status === "active",
+        );
+        assert.isNotNull(active.body.objects.campaignId);
+        assert.isNotNull(active.body.objects.adSetId);
+        assert.isNotNull(active.body.objects.adId);
+
+        // List boosts filtered by adAccountId and postId.
+        const listed = yield* until(
+          call(
+            "GET",
+            `/api/v1/ads/boosts?adAccountId=${encodeURIComponent(metaId)}&postId=${encodeURIComponent(fbPost.postId)}`,
+            key,
+          ),
+          (res) => res.status === 200 && res.body?.items?.length === 1,
+        );
+        assert.strictEqual(listed.body.items[0].id, boostId);
+
+        // While active, stopping spending and disconnecting are both refused (409 boosts_running).
+        const stopSpendingRefused = yield* call(
+          "DELETE",
+          `/api/v1/ads/accounts/${encodeURIComponent(metaId)}/spending`,
+          ownerBrowser,
+        );
+        assert.strictEqual(stopSpendingRefused.status, 409);
+        assert.deepInclude(stopSpendingRefused.body, { code: "boosts_running" });
+
+        const disconnectRefused = yield* call(
+          "DELETE",
+          `/api/v1/ads/accounts/${encodeURIComponent(metaId)}`,
+          key,
+        );
+        assert.strictEqual(disconnectRefused.status, 409);
+        assert.deepInclude(disconnectRefused.body, { code: "boosts_running" });
+
+        // Pause -> waits for network confirmation -> paused (commitment kept whole).
+        const pauseAsked = yield* call("POST", `/api/v1/ads/boosts/${boostId}/pause`, key);
+        assert.strictEqual(pauseAsked.status, 200, JSON.stringify(pauseAsked.body));
+        const paused = yield* until(
+          call("GET", `/api/v1/ads/boosts/${boostId}`, key),
+          (res) => res.status === 200 && res.body?.status === "paused",
+        );
+        assert.strictEqual(paused.body.committed, 2000);
+
+        // Resume -> re-checks ceiling -> active.
+        const resumeAsked = yield* call("POST", `/api/v1/ads/boosts/${boostId}/resume`, key);
+        assert.strictEqual(resumeAsked.status, 200, JSON.stringify(resumeAsked.body));
+        yield* until(
+          call("GET", `/api/v1/ads/boosts/${boostId}`, key),
+          (res) => res.status === 200 && res.body?.status === "active",
+        );
+
+        // Stop -> network confirms campaign paused -> stopped.
+        const stopAsked = yield* call("POST", `/api/v1/ads/boosts/${boostId}/stop`, key);
+        assert.strictEqual(stopAsked.status, 200, JSON.stringify(stopAsked.body));
+        const stopped = yield* until(
+          call("GET", `/api/v1/ads/boosts/${boostId}`, key),
+          (res) => res.status === 200 && res.body?.status === "stopped",
+        );
+        assert.strictEqual(stopped.body.status, "stopped");
+
+        // Unknown boost -> 404 boost_not_found.
+        const missingBoost = yield* call("GET", "/api/v1/ads/boosts/nonexistent-boost", key);
+        assert.strictEqual(missingBoost.status, 404);
+        assert.deepInclude(missingBoost.body, { code: "boost_not_found" });
+      }).pipe(Effect.provide(served())),
+    60_000,
+  );
+
+  it.live(
+    "surfaces 402 managed_ads_limit_reached on both validateOnly and live boost when the managedAds meter is paused",
+    () =>
+      Effect.gen(function* () {
+        const { owner, workspaceId, ownerBrowser, key } = yield* openAdsWorkspace("metered");
+        const metaId = yield* connectAdAccount({
+          workspaceId,
+          networkAccountId: NetworkAccountId.make("meta:6001"),
+          connectedBy: owner.userId,
+          currency: "EUR",
+        });
+        const fbPost = yield* publishPost({ name: "metered-fb", workspaceId, key });
+        const allowed = yield* call(
+          "PUT",
+          `/api/v1/ads/accounts/${encodeURIComponent(metaId)}/spending`,
+          ownerBrowser,
+          { ceiling: { amount: 5000, currency: "EUR" } },
+        );
+        assert.strictEqual(allowed.status, 200);
+
+        // Exhaust the 500 managedAds included without a payment method.
+        const billing = yield* BillingInternalApi.Client;
+        const month = monthOf(yield* DateTime.now);
+        yield* billing
+          .ClaimUsage({
+            workspaceId,
+            customerId: workspaceId,
+            month,
+            meter: "managedAds",
+            units: 500,
+          })
+          .pipe(Effect.orDie);
+
+        const endsAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 3 }));
+        const payload = {
+          adAccountId: metaId,
+          postId: fbPost.postId,
+          targetId: fbPost.targetId,
+          budget: { type: "lifetime", amount: 1000 },
+          currency: "EUR",
+          endsAt,
+          targeting: { countries: ["FR"], ageMin: 21, ageMax: 55 },
+          beneficiary: "Synthetic Studio",
+          payer: "Synthetic Studio",
+        };
+
+        const dryRunRefused = yield* call("POST", "/api/v1/ads/boost", key, {
+          ...payload,
+          validateOnly: true,
+        });
+        assert.strictEqual(dryRunRefused.status, 402, JSON.stringify(dryRunRefused.body));
+        assert.deepInclude(dryRunRefused.body, {
+          code: "managed_ads_limit_reached",
+          reason: "paymentMethodRequired",
+        });
+        assert.isString(dryRunRefused.body.resetsAt);
+
+        const liveRefused = yield* call("POST", "/api/v1/ads/boost", key, payload);
+        assert.strictEqual(liveRefused.status, 402, JSON.stringify(liveRefused.body));
+        assert.deepInclude(liveRefused.body, {
+          code: "managed_ads_limit_reached",
+          reason: "paymentMethodRequired",
+        });
+        assert.isString(liveRefused.body.resetsAt);
+      }).pipe(Effect.provide(served({ STRIPE_SECRET_KEY: "sk_test_synthetic_ads_metering" }))),
     60_000,
   );
 });

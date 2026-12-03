@@ -65,7 +65,7 @@ import { InviteeAddressesLive } from "./Access/InviteeAddresses.ts";
 import { PartneringLive } from "./Access/PartneringLive.ts";
 import { type AdsStores, hostAds, MemoryAdsStores } from "./Ads/AdsHost.ts";
 import { AnnouncementsLive as AdsAnnouncementsLive } from "./Ads/Announcements.ts";
-import { ManagedAdsLive } from "./Ads/ManagedAds.ts";
+import { ManagedAds, ManagedAdsLive } from "./Ads/ManagedAds.ts";
 import { PostsLive as AdsPostsLive } from "./Ads/PostsLive.ts";
 import { PromotedPostsLive as AdsPromotedPostsLive } from "./Ads/PromotedPostsLive.ts";
 import { AdsSignInLive } from "./Ads/SignIn.ts";
@@ -680,6 +680,8 @@ export const hostPeal = <RP = never, RS = never>(
     inboxClient,
     blogsHost.clients,
     adsHost.clients,
+    // Managed ads billing room check for dry-run boost validation (`validateOnly: true`).
+    onlyThe(ManagedAds, adsHost.sweeping),
     legalClient,
     LegalApi.layerClientInProcess.pipe(Layer.provide(legal)),
     LegalStaffApi.layerClientInProcess.pipe(Layer.provide(legal)),

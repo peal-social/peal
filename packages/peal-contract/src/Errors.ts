@@ -703,3 +703,108 @@ export class BoostsRunning extends Schema.TaggedError<BoostsRunning>()(
       "A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first.",
   },
 ) {}
+
+export class BoostNotFound extends Schema.TaggedError<BoostNotFound>()(
+  "BoostNotFound",
+  { ...errorEnvelope, boostId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No boost of the workspace has this id." },
+) {}
+
+export class InvalidBoost extends Schema.TaggedError<InvalidBoost>()(
+  "InvalidBoost",
+  {
+    ...errorEnvelope,
+    /** Each broken rule, by name (`budgetEmpty`, `endsBeforeStart`, `runTooShort`, `runTooLong`, `startsTooFarAhead`, `ageRange`, `specialCategory`, `beneficiaryRequired`). */
+    violations: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.",
+  },
+) {}
+
+export class AccountUnusable extends Schema.TaggedError<AccountUnusable>()(
+  "AccountUnusable",
+  {
+    ...errorEnvelope,
+    /** The ad account's current status at its network (`disabled`, `unsettled`, `pendingReview`, `closed`, etc.). */
+    status: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first.",
+  },
+) {}
+
+export class SpendingOff extends Schema.TaggedError<SpendingOff>()(
+  "SpendingOff",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 409,
+    description:
+      "No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first.",
+  },
+) {}
+
+export class CeilingExceeded extends Schema.TaggedError<CeilingExceeded>()(
+  "CeilingExceeded",
+  {
+    ...errorEnvelope,
+    /** The ad account's monthly spending ceiling, in minor units of its currency. */
+    ceiling: Schema.optionalKey(Schema.Struct({ amount: Schema.Int, currency: Schema.String })),
+    /** The calendar month (`YYYY-MM`) of the account's time zone where the ceiling would be exceeded. */
+    month: Schema.optionalKey(Schema.String),
+    /** What existing boosts already commit in `month`, in minor units. */
+    committed: Schema.optionalKey(Schema.Int),
+    /** What this boost asks to commit in `month`, in minor units. */
+    requested: Schema.optionalKey(Schema.Int),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks.",
+  },
+) {}
+
+export class BoostExists extends Schema.TaggedError<BoostExists>()(
+  "BoostExists",
+  { ...errorEnvelope, boostId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "This boost id already names another boost. Use a new boost id.",
+  },
+) {}
+
+export class ManagedAdsLimitReached extends Schema.TaggedError<ManagedAdsLimitReached>()(
+  "ManagedAdsLimitReached",
+  {
+    ...errorEnvelope,
+    /** Billing's reason why managed ads are paused this month (such as a missing payment method or plan allowance reached). */
+    reason: Schema.optionalKey(Schema.String),
+    /** When the monthly `managedAds` billing meter resets. */
+    resetsAt: Schema.optionalKey(Schema.DateTimeUtc),
+  },
+  {
+    httpApiStatus: 402,
+    description:
+      "The workspace's managed ads meter is paused for this month: `reason` says why and `resetsAt` says when the month resets. Nothing was reserved.",
+  },
+) {}
+
+export class PostNotPromotable extends Schema.TaggedError<PostNotPromotable>()(
+  "PostNotPromotable",
+  {
+    ...errorEnvelope,
+    /** `notFound`: post or target not in workspace; `notPublished`: not live on its platform; `platform`: not Facebook or Instagram; `notFeedPost`: stories and reels cannot be boosted. */
+    reason: Schema.optionalKey(
+      Schema.Literals(["notFound", "notPublished", "platform", "notFeedPost"]),
+    ),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The post target cannot be boosted: `reason` says why (`notFound`, `notPublished`, `platform`, or `notFeedPost`).",
+  },
+) {}

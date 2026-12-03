@@ -6,13 +6,23 @@ import * as Schema from "effect/Schema";
 import { AdNetworkSchema } from "./ad-network.ts";
 import { docsLink } from "./docs-link.ts";
 import {
+  AccountUnusable,
   AdAccountNotFound,
+  BoostExists,
+  BoostNotFound,
   BoostsRunning,
+  CallInFlight,
   CeilingEmpty,
+  CeilingExceeded,
   commandHeaders,
   CurrencyMismatch,
   HeldElsewhere,
+  IdempotencyKeyReused,
+  InvalidBoost,
   InvalidCursor,
+  ManagedAdsLimitReached,
+  PostNotPromotable,
+  SpendingOff,
   SpendingUnavailable,
   workspaceErrors,
   workspaceHeaders,
@@ -25,6 +35,17 @@ import { pageOf, pageQuery } from "./Page.ts";
 
 export const maxAdAccountPageSize = 200;
 export const defaultAdAccountPageSize = 50;
+export const maxBoostPageSize = 100;
+export const defaultBoostPageSize = 30;
+/** The most countries one boost may target. */
+export const maxBoostCountries = 25;
+/** The youngest and oldest ages a boost may target (18 to 65). */
+export const minBoostAge = 18;
+export const maxBoostAge = 65;
+/** The longest run Peal accepts for a boost, in days. */
+export const maxBoostRunDays = 90;
+/** How far ahead a boost may be scheduled to start, in days. */
+export const maxBoostStartAheadDays = 30;
 /** The largest monetary amount accepted or returned, in minor units of the account's currency. */
 export const maxAdMoneyAmount = 1_000_000_000_000;
 
@@ -203,6 +224,290 @@ export const AllowSpendingSchema = Schema.Struct({
 });
 export type AllowSpendingRequest = typeof AllowSpendingSchema.Type;
 
+// --- Boosts ----------------------------------------------------------------
+
+/** Where a boost stands in its lifecycle. */
+export const BoostStatusSchema = Schema.Literals([
+  "requested",
+  "active",
+  "paused",
+  "unconfirmed",
+  "completed",
+  "stopped",
+  "failed",
+]).annotate({
+  identifier: "BoostStatus",
+  description:
+    "`requested`: counted against the ceiling while objects are created paused; `active`: live and spending; `paused`: held at the network and still counted; `unconfirmed`: activation answer was lost and a person must settle it; `completed`: end date passed; `stopped`: stopped for good; `failed`: could not be placed and nothing ran.",
+});
+export type BoostStatus = typeof BoostStatusSchema.Type;
+
+/** Why a boost failed with nothing spent. */
+export const BoostFailureReasonSchema = Schema.Literals([
+  "accountUnusable",
+  "accountSpendCap",
+  "ceilingExceeded",
+  "spendingOff",
+  "currencyMismatch",
+  "budgetTooLow",
+  "postNotPromotable",
+  "permissionMissing",
+  "reconnectNeeded",
+  "networkUnavailable",
+  "refused",
+  "spendingUnavailable",
+  "runOver",
+]).annotate({
+  identifier: "BoostFailureReason",
+  description: "The coded reason a boost failed before spending.",
+});
+export type BoostFailureReason = typeof BoostFailureReasonSchema.Type;
+
+/** A rule a boost request broke. */
+export const BoostViolationSchema = Schema.Literals([
+  "budgetEmpty",
+  "endsBeforeStart",
+  "runTooShort",
+  "runTooLong",
+  "startsTooFarAhead",
+  "ageRange",
+  "specialCategory",
+  "beneficiaryRequired",
+]).annotate({
+  identifier: "BoostViolation",
+  description: "A validation rule a boost request violated.",
+});
+export type BoostViolation = typeof BoostViolationSchema.Type;
+
+/** Special ad category declaration; Peal boosts `none` only. */
+export const SpecialAdCategorySchema = Schema.Literals([
+  "none",
+  "housing",
+  "employment",
+  "financialProductsServices",
+  "issuesElectionsPolitics",
+]).annotate({
+  identifier: "SpecialAdCategory",
+  description:
+    "The legal ad category declaration. Peal only boosts `none` and refuses regulated categories.",
+});
+export type SpecialAdCategory = typeof SpecialAdCategorySchema.Type;
+
+/** A boost's budget in integer minor units of its ad account's currency. */
+export const BoostBudgetSchema = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("daily").annotate({
+      description:
+        "Daily budget: commits 175% per calendar day (capped at 7 days per Sunday–Saturday week) in every calendar month the run touches.",
+    }),
+    amount: AdAmountSchema,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("lifetime").annotate({
+      description:
+        "Lifetime budget: commits its full amount in every calendar month the run touches.",
+    }),
+    amount: AdAmountSchema,
+  }),
+]).annotate({
+  identifier: "BoostBudget",
+  description:
+    "A boost's budget in integer minor units of the account's currency: either `daily` or `lifetime`.",
+});
+export type BoostBudget = typeof BoostBudgetSchema.Type;
+
+/** Audience targeting for a boost. */
+export const BoostTargetingSchema = Schema.Struct({
+  countries: Schema.Array(
+    Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u)).annotate({
+      description: "An ISO 3166-1 alpha-2 country code in capitals (`FR`, `US`).",
+    }),
+  )
+    .check(Schema.isMinLength(1), Schema.isMaxLength(maxBoostCountries))
+    .annotate({ description: `Between 1 and ${maxBoostCountries} ISO country codes.` }),
+  ageMin: Schema.Int.check(
+    Schema.isBetween({ minimum: minBoostAge, maximum: maxBoostAge }),
+  ).annotate({ description: `Minimum audience age (${minBoostAge} to ${maxBoostAge}).` }),
+  ageMax: Schema.Int.check(
+    Schema.isBetween({ minimum: minBoostAge, maximum: maxBoostAge }),
+  ).annotate({ description: `Maximum audience age (${minBoostAge} to ${maxBoostAge}).` }),
+}).annotate({
+  identifier: "BoostTargeting",
+  description: "Countries and age bounds the boosted post is shown to.",
+});
+export type BoostTargeting = typeof BoostTargetingSchema.Type;
+
+/** Objects created at the ad network for a boost. */
+export const BoostObjectsSchema = Schema.Struct({
+  campaignId: Schema.NullOr(Schema.String).annotate({
+    description: "The campaign id at the ad network; null until created.",
+  }),
+  adSetId: Schema.NullOr(Schema.String).annotate({
+    description: "The ad set id at the ad network; null until created.",
+  }),
+  adId: Schema.NullOr(Schema.String).annotate({
+    description: "The ad id at the ad network; null until created.",
+  }),
+}).annotate({
+  identifier: "BoostObjects",
+  description: "The network object ids created for this boost.",
+});
+export type BoostObjects = typeof BoostObjectsSchema.Type;
+
+/** Request body to boost a published post (or dry-run with `validateOnly: true`). */
+export const NewBoostSchema = Schema.Struct({
+  boostId: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/u)).annotate({
+      description:
+        "Optional caller-chosen boost id (1–64 letters, digits, `_` or `-`). When omitted, derived from `Idempotency-Key` or generated fresh.",
+    }),
+  ),
+  adAccountId: Schema.String.annotate({
+    description: "The connected ad account id (`<network>:<id>@<workspaceId>`).",
+  }),
+  postId: Schema.String.annotate({ description: "The workspace's published post id." }),
+  targetId: Schema.String.annotate({
+    description:
+      "The published target id on the post to promote (Facebook or Instagram feed post).",
+  }),
+  budget: BoostBudgetSchema,
+  currency: AdCurrencySchema,
+  startsAt: Schema.optionalKey(
+    Schema.NullOr(Schema.DateTimeUtc).annotate({
+      description:
+        "When the boost starts (UTC ISO-8601). Null, omitted, or a time in the past starts immediately.",
+    }),
+  ),
+  endsAt: Schema.DateTimeUtc.annotate({
+    description: `When the boost ends (UTC ISO-8601). Run must be at least 24 hours (strictly > 24 hours for daily budgets) and at most ${maxBoostRunDays} days.`,
+  }),
+  targeting: BoostTargetingSchema,
+  specialAdCategory: Schema.optionalKey(SpecialAdCategorySchema),
+  beneficiary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))
+    .annotate({
+      description:
+        "Who benefits from the ad (required by the EU Digital Services Act when targeting any EU country).",
+    })
+    .pipe(Schema.NullOr, Schema.optionalKey),
+  payer: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))
+    .annotate({
+      description:
+        "Who pays for the ad (required by the EU Digital Services Act when targeting any EU country).",
+    })
+    .pipe(Schema.NullOr, Schema.optionalKey),
+  validateOnly: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "When true, validates plan rules, billing allowance, account/network standing, monthly ceiling, and post eligibility without creating a boost or committing spend.",
+    }),
+  ),
+}).annotate({
+  identifier: "NewBoost",
+  description: "Parameters to boost one published target of a post on a connected ad account.",
+});
+export type NewBoost = typeof NewBoostSchema.Type;
+
+/** Full details of one boost. */
+export const BoostSchema = Schema.Struct({
+  id: Schema.String.annotate({ description: "The boost id." }),
+  adAccountId: Schema.String.annotate({ description: "The ad account running this boost." }),
+  postId: Schema.String.annotate({ description: "The promoted post id." }),
+  targetId: Schema.String.annotate({ description: "The promoted post target id." }),
+  status: BoostStatusSchema,
+  budget: BoostBudgetSchema,
+  currency: AdCurrencySchema,
+  committed: AdAmountSchema,
+  startsAt: Schema.DateTimeUtc.annotate({ description: "When the boost starts or started." }),
+  endsAt: Schema.DateTimeUtc.annotate({ description: "When the boost ends." }),
+  months: Schema.Array(
+    Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)).annotate({
+      description: "A calendar month (`YYYY-MM`) in the ad account's time zone.",
+    }),
+  ).annotate({ description: "Calendar months in the account's time zone the run touches." }),
+  timeZone: Schema.String.annotate({
+    description: "The ad account's IANA time zone used to compute days and months.",
+  }),
+  targeting: BoostTargetingSchema,
+  beneficiary: Schema.NullOr(Schema.String).annotate({
+    description: "DSA beneficiary declared for this boost; null if none.",
+  }),
+  payer: Schema.NullOr(Schema.String).annotate({
+    description: "DSA payer declared for this boost; null if none.",
+  }),
+  objects: BoostObjectsSchema,
+  failureReason: Schema.NullOr(BoostFailureReasonSchema),
+  failureCode: Schema.NullOr(Schema.String).annotate({
+    description:
+      "The ad network's coded refusal when failed; null otherwise (never raw error text).",
+  }),
+  pausing: Schema.Boolean.annotate({
+    description: "True while a pause request is waiting for confirmation from the ad network.",
+  }),
+  resuming: Schema.Boolean.annotate({
+    description:
+      "True while a resume request is waiting for ceiling check or network confirmation.",
+  }),
+  stopping: Schema.Boolean.annotate({
+    description: "True while a stop request is waiting for confirmation from the ad network.",
+  }),
+  activatedAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When the boost was first activated on the ad network; null if never activated.",
+  }),
+}).annotate({
+  identifier: "Boost",
+  description: "Full state of a post boost, including its ceiling commitment and network objects.",
+});
+export type Boost = typeof BoostSchema.Type;
+
+/** One boost row on the list. */
+export const BoostItemSchema = Schema.Struct({
+  id: Schema.String.annotate({ description: "The boost id." }),
+  adAccountId: Schema.String.annotate({ description: "The ad account running this boost." }),
+  postId: Schema.String.annotate({ description: "The promoted post id." }),
+  status: BoostStatusSchema,
+  committed: AdAmountSchema,
+  currency: AdCurrencySchema,
+  startsAt: Schema.DateTimeUtc.annotate({ description: "When the boost starts or started." }),
+  endsAt: Schema.DateTimeUtc.annotate({ description: "When the boost ends." }),
+  requestedAt: Schema.DateTimeUtc.annotate({ description: "When the boost was requested." }),
+}).annotate({
+  identifier: "BoostItem",
+  description: "Summary of a boost on the workspace list.",
+});
+export type BoostItem = typeof BoostItemSchema.Type;
+
+export const BoostPageSchema = pageOf(BoostItemSchema, "BoostPage");
+
+/** Result of requesting a boost or running a `validateOnly: true` dry-run. */
+export const BoostResultSchema = Schema.Struct({
+  dryRun: Schema.Boolean.annotate({
+    description:
+      "True when `validateOnly: true` was sent: no boost was created and no spend was committed.",
+  }),
+  boost: Schema.NullOr(BoostSchema).annotate({
+    description: "The created boost; null when `dryRun` is true.",
+  }),
+  committed: AdAmountSchema,
+  currency: AdCurrencySchema,
+  months: Schema.Array(
+    Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)).annotate({
+      description: "A calendar month (`YYYY-MM`) in the ad account's time zone.",
+    }),
+  ).annotate({ description: "Every calendar month of the account's time zone the run touches." }),
+  startsAt: Schema.DateTimeUtc.annotate({
+    description: "Effective start time (now when `startsAt` was omitted, null, or in the past).",
+  }),
+  endsAt: Schema.DateTimeUtc.annotate({ description: "Boost end time." }),
+}).annotate({
+  identifier: "BoostResult",
+  description: "The created boost and its ceiling commitment, or the dry-run validation result.",
+});
+export type BoostResult = typeof BoostResultSchema.Type;
+
+const boostIdParam = {
+  boostId: Schema.String.annotate({ description: "The boost id." }),
+};
+
 const adAccountIdParam = {
   adAccountId: Schema.String.annotate({
     description: "The connected ad account id (`<network>:<id>@<workspaceId>`).",
@@ -301,6 +606,111 @@ export class AdsGroup extends HttpApiGroup.make("ads")
         summary: "Stop spending on an ad account",
         description:
           "Stops an ad account spending through Peal. Refused while a boost on it is requested, active or unconfirmed. Stopping what is already stopped changes nothing. Owners only (ads:authorize), in their own session.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("boost", "/boost", {
+      headers: commandHeaders,
+      payload: NewBoostSchema,
+      success: BoostResultSchema,
+      error: [
+        ...workspaceErrors,
+        IdempotencyKeyReused,
+        AdAccountNotFound,
+        SpendingUnavailable,
+        AccountUnusable,
+        CurrencyMismatch,
+        InvalidBoost,
+        SpendingOff,
+        HeldElsewhere,
+        CeilingExceeded,
+        BoostExists,
+        ManagedAdsLimitReached,
+        PostNotPromotable,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Boost a published post",
+        description:
+          "Boosts a published Facebook or Instagram feed post on a connected ad account, committing its budget atomically against the account's monthly spending ceiling before creating objects paused and activating innermost-out. Send `Idempotency-Key` so retries never place a boost twice. Send `validateOnly: true` to run a dry-run checking plan rules, billing `managedAds` allowance, account/network standing, monthly ceiling, and post eligibility without committing spend. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("listBoosts", "/boosts", {
+      headers: workspaceHeaders,
+      query: {
+        ...pageQuery(maxBoostPageSize),
+        adAccountId: Schema.optionalKey(
+          Schema.String.annotate({ description: "Filter boosts to one connected ad account id." }),
+        ),
+        postId: Schema.optionalKey(
+          Schema.String.annotate({ description: "Filter boosts to one post id." }),
+        ),
+      },
+      success: BoostPageSchema,
+      error: [...workspaceErrors, InvalidCursor],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List the boosts",
+        description: `Lists the workspace's boosts, newest first, ${defaultBoostPageSize} a page unless \`limit\` says otherwise, optionally filtered by \`adAccountId\` or \`postId\`. Needs ads:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getBoost", "/boosts/:boostId", {
+      headers: workspaceHeaders,
+      params: boostIdParam,
+      success: BoostSchema,
+      error: [...workspaceErrors, BoostNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get a boost",
+        description:
+          "Answers one boost's full details: its order, ceiling commitment, status, created network objects, pending pause/resume/stop flags, and coded failure reason if failed. Needs ads:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("pauseBoost", "/boosts/:boostId/pause", {
+      headers: commandHeaders,
+      params: boostIdParam,
+      success: BoostSchema,
+      error: [...workspaceErrors, BoostNotFound, CallInFlight],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Pause a running boost",
+        description:
+          "Asks the ad network to pause a running boost. Its ceiling commitment stays counted whole so a later resume always fits. Idempotent when already pausing or not active. Needs ads:spend or ads:manage.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("resumeBoost", "/boosts/:boostId/resume", {
+      headers: commandHeaders,
+      params: boostIdParam,
+      success: BoostSchema,
+      error: [...workspaceErrors, BoostNotFound, CallInFlight],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Resume a paused boost",
+        description:
+          "Resumes a paused boost after re-checking the monthly spending ceiling, owner authorization, operator mode, and run end time, then activating the campaign at the network. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("stopBoost", "/boosts/:boostId/stop", {
+      headers: commandHeaders,
+      params: boostIdParam,
+      success: BoostSchema,
+      error: [...workspaceErrors, BoostNotFound, CallInFlight],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Stop a boost for good",
+        description:
+          "Stops a boost permanently: immediately if nothing has run yet, otherwise once the ad network confirms its campaign is paused. Idempotent when already stopping or ended. Needs ads:spend or ads:manage.",
       }),
     ),
   )

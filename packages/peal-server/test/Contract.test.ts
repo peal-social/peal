@@ -8,6 +8,9 @@ import { retentionPeriods } from "peal-contract/data-processing";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
 import * as Webhooks from "peal-contract/WebhooksGroup";
 import { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
+import { FailureReason } from "peal-domain-ads/Boost/BoostState";
+import { maxRunDays, maxStartAheadDays, Violation } from "peal-domain-ads/Boost/Plan";
+import { maxAge, maxCountries, minAge, SpecialAdCategory } from "peal-domain-ads/Boost/Targeting";
 import { Standing } from "peal-domain-ads/Ceiling/CeilingState";
 import { Mode } from "peal-domain-ads/Mode";
 import { maxAmount } from "peal-domain-ads/Money";
@@ -135,11 +138,28 @@ describe("the contract keeps the models' promises", () => {
     });
   });
 
-  it("the ads' networks, statuses, standings and money limits", () => {
+  it("the ads' networks, statuses, standings, boost rules and money limits", () => {
     expect(AdNetworkSchema.literals).toStrictEqual(Network.literals);
     expect(Ads.AdNetworkModeSchema.literals).toStrictEqual(Mode.literals);
     expect(Ads.AdAccountStatusSchema.literals).toStrictEqual(AccountStatus.literals);
     expect(Ads.AdCommitmentStandingSchema.literals).toStrictEqual(Standing.literals);
-    expect(Ads.maxAdMoneyAmount).toBe(maxAmount);
+    expect(Ads.BoostFailureReasonSchema.literals).toStrictEqual(FailureReason.literals);
+    expect(Ads.BoostViolationSchema.literals).toStrictEqual(Violation.literals);
+    expect(Ads.SpecialAdCategorySchema.literals).toStrictEqual(SpecialAdCategory.literals);
+    expect({
+      maxAdMoneyAmount: Ads.maxAdMoneyAmount,
+      maxBoostCountries: Ads.maxBoostCountries,
+      minBoostAge: Ads.minBoostAge,
+      maxBoostAge: Ads.maxBoostAge,
+      maxBoostRunDays: Ads.maxBoostRunDays,
+      maxBoostStartAheadDays: Ads.maxBoostStartAheadDays,
+    }).toStrictEqual({
+      maxAdMoneyAmount: maxAmount,
+      maxBoostCountries: maxCountries,
+      minBoostAge: minAge,
+      maxBoostAge: maxAge,
+      maxBoostRunDays: maxRunDays,
+      maxBoostStartAheadDays: maxStartAheadDays,
+    });
   });
 });

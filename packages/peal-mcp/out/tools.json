@@ -39393,6 +39393,168 @@
     }
   },
   {
+    "name": "ads_PauseBoost_send",
+    "description": "Pauses a running boost once the network confirms its campaign holds; it stays counted against the ceiling. Needs ads:spend or ads:manage.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "commandId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "boostId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          "required": [
+            "boostId"
+          ],
+          "additionalProperties": true
+        },
+        "consistency": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "strong",
+                "eventual"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "reply": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "Requested",
+                "Active",
+                "Paused",
+                "Unconfirmed",
+                "Completed",
+                "Stopped",
+                "Failed"
+              ]
+            },
+            "pausing": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "status",
+            "pausing"
+          ],
+          "additionalProperties": true
+        },
+        "stream": {
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stream": {
+                "type": "string"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "sig": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "stream",
+              "version"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "sig": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "reply",
+        "stream",
+        "version",
+        "commits"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
     "name": "ads_Account_get",
     "description": "Get the current Account of a key. An ad account connected to the workspace, as its network last described it. Needs ads:read.",
     "annotations": {

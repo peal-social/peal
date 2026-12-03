@@ -163,10 +163,12 @@ export const analyticsTools = [
 
 /**
  * What an agent gets of ads: the ad accounts, their spending, the boosts
- * and their campaigns and numbers, and stopping a boost. Spending (a boost, allowing an
- * account to spend) and disconnecting are a person's.
+ * and their campaigns and numbers, and pausing or stopping a boost. Spending
+ * (a boost, resuming a boost, allowing an account to spend) and disconnecting
+ * are a person's.
  */
 export const adsTools = [
+  "PauseBoost",
   "StopBoost",
   "Account.get",
   "Spending.get",

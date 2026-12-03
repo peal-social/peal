@@ -4,6 +4,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import {
   adsListAccounts,
+  adsListBoosts,
   adsListNetworks,
   createPeal,
   postsCreate,
@@ -114,6 +115,10 @@ describe("the TypeScript SDK", () => {
         const adAccounts = yield* Effect.promise(() => adsListAccounts({ client }));
         assert.strictEqual(adAccounts.response?.status, 200, JSON.stringify(adAccounts.error));
         assert.deepStrictEqual(adAccounts.data?.items, []);
+
+        const boosts = yield* Effect.promise(() => adsListBoosts({ client }));
+        assert.strictEqual(boosts.response?.status, 200, JSON.stringify(boosts.error));
+        assert.deepStrictEqual(boosts.data?.items, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

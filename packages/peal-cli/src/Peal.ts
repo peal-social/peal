@@ -198,13 +198,15 @@ export const analyticsCommands = [
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AnalyticsApi>>;
 
 /**
- * What `peal ads` gives: boosting a post and stopping a boost, allowing and
- * stopping an ad account's spending (an owner in their own session), taking
- * an ad account off, and the reads. Connecting an ad account goes through
- * the network's sign-in in a browser.
+ * What `peal ads` gives: boosting a post, pausing, resuming and stopping a
+ * boost, allowing and stopping an ad account's spending (an owner in their
+ * own session), taking an ad account off, and the reads. Connecting an ad
+ * account goes through the network's sign-in in a browser.
  */
 export const adsCommands = [
   "RequestBoost",
+  "PauseBoost",
+  "ResumeBoost",
   "StopBoost",
   "AllowSpending",
   "StopSpending",
