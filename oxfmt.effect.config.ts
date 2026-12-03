@@ -1,11 +1,9 @@
-import { defineConfig } from "oxfmt";
-
 // The format of the packages built on Alchemy and Effect (`alchemyPackages`
 // in oxfmt.config.ts): Alchemy's own repository's oxfmt settings, as they are.
 // Their TypeScript only: the JSON and YAML there keep the root's format or
 // their tools' (the contract's `out/openapi.json`, the servers' cloud-init
 // templates).
-export default defineConfig({
+export default {
   semi: true,
   singleQuote: false,
   tabWidth: 2,
@@ -35,4 +33,4 @@ export default defineConfig({
     "packages/peal-server/src/Migrations.generated.ts",
     "packages/peal-server/src/Auth/AuthSchema.ts",
   ],
-});
+};

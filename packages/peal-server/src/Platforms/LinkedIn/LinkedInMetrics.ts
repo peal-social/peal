@@ -80,7 +80,12 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
           : Effect.fail(PutOff.make());
 
     /** A post's statistics: a share's through the SDK, a `ugcPost`'s by hand. */
-    const statisticsOf = (call: ReadCall, page: string, urn: string, list: "shares" | "ugcPosts") =>
+    const statisticsOf = (
+      call: ReadCall,
+      page: string,
+      urn: string,
+      list: "shares" | "ugcPosts",
+    ) =>
       list === "shares"
         ? findOrganizationalEntityShareStatisticsByOrganizationalEntity({
             organizationalEntity: page,

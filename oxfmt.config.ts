@@ -1,4 +1,3 @@
-import { defineConfig } from "oxfmt";
 import ultracite from "ultracite/oxfmt";
 
 // Generated files and the reference clones in .local stay as their tools wrote
@@ -53,7 +52,7 @@ export const alchemyPackages = [
 // scripts and CI leave out.
 export const parked = ["packages/peal-load/**"];
 
-export default defineConfig({
+export default {
   ...ultracite,
   ignorePatterns: [
     ...(ultracite.ignorePatterns ?? []),
@@ -70,4 +69,4 @@ export default defineConfig({
   ],
   // Keep prose wrapped as written rather than joining each paragraph into one line.
   proseWrap: "preserve",
-});
+};

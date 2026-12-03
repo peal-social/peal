@@ -22,14 +22,12 @@ export const MailingLive = Mailing.toLayer(
     return Effect.fn(function* ({ source, event }) {
       for (const reader of event.readers) {
         if (!reader.email) continue;
-        yield* (
-          outboxes
-            .send(QueueNotice.make({ userId: reader.userId, noticeId: source.id }), {
-              commandId: `queue:${source.id}:${reader.userId}`,
-            })
-            // The id was applied when the policy first ran: the notice is queued.
-            .pipe(Effect.catchTag("CommandIdReused", () => Effect.void))
-        );
+        yield* outboxes
+          .send(QueueNotice.make({ userId: reader.userId, noticeId: source.id }), {
+            commandId: `queue:${source.id}:${reader.userId}`,
+          })
+          // The id was applied when the policy first ran: the notice is queued.
+          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
       }
     });
   }),

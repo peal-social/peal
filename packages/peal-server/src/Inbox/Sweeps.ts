@@ -285,19 +285,17 @@ export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now:
         if (fact._tag === "None" && !read.complete) continue;
         const shown =
           fact._tag === "Some" && fact.value.locationReply?.trim() === doubt.text.trim();
-        yield* (
-          inbox
-            .SettleReviewReply(
-              { reviewId: doubt.reviewId, replyId: doubt.replyId, shown, readStartedAt: now },
-              { commandId: `settle:${doubt.replyId}:${iso(now)}` },
-            )
-            // An id this sweep's earlier run sent, with what it read then: that settlement is recorded.
-            .pipe(
-              Effect.catchTag("CommandIdReused", () => Effect.void),
-              Effect.orDie,
-              Effect.provide(context),
-            )
-        );
+        yield* inbox
+          .SettleReviewReply(
+            { reviewId: doubt.reviewId, replyId: doubt.replyId, shown, readStartedAt: now },
+            { commandId: `settle:${doubt.replyId}:${iso(now)}` },
+          )
+          // An id this sweep's earlier run sent, with what it read then: that settlement is recorded.
+          .pipe(
+            Effect.catchTag("CommandIdReused", () => Effect.void),
+            Effect.orDie,
+            Effect.provide(context),
+          );
       }
       let latest: DateTime.Utc | null = null;
       for (const review of reviews) {

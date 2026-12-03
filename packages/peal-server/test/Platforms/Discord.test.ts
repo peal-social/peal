@@ -213,7 +213,7 @@ describe("Discord", () => {
         const platformPostId = live._tag === "Live" ? live.platformPostId : "";
         yield* (
           adapter.edit?.({ grant, platformPostId, resumed: false, text: "Edited, synthetic" }) ??
-          Effect.void
+            Effect.void
         );
         assert.strictEqual(discord.messages()[0]?.content, "Edited, synthetic");
         assert.deepStrictEqual(

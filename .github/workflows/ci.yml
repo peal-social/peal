@@ -32,56 +32,116 @@ env:
   NX_MAX_CACHE_SIZE: 1GB
 
 jobs:
-  # Root script tests and PR release/contract guards (SDK staleness, n8n
-  # version/changelog). Long jobs (e2e, blog, n8n) evaluate scripts/ci-plan.ts
-  # directly in parallel (~20 ms) so no job waits on plan.
-  plan:
+  # All small fast checks folded into one job so they pay setup once, run in
+  # parallel with the heavier jobs, and report EVERY failure instead of
+  # stopping on the first one: workflow syntax & security (actionlint, zizmor),
+  # Linux CLI installer check, root script tests & PR release/contract guards,
+  # native `bun fmt` across all 4,015 files, typegen + n8n check, and Knip.
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      ZIZMOR_VERSION: 1.32.0
+      ZIZMOR_SHA256: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
     steps:
-      # Every commit, for the merge base, but no file's contents until Git
-      # needs it: the plan reads which files changed, not what they hold.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - id: ci-tools-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          node: "false"
-      # The root scripts' tests (the plan's among them).
-      - run: bun test ./scripts/
-      - id: plan
-        run: bun scripts/ci-plan.ts
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
+      - name: Ensure actionlint and zizmor
+        run: |
+          mkdir -p "$HOME/.cache/ci-tools"
+          if [ ! -x "$HOME/.cache/ci-tools/actionlint" ]; then
+            actionlint="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+            curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$actionlint" \
+              "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$actionlint"
+            echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
+            tar --extract --gzip --file "$RUNNER_TEMP/$actionlint" --directory "$HOME/.cache/ci-tools" actionlint
+          fi
+          if [ ! -x "$HOME/.cache/ci-tools/zizmor" ]; then
+            zizmor="zizmor-x86_64-unknown-linux-gnu.tar.gz"
+            curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$zizmor" \
+              "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$zizmor"
+            echo "$ZIZMOR_SHA256  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
+            tar --extract --gzip --file "$RUNNER_TEMP/$zizmor" --directory "$HOME/.cache/ci-tools" zizmor
+          fi
+      - if: github.ref == 'refs/heads/main' && steps.ci-tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
+      - name: Run all small checks and list every failure
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          failed=()
+          run_check() {
+            local label="$1"
+            shift
+            echo "::group::$label"
+            if ! "$@"; then
+              echo "::error::Check failed: $label"
+              failed+=("$label")
+            fi
+            echo "::endgroup::"
+          }
+          run_check "format (bun fmt)" bun run fmt:check
+          run_check "workflows (actionlint)" "$HOME/.cache/ci-tools/actionlint" -color
+          run_check "workflows (zizmor)" "$HOME/.cache/ci-tools/zizmor" --format github .github
+          run_check "installers (shellcheck)" shellcheck --shell=sh packages/peal-cli/install/install.sh packages/peal-cli/install/install-test.sh
+          run_check "installers (sh)" sh packages/peal-cli/install/install-test.sh
+          run_check "scripts tests" bun test ./scripts/
+          run_check "pr guards (ci-plan)" bun scripts/ci-plan.ts
+          run_check "typegen & package checks" bun nx run-many -t typegen check --exclude=tag:parked
+          run_check "knip (unused files & deps)" ./node_modules/.bin/knip --files --dependencies
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo ""
+            echo "Failed checks (${#failed[@]}):"
+            printf '  - %s\n' "${failed[@]}"
+            exit 1
+          fi
 
-  # `bun run check`, `bun run typecheck` and `bun run build`, as three jobs
-  # side by side. Lint and format: oxlint, with its type-aware rules, and
-  # oxfmt, after the generated types they read.
+  # Parallel type-aware lint shards: Ultracite/oxlint on non-Effect packages
+  # and Effect's patched oxlint (`effecttsgo/*`) split into four bounded-memory
+  # batches so no process exceeds 7.5 GB RSS or hangs. No retries.
   lint:
+    name: lint (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ultracite, effect-server, effect-web, effect-domain, effect-stacks]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # The check takes about two minutes; a few runs hung until the job's
-      # limit with nothing logged (2026-11-20). A run past eight minutes is
-      # stopped and run once more, with a warning; a lint failure fails at
-      # once.
-      - run: |
-          status=0
-          timeout 8m bun run check || status=$?
-          if [ "$status" -eq 124 ]; then
-            echo "::warning::bun run check ran past 8 minutes and was stopped: running it again"
-            bun run check
-          else
-            exit "$status"
+      - if: matrix.part == 'ultracite'
+        run: |
+          bun nx run-many -t typegen --projects=peal-blog,peal-site
+          ./node_modules/.bin/oxlint --deny-warnings
+      - if: matrix.part != 'ultracite'
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          batch="${PART#effect-}"
+          if [ "$batch" = "stacks" ]; then
+            bun nx run peal-stacks-telemetry:typegen
           fi
+          bun scripts/lint-effect.ts --skip-format --batch="$batch"
 
   # tsc with Effect's language service, on the workspace and every project.
   typecheck:
@@ -166,18 +226,14 @@ jobs:
             .nx/workspace-data
           key: nx-${{ runner.os }}-test-${{ github.sha }}
 
-  # The command line's install scripts (packages/peal-cli/install), which
-  # each release carries and cli.peal.social redirects to, run against a
-  # fixture release on each system they install on: shellcheck and the
-  # POSIX script under Ubuntu's dash and macOS's sh, the PowerShell one
-  # under PowerShell 7 and Windows PowerShell 5.1. The release workflow
-  # runs them against each new release.
+  # The command line's install scripts on macOS and Windows (the Linux
+  # shellcheck + dash check runs inside the folded `checks` job).
   installers:
     name: installers (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
@@ -186,8 +242,6 @@ jobs:
           filter: blob:none
           persist-credentials: false
           sparse-checkout: packages/peal-cli/install
-      - if: runner.os == 'Linux'
-        run: shellcheck --shell=sh packages/peal-cli/install/install.sh packages/peal-cli/install/install-test.sh
       - if: runner.os != 'Windows'
         run: sh packages/peal-cli/install/install-test.sh
       - if: runner.os == 'Windows'
@@ -196,41 +250,6 @@ jobs:
       - if: runner.os == 'Windows'
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File ./packages/peal-cli/install/install-test.ps1
-
-  # The workflows themselves: actionlint for their syntax, expressions and
-  # shell, zizmor for their security (injection, credentials, cache
-  # poisoning, pinned actions known to be vulnerable or impostors), each
-  # pinned with its checksum.
-  workflows:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      ACTIONLINT_VERSION: 1.7.12
-      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-      ZIZMOR_VERSION: 1.32.0
-      ZIZMOR_SHA256: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          filter: blob:none
-          persist-credentials: false
-      - name: Install actionlint and zizmor
-        run: |
-          actionlint="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$actionlint" \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$actionlint"
-          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
-          tar --extract --gzip --file "$RUNNER_TEMP/$actionlint" --directory "$RUNNER_TEMP" actionlint
-          zizmor="zizmor-x86_64-unknown-linux-gnu.tar.gz"
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$zizmor" \
-            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$zizmor"
-          echo "$ZIZMOR_SHA256  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
-          tar --extract --gzip --file "$RUNNER_TEMP/$zizmor" --directory "$RUNNER_TEMP" zizmor
-      - run: '"$RUNNER_TEMP/actionlint" -color'
-      # The token reads the advisories and the actions' repositories.
-      - run: '"$RUNNER_TEMP/zizmor" --format github .github'
-        env:
-          GH_TOKEN: ${{ github.token }}
 
   # The end-to-end tests: a new member's first steps in Chromium, against the
   # server's local entry (every model in memory, the fakes standing in for
@@ -446,7 +465,7 @@ jobs:
   # added without changing the ruleset.
   ci:
     if: ${{ always() }}
-    needs: [plan, lint, typecheck, build, test, workflows, installers, e2e, blog, n8n]
+    needs: [checks, lint, typecheck, build, test, installers, e2e, blog, n8n]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

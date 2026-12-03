@@ -33,14 +33,12 @@ export const SettlingLive = Settling.toLayer(
       const request = yield* requests.get(source);
       if (request._tag !== "Closed") return;
       for (const held of request.slots) {
-        yield* (
-          slots
-            .send(FreeSlot.make({ slotsId: held.slotsId, holder: source.id }), {
-              commandId: `free:${source.id}:${held.slotsId}`,
-            })
-            // A run again after a crash finds its ids applied the first time: done.
-            .pipe(Effect.catchTag("CommandIdReused", () => Effect.void))
-        );
+        yield* slots
+          .send(FreeSlot.make({ slotsId: held.slotsId, holder: source.id }), {
+            commandId: `free:${source.id}:${held.slotsId}`,
+          })
+          // A run again after a crash finds its ids applied the first time: done.
+          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
       }
       if (event.settlement === "kept") return;
       if (event.regime === "daily") {

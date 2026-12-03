@@ -24,14 +24,12 @@ export const ProbingLive = Probing.toLayer(
     const probe = yield* Probe;
     return Effect.fn(function* ({ source, event, envelope }) {
       const reading = yield* probe.read({ key: event.key, contentType: event.contentType });
-      yield* (
-        assets
-          .send(RecordProbe.make({ assetId: source.id, reading }), {
-            commandId: `probe:${source.id}:${envelope.seq}`,
-          })
-          // An earlier run recorded its own reading of this file: the first stands.
-          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void))
-      );
+      yield* assets
+        .send(RecordProbe.make({ assetId: source.id, reading }), {
+          commandId: `probe:${source.id}:${envelope.seq}`,
+        })
+        // An earlier run recorded its own reading of this file: the first stands.
+        .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
     });
   }),
 );
