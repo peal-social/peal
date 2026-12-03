@@ -136,8 +136,8 @@ differs from production by its settings record:
   `/blog` behind Access like the rest of the sandbox, with its own
   database on the stack's Postgres and the Environment stack's sandbox
   blog bucket. Its EmDash key is generated in the stack's state (no
-  `PEAL_BLOG_ENCRYPTION_KEY`), and without `PEAL_BLOG_RESEND_API_KEY` it
-  sends no mail.
+  `PEAL_BLOG_ENCRYPTION_KEY`), and its mail goes through Resend with
+  `PEAL_BLOG_RESEND_API_KEY` from `.env.sandbox` (`Resend blog · sandbox`).
 
 ## The tunnel's connector
 
