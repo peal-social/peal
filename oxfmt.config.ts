@@ -9,6 +9,9 @@ export const generated = [
   "packages/peal-blog/emdash-env.d.ts",
   ".local/**",
   ".trail/**",
+  // Vendored upstream reference repositories (git subtrees).
+  "repos",
+  "repos/**",
   // The Apache License's text, word for word and laid out as the Apache
   // Software Foundation publishes it, so GitHub recognises it.
   "LICENSE.md",

@@ -29,11 +29,22 @@ on **Effect 4**, **Alchemy** (`alchemy`, `@alchemy.run/*`) and **distilled**
   `@alchemy.run/*` package (Resend, PostHog, Scaleway today) — enforced by `oxlint.effect.config.ts`.
 - **Read the sources, not memory:** Effect 4, `@effect/tsgo`, Alchemy, distilled, Drizzle 1.0,
   Better Auth, ui-sdk, Tiptap, Blume and Astro move faster than training data.
-  - Run `bun run references` to clone installed dependency sources into `.local/references/<name>`
-    (Effect agent docs live in `.local/references/effect/ai-docs`; Next.js docs in
+  - **Vendored repositories (`repos/`):** `repos/effect`, `repos/alchemy` and `repos/distilled` are
+    vendored via `git subtree` at the pinned release tags from `package.json`. Use them as
+    **read-only reference material** — prefer examples and patterns from the vendored source over
+    guesses or web search. Never edit files under `repos/` unless explicitly asked, and never import
+    from `repos/` (always import from normal package dependencies).
+    - **Effect:** Read `repos/effect/LLMS.md` before writing Effect code, and inspect
+      `repos/effect/ai-docs/` and `repos/effect/packages/` for idiomatic usage and tests.
+    - **Alchemy:** Inspect `repos/alchemy/` (`AGENTS.md`, `website/src/content/docs/`, skills,
+      `CHANGELOG.md`, `packages/`).
+    - **distilled:** Inspect `repos/distilled/` (`AGENTS.md`, `CHANGELOG.md`, `packages/`).
+    - Update subtrees when bumping pinned versions with `bun run subtrees` (runs
+      `git subtree pull --prefix=repos/<name> <repo-url> <tag> --squash`; automated for Dependabot
+      branches by `.github/workflows/subtrees.yml`).
+  - **Other frameworks:** Run `bun run references` to clone remaining installed dependency sources
+    into `.local/references/<name>` (Next.js docs live in
     `packages/peal-web/node_modules/next/dist/docs`).
-  - Read Alchemy in `.local/alchemy` (`website/src/content/docs/`, skills, `CHANGELOG.md`) and
-    distilled in `.local/distilled`, kept at the pinned `v<version>` tag from `package.json`.
 - **Version alignment:** Pin every dependency to an exact version and commit `bun.lock`.
   `alchemy`, `@alchemy.run/*`, `@distilled.cloud/*` and `effect`/`@effect/*` (except `@effect/tsgo`)
   move together in Dependabot's `alchemy-effect` group. A distilled package may temporarily pin an
@@ -131,9 +142,7 @@ Environments: `dev` (local), `sandbox` (pre-production), `production`. See
 - Everything committed is public: synthetic data only in tests/fixtures; no secrets, tokens or
   customer content in code, logs or artifacts.
 - Synthetic credentials must include `synthetic` (e.g. `sk_test_synthetic_…`) or target
-  `127.0.0.1`/`localhost` so GitHub push protection and Betterleaks (`.betterleaks.toml`) pass —
-  never widen the filter for a file. Run locally:
-  `betterleaks git . --config .betterleaks.toml --confidence medium --redact`.
+  `127.0.0.1`/`localhost` so GitHub push protection passes.
 - Never name a competitor or another product in this field anywhere (code, comments, docs, commits,
   PRs, issues).
 - `.trail/learnings/` is committed and public: save only when asked, following these rules.

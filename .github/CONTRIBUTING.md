@@ -67,9 +67,7 @@ you change before you change it. The ones contributors meet first:
   logs, screenshots or test artifacts.
 - **Synthetic credentials never look real.** Write `sk_test_synthetic_…`,
   not a prefix followed by as many characters as a real key has: GitHub's push
-  protection refuses a branch for one such value, even after it is removed,
-  and CI scans every commit for secrets with Betterleaks
-  (`.betterleaks.toml`): a value that says `synthetic` passes.
+  protection refuses a branch for one such value, even after it is removed.
 - **No other products by name.** Do not name a competitor or another product
   in code, comments, docs, commits, pull requests or issues. Describe the
   behaviour instead.
@@ -95,7 +93,7 @@ you change before you change it. The ones contributors meet first:
   group's pull request, whose follow-ups are pushed the same way; a
   distilled package pinned to a pull request's build moves by hand. Upgrade by hand what it is told to leave: Drizzle until 1.0 is npm's
   `latest`, and the majors of Postgres (its data needs `pg_upgrade`) and
-  Node (kept on LTS). And what it does not read: CI's service images, Betterleaks, actionlint and zizmor, the Dockerfiles'
+  Node (kept on LTS). And what it does not read: CI's service images, actionlint and zizmor, the Dockerfiles'
   `# syntax=` and ffmpeg images, pgBackRest's apt pin, and the images the
   stacks pin in TypeScript.
 - **Lint findings are fixed, not suppressed.** `bun run fix` applies what it
@@ -205,10 +203,12 @@ How the code is organised, and the rules it follows, are in
 ## Working with AI agents
 
 The repository is set up for coding agents: `AGENTS.md` files hold the rules,
-with a `CLAUDE.md` beside each that includes it. `bun run references` clones
-the sources of the fast-moving frameworks Peal uses (Effect, Drizzle, Better
-Auth, ui-sdk and others) into `.local/references/` at the installed versions:
-read them, not memory, before using an API.
+with a `CLAUDE.md` beside each that includes it. Core stack sources (Effect,
+Alchemy and distilled) are vendored as read-only git subtrees under `repos/` at
+their pinned release tags, and `bun run references` clones the remaining
+fast-moving frameworks Peal uses (Drizzle, Better Auth, ui-sdk and others) into
+`.local/references/` at the installed versions: read them, not memory, before
+using an API.
 
 `.mcp.json` gives agents two design references for the web app, the site and
 the docs: shadcn/ui's registry (`shadcn mcp`) and 21st.dev's component library.
@@ -258,9 +258,8 @@ each TypeScript version it supports: on a TypeScript it does not support,
 a supported pair. To see them in your editor, use
 the workspace's TypeScript 7 rather than the editor's own. In VS Code or
 Cursor, install the TypeScript 7 extension and pick **Use Workspace Version**
-from the TypeScript version in the status bar, or put in your
-`.vscode/settings.json` (which Git ignores) what `bunx effect-tsgo setup
---vscode` proposes: `"js/ts.experimental.useTsgo": true` and
+from the TypeScript version in the status bar, or add to `.vscode/settings.json`
+what `bunx effect-tsgo setup --vscode` proposes: `"js/ts.experimental.useTsgo": true` and
 `"js/ts.tsdk.path": "./node_modules/typescript/bin"`.
 
 ## Development stack

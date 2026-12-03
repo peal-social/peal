@@ -17,6 +17,7 @@
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
     "references": "bun scripts/references.ts",
+    "subtrees": "bun scripts/subtrees.ts",
     "check": "nx run-many -t typegen check --exclude=tag:parked && ultracite check && bun scripts/lint-effect.ts && knip --files --dependencies",
     "fix": "ultracite fix && bun scripts/lint-effect.ts --fix",
     "knip": "knip",
