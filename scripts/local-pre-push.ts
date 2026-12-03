@@ -30,30 +30,44 @@ const gitStdout = (args: readonly string[]): string | undefined => {
 
 const resolveBaseRef = (): string | undefined => {
   const candidates = [
-    ["merge-base", "HEAD", "@{upstream}"],
     ["merge-base", "HEAD", "origin/main"],
+    ["merge-base", "HEAD", "@{upstream}"],
     ["merge-base", "HEAD", "main"],
     ["rev-parse", "HEAD~1"],
   ] as const;
 
+  let bestSha: string | undefined;
+  let bestCount = Number.POSITIVE_INFINITY;
+
   for (const args of candidates) {
     const sha = gitStdout(args);
 
-    if (sha !== undefined && sha !== "") {
-      return sha;
+    if (sha === undefined || sha === "") {
+      continue;
+    }
+
+    const countRaw = gitStdout(["rev-list", "--count", `${sha}..HEAD`]);
+    const count = Number(countRaw);
+
+    if (Number.isFinite(count) && count > 0 && count < bestCount) {
+      bestCount = count;
+      bestSha = sha;
     }
   }
 
-  return undefined;
+  return bestSha;
 };
 
 const changedFilesSince = (base: string): readonly string[] => {
-  const raw = gitStdout(["diff", "--name-only", `${base}...HEAD`]) ?? "";
+  const raw = gitStdout(["diff", "--name-only", `${base}..HEAD`]) ?? "";
 
   return raw
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line !== "");
+    .filter(
+      (line) =>
+        line !== "" && !line.startsWith(".repos/") && !line.startsWith("repos/")
+    );
 };
 
 interface Step {

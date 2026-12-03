@@ -29,7 +29,7 @@ export type Plan = Readonly<Record<Job, boolean>>;
 
 /**
  * Inputs outside workspace projects that force a full rerun on pull requests
- * (every non-`.md` file outside `packages/` and `repos/`): root manifests and
+ * (every non-`.md` file outside `packages/` and `.repos/`): root manifests and
  * lockfile (`package.json`, `bun.lock`), build/TS/lint/format/Knip/test configs
  * (`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `knip.config.ts`,
  * `bunfig.toml`), toolchain pins & hooks (`.bun*-version`, `hk.pkl`), patches
@@ -238,7 +238,7 @@ export const fullSelection: SelectionPlan = {
 
 /**
  * Computes fine-grained PR job & project selection from `change`. Any file
- * outside workspace projects (except prose `.md` and `repos/`) triggers a full
+ * outside workspace projects (except prose `.md` and `.repos/`) triggers a full
  * rerun (`full: true`).
  */
 export const selectionFor = (change: Change): SelectionPlan => {
