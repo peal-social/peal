@@ -7,6 +7,7 @@ import { docsLink } from "./docs-link.ts";
 import {
   commandHeaders,
   ConnectLinkNotFound,
+  ContentRejected,
   InvalidCursor,
   PlatformNotSupported,
   SocialAccountNotFound,
@@ -15,6 +16,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
+import { TargetOptionsSchema } from "./PostsGroup.ts";
 
 // The social accounts a workspace connected, `/api/v1/social-accounts`, and
 // its connect links, `/api/v1/connect-links`. Connecting through a sign-in
@@ -75,6 +77,17 @@ export const RenameSchema = Schema.Struct({
     description: "The name the workspace calls the social account by; null takes it back.",
   }),
 }).annotate({ identifier: "SocialAccountRename" });
+
+export const SocialAccountDefaultsSchema = Schema.Struct({
+  socialAccountId: Schema.String,
+  /** Saved platform-specific default options for new posts on this social account; null when none are kept. */
+  options: Schema.NullOr(TargetOptionsSchema),
+}).annotate({ identifier: "SocialAccountDefaults" });
+
+export const SetSocialAccountDefaultsSchema = Schema.Struct({
+  /** Platform-specific options to save as defaults for this social account (must match its platform and name no media library files). */
+  options: TargetOptionsSchema,
+}).annotate({ identifier: "SetSocialAccountDefaults" });
 
 const socialAccountId = { socialAccountId: Schema.String };
 const accountErrors = [...workspaceErrors, SocialAccountNotFound];
@@ -164,6 +177,49 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
         summary: "Disconnect a social account",
         description:
           "Disconnects a social account from the workspace: its token is deleted and it leaves the plan. Connecting the same account later makes a new social account. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getDefaults", "/:socialAccountId/defaults", {
+      headers: workspaceHeaders,
+      params: socialAccountId,
+      success: SocialAccountDefaultsSchema,
+      error: accountErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get a social account's default options",
+        description:
+          "Answers the default platform options saved for new posts on this social account, or `options: null` when none are saved. Needs post:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("setDefaults", "/:socialAccountId/defaults", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      payload: SetSocialAccountDefaultsSchema,
+      success: SocialAccountDefaultsSchema,
+      error: [...accountErrors, ContentRejected],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Set a social account's default options",
+        description:
+          "Saves platform-specific default options for new posts on this social account, replacing any previously saved defaults. Options must belong to the account's platform and may not reference media library files. Needs post:update.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("clearDefaults", "/:socialAccountId/defaults", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      success: HttpApiSchema.NoContent,
+      error: accountErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Clear a social account's default options",
+        description:
+          "Removes any default platform options saved for this social account. Clearing an account that has no saved defaults succeeds without changes. Needs post:update.",
       }),
     ),
   )

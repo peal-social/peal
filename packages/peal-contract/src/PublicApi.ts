@@ -16,6 +16,7 @@ import { MediaGroup } from "./MediaGroup.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { ShortLinksGroup } from "./ShortLinksGroup.ts";
 import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts";
+import { ValidateGroup } from "./ValidateGroup.ts";
 import { apiVersion } from "./Version.ts";
 import { WebhooksGroup } from "./WebhooksGroup.ts";
 import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
@@ -36,6 +37,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(ConnectLinksGroup)
   .add(MediaGroup)
   .add(PostsGroup)
+  .add(ValidateGroup)
   .add(ApprovalsGroup)
   .add(PendingApprovalsGroup)
   .add(QueuesGroup)

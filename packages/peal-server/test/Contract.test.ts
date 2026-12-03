@@ -6,6 +6,7 @@ import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
 import { retentionPeriods } from "peal-contract/data-processing";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
+import * as Validate from "peal-contract/ValidateGroup";
 import * as Webhooks from "peal-contract/WebhooksGroup";
 import { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
 import { FailureReason } from "peal-domain-ads/Boost/BoostState";
@@ -25,6 +26,7 @@ import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
 import * as LegalRetention from "peal-domain-legal/Retention";
+import { TextUnitSchema } from "peal-domain-publishing/Rules/PostText";
 import { UserId } from "peal-domain-shared/User.id";
 import * as ClickRange from "peal-domain-short-links/Clicks/ClickRange";
 import * as ShortLinkList from "peal-domain-short-links/Clicks/List.query";
@@ -114,6 +116,10 @@ describe("the contract keeps the models' promises", () => {
       const encoded = Schema.encodeSync(EntryActor)(actor);
       expect(Schema.decodeSync(AuditLogs.AuditLogActorSchema)(encoded)).toStrictEqual(encoded);
     }
+  });
+
+  it("the validation text units match publishing's rules", () => {
+    expect(Validate.TextUnitSchema.literals).toStrictEqual(TextUnitSchema.literals);
   });
 
   it("the webhooks' event types, limits and reasons", () => {

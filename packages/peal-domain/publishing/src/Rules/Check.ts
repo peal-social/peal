@@ -506,6 +506,32 @@ const mediaOptionViolations = (
 };
 
 /**
+ * What one platform refuses about one media file (with optional post format
+ * such as `"story"` or `"reel"` and optional alt text), without needing a
+ * social account or saved post. Used by pre-flight media validation.
+ */
+export const validateMediaFile = (
+  platform: PlatformName,
+  file: KnownFile,
+  options?: { readonly format?: "feed" | "story" | "reel"; readonly altText?: string },
+): ReadonlyArray<Violation> => {
+  const targetOptions: TargetOptions | undefined =
+    platform === "instagram" && options?.format === "story"
+      ? { platform: "instagram", format: "story" }
+      : platform === "facebook" && (options?.format === "story" || options?.format === "reel")
+        ? { platform: "facebook", format: options.format }
+        : undefined;
+  const rules = rulesFor(platform, targetOptions).media;
+  const on: On = { socialAccountId: "validation" as SocialAccountId, platform };
+  if (rules === undefined) {
+    return kindOf(file.type) === "document"
+      ? [{ _tag: "mediaTypeUnsupported", ...on, assetId: file.assetId, contentType: file.type }]
+      : [];
+  }
+  return fileViolations(rules, on, file, options?.altText ?? "");
+};
+
+/**
  * What the social accounts' platforms would refuse in the post, social account by
  * social account, on what each receives: the first part's text and files, its
  * poll, the parts after it, then the options it has there (another

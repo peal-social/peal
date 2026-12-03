@@ -8,8 +8,12 @@ import {
   adsListBoosts,
   adsListNetworks,
   createPeal,
+  postsCopy,
   postsCreate,
   postsList,
+  validateMedia,
+  validatePost,
+  validatePostLength,
   workspaceGet,
 } from "@peal-social/sdk";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -126,6 +130,49 @@ describe("the TypeScript SDK", () => {
         );
         assert.strictEqual(postInsights.response?.status, 200, JSON.stringify(postInsights.error));
         assert.deepStrictEqual(postInsights.data, { postId: draft.data!.id, boosts: [] });
+
+        // Copy the draft through the SDK
+        const copied = yield* Effect.promise(() =>
+          postsCopy({
+            client,
+            path: { postId: draft.data!.id },
+            headers: { "idempotency-key": "synthetic-sdk-copy" },
+          }),
+        );
+        assert.strictEqual(copied.response?.status, 200, JSON.stringify(copied.error));
+        assert.notStrictEqual(copied.data?.id, draft.data?.id);
+        assert.strictEqual(copied.data?.status, "draft");
+
+        // Pre-flight validation through the SDK
+        const validation = yield* Effect.promise(() =>
+          validatePost({
+            client,
+            body: {
+              content: { parts: [{ text: "Validated through the SDK" }] },
+              targets: [{ socialAccountId: "synthetic-account" }],
+            },
+          }),
+        );
+        assert.strictEqual(validation.response?.status, 200, JSON.stringify(validation.error));
+        assert.strictEqual(validation.data?.valid, true);
+
+        const length = yield* Effect.promise(() =>
+          validatePostLength({
+            client,
+            body: { text: "Check https://example.com/abc", platforms: ["x"] },
+          }),
+        );
+        assert.strictEqual(length.response?.status, 200, JSON.stringify(length.error));
+        assert.strictEqual(length.data?.platforms[0]?.limits[0]?.length, 29);
+
+        const mediaFit = yield* Effect.promise(() =>
+          validateMedia({
+            client,
+            body: { contentType: "image/png", byteSize: 1024, platforms: ["x", "bluesky"] },
+          }),
+        );
+        assert.strictEqual(mediaFit.response?.status, 200, JSON.stringify(mediaFit.error));
+        assert.strictEqual(mediaFit.data?.valid, true);
       }).pipe(Effect.provide(served())),
     60_000,
   );

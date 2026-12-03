@@ -379,6 +379,19 @@ export class PostsGroup extends HttpApiGroup.make("posts")
     ),
   )
   .add(
+    HttpApiEndpoint.post("copy", "/:postId/copy", {
+      headers: commandHeaders,
+      params: postId,
+      success: PostSchema,
+      error: [...found, IdempotencyKeyReused],
+    }).annotateMerge(
+      doc(
+        "Copy a post",
+        "Makes a new draft from an existing post of the workspace, keeping its content, overrides, poll, and non-dropped social accounts with their options, without its schedule, approval, or tags. Send an `Idempotency-Key` so a retry makes one copy. Needs post:read and post:create.",
+      ),
+    ),
+  )
+  .add(
     HttpApiEndpoint.post("schedule", "/:postId/schedule", {
       headers: commandHeaders,
       params: postId,

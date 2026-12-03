@@ -72,7 +72,7 @@ const scheduling = {
 } as const;
 
 /** What a request says a post says, in the model's own shape. */
-const contentOf = (content: PublicContent) =>
+export const contentOf = (content: PublicContent) =>
   decodeWith(Content, ["body", "content"])({
     parts: content.parts.map((part) => ({
       text: part.text,
@@ -87,7 +87,10 @@ const contentOf = (content: PublicContent) =>
   });
 
 /** The post's targets, one per social account, each with an id drawn from the request's key or fresh. */
-const destinationsOf = (targets: ReadonlyArray<PublicTarget>, idOf: (kind: string) => string) =>
+export const destinationsOf = (
+  targets: ReadonlyArray<PublicTarget>,
+  idOf: (kind: string) => string,
+) =>
   decodeWith(Schema.Array(Destination), ["body", "targets"])(
     targets.map((target, index) => ({
       targetId: idOf(`target-${index}`),
@@ -97,7 +100,7 @@ const destinationsOf = (targets: ReadonlyArray<PublicTarget>, idOf: (kind: strin
   );
 
 /** When a request asks a post to go out, in the model's shape, with the queue whose time it takes. */
-const whenOf = (schedule: PublicSchedule) =>
+export const whenOf = (schedule: PublicSchedule) =>
   Effect.gen(function* () {
     const decode = decodeWith(When, ["body", "schedule"]);
     switch (schedule.type) {
@@ -136,7 +139,7 @@ const whenOf = (schedule: PublicSchedule) =>
     }
   });
 
-const listedStatus = {
+export const listedStatus = {
   Draft: "draft",
   PendingApproval: "pendingApproval",
   Scheduled: "scheduled",
@@ -384,6 +387,25 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .DeletePost({ postId: PostId.make(params.postId) }, options)
             .pipe(answer({ PostNotFound, InvalidTransition, CallInFlight }));
+        }),
+      )
+      .handle(
+        "copy",
+        Effect.fn(function* ({ headers, params, request }) {
+          const { workspaceId, keys, options } = yield* prepare(
+            request,
+            headers,
+            "posts.copy",
+            params,
+            params.postId,
+          );
+          const postId = PostId.make(keys.idOf("post"));
+          yield* publishing
+            .CopyPost({ postId, fromPostId: PostId.make(params.postId), workspaceId }, options)
+            .pipe(answer({ PostNotFound, PostExists: IdempotencyKeyReused }));
+          return yield* read(postId, request.headers, answers).pipe(
+            Effect.catchTag("PostNotFound", Effect.die),
+          );
         }),
       )
       .handle(

@@ -4,6 +4,8 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Schema from "effect/Schema";
 import {
   ConnectLinkNotFound,
+  ContentRejected,
+  Forbidden,
   InvalidCursor,
   InvalidRequest,
   PlatformNotSupported,
@@ -12,6 +14,9 @@ import {
 } from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
 import { defaultSocialAccountPageSize } from "peal-contract/SocialAccountsGroup";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { readPosts, updatePosts } from "peal-domain-publishing/Permissions";
+import { TargetOptionsSchema } from "peal-domain-publishing/Rules/TargetOptions";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Label } from "peal-domain-social-accounts/Account/Profile";
 import { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
@@ -21,7 +26,7 @@ import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/Memb
 import { Login, SocialPlatform } from "peal-domain-social-accounts/Platform";
 import { publicUrlConfig } from "../PublicUrl.ts";
 import { SocialAccountAnswers } from "./Answering.ts";
-import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
+import { answer, atSurface, callerOf, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 
 const notFound = (rejection: { readonly accountId: string }) =>
   SocialAccountNotFound.make({ socialAccountId: rejection.accountId });
@@ -41,6 +46,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
   (handlers) =>
     Effect.gen(function* () {
       const socialAccounts = yield* SocialAccountsApi.Client;
+      const publishing = yield* PublishingApi.Client;
       // A command answers the account it changed through `answers` (`Answering.ts`).
       const answers = yield* SocialAccountAnswers;
 
@@ -190,6 +196,125 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                 ),
               )
               .pipe(answer({ AccountNotFound: notFound }));
+          }),
+        )
+        .handle(
+          "getDefaults",
+          Effect.fn(function* ({ headers, params, request }) {
+            const { actor } = yield* callerOf(request.headers, headers["peal-workspace"], {
+              write: false,
+            });
+            if (actor._tag === "Member" && !actor.permissions.includes(readPosts)) {
+              return yield* Forbidden.make({ reason: "missingPermission", permission: readPosts });
+            }
+            yield* details(params.socialAccountId, request.headers, answers);
+            const state = yield* publishing.DefaultOptions.get(
+              SocialAccountId.make(params.socialAccountId),
+              { headers: atSurface("api", request.headers) },
+            ).pipe(
+              answer({ DefaultsNotFound: () => SocialAccountNotFound.make({}) }),
+              Effect.catchTag("SocialAccountNotFound", () => Effect.succeed(null)),
+            );
+            return {
+              socialAccountId: params.socialAccountId,
+              options: state !== null && state._tag === "Kept" ? { ...state.options } : null,
+            };
+          }),
+        )
+        .handle(
+          "setDefaults",
+          Effect.fn(function* ({ headers, params, payload, request }) {
+            const { actor, workspaceId } = yield* callerOf(
+              request.headers,
+              headers["peal-workspace"],
+              { write: true },
+            );
+            if (actor._tag === "Member" && !actor.permissions.includes(updatePosts)) {
+              return yield* Forbidden.make({
+                reason: "missingPermission",
+                permission: updatePosts,
+              });
+            }
+            const account = yield* details(params.socialAccountId, request.headers, answers);
+            const decoded = yield* decodeWith(TargetOptionsSchema, ["body", "options"])(
+              payload.options,
+            );
+            if (decoded.platform !== account.platform) {
+              return yield* ContentRejected.make({
+                violations: [
+                  {
+                    _tag: "optionsForOtherPlatform",
+                    socialAccountId: params.socialAccountId,
+                    platform: account.platform,
+                    optionsPlatform: decoded.platform,
+                  },
+                ],
+              });
+            }
+            yield* publishing
+              .SetDefaults(
+                {
+                  socialAccountId: SocialAccountId.make(params.socialAccountId),
+                  workspaceId,
+                  options: decoded,
+                },
+                commandOptions(
+                  workspaceId,
+                  "socialAccounts.setDefaults",
+                  headers,
+                  request.headers,
+                  { params, payload },
+                ),
+              )
+              .pipe(
+                answer({
+                  DefaultsNotFound: () =>
+                    SocialAccountNotFound.make({ socialAccountId: params.socialAccountId }),
+                  ContentRejected: (rejection: { readonly violations: ReadonlyArray<object> }) =>
+                    ContentRejected.make({
+                      violations: rejection.violations.map((violation) => ({ ...violation })),
+                    }),
+                }),
+              );
+            return {
+              socialAccountId: params.socialAccountId,
+              options: { ...decoded },
+            };
+          }),
+        )
+        .handle(
+          "clearDefaults",
+          Effect.fn(function* ({ headers, params, request }) {
+            const { actor, workspaceId } = yield* callerOf(
+              request.headers,
+              headers["peal-workspace"],
+              { write: true },
+            );
+            if (actor._tag === "Member" && !actor.permissions.includes(updatePosts)) {
+              return yield* Forbidden.make({
+                reason: "missingPermission",
+                permission: updatePosts,
+              });
+            }
+            yield* details(params.socialAccountId, request.headers, answers);
+            yield* publishing
+              .ClearDefaults(
+                { socialAccountId: SocialAccountId.make(params.socialAccountId), workspaceId },
+                commandOptions(
+                  workspaceId,
+                  "socialAccounts.clearDefaults",
+                  headers,
+                  request.headers,
+                  params,
+                ),
+              )
+              .pipe(
+                answer({
+                  DefaultsNotFound: () =>
+                    SocialAccountNotFound.make({ socialAccountId: params.socialAccountId }),
+                }),
+                Effect.catchTag("SocialAccountNotFound", () => Effect.void),
+              );
           }),
         );
     }),

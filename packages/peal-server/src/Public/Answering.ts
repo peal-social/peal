@@ -127,9 +127,10 @@ export const socialAccountAnswers = <P, E, R>(socialAccounts: Layer.Layer<P, E, 
     Layer.provide(
       Layer.merge(
         socialAccounts,
-        answeringSession([connectSocialAccounts, createPosts], [readSocialAccounts]).pipe(
-          Layer.provide(socialAccounts),
-        ),
+        answeringSession(
+          [connectSocialAccounts, createPosts, readPosts, updatePosts],
+          [readSocialAccounts],
+        ).pipe(Layer.provide(socialAccounts)),
       ),
     ),
   );

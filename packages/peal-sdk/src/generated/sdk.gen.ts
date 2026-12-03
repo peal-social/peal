@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.ts';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.ts';
-import type { AdsAllowSpendingData, AdsAllowSpendingErrors, AdsAllowSpendingResponses, AdsBoostData, AdsBoostErrors, AdsBoostResponses, AdsDisconnectAccountData, AdsDisconnectAccountErrors, AdsDisconnectAccountResponses, AdsGetAccountData, AdsGetAccountErrors, AdsGetAccountInsightsData, AdsGetAccountInsightsErrors, AdsGetAccountInsightsResponses, AdsGetAccountResponses, AdsGetBoostData, AdsGetBoostErrors, AdsGetBoostResponses, AdsGetCampaignInsightsData, AdsGetCampaignInsightsErrors, AdsGetCampaignInsightsResponses, AdsGetPostInsightsData, AdsGetPostInsightsErrors, AdsGetPostInsightsResponses, AdsListAccountsData, AdsListAccountsErrors, AdsListAccountsResponses, AdsListBoostsData, AdsListBoostsErrors, AdsListBoostsResponses, AdsListCampaignsData, AdsListCampaignsErrors, AdsListCampaignsResponses, AdsListNetworksData, AdsListNetworksErrors, AdsListNetworksResponses, AdsPauseBoostData, AdsPauseBoostErrors, AdsPauseBoostResponses, AdsResumeBoostData, AdsResumeBoostErrors, AdsResumeBoostResponses, AdsStopBoostData, AdsStopBoostErrors, AdsStopBoostResponses, AdsStopSpendingData, AdsStopSpendingErrors, AdsStopSpendingResponses, AnalyticsExportData, AnalyticsExportErrors, AnalyticsExportResponses, ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, WebhooksCreateData, WebhooksCreateErrors, WebhooksCreateResponses, WebhooksDeleteData, WebhooksDeleteErrors, WebhooksDeleteResponses, WebhooksEventTypesData, WebhooksEventTypesErrors, WebhooksEventTypesResponses, WebhooksGetData, WebhooksGetErrors, WebhooksGetResponses, WebhooksListData, WebhooksListErrors, WebhooksListResponses, WebhooksRotateSecretData, WebhooksRotateSecretErrors, WebhooksRotateSecretResponses, WebhooksTestData, WebhooksTestErrors, WebhooksTestResponses, WebhooksUpdateData, WebhooksUpdateErrors, WebhooksUpdateResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
+import type { AdsAllowSpendingData, AdsAllowSpendingErrors, AdsAllowSpendingResponses, AdsBoostData, AdsBoostErrors, AdsBoostResponses, AdsDisconnectAccountData, AdsDisconnectAccountErrors, AdsDisconnectAccountResponses, AdsGetAccountData, AdsGetAccountErrors, AdsGetAccountInsightsData, AdsGetAccountInsightsErrors, AdsGetAccountInsightsResponses, AdsGetAccountResponses, AdsGetBoostData, AdsGetBoostErrors, AdsGetBoostResponses, AdsGetCampaignInsightsData, AdsGetCampaignInsightsErrors, AdsGetCampaignInsightsResponses, AdsGetPostInsightsData, AdsGetPostInsightsErrors, AdsGetPostInsightsResponses, AdsListAccountsData, AdsListAccountsErrors, AdsListAccountsResponses, AdsListBoostsData, AdsListBoostsErrors, AdsListBoostsResponses, AdsListCampaignsData, AdsListCampaignsErrors, AdsListCampaignsResponses, AdsListNetworksData, AdsListNetworksErrors, AdsListNetworksResponses, AdsPauseBoostData, AdsPauseBoostErrors, AdsPauseBoostResponses, AdsResumeBoostData, AdsResumeBoostErrors, AdsResumeBoostResponses, AdsStopBoostData, AdsStopBoostErrors, AdsStopBoostResponses, AdsStopSpendingData, AdsStopSpendingErrors, AdsStopSpendingResponses, AnalyticsExportData, AnalyticsExportErrors, AnalyticsExportResponses, ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCopyData, PostsCopyErrors, PostsCopyResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsClearDefaultsData, SocialAccountsClearDefaultsErrors, SocialAccountsClearDefaultsResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetDefaultsData, SocialAccountsGetDefaultsErrors, SocialAccountsGetDefaultsResponses, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, SocialAccountsSetDefaultsData, SocialAccountsSetDefaultsErrors, SocialAccountsSetDefaultsResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, ValidateMediaData, ValidateMediaErrors, ValidateMediaResponses, ValidatePostData, ValidatePostErrors, ValidatePostLengthData, ValidatePostLengthErrors, ValidatePostLengthResponses, ValidatePostResponses, WebhooksCreateData, WebhooksCreateErrors, WebhooksCreateResponses, WebhooksDeleteData, WebhooksDeleteErrors, WebhooksDeleteResponses, WebhooksEventTypesData, WebhooksEventTypesErrors, WebhooksEventTypesResponses, WebhooksGetData, WebhooksGetErrors, WebhooksGetResponses, WebhooksListData, WebhooksListErrors, WebhooksListResponses, WebhooksRotateSecretData, WebhooksRotateSecretErrors, WebhooksRotateSecretResponses, WebhooksTestData, WebhooksTestErrors, WebhooksTestResponses, WebhooksUpdateData, WebhooksUpdateErrors, WebhooksUpdateResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -108,6 +108,43 @@ export const socialAccountsEnable = <ThrowOnError extends boolean = false>(optio
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/social-accounts/{socialAccountId}/enable',
     ...options
+});
+
+/**
+ * Clear a social account's default options
+ *
+ * Removes any default platform options saved for this social account. Clearing an account that has no saved defaults succeeds without changes. Needs post:update.
+ */
+export const socialAccountsClearDefaults = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsClearDefaultsData, ThrowOnError>): RequestResult<SocialAccountsClearDefaultsResponses, SocialAccountsClearDefaultsErrors, ThrowOnError> => (options.client ?? client).delete<SocialAccountsClearDefaultsResponses, SocialAccountsClearDefaultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/social-accounts/{socialAccountId}/defaults',
+    ...options
+});
+
+/**
+ * Get a social account's default options
+ *
+ * Answers the default platform options saved for new posts on this social account, or `options: null` when none are saved. Needs post:read.
+ */
+export const socialAccountsGetDefaults = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsGetDefaultsData, ThrowOnError>): RequestResult<SocialAccountsGetDefaultsResponses, SocialAccountsGetDefaultsErrors, ThrowOnError> => (options.client ?? client).get<SocialAccountsGetDefaultsResponses, SocialAccountsGetDefaultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/social-accounts/{socialAccountId}/defaults',
+    ...options
+});
+
+/**
+ * Set a social account's default options
+ *
+ * Saves platform-specific default options for new posts on this social account, replacing any previously saved defaults. Options must belong to the account's platform and may not reference media library files. Needs post:update.
+ */
+export const socialAccountsSetDefaults = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsSetDefaultsData, ThrowOnError>): RequestResult<SocialAccountsSetDefaultsResponses, SocialAccountsSetDefaultsErrors, ThrowOnError> => (options.client ?? client).put<SocialAccountsSetDefaultsResponses, SocialAccountsSetDefaultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/social-accounts/{socialAccountId}/defaults',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -355,6 +392,17 @@ export const postsEdit = <ThrowOnError extends boolean = false>(options: Options
 });
 
 /**
+ * Copy a post
+ *
+ * Makes a new draft from an existing post of the workspace, keeping its content, overrides, poll, and non-dropped social accounts with their options, without its schedule, approval, or tags. Send an `Idempotency-Key` so a retry makes one copy. Needs post:read and post:create.
+ */
+export const postsCopy = <ThrowOnError extends boolean = false>(options: Options<PostsCopyData, ThrowOnError>): RequestResult<PostsCopyResponses, PostsCopyErrors, ThrowOnError> => (options.client ?? client).post<PostsCopyResponses, PostsCopyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/posts/{postId}/copy',
+    ...options
+});
+
+/**
  * Schedule a post
  *
  * Gives a draft its time, or moves a post waiting for its time or for an approval: an instant, a wall-clock time, or a queue's next free time. Where the workspace holds posts, it waits for an approval instead. Needs post:schedule.
@@ -514,6 +562,51 @@ export const postsApprove = <ThrowOnError extends boolean = false>(options: Opti
 export const postsReject = <ThrowOnError extends boolean = false>(options: Options<PostsRejectData, ThrowOnError>): RequestResult<PostsRejectResponses, PostsRejectErrors, ThrowOnError> => (options.client ?? client).post<PostsRejectResponses, PostsRejectErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/posts/{postId}/reject',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Validate a post
+ *
+ * Checks a post with the same payload as creating a post, without creating, scheduling or claiming anything. Returns every problem at once: empty parts, unknown social accounts or media, per-target platform rule violations, schedule and queue slot status, duplicates within 23 hours, and whether it would await approval. Needs post:create.
+ */
+export const validatePost = <ThrowOnError extends boolean = false>(options: Options<ValidatePostData, ThrowOnError>): RequestResult<ValidatePostResponses, ValidatePostErrors, ThrowOnError> => (options.client ?? client).post<ValidatePostResponses, ValidatePostErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/validate/post',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Measure post length per platform
+ *
+ * Computes each platform's exact character count (including X weighted length, Threads emoji-byte count, Slack escaping, graphemes, code points, and UTF-16/UTF-8 units), remaining room, forbidden characters, and hashtag/mention/link counts. Needs post:read or post:create.
+ */
+export const validatePostLength = <ThrowOnError extends boolean = false>(options: Options<ValidatePostLengthData, ThrowOnError>): RequestResult<ValidatePostLengthResponses, ValidatePostLengthErrors, ThrowOnError> => (options.client ?? client).post<ValidatePostLengthResponses, ValidatePostLengthErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/validate/post-length',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Validate media fit per platform
+ *
+ * Checks whether a media file fits each platform's format, size, resolution, aspect-ratio, duration, and alt-text rules without storing anything. Provide `mediaId` (an uploaded workspace asset), `url` (a public HTTPS file to fetch and inspect), or inline `contentType` and `byteSize` with optional dimensions and duration. Needs post:read or post:create (and media:read when checking a `mediaId`).
+ */
+export const validateMedia = <ThrowOnError extends boolean = false>(options: Options<ValidateMediaData, ThrowOnError>): RequestResult<ValidateMediaResponses, ValidateMediaErrors, ThrowOnError> => (options.client ?? client).post<ValidateMediaResponses, ValidateMediaErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/validate/media',
     ...options,
     headers: {
         'Content-Type': 'application/json',

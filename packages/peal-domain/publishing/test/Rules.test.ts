@@ -2,10 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { sha256 } from "../src/Post/Sha256.ts";
 import { isRetryable, resultOf, type Target } from "../src/Post/Target.ts";
+import { validateMediaFile } from "../src/Rules/Check.ts";
 import { isTooLate, monthOf, scheduleOf } from "../src/Schedule/Schedule.ts";
 import { TimeZone } from "../src/Schedule/TimeZone.ts";
 import { fromWallClock } from "../src/Schedule/WallClock.ts";
@@ -269,6 +271,39 @@ describe("targets", () => {
         ]),
       ),
     ).toBe(false);
+  });
+});
+
+describe("media validation helper", () => {
+  it("checks format, size, dimensions, duration and alt text per platform", () => {
+    const okPng = {
+      assetId: MediaAssetId.make("m-1"),
+      type: "image/png" as const,
+      byteSize: 100_000,
+      width: 1080,
+      height: 1080,
+      durationMs: null,
+    };
+    expect(validateMediaFile("x", okPng)).toEqual([]);
+    expect(validateMediaFile("bluesky", okPng)).toEqual([]);
+
+    const huge = { ...okPng, byteSize: 50_000_000 };
+    expect(validateMediaFile("bluesky", huge).map((v) => v._tag)).toContain("mediaTooLarge");
+
+    const pdf = {
+      assetId: MediaAssetId.make("m-2"),
+      type: "application/pdf" as const,
+      byteSize: 500_000,
+      width: null,
+      height: null,
+      durationMs: null,
+    };
+    expect(validateMediaFile("x", pdf).map((v) => v._tag)).toContain("mediaTypeUnsupported");
+    expect(validateMediaFile("linkedin", pdf)).toEqual([]);
+
+    expect(
+      validateMediaFile("x", okPng, { altText: "a".repeat(1500) }).map((v) => v._tag),
+    ).toContain("altTextTooLong");
   });
 });
 

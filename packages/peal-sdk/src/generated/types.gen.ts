@@ -1335,6 +1335,250 @@ export type ApprovalSettings = {
     approvals: 'never' | 'contributorsAndApplications' | 'always';
 };
 
+export type UnsupportedMediaTypeEncoded = {
+    _tag: 'UnsupportedMediaType';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    contentType?: string;
+};
+
+export type ImportFailedEncoded = {
+    _tag: 'ImportFailed';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason: 'refused' | 'unreachable' | 'tooLarge';
+};
+
+export type MediaNotFoundEncoded = {
+    _tag: 'MediaNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    mediaId?: string;
+};
+
+export type MediaValidation = {
+    valid: boolean;
+    media: InspectedMedia;
+    platforms: Array<PlatformMediaValidation>;
+};
+
+export type PlatformMediaValidation = {
+    platform: Platform;
+    valid: boolean;
+    violations: Array<ValidationViolation>;
+};
+
+/**
+ * A single rule violation (`_tag`, `platform`, `socialAccountId`, optional `part` and rule-specific fields).
+ */
+export type ValidationViolation = {
+    [key: string]: unknown;
+};
+
+/**
+ * A social network a channel connects to.
+ */
+export type Platform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat';
+
+export type InspectedMedia = {
+    contentType: string;
+    kind: MediaKind;
+    byteSize: number;
+    width: number | null;
+    height: number | null;
+    durationMs: number | null;
+};
+
+export type MediaKind = 'image' | 'video' | 'document' | 'audio';
+
+export type ValidateMedia = {
+    mediaId?: string;
+    url?: string;
+    contentType?: MediaContentType;
+    byteSize?: number;
+    width?: number;
+    height?: number;
+    durationMs?: number;
+    altText?: string;
+    platforms?: Array<Platform>;
+    format?: 'feed' | 'story' | 'reel';
+};
+
+/**
+ * A file's content type, among those Peal stores: GIF, JPEG, PNG and WebP images, MP4 and QuickTime videos, PDF documents, and MP3, M4A and WAV audio.
+ */
+export type MediaContentType = 'image/gif' | 'image/jpeg' | 'image/png' | 'image/webp' | 'video/mp4' | 'video/quicktime' | 'application/pdf' | 'audio/mpeg' | 'audio/mp4' | 'audio/wav';
+
+export type PostLengthValidation = {
+    hashtags: number;
+    mentions: number;
+    links: number;
+    platforms: Array<PlatformLength>;
+};
+
+export type PlatformLength = {
+    platform: Platform;
+    sendsText: boolean;
+    valid: boolean;
+    limits: Array<TextLimitCheck>;
+    forbiddenCharacters: Array<string>;
+    maxHashtags: number | null;
+    maxMentions: number | null;
+    maxLinks: number | null;
+};
+
+export type TextLimitCheck = {
+    unit: TextUnit;
+    length: number;
+    maximum: number;
+    remaining: number;
+    exceeds: boolean;
+};
+
+/**
+ * How a platform measures the length of a post's text.
+ */
+export type TextUnit = 'graphemes' | 'codePoints' | 'utf8Bytes' | 'emojiBytes' | 'utf16Units' | 'weighted' | 'escapedUtf16Units';
+
+export type ValidatePostLength = {
+    /**
+     * The text to measure against each platform's character rules.
+     */
+    text: string;
+    platforms?: Array<Platform>;
+    hasMedia?: boolean;
+    options?: {
+        [key: string]: TargetOptions;
+    };
+};
+
+export type PostValidation = {
+    valid: boolean;
+    status: PostStatus | null;
+    repeats: boolean;
+    emptyParts: Array<number>;
+    unknownSocialAccounts: Array<string>;
+    unknownMedia: Array<string>;
+    violations: Array<ValidationViolation>;
+    perTarget: Array<TargetValidation>;
+    time: TimeValidation | null;
+    queue: QueueValidation | null;
+    duplicates: Array<{
+        socialAccountId: string;
+        postId: string;
+    }>;
+    awaitsApproval: boolean;
+};
+
+/**
+ * Where the post stands in the named queue: the slot it would take, or why none.
+ */
+export type QueueValidation = {
+    status: 'slot';
+    at: string;
+} | {
+    status: 'notFound';
+} | {
+    status: 'noRoom';
+    reason: 'noSlots' | 'full';
+} | {
+    status: 'needsTime';
+} | {
+    status: 'taken';
+    slotId: string;
+};
+
+/**
+ * Where the requested schedule stands: the resolved UTC instant, or in the past.
+ */
+export type TimeValidation = {
+    status: 'kept';
+    at: string;
+    timeZone: string;
+} | {
+    status: 'inPast';
+    at: string;
+};
+
+export type TargetValidation = {
+    socialAccountId: string;
+    valid: boolean;
+    violations: Array<ValidationViolation>;
+};
+
+export type ValidatePost = {
+    content: PostContent;
+    targets: Array<NewPostTarget>;
+    schedule?: Schedule;
+    allowDuplicate?: boolean;
+    postId?: string;
+};
+
+/**
+ * `now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the queue's next free time. A time up to a minute ago means now.
+ */
+export type Schedule = {
+    type: 'now';
+    /**
+     * An IANA time zone, such as `Europe/Paris`.
+     */
+    timeZone?: string;
+} | {
+    type: 'at';
+    at: string;
+    /**
+     * An IANA time zone, such as `Europe/Paris`.
+     */
+    timeZone?: string;
+    queueId?: string;
+} | {
+    type: 'wallClock';
+    date: string;
+    time: string;
+    /**
+     * An IANA time zone, such as `Europe/Paris`.
+     */
+    timeZone: string;
+    queueId?: string;
+} | {
+    type: 'nextSlot';
+    queueId: string;
+};
+
+export type NewPostTarget = {
+    socialAccountId: string;
+    options?: TargetOptions;
+};
+
+export type PostContent = {
+    parts: Array<PostPart>;
+    poll?: Poll;
+};
+
+export type Poll = {
+    choices: Array<string>;
+    durationMinutes: number;
+    multipleChoice: boolean;
+};
+
+export type PostPart = {
+    text: string;
+    media?: Array<string>;
+    delaySeconds?: number;
+    overrides?: Array<{
+        socialAccountId: string;
+        text: string;
+        media?: Array<string>;
+    }>;
+    altTexts?: Array<{
+        mediaId: string;
+        text: string;
+    }>;
+};
+
 export type ApprovalChangedEncoded = {
     _tag: 'ApprovalChanged';
     code?: string;
@@ -1397,32 +1641,6 @@ export type LivePart = {
  * `unconfirmed`: a call reached the platform and no answer came back, so the post may be live. Peal never sends it again by itself: check the platform, then confirm or retry.
  */
 export type TargetStatus = 'pending' | 'publishing' | 'published' | 'failed' | 'unconfirmed' | 'cancelled';
-
-export type PostContent = {
-    parts: Array<PostPart>;
-    poll?: Poll;
-};
-
-export type Poll = {
-    choices: Array<string>;
-    durationMinutes: number;
-    multipleChoice: boolean;
-};
-
-export type PostPart = {
-    text: string;
-    media?: Array<string>;
-    delaySeconds?: number;
-    overrides?: Array<{
-        socialAccountId: string;
-        text: string;
-        media?: Array<string>;
-    }>;
-    altTexts?: Array<{
-        mediaId: string;
-        text: string;
-    }>;
-};
 
 export type ApprovalDecision = {
     requestId: string;
@@ -1552,37 +1770,6 @@ export type SchedulePost = {
     schedule: Schedule;
 };
 
-/**
- * `now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the queue's next free time. A time up to a minute ago means now.
- */
-export type Schedule = {
-    type: 'now';
-    /**
-     * An IANA time zone, such as `Europe/Paris`.
-     */
-    timeZone?: string;
-} | {
-    type: 'at';
-    at: string;
-    /**
-     * An IANA time zone, such as `Europe/Paris`.
-     */
-    timeZone?: string;
-    queueId?: string;
-} | {
-    type: 'wallClock';
-    date: string;
-    time: string;
-    /**
-     * An IANA time zone, such as `Europe/Paris`.
-     */
-    timeZone: string;
-    queueId?: string;
-} | {
-    type: 'nextSlot';
-    queueId: string;
-};
-
 export type DuplicateSocialAccountEncoded = {
     _tag: 'DuplicateSocialAccount';
     code?: string;
@@ -1593,11 +1780,6 @@ export type DuplicateSocialAccountEncoded = {
 export type EditPost = {
     content: PostContent;
     targets: Array<NewPostTarget>;
-};
-
-export type NewPostTarget = {
-    socialAccountId: string;
-    options?: TargetOptions;
 };
 
 export type DuplicatePostEncoded = {
@@ -1621,14 +1803,6 @@ export type MediaInUseEncoded = {
     code?: string;
     message?: string;
     requestId?: string;
-};
-
-export type MediaNotFoundEncoded = {
-    _tag: 'MediaNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    mediaId?: string;
 };
 
 export type AltTextTooLongEncoded = {
@@ -1665,8 +1839,6 @@ export type MediaMetadata = {
     codec: string | null;
     pages: number | null;
 };
-
-export type MediaKind = 'image' | 'video' | 'document' | 'audio';
 
 /**
  * `pending` until its bytes are sent and the upload completed, `checking` while the bucket is read, `uploaded` while it is probed, then `ready`, or `rejected` when the bucket held another size or type than declared.
@@ -1746,22 +1918,6 @@ export type MediaTooLargeEncoded = {
     byteSize?: number;
     kind?: string;
     maxByteSize?: number;
-};
-
-export type UnsupportedMediaTypeEncoded = {
-    _tag: 'UnsupportedMediaType';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    contentType?: string;
-};
-
-export type ImportFailedEncoded = {
-    _tag: 'ImportFailed';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    reason: 'refused' | 'unreachable' | 'tooLarge';
 };
 
 export type ImportMedia = {
@@ -2004,6 +2160,15 @@ export type LookupDescription = {
 export type LookupField = 'cursor' | 'boardId' | 'regionCode' | 'language' | 'vanityName';
 
 export type LookupName = 'pinterestBoards' | 'pinterestBoardSections' | 'youtubePlaylists' | 'youtubeVideoCategories' | 'linkedinOrganizations' | 'tiktokCreator';
+
+export type SocialAccountDefaults = {
+    socialAccountId: string;
+    options: TargetOptions | null;
+};
+
+export type SetSocialAccountDefaults = {
+    options: TargetOptions;
+};
 
 export type SocialAccountDetails = {
     id: string;
@@ -2472,6 +2637,165 @@ export type SocialAccountsEnableResponses = {
 };
 
 export type SocialAccountsEnableResponse = SocialAccountsEnableResponses[keyof SocialAccountsEnableResponses];
+
+export type SocialAccountsClearDefaultsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/defaults';
+};
+
+export type SocialAccountsClearDefaultsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type SocialAccountsClearDefaultsError = SocialAccountsClearDefaultsErrors[keyof SocialAccountsClearDefaultsErrors];
+
+export type SocialAccountsClearDefaultsResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type SocialAccountsClearDefaultsResponse = SocialAccountsClearDefaultsResponses[keyof SocialAccountsClearDefaultsResponses];
+
+export type SocialAccountsGetDefaultsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/defaults';
+};
+
+export type SocialAccountsGetDefaultsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type SocialAccountsGetDefaultsError = SocialAccountsGetDefaultsErrors[keyof SocialAccountsGetDefaultsErrors];
+
+export type SocialAccountsGetDefaultsResponses = {
+    /**
+     * SocialAccountDefaults
+     */
+    200: SocialAccountDefaults;
+};
+
+export type SocialAccountsGetDefaultsResponse = SocialAccountsGetDefaultsResponses[keyof SocialAccountsGetDefaultsResponses];
+
+export type SocialAccountsSetDefaultsData = {
+    body: SetSocialAccountDefaults;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/defaults';
+};
+
+export type SocialAccountsSetDefaultsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: ContentRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type SocialAccountsSetDefaultsError = SocialAccountsSetDefaultsErrors[keyof SocialAccountsSetDefaultsErrors];
+
+export type SocialAccountsSetDefaultsResponses = {
+    /**
+     * SocialAccountDefaults
+     */
+    200: SocialAccountDefaults;
+};
+
+export type SocialAccountsSetDefaultsResponse = SocialAccountsSetDefaultsResponses[keyof SocialAccountsSetDefaultsResponses];
 
 export type LookupsListData = {
     body?: never;
@@ -3604,6 +3928,63 @@ export type PostsEditResponses = {
 
 export type PostsEditResponse = PostsEditResponses[keyof PostsEditResponses];
 
+export type PostsCopyData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/copy';
+};
+
+export type PostsCopyErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PostsCopyError = PostsCopyErrors[keyof PostsCopyErrors];
+
+export type PostsCopyResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+
+export type PostsCopyResponse = PostsCopyResponses[keyof PostsCopyResponses];
+
 export type PostsScheduleData = {
     body: SchedulePost;
     headers?: {
@@ -4365,6 +4746,167 @@ export type PostsRejectResponses = {
 };
 
 export type PostsRejectResponse = PostsRejectResponses[keyof PostsRejectResponses];
+
+export type ValidatePostData = {
+    body: ValidatePost;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/validate/post';
+};
+
+export type ValidatePostErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ValidatePostError = ValidatePostErrors[keyof ValidatePostErrors];
+
+export type ValidatePostResponses = {
+    /**
+     * PostValidation
+     */
+    200: PostValidation;
+};
+
+export type ValidatePostResponse = ValidatePostResponses[keyof ValidatePostResponses];
+
+export type ValidatePostLengthData = {
+    body: ValidatePostLength;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/validate/post-length';
+};
+
+export type ValidatePostLengthErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ValidatePostLengthError = ValidatePostLengthErrors[keyof ValidatePostLengthErrors];
+
+export type ValidatePostLengthResponses = {
+    /**
+     * PostLengthValidation
+     */
+    200: PostLengthValidation;
+};
+
+export type ValidatePostLengthResponse = ValidatePostLengthResponses[keyof ValidatePostLengthResponses];
+
+export type ValidateMediaData = {
+    body: ValidateMedia;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/validate/media';
+};
+
+export type ValidateMediaErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+    /**
+     * Peal does not store files of this content type.
+     */
+    415: UnsupportedMediaTypeEncoded;
+    /**
+     * The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes.
+     */
+    422: ImportFailedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ValidateMediaError = ValidateMediaErrors[keyof ValidateMediaErrors];
+
+export type ValidateMediaResponses = {
+    /**
+     * MediaValidation
+     */
+    200: MediaValidation;
+};
+
+export type ValidateMediaResponse = ValidateMediaResponses[keyof ValidateMediaResponses];
 
 export type ApprovalsGetData = {
     body?: never;
