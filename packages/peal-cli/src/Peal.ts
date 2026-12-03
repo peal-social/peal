@@ -152,6 +152,8 @@ export const publishingCommands = [
 export const inboxCommands = [
   "ReplyToComment",
   "ConfirmReply",
+  "CommentOnPost",
+  "ConfirmPostComment",
   "ArchiveComment",
   "OpenComment",
   "StartAutomation",
@@ -170,6 +172,7 @@ export const inboxCommands = [
   "OpenReview",
   "WithdrawReviewReply",
   "Handling.get",
+  "ThreadHandling.get",
   "Details.get",
   "PrivateReplies.get",
   "Messaging.get",

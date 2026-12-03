@@ -7,6 +7,7 @@ import {
   adsListAccounts,
   adsListBoosts,
   adsListNetworks,
+  commentsList,
   connectPlatforms,
   connectSecret,
   createPeal,
@@ -97,6 +98,7 @@ describe("the TypeScript SDK", () => {
           "post:read",
           "post:create",
           "ads:read",
+          "inbox:read",
           "post:schedule",
           "post:publish",
         ]);
@@ -114,6 +116,11 @@ describe("the TypeScript SDK", () => {
 
         const empty = yield* Effect.promise(() => postsList({ client }));
         assert.deepStrictEqual(empty.data?.items, []);
+
+        const emptyComments = yield* Effect.promise(() => commentsList({ client }));
+        assert.strictEqual(emptyComments.response?.status, 200);
+        assert.deepStrictEqual(emptyComments.data?.items, []);
+        assert.deepStrictEqual(emptyComments.data?.partialFailures, []);
 
         // A draft for a social account the workspace does not have is a draft all the same: it is checked when it gets a time.
         const draft = yield* Effect.promise(() =>

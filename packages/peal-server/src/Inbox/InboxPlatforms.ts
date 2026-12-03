@@ -119,8 +119,16 @@ export interface CommentCalls {
   readonly read: (
     call: Granted & { readonly platformPostId: string },
   ) => Effect.Effect<CommentsRead, InboxRefused>;
-  readonly reply: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
+  readonly reply: (
+    call: Keyed & OnComment & { readonly attachmentUrl?: string },
+  ) => Effect.Effect<Sending, InboxRefused>;
   readonly findReply: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
+  readonly comment?: (
+    call: Keyed & { readonly platformPostId: string; readonly attachmentUrl?: string },
+  ) => Effect.Effect<Sending, InboxRefused>;
+  readonly findComment?: (
+    call: Keyed & { readonly platformPostId: string },
+  ) => Effect.Effect<Sending, InboxRefused>;
 }
 
 /** A location's reviews, and its one reply to each. */

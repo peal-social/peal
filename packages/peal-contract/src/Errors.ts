@@ -895,3 +895,161 @@ export class ImportKeyReused extends Schema.TaggedError<ImportKeyReused>()(
       "This import key already imported a different CSV file: send this file under a new key.",
   },
 ) {}
+
+// Inbox comments.
+
+export class ThreadNotFound extends Schema.TaggedError<ThreadNotFound>()(
+  "ThreadNotFound",
+  {
+    ...errorEnvelope,
+    postId: Schema.optionalKey(Schema.String),
+    threadId: Schema.optionalKey(Schema.String),
+  },
+  { httpApiStatus: 404, description: "No comment thread of the workspace matches this post." },
+) {}
+
+export class CommentNotFound extends Schema.TaggedError<CommentNotFound>()(
+  "CommentNotFound",
+  { ...errorEnvelope, commentId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No comment of the workspace has this id." },
+) {}
+
+export class CommentGone extends Schema.TaggedError<CommentGone>()(
+  "CommentGone",
+  { ...errorEnvelope, commentId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 409, description: "The platform no longer shows this comment." },
+) {}
+
+export class ReplyEmpty extends Schema.TaggedError<ReplyEmpty>()(
+  "ReplyEmpty",
+  { ...errorEnvelope },
+  { httpApiStatus: 422, description: "The reply has no text." },
+) {}
+
+export class ReplyTooLong extends Schema.TaggedError<ReplyTooLong>()(
+  "ReplyTooLong",
+  {
+    ...errorEnvelope,
+    length: Schema.optionalKey(Schema.Int),
+    maximum: Schema.optionalKey(Schema.Int),
+  },
+  { httpApiStatus: 422, description: "The reply is longer than this platform allows (`maximum`)." },
+) {}
+
+export class ReplyPending extends Schema.TaggedError<ReplyPending>()(
+  "ReplyPending",
+  { ...errorEnvelope, replyId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "A reply to this comment is already on its way or waiting to be confirmed.",
+  },
+) {}
+
+export class ReplyUnavailable extends Schema.TaggedError<ReplyUnavailable>()(
+  "ReplyUnavailable",
+  {
+    ...errorEnvelope,
+    standing: Schema.optionalKey(Schema.Literals(["available", "reconnect", "unsupported"])),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The social account cannot reply on this platform now: reconnect it, or this platform is not supported.",
+  },
+) {}
+
+export class ReplyNotFound extends Schema.TaggedError<ReplyNotFound>()(
+  "ReplyNotFound",
+  { ...errorEnvelope, replyId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "This comment has no reply with this id." },
+) {}
+
+export class NotUnconfirmed extends Schema.TaggedError<NotUnconfirmed>()(
+  "NotUnconfirmed",
+  { ...errorEnvelope, status: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 409, description: "Only an unconfirmed reply can be confirmed." },
+) {}
+
+export class ModerationUnavailable extends Schema.TaggedError<ModerationUnavailable>()(
+  "ModerationUnavailable",
+  {
+    ...errorEnvelope,
+    standing: Schema.optionalKey(Schema.Literals(["available", "reconnect", "unsupported"])),
+  },
+  {
+    httpApiStatus: 409,
+    description: "The social account cannot hide, unhide or delete this comment now.",
+  },
+) {}
+
+export class ModerationPending extends Schema.TaggedError<ModerationPending>()(
+  "ModerationPending",
+  { ...errorEnvelope, action: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "Another moderation action on this comment is already on its way.",
+  },
+) {}
+
+export class PrivateReplyNotPossible extends Schema.TaggedError<PrivateReplyNotPossible>()(
+  "PrivateReplyNotPossible",
+  {
+    ...errorEnvelope,
+    reason: Schema.optionalKey(Schema.Literals(["ownComment", "gone", "tooOld"])),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window.",
+  },
+) {}
+
+export class PrivateReplyExists extends Schema.TaggedError<PrivateReplyExists>()(
+  "PrivateReplyExists",
+  { ...errorEnvelope, replyId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "A private reply for this comment has already been sent or is on its way.",
+  },
+) {}
+
+export class PrivateReplyUnavailable extends Schema.TaggedError<PrivateReplyUnavailable>()(
+  "PrivateReplyUnavailable",
+  {
+    ...errorEnvelope,
+    standing: Schema.optionalKey(Schema.Literals(["available", "reconnect", "unsupported"])),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The social account cannot send a private reply now: reconnect it, or this platform does not support private replies.",
+  },
+) {}
+
+export class MessagesOff extends Schema.TaggedError<MessagesOff>()(
+  "MessagesOff",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 409,
+    description: "Direct messages are turned off for this social account: turn them on first.",
+  },
+) {}
+
+export class ConsentNeeded extends Schema.TaggedError<ConsentNeeded>()(
+  "ConsentNeeded",
+  { ...errorEnvelope, clientId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 403,
+    description: "The workspace has not allowed this application to send messages.",
+  },
+) {}
+
+export class AttachmentNotSupported extends Schema.TaggedError<AttachmentNotSupported>()(
+  "AttachmentNotSupported",
+  { ...errorEnvelope, platform: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 400,
+    description:
+      "Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook.",
+  },
+) {}

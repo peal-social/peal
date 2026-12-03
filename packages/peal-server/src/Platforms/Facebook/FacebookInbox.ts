@@ -1,6 +1,7 @@
 import {
   createCommentComments,
   createPageSubscribedApps,
+  createPostComments,
   deleteComment,
   deletePageSubscribedApps,
   getPage,
@@ -176,14 +177,75 @@ export const facebookInbox = (settings: {
         }),
       );
 
-    const reply: CommentCalls["reply"] = ({ secret, platformCommentId, text }) =>
-      on(secret, createCommentComments({ comment_id: platformCommentId, message: text })).pipe(
+    const reply: CommentCalls["reply"] = ({ secret, platformCommentId, text, attachmentUrl }) =>
+      on(
+        secret,
+        createCommentComments({
+          comment_id: platformCommentId,
+          message: text,
+          ...(attachmentUrl === undefined ? {} : { attachment_url: attachmentUrl }),
+        }),
+      ).pipe(
         Effect.flatMap(decoded(Made)),
         Effect.matchEffect({
           onFailure: (failed) => sendFailed(failed, replyCodes),
           onSuccess: ({ id }) =>
             Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
         }),
+      );
+
+    const comment: NonNullable<CommentCalls["comment"]> = ({
+      secret,
+      platformPostId,
+      text,
+      attachmentUrl,
+    }) =>
+      on(
+        secret,
+        createPostComments({
+          post_id: platformPostId,
+          message: text,
+          ...(attachmentUrl === undefined ? {} : { attachment_url: attachmentUrl }),
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(Made)),
+        Effect.matchEffect({
+          onFailure: (failed) => sendFailed(failed, replyCodes),
+          onSuccess: ({ id }) =>
+            Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
+        }),
+      );
+
+    const findComment: NonNullable<CommentCalls["findComment"]> = ({
+      secret,
+      platformPostId,
+      text,
+      startedAt,
+    }) =>
+      on(
+        secret,
+        listPostComments({
+          post_id: platformPostId,
+          fields: ["id", "from{id}", "message", "created_time"],
+          limit: 100,
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(Comments)),
+        Effect.map(({ data, paging }) =>
+          nextCursor(paging) !== null
+            ? ({ _tag: "Unconfirmed", reason: "interrupted" } satisfies Sending)
+            : foundAmong(
+                data.map((each) => ({
+                  id: each.id,
+                  fromAccount: each.from !== undefined && String(each.from.id) === pageOf(secret),
+                  text: each.message ?? "",
+                  at: instantOf(each.created_time),
+                })),
+                text,
+                startedAt,
+              ),
+        ),
+        Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
       );
 
     const findReply: CommentCalls["findReply"] = ({ secret, platformCommentId, text, startedAt }) =>
@@ -225,7 +287,7 @@ export const facebookInbox = (settings: {
     );
 
     const adapter = {
-      comments: { read: readComments, reply, findReply },
+      comments: { read: readComments, reply, findReply, comment, findComment },
       // Hides, shows or deletes someone's comment under the Page's post (`POST /{comment}` `is_hidden`, `DELETE /{comment}`).
       moderate: ({ secret, platformCommentId, action }) =>
         moderated(

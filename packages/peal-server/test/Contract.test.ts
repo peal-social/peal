@@ -4,6 +4,7 @@ import { AdNetworkSchema } from "peal-contract/ad-network";
 import * as Ads from "peal-contract/AdsGroup";
 import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
+import * as Comments from "peal-contract/CommentsGroup";
 import { retentionPeriods } from "peal-contract/data-processing";
 import * as Posts from "peal-contract/PostsGroup";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
@@ -26,6 +27,8 @@ import * as AnalyticsRetention from "peal-domain-analytics/Retention";
 import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
+import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
+import * as InboxPage from "peal-domain-inbox/Page";
 import * as LegalRetention from "peal-domain-legal/Retention";
 import { maxImportLength } from "peal-domain-publishing/Import/ImportPosts.command";
 import { TextUnitSchema } from "peal-domain-publishing/Rules/PostText";
@@ -180,6 +183,18 @@ describe("the contract keeps the models' promises", () => {
       maxInsightsRangeDays: maxAdsInsightsRangeDays,
       maxCampaignInsights: maxCampaigns,
       maxPostInsightsBoosts: maxBoosts,
+    });
+  });
+
+  it("the comments' limits", () => {
+    expect({
+      defaultCommentPageSize: Comments.defaultCommentPageSize,
+      maxCommentPageSize: Comments.maxCommentPageSize,
+      maxCommentReplyLength: Comments.maxCommentReplyLength,
+    }).toStrictEqual({
+      defaultCommentPageSize: InboxPage.defaultPageSize,
+      maxCommentPageSize: InboxPage.maxPageSize,
+      maxCommentReplyLength: maxReplyLength,
     });
   });
 });

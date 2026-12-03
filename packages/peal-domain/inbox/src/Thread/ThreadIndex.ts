@@ -33,11 +33,20 @@ export type DueRow = typeof DueRow.Type;
 export const ThreadStatus = Schema.Literals(["reading", "ended"]);
 export type ThreadStatus = typeof ThreadStatus.Type;
 
-/** Which of a workspace's threads a page holds: every one, or those of one status, social account or id, or with a comment waiting. */
+/** Whether a thread still has open (unarchived) comments or is archived. */
+export const InboxThreadStatus = Schema.Literals(["open", "archived"]);
+export type InboxThreadStatus = typeof InboxThreadStatus.Type;
+
+/** Which of a workspace's threads a page holds: every one, or those matching filters. */
 export interface ThreadFilter {
   readonly status?: ThreadStatus;
   readonly socialAccountId?: SocialAccountId;
   readonly threadId?: ThreadId;
+  readonly postId?: PostId;
+  readonly platform?: Platform;
+  readonly minComments?: number;
+  readonly since?: DateTime.Utc;
+  readonly inboxStatus?: InboxThreadStatus;
   /** Only the threads with a comment nobody answered or archived (true), or only those without (false). */
   readonly waiting?: boolean;
 }
@@ -48,10 +57,13 @@ export const ThreadRow = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: Platform,
   postId: PostId,
+  platformPostId: Schema.String,
   publishedAt: Schema.DateTimeUtc,
   status: ThreadStatus,
   /** The comments others wrote that the platform still shows. */
   comments: Schema.Int,
+  /** Those of them nobody archived. */
+  openComments: Schema.Int,
   /** Those of them nobody answered (a reply that went out or may have, or the account's own answer on the platform) or archived. */
   unanswered: Schema.Int,
   lastCommentAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -122,28 +134,44 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
             let last: DateTime.Utc | null = null;
             for (const fact of others)
               if (last === null || ms(fact.writtenAt) > ms(last)) last = fact.writtenAt;
+            const openComments = others.filter(
+              (fact) => comments.marks.get(fact.commentId)?.archived !== true,
+            ).length;
             return {
               threadId: row.threadId,
               socialAccountId: row.socialAccountId,
               platform: row.platform,
               postId: row.postId,
+              platformPostId: row.platformPostId,
               publishedAt: row.publishedAt,
               status: row.nextReadAt === null ? "ended" : "reading",
               comments: others.length,
+              openComments,
               unanswered: others.filter((fact) =>
                 unanswered(fact, own, comments.marks.get(fact.commentId)),
               ).length,
               lastCommentAt: last,
             };
           })
-          .filter(
-            (row) =>
+          .filter((row) => {
+            const threadInboxStatus: InboxThreadStatus =
+              row.openComments > 0 || (row.comments === 0 && row.status === "reading")
+                ? "open"
+                : "archived";
+            const activityAt = row.lastCommentAt ?? row.publishedAt;
+            return (
               (filter.status === undefined || row.status === filter.status) &&
               (filter.socialAccountId === undefined ||
                 row.socialAccountId === filter.socialAccountId) &&
               (filter.threadId === undefined || row.threadId === filter.threadId) &&
-              (filter.waiting === undefined || row.unanswered > 0 === filter.waiting),
-          )
+              (filter.postId === undefined || row.postId === filter.postId) &&
+              (filter.platform === undefined || row.platform === filter.platform) &&
+              (filter.minComments === undefined || row.comments >= filter.minComments) &&
+              (filter.since === undefined || ms(activityAt) >= ms(filter.since)) &&
+              (filter.inboxStatus === undefined || threadInboxStatus === filter.inboxStatus) &&
+              (filter.waiting === undefined || row.unanswered > 0 === filter.waiting)
+            );
+          })
           .map((row) => ({ at: row.publishedAt, id: row.threadId, row }))
           .sort(newestFirst)
           .filter((entry) =>

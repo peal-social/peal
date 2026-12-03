@@ -22,6 +22,10 @@ import { ReviewLookup } from "peal-domain-inbox/Review/ReviewLookup.middleware";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
 import { AccountFacts } from "peal-domain-inbox/SocialAccount/AccountFacts.context";
 import { AccountLookup } from "peal-domain-inbox/SocialAccount/AccountLookup.middleware";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
+import { ThreadFacts } from "peal-domain-inbox/Thread/ThreadFacts.context";
+import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
+import { ThreadLookup } from "peal-domain-inbox/Thread/ThreadLookup.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
@@ -143,6 +147,9 @@ const conversationOf = Schema.decodeUnknownOption(
 );
 const accountOf = Schema.decodeUnknownOption(
   Schema.Struct({ input: Schema.Struct({ socialAccountId: SocialAccountId }) }),
+);
+const threadOf = Schema.decodeUnknownOption(
+  Schema.Struct({ input: Schema.Struct({ threadId: ThreadId }) }),
 );
 
 /** The `Lookup` middleware: the comment from the store, the social account's standing, the two switches. */
@@ -290,6 +297,40 @@ export const AccountLookupLive = Layer.effect(
             }),
           }),
         );
+      });
+  }),
+);
+
+/** The `ThreadLookup` middleware: the thread from the index and its social account's standing. */
+export const ThreadLookupLive = Layer.effect(
+  ThreadLookup,
+  Effect.gen(function* () {
+    const index = yield* ThreadIndex;
+    const standings = yield* Standings;
+    return (effect, { payload }) =>
+      Effect.gen(function* () {
+        const call = threadOf(payload);
+        if (Option.isNone(call))
+          return yield* Effect.die(new Error("ThreadLookup needs a threadId"));
+        const row = yield* index.get(call.value.input.threadId);
+        const standing = Option.isNone(row)
+          ? Option.none()
+          : yield* standings.of(row.value.socialAccountId);
+        if (
+          Option.isNone(row) ||
+          Option.isNone(standing) ||
+          standing.value.workspaceId !== row.value.workspaceId
+        ) {
+          return yield* Effect.provideService(effect, ThreadFacts, { _tag: "Unknown" });
+        }
+        return yield* Effect.provideService(effect, ThreadFacts, {
+          _tag: "Known",
+          workspaceId: row.value.workspaceId,
+          socialAccountId: row.value.socialAccountId,
+          platform: standing.value.platform,
+          commenting: standing.value.replying,
+          maxLength: replyLimits[standing.value.platform] ?? null,
+        });
       });
   }),
 );

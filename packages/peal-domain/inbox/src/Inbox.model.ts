@@ -77,10 +77,18 @@ import { Due, DueLive } from "./Thread/Due.query.ts";
 import { Following } from "./Thread/Following.decision.ts";
 import { Forgetting, ForgettingLive } from "./Thread/Forgetting.policy.ts";
 import { Kept, KeptLive } from "./Thread/Kept.query.ts";
+import { PostCommentDelivery, PostCommentDeliveryLive } from "./Thread/PostCommentDelivery.saga.ts";
+import {
+  PostCommentDispatch,
+  PostCommentDispatchLive,
+} from "./Thread/PostCommentDispatch.policy.ts";
+import { PostCommentRefund, PostCommentRefundLive } from "./Thread/PostCommentRefund.policy.ts";
 import { Removal, RemovalLive } from "./Thread/Removal.policy.ts";
 import { Schedule, ScheduleLive } from "./Thread/Schedule.projection.ts";
 import { Telling, TellingLive } from "./Thread/Telling.policy.ts";
 import { Thread } from "./Thread/Thread.aggregate.ts";
+import { ThreadHandling, ThreadHandlingLive } from "./Thread/ThreadHandling.view.ts";
+import { ThreadOutgoing } from "./Thread/ThreadOutgoing.view.ts";
 import { Threads, ThreadsLive } from "./Thread/Threads.query.ts";
 import { Applications, ApplicationsLive } from "./Workspace/Applications.view.ts";
 import { Consents } from "./Workspace/Consents.view.ts";
@@ -107,6 +115,8 @@ export class Inbox extends Domain.Model(
     views: [
       Handling,
       Outgoing,
+      ThreadHandling,
+      ThreadOutgoing,
       Details,
       ReviewOutgoing,
       PrivateReplies,
@@ -129,6 +139,8 @@ export class Inbox extends Domain.Model(
       Removal,
       Dispatch,
       Refund,
+      PostCommentDispatch,
+      PostCommentRefund,
       Triggering,
       Departure,
       Erasing,
@@ -145,7 +157,15 @@ export class Inbox extends Domain.Model(
       Withdrawal,
     ],
     projections: [Schedule, Marking, Matching, ReviewDoubts, MailboxSchedule, Reading],
-    sagas: [Delivery, Erasure, ReviewDelivery, ReviewCheck, PrivateDelivery, MessageDelivery],
+    sagas: [
+      Delivery,
+      PostCommentDelivery,
+      Erasure,
+      ReviewDelivery,
+      ReviewCheck,
+      PrivateDelivery,
+      MessageDelivery,
+    ],
     queries: [
       Due,
       DueMailboxes,
@@ -188,6 +208,7 @@ export const InboxHandlers = Layer.mergeAll(
   SwitchTellingLive,
   RuleTellingLive,
   HandlingLive,
+  ThreadHandlingLive,
   DetailsLive,
   PrivateRepliesLive,
   MessagingLive,
@@ -198,6 +219,8 @@ export const InboxHandlers = Layer.mergeAll(
   RemovalLive,
   DispatchLive,
   RefundLive,
+  PostCommentDispatchLive,
+  PostCommentRefundLive,
   TriggeringLive,
   DepartureLive,
   ErasingLive,
@@ -225,6 +248,7 @@ export const InboxHandlers = Layer.mergeAll(
   ConversationsLive,
   MessagesLive,
   DeliveryLive,
+  PostCommentDeliveryLive,
   ErasureLive,
   ReviewDeliveryLive,
   ReviewCheckLive,

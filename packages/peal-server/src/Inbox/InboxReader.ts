@@ -7,6 +7,7 @@ import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import type { SwitchState } from "peal-domain-inbox/SocialAccount/Switch.view";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
@@ -15,11 +16,13 @@ type Internal = typeof InboxInternalApi.Client.Service;
 interface OutgoingText {
   readonly socialAccountId: SocialAccountId | null;
   readonly workspaceId: WorkspaceId | null;
+  readonly platformPostId?: string | null;
   readonly items: ReadonlyArray<{
     readonly id: string;
     readonly text: string;
     readonly pending: boolean;
     readonly humanAgent?: boolean;
+    readonly attachmentUrl?: string;
   }>;
 }
 
@@ -35,6 +38,7 @@ export class InboxReader extends Context.Service<
   InboxReader,
   {
     readonly comment: (commentId: string) => Effect.Effect<OutgoingText>;
+    readonly thread: (threadId: string) => Effect.Effect<OutgoingText>;
     readonly conversation: (conversationId: string) => Effect.Effect<OutgoingText>;
     readonly review: (reviewId: string) => Effect.Effect<OutgoingText>;
     readonly messagesSwitch: (socialAccountId: SocialAccountId) => Effect.Effect<SwitchState>;
@@ -59,6 +63,23 @@ export const InboxReaderSlot = Layer.effect(
               id: r.replyId,
               text: r.text,
               pending: r.pending,
+              ...(r.attachmentUrl === undefined ? {} : { attachmentUrl: r.attachmentUrl }),
+            })),
+          })),
+        ),
+      thread: (threadId) =>
+        read((internal) =>
+          internal.ThreadOutgoing.get(ThreadId.make(threadId), { atLeast: [] }),
+        ).pipe(
+          Effect.map((v) => ({
+            socialAccountId: v?.socialAccountId ?? null,
+            workspaceId: null,
+            platformPostId: v?.platformPostId ?? null,
+            items: (v?.comments ?? []).map((c) => ({
+              id: c.replyId,
+              text: c.text,
+              pending: c.pending,
+              ...(c.attachmentUrl === undefined ? {} : { attachmentUrl: c.attachmentUrl }),
             })),
           })),
         ),

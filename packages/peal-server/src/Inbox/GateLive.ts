@@ -11,6 +11,8 @@ import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationSt
 import { Gate, ReplyRefused } from "peal-domain-inbox/Gate.external";
 import { moderationAllowed, Platform as InboxPlatform } from "peal-domain-inbox/Platform";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
+import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PlatformCalls } from "../Platforms/Calls.ts";
@@ -137,6 +139,7 @@ export const GateLive = Gate.toLayer(
     const reader = yield* InboxReader;
     const directory = yield* AccountDirectory;
     const comments = yield* CommentStore;
+    const threads = yield* ThreadIndex;
     const reviews = yield* ReviewStore;
     const conversations = yield* ConversationStore;
 
@@ -157,11 +160,12 @@ export const GateLive = Gate.toLayer(
         readonly startedAt: never;
       },
       lookUp: boolean,
-      pick: (
-        adapter: InboxAdapter,
-      ) =>
+      pick: (adapter: InboxAdapter) =>
         | ((
-            call: Keyed & { readonly platformCommentId: string },
+            call: Keyed & {
+              readonly platformCommentId: string;
+              readonly attachmentUrl?: string;
+            },
           ) => Effect.Effect<Sending, InboxRefused>)
         | undefined,
       messages: boolean,
@@ -172,8 +176,8 @@ export const GateLive = Gate.toLayer(
           const run = pick(adapter);
           if (run === undefined) return yield* refused("platformUnavailable");
           const outgoing = yield* reader.comment(args.commentId);
-          const text = pendingText(outgoing.items, args.replyId);
-          if (Option.isNone(text) && !lookUp) return yield* refused("stranded");
+          const item = outgoing.items.find((each) => each.id === args.replyId && each.pending);
+          if (item === undefined && !lookUp) return yield* refused("stranded");
           const [fact] = yield* comments.facts([CommentId.make(args.commentId)]);
           if (fact === undefined || (!fact.shown && !lookUp)) return yield* refused("commentGone");
           if (messages && !lookUp) {
@@ -184,9 +188,50 @@ export const GateLive = Gate.toLayer(
           return yield* run({
             secret,
             platformCommentId: fact.platformCommentId,
-            text: Option.getOrElse(text, () => ""),
+            text: item?.text ?? "",
             idempotencyKey: args.replyId,
             startedAt: args.startedAt,
+            ...(item?.attachmentUrl === undefined ? {} : { attachmentUrl: item.attachmentUrl }),
+          });
+        }),
+      );
+    });
+
+    const postCommentCall = Effect.fn(function* (
+      args: {
+        readonly socialAccountId: SocialAccountId;
+        readonly threadId: string;
+        readonly replyId: string;
+        readonly startedAt: never;
+      },
+      lookUp: boolean,
+      pick: (adapter: InboxAdapter) =>
+        | ((
+            call: Keyed & {
+              readonly platformPostId: string;
+              readonly attachmentUrl?: string;
+            },
+          ) => Effect.Effect<Sending, InboxRefused>)
+        | undefined,
+    ) {
+      return yield* inbox.through(args.socialAccountId, ({ adapter, secret }) =>
+        Effect.gen(function* () {
+          const run = pick(adapter);
+          if (run === undefined) return yield* refused("platformUnavailable");
+          const outgoing = yield* reader.thread(args.threadId);
+          const item = outgoing.items.find((each) => each.id === args.replyId && each.pending);
+          if (item === undefined && !lookUp) return yield* refused("stranded");
+          const row = yield* threads.get(ThreadId.make(args.threadId));
+          const platformPostId =
+            outgoing.platformPostId ?? (row._tag === "Some" ? row.value.platformPostId : null);
+          if (platformPostId === null) return yield* refused("commentGone");
+          return yield* run({
+            secret,
+            platformPostId,
+            text: item?.text ?? "",
+            idempotencyKey: args.replyId,
+            startedAt: args.startedAt,
+            ...(item?.attachmentUrl === undefined ? {} : { attachmentUrl: item.attachmentUrl }),
           });
         }),
       );
@@ -245,6 +290,10 @@ export const GateLive = Gate.toLayer(
         asGate(commentCall(args as never, false, (adapter) => adapter.comments?.reply, false)),
       findReply: (args) =>
         asGate(commentCall(args as never, true, (adapter) => adapter.comments?.findReply, false)),
+      commentOnPost: (args) =>
+        asGate(postCommentCall(args as never, false, (adapter) => adapter.comments?.comment)),
+      findPostComment: (args) =>
+        asGate(postCommentCall(args as never, true, (adapter) => adapter.comments?.findComment)),
       replyPrivately: (args) =>
         asGate(commentCall(args as never, false, (adapter) => adapter.privateReplies?.send, true)),
       findPrivateReply: (args) =>

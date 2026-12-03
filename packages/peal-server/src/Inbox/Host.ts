@@ -16,6 +16,7 @@ import {
   LookupLive,
   ReviewLookupLive,
   StandingsLive,
+  ThreadLookupLive,
 } from "./LookupLive.ts";
 import { MemoryReviewLocations } from "./ReviewLocations.ts";
 
@@ -51,6 +52,7 @@ export const hostInbox = <M, EM, RM>(member: Layer.Layer<M, EM, RM>) => {
   const standings = StandingsLive;
   const middlewares = Layer.mergeAll(
     LookupLive,
+    ThreadLookupLive,
     ReviewLookupLive,
     ConversationLookupLive,
     AccountLookupLive,

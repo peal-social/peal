@@ -71,6 +71,10 @@ export const mastodonInbox = (settings: MastodonSettings) =>
           ),
         reply: (call) => inbox.reply(call),
         findReply: (call) => inbox.findReply(call),
+        comment: ({ platformPostId, ...rest }) =>
+          inbox.reply({ ...rest, platformCommentId: platformPostId }),
+        findComment: ({ platformPostId, ...rest }) =>
+          inbox.findReply({ ...rest, platformCommentId: platformPostId }),
       },
       messages: {
         read: ({ secret, revisions }) =>

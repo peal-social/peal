@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { memberActing } from "../Acting.ts";
@@ -26,7 +27,10 @@ export class ThreadNotFound extends Domain.Rejection(
 export class Comments extends Domain.Query(
   "Comments",
   {
-    input: { threadId: ThreadId },
+    input: {
+      threadId: ThreadId,
+      includeOwn: Schema.optionalKey(Schema.Boolean),
+    },
     success: CommentRow,
     paged: true,
     waitsFor: [Marking],
@@ -52,7 +56,11 @@ export const CommentsLive = Comments.toLayer(
       }
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
       if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
-      return yield* store.page(input.threadId, { after, take: page.take });
+      return yield* store.page(input.threadId, {
+        after,
+        take: page.take,
+        ...(input.includeOwn === undefined ? {} : { includeOwn: input.includeOwn }),
+      });
     });
   }),
   { take: { default: defaultPageSize, max: maxPageSize } },

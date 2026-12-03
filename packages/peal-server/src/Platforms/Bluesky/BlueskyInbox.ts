@@ -111,6 +111,21 @@ export const blueskyInbox = (settings: BlueskySettings) =>
                   : refusal.pipe(refusedAs, Effect.fail),
             ),
           ),
+        comment: ({ platformPostId, ...rest }) =>
+          inbox
+            .answer(callOf({ ...rest, platformCommentId: platformPostId }))
+            .pipe(Effect.map(sendingOf), Effect.mapError(refusedAs)),
+        findComment: ({ platformPostId, ...rest }) =>
+          inbox.findAnswer(callOf({ ...rest, platformCommentId: platformPostId })).pipe(
+            Effect.map(sendingOf),
+            Effect.catch((refusal) =>
+              refusal._tag === "TokenRefused"
+                ? refusal.pipe(refusedAs, Effect.fail)
+                : refusal._tag === "Unavailable" || refusal._tag === "RateLimited"
+                  ? Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "interrupted" })
+                  : refusal.pipe(refusedAs, Effect.fail),
+            ),
+          ),
       },
       // Hides a reply under the account's post, or shows it again, in the post's thread gate.
       // Nobody deletes another account's record: the inbox offers Bluesky no delete, and this refuses one.

@@ -128,6 +128,7 @@ export const publishingTools = [
  */
 export const inboxTools = [
   "ReplyToComment",
+  "CommentOnPost",
   "ArchiveComment",
   "OpenComment",
   "ReplyToReview",
@@ -138,6 +139,7 @@ export const inboxTools = [
   "ArchiveReview",
   "OpenReview",
   "Handling.get",
+  "ThreadHandling.get",
   "Details.get",
   "Threads",
   "Comments",

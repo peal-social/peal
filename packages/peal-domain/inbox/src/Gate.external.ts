@@ -8,6 +8,7 @@ import { ConversationId } from "./Conversation/Conversation.id.ts";
 import { MessageId } from "./Conversation/Message.id.ts";
 import { ModerationAction } from "./Platform.ts";
 import { ReviewId } from "./Review/Review.id.ts";
+import { ThreadId } from "./Thread/Thread.id.ts";
 
 /** The platform refused the reply, or the call never reached it: nothing went out. */
 export class ReplyRefused extends Domain.Rejection("ReplyRefused", { reason: FailureReason }) {}
@@ -41,6 +42,14 @@ const MessageCallArgs = {
   socialAccountId: SocialAccountId,
   conversationId: ConversationId,
   messageId: MessageId,
+  startedAt: Schema.DateTimeUtc,
+};
+
+/** One call about a top-level comment on a post: ids only, the gate reads text from `ThreadOutgoing`. */
+const PostCommentCallArgs = {
+  socialAccountId: SocialAccountId,
+  threadId: ThreadId,
+  replyId: ReplyId,
   startedAt: Schema.DateTimeUtc,
 };
 
@@ -104,6 +113,16 @@ export class Gate extends Domain.ExternalSystem(
   {
     reply: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
     findReply: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
+    commentOnPost: {
+      args: PostCommentCallArgs,
+      success: Schema.Union([Sent, Unconfirmed]),
+      error: ReplyRefused,
+    },
+    findPostComment: {
+      args: PostCommentCallArgs,
+      success: Schema.Union([Sent, Unconfirmed]),
+      error: ReplyRefused,
+    },
     replyToReview: {
       args: ReviewCallArgs,
       success: Schema.Union([Schema.TaggedStruct("Sent", {}), Unconfirmed]),

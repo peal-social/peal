@@ -308,8 +308,51 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         return { _tag: "Sent", platformReplyId: urn, permalink: null } satisfies Sending;
       });
 
+    const commentOnPost = ({
+      secret,
+      text,
+      platformPostId,
+    }: {
+      readonly secret: Secret;
+      readonly text: string;
+      readonly platformPostId: string;
+    }) =>
+      Effect.gen(function* () {
+        const page = secret.account?.id ?? "";
+        if (!isOrganization(page)) return yield* InboxRefused.make({ reason: "refused" });
+        const made = yield* createComment(http, settings, secret.accessToken, platformPostId, {
+          actor: page,
+          object: platformPostId,
+          message: { text },
+        }).pipe(Effect.result);
+        if (made._tag === "Success") return sentOf(made.success);
+        const failed: Failed = made.failure;
+        if (failed._tag === "NoAnswer") {
+          return failed.noAnswer.sent === "unsent"
+            ? yield* InboxRefused.make({ reason: "platformUnavailable" })
+            : ({ _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending);
+        }
+        if (failed._tag === "Unreadable" || failed.status >= 500)
+          return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
+        if (failed.status === 401 && failed.own)
+          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+        if (failed.status === 429) return yield* InboxRefused.make({ reason: "rateLimited" });
+        return yield* InboxRefused.make({
+          reason: failed.status === 404 ? "commentGone" : "refused",
+        });
+      });
+
     // Comments only: no reviews, messages or private replies here, which the inbox refuses before any call.
-    const adapter = { comments: { read: readComments, reply, findReply } } satisfies InboxAdapter;
+    const adapter = {
+      comments: {
+        read: readComments,
+        reply,
+        findReply,
+        comment: commentOnPost,
+        findComment: ({ platformPostId, ...rest }) =>
+          findReply({ ...rest, platformCommentId: platformPostId }),
+      },
+    } satisfies InboxAdapter;
     return adapter;
   });
 

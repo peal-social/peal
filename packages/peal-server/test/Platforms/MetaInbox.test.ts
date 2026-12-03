@@ -112,6 +112,46 @@ describe("Facebook Pages' inbox", () => {
   );
 
   it.effect(
+    "posts a top-level comment (with lost-response recovery) and forwards attachmentUrl on replies",
+    () =>
+      Effect.gen(function* () {
+        const { graph, http, inbox, secret, postId } = yield* facebookSetUp;
+        const startedAt = yield* DateTime.now;
+        const topCall = {
+          secret,
+          platformPostId: postId,
+          text: "A synthetic top-level comment",
+          attachmentUrl: "https://cdn.peal.test/synthetic-photo.jpg",
+          idempotencyKey: "top-comment-1",
+          startedAt,
+        };
+        yield* http.next(
+          hosts.facebookGraph,
+          (request) => request.path.endsWith(`${postId}/comments`) && request.method === "POST",
+          "loseAnswer",
+        );
+        assert.deepStrictEqual(yield* inbox.comments.comment!(topCall), {
+          _tag: "Unconfirmed",
+          reason: "noResponse",
+        });
+        const found = yield* inbox.comments.findComment!(topCall);
+        assert.strictEqual(found._tag, "Sent");
+        const topId = found._tag === "Sent" ? (found.platformReplyId ?? "") : "";
+        assert.isTrue(topId.length > 0);
+        const withPhoto = yield* inbox.comments.reply({
+          secret,
+          platformCommentId: topId,
+          text: "Synthetic photo reply",
+          attachmentUrl: "https://cdn.peal.test/synthetic-reply.jpg",
+          idempotencyKey: "photo-reply-1",
+          startedAt,
+        });
+        assert.strictEqual(withPhoto._tag, "Sent");
+        assert.strictEqual(graph.comments().filter((each) => each.parent === topId).length, 1);
+      }),
+  );
+
+  it.effect(
     "someone's comment is hidden, shown again and deleted; deleting it again is done, hiding it then is commentGone",
     () =>
       Effect.gen(function* () {

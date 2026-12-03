@@ -2116,6 +2116,8 @@ GLOBAL FLAGS
 SUBCOMMANDS
   reply-to-comment    Answers a comment in public, as the social account it was written to. The reply is sent once; one whose outcome is unknown waits for a person to confirm it. Needs inbox:reply.
   confirm-reply       Settles a reply whose outcome Peal could not tell: found on the platform, it counts as sent; not found, as never sent. Needs inbox:reply.
+  comment-on-post     Posts a top-level comment under a post as the social account. Sent once; unknown outcomes wait for a person to confirm. Needs inbox:reply.
+  confirm-post-comment Settles a top-level post comment whose outcome Peal could not confirm. Needs inbox:reply.
   archive-comment     Sets a comment aside: it needs no answer. Needs inbox:reply.
   open-comment        Brings an archived comment back among those that wait. Needs inbox:reply.
   start-automation    Starts an automation: comments written from now on, under one post or every post of one social account, that hold one of its keywords as a word, are answered with its reply, in public, once each and once a person, at most 25 a day. Not on Bluesky, X, LinkedIn or YouTube, whose rules forbid it. Needs inbox:reply.
@@ -2134,6 +2136,7 @@ SUBCOMMANDS
   open-review         Brings an archived review back among those that wait. Needs inbox:reply.
   withdraw-review-reply Takes the location's reply off a review, in person only. Google keeps one reply a review; the next read shows it gone. Needs inbox:reply.
   handling            How the workspace dealt with a comment: archived or not, and each reply sent to it, pending, sent, failed or in doubt. Needs inbox:read.
+  thread-handling     Top-level post comments written on a thread and where each stands. Needs inbox:read.
   details             An automation: where it answers, its keywords and reply, whether it is paused, today's replies and the comments it answered or left, or why it ended. Needs inbox:read.
   private-replies     The private replies sent to a comment's author, each pending, sent, failed or in doubt. Needs messages:read.
   messaging           Whether a social account's direct messages are on, who turned them on and when they are read next. Needs messages:read.
@@ -2155,11 +2158,12 @@ USAGE
   peal inbox reply-to-comment [flags]
 
 FLAGS
-  --json json             The flags as one JSON object. Flags given as well override its fields.
-  --command-id string     
-  --comment-id string     Required.
-  --text string           Required.
-  --consistency choice    (choices: strong, eventual)
+  --json json                The flags as one JSON object. Flags given as well override its fields.
+  --command-id string        
+  --comment-id string        Required.
+  --text string              Required.
+  --attachment-url string    
+  --consistency choice       (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -2179,6 +2183,50 @@ FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
   --command-id string     
   --comment-id string     Required.
+  --reply-id string       Required.
+  --found                 Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox comment-on-post --help
+DESCRIPTION
+  Posts a top-level comment under a post as the social account. Sent once; unknown outcomes wait for a person to confirm. Needs inbox:reply.
+
+USAGE
+  peal inbox comment-on-post [flags]
+
+FLAGS
+  --json json                The flags as one JSON object. Flags given as well override its fields.
+  --command-id string        
+  --thread-id string         Required.
+  --text string              Required.
+  --attachment-url string    
+  --consistency choice       (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox confirm-post-comment --help
+DESCRIPTION
+  Settles a top-level post comment whose outcome Peal could not confirm. Needs inbox:reply.
+
+USAGE
+  peal inbox confirm-post-comment [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --thread-id string      Required.
   --reply-id string       Required.
   --found                 Required.
   --consistency choice    (choices: strong, eventual)
@@ -2582,6 +2630,43 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
+$ peal inbox thread-handling --help
+DESCRIPTION
+  Top-level post comments written on a thread and where each stands. Needs inbox:read.
+
+USAGE
+  peal inbox thread-handling <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal inbox thread-handling get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal inbox thread-handling get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
 $ peal inbox details --help
 DESCRIPTION
   An automation: where it answers, its keywords and reply, whether it is paused, today's replies and the comments it answered or left, or why it ended. Needs inbox:read.
@@ -2742,6 +2827,11 @@ FLAGS
   --status choice               (choices: reading, ended)
   --social-account-id string    
   --thread-id string            
+  --post-id string              
+  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat)
+  --min-comments number         
+  --since json                  A JSON value.
+  --inbox-status choice         (choices: open, archived)
   --waiting                     
   --at-least json               A JSON value.
   --after string                
@@ -2764,6 +2854,7 @@ USAGE
 FLAGS
   --json json           The flags as one JSON object. Flags given as well override its fields.
   --thread-id string    Required.
+  --include-own         
   --at-least json       A JSON value.
   --after string        
   --take number         

@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { AttachmentNotSupported } from "./AttachmentNotSupported.rejection.ts";
 import { CommentId } from "./Comment.id.ts";
 import { CommentNotFound } from "./CommentNotFound.rejection.ts";
 import { Standing } from "./Facts.context.ts";
@@ -53,7 +54,11 @@ export class ReplyToComment extends Domain.Command(
   "ReplyToComment",
   {
     middleware: [Session, Audited, Lookup],
-    input: { commentId: CommentId, text: Schema.String },
+    input: {
+      commentId: CommentId,
+      text: Schema.String,
+      attachmentUrl: Schema.optionalKey(Schema.String),
+    },
     events: [ReplyWritten],
     rejects: [
       MissingPermission,
@@ -63,6 +68,7 @@ export class ReplyToComment extends Domain.Command(
       ReplyTooLong,
       ReplyPending,
       ReplyUnavailable,
+      AttachmentNotSupported,
     ],
     reply: { replyId: ReplyId },
   },

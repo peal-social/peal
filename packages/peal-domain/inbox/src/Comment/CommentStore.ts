@@ -107,10 +107,14 @@ export class CommentStore extends Context.Service<
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
     /** How the workspace dealt with a comment, as the `Marking` projection writes it: answered, archived. */
     readonly mark: (commentId: CommentId, mark: Mark) => Effect.Effect<void>;
-    /** One page of a thread's comments others wrote, newest first, with how the workspace dealt with each. */
+    /** One page of a thread's comments, newest first, with how the workspace dealt with each. */
     readonly page: (
       threadId: ThreadId,
-      page: { readonly after: Option.Option<PageEnd>; readonly take: number },
+      page: {
+        readonly after: Option.Option<PageEnd>;
+        readonly take: number;
+        readonly includeOwn?: boolean;
+      },
     ) => Effect.Effect<Domain.Query.Page<CommentRow>>;
   }
 >()("Peal/Inbox/CommentStore") {}
@@ -122,8 +126,10 @@ export type Mark = typeof Mark.Type;
 /** A comment on its thread's page: what it says and who wrote it, never the digest of its author. */
 export const CommentRow = Schema.Struct({
   commentId: CommentId,
+  platformCommentId: Schema.String,
   parentId: Schema.NullOr(Schema.String),
   author: Schema.NullOr(Author),
+  fromSocialAccount: Schema.Boolean,
   text: Schema.String,
   permalink: Schema.NullOr(Schema.String),
   writtenAt: Schema.DateTimeUtc,
@@ -174,23 +180,27 @@ export const memoryCommentStore = (
       Effect.sync(() => {
         const thread = [...rows.values()].filter((fact) => fact.threadId === threadId);
         const all = thread
-          .filter((fact) => !fact.fromSocialAccount)
+          .filter((fact) => page.includeOwn === true || !fact.fromSocialAccount)
           .map((fact) => {
             const mark = marks.get(fact.commentId);
             const row: CommentRow = {
               commentId: fact.commentId,
+              platformCommentId: fact.platformCommentId,
               parentId: fact.parentId,
               author: fact.author,
+              fromSocialAccount: fact.fromSocialAccount,
               text: fact.text,
               permalink: fact.permalink,
               writtenAt: fact.writtenAt,
               shown: fact.shown,
               expired: fact.expiredAt !== null,
-              answered: !unanswered(
-                fact,
-                thread,
-                mark === undefined ? undefined : { ...mark, archived: false },
-              ),
+              answered:
+                fact.fromSocialAccount ||
+                !unanswered(
+                  fact,
+                  thread,
+                  mark === undefined ? undefined : { ...mark, archived: false },
+                ),
               archived: mark?.archived ?? false,
             };
             return { at: fact.writtenAt, id: fact.commentId as string, row };

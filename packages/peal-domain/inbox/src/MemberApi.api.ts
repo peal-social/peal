@@ -15,6 +15,8 @@ export class MemberApi extends Domain.Api(
     commands: [
       "ReplyToComment",
       "ConfirmReply",
+      "CommentOnPost",
+      "ConfirmPostComment",
       "ArchiveComment",
       "OpenComment",
       "StartAutomation",
@@ -37,7 +39,15 @@ export class MemberApi extends Domain.Api(
       "OpenReview",
       "WithdrawReviewReply",
     ],
-    views: ["Handling", "Details", "PrivateReplies", "Messaging", "Applications", "Outbox"],
+    views: [
+      "Handling",
+      "ThreadHandling",
+      "Details",
+      "PrivateReplies",
+      "Messaging",
+      "Applications",
+      "Outbox",
+    ],
     streams: [],
     queries: [
       "Threads",

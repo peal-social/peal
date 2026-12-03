@@ -1,20 +1,41 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { memberActing } from "../Acting.ts";
+import { AttachmentNotSupported } from "../Comment/AttachmentNotSupported.rejection.ts";
+import { checkText } from "../Comment/Comment.aggregate.ts";
 import { CommentId } from "../Comment/Comment.id.ts";
+import { ThreadNotFound } from "../Comment/Comments.query.ts";
+import { NotUnconfirmed, ReplyNotFound } from "../Comment/ConfirmReply.command.ts";
+import { ReplyId } from "../Comment/Reply.id.ts";
+import { blocks, Reply, type ReplyStatus, webAddress } from "../Comment/Reply.ts";
+import { ReplyPending, ReplyUnavailable } from "../Comment/ReplyToComment.command.ts";
+import { replyInInbox } from "../Permissions.ts";
 import { Platform } from "../Platform.ts";
 import { nextReadOf, putOffFor } from "./Cadence.ts";
 import { CloseThread } from "./CloseThread.command.ts";
+import { CommentOnPost, PostCommentWritten } from "./CommentOnPost.command.ts";
+import { ConfirmPostComment, PostCommentConfirmed } from "./ConfirmPostComment.command.ts";
+import {
+  EndPostComment,
+  PostCommentFailed,
+  PostCommentSent,
+  PostCommentUnconfirmed,
+} from "./EndPostComment.command.ts";
 import { EndThread } from "./EndThread.command.ts";
 import { CommentsExpired, ExpireComments } from "./ExpireComments.command.ts";
 import { ThreadFollowed } from "./FollowThread.command.ts";
+import { HandOverPostComment } from "./HandOverPostComment.command.ts";
 import { ReadPutOff, RecordRead, ThreadRead } from "./RecordRead.command.ts";
 import { RemoveThread, ThreadRemoved } from "./RemoveThread.command.ts";
+import { PostCommentAttempted, StartPostComment } from "./StartPostComment.command.ts";
 import { ThreadId } from "./Thread.id.ts";
 import { EndReason, ThreadEnded } from "./ThreadEnded.event.ts";
+import { ThreadFacts } from "./ThreadFacts.context.ts";
 
 /** Whether a thread is still read, and when next; or why it stopped, and when. */
 export const Reading = Schema.Union([
@@ -40,6 +61,8 @@ export const ThreadState = Schema.Union([
     expiredFor: Schema.NullOr(Schema.DateTimeUtc),
     /** Every comment a read saw, by Peal's id: what removing the thread removes. */
     comments: Schema.Array(CommentId),
+    /** Top-level comments written by the workspace on this post. */
+    postComments: Reply.pipe(Schema.Array, Schema.optionalKey),
   }),
 ]);
 export type ThreadState = typeof ThreadState.Type;
@@ -49,6 +72,32 @@ const ended = (s: Followed, now: DateTime.Utc, reason: EndReason): Followed => (
   ...s,
   reading: { _tag: "Ended", endedAt: now, reason },
 });
+
+/** The top-level post comment with this id. */
+export const postCommentOf = (s: ThreadState, replyId: ReplyId): Reply | undefined =>
+  s._tag === "Followed" ? (s.postComments ?? []).find((c) => c.replyId === replyId) : undefined;
+
+const postCommentPending = (s: ThreadState, replyId: ReplyId) => {
+  const found = postCommentOf(s, replyId);
+  return found !== undefined && found.status._tag === "Pending" ? found.status : undefined;
+};
+
+const withPostCommentStatus = (
+  s: ThreadState,
+  replyId: ReplyId,
+  status: ReplyStatus,
+): ThreadState =>
+  s._tag === "Followed"
+    ? {
+        ...s,
+        postComments: (s.postComments ?? []).map((c) =>
+          c.replyId === replyId ? { ...c, status } : c,
+        ),
+      }
+    : s;
+
+const postCommentIdOf = (threadId: ThreadId, n: number): ReplyId =>
+  ReplyId.make(`${threadId}#post-${n}`);
 
 /**
  * The comments under one post as it went out on one social account, and the
@@ -63,7 +112,18 @@ export class Thread extends Domain.Aggregate(
     state: ThreadState,
     initial: { _tag: "Absent" },
     events: [ThreadFollowed],
-    commands: [RecordRead, CloseThread, EndThread, ExpireComments, RemoveThread],
+    commands: [
+      RecordRead,
+      CloseThread,
+      EndThread,
+      ExpireComments,
+      RemoveThread,
+      CommentOnPost,
+      StartPostComment,
+      EndPostComment,
+      HandOverPostComment,
+      ConfirmPostComment,
+    ],
     keyOf: (command) => command.threadId,
     decide: {
       RecordRead: (s, cmd, { now }) => {
@@ -112,6 +172,76 @@ export class Thread extends Domain.Aggregate(
         s._tag === "Followed" && s.reading._tag === "Ended"
           ? [ThreadRemoved.make({ socialAccountId: s.socialAccountId, comments: s.comments })]
           : [],
+      CommentOnPost: Effect.fn(function* (s, cmd) {
+        const facts = yield* ThreadFacts;
+        const actor = yield* memberActing(replyInInbox);
+        if (s._tag !== "Followed" || facts._tag !== "Known")
+          return yield* ThreadNotFound.make({ threadId: cmd.threadId });
+        if (actor._tag !== "Member" || actor.workspaceId !== s.workspaceId)
+          return yield* ThreadNotFound.make({ threadId: cmd.threadId });
+        if (facts.commenting !== "available")
+          return yield* ReplyUnavailable.make({ standing: facts.commenting });
+        const refused = checkText(cmd.text, facts.maxLength);
+        if (refused !== undefined) return yield* refused;
+        if (
+          cmd.attachmentUrl !== undefined &&
+          (facts.platform !== "facebook" || !/^https:\/\/[^\s]+$/u.test(cmd.attachmentUrl))
+        ) {
+          return yield* AttachmentNotSupported.make({ platform: facts.platform });
+        }
+        const waiting = (s.postComments ?? []).find(blocks);
+        if (waiting !== undefined) return yield* ReplyPending.make({ replyId: waiting.replyId });
+        return [
+          PostCommentWritten.make({
+            replyId: postCommentIdOf(cmd.threadId, (s.postComments ?? []).length + 1),
+            workspaceId: s.workspaceId,
+            socialAccountId: s.socialAccountId,
+            text: cmd.text,
+            authorId: actor.via?._tag === "ApiKey" ? null : actor.userId,
+            ...(cmd.attachmentUrl === undefined ? {} : { attachmentUrl: cmd.attachmentUrl }),
+          }),
+        ];
+      }),
+      StartPostComment: (s, cmd) => {
+        const status = postCommentPending(s, cmd.replyId);
+        return status !== undefined && status.attemptedAt === null
+          ? [PostCommentAttempted.make({ replyId: cmd.replyId })]
+          : [];
+      },
+      EndPostComment: (s, cmd) => {
+        if (postCommentPending(s, cmd.replyId) === undefined) return [];
+        const outcome = cmd.outcome;
+        switch (outcome._tag) {
+          case "Sent":
+            return [
+              PostCommentSent.make({
+                replyId: cmd.replyId,
+                platformReplyId: outcome.platformReplyId,
+                permalink: webAddress(outcome.permalink),
+              }),
+            ];
+          case "Failed":
+            return [PostCommentFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
+          case "Unconfirmed":
+            return [PostCommentUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
+        }
+      },
+      HandOverPostComment: (s, cmd) => {
+        const status = postCommentPending(s, cmd.replyId);
+        return status !== undefined && status.attemptedAt === null
+          ? [PostCommentFailed.make({ replyId: cmd.replyId, reason: "stranded" })]
+          : [];
+      },
+      ConfirmPostComment: Effect.fn(function* (s, cmd) {
+        const actor = yield* memberActing(replyInInbox);
+        if (s._tag !== "Followed" || actor._tag !== "Member" || actor.workspaceId !== s.workspaceId)
+          return yield* ThreadNotFound.make({ threadId: cmd.threadId });
+        const found = postCommentOf(s, cmd.replyId);
+        if (found === undefined) return yield* ReplyNotFound.make({ replyId: cmd.replyId });
+        if (found.status._tag !== "Unconfirmed")
+          return yield* NotUnconfirmed.make({ status: found.status._tag });
+        return [PostCommentConfirmed.make({ replyId: cmd.replyId, found: cmd.found })];
+      }),
     },
     evolve: {
       ThreadFollowed: (_, e) => ({
@@ -148,9 +278,70 @@ export class Thread extends Domain.Aggregate(
       ThreadEnded: (s, e, { at }) => (s._tag === "Followed" ? ended(s, at, e.reason) : s),
       CommentsExpired: (s, e) => (s._tag === "Followed" ? { ...s, expiredFor: e.refreshBy } : s),
       ThreadRemoved: () => ({ _tag: "Absent" as const }),
+      PostCommentWritten: (s, e, { at }) =>
+        s._tag === "Followed"
+          ? {
+              ...s,
+              postComments: [
+                ...(s.postComments ?? []),
+                {
+                  replyId: e.replyId,
+                  text: e.text,
+                  authorId: e.authorId,
+                  automationId: null,
+                  writtenAt: at,
+                  status: { _tag: "Pending" as const, attemptedAt: null },
+                },
+              ],
+            }
+          : s,
+      PostCommentAttempted: (s, e, { at }) =>
+        withPostCommentStatus(s, e.replyId, { _tag: "Pending", attemptedAt: at }),
+      PostCommentSent: (s, e, { at }) =>
+        withPostCommentStatus(s, e.replyId, {
+          _tag: "Sent",
+          at,
+          platformReplyId: e.platformReplyId,
+          permalink: e.permalink,
+        }),
+      PostCommentFailed: (s, e, { at }) =>
+        withPostCommentStatus(s, e.replyId, { _tag: "Failed", at, reason: e.reason }),
+      PostCommentUnconfirmed: (s, e, { at }) =>
+        withPostCommentStatus(s, e.replyId, { _tag: "Unconfirmed", at, reason: e.reason }),
+      PostCommentConfirmed: (s, e, { at }) =>
+        withPostCommentStatus(
+          s,
+          e.replyId,
+          e.found
+            ? { _tag: "Sent", at, platformReplyId: null, permalink: null }
+            : { _tag: "Failed", at, reason: "notSent" },
+        ),
     },
     reply: {
       RecordRead: (s) => ({ kept: s._tag === "Followed" && s.reading._tag === "Reading" }),
+      CommentOnPost: (s) => ({
+        replyId:
+          s._tag === "Followed" && (s.postComments?.length ?? 0) > 0
+            ? s.postComments![s.postComments!.length - 1]!.replyId
+            : ReplyId.make(""),
+      }),
+      StartPostComment: (s, events) => {
+        const attempted = events.find((e) => e._tag === "PostCommentAttempted");
+        const found = attempted === undefined ? undefined : postCommentOf(s, attempted.replyId);
+        return {
+          call:
+            s._tag === "Followed" &&
+            found !== undefined &&
+            found.status._tag === "Pending" &&
+            found.status.attemptedAt !== null
+              ? {
+                  _tag: "Send" as const,
+                  socialAccountId: s.socialAccountId,
+                  startedAt: found.status.attemptedAt,
+                }
+              : { _tag: "Stop" as const },
+        };
+      },
     },
   },
   {

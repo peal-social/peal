@@ -18,14 +18,27 @@ export class Outgoing extends Domain.View(
     state: Schema.Struct({
       socialAccountId: Schema.NullOr(SocialAccountId),
       replies: Schema.Array(
-        Schema.Struct({ replyId: ReplyId, text: Schema.String, pending: Schema.Boolean }),
+        Schema.Struct({
+          replyId: ReplyId,
+          text: Schema.String,
+          pending: Schema.Boolean,
+          attachmentUrl: Schema.optionalKey(Schema.String),
+        }),
       ),
     }),
     initial: { socialAccountId: null, replies: [] },
     evolve: {
       ReplyWritten: (v, e) => ({
         socialAccountId: e.socialAccountId,
-        replies: [...v.replies, { replyId: e.replyId, text: e.text, pending: true }],
+        replies: [
+          ...v.replies,
+          {
+            replyId: e.replyId,
+            text: e.text,
+            pending: true,
+            ...(e.attachmentUrl === undefined ? {} : { attachmentUrl: e.attachmentUrl }),
+          },
+        ],
       }),
       ReplySent: (v, e) => ({
         ...v,

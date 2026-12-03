@@ -3,15 +3,17 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { memberActing } from "../Acting.ts";
 import { Marking } from "../Comment/Marking.projection.ts";
 import { defaultPageSize, InvalidCursor, maxPageSize, parseCursor } from "../Page.ts";
 import { readInbox } from "../Permissions.ts";
+import { Platform } from "../Platform.ts";
 import { Schedule } from "./Schedule.projection.ts";
 import { ThreadId } from "./Thread.id.ts";
-import { ThreadIndex, ThreadRow, ThreadStatus } from "./ThreadIndex.ts";
+import { InboxThreadStatus, ThreadIndex, ThreadRow, ThreadStatus } from "./ThreadIndex.ts";
 
 /**
  * The caller's workspace's threads, newest post first, each with how many
@@ -26,6 +28,11 @@ export class Threads extends Domain.Query(
       status: Schema.optionalKey(ThreadStatus),
       socialAccountId: Schema.optionalKey(SocialAccountId),
       threadId: Schema.optionalKey(ThreadId),
+      postId: Schema.optionalKey(PostId),
+      platform: Schema.optionalKey(Platform),
+      minComments: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+      since: Schema.optionalKey(Schema.DateTimeUtc),
+      inboxStatus: Schema.optionalKey(InboxThreadStatus),
       waiting: Schema.optionalKey(Schema.Boolean),
     },
     success: ThreadRow,

@@ -20,4 +20,5 @@ export class ReplyWritten extends Domain.Event("ReplyWritten", {
   text: Schema.String,
   authorId: Schema.NullOr(UserId),
   automationId: Schema.NullOr(AutomationId),
+  attachmentUrl: Schema.optionalKey(Schema.String),
 }) {}

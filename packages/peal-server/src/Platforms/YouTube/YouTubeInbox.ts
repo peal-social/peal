@@ -1,5 +1,6 @@
 import {
   insertComments,
+  insertCommentThreads,
   listComments,
   listCommentThreads,
   setModerationStatusComments,
@@ -384,8 +385,80 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             ),
           );
 
+    const commentOnPost: NonNullable<CommentCalls["comment"]> = ({
+      secret,
+      platformPostId,
+      text,
+    }) =>
+      Effect.gen(function* () {
+        const made = yield* insertCommentThreads({
+          part: ["snippet"],
+          snippet: {
+            videoId: platformPostId,
+            topLevelComment: { snippet: { textOriginal: text } },
+          },
+        }).pipe(sdk(secret), Effect.result);
+        if (made._tag === "Failure") return yield* sendFailed(made.failure);
+        const id = made.success.snippet?.topLevelComment?.id ?? made.success.id;
+        if (id === undefined) return { _tag: "Unconfirmed", reason: "noResponse" } as const;
+        return {
+          _tag: "Sent",
+          platformReplyId: id,
+          permalink: permalinkOf(platformPostId, id),
+        } as const;
+      });
+
+    const findPostComment: NonNullable<CommentCalls["findComment"]> = ({
+      secret,
+      platformPostId,
+      text,
+      startedAt,
+    }) =>
+      Effect.gen(function* () {
+        const since = DateTime.toEpochMillis(DateTime.subtractDuration(startedAt, clockSkew));
+        const own = secret.account?.id;
+        const listed = yield* listCommentThreads({
+          part: ["snippet"],
+          videoId: platformPostId,
+          maxResults: pageSize,
+          order: "time",
+          textFormat: "plainText",
+        }).pipe(sdk(secret), Effect.result);
+        if (listed._tag === "Failure") {
+          const failed = listed.failure;
+          if (failed._tag === "Answered" && isTokenRefusal(failed))
+            return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+          return { _tag: "Unconfirmed", reason: "interrupted" } as const;
+        }
+        const matching = listed.success.items
+          .map((item) => item.snippet?.topLevelComment)
+          .filter((comment): comment is Comment => {
+            if (comment === undefined) return false;
+            const said = comment.snippet;
+            return (
+              said?.authorChannelId?.value === own &&
+              (said?.textOriginal ?? said?.textDisplay ?? "").trim() === text.trim() &&
+              Date.parse(said?.publishedAt ?? "") >= since
+            );
+          });
+        const [only] = matching;
+        return matching.length === 1 && only?.id !== undefined
+          ? ({
+              _tag: "Sent",
+              platformReplyId: only.id,
+              permalink: permalinkOf(platformPostId, only.id),
+            } as const)
+          : ({ _tag: "Unconfirmed", reason: "interrupted" } as const);
+      });
+
     const adapter = {
-      comments: { read: readComments, reply, findReply },
+      comments: {
+        read: readComments,
+        reply,
+        findReply,
+        comment: commentOnPost,
+        findComment: findPostComment,
+      },
       moderate,
     } satisfies InboxAdapter;
     return adapter;

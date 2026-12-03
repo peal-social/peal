@@ -258,6 +258,16 @@ export const threadsInbox = (settings: { readonly hosts: MetaHosts; readonly pol
       );
 
     // Threads has no direct messages, private replies or reviews: its adapter has comments only.
-    const adapter = { comments: { read: readComments, reply, findReply } } satisfies InboxAdapter;
+    const adapter = {
+      comments: {
+        read: readComments,
+        reply,
+        findReply,
+        comment: ({ platformPostId, ...rest }) =>
+          reply({ ...rest, platformCommentId: platformPostId }),
+        findComment: ({ platformPostId, ...rest }) =>
+          findReply({ ...rest, platformCommentId: platformPostId }),
+      },
+    } satisfies InboxAdapter;
     return adapter;
   });

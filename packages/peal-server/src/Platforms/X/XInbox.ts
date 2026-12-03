@@ -203,7 +203,17 @@ export const xInbox = (settings: XSettings) =>
       });
 
     // Comments only: no reviews, messages or private replies here, which the inbox refuses before any call.
-    const adapter = { comments: { read: readComments, reply, findReply } } satisfies InboxAdapter;
+    const adapter = {
+      comments: {
+        read: readComments,
+        reply,
+        findReply,
+        comment: ({ platformPostId, ...rest }) =>
+          reply({ ...rest, platformCommentId: platformPostId }),
+        findComment: ({ platformPostId, ...rest }) =>
+          findReply({ ...rest, platformCommentId: platformPostId }),
+      },
+    } satisfies InboxAdapter;
     return adapter;
   });
 

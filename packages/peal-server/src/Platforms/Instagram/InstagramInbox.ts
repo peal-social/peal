@@ -1,5 +1,6 @@
 import {
   createIGCommentReplies,
+  createIGMediaComments,
   createIGUserForIGOnlyAPISubscribedApps,
   deleteIGComment,
   deleteIGUserForIGOnlyAPISubscribedApps,
@@ -235,6 +236,49 @@ export const instagramInbox = (settings: {
         Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
       );
 
+    const comment: NonNullable<CommentCalls["comment"]> = ({ secret, platformPostId, text }) =>
+      on(secret, createIGMediaComments({ ig_media_id: platformPostId, message: text })).pipe(
+        Effect.flatMap(decoded(Made)),
+        Effect.matchEffect({
+          onFailure: (failed) => sendFailed(failed, replyCodes),
+          onSuccess: ({ id }) =>
+            Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
+        }),
+      );
+
+    const findComment: NonNullable<CommentCalls["findComment"]> = ({
+      secret,
+      platformPostId,
+      text,
+      startedAt,
+    }) =>
+      on(
+        secret,
+        listIGMediaComments({
+          ig_media_id: platformPostId,
+          fields: ["id", "text", "timestamp", "from"],
+          limit: 100,
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(Replies)),
+        Effect.map(({ data, paging }) =>
+          nextCursor(paging) !== null
+            ? ({ _tag: "Unconfirmed", reason: "interrupted" } satisfies Sending)
+            : foundAmong(
+                data.map((each) => ({
+                  id: each.id,
+                  fromAccount:
+                    each.from !== undefined && String(each.from.id) === accountOf(secret),
+                  text: each.text ?? "",
+                  at: instantOf(each.timestamp),
+                })),
+                text,
+                startedAt,
+              ),
+        ),
+        Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
+      );
+
     const messages = metaMessages(
       http,
       as,
@@ -249,7 +293,7 @@ export const instagramInbox = (settings: {
     );
 
     const adapter = {
-      comments: { read: readComments, reply, findReply },
+      comments: { read: readComments, reply, findReply, comment, findComment },
       // Hides, shows or deletes someone's comment under the account's post (`POST /{comment}` `hide`, `DELETE /{comment}`).
       moderate: ({ secret, platformCommentId, action }) =>
         moderated(

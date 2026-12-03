@@ -259,6 +259,26 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
           ),
         })),
       findReply: ({ idempotencyKey }) => finding("reply", idempotencyKey),
+      comment: ({ platformPostId, idempotencyKey, text, startedAt }) =>
+        sending("reply", idempotencyKey, text, (state, platformReplyId) => ({
+          ...state,
+          comments: {
+            ...state.comments,
+            [platformPostId]: [
+              ...(state.comments[platformPostId] ?? []),
+              {
+                platformCommentId: platformReplyId,
+                parentId: null,
+                author: null,
+                fromSocialAccount: true,
+                text,
+                permalink: null,
+                writtenAt: startedAt,
+              },
+            ],
+          },
+        })),
+      findComment: ({ idempotencyKey }) => finding("reply", idempotencyKey),
     },
     reviews: {
       read: () =>

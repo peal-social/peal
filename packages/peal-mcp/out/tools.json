@@ -31804,10 +31804,168 @@
             },
             "text": {
               "type": "string"
+            },
+            "attachmentUrl": {
+              "type": "string"
             }
           },
           "required": [
             "commentId",
+            "text"
+          ],
+          "additionalProperties": true
+        },
+        "consistency": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "strong",
+                "eventual"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "reply": {
+          "type": "object",
+          "properties": {
+            "replyId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "replyId"
+          ],
+          "additionalProperties": true
+        },
+        "stream": {
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stream": {
+                "type": "string"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "sig": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "stream",
+              "version"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "sig": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "reply",
+        "stream",
+        "version",
+        "commits"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "inbox_CommentOnPost_send",
+    "description": "Posts a top-level comment under a post as the social account. Sent once; unknown outcomes wait for a person to confirm. Needs inbox:reply.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "commandId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "attachmentUrl": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "threadId",
             "text"
           ],
           "additionalProperties": true
@@ -34080,6 +34238,565 @@
     }
   },
   {
+    "name": "inbox_ThreadHandling_get",
+    "description": "Get the current ThreadHandling of a key. Top-level post comments written on a thread and where each stands. Needs inbox:read.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "atLeast": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stream": {
+                  "type": "string"
+                },
+                "version": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "sig": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "stream",
+                "version"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "stream": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "sig": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "stream",
+                  "version"
+                ],
+                "additionalProperties": true
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "where": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Objects_"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": true,
+      "$defs": {
+        "Union_": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {},
+            {
+              "type": "object",
+              "properties": {
+                "equals": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {}
+                  ]
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {}
+                  ]
+                },
+                "in": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {}
+                    ]
+                  }
+                },
+                "notIn": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {}
+                    ]
+                  }
+                },
+                "lt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {}
+                  ]
+                },
+                "lte": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {}
+                  ]
+                },
+                "gt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {}
+                  ]
+                },
+                "gte": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {}
+                  ]
+                },
+                "contains": {
+                  "type": "string"
+                },
+                "startsWith": {
+                  "type": "string"
+                },
+                "endsWith": {
+                  "type": "string"
+                },
+                "some": {
+                  "$ref": "#/$defs/Union_"
+                },
+                "every": {
+                  "$ref": "#/$defs/Union_"
+                },
+                "none": {
+                  "$ref": "#/$defs/Union_"
+                },
+                "has": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {}
+                  ]
+                },
+                "isEmpty": {
+                  "type": "boolean"
+                },
+                "length": {
+                  "$ref": "#/$defs/Union_"
+                }
+              },
+              "additionalProperties": true
+            },
+            {
+              "type": "object",
+              "properties": {
+                "AND": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Objects_"
+                  }
+                },
+                "OR": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Objects_"
+                  }
+                },
+                "NOT": {
+                  "$ref": "#/$defs/Objects_"
+                }
+              },
+              "allOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/Union_"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "Objects_": {
+          "type": "object",
+          "properties": {
+            "AND": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Objects_"
+              }
+            },
+            "OR": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Objects_"
+              }
+            },
+            "NOT": {
+              "$ref": "#/$defs/Objects_"
+            }
+          },
+          "allOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Union_"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Absent"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Known"
+                  ]
+                },
+                "workspaceId": {
+                  "type": "string"
+                },
+                "comments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "replyId": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "authorId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "automationId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "writtenAt": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": [
+                                  "Pending"
+                                ]
+                              },
+                              "attemptedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "_tag",
+                              "attemptedAt"
+                            ],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": [
+                                  "Sent"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "platformReplyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "permalink": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "_tag",
+                              "at",
+                              "platformReplyId",
+                              "permalink"
+                            ],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": [
+                                  "Failed"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "socialAccountUnavailable",
+                                  "reconnectNeeded",
+                                  "rateLimited",
+                                  "platformUnavailable",
+                                  "commentGone",
+                                  "reviewGone",
+                                  "refused",
+                                  "tooLong",
+                                  "notSent",
+                                  "limitReached",
+                                  "stranded",
+                                  "messagesOff",
+                                  "windowClosed",
+                                  "conversationGone",
+                                  "alreadyAnswered"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "_tag",
+                              "at",
+                              "reason"
+                            ],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "_tag": {
+                                "type": "string",
+                                "enum": [
+                                  "Unconfirmed"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "noResponse",
+                                  "interrupted",
+                                  "adapterFailure"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "_tag",
+                              "at",
+                              "reason"
+                            ],
+                            "additionalProperties": true
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "replyId",
+                      "text",
+                      "authorId",
+                      "automationId",
+                      "writtenAt",
+                      "status"
+                    ],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "_tag",
+                "workspaceId",
+                "comments"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
     "name": "inbox_Details_get",
     "description": "Get the current Details of a key. An automation: where it answers, its keywords and reply, whether it is paused, today's replies and the comments it answered or left, or why it ended. Needs inbox:read.",
     "annotations": {
@@ -34616,6 +35333,44 @@
             "threadId": {
               "type": "string"
             },
+            "postId": {
+              "type": "string"
+            },
+            "platform": {
+              "type": "string",
+              "enum": [
+                "x",
+                "linkedin",
+                "bluesky",
+                "mastodon",
+                "threads",
+                "instagram",
+                "facebook",
+                "tiktok",
+                "youtube",
+                "pinterest",
+                "googleBusiness",
+                "discord",
+                "telegram",
+                "slack",
+                "snapchat"
+              ]
+            },
+            "minComments": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "since": {
+              "type": "string"
+            },
+            "inboxStatus": {
+              "type": "string",
+              "enum": [
+                "open",
+                "archived"
+              ]
+            },
             "waiting": {
               "type": "boolean"
             }
@@ -34779,6 +35534,9 @@
               "postId": {
                 "type": "string"
               },
+              "platformPostId": {
+                "type": "string"
+              },
               "publishedAt": {
                 "type": "string"
               },
@@ -34790,6 +35548,11 @@
                 ]
               },
               "comments": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "openComments": {
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
@@ -34815,9 +35578,11 @@
               "socialAccountId",
               "platform",
               "postId",
+              "platformPostId",
               "publishedAt",
               "status",
               "comments",
+              "openComments",
               "unanswered",
               "lastCommentAt"
             ],
@@ -34859,6 +35624,9 @@
           "properties": {
             "threadId": {
               "type": "string"
+            },
+            "includeOwn": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -34997,6 +35765,9 @@
               "commentId": {
                 "type": "string"
               },
+              "platformCommentId": {
+                "type": "string"
+              },
               "parentId": {
                 "anyOf": [
                   {
@@ -35041,6 +35812,9 @@
                   }
                 ]
               },
+              "fromSocialAccount": {
+                "type": "boolean"
+              },
               "text": {
                 "type": "string"
               },
@@ -35072,8 +35846,10 @@
             },
             "required": [
               "commentId",
+              "platformCommentId",
               "parentId",
               "author",
+              "fromSocialAccount",
               "text",
               "permalink",
               "writtenAt",

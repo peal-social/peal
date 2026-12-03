@@ -279,6 +279,378 @@ export type AuditLogActor = {
     id: string;
 };
 
+export type NotUnconfirmedEncoded = {
+    _tag: 'NotUnconfirmed';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
+};
+
+export type ReplyNotFoundEncoded = {
+    _tag: 'ReplyNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    replyId?: string;
+};
+
+export type CommentNotFoundEncoded = {
+    _tag: 'CommentNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    commentId?: string;
+};
+
+export type ThreadNotFoundEncoded = {
+    _tag: 'ThreadNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    postId?: string;
+    threadId?: string;
+};
+
+export type ConsentNeededEncoded = {
+    _tag: 'ConsentNeeded';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    clientId?: string;
+};
+
+/**
+ * Result of confirming an unconfirmed reply.
+ */
+export type ConfirmReplyResult = {
+    commentId: string | null;
+    threadId: string;
+    replyId: string;
+    /**
+     * Final settled status of the reply.
+     */
+    status: 'sent' | 'failed';
+};
+
+/**
+ * Request body for settling an unconfirmed public or private reply.
+ */
+export type ConfirmCommentReply = {
+    replyId: string;
+    found: boolean;
+    private?: boolean;
+    socialAccountId?: string;
+};
+
+/**
+ * Result of archiving or reopening a comment.
+ */
+export type CommentArchiveResult = {
+    commentId: string;
+    threadId: string;
+    archived: boolean;
+};
+
+export type ReplyTooLongEncoded = {
+    _tag: 'ReplyTooLong';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    length?: number;
+    maximum?: number;
+};
+
+export type ReplyEmptyEncoded = {
+    _tag: 'ReplyEmpty';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type PrivateReplyExistsEncoded = {
+    _tag: 'PrivateReplyExists';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    replyId?: string;
+};
+
+export type PrivateReplyUnavailableEncoded = {
+    _tag: 'PrivateReplyUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    standing?: 'available' | 'reconnect' | 'unsupported';
+};
+
+export type MessagesOffEncoded = {
+    _tag: 'MessagesOff';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type PrivateReplyNotPossibleEncoded = {
+    _tag: 'PrivateReplyNotPossible';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'ownComment' | 'gone' | 'tooOld';
+};
+
+/**
+ * Receipt for a one-time private reply queued for at-most-once delivery.
+ */
+export type PrivateReplyAccepted = {
+    replyId: string;
+    commentId: string;
+    threadId: string;
+    status: OutgoingReplyStatus & unknown;
+};
+
+/**
+ * Delivery state of a reply sent through Peal: `pending`, `sent`, `failed`, or `unconfirmed` (network outcome unknown; confirm via `/confirm`).
+ */
+export type OutgoingReplyStatus = 'pending' | 'sent' | 'failed' | 'unconfirmed';
+
+/**
+ * Request body for sending a one-time private reply to a comment's author.
+ */
+export type CreatePrivateReply = {
+    text: string;
+    socialAccountId?: string;
+};
+
+export type ModerationPendingEncoded = {
+    _tag: 'ModerationPending';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    action?: string;
+};
+
+export type ModerationUnavailableEncoded = {
+    _tag: 'ModerationUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    standing?: 'available' | 'reconnect' | 'unsupported';
+};
+
+export type CommentGoneEncoded = {
+    _tag: 'CommentGone';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    commentId?: string;
+};
+
+/**
+ * Result of hiding, unhiding, or deleting a comment.
+ */
+export type CommentModerationResult = {
+    commentId: string;
+    threadId: string;
+    action: CommentModerationAction & unknown;
+    status: CommentModerationStatus & unknown;
+};
+
+/**
+ * Status of the moderation request on the platform.
+ */
+export type CommentModerationStatus = 'pending' | 'done' | 'failed';
+
+/**
+ * Moderation action requested on a comment: `hide`, `unhide`, or `delete`.
+ */
+export type CommentModerationAction = 'hide' | 'unhide' | 'delete';
+
+export type AttachmentNotSupportedEncoded = {
+    _tag: 'AttachmentNotSupported';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    platform?: string;
+};
+
+export type ReplyUnavailableEncoded = {
+    _tag: 'ReplyUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    standing?: 'available' | 'reconnect' | 'unsupported';
+};
+
+export type ReplyPendingEncoded = {
+    _tag: 'ReplyPending';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    replyId?: string;
+};
+
+/**
+ * Receipt for a public comment reply or top-level comment queued for at-most-once delivery.
+ */
+export type CommentReplyAccepted = {
+    replyId: string;
+    commentId: string | null;
+    threadId: string;
+    status: OutgoingReplyStatus & unknown;
+    platformReplyId: string | null;
+    permalink: string | null;
+};
+
+/**
+ * Request body for replying to a comment or posting a top-level comment on a post.
+ */
+export type CreateCommentReply = {
+    text: string;
+    commentId?: string;
+    socialAccountId?: string;
+    attachmentUrl?: string;
+};
+
+/**
+ * One page of comments and nested replies for a post.
+ */
+export type PostCommentsPage = {
+    thread: CommentThread & unknown;
+    items: Array<Comment>;
+    postComments: Array<OutgoingReply>;
+    nextCursor: string | null;
+};
+
+/**
+ * A public reply initiated through Peal and its at-most-once delivery status.
+ */
+export type OutgoingReply = {
+    id: string;
+    text: string;
+    status: OutgoingReplyStatus & unknown;
+    writtenAt: string;
+    settledAt: string | null;
+    platformReplyId: string | null;
+    permalink: string | null;
+    failureReason: string | null;
+    unconfirmedReason: string | null;
+};
+
+/**
+ * A comment on a post, with nested replies, capabilities, and moderation state.
+ */
+export type Comment = {
+    id: string;
+    platformCommentId: string;
+    parentId: string | null;
+    author: CommentAuthor | null;
+    fromSocialAccount: boolean;
+    text: string;
+    permalink: string | null;
+    writtenAt: string;
+    shown: boolean;
+    expired: boolean;
+    answered: boolean;
+    archived: boolean;
+    isHidden: boolean;
+    canReply: boolean;
+    canHide: boolean;
+    canDelete: boolean;
+    canPrivateReply: boolean;
+    outgoingReplies: Array<OutgoingReply>;
+    replies: Array<CommentReply>;
+};
+
+/**
+ * A nested reply under a top-level comment.
+ */
+export type CommentReply = {
+    id: string;
+    platformCommentId: string;
+    parentId: string | null;
+    author: CommentAuthor | null;
+    fromSocialAccount: boolean;
+    text: string;
+    permalink: string | null;
+    writtenAt: string;
+    shown: boolean;
+    expired: boolean;
+    answered: boolean;
+    archived: boolean;
+    isHidden: boolean;
+    canReply: boolean;
+    canHide: boolean;
+    canDelete: boolean;
+    canPrivateReply: boolean;
+    outgoingReplies: Array<OutgoingReply>;
+};
+
+/**
+ * Public author information as reported by the social platform.
+ */
+export type CommentAuthor = {
+    platformId: string;
+    handle: string;
+    displayName: string | null;
+};
+
+/**
+ * One commented post on one social account, with its comment counts and status.
+ */
+export type CommentThread = {
+    id: string;
+    postId: string | null;
+    platformPostId: string;
+    socialAccountId: string;
+    platform: Platform & unknown;
+    publishedAt: string;
+    status: InboxThreadStatus & unknown;
+    tracking: ThreadTrackingStatus & unknown;
+    commentCount: number;
+    unansweredCount: number;
+    lastCommentAt: string | null;
+    isAd: boolean;
+};
+
+/**
+ * `reading` while Peal polls this post for new comments; `ended` once polling stopped.
+ */
+export type ThreadTrackingStatus = 'reading' | 'ended';
+
+/**
+ * `open` while the thread has unarchived comments (or is still reading with none yet); `archived` once every comment is archived or reading ended with none.
+ */
+export type InboxThreadStatus = 'open' | 'archived';
+
+/**
+ * A social network a channel connects to.
+ */
+export type Platform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat';
+
+/**
+ * One page of commented posts, plus partial-failure metadata for accounts needing reconnect.
+ */
+export type CommentThreadPage = {
+    items: Array<CommentThread>;
+    nextCursor: string | null;
+    partialFailures: Array<AccountPartialFailure>;
+};
+
+/**
+ * Metadata for a connected social account that needs attention while listing comments.
+ */
+export type AccountPartialFailure = {
+    socialAccountId: string;
+    platform: Platform & unknown;
+    reason: AccountPartialFailureReason & unknown;
+};
+
+/**
+ * Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).
+ */
+export type AccountPartialFailureReason = 'reconnectNeeded' | 'disabled';
+
 /**
  * Paid numbers across every boost of one post in the workspace.
  */
@@ -1377,11 +1749,6 @@ export type PlatformMediaValidation = {
 export type ValidationViolation = {
     [key: string]: unknown;
 };
-
-/**
- * A social network a channel connects to.
- */
-export type Platform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat';
 
 export type InspectedMedia = {
     contentType: string;
@@ -9043,6 +9410,670 @@ export type AdsGetPostInsightsResponses = {
 };
 
 export type AdsGetPostInsightsResponse = AdsGetPostInsightsResponses[keyof AdsGetPostInsightsResponses];
+
+export type CommentsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        /**
+         * Filter threads to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: Platform & unknown;
+        minComments?: string;
+        since?: string;
+        status?: InboxThreadStatus & unknown;
+    };
+    url: '/api/v1/inbox/comments';
+};
+
+export type CommentsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsListError = CommentsListErrors[keyof CommentsListErrors];
+
+export type CommentsListResponses = {
+    /**
+     * One page of commented posts, plus partial-failure metadata for accounts needing reconnect.
+     */
+    200: CommentThreadPage;
+};
+
+export type CommentsListResponse = CommentsListResponses[keyof CommentsListResponses];
+
+export type CommentsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+    };
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        /**
+         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/inbox/comments/{postId}';
+};
+
+export type CommentsGetErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsGetError = CommentsGetErrors[keyof CommentsGetErrors];
+
+export type CommentsGetResponses = {
+    /**
+     * One page of comments and nested replies for a post.
+     */
+    200: PostCommentsPage;
+};
+
+export type CommentsGetResponse = CommentsGetResponses[keyof CommentsGetResponses];
+
+export type CommentsReplyData = {
+    body: CreateCommentReply;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/comments/{postId}';
+};
+
+export type CommentsReplyErrors = {
+    /**
+     * Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: AttachmentNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: CommentGoneEncoded | ReplyPendingEncoded | ReplyUnavailableEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The reply has no text. | The reply is longer than this platform allows (`maximum`).
+     */
+    422: ReplyEmptyEncoded | ReplyTooLongEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsReplyError = CommentsReplyErrors[keyof CommentsReplyErrors];
+
+export type CommentsReplyResponses = {
+    /**
+     * Receipt for a public comment reply or top-level comment queued for at-most-once delivery.
+     */
+    200: CommentReplyAccepted;
+};
+
+export type CommentsReplyResponse = CommentsReplyResponses[keyof CommentsReplyResponses];
+
+export type CommentsUnhideData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: {
+        /**
+         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/inbox/comments/{postId}/{commentId}/hide';
+};
+
+export type CommentsUnhideErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: CommentGoneEncoded | ModerationUnavailableEncoded | ModerationPendingEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsUnhideError = CommentsUnhideErrors[keyof CommentsUnhideErrors];
+
+export type CommentsUnhideResponses = {
+    /**
+     * Result of hiding, unhiding, or deleting a comment.
+     */
+    200: CommentModerationResult;
+};
+
+export type CommentsUnhideResponse = CommentsUnhideResponses[keyof CommentsUnhideResponses];
+
+export type CommentsHideData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: {
+        /**
+         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/inbox/comments/{postId}/{commentId}/hide';
+};
+
+export type CommentsHideErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: CommentGoneEncoded | ModerationUnavailableEncoded | ModerationPendingEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsHideError = CommentsHideErrors[keyof CommentsHideErrors];
+
+export type CommentsHideResponses = {
+    /**
+     * Result of hiding, unhiding, or deleting a comment.
+     */
+    200: CommentModerationResult;
+};
+
+export type CommentsHideResponse = CommentsHideResponses[keyof CommentsHideResponses];
+
+export type CommentsRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: {
+        /**
+         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/inbox/comments/{postId}/{commentId}';
+};
+
+export type CommentsRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: CommentGoneEncoded | ModerationUnavailableEncoded | ModerationPendingEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsRemoveError = CommentsRemoveErrors[keyof CommentsRemoveErrors];
+
+export type CommentsRemoveResponses = {
+    /**
+     * Result of hiding, unhiding, or deleting a comment.
+     */
+    200: CommentModerationResult;
+};
+
+export type CommentsRemoveResponse = CommentsRemoveResponses[keyof CommentsRemoveResponses];
+
+export type CommentsPrivateReplyData = {
+    body: CreatePrivateReply;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/comments/{postId}/{commentId}/private-reply';
+};
+
+export type CommentsPrivateReplyErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window. | Direct messages are turned off for this social account: turn them on first. | The social account cannot send a private reply now: reconnect it, or this platform does not support private replies. | A private reply for this comment has already been sent or is on its way. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: PrivateReplyNotPossibleEncoded | MessagesOffEncoded | PrivateReplyUnavailableEncoded | PrivateReplyExistsEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The reply has no text. | The reply is longer than this platform allows (`maximum`).
+     */
+    422: ReplyEmptyEncoded | ReplyTooLongEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsPrivateReplyError = CommentsPrivateReplyErrors[keyof CommentsPrivateReplyErrors];
+
+export type CommentsPrivateReplyResponses = {
+    /**
+     * Receipt for a one-time private reply queued for at-most-once delivery.
+     */
+    200: PrivateReplyAccepted;
+};
+
+export type CommentsPrivateReplyResponse = CommentsPrivateReplyResponses[keyof CommentsPrivateReplyResponses];
+
+export type CommentsReopenData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: {
+        /**
+         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/inbox/comments/{postId}/{commentId}/archive';
+};
+
+export type CommentsReopenErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsReopenError = CommentsReopenErrors[keyof CommentsReopenErrors];
+
+export type CommentsReopenResponses = {
+    /**
+     * Result of archiving or reopening a comment.
+     */
+    200: CommentArchiveResult;
+};
+
+export type CommentsReopenResponse = CommentsReopenResponses[keyof CommentsReopenResponses];
+
+export type CommentsArchiveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: {
+        /**
+         * Disambiguates the social account when `{postId}` is a multi-channel Peal post.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/inbox/comments/{postId}/{commentId}/archive';
+};
+
+export type CommentsArchiveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsArchiveError = CommentsArchiveErrors[keyof CommentsArchiveErrors];
+
+export type CommentsArchiveResponses = {
+    /**
+     * Result of archiving or reopening a comment.
+     */
+    200: CommentArchiveResult;
+};
+
+export type CommentsArchiveResponse = CommentsArchiveResponses[keyof CommentsArchiveResponses];
+
+export type CommentsConfirmData = {
+    body: ConfirmCommentReply;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments) or Peal post id.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/comments/{postId}/{commentId}/confirm';
+};
+
+export type CommentsConfirmErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id. | This comment has no reply with this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded | ReplyNotFoundEncoded;
+    /**
+     * Only an unconfirmed reply can be confirmed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: NotUnconfirmedEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsConfirmError = CommentsConfirmErrors[keyof CommentsConfirmErrors];
+
+export type CommentsConfirmResponses = {
+    /**
+     * Result of confirming an unconfirmed reply.
+     */
+    200: ConfirmReplyResult;
+};
+
+export type CommentsConfirmResponse = CommentsConfirmResponses[keyof CommentsConfirmResponses];
 
 export type AuditLogsListData = {
     body?: never;

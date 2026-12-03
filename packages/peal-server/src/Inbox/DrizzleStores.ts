@@ -140,19 +140,25 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const waiting = sql`c.shown and c.expired_at is null and not c.from_social_account`;
+            const totalCount = sql<number>`(select count(*)::int from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`;
+            const openCount = sql<number>`(select count(*)::int from inbox.comments c left join inbox.comment_marks m on m.comment_id = c.comment_id
+                    where c.thread_id = "inbox"."threads"."thread_id" and ${waiting}
+                    and not coalesce(m.archived, false))`;
             const unansweredCount = sql<number>`(select count(*)::int from inbox.comments c left join inbox.comment_marks m on m.comment_id = c.comment_id
                     where c.thread_id = "inbox"."threads"."thread_id" and ${waiting}
                     and not coalesce(m.answered, false) and not coalesce(m.archived, false)
                     and not exists (select 1 from inbox.comments o where o.thread_id = c.thread_id and o.from_social_account and o.parent_id = c.platform_comment_id))`;
+            const lastCommentExpr = sql<
+              string | null
+            >`(select max(c.written_at) from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`;
             const rows = yield* run(
               db
                 .select({
                   thread: threads,
-                  comments: sql<number>`(select count(*)::int from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
+                  comments: totalCount,
+                  openComments: openCount,
                   unanswered: unansweredCount,
-                  lastCommentAt: sql<
-                    string | null
-                  >`(select max(c.written_at) from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
+                  lastCommentAt: lastCommentExpr,
                 })
                 .from(threads)
                 .where(
@@ -171,6 +177,25 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                     ...(filter.threadId === undefined
                       ? []
                       : [eq(threads.threadId, filter.threadId)]),
+                    ...(filter.postId === undefined ? [] : [eq(threads.postId, filter.postId)]),
+                    ...(filter.platform === undefined
+                      ? []
+                      : [eq(threads.platform, filter.platform)]),
+                    ...(filter.minComments === undefined
+                      ? []
+                      : [sql`${totalCount} >= ${filter.minComments}`]),
+                    ...(filter.since === undefined
+                      ? []
+                      : [
+                          sql`coalesce(${lastCommentExpr}, ${threads.publishedAt}) >= ${dateOf(filter.since).toISOString()}::timestamptz`,
+                        ]),
+                    ...(filter.inboxStatus === undefined
+                      ? []
+                      : [
+                          filter.inboxStatus === "open"
+                            ? sql`(${openCount} > 0 or (${totalCount} = 0 and ${threads.nextReadAt} is not null))`
+                            : sql`(${openCount} = 0 and (${totalCount} > 0 or ${threads.nextReadAt} is null))`,
+                        ]),
                     ...(filter.waiting === undefined
                       ? []
                       : [
@@ -185,16 +210,18 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 .limit(page.take + 1),
             );
             const listed = rows.map(
-              ({ thread, comments: count, unanswered, lastCommentAt }): ThreadRow => {
+              ({ thread, comments: count, openComments, unanswered, lastCommentAt }): ThreadRow => {
                 const due = dueOf(thread);
                 return {
                   threadId: due.threadId,
                   socialAccountId: due.socialAccountId,
                   platform: due.platform,
                   postId: due.postId,
+                  platformPostId: due.platformPostId,
                   publishedAt: due.publishedAt,
                   status: due.nextReadAt === null ? "ended" : "reading",
                   comments: count,
+                  openComments,
                   unanswered,
                   lastCommentAt:
                     lastCommentAt === null ? null : DateTime.makeUnsafe(new Date(lastCommentAt)),
@@ -372,7 +399,7 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .where(
                   and(
                     eq(comments.threadId, threadId),
-                    eq(comments.fromSocialAccount, false),
+                    ...(page.includeOwn === true ? [] : [eq(comments.fromSocialAccount, false)]),
                     ...afterPage(comments.writtenAt, comments.commentId, page.after),
                   ),
                 )
@@ -383,14 +410,16 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
               const fact = factOf(comment);
               return {
                 commentId: fact.commentId,
+                platformCommentId: fact.platformCommentId,
                 parentId: fact.parentId,
                 author: fact.author,
+                fromSocialAccount: fact.fromSocialAccount,
                 text: fact.text,
                 permalink: fact.permalink,
                 writtenAt: fact.writtenAt,
                 shown: fact.shown,
                 expired: fact.expiredAt !== null,
-                answered,
+                answered: fact.fromSocialAccount || answered,
                 archived,
               };
             });

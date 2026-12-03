@@ -16,6 +16,7 @@ import {
 } from "../Platform.ts";
 import { ThreadId } from "../Thread/Thread.id.ts";
 import { ArchiveComment, CommentArchived } from "./ArchiveComment.command.ts";
+import { AttachmentNotSupported } from "./AttachmentNotSupported.rejection.ts";
 import { CommentId } from "./Comment.id.ts";
 import { CommentNotFound } from "./CommentNotFound.rejection.ts";
 import { ConfirmPrivateReply, PrivateReplyConfirmed } from "./ConfirmPrivateReply.command.ts";
@@ -377,6 +378,12 @@ export class Comment extends Domain.Aggregate(
           return yield* ReplyUnavailable.make({ standing: facts.replying });
         const refused = checkText(cmd.text, facts.maxLength);
         if (refused !== undefined) return yield* refused;
+        if (
+          cmd.attachmentUrl !== undefined &&
+          (facts.platform !== "facebook" || !/^https:\/\/[^\s]+$/u.test(cmd.attachmentUrl))
+        ) {
+          return yield* AttachmentNotSupported.make({ platform: facts.platform });
+        }
         const waiting = blocking(s);
         if (waiting !== undefined) return yield* ReplyPending.make({ replyId: waiting.replyId });
         return [
@@ -388,6 +395,7 @@ export class Comment extends Domain.Aggregate(
             text: cmd.text,
             authorId: actor.via?._tag === "ApiKey" ? null : actor.userId,
             automationId: null,
+            ...(cmd.attachmentUrl === undefined ? {} : { attachmentUrl: cmd.attachmentUrl }),
           }),
         ];
       }),
