@@ -46,7 +46,7 @@ runs:
         key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-cache-${{ runner.os }}-${{ runner.arch }}-
     - if: steps.node-modules.outputs.cache-hit != 'true'
-      run: bun install --frozen-lockfile
+      run: bun install --frozen-lockfile --prefer-offline --network-concurrency=16
       shell: bash
     # Nx hashes every input of a cached target, so an entry restored from an
     # earlier commit is reused only where nothing it reads has changed. Tests
