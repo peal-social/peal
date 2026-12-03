@@ -15,7 +15,7 @@ import type { SessionUser } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
 import { AppRoute, localizePath } from "#routes.ts";
-import { suggestedSlugOf } from "#workspaces/new-workspace.ts";
+import { createRefusalOf, suggestedSlugOf } from "#workspaces/new-workspace.ts";
 import { isWorkspaceSlug } from "#workspaces/workspace-slug.ts";
 
 // ---------------------------------------------------------------------------
@@ -26,12 +26,14 @@ const CreateWsMsg = UiSchema.TaggedEnum({
   ChangedName: { value: Schema.String },
   ChangedSlug: { value: Schema.String },
   Created: { workspaceId: Schema.String },
-  Failed: { message: Schema.String },
+  Failed: { message: Schema.String, slug: Schema.String },
   Submitted: {},
 });
 
 const newWorkspaceId = (): WorkspaceId =>
   WorkspaceId.make(`ws_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`);
+
+const randomSlugTail = (): string => globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 6);
 
 export const CreateWorkspaceComponent = Html.component({
   message: CreateWsMsg,
@@ -69,7 +71,33 @@ export const CreateWorkspaceComponent = Html.component({
           Command.asNoop,
         ),
       ),
-    Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    Failed: ($, { message, slug }) => {
+      const refusal = createRefusalOf({
+        code: message,
+        name: $.model.name.trim(),
+        spare: randomSlugTail(),
+        tried: slug,
+        written: $.model.customSlug,
+      });
+
+      if (refusal.kind === "retry") {
+        const workspaceId = newWorkspaceId();
+
+        return $.evolve({ error: null, slug: refusal.slug, submitting: true }).run(
+          AccessUI.CreateWorkspace.make({
+            input: { name: $.model.name.trim(), slug: refusal.slug as never, workspaceId },
+          }).pipe(
+            Command.match({
+              onFailure: (failure) =>
+                CreateWsMsg.Failed({ message: failure._tag, slug: refusal.slug }),
+              onSuccess: () => CreateWsMsg.Created({ workspaceId }),
+            }),
+          ),
+        );
+      }
+
+      return $.evolve({ error: message, submitting: false });
+    },
     Submitted: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -89,7 +117,7 @@ export const CreateWorkspaceComponent = Html.component({
           input: { name, slug: slug as never, workspaceId },
         }).pipe(
           Command.match({
-            onFailure: (failure) => CreateWsMsg.Failed({ message: failure._tag }),
+            onFailure: (failure) => CreateWsMsg.Failed({ message: failure._tag, slug }),
             onSuccess: () => CreateWsMsg.Created({ workspaceId }),
           }),
         ),
