@@ -5,6 +5,7 @@ import { Toaster } from "effect/ui/kit";
 import { inputClasses, labelClasses, uiAlert, uiButton } from "peal-ui/effect/primitives";
 import { loadAnew } from "#app-context.ts";
 import { authClient } from "#auth/client.ts";
+import { confirmationResultOf } from "#auth/email-confirmation.ts";
 import { nextPathOf } from "#auth/next-path.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -547,23 +548,20 @@ const confirmEmailCmd = Command.make(
   },
   ({ token }) =>
     Effect.tryPromise({
-      catch: () => "CONFIRM_FAILED",
+      catch: () => "failed" as const,
       try: async () => {
-        const res = await authClient.verifyEmail({ query: { token } });
+        const res = await authClient.$fetch("/confirm-email", {
+          body: { token },
+          method: "POST",
+        });
 
-        if (res.error) {
-          return {
-            error: res.error.code ?? res.error.message ?? "CONFIRM_FAILED",
-            ok: false as const,
-          };
-        }
-
-        return { ok: true as const };
+        return confirmationResultOf(res);
       },
     }).pipe(
       Effect.match({
         onFailure: (message) => ConfirmMsg.Failed({ message }),
-        onSuccess: (r) => (r.ok ? ConfirmMsg.Succeeded() : ConfirmMsg.Failed({ message: r.error })),
+        onSuccess: (result) =>
+          result === "signedIn" ? ConfirmMsg.Succeeded() : ConfirmMsg.Failed({ message: result }),
       }),
     ),
 );

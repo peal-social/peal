@@ -30,10 +30,10 @@ import { InboxPage } from "#pages/inbox.ts";
 import { MediaPage } from "#pages/media.ts";
 import { PostComposerPage, PostDetailPage, PostsPage, renderPostImportPage } from "#pages/posts.ts";
 import {
+  ConnectLinkPage,
   CreateWorkspaceComponent,
   DevicePage,
   renderConnectCallbackPage,
-  renderConnectLinkPage,
   renderContractPage,
   renderDataDeletionPage,
   renderOAuthPage,
@@ -267,9 +267,15 @@ export const App = Html.component({
 
         // Connect callbacks & hosted link & public review
         case "ConnectLink": {
-          return renderConnectLinkPage(h, {
-            locale,
-            token: route.search.token ?? null,
+          const hashKey =
+            typeof globalThis.window === "undefined" ? "" : globalThis.window.location.hash;
+
+          return ConnectLinkPage(h, {
+            key: `connect-link-${route.search.token ?? hashKey}`,
+            props: {
+              locale,
+              token: route.search.token ?? null,
+            },
           });
         }
 
@@ -414,6 +420,14 @@ export const App = Html.component({
           }
 
           if (route._tag === "Home" && user.activeWorkspaceId !== null) {
+            if (typeof globalThis.window !== "undefined") {
+              const target = localizePath(`/${user.activeWorkspaceId}`, locale);
+
+              if (globalThis.window.location.pathname !== target) {
+                globalThis.window.history.replaceState(null, "", target);
+              }
+            }
+
             return workspaceFrame(
               h,
               {
@@ -489,6 +503,18 @@ export const App = Html.component({
           }
 
           const pathname = AppRoute.print(route);
+
+          if (typeof globalThis.window !== "undefined") {
+            const expectedPath = localizePath(pathname, locale);
+
+            if (globalThis.window.location.pathname !== expectedPath) {
+              globalThis.window.history.replaceState(
+                null,
+                "",
+                `${expectedPath}${globalThis.window.location.search}${globalThis.window.location.hash}`,
+              );
+            }
+          }
 
           const wrap = (inner: unknown) =>
             workspaceFrame(

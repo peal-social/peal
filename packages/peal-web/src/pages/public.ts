@@ -215,12 +215,21 @@ export const renderContractPage = <Msg>(
 ) => {
   const tr = createTranslator(options.locale);
 
-  const titleKey =
-    options.kind === "cancel"
-      ? "Contract.cancel.title"
-      : options.kind === "withdraw"
-        ? "Contract.withdraw.title"
-        : "Contract.linksLabel";
+  if (options.kind === "request") {
+    return plainFrame(
+      h,
+      { locale: options.locale, title: tr.t("Contract.confirmation.title") },
+      h.div
+        .class("flex flex-col gap-4")
+        .children(
+          options.token === null
+            ? uiAlert(h, { description: tr.t("Contract.confirmation.missing") })
+            : h.p.class("font-mono text-xs text-muted-foreground").children(options.token),
+        ),
+    );
+  }
+
+  const titleKey = options.kind === "cancel" ? "Contract.cancel.title" : "Contract.withdraw.title";
 
   const descriptionKey =
     options.kind === "withdraw" ? "Contract.withdraw.description" : "Contract.cancel.description";
@@ -232,8 +241,7 @@ export const renderContractPage = <Msg>(
       .class("flex flex-col gap-4")
       .children(
         h.p.class("text-sm text-muted-foreground").children(tr.t(descriptionKey)),
-        options.token !== null &&
-          h.p.class("font-mono text-xs text-muted-foreground").children(options.token),
+        uiAlert(h, { description: tr.t("Contract.errors.notEnabled") }),
       ),
   );
 };
@@ -412,23 +420,399 @@ export const renderOAuthPage = <Msg>(
 // Hosted Connect Link, Connect Callbacks & Public Review Page
 // ---------------------------------------------------------------------------
 
-export const renderConnectLinkPage = <Msg>(
-  h: Html.H<Msg>,
-  options: { readonly locale: "en" | "fr"; readonly token: string | null },
-) => {
-  const tr = createTranslator(options.locale);
+const ConnectLinkMsg = UiSchema.TaggedEnum({
+  ChangedHandle: { value: Schema.String },
+  ChangedSecret: { value: Schema.String },
+  Connected: { handles: Schema.Array(Schema.String) },
+  Failed: { errorKey: Schema.String },
+  Loaded: {
+    input: Schema.Literals(["instance", "none", "secret"]),
+    platform: Schema.String,
+    status: Schema.Literals(["completed", "expired", "open", "revoked"]),
+    workspaceName: Schema.String,
+  },
+  Submitted: {},
+});
 
-  return plainFrame(
-    h,
-    { locale: options.locale, title: tr.t("ConnectLink.title") },
-    options.token === null
-      ? uiAlert(h, {
-          description: tr.t("ConnectLink.failedTitle"),
-          variant: "destructive",
-        })
-      : h.p.class("text-sm text-muted-foreground").children(tr.t("ConnectLink.loading")),
-  );
+const fetchConnectLinkHosted = async (effective: string) => {
+  const res = await fetch("/api/connect-links/hosted", {
+    headers: { "x-connect-link-token": effective },
+    method: "GET",
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { readonly _tag?: string } | null;
+
+    if (data?._tag === "LinkUnusable") {
+      return { errorKey: "linkCompleted", ok: false as const };
+    }
+
+    return { errorKey: "notFound", ok: false as const };
+  }
+
+  const data = (await res.json()) as {
+    readonly status?: string;
+    readonly workspaceName?: string;
+    readonly platforms?: readonly string[];
+    readonly waiting?: readonly string[];
+    readonly connect?: readonly {
+      readonly platform?: string;
+      readonly signIn?: string;
+      readonly server?: boolean;
+    }[];
+  };
+
+  if (data.status === "revoked" || data.status === "expired" || data.status === "completed") {
+    const closedStatus: "completed" | "expired" | "revoked" = data.status;
+
+    return {
+      input: "none" as const,
+      ok: true as const,
+      platform: "bluesky",
+      status: closedStatus,
+      workspaceName: data.workspaceName ?? "",
+    };
+  }
+
+  const firstPlatform = data.waiting?.[0] ?? data.platforms?.[0] ?? "bluesky";
+  const listed = data.connect?.find((c) => c.platform === firstPlatform);
+  const input =
+    listed?.signIn === "secret"
+      ? ("secret" as const)
+      : listed?.server === true
+        ? ("instance" as const)
+        : ("none" as const);
+
+  return {
+    input,
+    ok: true as const,
+    platform: firstPlatform,
+    status: "open" as const,
+    workspaceName: data.workspaceName ?? "",
+  };
 };
+
+const readConnectLinkCmd = Command.make(
+  "ConnectLink/Read",
+  { args: Schema.Struct({ token: Schema.NullOr(Schema.String) }) },
+  ({ token }) =>
+    Effect.tryPromise({
+      catch: () => "notFound",
+      try: async () => {
+        const hashToken =
+          typeof globalThis.window === "undefined"
+            ? ""
+            : globalThis.window.location.hash.replace(/^#/u, "").trim();
+
+        const effective = token ?? (hashToken === "" ? null : hashToken);
+
+        if (effective === null) {
+          return { errorKey: "notFound", ok: false as const };
+        }
+
+        return fetchConnectLinkHosted(effective);
+      },
+    }).pipe(
+      Effect.match({
+        onFailure: (errorKey) => ConnectLinkMsg.Failed({ errorKey }),
+        onSuccess: (r) =>
+          r.ok
+            ? ConnectLinkMsg.Loaded({
+                input: r.input,
+                platform: r.platform,
+                status: r.status,
+                workspaceName: r.workspaceName,
+              })
+            : ConnectLinkMsg.Failed({ errorKey: r.errorKey }),
+      }),
+    ),
+);
+
+const postConnectLinkSecret = async (
+  effective: string,
+  handle: string,
+  platform: string,
+  secret: string,
+) => {
+  const res = await fetch("/api/connect-links/secret", {
+    body: JSON.stringify({
+      identifier: handle.trim() === "" ? undefined : handle.trim(),
+      platform,
+      secret,
+    }),
+    headers: {
+      "content-type": "application/json",
+      "x-connect-link-token": effective,
+    },
+    method: "POST",
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { readonly _tag?: string } | null;
+
+    if (data?._tag === "LinkUnusable") {
+      return { errorKey: "linkCompleted", ok: false as const };
+    }
+
+    return { errorKey: "invalidHandle", ok: false as const };
+  }
+
+  const data = (await res.json().catch(() => null)) as {
+    readonly handles?: readonly string[];
+    readonly accounts?: readonly { readonly handle?: string }[];
+  } | null;
+
+  const handles = data?.handles ??
+    data?.accounts?.map((a) => a.handle ?? handle.trim()).filter((x) => x !== "") ?? [
+      handle.trim(),
+    ];
+
+  return { handles, ok: true as const };
+};
+
+const submitConnectSecretCmd = Command.make(
+  "ConnectLink/SubmitSecret",
+  {
+    args: Schema.Struct({
+      handle: Schema.String,
+      platform: Schema.String,
+      secret: Schema.String,
+      token: Schema.NullOr(Schema.String),
+    }),
+  },
+  ({ handle, platform, secret, token }) =>
+    Effect.tryPromise({
+      catch: () => "unknown",
+      try: async () => {
+        const hashToken =
+          typeof globalThis.window === "undefined"
+            ? ""
+            : globalThis.window.location.hash.replace(/^#/u, "").trim();
+
+        const effective = token ?? (hashToken === "" ? null : hashToken);
+
+        if (effective === null) {
+          return { errorKey: "notFound", ok: false as const };
+        }
+
+        return postConnectLinkSecret(effective, handle, platform, secret);
+      },
+    }).pipe(
+      Effect.match({
+        onFailure: (errorKey) => ConnectLinkMsg.Failed({ errorKey }),
+        onSuccess: (r) =>
+          r.ok
+            ? ConnectLinkMsg.Connected({ handles: r.handles })
+            : ConnectLinkMsg.Failed({ errorKey: r.errorKey }),
+      }),
+    ),
+);
+
+export const ConnectLinkPage = Html.component({
+  message: ConnectLinkMsg,
+  model: Schema.Struct({
+    connectedHandles: Schema.String.pipe(Schema.Array, Schema.NullOr),
+    errorKey: Schema.NullOr(Schema.String),
+    handle: Schema.String,
+    input: Schema.Literals(["instance", "none", "secret"]),
+    loading: Schema.Boolean,
+    platform: Schema.String,
+    secret: Schema.String,
+    status: Schema.Literals(["completed", "expired", "open", "revoked"]),
+    submitting: Schema.Boolean,
+    workspaceName: Schema.String,
+  }),
+  name: "ConnectLinkPage",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    token: Schema.NullOr(Schema.String),
+  }),
+}).make({
+  init: ($) =>
+    $.set({
+      connectedHandles: null,
+      errorKey: null,
+      handle: "",
+      input: "none",
+      loading: true,
+      platform: "bluesky",
+      secret: "",
+      status: "open",
+      submitting: false,
+      workspaceName: "",
+    }).run(readConnectLinkCmd.make({ token: $.props.token })),
+  update: {
+    ChangedHandle: ($, { value }) => $.evolve({ errorKey: null, handle: value }),
+    ChangedSecret: ($, { value }) => $.evolve({ errorKey: null, secret: value }),
+    Connected: ($, { handles }) =>
+      $.evolve({ connectedHandles: handles, errorKey: null, submitting: false }),
+    Failed: ($, { errorKey }) => $.evolve({ errorKey, loading: false, submitting: false }),
+    Loaded: ($, { input, platform, status, workspaceName }) =>
+      $.evolve({
+        errorKey:
+          status === "revoked"
+            ? "linkRevoked"
+            : status === "expired"
+              ? "linkExpired"
+              : status === "completed"
+                ? "linkCompleted"
+                : null,
+        input,
+        loading: false,
+        platform,
+        status,
+        workspaceName,
+      }),
+    Submitted: ($) =>
+      $.model.submitting
+        ? $.model
+        : $.evolve({ errorKey: null, submitting: true }).run(
+            submitConnectSecretCmd.make({
+              handle: $.model.handle,
+              platform: $.model.platform,
+              secret: $.model.secret,
+              token: $.props.token,
+            }),
+          ),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    if (model.loading) {
+      return plainFrame(
+        h,
+        { locale: h.props.locale, title: tr.t("ConnectLink.title") },
+        h.p.class("text-sm text-muted-foreground").children(tr.t("ConnectLink.loading")),
+      );
+    }
+
+    if (model.connectedHandles !== null) {
+      const handles = model.connectedHandles.join(", ");
+
+      return plainFrame(
+        h,
+        {
+          locale: h.props.locale,
+          title: tr.t("ConnectLink.heading", { platform: model.platform }),
+        },
+        h.div.class("flex flex-col gap-3").children(
+          h.p.class("text-sm text-foreground").children(
+            tr.t("ConnectLink.connected", {
+              count: model.connectedHandles.length,
+              handles,
+            }),
+          ),
+          h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.mayClose")),
+        ),
+      );
+    }
+
+    if (model.status === "completed") {
+      return plainFrame(
+        h,
+        { locale: h.props.locale, title: tr.t("ConnectLink.title") },
+        uiAlert(h, {
+          description: tr.t("ConnectLink.over.completed"),
+        }),
+      );
+    }
+
+    if (model.errorKey !== null && model.status !== "open") {
+      return plainFrame(
+        h,
+        { locale: h.props.locale, title: tr.t("ConnectLink.title") },
+        uiAlert(h, {
+          description: tr.t(`ConnectLink.errors.${model.errorKey}`),
+          variant: "destructive",
+        }),
+      );
+    }
+
+    if (model.errorKey === "notFound") {
+      return plainFrame(
+        h,
+        { locale: h.props.locale, title: tr.t("ConnectLink.title") },
+        uiAlert(h, {
+          description: tr.t("ConnectLink.errors.notFound"),
+          variant: "destructive",
+        }),
+      );
+    }
+
+    return plainFrame(
+      h,
+      {
+        locale: h.props.locale,
+        ...(model.workspaceName !== ""
+          ? {
+              subtitle: tr.t("ConnectLink.asks", {
+                host: model.workspaceName,
+                platform: model.platform,
+              }),
+            }
+          : {}),
+        title: tr.t("ConnectLink.heading", { platform: model.platform }),
+      },
+      h.form
+        .on("submit", () => ConnectLinkMsg.Submitted(), { preventDefault: true })
+        .class("flex flex-col gap-4")
+        .children(
+          model.errorKey !== null &&
+            uiAlert(h, {
+              description: tr.t(`ConnectLink.errors.${model.errorKey}`),
+              variant: "destructive",
+            }),
+          model.input === "secret" &&
+            h.div.class("flex flex-col gap-1.5").children(
+              h.label
+                .attr("for", "connect-handle")
+                .class(labelClasses)
+                .children(tr.t("ConnectLink.input.handle.label")),
+              h.input
+                .attrs({
+                  id: "connect-handle",
+                  name: "handle",
+                  placeholder: "name.bsky.social",
+                  required: "",
+                  type: "text",
+                })
+                .class(inputClasses)
+                .value(model.handle)
+                .on("input", ({ value }) => ConnectLinkMsg.ChangedHandle({ value })),
+            ),
+          model.input === "secret" &&
+            h.div.class("flex flex-col gap-1.5").children(
+              h.label
+                .attr("for", "connect-secret")
+                .class(labelClasses)
+                .children(tr.t("ConnectLink.input.secret.label")),
+              h.input
+                .attrs({
+                  id: "connect-secret",
+                  name: "secret",
+                  required: "",
+                  type: "password",
+                })
+                .class(inputClasses)
+                .value(model.secret)
+                .on("input", ({ value }) => ConnectLinkMsg.ChangedSecret({ value })),
+            ),
+          uiButton(h, {
+            className: "w-full",
+            disabled:
+              model.submitting ||
+              (model.input === "secret" &&
+                (model.handle.trim() === "" || model.secret.trim() === "")),
+            type: "submit",
+          }).children(
+            model.submitting
+              ? tr.t("ConnectLink.opening")
+              : tr.t("ConnectLink.continue", { platform: model.platform }),
+          ),
+        ),
+    );
+  },
+});
 
 export const renderConnectCallbackPage = <Msg>(
   h: Html.H<Msg>,

@@ -94,7 +94,12 @@ const parseSessionUser = (raw: unknown): SessionUser | null => {
     id: userObj["id"],
     impersonatedBy:
       typeof sessionObj?.["impersonatedBy"] === "string" ? sessionObj["impersonatedBy"] : null,
-    language: typeof userObj["language"] === "string" ? userObj["language"] : null,
+    language:
+      typeof userObj["locale"] === "string"
+        ? userObj["locale"]
+        : typeof userObj["language"] === "string"
+          ? userObj["language"]
+          : null,
     name: typeof userObj["name"] === "string" ? userObj["name"] : "",
     role: typeof userObj["role"] === "string" ? userObj["role"] : null,
     twoFactorEnabled: Boolean(userObj["twoFactorEnabled"]),

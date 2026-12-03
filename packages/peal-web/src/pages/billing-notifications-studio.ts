@@ -50,7 +50,11 @@ export const BillingPage = Html.component({
         onInitial: () => uiSkeleton(h, "h-32 w-full"),
         onSuccess: ({ value }) =>
           uiCard(h).children(
-            h.h2.class("text-base font-semibold text-foreground").children(tr.t("Billing.title")),
+            h.h2
+              .class("text-base font-semibold text-foreground")
+              .children(
+                value._tag === "Metered" ? tr.t("Billing.title") : tr.t("Billing.off.title"),
+              ),
             h.p
               .class("text-sm text-muted-foreground")
               .children(
