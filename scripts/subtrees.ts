@@ -200,6 +200,28 @@ const inspectSubtree = async (
   return { current, subtree, tag, target };
 };
 
+const stripGitlinks = async (
+  root: string,
+  prefix: string
+): Promise<boolean> => {
+  const output = await $`git -C ${root} ls-files --stage ${prefix}`.text();
+
+  const gitlinks = output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("160000 "))
+    .map((line) => line.split("\t")[1])
+    .filter((file): file is string => file !== undefined && file.length > 0);
+
+  if (gitlinks.length === 0) {
+    return false;
+  }
+
+  await $`git -C ${root} rm -r --quiet -- ${gitlinks}`;
+
+  return true;
+};
+
 const pullSubtree = async (
   root: string,
   update: PendingUpdate
@@ -209,6 +231,13 @@ const pullSubtree = async (
   process.stdout.write(`pull   ${subtree.name} ${tag}\n`);
 
   await $`git -C ${root} subtree pull --prefix=${subtree.prefix} ${subtree.repository} ${tag} --squash -m ${`chore(repos): update ${subtree.name} subtree to ${tag}`}`;
+
+  // Upstream repos may contain nested submodule gitlinks (mode 160000) without
+  // entries in Peal's root .gitmodules, which breaks `git submodule foreach`
+  // (including actions/checkout). Remove them from the pulled tree.
+  if (await stripGitlinks(root, subtree.prefix)) {
+    await $`git -C ${root} commit --amend --no-edit`;
+  }
 };
 
 const pullAllSequentially = async (
