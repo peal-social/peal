@@ -17,6 +17,7 @@ import {
   type OperatorHeader,
   operatorHeaderVariable,
   parseOperatorHeaders,
+  parseTraceSamplePercent,
 } from "peal-server/Docker/CollectorConfig";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
@@ -118,12 +119,18 @@ export const Collector = (destinations: TelemetryDestinations) =>
         : { endpoint: destinations.operator.endpoint, headers: destinations.operator.headers };
     const operatorHeaders = destinations.operator?.values ?? [];
 
+    const sampleSetting = yield* Config.option(
+      Config.String("PEAL_TELEMETRY_TRACE_SAMPLE_PCT"),
+    ).pipe(Effect.orDie);
+    const traceSamplePercent = sampleSetting.pipe(Option.getOrUndefined, parseTraceSamplePercent);
+
     const config = collectorConfigText({
       telemetry: settings.telemetry,
       memoryMiB: budget.processes.collector,
       stage,
       axiom: axiom === undefined ? undefined : { edgeUrl: axiom.edgeUrl, datasets: axiom.datasets },
       operator,
+      traceSamplePercent,
     });
     const dockerfile = yield* collectorDockerfile;
     const tag = createHash("sha256").update(dockerfile).update(config).digest("hex").slice(0, 16);

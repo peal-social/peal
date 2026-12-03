@@ -4,9 +4,13 @@ import {
   clientAddressAttributes,
   collectorConfig,
   collectorConfigText,
+  collectorInternalMetrics,
+  collectorRedactionRules,
   type CollectorOptions,
+  defaultTraceSamplePercent,
   operatorHeaderVariable,
   parseOperatorHeaders,
+  parseTraceSamplePercent,
   sendsAnywhere,
   stageAttribute,
 } from "../src/Docker/CollectorConfig.ts";
@@ -192,11 +196,12 @@ describe("the collector's configuration", () => {
     });
   });
 
-  it("drops untraced paths on the trace pipeline and strips query strings from traces and logs", () => {
+  it("drops untraced paths on the trace pipeline and strips query strings, PII and secrets from traces and logs", () => {
     const config = collectorConfig(options());
     expect(config.service.pipelines.traces.processors).toContain("filter/untraced");
-    expect(config.service.pipelines.traces.processors).toContain("transform/query_strings");
-    expect(config.service.pipelines.logs.processors).toContain("transform/query_strings");
+    expect(config.service.pipelines.traces.processors).toContain("transform/redact");
+    expect(config.service.pipelines.traces.processors).toContain("tail_sampling");
+    expect(config.service.pipelines.logs.processors).toContain("transform/redact");
     const untraced = config.processors["filter/untraced"].traces.span;
     expect(untraced).toEqual(
       expect.arrayContaining([
@@ -208,8 +213,61 @@ describe("the collector's configuration", () => {
         'IsMatch(attributes["url.path"], "^/api/notifications/weekly-digest/unsubscribe/")',
       ]),
     );
-    const statements = config.processors["transform/query_strings"].trace_statements[0]?.statements;
+    const statements = config.processors["transform/redact"].trace_statements[0]?.statements ?? [];
     expect(statements).toContain('delete_key(attributes, "url.query")');
+
+    // Verify defense-in-depth collector redaction regexes scrub emails, JWTs, API keys, Stripe secrets, and Bearer tokens.
+    const synthetic =
+      "user alice@example.com bearer Bearer abc.def.ghi jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig key peal_live_secret123 stripe sk_live_abc123 webhook whsec_xyz987";
+    let redacted = synthetic;
+    for (const rule of collectorRedactionRules) {
+      redacted = redacted.replace(new RegExp(rule.pattern, "gu"), rule.replacement);
+    }
+    expect(redacted).not.toContain("alice@example.com");
+    expect(redacted).not.toContain("eyJhbGciOiJIUzI1NiJ9");
+    expect(redacted).not.toContain("peal_live_secret123");
+    expect(redacted).not.toContain("sk_live_abc123");
+    expect(redacted).not.toContain("whsec_xyz987");
+    expect(redacted).not.toContain("abc.def.ghi");
+  });
+
+  it("configures smart tail sampling keeping 100% of errors/slow/critical flows and sampling healthy traffic", () => {
+    expect(parseTraceSamplePercent(undefined)).toBe(defaultTraceSamplePercent);
+    expect(parseTraceSamplePercent("5")).toBe(5);
+    expect(() => parseTraceSamplePercent("150")).toThrow("PEAL_TELEMETRY_TRACE_SAMPLE_PCT");
+    expect(() => parseTraceSamplePercent("bad")).toThrow("PEAL_TELEMETRY_TRACE_SAMPLE_PCT");
+
+    const config = collectorConfig(options({ traceSamplePercent: 7 }));
+    const policies = config.processors.tail_sampling.policies;
+    const names = policies.map((p) => p.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "errors",
+        "http-5xx",
+        "auth-failures",
+        "slow-api",
+        "slow-background",
+        "publishing-critical",
+        "billing-routes",
+        "healthy-sample",
+      ]),
+    );
+    const healthy = policies.find((p) => p.name === "healthy-sample");
+    expect(healthy).toStrictEqual({
+      name: "healthy-sample",
+      type: "probabilistic",
+      probabilistic: { sampling_percentage: 7 },
+    });
+  });
+
+  it("exports filtered collector self-observability metrics over local OTLP without Prometheus", () => {
+    const config = collectorConfig(options());
+    expect(config.service.telemetry.metrics.level).toBe("detailed");
+    expect(config.service.pipelines.metrics.processors).toContain("filter/collector_internal");
+    const filterExpr = config.processors["filter/collector_internal"].metrics.metric[0] ?? "";
+    for (const metricName of collectorInternalMetrics) {
+      expect(filterExpr).toContain(`name == "${metricName}"`);
+    }
   });
 });
 

@@ -164,6 +164,8 @@ export const optionalSettings = [
   // The release the processes run, which staff's health page shows: the
   // App stack gives the commit it deploys (`app/src/Secrets.ts`).
   "OTEL_SERVICE_VERSION",
+  // Collector tail-sampling percentage for fast healthy traces (0–100, default 10).
+  "PEAL_TELEMETRY_TRACE_SAMPLE_PCT",
 ] as const;
 
 /** Every setting a stage binds onto the server's processes. */

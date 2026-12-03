@@ -18,7 +18,26 @@ export interface CollectorOptions {
   readonly axiom: AxiomExport | undefined;
   /** An operator's own OTLP endpoint (`PEAL_TELEMETRY_OTLP_ENDPOINT`), mostly a self-hoster's. */
   readonly operator: OperatorExport | undefined;
+  /**
+   * Percentage (0–100) of fast, healthy traces kept by tail sampling
+   * (`PEAL_TELEMETRY_TRACE_SAMPLE_PCT`). Defaults to `defaultTraceSamplePercent` (10%).
+   * Errors, 5xx, slow traces, publishing, billing, and auth failures are always kept at 100%.
+   */
+  readonly traceSamplePercent?: number;
 }
+
+/** Default tail-sampling rate (%) for fast, healthy traces. */
+export const defaultTraceSamplePercent = 10;
+
+/** Parses `PEAL_TELEMETRY_TRACE_SAMPLE_PCT` (0–100, default 10). */
+export const parseTraceSamplePercent = (text: string | undefined): number => {
+  if (text === undefined || text.trim() === "") return defaultTraceSamplePercent;
+  const parsed = Number(text.trim());
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+    throw new Error("PEAL_TELEMETRY_TRACE_SAMPLE_PCT must be a number between 0 and 100.");
+  }
+  return parsed;
+};
 
 /** Where Axiom takes a stage's records: its edge, and each signal's dataset. */
 export interface AxiomExport {
@@ -131,12 +150,164 @@ export const untracedSpanConditions = (): ReadonlyArray<string> => [
   ...untracedPathPrefixes.map((prefix) => `IsMatch(attributes["url.path"], "^${prefix}")`),
 ];
 
-/** OTTL statements stripping query strings and fragments from URL attributes on traces and logs. */
+/**
+ * Collector internal self-observability metrics exported to Axiom / the operator.
+ * Every other `otelcol_*` metric is dropped so collector health adds minimal series.
+ */
+export const collectorInternalMetrics: ReadonlyArray<string> = [
+  "otelcol_exporter_send_failed_spans",
+  "otelcol_exporter_send_failed_log_records",
+  "otelcol_exporter_send_failed_metric_points",
+  "otelcol_processor_refused_spans",
+  "otelcol_processor_refused_log_records",
+  "otelcol_processor_refused_metric_points",
+  "otelcol_exporter_queue_size",
+  "otelcol_exporter_queue_capacity",
+  "otelcol_process_memory_rss",
+];
+
+/** Defense-in-depth regex patterns applied at the collector to scrub leaked PII and secrets. */
+export const collectorRedactionRules: ReadonlyArray<{
+  readonly name: string;
+  readonly pattern: string;
+  readonly replacement: string;
+}> = [
+  {
+    name: "email",
+    pattern: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
+    replacement: "[email]",
+  },
+  {
+    name: "jwt",
+    pattern: "eyJ[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*",
+    replacement: "[token]",
+  },
+  {
+    name: "peal_key",
+    pattern: "peal_[A-Za-z0-9_-]+",
+    replacement: "[key]",
+  },
+  {
+    name: "provider_secret",
+    pattern: "(?:sk|rk)_(?:test|live)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+",
+    replacement: "[key]",
+  },
+  {
+    name: "auth_header",
+    pattern: "(?:Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+",
+    replacement: "[token]",
+  },
+];
+
+const redactTargetStatements = (target: string): ReadonlyArray<string> =>
+  collectorRedactionRules.map(
+    ({ pattern, replacement }) =>
+      `replace_pattern(${target}, "${pattern.replaceAll("\\", "\\\\")}", "${replacement}") where ${target} != nil`,
+  );
+
+/** OTTL statements normalizing raw `url.path` IDs into low-cardinality `http.route`. */
+const normalizeRouteStatements: ReadonlyArray<string> = [
+  'set(attributes["http.route"], attributes["url.path"]) where attributes["http.route"] == nil and attributes["url.path"] != nil',
+  'replace_pattern(attributes["http.route"], "/w/[^/]+", "/w/:workspace") where attributes["http.route"] != nil',
+  'replace_pattern(attributes["http.route"], "/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "/:id") where attributes["http.route"] != nil',
+  'replace_pattern(attributes["http.route"], "/(?:ws|post|acc|usr|evt|del|key|lnk|med|wh|conv|run|org|sub|inv)_[A-Za-z0-9_-]{6,}", "/:id") where attributes["http.route"] != nil',
+  'replace_pattern(attributes["http.route"], "/[0-9]{4,}", "/:id") where attributes["http.route"] != nil',
+  'replace_pattern(attributes["url.path"], "/w/[^/]+", "/w/:workspace") where attributes["url.path"] != nil',
+  'replace_pattern(attributes["url.path"], "/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "/:id") where attributes["url.path"] != nil',
+  'replace_pattern(attributes["url.path"], "/(?:ws|post|acc|usr|evt|del|key|lnk|med|wh|conv|run|org|sub|inv)_[A-Za-z0-9_-]{6,}", "/:id") where attributes["url.path"] != nil',
+];
+
+/** OTTL statements stripping query strings, redacting PII/secrets, and normalizing routes. */
 const stripQueryStringStatements: ReadonlyArray<string> = [
   'delete_key(attributes, "url.query")',
   'replace_pattern(attributes["url.full"], "\\\\?.*$", "") where attributes["url.full"] != nil',
   'replace_pattern(attributes["url.full"], "#.*$", "") where attributes["url.full"] != nil',
 ];
+
+/** Builds the smart tail-sampling configuration keeping 100% of failures/slow/critical flows and sampling healthy traffic. */
+export const tailSamplingOf = (samplePercent: number) => ({
+  decision_wait: "10s",
+  num_traces: 50_000,
+  expected_new_traces_per_sec: 100,
+  policies: [
+    {
+      name: "errors",
+      type: "status_code",
+      status_code: { status_codes: ["ERROR"] },
+    },
+    {
+      name: "http-5xx",
+      type: "numeric_attribute",
+      numeric_attribute: { key: "http.response.status_code", min_value: 500, max_value: 599 },
+    },
+    {
+      name: "auth-failures",
+      type: "numeric_attribute",
+      numeric_attribute: { key: "http.response.status_code", min_value: 401, max_value: 403 },
+    },
+    {
+      name: "slow-api",
+      type: "and",
+      and: {
+        and_sub_policy: [
+          {
+            name: "api-services",
+            type: "string_attribute",
+            string_attribute: {
+              key: "service.name",
+              values: ["peal-api", "peal-web", "peal-blog", "peal-docs"],
+            },
+          },
+          {
+            name: "api-latency-2s",
+            type: "latency",
+            latency: { threshold_ms: 2000 },
+          },
+        ],
+      },
+    },
+    {
+      name: "slow-background",
+      type: "latency",
+      latency: { threshold_ms: 10_000 },
+    },
+    {
+      name: "publishing-critical",
+      type: "string_attribute",
+      string_attribute: {
+        key: "domain.consumer",
+        values: ["Dispatch", "SendTarget"],
+      },
+    },
+    {
+      name: "billing-routes",
+      type: "string_attribute",
+      string_attribute: {
+        key: "http.route",
+        values: [
+          "/api/billing/webhooks/stripe",
+          "/api/billing/checkout",
+          "/api/billing/portal",
+          "/rpc/billing",
+          "/api/rpc/billing",
+        ],
+      },
+    },
+    {
+      name: "critical-marked",
+      type: "string_attribute",
+      string_attribute: {
+        key: "peal.critical",
+        values: ["true"],
+      },
+    },
+    {
+      name: "healthy-sample",
+      type: "probabilistic",
+      probabilistic: { sampling_percentage: samplePercent },
+    },
+  ],
+});
 
 export const collectorConfig = (options: CollectorOptions) => {
   if (!sendsAnywhere(options)) {
@@ -145,21 +316,22 @@ export const collectorConfig = (options: CollectorOptions) => {
     );
   }
   const server = options.telemetry === "production";
+  const samplePercent = options.traceSamplePercent ?? defaultTraceSamplePercent;
   const exporters: Record<string, unknown> = {};
   const first = ["memory_limiter", "attributes/client_address", "resource/stage"];
   const traces: Pipeline = {
     receivers: ["otlp"],
-    processors: [...first, "filter/untraced", "transform/query_strings", "batch"],
+    processors: [...first, "filter/untraced", "transform/redact", "tail_sampling", "batch"],
     exporters: [],
   };
   const logs: Pipeline = {
     receivers: ["otlp"],
-    processors: [...first, "transform/query_strings", "batch"],
+    processors: [...first, "transform/redact", "batch"],
     exporters: [],
   };
   const metrics: Pipeline = {
     receivers: server ? ["otlp", "host_metrics"] : ["otlp"],
-    processors: [...first, "batch/metrics"],
+    processors: [...first, "filter/collector_internal", "batch/metrics"],
     exporters: [],
   };
 
@@ -250,12 +422,48 @@ export const collectorConfig = (options: CollectorOptions) => {
           span: [...untracedSpanConditions()],
         },
       },
-      // Never retain query strings or fragments (which can carry OAuth state,
-      // verification tokens, or user search terms) on spans or logs.
-      "transform/query_strings": {
+      // Defense-in-depth: strip query strings, redact emails/JWTs/API keys/secrets,
+      // and normalize dynamic path IDs into low-cardinality `http.route`.
+      "transform/redact": {
         error_mode: "ignore",
-        trace_statements: [{ context: "span", statements: [...stripQueryStringStatements] }],
-        log_statements: [{ context: "log", statements: [...stripQueryStringStatements] }],
+        trace_statements: [
+          {
+            context: "span",
+            statements: [
+              ...stripQueryStringStatements,
+              ...normalizeRouteStatements,
+              ...redactTargetStatements('attributes["exception.message"]'),
+              ...redactTargetStatements('attributes["exception.stacktrace"]'),
+              ...redactTargetStatements("status.message"),
+            ],
+          },
+        ],
+        log_statements: [
+          {
+            context: "log",
+            statements: [
+              ...stripQueryStringStatements,
+              ...normalizeRouteStatements,
+              ...redactTargetStatements("body"),
+              ...redactTargetStatements('attributes["exception.message"]'),
+              ...redactTargetStatements('attributes["exception.stacktrace"]'),
+            ],
+          },
+        ],
+      },
+      // Smart tail sampling: 100% of errors, 5xx, auth failures, slow traces,
+      // publishing and billing; configurable percentage of fast healthy traces.
+      tail_sampling: tailSamplingOf(samplePercent),
+      // Keep only the collector's own drop/queue/failure/memory metrics from internal telemetry.
+      "filter/collector_internal": {
+        error_mode: "ignore",
+        metrics: {
+          metric: [
+            `IsMatch(name, "^otelcol_") and not (${collectorInternalMetrics
+              .map((metricName) => `name == "${metricName}"`)
+              .join(" or ")})`,
+          ],
+        },
       },
       batch: {},
       // Axiom refuses a metrics request over 4 MiB.
@@ -265,8 +473,26 @@ export const collectorConfig = (options: CollectorOptions) => {
     service: {
       extensions: ["health_check"],
       pipelines: { traces, logs, metrics },
-      // No one scrapes the collector's own metrics any more.
-      telemetry: { metrics: { level: "none" } },
+      // Export filtered internal collector health metrics back into the local
+      // OTLP receiver every 60s so dropped telemetry and exporter failures alert.
+      telemetry: {
+        metrics: {
+          level: "detailed",
+          readers: [
+            {
+              periodic: {
+                interval: 60_000,
+                exporter: {
+                  otlp: {
+                    protocol: "http/protobuf",
+                    endpoint: "http://127.0.0.1:4318",
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
     },
   };
 };
