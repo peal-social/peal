@@ -40,7 +40,7 @@ describe("SSH's own tunnel's connector", () => {
     assert.strictEqual(props.name, `peal-production-ssh-connector-${sshConnectorDigest()}`);
     assert.match(sshConnectorDigest(), /^[0-9a-f]{8}$/u);
     assert.notStrictEqual(
-      sshConnectorDigest(sshConnectorImage.replace("2026.10.7", "2026.11.1"), sshConnectorCommand),
+      sshConnectorDigest(`${sshConnectorImage}-next`, sshConnectorCommand),
       sshConnectorDigest(),
     );
   });

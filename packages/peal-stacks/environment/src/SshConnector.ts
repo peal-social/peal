@@ -12,7 +12,7 @@ import { type EnvironmentSettings, hostOf } from "./Settings.ts";
  * the server's engine from Docker Hub.
  */
 export const sshConnectorImage =
-  "cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba";
+  "cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6";
 
 /**
  * Its command: the token from `TUNNEL_TOKEN`, the routes from the tunnel's
