@@ -68,6 +68,16 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   Docker's limit. A changed server changes the budgets at the next deploy,
   which restarts Postgres and rebuilds the runners' image (their heap is
   in it).
+- The Api's and the runners' swarm services are named for what they run
+  (`ServiceNames.ts`): `app-peal-api` and `app-peal-runner` on Peal's
+  servers, with the stage's name after them on any other. The runners'
+  name is also their gateway's address and their peers' lookup, so the
+  pool takes it at run time too. Docker cannot rename a service in place,
+  and `@alchemy.run/docker`'s `Service` diff plans a rename as an update
+  when props carry outputs, so moving to those names gave both services
+  new logical ids (`Api` and `runners`), creating the new services beside
+  the old ones and deleting the old after; the pool's id stays lowercase
+  `runners` so Effect Cluster's shard group stays `alchemy:runners`.
 - A runner builds each module it loads apart. Build the models through
   `oncePerProcess` (`OncePerProcess.ts`), as `Peal.ts`'s default export
   does; a cron module (`Crons/<Name>.ts`, one per cron, its `main` the

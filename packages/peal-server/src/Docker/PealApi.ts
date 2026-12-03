@@ -17,6 +17,7 @@ import { ApiHost } from "./Peal.ts";
 import { Postgres } from "./Postgres.ts";
 import { serverStartUp } from "./RunnerSettings.ts";
 import { RuntimeImage } from "./Runtime.ts";
+import { serviceNameOf } from "./ServiceNames.ts";
 import { behindEdge, serverEnvironment, Settings } from "./Settings.ts";
 
 /** Where the server listens in its container. */
@@ -36,7 +37,11 @@ const port = 3000;
  * declares nothing.
  */
 export default class PealApi extends Docker.Service<PealApi>()(
-  "PealApi",
+  // Logical id `"Api"` (moved from `"PealApi"` when naming the service
+  // `app-peal-api`): Alchemy's Docker Service provider plans a rename under
+  // the same id as an update, which Docker cannot do, so a new id creates
+  // the renamed service beside the old one and deletes the old after.
+  "Api",
   Effect.gen(function* () {
     if (globalThis.__ALCHEMY_RUNTIME__) {
       return { main: import.meta.url, port };
@@ -53,6 +58,8 @@ export default class PealApi extends Docker.Service<PealApi>()(
     const edge = behindEdge(settings) ? yield* EdgeNetwork(edgeOrigins.api.network) : undefined;
     return {
       context: swarm,
+      // Named for what it runs (`ServiceNames.ts`).
+      name: yield* serviceNameOf("api"),
       main: import.meta.url,
       // Node, with sharp's C++ runtime and ffprobe (`Runtime.ts`).
       image: runtime.imageRef,
