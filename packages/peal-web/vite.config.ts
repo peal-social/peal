@@ -8,6 +8,7 @@ const apiTarget =
 export default defineConfig({
   build: {
     outDir: "dist/client",
+    sourcemap: "hidden",
   },
   plugins: [
     tailwindcss(),

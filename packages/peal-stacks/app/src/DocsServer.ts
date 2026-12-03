@@ -7,6 +7,8 @@ import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
+import { CollectorRuns, collectorUrl } from "peal-server/Telemetry";
+import { TelemetryNetwork } from "./Collector.ts";
 import type { AppInputs } from "./Inputs.ts";
 import { RepositoryImage } from "./RepositoryImage.ts";
 import { releaseOf } from "./Secrets.ts";
@@ -28,6 +30,8 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
     const model = yield* Config.String("DOCS_ASSISTANT_MODEL");
     const apiKey = yield* Config.Redacted("DOCS_ANTHROPIC_API_KEY");
     const network = yield* EdgeNetwork(edgeOrigins.docsServer.network);
+    const exportsTelemetry = yield* CollectorRuns;
+    const telemetry = exportsTelemetry ? yield* TelemetryNetwork : undefined;
     // The widget exists on the stages whose docs are served so (the
     // Environment stack's `docsWidget`); without one the docs ask nobody.
     const siteKey = turnstile.pipe(Output.map((keys) => keys?.siteKey ?? ""));
@@ -54,9 +58,13 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
         DOCS_TURNSTILE_SECRET_KEY: secretKey,
         OTEL_SERVICE_NAME: "peal-docs",
         OTEL_SERVICE_VERSION: release,
+        ...(exportsTelemetry ? { OTEL_EXPORTER_OTLP_ENDPOINT: collectorUrl } : {}),
         NODE_OPTIONS: nodeMemoryOptions(budget, "docsServer"),
       },
-      networks: [{ name: network.name, aliases: [edgeOrigins.docsServer.alias] }],
+      networks: [
+        { name: network.name, aliases: [edgeOrigins.docsServer.alias] },
+        ...(telemetry === undefined ? [] : [{ name: telemetry.name }]),
+      ],
       volumes: [{ hostPath: scratch.name, containerPath: "/tmp" }],
       readOnlyRootFs: true,
       healthcheck: {

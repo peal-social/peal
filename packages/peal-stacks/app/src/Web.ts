@@ -6,6 +6,8 @@ import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
+import { CollectorRuns, collectorUrl } from "peal-server/Telemetry";
+import { TelemetryNetwork } from "./Collector.ts";
 import { RepositoryImage, repositoryRoot } from "./RepositoryImage.ts";
 import { releaseOf } from "./Secrets.ts";
 
@@ -45,6 +47,8 @@ export const Web = Effect.gen(function* () {
   const settings = yield* Settings;
   const budget = yield* MemoryBudget;
   const network = yield* EdgeNetwork(edgeOrigins.web.network);
+  const exportsTelemetry = yield* CollectorRuns;
+  const telemetry = exportsTelemetry ? yield* TelemetryNetwork : undefined;
   const image = yield* RepositoryImage("WebImage", "web");
   const release = yield* releaseOf;
   return yield* Docker.Service("Web", {
@@ -59,10 +63,14 @@ export const Web = Effect.gen(function* () {
       PEAL_DOCS_URL: settings.docsUrl,
       OTEL_SERVICE_NAME: "peal-web",
       OTEL_SERVICE_VERSION: release,
+      ...(exportsTelemetry ? { OTEL_EXPORTER_OTLP_ENDPOINT: collectorUrl } : {}),
       // Its heap, within its share of the server (`Memory.ts`).
       NODE_OPTIONS: nodeMemoryOptions(budget, "web"),
     },
-    networks: [{ name: network.name, aliases: [edgeOrigins.web.alias] }],
+    networks: [
+      { name: network.name, aliases: [edgeOrigins.web.alias] },
+      ...(telemetry === undefined ? [] : [{ name: telemetry.name }]),
+    ],
     readOnlyRootFs: true,
     healthcheck: {
       cmd: [

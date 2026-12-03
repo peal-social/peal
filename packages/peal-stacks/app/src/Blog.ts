@@ -10,6 +10,8 @@ import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { alias as postgresAlias, Postgres } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
+import { CollectorRuns, collectorUrl } from "peal-server/Telemetry";
+import { TelemetryNetwork } from "./Collector.ts";
 import type { AppInputs } from "./Inputs.ts";
 import { RepositoryImage } from "./RepositoryImage.ts";
 import { releaseOf } from "./Secrets.ts";
@@ -86,6 +88,8 @@ export const Blog = (inputs: AppInputs) =>
     });
 
     const network = yield* EdgeNetwork(edgeOrigins.blog.network);
+    const exportsTelemetry = yield* CollectorRuns;
+    const telemetry = exportsTelemetry ? yield* TelemetryNetwork : undefined;
     const image = yield* RepositoryImage("BlogImage", "blog", { BLOG_SITE_URL: settings.siteUrl });
     const sessions = yield* Docker.Volume("BlogSessions", engine);
     const scratch = yield* Docker.Volume("BlogScratch", engine);
@@ -113,6 +117,7 @@ export const Blog = (inputs: AppInputs) =>
         BLOG_DOCS_URL: settings.docsUrl,
         OTEL_SERVICE_NAME: "peal-blog",
         OTEL_SERVICE_VERSION: release,
+        ...(exportsTelemetry ? { OTEL_EXPORTER_OTLP_ENDPOINT: collectorUrl } : {}),
         NODE_OPTIONS: nodeMemoryOptions(budget, "blog"),
         ...(mailKey._tag === "Some"
           ? {
@@ -128,6 +133,7 @@ export const Blog = (inputs: AppInputs) =>
       networks: [
         { name: network.name, aliases: [edgeOrigins.blog.alias] },
         { name: postgres.blogNetwork.name },
+        ...(telemetry === undefined ? [] : [{ name: telemetry.name }]),
       ],
       volumes: [
         // Signed-in editors' sessions, kept across releases.

@@ -29,6 +29,13 @@
       "options": {
         "cwd": "{projectRoot}"
       }
+    },
+    "upload-sourcemaps": {
+      "command": "sh scripts/upload-sourcemaps.sh",
+      "dependsOn": ["build"],
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     }
   }
 }

@@ -134,20 +134,341 @@ const forwardReader = (request: IncomingMessage): void => {
   }
 };
 
+const docsHistogramBounds = [
+  0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
+] as const;
+
+const docsOtlpEndpoint = (): string | undefined => {
+  const raw = process.env["OTEL_EXPORTER_OTLP_ENDPOINT"]?.trim();
+
+  return raw === undefined || raw === "" ? undefined : raw.replace(/\/+$/u, "");
+};
+
+const normalizeDocsRoute = (rawUrl: string | undefined): string => {
+  const pathname = (rawUrl ?? "/").split("?")[0]?.split("#")[0] ?? "/";
+
+  if (pathname === "/") {
+    return "/";
+  }
+
+  if (pathname.startsWith("/api/chat")) {
+    return "/api/chat";
+  }
+
+  if (pathname.startsWith("/api/")) {
+    return "/api/:route";
+  }
+
+  if (pathname.startsWith("/fr/")) {
+    const section = pathname.split("/")[2] ?? "index";
+
+    return `/fr/${section}`;
+  }
+
+  const section = pathname.split("/")[1] ?? "index";
+
+  return `/${section}`;
+};
+
+interface DocsOtlpAttribute {
+  readonly key: string;
+  readonly value:
+    | { readonly stringValue: string }
+    | { readonly intValue: string };
+}
+
+interface DocsOtlpResource {
+  readonly attributes: readonly DocsOtlpAttribute[];
+}
+
+interface DocsOtlpMetricEntry {
+  readonly name: string;
+  readonly description: string;
+  readonly unit?: string;
+  readonly sum?: {
+    readonly aggregationTemporality: number;
+    readonly isMonotonic: boolean;
+    readonly dataPoints: readonly {
+      readonly asInt: string;
+      readonly attributes: readonly DocsOtlpAttribute[];
+      readonly startTimeUnixNano: string;
+      readonly timeUnixNano: string;
+    }[];
+  };
+  readonly histogram?: {
+    readonly aggregationTemporality: number;
+    readonly dataPoints: readonly {
+      readonly attributes: readonly DocsOtlpAttribute[];
+      readonly bucketCounts: readonly string[];
+      readonly count: string;
+      readonly explicitBounds: readonly number[];
+      readonly startTimeUnixNano: string;
+      readonly sum: number;
+      readonly timeUnixNano: string;
+    }[];
+  };
+}
+
+interface DocsOtlpMetricsPayload {
+  readonly resourceMetrics: readonly {
+    readonly resource: DocsOtlpResource;
+    readonly scopeMetrics: readonly {
+      readonly scope: { readonly name: string };
+      readonly metrics: readonly DocsOtlpMetricEntry[];
+    }[];
+  }[];
+}
+
+interface DocsOtlpLogsPayload {
+  readonly resourceLogs: readonly {
+    readonly resource: DocsOtlpResource;
+    readonly scopeLogs: readonly {
+      readonly scope: { readonly name: string };
+      readonly logRecords: readonly {
+        readonly timeUnixNano: string;
+        readonly severityNumber: number;
+        readonly severityText: string;
+        readonly body: { readonly stringValue: string };
+        readonly attributes: readonly DocsOtlpAttribute[];
+      }[];
+    }[];
+  }[];
+}
+
+const docsEnvString = (name: string, fallback: string): string => {
+  const raw = process.env[name]?.trim();
+
+  return raw !== undefined && raw !== "" ? raw : fallback;
+};
+
+const docsStartedNano = `${Date.now()}000000`;
+
+const docsCounters = new Map<
+  string,
+  { method: string; route: string; status: number; count: number }
+>();
+
+const docsHistograms = new Map<
+  string,
+  {
+    method: string;
+    route: string;
+    status: number;
+    count: number;
+    sum: number;
+    buckets: number[];
+  }
+>();
+
+let docsFlushTimer: ReturnType<typeof setInterval> | undefined;
+
+const docsResource = (): DocsOtlpResource => ({
+  attributes: [
+    {
+      key: "service.name",
+      value: { stringValue: docsEnvString("OTEL_SERVICE_NAME", "peal-docs") },
+    },
+    {
+      key: "service.version",
+      value: { stringValue: docsEnvString("OTEL_SERVICE_VERSION", "dev") },
+    },
+  ],
+});
+
+const docsAttrsOf = (
+  method: string,
+  route: string,
+  status: number
+): readonly DocsOtlpAttribute[] => [
+  { key: "http.request.method", value: { stringValue: method } },
+  { key: "http.route", value: { stringValue: route } },
+  { key: "http.response.status_code", value: { intValue: String(status) } },
+  { key: "peal.surface", value: { stringValue: "docs" } },
+];
+
+const postDocsOtlp = (
+  suffix: string,
+  payload: DocsOtlpMetricsPayload | DocsOtlpLogsPayload
+): void => {
+  const endpoint = docsOtlpEndpoint();
+
+  if (endpoint === undefined) {
+    return;
+  }
+
+  void fetch(`${endpoint}${suffix}`, {
+    body: JSON.stringify(payload),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+    signal: AbortSignal.timeout(4000),
+  }).catch(() => null);
+};
+
+const flushDocsMetrics = (): void => {
+  if (docsCounters.size === 0 && docsHistograms.size === 0) {
+    return;
+  }
+
+  const nowNano = `${Date.now()}000000`;
+  const metrics: DocsOtlpMetricEntry[] = [];
+
+  if (docsCounters.size > 0) {
+    metrics.push({
+      description: "HTTP requests handled by peal-docs",
+      name: "peal.http.requests",
+      sum: {
+        aggregationTemporality: 2,
+        dataPoints: [...docsCounters.values()].map((entry) => ({
+          asInt: String(entry.count),
+          attributes: docsAttrsOf(entry.method, entry.route, entry.status),
+          startTimeUnixNano: docsStartedNano,
+          timeUnixNano: nowNano,
+        })),
+        isMonotonic: true,
+      },
+    });
+  }
+
+  if (docsHistograms.size > 0) {
+    metrics.push({
+      description: "HTTP server request duration in seconds",
+      histogram: {
+        aggregationTemporality: 2,
+        dataPoints: [...docsHistograms.values()].map((entry) => ({
+          attributes: docsAttrsOf(entry.method, entry.route, entry.status),
+          bucketCounts: entry.buckets.map(String),
+          count: String(entry.count),
+          explicitBounds: [...docsHistogramBounds],
+          startTimeUnixNano: docsStartedNano,
+          sum: entry.sum,
+          timeUnixNano: nowNano,
+        })),
+      },
+      name: "http.server.request.duration",
+      unit: "s",
+    });
+  }
+
+  postDocsOtlp("/v1/metrics", {
+    resourceMetrics: [
+      {
+        resource: docsResource(),
+        scopeMetrics: [{ metrics, scope: { name: "peal-docs" } }],
+      },
+    ],
+  });
+};
+
+const recordDocsRequest = (
+  method: string,
+  route: string,
+  status: number,
+  durationMs: number
+): void => {
+  if (docsOtlpEndpoint() === undefined) {
+    return;
+  }
+
+  if (docsFlushTimer === undefined) {
+    docsFlushTimer = setInterval(flushDocsMetrics, 15_000);
+    docsFlushTimer.unref();
+  }
+
+  const key = `${method}|${route}|${status}`;
+  const seconds = Math.max(0, durationMs) / 1000;
+  const counter = docsCounters.get(key);
+
+  if (counter !== undefined) {
+    counter.count += 1;
+  } else if (docsCounters.size < 200) {
+    docsCounters.set(key, { count: 1, method, route, status });
+  }
+
+  let hist = docsHistograms.get(key);
+
+  if (hist === undefined && docsHistograms.size < 200) {
+    hist = {
+      buckets: Array.from({ length: docsHistogramBounds.length + 1 }, () => 0),
+      count: 0,
+      method,
+      route,
+      status,
+      sum: 0,
+    };
+    docsHistograms.set(key, hist);
+  }
+
+  if (hist !== undefined) {
+    hist.count += 1;
+    hist.sum += seconds;
+    const idx = docsHistogramBounds.findIndex((bound) => seconds <= bound);
+    const target = idx === -1 ? docsHistogramBounds.length : idx;
+
+    hist.buckets[target] = (hist.buckets[target] ?? 0) + 1;
+  }
+
+  if (status >= 500) {
+    postDocsOtlp("/v1/logs", {
+      resourceLogs: [
+        {
+          resource: docsResource(),
+          scopeLogs: [
+            {
+              logRecords: [
+                {
+                  attributes: docsAttrsOf(method, route, status),
+                  body: {
+                    stringValue: `peal-docs answered ${status} on ${method} ${route}`,
+                  },
+                  severityNumber: 17,
+                  severityText: "ERROR",
+                  timeUnixNano: `${Date.now()}000000`,
+                },
+              ],
+              scope: { name: "peal-docs" },
+            },
+          ],
+        },
+      ],
+    });
+  }
+};
+
 subscribe("http.server.request.start", (message) => {
   if (!(message instanceof Object)) {
     return;
   }
 
-  if (
-    addressHeaders.length > 0 &&
-    "request" in message &&
-    message.request instanceof IncomingMessage
-  ) {
-    forwardReader(message.request);
+  const request =
+    "request" in message && message.request instanceof IncomingMessage
+      ? message.request
+      : undefined;
+
+  const response =
+    "response" in message && message.response instanceof ServerResponse
+      ? message.response
+      : undefined;
+
+  if (addressHeaders.length > 0 && request !== undefined) {
+    forwardReader(request);
   }
 
-  if ("response" in message && message.response instanceof ServerResponse) {
-    message.response.setHeader("X-Robots-Tag", "noindex, nofollow");
+  if (response !== undefined) {
+    response.setHeader("X-Robots-Tag", "noindex, nofollow");
+
+    if (request !== undefined && docsOtlpEndpoint() !== undefined) {
+      const started = Date.now();
+      const method = (request.method ?? "GET").toUpperCase();
+      const route = normalizeDocsRoute(request.url);
+
+      response.once("finish", () => {
+        recordDocsRequest(
+          method,
+          route,
+          response.statusCode,
+          Date.now() - started
+        );
+      });
+    }
   }
 });

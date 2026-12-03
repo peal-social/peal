@@ -5,7 +5,12 @@ import path from "node:path";
 import { Effect } from "effect";
 import { isRefusedPath } from "#api/path-spelling.ts";
 import { serverUrl } from "#api/server-url.ts";
-import { generateTraceparent, parseTraceId } from "#errors/trace-context.ts";
+import {
+  createWebSpanContext,
+  recordWebRequest,
+  startWebTelemetry,
+  stopWebTelemetry,
+} from "#instrumentation.ts";
 import {
   forwardedHeader,
   handleEmojiData,
@@ -116,7 +121,7 @@ const sendWebResponse = async (res: http.ServerResponse, response: Response): Pr
 };
 
 const tryStaticFile = (pathname: string, res: http.ServerResponse): boolean => {
-  if (pathname === "/" || pathname.includes("..")) {
+  if (pathname === "/" || pathname.includes("..") || pathname.endsWith(".map")) {
     return false;
   }
 
@@ -194,120 +199,122 @@ const handleRequest = async (
     }
   }
 
+  const startMs = Date.now();
   const webRequest = toWebRequest(req, origin);
+  const span = createWebSpanContext(webRequest.headers.get("traceparent"));
 
-  const incomingTraceId = parseTraceId(webRequest.headers.get("traceparent"));
-  const trace =
-    incomingTraceId === null
-      ? generateTraceparent()
-      : {
-          traceId: incomingTraceId,
-          traceparent: webRequest.headers.get("traceparent") ?? "",
-        };
+  // Propagate child traceparent so peal-api and peal-runner spans nest under peal-web.
+  webRequest.headers.set("traceparent", span.traceparent);
 
-  if (incomingTraceId === null) {
-    webRequest.headers.set("traceparent", trace.traceparent);
-  }
+  const respond = async (response: Response, attachTrace: boolean): Promise<void> => {
+    const secured = applySecurityHeaders(response, pathname, isProduction);
+    const finalResponse = attachTrace
+      ? (() => {
+          const headers = new Headers(secured.headers);
 
-  const withTraceHeader = (response: Response): Response => {
-    const headers = new Headers(response.headers);
+          headers.set("x-peal-trace-id", span.traceId);
 
-    headers.set("x-peal-trace-id", trace.traceId);
+          return new Response(secured.body, {
+            headers,
+            status: secured.status,
+            statusText: secured.statusText,
+          });
+        })()
+      : secured;
 
-    return new Response(response.body, {
-      headers,
-      status: response.status,
-      statusText: response.statusText,
+    await sendWebResponse(res, finalResponse);
+    recordWebRequest({
+      endMs: Date.now(),
+      method: req.method ?? "GET",
+      pathname,
+      span,
+      startMs,
+      status: finalResponse.status,
     });
   };
 
-  const pulse = await handlePulse(webRequest, pathname);
+  try {
+    const pulse = await handlePulse(webRequest, pathname);
 
-  if (pulse !== null) {
-    await sendWebResponse(res, applySecurityHeaders(pulse, pathname, isProduction));
-
-    return;
-  }
-
-  if (pathname.length > 1 && pathname.endsWith("/")) {
-    const location = `${pathname.replace(/\/+$/u, "") || "/"}${url.search}`;
-
-    await sendWebResponse(
-      res,
-      applySecurityHeaders(
-        new Response(null, { headers: { Location: location }, status: 308 }),
-        pathname,
-        isProduction,
-      ),
-    );
-
-    return;
-  }
-
-  if (servedByApi(pathname)) {
-    const proxied = await proxyToApi(webRequest);
-
-    await sendWebResponse(
-      res,
-      withTraceHeader(applySecurityHeaders(proxied, pathname, isProduction)),
-    );
-
-    return;
-  }
-
-  if (isRefusedPath(pathname)) {
-    await sendWebResponse(
-      res,
-      applySecurityHeaders(new Response(null, { status: 400 }), pathname, isProduction),
-    );
-
-    return;
-  }
-
-  if (/^(?:\/fr)?\/admin(?:\/|$)/u.test(pathname)) {
-    const base = Effect.runSync(serverUrl).replace(/\/+$/u, "");
-    const cookie = webRequest.headers.get("cookie");
-    const sessionHeaders: Record<string, string> = { traceparent: trace.traceparent };
-
-    if (cookie !== null) {
-      sessionHeaders["cookie"] = cookie;
-    }
-
-    const sessionRes = await fetch(`${base}/api/auth/get-session`, {
-      headers: sessionHeaders,
-    }).catch(() => null);
-
-    const sessionData =
-      sessionRes !== null && sessionRes.ok
-        ? ((await sessionRes.json().catch(() => null)) as {
-            readonly user?: { readonly role?: string | null };
-          } | null)
-        : null;
-
-    const isAdmin = sessionData?.user?.role?.split(",").some((r) => r.trim() === "admin") ?? false;
-
-    if (!isAdmin) {
-      const rendered404 = await ssrModule.handler(webRequest);
-
-      await sendWebResponse(
-        res,
-        applySecurityHeaders(
-          new Response(rendered404.body, { headers: rendered404.headers, status: 404 }),
-          pathname,
-          isProduction,
-        ),
-      );
+    if (pulse !== null) {
+      await respond(pulse, false);
 
       return;
     }
+
+    if (pathname.length > 1 && pathname.endsWith("/")) {
+      const location = `${pathname.replace(/\/+$/u, "") || "/"}${url.search}`;
+
+      await respond(new Response(null, { headers: { Location: location }, status: 308 }), false);
+
+      return;
+    }
+
+    if (servedByApi(pathname)) {
+      const proxied = await proxyToApi(webRequest);
+
+      await respond(proxied, true);
+
+      return;
+    }
+
+    if (isRefusedPath(pathname)) {
+      await respond(new Response(null, { status: 400 }), false);
+
+      return;
+    }
+
+    if (/^(?:\/fr)?\/admin(?:\/|$)/u.test(pathname)) {
+      const base = Effect.runSync(serverUrl).replace(/\/+$/u, "");
+      const cookie = webRequest.headers.get("cookie");
+      const sessionHeaders: Record<string, string> = { traceparent: span.traceparent };
+
+      if (cookie !== null) {
+        sessionHeaders["cookie"] = cookie;
+      }
+
+      const sessionRes = await fetch(`${base}/api/auth/get-session`, {
+        headers: sessionHeaders,
+      }).catch(() => null);
+
+      const sessionData =
+        sessionRes !== null && sessionRes.ok
+          ? ((await sessionRes.json().catch(() => null)) as {
+              readonly user?: { readonly role?: string | null };
+            } | null)
+          : null;
+
+      const isAdmin =
+        sessionData?.user?.role?.split(",").some((r) => r.trim() === "admin") ?? false;
+
+      if (!isAdmin) {
+        const rendered404 = await ssrModule.handler(webRequest);
+
+        await respond(
+          new Response(rendered404.body, { headers: rendered404.headers, status: 404 }),
+          false,
+        );
+
+        return;
+      }
+    }
+
+    const rendered = await ssrModule.handler(webRequest);
+
+    await respond(rendered, true);
+  } catch (error: unknown) {
+    recordWebRequest({
+      endMs: Date.now(),
+      error,
+      method: req.method ?? "GET",
+      pathname,
+      span,
+      startMs,
+      status: 500,
+    });
+
+    throw error;
   }
-
-  const rendered = await ssrModule.handler(webRequest);
-
-  await sendWebResponse(
-    res,
-    withTraceHeader(applySecurityHeaders(rendered, pathname, isProduction)),
-  );
 };
 
 // WebSocket upgrade proxy for /api/rpc/* -> PEAL_API_URL/rpc/*.
@@ -382,11 +389,12 @@ server.on("upgrade", (req, socket, head) => {
   handleUpgrade(req, socket as net.Socket, head);
 });
 
+startWebTelemetry();
 server.listen(port, hostname);
 
 const shutdown = (): void => {
   server.close(() => {
-    void ssrModule.dispose().finally(() => {
+    void Promise.allSettled([ssrModule.dispose(), stopWebTelemetry()]).finally(() => {
       process.exit(0);
     });
   });

@@ -97,6 +97,18 @@ export const telemetryDestinations = Effect.gen(function* () {
 });
 
 /**
+ * Dedicated overlay network for edge web services (`Web`, `Blog`, `DocsServer`)
+ * to export OTLP telemetry to `otel-collector` without joining Postgres's network.
+ */
+export const TelemetryNetwork = Effect.gen(function* () {
+  const swarm = yield* Swarm;
+  return yield* Docker.Network("TelemetryNetwork", {
+    driver: "overlay",
+    context: swarm,
+  });
+});
+
+/**
  * The OpenTelemetry collector: it takes the OTLP export of the Api service,
  * of the runners and of the backups' scheduler on their network, where
  * they reach it as `otel-collector`, and sends it on: on Peal's own stages
@@ -119,6 +131,7 @@ export const Collector = (destinations: TelemetryDestinations) =>
     const { stage } = yield* Stack;
     const postgres = yield* Postgres;
     const app = postgres.network;
+    const telemetry = yield* TelemetryNetwork;
     const { axiom } = destinations;
     const operator =
       destinations.operator === undefined
@@ -181,7 +194,10 @@ export const Collector = (destinations: TelemetryDestinations) =>
       replicas: 1,
       // Its `memory_limiter` holds the pipelines below this (`CollectorConfig`).
       environment: { ...goMemoryLimit(budget, "collector"), ...secrets },
-      networks: [{ name: app.name, aliases: [collectorAlias] }],
+      networks: [
+        { name: app.name, aliases: [collectorAlias] },
+        { name: telemetry.name, aliases: [collectorAlias] },
+      ],
       volumes:
         settings.telemetry === "production"
           ? [{ hostPath: "/", containerPath: "/hostfs", readOnly: true }]
