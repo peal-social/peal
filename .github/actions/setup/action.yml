@@ -53,7 +53,7 @@ runs:
         if [ ! -x "$bin_dir/bun" ] || [ "$(cat "$HOME/.cache/bun-canary/version" 2>/dev/null || true)" != "$BUN_CANARY_VERSION" ]; then
           mkdir -p "$bin_dir"
           tarball="$RUNNER_TEMP/bun-linux-x64-${BUN_CANARY_VERSION}.tgz"
-          curl --fail --silent --show-error --location --output "$tarball" \
+          curl --fail --silent --show-error --location --connect-timeout 15 --max-time 60 --output "$tarball" \
             "https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-${BUN_CANARY_VERSION}.tgz"
           echo "$BUN_CANARY_SHA256  $tarball" | sha256sum --check --strict
           tar --extract --gzip --file "$tarball" --directory "$bin_dir" --strip-components=2 package/bin/bun
@@ -81,7 +81,7 @@ runs:
         key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-cache-${{ runner.os }}-${{ runner.arch }}-
     - if: steps.node-modules.outputs.cache-hit != 'true'
-      run: bun install --frozen-lockfile
+      run: bun install --frozen-lockfile --prefer-offline --network-concurrency=16
       shell: bash
     # Nx hashes every input of a cached target, so an entry restored from an
     # earlier commit is reused only where nothing it reads has changed. Tests
