@@ -22,8 +22,11 @@
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   Set-StrictMode -Version 3.0
-  # Windows PowerShell 5.1 on an older .NET offers no TLS 1.2, which GitHub needs.
+  # Windows PowerShell 5.1 on an older .NET offers no TLS 1.2/1.3 by default, which GitHub needs.
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  if ([Enum]::IsDefined([Net.SecurityProtocolType], 'Tls13')) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls13
+  }
 
   $repository = 'peal-social/peal'
   $asset = 'peal-windows-x64.exe'

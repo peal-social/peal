@@ -54,7 +54,7 @@ export const publicKeysOf = (setting: string): ReadonlyArray<string> => {
     .map((line) => line.trim())
     .filter((line) => line !== "");
   for (const key of keys) {
-    if (!/^(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/=]+( [^"\\]*)?$/.test(key)) {
+    if (!/^ssh-ed25519 [A-Za-z0-9+/=]+( [^"\\]*)?$/.test(key)) {
       throw new Error("PEAL_ADMIN_SSH_PUBLIC_KEYS holds a line that is not an OpenSSH public key.");
     }
   }

@@ -198,6 +198,11 @@ describe("the first-boot script", () => {
   it("refuses a setting that names no key, or a line that is not one", () => {
     assert.throws(() => publicKeysOf("\n"), /names no key/);
     assert.throws(() => publicKeysOf('ssh-ed25519 AAAA" injected'), /not an OpenSSH public key/);
+    assert.throws(() => publicKeysOf("ssh-rsa AAAAsyntheticRsaKey"), /not an OpenSSH public key/);
+    assert.throws(
+      () => publicKeysOf("ecdsa-sha2-nistp256 AAAAsyntheticEcdsaKey"),
+      /not an OpenSSH public key/,
+    );
     assert.deepStrictEqual(publicKeysOf(`${syntheticKey}\n\n`), [syntheticKey]);
   });
 });

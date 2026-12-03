@@ -143,6 +143,7 @@ describe("Caddy's configuration", () => {
     const text = caddyfile(uptimeSettings);
     assert.include(text, "uptime.peal.social {");
     assert.include(text, "status.peal.social {");
+    assert.include(text, "protocols tls1.3");
     assert.include(text, "disable_http_challenge");
     assert.include(text, "header_regexp origin Origin ^https://(peal\\.social)$");
     assert.notInclude(text, "sandbox");

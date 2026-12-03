@@ -176,7 +176,7 @@ function liveFiles(learnings, files) {
       const l = fm.find((x) => x.startsWith(key + ':'));
       return l ? l.slice(key.length + 1).trim().replace(/^["']|["']$/g, '').trim().toLowerCase() : '';
     };
-    const id = /^l-[0-9a-f]{6,16}$/.test(get('id')) ? get('id') : 'l-' + crypto.createHash('sha1').update(f).digest('hex').slice(0, 6);
+    const id = /^l-[0-9a-f]{6,16}$/.test(get('id')) ? get('id') : 'l-' + crypto.createHash('sha256').update(f).digest('hex').slice(0, 6);
     const status = ['held', 'replaced', 'retired'].includes(get('status')) ? get('status') : 'active';
     // A file with no date: is dated by its name, as trail names them (2026-10-17-...).
     const date = get('date') || (/^\d{4}-\d{2}-\d{2}/.exec(f) || [''])[0];

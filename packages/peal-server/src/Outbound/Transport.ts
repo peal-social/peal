@@ -102,7 +102,11 @@ export const nodeTransport = (options: TransportOptions) =>
                 ...(length === null ? {} : { "content-length": String(length) }),
               },
               ...(options.secure
-                ? { servername: hostname, ...(options.ca === undefined ? {} : { ca: options.ca }) }
+                ? {
+                    minVersion: "TLSv1.3",
+                    servername: hostname,
+                    ...(options.ca === undefined ? {} : { ca: options.ca }),
+                  }
                 : {}),
               agent: false,
             });

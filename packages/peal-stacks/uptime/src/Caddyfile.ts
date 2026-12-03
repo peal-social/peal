@@ -30,6 +30,7 @@ export const caddyfile = (settings: UptimeSettings): string => {
 
 (certificate) {
 	tls {
+		protocols tls1.3
 		issuer acme {
 			disable_http_challenge
 		}

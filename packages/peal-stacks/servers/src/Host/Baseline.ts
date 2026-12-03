@@ -68,6 +68,8 @@ export const sshdConfig = [
   "AllowTcpForwarding local",
   "PermitOpen 127.0.0.1:*",
   "PermitTunnel no",
+  "KexAlgorithms -curve25519-*,ecdh-sha2-*,diffie-hellman-*",
+  "Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com",
   "",
 ].join("\n");
 

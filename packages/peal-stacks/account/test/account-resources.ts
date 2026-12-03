@@ -25,7 +25,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       zoneId: "lookup-Zone-peal.social-zone-id",
       settingId: "min_tls_version",
-      value: "1.2",
+      value: "1.3",
     },
     removalPolicy: "destroy",
   },
@@ -258,7 +258,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       zoneId: "LinkZone-zone-id",
       settingId: "min_tls_version",
-      value: "1.2",
+      value: "1.3",
     },
     removalPolicy: "destroy",
   },

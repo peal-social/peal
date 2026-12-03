@@ -108,6 +108,8 @@ describe("the steps of a server Peal does not create", () => {
   it("give sshd the deploy's limits, the same text the sandbox's next first boot writes", () => {
     assert.include(sshdConfig, "MaxSessions 100\n");
     assert.include(sshdConfig, "MaxStartups 100:30:200\n");
+    assert.include(sshdConfig, "KexAlgorithms -curve25519-*,ecdh-sha2-*,diffie-hellman-*\n");
+    assert.include(sshdConfig, "Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com\n");
     const sshd = steps.find((step) => step.name === "sshd");
     assert.include(sshd?.check ?? "", Buffer.from(sshdConfig, "utf8").toString("base64"));
   });
