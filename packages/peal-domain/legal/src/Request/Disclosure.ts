@@ -5,8 +5,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { Hold } from "../Hold/Hold.aggregate.ts";
-import { Identifiers, Identity, Payments, SignIn } from "../Hold/Identification.ts";
 import { HoldIndex, type HoldKey } from "../Hold/HoldIndex.ts";
+import { Identifiers, Identity, Payments, SignIn } from "../Hold/Identification.ts";
 import { Connection } from "../Journal/Connection.ts";
 import { Journal } from "../Journal/Journal.ts";
 import type { Answered } from "./Request.aggregate.ts";
@@ -21,7 +21,7 @@ export const DisclosedAccount = Schema.Struct({
   userId: UserId,
   closedAt: Schema.DateTimeUtc,
   identity: Schema.NullOr(Identity.value),
-  identifiers: Schema.NullOr(Schema.Array(SignIn)),
+  identifiers: SignIn.pipe(Schema.Array, Schema.NullOr),
   payments: Schema.NullOr(Payments.value),
 });
 export type DisclosedAccount = typeof DisclosedAccount.Type;
@@ -36,11 +36,12 @@ export const Disclosure = Schema.Struct({
   answeredAt: Schema.DateTimeUtc,
   accounts: Schema.Array(DisclosedAccount),
   /** Null when the request did not cover connections. */
-  connections: Schema.NullOr(Schema.Array(Connection)),
+  connections: Connection.pipe(Schema.Array, Schema.NullOr),
 });
 export type Disclosure = typeof Disclosure.Type;
 
-const before = (a: DateTime.Utc, b: DateTime.Utc) => DateTime.toEpochMillis(a) <= DateTime.toEpochMillis(b);
+const before = (a: DateTime.Utc, b: DateTime.Utc) =>
+  DateTime.toEpochMillis(a) <= DateTime.toEpochMillis(b);
 
 /**
  * Reads what an answered request hands over, at `now`: the holds the
@@ -56,7 +57,8 @@ export const disclosureReader = Effect.gen(function* () {
   const journal = yield* Journal;
   const vault = yield* Domain.Vault;
 
-  const opened = <A>(value: Option.Option<A>, fallback: A) => Option.getOrElse(value, () => fallback);
+  const opened = <A>(value: Option.Option<A>, fallback: A) =>
+    Option.getOrElse(value, () => fallback);
 
   return Effect.fn(function* (requestId: RequestId, request: Answered, now: DateTime.Utc) {
     const covers = new Set(request.covers);
@@ -66,7 +68,10 @@ export const disclosureReader = Effect.gen(function* () {
         : "userId" in request.subject
           ? { userId: request.subject.userId }
           : null;
-    const rows = key === null ? [] : (yield* index.find(key)).filter((row) => before(row.closedAt, request.answeredAt));
+    const rows =
+      key === null
+        ? []
+        : (yield* index.find(key)).filter((row) => before(row.closedAt, request.answeredAt));
 
     const accounts: Array<DisclosedAccount> = [];
     for (const row of rows) {
@@ -85,12 +90,25 @@ export const disclosureReader = Effect.gen(function* () {
         : held.payments === null
           ? []
           : opened(yield* vault.open(Payments, held.payments).pipe(Effect.orDie), []);
-      accounts.push({ userId: row.userId, closedAt: held.closedAt, identity, identifiers, payments });
+      accounts.push({
+        userId: row.userId,
+        closedAt: held.closedAt,
+        identity,
+        identifiers,
+        payments,
+      });
     }
 
-    const userIds = [...new Set([...rows.map((row) => row.userId), ...("userId" in request.subject ? [request.subject.userId] : [])])];
+    const userIds = [
+      ...new Set([
+        ...rows.map((row) => row.userId),
+        ...("userId" in request.subject ? [request.subject.userId] : []),
+      ]),
+    ];
     const until =
-      request.until !== null && before(request.until, request.answeredAt) ? request.until : request.answeredAt;
+      request.until !== null && before(request.until, request.answeredAt)
+        ? request.until
+        : request.answeredAt;
     const connections = covers.has("connections")
       ? yield* journal.find(
           {
@@ -103,6 +121,11 @@ export const disclosureReader = Effect.gen(function* () {
         )
       : null;
 
-    return { requestId, answeredAt: request.answeredAt, accounts, connections } satisfies Disclosure;
+    return {
+      requestId,
+      answeredAt: request.answeredAt,
+      accounts,
+      connections,
+    } satisfies Disclosure;
   });
 });

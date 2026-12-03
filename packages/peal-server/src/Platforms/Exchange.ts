@@ -42,13 +42,11 @@ export const bodyAs =
 export const readAs =
   <A>(schema: Schema.Codec<A, unknown>) =>
   (answer: PlatformAnswer): Effect.Effect<A, Unavailable> =>
-    Option.match(bodyAs(schema)(answer), {
-      onNone: () => Effect.fail(new Unavailable({ code: "unreadableAnswer" })),
-      onSome: Effect.succeed,
-    });
+    Effect.fromOption(bodyAs(schema)(answer), () => Unavailable.make({ code: "unreadableAnswer" }));
 
 /** No answer to a read, an upload or a sign-in: the platform is unavailable; nothing changed. */
-export const unanswered = (noAnswer: NoAnswer) => new Unavailable({ code: noAnswer.reason ?? "noAnswer" });
+export const unanswered = (noAnswer: NoAnswer) =>
+  Unavailable.make({ code: noAnswer.reason ?? "noAnswer" });
 
 /** No answer to the call that makes something: it may have gone through. */
 export const unknownOutcome = (noAnswer: NoAnswer): Effect.Effect<Outcome, Unavailable> =>
@@ -69,7 +67,7 @@ export const retryAfterMillis = (answer: PlatformAnswer, now: number): number | 
 /** A 429 as a rate limit, a 5xx as the platform being down: the two answers no platform means as a refusal. */
 export const outage = (answer: PlatformAnswer, now: number): RateLimited | Unavailable | null =>
   answer.status === 429
-    ? new RateLimited({ code: null, retryAfterMillis: retryAfterMillis(answer, now) })
+    ? RateLimited.make({ code: null, retryAfterMillis: retryAfterMillis(answer, now) })
     : answer.status >= 500
-      ? new Unavailable({ code: `http${answer.status}` })
+      ? Unavailable.make({ code: `http${answer.status}` })
       : null;

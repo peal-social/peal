@@ -22,7 +22,10 @@ export class Approvals extends Domain.View(
       ApprovalsChosen: (_, e) => ({ approvals: e.approvals }),
     },
   },
-  { description: "Which of the workspace's posts wait for an approval; never until it chooses. Needs post:read." },
+  {
+    description:
+      "Which of the workspace's posts wait for an approval; never until it chooses. Needs post:read.",
+  },
 ) {}
 
 /** A member of that workspace with post:read. */

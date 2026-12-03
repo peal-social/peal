@@ -7,10 +7,7 @@ import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
 import { ProfileStoreLive } from "alchemy/Auth/Profile";
 import * as Interaction from "alchemy/Interaction";
 import * as Plan from "alchemy/Plan";
-import type {
-  ProviderCollectionService,
-  ProviderService,
-} from "alchemy/Provider";
+import type { ProviderCollectionService, ProviderService } from "alchemy/Provider";
 import type { ResourceLike } from "alchemy/Resource";
 import { make as makeStack } from "alchemy/Stack";
 import { Stage } from "alchemy/Stage";
@@ -76,12 +73,9 @@ const toRecorded = (row: ResourceState): Recorded => ({
  */
 export const recordStack = <A, E>(
   program: Effect.Effect<A, E, GitHub.Providers | Stage>,
-  options: { readonly stack: string; readonly stage: string }
+  options: { readonly stack: string; readonly stage: string },
 ) => {
-  const rows: Record<
-    string,
-    Record<string, Record<string, ResourceState>>
-  > = {};
+  const rows: Record<string, Record<string, Record<string, ResourceState>>> = {};
   const providers = Layer.succeed(GitHub.Providers, recordingCollection);
 
   return Effect.gen(function* () {
@@ -92,11 +86,9 @@ export const recordStack = <A, E>(
     })(program);
     const output = yield* Plan.make(compiled).pipe(
       Effect.flatMap((plan) => Apply.apply(plan)),
-      Effect.provide(compiled.services)
+      Effect.provide(compiled.services),
     );
-    const recorded = Object.values(
-      rows[options.stack]?.[options.stage] ?? {}
-    ).map(toRecorded);
+    const recorded = Object.values(rows[options.stack]?.[options.stage] ?? {}).map(toRecorded);
 
     return { output, recorded };
   }).pipe(
@@ -115,9 +107,9 @@ export const recordStack = <A, E>(
         PlatformServices,
         FetchHttpClient.layer,
         Layer.provide(ProfileStoreLive, PlatformServices),
-        Layer.provide(CredentialsStoreLive, PlatformServices)
-      )
+        Layer.provide(CredentialsStoreLive, PlatformServices),
+      ),
     ),
-    Effect.scoped
+    Effect.scoped,
   );
 };

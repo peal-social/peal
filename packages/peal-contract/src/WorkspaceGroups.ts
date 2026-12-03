@@ -8,7 +8,13 @@ import { workspaceErrors, workspaceHeaders } from "./Errors.ts";
 // The workspace a request acts in, its members, and what its plan uses and
 // allows: `/api/v1/workspace`, `/api/v1/members`, `/api/v1/usage`.
 
-export const RoleSchema = Schema.Literals(["owner", "admin", "editor", "contributor", "viewer"]).annotate({
+export const RoleSchema = Schema.Literals([
+  "owner",
+  "admin",
+  "editor",
+  "contributor",
+  "viewer",
+]).annotate({
   identifier: "Role",
 });
 
@@ -20,9 +26,13 @@ export const WorkspaceSchema = Schema.Struct({
   twoStepRequired: Schema.Boolean,
 }).annotate({ identifier: "Workspace" });
 
-export const MemberSchema = Schema.Struct({ userId: Schema.String, role: RoleSchema }).annotate({ identifier: "Member" });
+export const MemberSchema = Schema.Struct({ userId: Schema.String, role: RoleSchema }).annotate({
+  identifier: "Member",
+});
 
-export const MembersSchema = Schema.Struct({ items: Schema.Array(MemberSchema) }).annotate({ identifier: "Members" });
+export const MembersSchema = Schema.Struct({ items: Schema.Array(MemberSchema) }).annotate({
+  identifier: "Members",
+});
 
 export class WorkspaceGroup extends HttpApiGroup.make("workspace")
   .add(
@@ -46,7 +56,8 @@ export class WorkspaceGroup extends HttpApiGroup.make("workspace")
     }).annotateMerge(
       OpenApi.annotations({
         summary: "List the members",
-        description: "Lists the workspace's members, each user id with their role. Needs member:read, which every role holds.",
+        description:
+          "Lists the workspace's members, each user id with their role. Needs member:read, which every role holds.",
       }),
     ),
   )
@@ -99,7 +110,9 @@ export class UsageGroup extends HttpApiGroup.make("usage")
       headers: workspaceHeaders,
       query: {
         month: Schema.optionalKey(
-          Schema.String.check(Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])$/u)).annotate({ description: "`2026-12`; this month by default." }),
+          Schema.String.check(Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])$/u)).annotate({
+            description: "`2026-12`; this month by default.",
+          }),
         ),
       },
       success: UsageSchema,
@@ -112,5 +125,9 @@ export class UsageGroup extends HttpApiGroup.make("usage")
       }),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/workspace/billing", "Plans and billing") }))
+  .annotateMerge(
+    OpenApi.annotations({
+      externalDocs: docsLink("/guides/workspace/billing", "Plans and billing"),
+    }),
+  )
   .prefix("/api/v1/usage") {}

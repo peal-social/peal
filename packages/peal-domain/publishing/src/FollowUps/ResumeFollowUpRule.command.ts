@@ -20,5 +20,8 @@ export class ResumeFollowUpRule extends Domain.Command(
     rejects: [MissingPermission, FollowUpRuleNotFound, RuleAlreadyEnded],
     reply: { status: RuleStatus, approval: RuleApproval },
   },
-  { description: "Sets a paused follow-up rule going again. Needs post:schedule, or to be the rule's starter." },
+  {
+    description:
+      "Sets a paused follow-up rule going again. Needs post:schedule, or to be the rule's starter.",
+  },
 ) {}

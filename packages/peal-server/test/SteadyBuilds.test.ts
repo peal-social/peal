@@ -28,7 +28,10 @@ const standIn = () => {
   folders.push(folder);
   const seen = join(folder, "seen");
   const bin = join(folder, "docker");
-  writeFileSync(bin, `#!/bin/sh\nprintf '%s' "\${BUILDX_NO_DEFAULT_ATTESTATIONS-unset}" > ${JSON.stringify(seen)}\n`);
+  writeFileSync(
+    bin,
+    `#!/bin/sh\nprintf '%s' "\${BUILDX_NO_DEFAULT_ATTESTATIONS-unset}" > ${JSON.stringify(seen)}\n`,
+  );
   chmodSync(bin, 0o755);
   return { bin, seen: () => readFileSync(seen, "utf8") };
 };
@@ -57,6 +60,6 @@ describe("the builds Alchemy runs for a stage", () => {
 
   it("are given with the App stack's providers, which its plan and deploy run under", () => {
     const stack = readFileSync(join(root, "../peal-stacks/app/alchemy.run.ts"), "utf8");
-    assert.match(stack, /providers: Layer\.mergeAll\(.*\bSteadyBuilds\b/u);
+    assert.match(stack, /providers: Layer\.mergeAll\((?:[^()]|\([^()]*\))*\bSteadyBuilds\b/u);
   });
 });

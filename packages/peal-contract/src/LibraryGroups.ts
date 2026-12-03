@@ -31,9 +31,19 @@ const name = (maximum: number) =>
   });
 
 const doc = (summary: string, description: string) => OpenApi.annotations({ summary, description });
-const organiseDocs = OpenApi.annotations({ externalDocs: docsLink("/guides/posts/organise", "Organising posts") });
+const organiseDocs = OpenApi.annotations({
+  externalDocs: docsLink("/guides/posts/organise", "Organising posts"),
+});
 
-export const WeekdaySchema = Schema.Literals(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
+export const WeekdaySchema = Schema.Literals([
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+]);
 
 export const QueueTimeSchema = Schema.Struct({
   day: WeekdaySchema,
@@ -66,9 +76,16 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
   .add(
     HttpApiEndpoint.get("list", "/", {
       headers: workspaceHeaders,
-      success: Schema.Struct({ items: Schema.Array(QueueSchema) }).annotate({ identifier: "QueueList" }),
+      success: Schema.Struct({ items: Schema.Array(QueueSchema) }).annotate({
+        identifier: "QueueList",
+      }),
       error: workspaceErrors,
-    }).annotateMerge(doc("List the queues", "Lists the workspace's queues, oldest first: all of them, in one page. Needs post:read.")),
+    }).annotateMerge(
+      doc(
+        "List the queues",
+        "Lists the workspace's queues, oldest first: all of them, in one page. Needs post:read.",
+      ),
+    ),
   )
   .add(
     HttpApiEndpoint.post("create", "/", {
@@ -76,7 +93,12 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
       payload: WriteQueueSchema,
       success: QueueSchema,
       error: [...workspaceErrors, IdempotencyKeyReused, NameInUse, LimitReached],
-    }).annotateMerge(doc("Create a queue", "Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post scheduled at its `nextSlot` takes its next free time. A workspace keeps 20. Needs post:update.")),
+    }).annotateMerge(
+      doc(
+        "Create a queue",
+        "Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post scheduled at its `nextSlot` takes its next free time. A workspace keeps 20. Needs post:update.",
+      ),
+    ),
   )
   .add(
     HttpApiEndpoint.get("get", "/:queueId", {
@@ -94,7 +116,10 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
       success: QueueSchema,
       error: [...workspaceErrors, QueueNotFound, NameInUse],
     }).annotateMerge(
-      doc("Replace a queue", "Replaces what a queue holds. Posts it already served keep what they took. Needs post:update."),
+      doc(
+        "Replace a queue",
+        "Replaces what a queue holds. Posts it already served keep what they took. Needs post:update.",
+      ),
     ),
   )
   .add(
@@ -104,19 +129,40 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
       success: HttpApiSchema.NoContent,
       error: [...workspaceErrors, QueueNotFound],
     }).annotateMerge(
-      doc("Remove a queue", "Removes a queue. Posts it already served keep what they took. Needs post:update."),
+      doc(
+        "Remove a queue",
+        "Removes a queue. Posts it already served keep what they took. Needs post:update.",
+      ),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/developers/posting/queues", "Queues") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/developers/posting/queues", "Queues") }),
+  )
   .prefix("/api/v1/queues") {}
 
-export const TagColourSchema = Schema.Literals(["gray", "red", "orange", "amber", "green", "teal", "blue", "purple", "pink"]).annotate({
+export const TagColourSchema = Schema.Literals([
+  "gray",
+  "red",
+  "orange",
+  "amber",
+  "green",
+  "teal",
+  "blue",
+  "purple",
+  "pink",
+]).annotate({
   identifier: "TagColour",
 });
 
-export const WriteTagSchema = Schema.Struct({ name: name(40), colour: TagColourSchema }).annotate({ identifier: "WriteTag" });
+export const WriteTagSchema = Schema.Struct({ name: name(40), colour: TagColourSchema }).annotate({
+  identifier: "WriteTag",
+});
 
-export const TagSchema = Schema.Struct({ id: Schema.String, name: Schema.String, colour: TagColourSchema }).annotate({
+export const TagSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  colour: TagColourSchema,
+}).annotate({
   identifier: "Tag",
 });
 
@@ -124,9 +170,16 @@ export class TagsGroup extends HttpApiGroup.make("tags")
   .add(
     HttpApiEndpoint.get("list", "/", {
       headers: workspaceHeaders,
-      success: Schema.Struct({ items: Schema.Array(TagSchema) }).annotate({ identifier: "TagList" }),
+      success: Schema.Struct({ items: Schema.Array(TagSchema) }).annotate({
+        identifier: "TagList",
+      }),
       error: workspaceErrors,
-    }).annotateMerge(doc("List the tags", "Lists the workspace's tags, oldest first: all of them, in one page. Needs post:read.")),
+    }).annotateMerge(
+      doc(
+        "List the tags",
+        "Lists the workspace's tags, oldest first: all of them, in one page. Needs post:read.",
+      ),
+    ),
   )
   .add(
     HttpApiEndpoint.post("create", "/", {
@@ -134,7 +187,12 @@ export class TagsGroup extends HttpApiGroup.make("tags")
       payload: WriteTagSchema,
       success: TagSchema,
       error: [...workspaceErrors, IdempotencyKeyReused, NameInUse, LimitReached],
-    }).annotateMerge(doc("Create a tag", "Saves a tag: a name and a colour to label posts with. A workspace keeps 100. Needs post:update.")),
+    }).annotateMerge(
+      doc(
+        "Create a tag",
+        "Saves a tag: a name and a colour to label posts with. A workspace keeps 100. Needs post:update.",
+      ),
+    ),
   )
   .add(
     HttpApiEndpoint.get("get", "/:tagId", {
@@ -152,7 +210,10 @@ export class TagsGroup extends HttpApiGroup.make("tags")
       success: TagSchema,
       error: [...workspaceErrors, TagNotFound, NameInUse],
     }).annotateMerge(
-      doc("Replace a tag", "Replaces what a tag holds. Posts it already served keep what they took. Needs post:update."),
+      doc(
+        "Replace a tag",
+        "Replaces what a tag holds. Posts it already served keep what they took. Needs post:update.",
+      ),
     ),
   )
   .add(
@@ -162,7 +223,10 @@ export class TagsGroup extends HttpApiGroup.make("tags")
       success: HttpApiSchema.NoContent,
       error: [...workspaceErrors, TagNotFound],
     }).annotateMerge(
-      doc("Remove a tag", "Removes a tag. Posts it already served keep what they took. Needs post:update."),
+      doc(
+        "Remove a tag",
+        "Removes a tag. Posts it already served keep what they took. Needs post:update.",
+      ),
     ),
   )
   .annotateMerge(organiseDocs)
@@ -194,9 +258,16 @@ export class SignaturesGroup extends HttpApiGroup.make("signatures")
   .add(
     HttpApiEndpoint.get("list", "/", {
       headers: workspaceHeaders,
-      success: Schema.Struct({ items: Schema.Array(SignatureSchema) }).annotate({ identifier: "SignatureList" }),
+      success: Schema.Struct({ items: Schema.Array(SignatureSchema) }).annotate({
+        identifier: "SignatureList",
+      }),
       error: workspaceErrors,
-    }).annotateMerge(doc("List the signatures", "Lists the workspace's signatures, oldest first: all of them, in one page. Needs post:read.")),
+    }).annotateMerge(
+      doc(
+        "List the signatures",
+        "Lists the workspace's signatures, oldest first: all of them, in one page. Needs post:read.",
+      ),
+    ),
   )
   .add(
     HttpApiEndpoint.post("create", "/", {
@@ -204,7 +275,12 @@ export class SignaturesGroup extends HttpApiGroup.make("signatures")
       payload: WriteSignatureSchema,
       success: SignatureSchema,
       error: [...workspaceErrors, IdempotencyKeyReused, NameInUse, LimitReached],
-    }).annotateMerge(doc("Create a signature", "Saves a signature: text to end posts with, for the whole workspace, one platform or one social account. A workspace keeps 50. Needs post:update.")),
+    }).annotateMerge(
+      doc(
+        "Create a signature",
+        "Saves a signature: text to end posts with, for the whole workspace, one platform or one social account. A workspace keeps 50. Needs post:update.",
+      ),
+    ),
   )
   .add(
     HttpApiEndpoint.get("get", "/:signatureId", {
@@ -222,7 +298,10 @@ export class SignaturesGroup extends HttpApiGroup.make("signatures")
       success: SignatureSchema,
       error: [...workspaceErrors, SignatureNotFound, NameInUse],
     }).annotateMerge(
-      doc("Replace a signature", "Replaces what a signature holds. Posts it already served keep what they took. Needs post:update."),
+      doc(
+        "Replace a signature",
+        "Replaces what a signature holds. Posts it already served keep what they took. Needs post:update.",
+      ),
     ),
   )
   .add(
@@ -232,7 +311,10 @@ export class SignaturesGroup extends HttpApiGroup.make("signatures")
       success: HttpApiSchema.NoContent,
       error: [...workspaceErrors, SignatureNotFound],
     }).annotateMerge(
-      doc("Remove a signature", "Removes a signature. Posts it already served keep what they took. Needs post:update."),
+      doc(
+        "Remove a signature",
+        "Removes a signature. Posts it already served keep what they took. Needs post:update.",
+      ),
     ),
   )
   .annotateMerge(organiseDocs)
@@ -241,10 +323,15 @@ export class SignaturesGroup extends HttpApiGroup.make("signatures")
 export const WriteSocialAccountSetSchema = Schema.Struct({
   name: name(60),
   /** 1 to 50 of the workspace's social accounts, each once. */
-  socialAccountIds: Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+  socialAccountIds: Schema.Array(Schema.String).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(50),
+  ),
   /** The options posts take on some of them; they may name no file. */
   options: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ socialAccountId: Schema.String, options: TargetOptionsSchema })).check(Schema.isMaxLength(50)),
+    Schema.Array(
+      Schema.Struct({ socialAccountId: Schema.String, options: TargetOptionsSchema }),
+    ).check(Schema.isMaxLength(50)),
   ),
 }).annotate({ identifier: "WriteSocialAccountSet" });
 
@@ -252,24 +339,45 @@ export const SocialAccountSetSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   socialAccountIds: Schema.Array(Schema.String),
-  options: Schema.Array(Schema.Struct({ socialAccountId: Schema.String, options: TargetOptionsSchema })),
+  options: Schema.Array(
+    Schema.Struct({ socialAccountId: Schema.String, options: TargetOptionsSchema }),
+  ),
 }).annotate({ identifier: "SocialAccountSet" });
 
 export class SocialAccountSetsGroup extends HttpApiGroup.make("socialAccountSets")
   .add(
     HttpApiEndpoint.get("list", "/", {
       headers: workspaceHeaders,
-      success: Schema.Struct({ items: Schema.Array(SocialAccountSetSchema) }).annotate({ identifier: "SocialAccountSetList" }),
+      success: Schema.Struct({ items: Schema.Array(SocialAccountSetSchema) }).annotate({
+        identifier: "SocialAccountSetList",
+      }),
       error: workspaceErrors,
-    }).annotateMerge(doc("List the social account sets", "Lists the workspace's social account sets, oldest first: all of them, in one page. Needs post:read.")),
+    }).annotateMerge(
+      doc(
+        "List the social account sets",
+        "Lists the workspace's social account sets, oldest first: all of them, in one page. Needs post:read.",
+      ),
+    ),
   )
   .add(
     HttpApiEndpoint.post("create", "/", {
       headers: commandHeaders,
       payload: WriteSocialAccountSetSchema,
       success: SocialAccountSetSchema,
-      error: [...workspaceErrors, IdempotencyKeyReused, NameInUse, LimitReached, OptionsWithoutSocialAccount, ContentRejected],
-    }).annotateMerge(doc("Create a social account set", "Saves a social account set: 1 to 50 of the workspace's social accounts under a name, with the options posts take on some of them. A workspace keeps 50. Needs post:update.")),
+      error: [
+        ...workspaceErrors,
+        IdempotencyKeyReused,
+        NameInUse,
+        LimitReached,
+        OptionsWithoutSocialAccount,
+        ContentRejected,
+      ],
+    }).annotateMerge(
+      doc(
+        "Create a social account set",
+        "Saves a social account set: 1 to 50 of the workspace's social accounts under a name, with the options posts take on some of them. A workspace keeps 50. Needs post:update.",
+      ),
+    ),
   )
   .add(
     HttpApiEndpoint.get("get", "/:socialAccountSetId", {
@@ -277,7 +385,9 @@ export class SocialAccountSetsGroup extends HttpApiGroup.make("socialAccountSets
       params: { socialAccountSetId: Schema.String },
       success: SocialAccountSetSchema,
       error: [...workspaceErrors, SocialAccountSetNotFound],
-    }).annotateMerge(doc("Get a social account set", "Answers one social account set. Needs post:read.")),
+    }).annotateMerge(
+      doc("Get a social account set", "Answers one social account set. Needs post:read."),
+    ),
   )
   .add(
     HttpApiEndpoint.put("replace", "/:socialAccountSetId", {
@@ -285,9 +395,18 @@ export class SocialAccountSetsGroup extends HttpApiGroup.make("socialAccountSets
       params: { socialAccountSetId: Schema.String },
       payload: WriteSocialAccountSetSchema,
       success: SocialAccountSetSchema,
-      error: [...workspaceErrors, SocialAccountSetNotFound, NameInUse, OptionsWithoutSocialAccount, ContentRejected],
+      error: [
+        ...workspaceErrors,
+        SocialAccountSetNotFound,
+        NameInUse,
+        OptionsWithoutSocialAccount,
+        ContentRejected,
+      ],
     }).annotateMerge(
-      doc("Replace a social account set", "Replaces what a social account set holds. Posts it already served keep what they took. Needs post:update."),
+      doc(
+        "Replace a social account set",
+        "Replaces what a social account set holds. Posts it already served keep what they took. Needs post:update.",
+      ),
     ),
   )
   .add(
@@ -297,7 +416,10 @@ export class SocialAccountSetsGroup extends HttpApiGroup.make("socialAccountSets
       success: HttpApiSchema.NoContent,
       error: [...workspaceErrors, SocialAccountSetNotFound],
     }).annotateMerge(
-      doc("Remove a social account set", "Removes a social account set. Posts it already served keep what they took. Needs post:update."),
+      doc(
+        "Remove a social account set",
+        "Removes a social account set. Posts it already served keep what they took. Needs post:update.",
+      ),
     ),
   )
   .annotateMerge(organiseDocs)

@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
-import { ReleaseThread } from "../SocialAccount/ReleaseThread.command.ts";
 import { Comment } from "../Comment/Comment.aggregate.ts";
 import { CommentStore } from "../Comment/CommentStore.ts";
 import { DropComment } from "../Comment/DropComment.rewrite.ts";
+import { ReleaseThread } from "../SocialAccount/ReleaseThread.command.ts";
+import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
 import { DropThread } from "./DropThread.rewrite.ts";
 import { ThreadRemoved } from "./RemoveThread.command.ts";
 import { Thread } from "./Thread.aggregate.ts";
@@ -30,10 +30,16 @@ export const RemovalLive = Removal.toLayer(
     return Effect.fn(function* ({ source, event }) {
       yield* store.removeThread(source.id);
       for (const commentId of event.comments) {
-        yield* comments.rewrite(commentId, new DropComment(), { rewriteId: `drop:${commentId}` }).pipe(Effect.orDie);
+        yield* comments
+          .rewrite(commentId, DropComment.make(), { rewriteId: `drop:${commentId}` })
+          .pipe(Effect.orDie);
       }
-      yield* threads.rewrite(source, new DropThread(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
-      yield* socialAccounts.send(new ReleaseThread({ socialAccountId: event.socialAccountId, threadId: source.id }));
+      yield* threads
+        .rewrite(source, DropThread.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
+      yield* socialAccounts.send(
+        ReleaseThread.make({ socialAccountId: event.socialAccountId, threadId: source.id }),
+      );
     });
   }),
 );

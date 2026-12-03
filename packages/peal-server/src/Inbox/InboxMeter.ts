@@ -1,11 +1,11 @@
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
-import type { Platform } from "peal-domain-inbox/Platform";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
+import type { Platform } from "peal-domain-inbox/Platform";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 /** A read the meter let through: whether billing counted it, so a read that returned nothing gives it back. */
@@ -33,7 +33,11 @@ export class InboxMeter extends Context.Service<
       readonly readId: string;
     }) => Effect.Effect<Claimed | "refused">;
     readonly giveBack: (
-      read: { readonly workspaceId: WorkspaceId; readonly platform: Platform; readonly readId: string },
+      read: {
+        readonly workspaceId: WorkspaceId;
+        readonly platform: Platform;
+        readonly readId: string;
+      },
       claimed: Claimed,
     ) => Effect.Effect<void>;
   }
@@ -50,7 +54,9 @@ export const InboxMeterLive = Layer.effect(
     const context = yield* Effect.context<PayerClients>();
     const book = (workspaceId: WorkspaceId, meter: "xApi") =>
       Effect.gen(function* () {
-        const month = CalendarMonth.make(DateTime.formatIsoDateUtc(yield* DateTime.now).slice(0, 7));
+        const month = CalendarMonth.make(
+          DateTime.formatIsoDateUtc(yield* DateTime.now).slice(0, 7),
+        );
         return { workspaceId, customerId: yield* payerOf(workspaceId), month, meter, units: 1 };
       });
     return InboxMeter.of({
@@ -58,11 +64,13 @@ export const InboxMeterLive = Layer.effect(
         const meter = metered[platform];
         if (meter === undefined) return Effect.succeed({ metered: false });
         return Effect.gen(function* () {
-          return yield* billing.ClaimUsage(yield* book(workspaceId, meter), { commandId: `${meter}:inbox:${readId}` }).pipe(
-            Effect.map(({ reply }): Claimed | "refused" => ({ metered: reply.metered })),
-            Effect.catchTag("LimitReached", () => Effect.succeed("refused" as const)),
-            Effect.orDie,
-          );
+          return yield* billing
+            .ClaimUsage(yield* book(workspaceId, meter), { commandId: `${meter}:inbox:${readId}` })
+            .pipe(
+              Effect.map(({ reply }): Claimed | "refused" => ({ metered: reply.metered })),
+              Effect.catchTag("LimitReached", () => Effect.succeed("refused" as const)),
+              Effect.orDie,
+            );
         }).pipe(Effect.provide(context));
       },
       giveBack: ({ workspaceId, platform, readId }, claimed) => {
@@ -70,7 +78,9 @@ export const InboxMeterLive = Layer.effect(
         if (meter === undefined || !claimed.metered) return Effect.void;
         return Effect.gen(function* () {
           yield* billing
-            .ReturnUsage(yield* book(workspaceId, meter), { commandId: `${meter}:inbox:${readId}:return` })
+            .ReturnUsage(yield* book(workspaceId, meter), {
+              commandId: `${meter}:inbox:${readId}:return`,
+            })
             .pipe(Effect.orDie);
         }).pipe(Effect.provide(context));
       },

@@ -11,7 +11,11 @@ import { UserId } from "peal-domain-shared/User.id";
  * account by the address. A plain copy of a sealed value: the row goes with
  * its hold, which `DropHold` removes.
  */
-export const HoldRow = Schema.Struct({ userId: UserId, email: Schema.String, closedAt: Schema.DateTimeUtc });
+export const HoldRow = Schema.Struct({
+  userId: UserId,
+  email: Schema.String,
+  closedAt: Schema.DateTimeUtc,
+});
 export type HoldRow = typeof HoldRow.Type;
 
 /** An email address as the index compares it. */
@@ -42,12 +46,15 @@ export class HoldIndex extends Context.Service<
 export const memoryHoldIndex = () => {
   const rows = new Map<string, HoldRow>();
   return Layer.succeed(HoldIndex, {
-    put: (row) => Effect.sync(() => void rows.set(row.userId, { ...row, email: normalizedEmail(row.email) })),
+    put: (row) =>
+      Effect.sync(() => void rows.set(row.userId, { ...row, email: normalizedEmail(row.email) })),
     remove: (userId) => Effect.sync(() => void rows.delete(userId)),
     find: (key) =>
       Effect.sync(() =>
         [...rows.values()]
-          .filter((row) => ("email" in key ? row.email === normalizedEmail(key.email) : row.userId === key.userId))
+          .filter((row) =>
+            "email" in key ? row.email === normalizedEmail(key.email) : row.userId === key.userId,
+          )
           .sort((a, b) => DateTime.toEpochMillis(a.closedAt) - DateTime.toEpochMillis(b.closedAt)),
       ),
   });

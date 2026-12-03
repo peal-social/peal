@@ -2,17 +2,17 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { Part } from "./Part.ts";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { ShortCode } from "./Link.id.ts";
+import { LinkCreated } from "./CreateLink.command.ts";
 import { DisableLink, LinkDisabled } from "./DisableLink.command.ts";
 import { EnableLink, LinkEnabled } from "./EnableLink.command.ts";
-import { LinkCreated } from "./CreateLink.command.ts";
+import { ShortCode } from "./Link.id.ts";
 import { LinkNotFound } from "./LinkNotFound.rejection.ts";
-import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
+import { Part } from "./Part.ts";
 
 const Created = Schema.TaggedStruct("Created", {
   workspaceId: WorkspaceId,
@@ -32,8 +32,8 @@ export type LinkState = typeof LinkState.Type;
 // The staff member asking, and the created link: the shared rule of both commands.
 const staffOn = Effect.fn(function* (link: LinkState, code: ShortCode) {
   const actor = yield* CurrentActor;
-  if (actor._tag !== "Staff") return yield* new StaffOnly();
-  if (link._tag !== "Created") return yield* new LinkNotFound({ code });
+  if (actor._tag !== "Staff") return yield* StaffOnly.make();
+  if (link._tag !== "Created") return yield* LinkNotFound.make({ code });
   return { link, by: actor.staffId };
 });
 
@@ -62,11 +62,11 @@ export class Link extends Domain.Aggregate(
     decide: {
       DisableLink: Effect.fn(function* (s, cmd) {
         const { link, by } = yield* staffOn(s, cmd.code);
-        return link.disabledAt === null ? [new LinkDisabled({ by, reason: cmd.reason })] : [];
+        return link.disabledAt === null ? [LinkDisabled.make({ by, reason: cmd.reason })] : [];
       }),
       EnableLink: Effect.fn(function* (s, cmd) {
         const { link, by } = yield* staffOn(s, cmd.code);
-        return link.disabledAt === null ? [] : [new LinkEnabled({ by, reason: cmd.reason })];
+        return link.disabledAt === null ? [] : [LinkEnabled.make({ by, reason: cmd.reason })];
       }),
     },
     evolve: {
@@ -89,5 +89,8 @@ export class Link extends Domain.Aggregate(
       EnableLink: standingOf,
     },
   },
-  { description: "One short address, keyed by its code: where it leads and whether staff turned it off." },
+  {
+    description:
+      "One short address, keyed by its code: where it leads and whether staff turned it off.",
+  },
 ) {}

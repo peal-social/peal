@@ -1,17 +1,7 @@
-import * as Domain from "@alchemy.run/domain";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { Slug } from "peal-domain-access/Workspace/Slug.id";
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
-import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { PostId } from "peal-domain-shared/Post.id";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -20,6 +10,16 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
@@ -41,7 +41,12 @@ const settings = ConfigProvider.layer(
 );
 
 const served = () => {
-  const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outsideInMemory());
+  const host = hostPeal(
+    Domain.InMemory,
+    MemoryStores,
+    AuthLive(Memory(), { secret: inMemorySecret }),
+    outsideInMemory(),
+  );
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
@@ -51,7 +56,10 @@ const served = () => {
 
 const post = (path: string, headers: Record<string, string>, body: unknown) =>
   HttpClient.execute(
-    HttpClientRequest.post(path).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyJsonUnsafe(body)),
+    HttpClientRequest.post(path).pipe(
+      HttpClientRequest.setHeaders(headers),
+      HttpClientRequest.bodyJsonUnsafe(body),
+    ),
   ).pipe(Effect.orDie);
 
 const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
@@ -93,9 +101,14 @@ describe("a queue's reshuffle, through the server", () => {
           platformAccountId: "fake-reshuffle",
           handle: "@reshuffle@fake.invalid",
         });
-        const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* connected.json).pipe(Effect.orDie);
+        const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
+          yield* connected.json,
+        ).pipe(Effect.orDie);
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
-        yield* waitFor(socialAccounts.Access.get(socialAccountId), (state) => state?._tag === "Connected");
+        yield* waitFor(
+          socialAccounts.Access.get(socialAccountId),
+          (state) => state?._tag === "Connected",
+        );
 
         const publishing = yield* PublishingApi.Client;
         const options = { headers, consistency: "strong" as const };
@@ -128,8 +141,14 @@ describe("a queue's reshuffle, through the server", () => {
               {
                 postId,
                 workspaceId,
-                content: { parts: [{ text: `Synthetic queued post ${index + 1}`, media: [], delaySeconds: 0 }] },
-                targets: [{ targetId: PostTargetId.make(`${postId}/${socialAccountId}`), socialAccountId }],
+                content: {
+                  parts: [
+                    { text: `Synthetic queued post ${index + 1}`, media: [], delaySeconds: 0 },
+                  ],
+                },
+                targets: [
+                  { targetId: PostTargetId.make(`${postId}/${socialAccountId}`), socialAccountId },
+                ],
                 when: { _tag: "NextSlot" },
                 queueId,
                 allowDuplicate: false,
@@ -157,12 +176,21 @@ describe("a queue's reshuffle, through the server", () => {
             options,
           )
           .pipe(Effect.orDie);
-        const reshuffled = yield* publishing.ReshuffleQueue({ queueId }, options).pipe(Effect.orDie);
+        const reshuffled = yield* publishing
+          .ReshuffleQueue({ queueId }, options)
+          .pipe(Effect.orDie);
         assert.deepStrictEqual(reshuffled.reply, { moved: 2 });
 
         const timeOf = (postId: PostId) =>
-          waitFor(publishing.Details.get(postId, { headers }), (state) => state?._tag === "Created" && state.revision === 2).pipe(
-            Effect.map((state) => (state?._tag === "Created" && state.status._tag === "Scheduled" ? state.status.schedule.at : null)),
+          waitFor(
+            publishing.Details.get(postId, { headers }),
+            (state) => state?._tag === "Created" && state.revision === 2,
+          ).pipe(
+            Effect.map((state) =>
+              state?._tag === "Created" && state.status._tag === "Scheduled"
+                ? state.status.schedule.at
+                : null,
+            ),
           );
         const times = yield* Effect.forEach(posts, timeOf);
         for (const at of times) {
@@ -173,7 +201,8 @@ describe("a queue's reshuffle, through the server", () => {
           assert.include([0, 6], date.getUTCDay());
         }
         const [one, two] = times;
-        if (one !== null && one !== undefined && two !== null && two !== undefined) assert.isTrue(DateTime.isLessThan(one, two));
+        if (one !== null && one !== undefined && two !== null && two !== undefined)
+          assert.isTrue(DateTime.isLessThan(one, two));
 
         // Made again, nothing moves.
         const again = yield* publishing.ReshuffleQueue({ queueId }, options).pipe(Effect.orDie);

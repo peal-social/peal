@@ -1,10 +1,10 @@
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import type { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
 import { type OpenSet, TokenVault } from "../SocialAccounts/TokenVault.ts";
 import type { PlatformAdapter } from "./Adapter.ts";
 import { NewerSignIn } from "./Refusal/NewerSignIn.ts";
@@ -52,18 +52,22 @@ export const isRunningOut = (set: OpenSet, now: DateTime.Utc): boolean => {
  * (`NewerSignIn`: nothing renewed), and an account with no set left is
  * renewed no more (`Unavailable`): nothing is saved after a discard.
  */
-export const renewAndSave = (adapter: Pick<PlatformAdapter, "renew">, socialAccountId: SocialAccountId, set: OpenSet) =>
+export const renewAndSave = (
+  adapter: Pick<PlatformAdapter, "renew">,
+  socialAccountId: SocialAccountId,
+  set: OpenSet,
+) =>
   Effect.gen(function* () {
     const vault = yield* TokenVault;
-    if (adapter.renew === undefined) return yield* new TokenRefused();
+    if (adapter.renew === undefined) return yield* TokenRefused.make();
     const renew = adapter.renew;
     return yield* vault.exclusive(
       socialAccountId,
       Effect.gen(function* () {
         const newest = yield* vault.current(socialAccountId);
-        if (Option.isNone(newest)) return yield* new Unavailable({ code: null });
+        if (Option.isNone(newest)) return yield* Unavailable.make({ code: null });
         if (newest.value.generation > set.generation && newest.value.source === "signIn") {
-          return yield* new NewerSignIn({ generation: newest.value.generation });
+          return yield* NewerSignIn.make({ generation: newest.value.generation });
         }
         if (newest.value.generation > set.generation) {
           const already: Saved = {
@@ -89,10 +93,17 @@ const renewed = (
     Effect.gen(function* () {
       const answer = yield* renew({ socialAccountId, secret: set.secret });
       const generation = yield* vault
-        .save(socialAccountId, set.platform, { ...answer.secret, lifetime: answer.lifetime, scopes: answer.scopes }, "renewal")
+        .save(
+          socialAccountId,
+          set.platform,
+          { ...answer.secret, lifetime: answer.lifetime, scopes: answer.scopes },
+          "renewal",
+        )
         .pipe(
-          Effect.catchDefect((defect) => Effect.fail(defect)),
+          // A defect is tried again too: the cause, failure or defect, is what is retried.
+          Effect.sandbox,
           Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 5 }),
+          Effect.catch(Effect.failCause),
           Effect.orDie,
         );
       const saved: Saved = { generation, lifetime: answer.lifetime, scopes: answer.scopes };

@@ -30,7 +30,8 @@ export class TagCard extends Domain.View(
 export const TagCardLive = TagCard.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Kept") return yield* new TagNotFound({ tagId: request.key.id });
+      if (state === null || state._tag !== "Kept")
+        return yield* TagNotFound.make({ tagId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

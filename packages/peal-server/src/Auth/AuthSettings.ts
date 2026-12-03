@@ -46,7 +46,8 @@ export type SignUpMode = "open" | "invitation";
 /** Google's OpenID Provider: only its client is a setting. */
 export const googleIssuer = "https://accounts.google.com";
 
-const discoveryOf = (issuer: string) => `${issuer.replace(/\/+$/u, "")}/.well-known/openid-configuration`;
+const discoveryOf = (issuer: string) =>
+  `${issuer.replace(/\/+$/u, "")}/.well-known/openid-configuration`;
 
 /** Both settings of a pair, or neither: one without the other stops the server. */
 const pair = <A>(
@@ -56,20 +57,25 @@ const pair = <A>(
 ): Config.Config<Option.Option<A>> =>
   Config.all([optional(first), optional(second)]).pipe(
     Config.flatMap(([a, b]) => {
-      if (Option.isSome(a) && Option.isSome(b)) return Config.map(make(a.value, b.value), Option.some);
-      if (Option.isSome(a)) return Config.map(Config.NonEmptyString(second), () => Option.none<A>());
+      if (Option.isSome(a) && Option.isSome(b))
+        return Config.map(make(a.value, b.value), Option.some);
+      if (Option.isSome(a))
+        return Config.map(Config.NonEmptyString(second), () => Option.none<A>());
       if (Option.isSome(b)) return Config.map(Config.NonEmptyString(first), () => Option.none<A>());
       return Config.succeed(Option.none<A>());
     }),
   );
 
-const google = pair("GOOGLE_SIGN_IN_CLIENT_ID", "GOOGLE_SIGN_IN_CLIENT_SECRET", (clientId, secret) =>
-  // `GOOGLE_SIGN_IN_ISSUER` is the tests' alone: a fake Google on this machine.
-  Config.map(optional("GOOGLE_SIGN_IN_ISSUER"), (issuer) => ({
-    clientId,
-    clientSecret: Redacted.make(secret),
-    discoveryUrl: discoveryOf(Option.getOrElse(issuer, () => googleIssuer)),
-  })),
+const google = pair(
+  "GOOGLE_SIGN_IN_CLIENT_ID",
+  "GOOGLE_SIGN_IN_CLIENT_SECRET",
+  (clientId, secret) =>
+    // `GOOGLE_SIGN_IN_ISSUER` is the tests' alone: a fake Google on this machine.
+    Config.map(optional("GOOGLE_SIGN_IN_ISSUER"), (issuer) => ({
+      clientId,
+      clientSecret: Redacted.make(secret),
+      discoveryUrl: discoveryOf(Option.getOrElse(issuer, () => googleIssuer)),
+    })),
 );
 
 const oidc = pair("PEAL_OIDC_CLIENT_ID", "PEAL_OIDC_CLIENT_SECRET", (clientId, secret) =>
@@ -136,11 +142,17 @@ export const authSettingsConfig = Config.all({
     Config.withDefault(""),
     Config.map((text) => listOf(text, /,/u)),
   ),
-  requireEmailVerification: Config.Boolean("AUTH_REQUIRE_EMAIL_VERIFICATION").pipe(Config.withDefault(true)),
+  requireEmailVerification: Config.Boolean("AUTH_REQUIRE_EMAIL_VERIFICATION").pipe(
+    Config.withDefault(true),
+  ),
   rateLimit: Config.Boolean("AUTH_RATE_LIMIT").pipe(Config.withDefault(true)),
-  signUp: Config.Literals(["open", "invitation"], "PEAL_SIGN_UP").pipe(Config.withDefault<SignUpMode>("open")),
+  signUp: Config.Literals(["open", "invitation"], "PEAL_SIGN_UP").pipe(
+    Config.withDefault<SignUpMode>("open"),
+  ),
   staffTwoStep: Config.Boolean("PEAL_STAFF_TWO_STEP").pipe(Config.withDefault(false)),
-  dynamicClientRegistration: Config.Boolean("MCP_DYNAMIC_REGISTRATION").pipe(Config.withDefault(false)),
+  dynamicClientRegistration: Config.Boolean("MCP_DYNAMIC_REGISTRATION").pipe(
+    Config.withDefault(false),
+  ),
   captcha,
   google,
   oidc,
@@ -149,7 +161,6 @@ export const authSettingsConfig = Config.all({
 export type AuthSettings = Config.Success<typeof authSettingsConfig>;
 
 /** Every origin a cookie request may come from: `PUBLIC_URL`, then `TRUSTED_ORIGINS`. */
-export const trustedOriginsOf = (settings: Pick<AuthSettings, "publicUrl" | "trustedOrigins">): ReadonlyArray<string> => [
-  settings.publicUrl,
-  ...settings.trustedOrigins,
-];
+export const trustedOriginsOf = (
+  settings: Pick<AuthSettings, "publicUrl" | "trustedOrigins">,
+): ReadonlyArray<string> => [settings.publicUrl, ...settings.trustedOrigins];

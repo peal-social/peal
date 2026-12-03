@@ -11,8 +11,14 @@ import { Comment } from "./Comment.aggregate.ts";
 import { CommentNotFound } from "./CommentNotFound.rejection.ts";
 import { Reply } from "./Reply.ts";
 
-const settle = (s: PrivateRepliesState, replyId: string, status: Reply["status"]): PrivateRepliesState =>
-  s._tag === "Known" ? { ...s, replies: s.replies.map((r) => (r.replyId === replyId ? { ...r, status } : r)) } : s;
+const settle = (
+  s: PrivateRepliesState,
+  replyId: string,
+  status: Reply["status"],
+): PrivateRepliesState =>
+  s._tag === "Known"
+    ? { ...s, replies: s.replies.map((r) => (r.replyId === replyId ? { ...r, status } : r)) }
+    : s;
 
 const PrivateRepliesState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
@@ -48,16 +54,26 @@ export class PrivateReplies extends Domain.View(
           ? { ...s, replies: [...s.replies, reply] }
           : { _tag: "Known" as const, workspaceId: e.workspaceId, replies: [reply] };
       },
-      PrivateReplyAttempted: (s, e, { at }) => settle(s, e.replyId, { _tag: "Pending", attemptedAt: at }),
+      PrivateReplyAttempted: (s, e, { at }) =>
+        settle(s, e.replyId, { _tag: "Pending", attemptedAt: at }),
       PrivateReplySent: (s, e, { at }) =>
-        settle(s, e.replyId, { _tag: "Sent", at, platformReplyId: e.platformMessageId, permalink: null }),
-      PrivateReplyFailed: (s, e, { at }) => settle(s, e.replyId, { _tag: "Failed", at, reason: e.reason }),
-      PrivateReplyUnconfirmed: (s, e, { at }) => settle(s, e.replyId, { _tag: "Unconfirmed", at, reason: e.reason }),
+        settle(s, e.replyId, {
+          _tag: "Sent",
+          at,
+          platformReplyId: e.platformMessageId,
+          permalink: null,
+        }),
+      PrivateReplyFailed: (s, e, { at }) =>
+        settle(s, e.replyId, { _tag: "Failed", at, reason: e.reason }),
+      PrivateReplyUnconfirmed: (s, e, { at }) =>
+        settle(s, e.replyId, { _tag: "Unconfirmed", at, reason: e.reason }),
       PrivateReplyConfirmed: (s, e, { at }) =>
         settle(
           s,
           e.replyId,
-          e.found ? { _tag: "Sent", at, platformReplyId: null, permalink: null } : { _tag: "Failed", at, reason: "notSent" },
+          e.found
+            ? { _tag: "Sent", at, platformReplyId: null, permalink: null }
+            : { _tag: "Failed", at, reason: "notSent" },
         ),
     },
   },
@@ -73,10 +89,11 @@ export const PrivateRepliesLive = PrivateReplies.toLayer(
     Effect.fn(function* (request, state) {
       if (state === null || state._tag !== "Known") {
         yield* memberActing(readMessages);
-        return yield* new CommentNotFound({ commentId: request.key.id });
+        return yield* CommentNotFound.make({ commentId: request.key.id });
       }
       const actor = yield* memberActing(readMessages, state.workspaceId);
-      if (actor._tag === "Member" && actor.via?._tag === "OAuth") return yield* new ConsentNeeded({ clientId: actor.via.clientId });
+      if (actor._tag === "Member" && actor.via?._tag === "OAuth")
+        return yield* ConsentNeeded.make({ clientId: actor.via.clientId });
     }),
   ),
 );

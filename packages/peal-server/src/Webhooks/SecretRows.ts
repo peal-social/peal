@@ -48,8 +48,11 @@ const newer = (a: number | null, b: number): number => (a === null ? b : Math.ma
  * not kept, and recorded at an older version, or at none (a row recorded
  * before versions were kept is older than any).
  */
-const replaced = (row: { readonly recorded: boolean; readonly version: number | null }, version: number, kept: boolean) =>
-  row.recorded && !kept && (row.version === null || row.version < version);
+const replaced = (
+  row: { readonly recorded: boolean; readonly version: number | null },
+  version: number,
+  kept: boolean,
+) => row.recorded && !kept && (row.version === null || row.version < version);
 
 /**
  * The sealed secrets and header values of every endpoint, outside the
@@ -76,7 +79,10 @@ export class SecretRows extends Context.Service<
      */
     readonly record: (endpointId: string, keep: Keep, version: number) => Effect.Effect<void>;
     /** Deletes secrets and sets a refused command drew, unless something recorded them since. */
-    readonly abandon: (drawn: { readonly secretIds: ReadonlyArray<string>; readonly setIds: ReadonlyArray<string> }) => Effect.Effect<void>;
+    readonly abandon: (drawn: {
+      readonly secretIds: ReadonlyArray<string>;
+      readonly setIds: ReadonlyArray<string>;
+    }) => Effect.Effect<void>;
     /** Deletes everything of an endpoint. */
     readonly discard: (endpointId: string) => Effect.Effect<void>;
     /** Up to `limit` endpoints with a row at no version (drawn, or recorded before versions) made before `before`: the ones to settle with the model. */
@@ -95,36 +101,55 @@ export const MemorySecretRows = Layer.sync(SecretRows, () => {
       Effect.sync(() => {
         secrets = [...secrets.filter((kept) => kept.secretId !== row.secretId), row];
       }),
-    secret: (secretId) => Effect.sync(() => Option.fromUndefinedOr(secrets.find((row) => row.secretId === secretId))),
+    secret: (secretId) =>
+      Effect.sync(() => Option.fromUndefinedOr(secrets.find((row) => row.secretId === secretId))),
     secretsOf: (endpointId) =>
       Effect.sync(() =>
-        secrets.filter((row) => row.endpointId === endpointId).toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+        secrets
+          .filter((row) => row.endpointId === endpointId)
+          .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
       ),
     putHeaders: (rows) =>
       Effect.sync(() => {
         values = [...values, ...rows];
       }),
     headers: (setId) =>
-      Effect.sync(() => values.filter((row) => row.setId === setId).toSorted((a, b) => a.position - b.position)),
+      Effect.sync(() =>
+        values.filter((row) => row.setId === setId).toSorted((a, b) => a.position - b.position),
+      ),
     record: (endpointId, keep, version) =>
       Effect.sync(() => {
         if (keep.secretIds !== undefined) {
           const kept = keep.secretIds;
           secrets = secrets
-            .filter((row) => row.endpointId !== endpointId || !replaced(row, version, kept.includes(row.secretId)))
+            .filter(
+              (row) =>
+                row.endpointId !== endpointId ||
+                !replaced(row, version, kept.includes(row.secretId)),
+            )
             .map((row) =>
               row.endpointId === endpointId && kept.includes(row.secretId)
-                ? { ...row, recorded: true, version: newer(row.recorded ? row.version : null, version) }
+                ? {
+                    ...row,
+                    recorded: true,
+                    version: newer(row.recorded ? row.version : null, version),
+                  }
                 : row,
             );
         }
         if (keep.setId !== undefined) {
           const kept = keep.setId;
           values = values
-            .filter((row) => row.endpointId !== endpointId || !replaced(row, version, row.setId === kept))
+            .filter(
+              (row) => row.endpointId !== endpointId || !replaced(row, version, row.setId === kept),
+            )
             .map((row) =>
               row.endpointId === endpointId && row.setId === kept
-                ? { ...row, recorded: true, version: newer(row.recorded ? row.version : null, version) }
+                ? {
+                    ...row,
+                    recorded: true,
+                    version: newer(row.recorded ? row.version : null, version),
+                  }
                 : row,
             );
         }
@@ -143,13 +168,16 @@ export const MemorySecretRows = Layer.sync(SecretRows, () => {
       Effect.sync(() =>
         [
           ...new Set(
-            [...secrets, ...values].filter((row) => row.version === null && row.createdAt < before).map((row) => row.endpointId),
+            [...secrets, ...values]
+              .filter((row) => row.version === null && row.createdAt < before)
+              .map((row) => row.endpointId),
           ),
         ].slice(0, limit),
       ),
     dropUnrecorded: (endpointId, before) =>
       Effect.sync(() => {
-        const dropped = (row: SecretRow | HeaderRow) => row.endpointId === endpointId && !row.recorded && row.createdAt < before;
+        const dropped = (row: SecretRow | HeaderRow) =>
+          row.endpointId === endpointId && !row.recorded && row.createdAt < before;
         secrets = secrets.filter((row) => !dropped(row));
         values = values.filter((row) => !dropped(row));
       }),

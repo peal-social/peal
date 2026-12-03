@@ -7,7 +7,10 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Listing } from "./Endpoint/Listing.ts";
 
 /** A workspace's endpoints, as its members list them: never a secret or a header's value. */
-export const EndpointsCopy = Schema.Struct({ workspaceId: WorkspaceId, endpoints: Schema.Array(Listing) });
+export const EndpointsCopy = Schema.Struct({
+  workspaceId: WorkspaceId,
+  endpoints: Schema.Array(Listing),
+});
 export type EndpointsCopy = typeof EndpointsCopy.Type;
 
 /**
@@ -32,4 +35,7 @@ export class PersonalData extends Context.Service<
 
 /** Over endpoints held in memory, for stories and tests. */
 export const memoryPersonalData = (read: ReadonlyArray<EndpointsCopy>) =>
-  Layer.succeed(PersonalData, PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }));
+  Layer.succeed(
+    PersonalData,
+    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }),
+  );

@@ -4,7 +4,11 @@ import { soleWorkspaces } from "peal-domain-shared/DataSubject";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
-import { type AccountCopy, PersonalData, sectionOf } from "peal-domain-social-accounts/PersonalData";
+import {
+  type AccountCopy,
+  PersonalData,
+  sectionOf,
+} from "peal-domain-social-accounts/PersonalData";
 import { AsPerson, orNothing } from "../Auth/AsPerson.ts";
 
 /**

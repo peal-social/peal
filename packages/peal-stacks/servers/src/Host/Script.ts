@@ -25,37 +25,39 @@ const detachedFolder = "/var/lib/peal-host";
 export const hostScript = (steps: ReadonlyArray<Step>): string => {
   const names = new Set<string>();
   for (const step of steps) {
-    if (!/^[a-z0-9][a-z0-9-]*$/u.test(step.name)) throw new Error(`The step "${step.name}" is not named in lower case, digits and dashes.`);
+    if (!/^[a-z0-9][a-z0-9-]*$/u.test(step.name))
+      throw new Error(`The step "${step.name}" is not named in lower case, digits and dashes.`);
     if (names.has(step.name)) throw new Error(`Two steps are named "${step.name}".`);
     names.add(step.name);
   }
   const body = steps.flatMap((step, index) => {
     const check = `check_${index}`;
     const apply = `apply_${index}`;
-    const run = step.detached === true
-      ? [
-          `    install -d -m 700 ${detachedFolder}`,
-          `    cat > ${detachedFolder}/${step.name}.sh <<'PEAL_HOST_STEP'`,
-          "set -e",
-          ". /etc/os-release",
-          'codename="$VERSION_CODENAME"',
-          'docker_suffix="~ubuntu.${VERSION_ID}~${VERSION_CODENAME}"',
-          "export DEBIAN_FRONTEND=noninteractive",
-          step.apply,
-          "PEAL_HOST_STEP",
-          `    if systemd-run --quiet --collect --unit="peal-host-${step.name}-$(date +%s)" --on-active=15 /bin/sh ${detachedFolder}/${step.name}.sh; then`,
-          `      echo "peal-host scheduled ${step.name}"`,
-          "    else",
-          `      echo "peal-host failed ${step.name}"; exit 1`,
-          "    fi",
-        ]
-      : [
-          `    if ( set -e; ${apply} ) 1>&2 && ${check} >/dev/null 2>&1; then`,
-          `      echo "peal-host changed ${step.name}"`,
-          "    else",
-          `      echo "peal-host failed ${step.name}"; exit 1`,
-          "    fi",
-        ];
+    const run =
+      step.detached === true
+        ? [
+            `    install -d -m 700 ${detachedFolder}`,
+            `    cat > ${detachedFolder}/${step.name}.sh <<'PEAL_HOST_STEP'`,
+            "set -e",
+            ". /etc/os-release",
+            'codename="$VERSION_CODENAME"',
+            'docker_suffix="~ubuntu.${VERSION_ID}~${VERSION_CODENAME}"',
+            "export DEBIAN_FRONTEND=noninteractive",
+            step.apply,
+            "PEAL_HOST_STEP",
+            `    if systemd-run --quiet --collect --unit="peal-host-${step.name}-$(date +%s)" --on-active=15 /bin/sh ${detachedFolder}/${step.name}.sh; then`,
+            `      echo "peal-host scheduled ${step.name}"`,
+            "    else",
+            `      echo "peal-host failed ${step.name}"; exit 1`,
+            "    fi",
+          ]
+        : [
+            `    if ( set -e; ${apply} ) 1>&2 && ${check} >/dev/null 2>&1; then`,
+            `      echo "peal-host changed ${step.name}"`,
+            "    else",
+            `      echo "peal-host failed ${step.name}"; exit 1`,
+            "    fi",
+          ];
     return [
       `  ${check}() { ${step.check}; }`,
       `  ${apply}() { ${step.apply}; }`,
@@ -91,9 +93,13 @@ export const digestOf = (steps: ReadonlyArray<Step>): string =>
 const stepStatuses: ReadonlyArray<StepStatus> = ["ok", "drift", "changed", "scheduled", "failed"];
 
 /** Each step's status, from a run's output; lines that are not the script's are left out. */
-export const statusesOf = (output: string): ReadonlyArray<{ readonly status: StepStatus; readonly step: string }> =>
+export const statusesOf = (
+  output: string,
+): ReadonlyArray<{ readonly status: StepStatus; readonly step: string }> =>
   output.split("\n").flatMap((line) => {
     const [prefix, word, step, ...rest] = line.trim().split(" ");
     const status = stepStatuses.find((known) => known === word);
-    return prefix === "peal-host" && status !== undefined && step !== undefined && rest.length === 0 ? [{ status, step }] : [];
+    return prefix === "peal-host" && status !== undefined && step !== undefined && rest.length === 0
+      ? [{ status, step }]
+      : [];
   });

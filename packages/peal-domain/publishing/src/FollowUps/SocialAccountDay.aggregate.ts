@@ -17,7 +17,8 @@ export class SocialAccountDay extends Domain.Aggregate(
     initial: { counted: [] },
     events: [FollowUpCounted],
     evolve: {
-      FollowUpCounted: (s, e) => (s.counted.includes(e.followUpId) ? s : { counted: [...s.counted, e.followUpId] }),
+      FollowUpCounted: (s, e) =>
+        s.counted.includes(e.followUpId) ? s : { counted: [...s.counted, e.followUpId] },
     },
     invariants: {
       /** A social account carries out 10 follow-ups a day at most. */

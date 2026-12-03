@@ -1,25 +1,29 @@
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { member, staff } from "peal-domain-shared/Actor";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Account } from "../src/Account/Account.aggregate.ts";
 import { MemoryAccountIndex } from "../src/Account/AccountIndex.ts";
 import { AccountConnected } from "../src/Account/AdmitAccount.command.ts";
 import { Claim } from "../src/Account/Claim.aggregate.ts";
 import { ClaimKey } from "../src/Account/Claim.id.ts";
-import { AccountRequested, ClaimTaken, ConnectAccount } from "../src/Account/ConnectAccount.command.ts";
+import {
+  AccountRequested,
+  ClaimTaken,
+  ConnectAccount,
+} from "../src/Account/ConnectAccount.command.ts";
 import { ProfileReceived } from "../src/Account/ProfileReceived.event.ts";
-import { SocialAccounts, SocialAccountsHandlers } from "../src/SocialAccounts.model.ts";
 import { Allowance } from "../src/Allowance.external.ts";
+import { Announcements } from "../src/Announcements.ts";
 import type { Login, Platform } from "../src/Platform.ts";
+import { SocialAccounts, SocialAccountsHandlers } from "../src/SocialAccounts.model.ts";
 import { TokenIssued } from "../src/Token/TokenIssued.event.ts";
 import type { TokenLifetime } from "../src/Token/TokenLifetime.ts";
 import { Tokens } from "../src/Tokens.external.ts";
-import { Announcements } from "../src/Announcements.ts";
-import * as Effect from "effect/Effect";
 
 // Synthetic ids and names only.
 export const ws = WorkspaceId.make("ws-1");
@@ -68,7 +72,7 @@ interface Connect {
 }
 
 export const connect = (over: Connect = {}) =>
-  new ConnectAccount({
+  ConnectAccount.make({
     accountId: over.accountId ?? a1,
     claim: over.claim ?? claim1,
     workspaceId: over.workspaceId ?? ws,
@@ -84,15 +88,15 @@ export const connect = (over: Connect = {}) =>
 /** The events a connection records on its account, in order. */
 export const requested = (over: Connect = {}) =>
   [
-    new AccountRequested({
+    AccountRequested.make({
       workspaceId: over.workspaceId ?? ws,
       platform: over.platform ?? "mastodon",
       login: over.login ?? null,
       claim: over.claim ?? claim1,
       platformAccountId: over.platformAccountId ?? "109876",
     }),
-    new ProfileReceived(profile),
-    new TokenIssued({
+    ProfileReceived.make(profile),
+    TokenIssued.make({
       generation: over.generation ?? 1,
       lifetime: over.lifetime ?? lasting,
       scopes: over.scopes ?? ["write:statuses"],
@@ -100,7 +104,7 @@ export const requested = (over: Connect = {}) =>
   ] as const;
 
 export const connected = (over: Connect = {}) =>
-  new AccountConnected({
+  AccountConnected.make({
     workspaceId: over.workspaceId ?? ws,
     platform: over.platform ?? "mastodon",
     login: over.login ?? null,
@@ -110,9 +114,11 @@ export const connected = (over: Connect = {}) =>
 /** An account connected and let in, as history. */
 export const givenConnected = (over: Connect = {}) => [
   Story.given(Account.ref(over.accountId ?? a1), ...requested(over), connected(over)),
-  Story.given(Claim.ref(over.claim ?? claim1), new ClaimTaken({ accountId: over.accountId ?? a1 })),
+  Story.given(
+    Claim.ref(over.claim ?? claim1),
+    ClaimTaken.make({ accountId: over.accountId ?? a1 }),
+  ),
 ];
-
 
 /** A member connects the account now and billing lets it in, with its deadlines armed. */
 export const connectNow = (over: Connect = {}) =>
@@ -120,7 +126,10 @@ export const connectNow = (over: Connect = {}) =>
     as(over.workspaceId ?? ws, connector),
     Story.when(connect(over)),
     Story.then(Account.ref(over.accountId ?? a1), ...requested(over)),
-    Story.then(Claim.ref(over.claim ?? claim1), new ClaimTaken({ accountId: over.accountId ?? a1 })),
+    Story.then(
+      Claim.ref(over.claim ?? claim1),
+      ClaimTaken.make({ accountId: over.accountId ?? a1 }),
+    ),
     Story.call(Allowance.reserve, {
       reservation: `social-account:${over.accountId ?? a1}`,
       workspaceId: over.workspaceId ?? ws,

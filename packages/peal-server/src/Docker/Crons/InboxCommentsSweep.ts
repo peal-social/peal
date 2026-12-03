@@ -10,6 +10,10 @@ import { cronJob } from "../Peal.ts";
  * (`Crons.ts`).
  */
 export default CommentsSweep.make(
-  { main: import.meta.url, cron: jobs.inboxComments.cron, skipIfOlderThan: jobs.inboxComments.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.inboxComments.cron,
+    skipIfOlderThan: jobs.inboxComments.skipIfOlderThan,
+  },
   cronJob("inboxComments", jobs.inboxComments).pipe(Effect.orDie),
 );

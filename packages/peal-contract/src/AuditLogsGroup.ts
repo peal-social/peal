@@ -75,7 +75,9 @@ export class AuditLogsGroup extends HttpApiGroup.make("auditLogs")
         cursor: Schema.optionalKey(Schema.String),
         limit: Schema.optionalKey(
           Schema.NumberFromString.pipe(
-            Schema.decodeTo(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxAuditLogPageSize }))),
+            Schema.decodeTo(
+              Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxAuditLogPageSize })),
+            ),
           ),
         ),
         action: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxActionFilterLength))),

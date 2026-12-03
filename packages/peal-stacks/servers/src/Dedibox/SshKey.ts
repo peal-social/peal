@@ -3,9 +3,9 @@ import * as Iam from "@distilled.cloud/scaleway/unstable/iam_v1alpha1";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
-import type { Providers } from "./Providers.ts";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import type { Providers } from "./Providers.ts";
 
 export interface SshKeyProps {
   /** The key's name in the hosting company's project. */
@@ -35,12 +35,19 @@ export interface SshKeyAttributes {
  *
  * @resource
  */
-export interface SshKey extends Resource<"Peal.Dedibox.SshKey", SshKeyProps, SshKeyAttributes, never, Providers> {}
+export interface SshKey extends Resource<
+  "Peal.Dedibox.SshKey",
+  SshKeyProps,
+  SshKeyAttributes,
+  never,
+  Providers
+> {}
 
 export const SshKey = Resource<SshKey>("Peal.Dedibox.SshKey");
 
 /** The key's type and body, without its comment: what the hosting company compares. */
-export const keyBodyOf = (publicKey: string): string => publicKey.trim().split(/\s+/).slice(0, 2).join(" ");
+export const keyBodyOf = (publicKey: string): string =>
+  publicKey.trim().split(/\s+/).slice(0, 2).join(" ");
 
 /**
  * A short, stable name for a key, from its body: a key keeps its logical id
@@ -61,7 +68,8 @@ export const matchingKey = (
 ): Iam.SSHKey | undefined =>
   observed.find((key) => knownId !== undefined && key.id === knownId) ??
   observed.find(
-    (key) => key.name === wanted.name && keyBodyOf(key.public_key ?? "") === keyBodyOf(wanted.publicKey),
+    (key) =>
+      key.name === wanted.name && keyBodyOf(key.public_key ?? "") === keyBodyOf(wanted.publicKey),
   );
 
 const attributesOf = (key: Iam.SSHKey, props: SshKeyProps): SshKeyAttributes => ({
@@ -73,7 +81,10 @@ const attributesOf = (key: Iam.SSHKey, props: SshKeyProps): SshKeyAttributes => 
 });
 
 const keysOf = (projectId: string) =>
-  Iam.listSSHKeys.items({ project_id: projectId }).pipe(Stream.runCollect, Effect.map((keys) => Array.from(keys)));
+  Iam.listSSHKeys.items({ project_id: projectId }).pipe(
+    Stream.runCollect,
+    Effect.map((keys) => Array.from(keys)),
+  );
 
 export const SshKeyProvider = () =>
   Provider.succeed(
@@ -83,7 +94,10 @@ export const SshKeyProvider = () =>
       diff: Effect.fn(function* ({ news, olds }) {
         if (!isResolved(news)) return undefined;
         // A registered key's body cannot change, nor its project.
-        if (news.projectId !== olds.projectId || keyBodyOf(news.publicKey) !== keyBodyOf(olds.publicKey)) {
+        if (
+          news.projectId !== olds.projectId ||
+          keyBodyOf(news.publicKey) !== keyBodyOf(olds.publicKey)
+        ) {
           return { action: "replace" } as const;
         }
         return undefined;
@@ -92,12 +106,20 @@ export const SshKeyProvider = () =>
         // Observe: the project's keys now.
         const found = matchingKey(yield* keysOf(news.projectId), news, output?.sshKeyId);
         if (found === undefined) {
-          const made = yield* Iam.createSSHKey({ name: news.name, public_key: news.publicKey, project_id: news.projectId });
+          const made = yield* Iam.createSSHKey({
+            name: news.name,
+            public_key: news.publicKey,
+            project_id: news.projectId,
+          });
           return attributesOf(made, news);
         }
         // Sync: only its name and whether it is on can change.
         if (found.name !== news.name || found.disabled === true) {
-          const updated = yield* Iam.updateSSHKey({ ssh_key_id: found.id ?? "", name: news.name, disabled: false });
+          const updated = yield* Iam.updateSSHKey({
+            ssh_key_id: found.id ?? "",
+            name: news.name,
+            disabled: false,
+          });
           return attributesOf(updated, news);
         }
         return attributesOf(found, news);

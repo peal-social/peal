@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 import { ContentType } from "./Format.ts";
 import { Key } from "./Key.ts";
 import { RejectionReason } from "./State.ts";
@@ -21,7 +21,10 @@ export type Arrival = typeof Arrival.Type;
 export class UploadIncomplete extends Domain.Event("UploadIncomplete", {}) {}
 
 /** The bucket holds the declared size and type: the file is probed next. */
-export class UploadStored extends Domain.Event("UploadStored", { key: Key, contentType: ContentType }) {}
+export class UploadStored extends Domain.Event("UploadStored", {
+  key: Key,
+  contentType: ContentType,
+}) {}
 
 /**
  * The stored bytes are not the file declared: refused, and deleted from the

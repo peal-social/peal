@@ -13,5 +13,9 @@ export type Closure = typeof Closure.Type;
 export class LinkClosed extends Domain.Rejection(
   "LinkClosed",
   { reason: Closure },
-  { httpApiStatus: 410, description: "The link no longer works: it expired or was revoked, or its post went out, was cancelled or deleted." },
+  {
+    httpApiStatus: 410,
+    description:
+      "The link no longer works: it expired or was revoked, or its post went out, was cancelled or deleted.",
+  },
 ) {}

@@ -12,5 +12,8 @@ export class HoldTrimmed extends Domain.Event("HoldTrimmed", {}) {}
 export class TrimHold extends Domain.Command(
   "TrimHold",
   { input: { userId: UserId }, events: [HoldTrimmed] },
-  { description: "Ends the year a closed account's sign-in identifiers and payment references are kept." },
+  {
+    description:
+      "Ends the year a closed account's sign-in identifiers and payment references are kept.",
+  },
 ) {}

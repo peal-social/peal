@@ -3,9 +3,9 @@ import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
-import { Standing } from "./Facts.context.ts";
 import { CommentId } from "./Comment.id.ts";
 import { CommentNotFound } from "./CommentNotFound.rejection.ts";
+import { Standing } from "./Facts.context.ts";
 import { Lookup } from "./Lookup.middleware.ts";
 import { ReplyId } from "./Reply.id.ts";
 import { ReplyEmpty } from "./ReplyEmpty.rejection.ts";
@@ -26,14 +26,21 @@ export class CommentGone extends Domain.Rejection(
 export class ReplyPending extends Domain.Rejection(
   "ReplyPending",
   { replyId: ReplyId },
-  { httpApiStatus: 409, description: "A reply to this comment is on its way or waits to be confirmed." },
+  {
+    httpApiStatus: 409,
+    description: "A reply to this comment is on its way or waits to be confirmed.",
+  },
 ) {}
 
 /** The social account cannot reply on its platform now: it needs reconnecting, or this server does not reply there. */
 export class ReplyUnavailable extends Domain.Rejection(
   "ReplyUnavailable",
   { standing: Standing },
-  { httpApiStatus: 409, description: "The social account cannot reply there now: reconnect it, or the platform is not supported." },
+  {
+    httpApiStatus: 409,
+    description:
+      "The social account cannot reply there now: reconnect it, or the platform is not supported.",
+  },
 ) {}
 
 /**
@@ -48,7 +55,15 @@ export class ReplyToComment extends Domain.Command(
     middleware: [Session, Audited, Lookup],
     input: { commentId: CommentId, text: Schema.String },
     events: [ReplyWritten],
-    rejects: [MissingPermission, CommentNotFound, CommentGone, ReplyEmpty, ReplyTooLong, ReplyPending, ReplyUnavailable],
+    rejects: [
+      MissingPermission,
+      CommentNotFound,
+      CommentGone,
+      ReplyEmpty,
+      ReplyTooLong,
+      ReplyPending,
+      ReplyUnavailable,
+    ],
     reply: { replyId: ReplyId },
   },
   {

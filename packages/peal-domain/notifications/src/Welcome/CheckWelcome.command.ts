@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 
 /** It is time for check `check` of the account: `Welcoming` looks at it and sends the welcome if it may. */
 export class WelcomeDue extends Domain.Event("WelcomeDue", { check: Schema.Int }) {}

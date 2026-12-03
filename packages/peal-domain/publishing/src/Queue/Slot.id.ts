@@ -13,7 +13,9 @@ export const slotIdOf = (queueId: QueueId, at: DateTime.Utc): SlotId =>
   SlotId.make(`${queueId}@${DateTime.formatIso(at)}`);
 
 /** The queue a slot is one of. */
-export const queueOfSlot = (slotId: SlotId): QueueId => QueueId.make(slotId.slice(0, slotId.lastIndexOf("@")));
+export const queueOfSlot = (slotId: SlotId): QueueId =>
+  QueueId.make(slotId.slice(0, slotId.lastIndexOf("@")));
 
 /** The instant a slot is. */
-export const instantOfSlot = (slotId: SlotId): DateTime.Utc => DateTime.makeUnsafe(slotId.slice(slotId.lastIndexOf("@") + 1));
+export const instantOfSlot = (slotId: SlotId): DateTime.Utc =>
+  DateTime.makeUnsafe(slotId.slice(slotId.lastIndexOf("@") + 1));

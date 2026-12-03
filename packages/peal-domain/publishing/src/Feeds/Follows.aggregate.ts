@@ -32,14 +32,20 @@ export class Unfollow extends Domain.Command(
 export class TooManyFeeds extends Domain.Rejection(
   "TooManyFeeds",
   { allowed: Schema.Int },
-  { httpApiStatus: 409, description: "The workspace follows as many feeds as it may: remove one first." },
+  {
+    httpApiStatus: 409,
+    description: "The workspace follows as many feeds as it may: remove one first.",
+  },
 ) {}
 
 /** The workspace had as many addresses read this hour as it may: the next read is free in `retryAfterSeconds`. */
 export class FeedReadsLimited extends Domain.Rejection(
   "FeedReadsLimited",
   { retryAfterSeconds: Schema.Int },
-  { httpApiStatus: 429, description: "Too many feed addresses read this hour. Try again when the hour turns." },
+  {
+    httpApiStatus: 429,
+    description: "Too many feed addresses read this hour. Try again when the hour turns.",
+  },
 ) {}
 
 export const FollowsState = Schema.Struct({
@@ -54,10 +60,12 @@ export type FollowsState = typeof FollowsState.Type;
 export const hourOf = (at: DateTime.Utc): string => DateTime.formatIso(at).slice(0, 13);
 
 /** How many reads the workspace has made in the hour of `now`. */
-export const readsIn = (s: FollowsState, now: DateTime.Utc): number => (s.hour === hourOf(now) ? s.reads : 0);
+export const readsIn = (s: FollowsState, now: DateTime.Utc): number =>
+  s.hour === hourOf(now) ? s.reads : 0;
 
 /** Seconds until the next UTC hour. */
-export const untilNextHour = (now: DateTime.Utc): number => 3600 - Math.floor((DateTime.toEpochMillis(now) % 3_600_000) / 1000);
+export const untilNextHour = (now: DateTime.Utc): number =>
+  3600 - Math.floor((DateTime.toEpochMillis(now) % 3_600_000) / 1000);
 
 /**
  * A workspace's feeds and the reads its members asked this hour: every
@@ -78,10 +86,12 @@ export class Follows extends Domain.Aggregate(
     commands: [Unfollow],
     keyOf: (command) => command.workspaceId,
     decide: {
-      Unfollow: (s, cmd) => (s.feeds.includes(cmd.feedId) ? [new Unfollowed({ feedId: cmd.feedId })] : []),
+      Unfollow: (s, cmd) =>
+        s.feeds.includes(cmd.feedId) ? [Unfollowed.make({ feedId: cmd.feedId })] : [],
     },
     evolve: {
-      FeedFollowed: (s, e) => (s.feeds.includes(e.feedId) ? s : { ...s, feeds: [...s.feeds, e.feedId] }),
+      FeedFollowed: (s, e) =>
+        s.feeds.includes(e.feedId) ? s : { ...s, feeds: [...s.feeds, e.feedId] },
       ReadAsked: (s, e) => ({ ...s, hour: e.hour, reads: s.hour === e.hour ? s.reads + 1 : 1 }),
       Unfollowed: (s, e) => ({ ...s, feeds: s.feeds.filter((id) => id !== e.feedId) }),
     },

@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Schema from "effect/Schema";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { RoomTaken } from "../Asset/CreateUpload.command.ts";
 import { EraseFolder, FolderErased } from "./EraseFolder.command.ts";
 import { ReleaseRoom, RoomReleased } from "./ReleaseRoom.command.ts";
@@ -25,8 +25,14 @@ export class Storage extends Domain.Aggregate(
       ReleaseRoom: (s, cmd) =>
         cmd.bytes <= 0
           ? []
-          : [new RoomReleased({ assetId: cmd.assetId, bytes: cmd.bytes, usedAfter: Math.max(0, s.used - cmd.bytes) })],
-      EraseFolder: (s) => (s.erased ? [] : [new FolderErased()]),
+          : [
+              RoomReleased.make({
+                assetId: cmd.assetId,
+                bytes: cmd.bytes,
+                usedAfter: Math.max(0, s.used - cmd.bytes),
+              }),
+            ],
+      EraseFolder: (s) => (s.erased ? [] : [FolderErased.make()]),
     },
     evolve: {
       RoomTaken: (s, e) => ({ ...s, used: e.usedAfter }),

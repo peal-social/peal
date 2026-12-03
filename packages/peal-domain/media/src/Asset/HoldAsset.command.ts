@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 import { AssetNotFound } from "./AssetNotFound.rejection.ts";
 import { Holder } from "./Holder.ts";
 import { Status } from "./State.ts";
@@ -10,7 +10,10 @@ import { Status } from "./State.ts";
 export class NotPublishable extends Domain.Rejection(
   "NotPublishable",
   { assetId: MediaAssetId, reason: Schema.Literals(["notReady", "audio"]), status: Status },
-  { httpApiStatus: 409, description: "The file is not ready, or is audio, which no platform takes." },
+  {
+    httpApiStatus: 409,
+    description: "The file is not ready, or is audio, which no platform takes.",
+  },
 ) {}
 
 /** A post or an article on its way now holds the file. */

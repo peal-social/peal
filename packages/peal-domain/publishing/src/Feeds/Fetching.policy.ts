@@ -36,10 +36,14 @@ export const FetchingLive = Fetching.toLayer(
         })
         .pipe(
           Effect.catchDefect(() =>
-            Effect.succeed<Answer>({ _tag: "Failed", failure: "unreachable", retryAfterMillis: null }),
+            Effect.succeed<Answer>({
+              _tag: "Failed",
+              failure: "unreachable",
+              retryAfterMillis: null,
+            }),
           ),
         );
-      yield* feeds.send(new RecordRead({ feedId: source.id, read: event.read, answer }));
+      yield* feeds.send(RecordRead.make({ feedId: source.id, read: event.read, answer }));
     });
   }),
 );

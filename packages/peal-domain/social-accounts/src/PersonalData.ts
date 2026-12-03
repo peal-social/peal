@@ -8,7 +8,11 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Entry } from "./Account/Roster.view.ts";
 
 /** A connected social account, as its workspace's roster lists it: never its tokens. */
-export const AccountCopy = Schema.Struct({ workspaceId: WorkspaceId, socialAccountId: SocialAccountId, account: Entry });
+export const AccountCopy = Schema.Struct({
+  workspaceId: WorkspaceId,
+  socialAccountId: SocialAccountId,
+  account: Entry,
+});
 export type AccountCopy = typeof AccountCopy.Type;
 
 /**
@@ -34,4 +38,7 @@ export class PersonalData extends Context.Service<
 
 /** Over accounts held in memory, for stories and tests. */
 export const memoryPersonalData = (read: ReadonlyArray<AccountCopy>) =>
-  Layer.succeed(PersonalData, PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }));
+  Layer.succeed(
+    PersonalData,
+    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }),
+  );

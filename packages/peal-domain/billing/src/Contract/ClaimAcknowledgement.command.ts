@@ -18,7 +18,10 @@ export class AcknowledgementClaimed extends Domain.Event("AcknowledgementClaimed
 export class AcknowledgementsWithheld extends Domain.Rejection(
   "AcknowledgementsWithheld",
   {},
-  { httpApiStatus: 429, description: "The address was sent as many acknowledgements as a day allows." },
+  {
+    httpApiStatus: 429,
+    description: "The address was sent as many acknowledgements as a day allows.",
+  },
 ) {}
 
 /**

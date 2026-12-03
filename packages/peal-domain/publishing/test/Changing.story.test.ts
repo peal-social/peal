@@ -11,16 +11,16 @@ import { DeletePost, PostDeleted } from "../src/Post/DeletePost.command.ts";
 import { Details } from "../src/Post/Details.view.ts";
 import { EditPost, PostEdited } from "../src/Post/EditPost.command.ts";
 import { InvalidTransition } from "../src/Post/InvalidTransition.rejection.ts";
+import { PostFinished } from "../src/Post/PostFinished.event.ts";
 import { PostNotFound } from "../src/Post/PostNotFound.rejection.ts";
 import { RetryTarget, TargetNotFound, TargetRetried } from "../src/Post/RetryTarget.command.ts";
-import { PostFinished } from "../src/Post/PostFinished.event.ts";
+import { PostMissed } from "../src/Post/StartPublishing.command.ts";
 import { TargetSettled } from "../src/Post/TargetSettled.event.ts";
+import { PostUnscheduled, UnschedulePost } from "../src/Post/UnschedulePost.command.ts";
 import { CallEnded } from "../src/Send/EndCall.command.ts";
+import { Platform } from "../src/Send/Platform.external.ts";
 import { CallStarted } from "../src/Send/StartCall.command.ts";
 import { TokenExpired } from "../src/Send/TokenExpired.rejection.ts";
-import { PostMissed } from "../src/Post/StartPublishing.command.ts";
-import { PostUnscheduled, UnschedulePost } from "../src/Post/UnschedulePost.command.ts";
-import { Platform } from "../src/Send/Platform.external.ts";
 import {
   as,
   bluesky,
@@ -45,7 +45,11 @@ import {
 
 const fingerprints = Fingerprints.ref(mastodon);
 const ten = "2026-11-30T10:00:00Z";
-const waitingAtTen = [Story.clock("2026-11-30T09:00:00Z"), Story.given(post, created(), scheduled(ten)), as(scheduler)] as const;
+const waitingAtTen = [
+  Story.clock("2026-11-30T09:00:00Z"),
+  Story.given(post, created(), scheduled(ten)),
+  as(scheduler),
+] as const;
 const freedMonth = { slot: null, month: november };
 
 describe("writing a draft", () => {
@@ -53,7 +57,7 @@ describe("writing a draft", () => {
     story(
       as(contributor),
       known(),
-      Story.when(new CreatePost({ postId, workspaceId: ws, content: hello, targets: twoTargets })),
+      Story.when(CreatePost.make({ postId, workspaceId: ws, content: hello, targets: twoTargets })),
       Story.then(post, created(hello, twoTargets)),
       Story.replied({ status: "Draft" as const, revision: 0, signed: false }),
       Story.view(Details, post, { _tag: "Created", status: { _tag: "Draft" } }),
@@ -65,12 +69,12 @@ describe("writing a draft", () => {
       Story.given(post, created()),
       as(contributor),
       known(),
-      Story.when(new CreatePost({ postId, workspaceId: ws, content: hello, targets: oneTarget })),
-      Story.rejected(new PostExists({ postId })),
+      Story.when(CreatePost.make({ postId, workspaceId: ws, content: hello, targets: oneTarget })),
+      Story.rejected(PostExists.make({ postId })),
       as(["post:read"]),
       known(),
-      Story.when(new CreatePost({ postId, workspaceId: ws, content: hello, targets: oneTarget })),
-      Story.rejected(new MissingPermission({ permission: "post:create" })),
+      Story.when(CreatePost.make({ postId, workspaceId: ws, content: hello, targets: oneTarget })),
+      Story.rejected(MissingPermission.make({ permission: "post:create" })),
     ),
   );
 
@@ -79,7 +83,7 @@ describe("writing a draft", () => {
       as(contributor),
       known(),
       Story.when(
-        new CreatePost({
+        CreatePost.make({
           postId,
           workspaceId: ws,
           content: hello,
@@ -89,7 +93,7 @@ describe("writing a draft", () => {
           ],
         }),
       ),
-      Story.rejected(new DuplicateSocialAccount()),
+      Story.rejected(DuplicateSocialAccount.make()),
     ),
   );
 
@@ -97,35 +101,53 @@ describe("writing a draft", () => {
     story(
       Story.given(post, created()),
       as(contributor),
-      Story.when(new EditPost({ postId, content: text("Changed"), targets: [{ targetId: t1, socialAccountId: bluesky }] })),
-      Story.then(post, new PostEdited({ content: text("Changed"), targets: [{ targetId: t1, socialAccountId: bluesky }] })),
+      Story.when(
+        EditPost.make({
+          postId,
+          content: text("Changed"),
+          targets: [{ targetId: t1, socialAccountId: bluesky }],
+        }),
+      ),
+      Story.then(
+        post,
+        PostEdited.make({
+          content: text("Changed"),
+          targets: [{ targetId: t1, socialAccountId: bluesky }],
+        }),
+      ),
       Story.given(post, scheduled(ten)),
-      Story.when(new EditPost({ postId, content: hello, targets: oneTarget })),
-      Story.rejected(new InvalidTransition({ status: "Scheduled", action: "edit" })),
+      Story.when(EditPost.make({ postId, content: hello, targets: oneTarget })),
+      Story.rejected(InvalidTransition.make({ status: "Scheduled", action: "edit" })),
     ),
   );
 });
 
 describe("taking a post back", () => {
-  it.effect("back to draft: its deadline does nothing, its month and fingerprint are given back", () =>
-    story(
-      ...waitingAtTen,
-      Story.when(new UnschedulePost({ postId })),
-      Story.then(post, new PostUnscheduled({ revision: 2, freed: freedMonth })),
-      standing("Draft", 2),
-      Story.call(Allowance.release, { claimId: "post-1@2026-11", workspaceId: ws, month: november }),
-      Story.succeed(Allowance.release, undefined),
-      Story.then(fingerprints),
-      Story.clock(ten),
-      Story.then(post),
-    ),
+  it.effect(
+    "back to draft: its deadline does nothing, its month and fingerprint are given back",
+    () =>
+      story(
+        ...waitingAtTen,
+        Story.when(UnschedulePost.make({ postId })),
+        Story.then(post, PostUnscheduled.make({ revision: 2, freed: freedMonth })),
+        standing("Draft", 2),
+        Story.call(Allowance.release, {
+          claimId: "post-1@2026-11",
+          workspaceId: ws,
+          month: november,
+        }),
+        Story.succeed(Allowance.release, undefined),
+        Story.then(fingerprints),
+        Story.clock(ten),
+        Story.then(post),
+      ),
   );
 
   it.effect("a draft stays a draft, and nothing is recorded", () =>
     story(
       Story.given(post, created()),
       as(scheduler),
-      Story.when(new UnschedulePost({ postId })),
+      Story.when(UnschedulePost.make({ postId })),
       Story.then(post),
       standing("Draft", 0),
     ),
@@ -134,8 +156,8 @@ describe("taking a post back", () => {
   it.effect("cancelled before its time, nothing is sent and every target is cancelled", () =>
     story(
       ...waitingAtTen,
-      Story.when(new CancelPost({ postId })),
-      Story.then(post, new PostCancelled({ freed: freedMonth })),
+      Story.when(CancelPost.make({ postId })),
+      Story.then(post, PostCancelled.make({ freed: freedMonth })),
       standing("Cancelled", 1),
       Story.call(Allowance.release, { claimId: "post-1@2026-11" }),
       Story.succeed(Allowance.release, undefined),
@@ -151,10 +173,10 @@ describe("taking a post back", () => {
   it.effect("a finished post is not cancelled", () =>
     story(
       Story.clock("2026-11-30T11:30:00Z"),
-      Story.given(post, created(), scheduled(ten), new PostMissed({ revision: 1 })),
+      Story.given(post, created(), scheduled(ten), PostMissed.make({ revision: 1 })),
       as(scheduler),
-      Story.when(new CancelPost({ postId })),
-      Story.rejected(new InvalidTransition({ status: "Finished", action: "cancel" })),
+      Story.when(CancelPost.make({ postId })),
+      Story.rejected(InvalidTransition.make({ status: "Finished", action: "cancel" })),
     ),
   );
 
@@ -162,10 +184,10 @@ describe("taking a post back", () => {
     story(
       Story.given(post, created(), scheduled(ten)),
       as(contributor),
-      Story.when(new UnschedulePost({ postId })),
-      Story.rejected(new MissingPermission({ permission: "post:schedule" })),
-      Story.when(new CancelPost({ postId })),
-      Story.rejected(new MissingPermission({ permission: "post:schedule" })),
+      Story.when(UnschedulePost.make({ postId })),
+      Story.rejected(MissingPermission.make({ permission: "post:schedule" })),
+      Story.when(CancelPost.make({ postId })),
+      Story.rejected(MissingPermission.make({ permission: "post:schedule" })),
     ),
   );
 });
@@ -175,11 +197,11 @@ describe("deleting a post", () => {
     story(
       Story.given(post, created()),
       as(scheduler),
-      Story.when(new DeletePost({ postId })),
-      Story.then(post, new PostDeleted()),
+      Story.when(DeletePost.make({ postId })),
+      Story.then(post, PostDeleted.make()),
       standing("Deleted", 0),
-      Story.when(new DeletePost({ postId })),
-      Story.rejected(new PostNotFound({ postId })),
+      Story.when(DeletePost.make({ postId })),
+      Story.rejected(PostNotFound.make({ postId })),
     ),
   );
 
@@ -188,11 +210,11 @@ describe("deleting a post", () => {
       Story.clock("2026-11-30T11:30:00Z"),
       Story.given(post, created(), scheduled(ten)),
       as(scheduler),
-      Story.when(new DeletePost({ postId })),
-      Story.rejected(new InvalidTransition({ status: "Scheduled", action: "delete" })),
-      Story.given(post, new PostMissed({ revision: 1 })),
-      Story.when(new DeletePost({ postId })),
-      Story.then(post, new PostDeleted()),
+      Story.when(DeletePost.make({ postId })),
+      Story.rejected(InvalidTransition.make({ status: "Scheduled", action: "delete" })),
+      Story.given(post, PostMissed.make({ revision: 1 })),
+      Story.when(DeletePost.make({ postId })),
+      Story.then(post, PostDeleted.make()),
     ),
   );
 
@@ -200,8 +222,8 @@ describe("deleting a post", () => {
     story(
       Story.given(post, created()),
       as(contributor),
-      Story.when(new DeletePost({ postId })),
-      Story.then(post, new PostDeleted()),
+      Story.when(DeletePost.make({ postId })),
+      Story.then(post, PostDeleted.make()),
     ),
   );
 });
@@ -210,32 +232,46 @@ describe("retrying and confirming", () => {
   it.effect("only a target that did not go out is retried or confirmed", () =>
     story(
       ...waitingAtTen,
-      Story.when(new RetryTarget({ postId, targetId: t1 })),
-      Story.rejected(new InvalidTransition({ status: "Pending", action: "retry" })),
-      Story.when(new RetryTarget({ postId, targetId: PostTargetId.make("target-9") })),
-      Story.rejected(new TargetNotFound({ targetId: PostTargetId.make("target-9") })),
-      Story.when(new ConfirmTarget({ postId, targetId: t1, found: true, platformPostId: null, permalink: null })),
-      Story.rejected(new InvalidTransition({ status: "Pending", action: "confirm" })),
+      Story.when(RetryTarget.make({ postId, targetId: t1 })),
+      Story.rejected(InvalidTransition.make({ status: "Pending", action: "retry" })),
+      Story.when(RetryTarget.make({ postId, targetId: PostTargetId.make("target-9") })),
+      Story.rejected(TargetNotFound.make({ targetId: PostTargetId.make("target-9") })),
+      Story.when(
+        ConfirmTarget.make({
+          postId,
+          targetId: t1,
+          found: true,
+          platformPostId: null,
+          permalink: null,
+        }),
+      ),
+      Story.rejected(InvalidTransition.make({ status: "Pending", action: "confirm" })),
     ),
   );
 
   it.effect("a missed target can be retried: it sends now", () =>
     story(
       Story.clock("2026-11-30T11:30:00Z"),
-      Story.given(post, created(), scheduled(ten), new PostMissed({ revision: 1 })),
+      Story.given(post, created(), scheduled(ten), PostMissed.make({ revision: 1 })),
       as(scheduler),
-      Story.when(new RetryTarget({ postId, targetId: t1 })),
+      Story.when(RetryTarget.make({ postId, targetId: t1 })),
       Story.then(
         post,
-        new TargetRetried({ targetId: t1, round: 2 }),
-        new CallStarted({ targetId: t1, round: 2, part: 0, attempt: 1, idempotencyKey: "target-1/2/0/1" }),
+        TargetRetried.make({ targetId: t1, round: 2 }),
+        CallStarted.make({
+          targetId: t1,
+          round: 2,
+          part: 0,
+          attempt: 1,
+          idempotencyKey: "target-1/2/0/1",
+        }),
       ),
       standing("Publishing", 1),
       Story.call(Platform.publish, { idempotencyKey: "target-1/2/0/1" }),
-      Story.fail(Platform.publish, new TokenExpired()),
+      Story.fail(Platform.publish, TokenExpired.make()),
       Story.then(
         post,
-        new CallEnded({
+        CallEnded.make({
           targetId: t1,
           round: 2,
           part: 0,
@@ -243,10 +279,13 @@ describe("retrying and confirming", () => {
           outcome: { _tag: "Refused", refusal: "TokenExpired", code: null, retryAfterMillis: null },
           after: { _tag: "Stop" },
         }),
-        new TargetSettled({ targetId: t1, round: 2, settlement: { _tag: "Failed", reason: "tokenExpired", code: null } }),
-        new PostFinished({ result: "failed" }),
+        TargetSettled.make({
+          targetId: t1,
+          round: 2,
+          settlement: { _tag: "Failed", reason: "tokenExpired", code: null },
+        }),
+        PostFinished.make({ result: "failed" }),
       ),
     ),
   );
 });
-

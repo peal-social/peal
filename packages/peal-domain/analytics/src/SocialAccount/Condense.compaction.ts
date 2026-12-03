@@ -14,7 +14,10 @@ export const condenseAfter = 500;
  */
 export class Condense extends Domain.Compaction(
   "Condense",
-  { of: SocialAccount, rollup: (socialAccount) => [new SocialAccountBroughtForward({ state: socialAccount })] },
+  {
+    of: SocialAccount,
+    rollup: (socialAccount) => [SocialAccountBroughtForward.make({ state: socialAccount })],
+  },
   { description: "Replaces a tracked social account's history with its state." },
 ) {}
 
@@ -23,6 +26,9 @@ export class Condense extends Domain.Compaction(
  * in the `Snapshots` store), and each social account compacts by itself once it
  * holds `condenseAfter` events.
  */
-export const CondenseLive = Condense.toLayer(Effect.succeed(() => Effect.void), {
-  after: { events: condenseAfter },
-});
+export const CondenseLive = Condense.toLayer(
+  Effect.succeed(() => Effect.void),
+  {
+    after: { events: condenseAfter },
+  },
+);

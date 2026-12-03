@@ -9,10 +9,10 @@ import { RequestId } from "../Approval/Request.id.ts";
 import { Content } from "../Post/Content.ts";
 import { Post } from "../Post/Post.aggregate.ts";
 import { isDropped } from "../Post/Target.ts";
-import { Schedule } from "../Schedule/Schedule.ts";
 import { Directory } from "../Rules/Directory.external.ts";
 import { PlatformName } from "../Rules/PlatformName.ts";
 import { TargetOptionsSchema } from "../Rules/TargetOptions.ts";
+import { Schedule } from "../Schedule/Schedule.ts";
 import { type Access, Access as AccessSchema, allows } from "./Access.ts";
 import { Anchor } from "./AddComment.command.ts";
 import { Link, standingOf } from "./Link.aggregate.ts";
@@ -42,7 +42,9 @@ export const Author = Schema.Union([
 export const VisitedThread = Schema.Struct({
   threadId: ThreadId,
   anchor: Schema.NullOr(Anchor),
-  comments: Schema.Array(Schema.Struct({ author: Author, text: Schema.String, at: Schema.DateTimeUtc })),
+  comments: Schema.Array(
+    Schema.Struct({ author: Author, text: Schema.String, at: Schema.DateTimeUtc }),
+  ),
   resolved: Schema.Boolean,
 });
 
@@ -116,15 +118,21 @@ export const VisitLive = Visit.toLayer(
       const now = yield* DateTime.now;
       const link = yield* links.get(Link.ref(linkId));
       const standing = standingOf(link, now);
-      if (link._tag === "Absent") return yield* new LinkNotFound();
-      if (standing === "expired" || standing === "revoked") return yield* new LinkClosed({ reason: standing });
-      if (link._tag !== "Open") return yield* new LinkClosed({ reason: "revoked" });
+      if (link._tag === "Absent") return yield* LinkNotFound.make();
+      if (standing === "expired" || standing === "revoked")
+        return yield* LinkClosed.make({ reason: standing });
+      if (link._tag !== "Open") return yield* LinkClosed.make({ reason: "revoked" });
       const post = yield* posts.get(Post.ref(link.postId));
-      if (post._tag !== "Created") return yield* new LinkClosed({ reason: "deleted" });
-      if (!reviewable(post)) return yield* new LinkClosed({ reason: closureOf(post) });
+      if (post._tag !== "Created") return yield* LinkClosed.make({ reason: "deleted" });
+      if (!reviewable(post)) return yield* LinkClosed.make({ reason: closureOf(post) });
       const visitor = yield* Visitor;
       const status = post.status;
-      const ids = sees(link.access) ? Option.match(yield* postThreads.get(link.postId).pipe(Effect.orDie), { onNone: () => [], onSome: (view) => view.threads }) : [];
+      const ids = sees(link.access)
+        ? Option.match(yield* postThreads.get(link.postId).pipe(Effect.orDie), {
+            onNone: () => [],
+            onSome: (view) => view.threads,
+          })
+        : [];
       const read = yield* Effect.forEach(ids, (threadId) =>
         Effect.map(threads.get(Thread.ref(threadId)), (thread) =>
           thread._tag === "Open"
@@ -153,7 +161,9 @@ export const VisitLive = Visit.toLayer(
         assetIds: [],
       });
       const accounts = live.map((target) => {
-        const known = facts.socialAccounts.find((each) => each.socialAccountId === target.socialAccountId);
+        const known = facts.socialAccounts.find(
+          (each) => each.socialAccountId === target.socialAccountId,
+        );
         return {
           socialAccountId: target.socialAccountId,
           platform: known?.platform ?? null,
@@ -168,8 +178,14 @@ export const VisitLive = Visit.toLayer(
         content: post.content,
         socialAccountIds: post.targets.map((target) => target.socialAccountId),
         accounts,
-        status: status._tag === "Draft" || status._tag === "PendingApproval" || status._tag === "Scheduled" ? status._tag : "Draft",
-        schedule: status._tag === "PendingApproval" || status._tag === "Scheduled" ? status.schedule : null,
+        status:
+          status._tag === "Draft" ||
+          status._tag === "PendingApproval" ||
+          status._tag === "Scheduled"
+            ? status._tag
+            : "Draft",
+        schedule:
+          status._tag === "PendingApproval" || status._tag === "Scheduled" ? status.schedule : null,
         approval:
           status._tag === "PendingApproval" && allows(link.access, "approve")
             ? { requestId: status.requestId, subjectHash: status.subjectHash }

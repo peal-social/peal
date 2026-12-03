@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { CommentId } from "../Comment/Comment.id.ts";
-import { ThreadEnded } from "./ThreadEnded.event.ts";
 import { ThreadId } from "./Thread.id.ts";
+import { ThreadEnded } from "./ThreadEnded.event.ts";
 
 /**
  * What one read of a thread found, as the collector tells it:

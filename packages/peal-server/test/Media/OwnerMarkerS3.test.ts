@@ -64,7 +64,8 @@ const weakeningStore = Effect.acquireRelease(
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     return { server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
   }),
-  ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve()))),
+  ({ server }) =>
+    Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve()))),
 );
 
 const cluster = { system: "7300000000000000001", timeline: 1 };
@@ -91,9 +92,13 @@ describe("the owner marker on a store that weakens the ETag it reads with (R2)",
         const layer = ownershipWith(Option.some("2026-12-01")).pipe(
           Layer.provideMerge(Layer.mergeAll(record.layer, markers)),
         );
-        const verdict = yield* Effect.flatMap(Ownership, (ownership) => ownership.check).pipe(Effect.provide(layer));
+        const verdict = yield* Effect.flatMap(Ownership, (ownership) => ownership.check).pipe(
+          Effect.provide(layer),
+        );
         assert.strictEqual(verdict._tag, "Owned");
-        const written = yield* Effect.flatMap(MarkerStore, (marker) => marker.read).pipe(Effect.provide(markers));
+        const written = yield* Effect.flatMap(MarkerStore, (marker) => marker.read).pipe(
+          Effect.provide(markers),
+        );
         assert.deepStrictEqual(
           Option.map(
             Option.flatMap(written, (it) => it.marker),

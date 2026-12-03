@@ -15,13 +15,18 @@ import { StillShared } from "./StillShared.rejection.ts";
  * erasure reaches every model. `deletedBy` is the owner who asked, or null
  * when the closing of its only member's account did.
  */
-export class WorkspaceDeleted extends Domain.Event("WorkspaceDeleted", { deletedBy: Schema.NullOr(UserId) }) {}
+export class WorkspaceDeleted extends Domain.Event("WorkspaceDeleted", {
+  deletedBy: Schema.NullOr(UserId),
+}) {}
 
 /** The name typed is not the workspace's: nothing is deleted. */
 export class NameMismatch extends Domain.Rejection(
   "NameMismatch",
   {},
-  { httpApiStatus: 422, description: "The name typed again is not the workspace's own: nothing was deleted." },
+  {
+    httpApiStatus: 422,
+    description: "The name typed again is not the workspace's own: nothing was deleted.",
+  },
 ) {}
 
 /**

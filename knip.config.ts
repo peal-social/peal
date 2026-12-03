@@ -17,13 +17,8 @@ const config: KnipConfig = {
   // A pattern below that matches nothing, or repeats what a plugin finds,
   // fails the run, so this file stays true.
   treatConfigHintsAsErrors: true,
-  // The parked package, and those about to be deleted: the development
-  // compose stack and the frozen Pulumi project.
-  ignoreWorkspaces: [
-    "packages/peal-load",
-    "packages/peal-docker",
-    "packages/peal-stacks/pulumi",
-  ],
+  // The parked package.
+  ignoreWorkspaces: ["packages/peal-load"],
   // The docs' components are Astro files, and the docs do not depend on
   // Astro, which turns this on elsewhere.
   compilers: { astro: true },
@@ -36,6 +31,10 @@ const config: KnipConfig = {
       // and peal-skills, which has no package.json of its own.
       entry: [
         "scripts/*.ts",
+        // The lint and format of the packages built on Alchemy, which
+        // scripts/lint-effect.ts passes to oxlint and oxfmt by name.
+        "oxlint.effect.config.ts",
+        "oxfmt.effect.config.ts",
         "packages/peal-skills/oxlint.config.ts",
         "packages/peal-skills/test/*.test.ts",
       ],
@@ -44,7 +43,14 @@ const config: KnipConfig = {
       // Effect's language service: `effect-tsgo patch` (scripts/patch-typescript.ts)
       // patches TypeScript with it, and tsconfig.base.json names it as a
       // plugin, `@effect/language-service`.
-      ignoreDependencies: ["@effect/tsgo", "@effect/language-service"],
+      // Alchemy's CLI, which every stack runs: launched by Bun (`bun nx`,
+      // `bunx`), it runs under Bun and loads its platform from this peer.
+      // Peal's own code runs on `@effect/platform-node`.
+      ignoreDependencies: [
+        "@effect/tsgo",
+        "@effect/language-service",
+        "@effect/platform-bun",
+      ],
     },
     "packages/peal-blog": {
       // `node server/serve.ts` starts the production build, EmDash loads

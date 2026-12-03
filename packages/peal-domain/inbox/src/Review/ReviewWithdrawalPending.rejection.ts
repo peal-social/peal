@@ -9,5 +9,8 @@ import { ReviewId } from "./Review.id.ts";
 export class ReviewWithdrawalPending extends Domain.Rejection(
   "ReviewWithdrawalPending",
   { reviewId: ReviewId },
-  { httpApiStatus: 409, description: "A withdrawal of the location's reply to this review is on its way." },
+  {
+    httpApiStatus: 409,
+    description: "A withdrawal of the location's reply to this review is on its way.",
+  },
 ) {}

@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { pageCursor } from "peal-domain-shared/PageCursor";
 import { StaffReason } from "peal-domain-shared/StaffReason";
 import { Action, EntryResult, Reason, Surface, Targets } from "../Entry.ts";
 
@@ -29,13 +30,13 @@ export type StaffRow = typeof StaffRow.Type;
 /** Where a page ends, newest first: the last entry's time, then its id. */
 const PageEnd = Schema.Struct({ occurredAt: Schema.Number, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+const PageCursor = pageCursor(PageEnd);
 
 export const staffCursorOf = (row: StaffRow): string =>
-  Schema.encodeSync(PageCursor)({ occurredAt: DateTime.toEpochMillis(row.occurredAt), id: row.id });
+  PageCursor.encode({ occurredAt: DateTime.toEpochMillis(row.occurredAt), id: row.id });
 
 /** Where the next page starts; none for a string that is no cursor of this list. */
-export const parseStaffCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseStaffCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Which entries the list answers. */
 export interface StaffFilter {
@@ -66,17 +67,25 @@ export class StaffIndex extends Context.Service<
 >()("Peal/StaffIndex") {}
 
 const newestFirst = (a: StaffRow, b: StaffRow): number =>
-  DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+  DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt) ||
+  (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-const after = (end: PageEnd) => (row: StaffRow): boolean => {
-  const at = DateTime.toEpochMillis(row.occurredAt);
-  return at < end.occurredAt || (at === end.occurredAt && row.id < end.id);
-};
+const after =
+  (end: PageEnd) =>
+  (row: StaffRow): boolean => {
+    const at = DateTime.toEpochMillis(row.occurredAt);
+    return at < end.occurredAt || (at === end.occurredAt && row.id < end.id);
+  };
 
 /** Whether a row is one the filter keeps. */
-export const kept = (filter: StaffFilter) => (row: StaffRow): boolean =>
-  Option.match(filter.staffId, { onNone: () => true, onSome: (id) => id === row.staffId }) &&
-  Option.match(filter.targetId, { onNone: () => true, onSome: (id) => row.targets.some((target) => target.id === id) });
+export const kept =
+  (filter: StaffFilter) =>
+  (row: StaffRow): boolean =>
+    Option.match(filter.staffId, { onNone: () => true, onSome: (id) => id === row.staffId }) &&
+    Option.match(filter.targetId, {
+      onNone: () => true,
+      onSome: (id) => row.targets.some((target) => target.id === id),
+    });
 
 /** An index in memory, for stories and tests. */
 export const memoryStaffIndex = () => {
@@ -98,7 +107,10 @@ export const memoryStaffIndex = () => {
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
         const entries = found.slice(0, page.take);
         const last = entries.at(-1);
-        return { entries, cursor: found.length > page.take && last !== undefined ? staffCursorOf(last) : null };
+        return {
+          entries,
+          cursor: found.length > page.take && last !== undefined ? staffCursorOf(last) : null,
+        };
       }),
   });
 };

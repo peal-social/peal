@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { ConversationId } from "./Conversation.id.ts";
-import { MessageFailed } from "./MessageFailed.event.ts";
 import { MessageId } from "./Message.id.ts";
+import { MessageFailed } from "./MessageFailed.event.ts";
 
 /**
  * A message's hour is up. Scheduled by `MessageDispatch` when it is

@@ -11,6 +11,7 @@ export class InvalidUrl extends Domain.Rejection(
   { problem: UrlProblem },
   {
     httpApiStatus: 422,
-    description: "The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most.",
+    description:
+      "The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most.",
   },
 ) {}

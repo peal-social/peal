@@ -45,11 +45,20 @@ export class CreditProblems extends Domain.View(
       CreditProblemRecorded: (v, e, { at, source }) => ({
         problems: {
           ...v.problems,
-          [source.id]: { kind: e.kind, amount: e.amount, currency: e.currency, code: e.code, reference: e.reference, recordedAt: at },
+          [source.id]: {
+            kind: e.kind,
+            amount: e.amount,
+            currency: e.currency,
+            code: e.code,
+            reference: e.reference,
+            recordedAt: at,
+          },
         },
       }),
       CreditProblemSettled: (v, _, { source }) => ({
-        problems: Object.fromEntries(Object.entries(v.problems).filter(([key]) => key !== source.id)),
+        problems: Object.fromEntries(
+          Object.entries(v.problems).filter(([key]) => key !== source.id),
+        ),
       }),
     },
   },

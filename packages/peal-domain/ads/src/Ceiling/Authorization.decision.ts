@@ -9,9 +9,14 @@ import { CurrentModes } from "../CurrentModes.context.ts";
 import { spends } from "../Mode.ts";
 import { networkOf, traits } from "../Network.ts";
 import { authorizeAds } from "../Permissions.ts";
-import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
-import { AllowSpending, CeilingEmpty, HeldElsewhere, SpendingAllowed } from "./AllowSpending.command.ts";
 import { single } from "../Single.ts";
+import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
+import {
+  AllowSpending,
+  CeilingEmpty,
+  HeldElsewhere,
+  SpendingAllowed,
+} from "./AllowSpending.command.ts";
 import { Ceiling } from "./Ceiling.aggregate.ts";
 
 /**
@@ -27,19 +32,23 @@ export class Authorization extends Domain.Decision(AllowSpending, {
     const workspaceId = workspaceOf(cmd.adAccountId);
     const owner = yield* memberInPerson(authorizeAds, workspaceId);
     const a = account.state;
-    if (a._tag !== "Connected") return yield* new AdAccountNotFound({ adAccountId: cmd.adAccountId });
+    if (a._tag !== "Connected")
+      return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     const network = networkOf(ceiling.id);
     if (!traits[network].spends || !spends(yield* CurrentModes, network)) {
-      return yield* new SpendingUnavailable({ network });
+      return yield* SpendingUnavailable.make({ network });
     }
     if (cmd.ceiling.currency !== a.currency) {
-      return yield* new CurrencyMismatch({ expected: a.currency, given: cmd.ceiling.currency });
+      return yield* CurrencyMismatch.make({ expected: a.currency, given: cmd.ceiling.currency });
     }
-    if (cmd.ceiling.amount <= 0) return yield* new CeilingEmpty();
+    if (cmd.ceiling.amount <= 0) return yield* CeilingEmpty.make();
     const spending = ceiling.state.spending;
-    if (spending._tag === "On" && spending.workspaceId !== workspaceId) return yield* new HeldElsewhere();
+    if (spending._tag === "On" && spending.workspaceId !== workspaceId)
+      return yield* HeldElsewhere.make();
     if (spending._tag === "On" && spending.ceiling.amount === cmd.ceiling.amount) return [];
-    return [ceiling.record(new SpendingAllowed({ workspaceId, ceiling: cmd.ceiling, by: owner.userId }))];
+    return [
+      ceiling.record(SpendingAllowed.make({ workspaceId, ceiling: cmd.ceiling, by: owner.userId })),
+    ];
   }),
   reply: (states) => {
     const ceiling = single(states.ceiling);

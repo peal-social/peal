@@ -35,7 +35,10 @@ export class Announcing extends Domain.Policy(
       ExpiryApproaching,
     ],
   },
-  { description: "Tells the webhooks, notifications, the inbox and analytics what became of a social account." },
+  {
+    description:
+      "Tells the webhooks, notifications, the inbox and analytics what became of a social account.",
+  },
 ) {}
 
 export const AnnouncingLive = Announcing.toLayer(

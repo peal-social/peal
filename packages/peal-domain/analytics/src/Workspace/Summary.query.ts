@@ -4,11 +4,11 @@ import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
-import { SocialAccountLedger } from "../SocialAccount/SocialAccountLedger.projection.ts";
 import { readAnalytics } from "../Permissions.ts";
 import { PostLedger } from "../Post/PostLedger.projection.ts";
 import { checkRange, InvalidRange, maxRangeDays } from "../Range.ts";
 import { Snapshots, WorkspaceSummary } from "../Snapshots.ts";
+import { SocialAccountLedger } from "../SocialAccount/SocialAccountLedger.projection.ts";
 
 /** The caller's workspace over a range of days: each social account still in it, and the whole. */
 export class Summary extends Domain.Query(

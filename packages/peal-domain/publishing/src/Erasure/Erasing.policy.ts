@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { Erasure } from "./Erasure.aggregate.ts";
 import { WorkspaceErasing } from "./EraseWorkspace.command.ts";
+import { Erasure } from "./Erasure.aggregate.ts";
 import { WorkspaceErasure } from "./WorkspaceErasure.saga.ts";
 
 /** Whenever a workspace's publishing is to be erased, run its erasure: one run per workspace. */

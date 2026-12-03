@@ -4,8 +4,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { PostId } from "peal-domain-shared/Post.id";
 import { staffOnly } from "peal-domain-shared/Permission";
+import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -67,13 +67,22 @@ export const DueLive = Due.toLayer(
       yield* staffOnly();
       const now = yield* DateTime.now;
       const late = DateTime.subtractDuration(now, overdueAfter);
-      const listed = ({ total, entries }: { readonly total: number; readonly entries: ReadonlyArray<PostRow> }) => ({
+      const listed = ({
+        total,
+        entries,
+      }: {
+        readonly total: number;
+        readonly entries: ReadonlyArray<PostRow>;
+      }) => ({
         total,
         posts: entries.flatMap(({ postId, workspaceId, scheduledAt }) =>
           scheduledAt === null ? [] : [{ postId, workspaceId, scheduledAt }],
         ),
       });
-      const soon = yield* index.waiting({ from: Option.some(now), to: DateTime.addDuration(now, dueWindow) }, dueListed);
+      const soon = yield* index.waiting(
+        { from: Option.some(now), to: DateTime.addDuration(now, dueWindow) },
+        dueListed,
+      );
       const overdue = yield* index.waiting({ from: Option.none(), to: late }, dueListed);
       return { checkedAt: now, soon: listed(soon), overdue: listed(overdue) };
     });

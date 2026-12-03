@@ -12,7 +12,10 @@ import { Thread } from "./Thread.aggregate.ts";
 export class Forgetting extends Domain.Policy(
   "Forgetting",
   { from: Thread, on: [CommentsExpired] },
-  { description: "Forgets what a thread's comments say once the platform's bound on keeping passed unread." },
+  {
+    description:
+      "Forgets what a thread's comments say once the platform's bound on keeping passed unread.",
+  },
 ) {}
 
 export const ForgettingLive = Forgetting.toLayer(

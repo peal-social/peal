@@ -9,6 +9,7 @@ import { AccountFacts } from "./AccountFacts.context.ts";
  * switch for the platform's messages, and provides them as `AccountFacts`.
  * List it after `Session` and `Audited`. The server implements it.
  */
-export class AccountLookup extends RpcMiddleware.Service<AccountLookup, { provides: AccountFacts }>()(
-  "Peal/Inbox/AccountLookup",
-) {}
+export class AccountLookup extends RpcMiddleware.Service<
+  AccountLookup,
+  { provides: AccountFacts }
+>()("Peal/Inbox/AccountLookup") {}

@@ -27,7 +27,10 @@ export class Allowance extends Domain.ExternalSystem(
     release: { args: Args, success: {} },
     forgive: { args: Args, success: {} },
   },
-  { description: "Billing's monthly meters of the assistant: claims given back or forgiven once a request ended." },
+  {
+    description:
+      "Billing's monthly meters of the assistant: claims given back or forgiven once a request ended.",
+  },
 ) {}
 
 /** The claim a metered request made, named after it. */

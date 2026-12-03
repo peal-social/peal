@@ -15,4 +15,7 @@ export const SiteAnswer = Schema.Union([
 export type SiteAnswer = typeof SiteAnswer.Type;
 
 /** The answer `Sites` provides; `decide` reads it as it reads the actor. */
-export class SiteSocialAccount extends Domain.RequestContext<SiteSocialAccount>()("Peal/Blogs/SiteSocialAccount", SiteAnswer) {}
+export class SiteSocialAccount extends Domain.RequestContext<SiteSocialAccount>()(
+  "Peal/Blogs/SiteSocialAccount",
+  SiteAnswer,
+) {}

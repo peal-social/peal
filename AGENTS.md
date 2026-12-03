@@ -80,11 +80,11 @@ one per stack or tool under `packages/peal-stacks/`:
 - `peal-n8n-e2e`: the n8n nodes in a real n8n (Docker), against the
   server's local entry, by hand and in CI's `n8n` job, never in
   `bun run test`.
-- `peal-docker`: the development compose stack, the images the App stack
-  builds (the web app's; the site and docs on nginx; the blog's; Postgres
-  with pgBackRest), the telemetry configuration, and the old production
-  stack (`compose.production.yaml`), unused since the cutover
-  (`packages/peal-stacks/app/CUTOVER.md`).
+- `peal-docker`: every image's Dockerfile (the web app's; the site and
+  docs on nginx; the blog's; Postgres with pgBackRest; the server's
+  runtime; the tunnel's connector, the collector, the door and the
+  Uptime stack's), and the files they copy, which the stacks build
+  through Alchemy's `Docker.Image`.
 - `peal-docs`: the documentation site (Blume), with the API reference rendered
   from the contract's `openapi.json`.
 - `peal-site`: the static marketing site (Astro), with the legal pages that
@@ -101,7 +101,9 @@ one per stack or tool under `packages/peal-stacks/`:
   `…scale` database, publishing to a fake Mastodon instance.
 - `peal-stacks`: Peal's stacks, what runs its own instance, one Nx project
   per folder. On Alchemy: `app` (`peal-stacks-app`), the server on Docker
-  with its Postgres and telemetry; `cli-image` (`peal-stacks-cli-image`),
+  with its Postgres and telemetry, and the images it builds from
+  `peal-docker`; `dev` (`peal-stacks-dev`), the development
+  stack on a developer's engine; `cli-image` (`peal-stacks-cli-image`),
   the command line's image on GHCR, which each release deploys;
   `account` (`peal-stacks-account`) and
   `environment` (`peal-stacks-environment`), what Peal has at Cloudflare,
@@ -112,9 +114,7 @@ one per stack or tool under `packages/peal-stacks/`:
   and the release's repository variables; `telemetry`
   (`peal-stacks-telemetry`), the datasets, ingest tokens and alerts at
   Axiom; `uptime` (`peal-stacks-uptime`), the uptime monitor
-  and the public status page, on the sandbox's server. `pulumi`
-  (`peal-stacks-pulumi`) is frozen: the Cloudflare stacks adopted what it
-  made, and it is never applied again.
+  and the public status page, on the sandbox's server.
 
 Work from the repository root unless a command names another directory.
 
@@ -160,7 +160,7 @@ several:
 - [`packages/peal-blog/AGENTS.md`](packages/peal-blog/AGENTS.md): the blog,
   its settings, and the paths it must never route.
 - [`packages/peal-docker/AGENTS.md`](packages/peal-docker/AGENTS.md): the
-  compose files, telemetry and alerting.
+  images' Dockerfiles.
 - [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md): the
   stacks and their layers, the servers' among them.
 
@@ -200,17 +200,35 @@ several:
   with type-aware rules, and oxfmt. Each package has its own
   `oxlint.config.ts`. Parse values with Effect Schema rather than asserting
   types or checking `typeof`.
+- The packages built on Alchemy and Effect (`alchemyPackages` in
+  `oxfmt.config.ts`) are outside Ultracite's rules and have Alchemy's own
+  repository's: `oxlint.effect.config.ts` (every `effecttsgo` rule of
+  Effect's language service, and its type-aware TypeScript rules) and
+  `oxfmt.effect.config.ts`, which `scripts/lint-effect.ts` runs in `bun run
+  check` (`bun run fix` applies the safe fixes and the format). Effect
+  first: the clock, randomness, configuration, HTTP, files and processes go
+  through Effect's services there, and a library with an Effect-native
+  replacement (a cloud's own SDK, `pg`, `zod`, `node:fs`,
+  `node:child_process`) is refused by import. Infrastructure first: the
+  stacks declare resources with `alchemy` and `@alchemy.run/*`, and call
+  `@distilled.cloud` only for what no `@alchemy.run` package exposes (Resend,
+  PostHog and Scaleway today); the lint refuses a distilled package Alchemy
+  wraps (`alchemyProviders` there, to extend when Alchemy adds one). A rule
+  turned off for a file is an override in that config, with its reason,
+  never an inline comment.
 - `bun run check` ends with Knip (`knip.config.ts`): an unused file or
   dependency, or an unlisted one, fails it. A file a tool loads by
   convention, or a script run by hand, joins its workspace's `entry`
   there; delete what nothing uses rather than ignore it. `bun run knip`
   also prints the unused exports, a backlog the check leaves out, and
   Knip's MCP server (`.mcp.json`) runs it and reads its docs.
-- Effect's language service (`@effect/tsgo`) checks Effect code in `tsc`:
-  `scripts/patch-typescript.ts` patches the workspace's TypeScript, from
-  the root `prepare` (a TypeScript it has no build for is a warning there)
-  and from `bun run typecheck` (an error), and its errors and warnings fail
-  typecheck. `typescript` and `@effect/tsgo` move together. Typecheck's
+- Effect's language service (`@effect/tsgo`) checks Effect code in `tsc`
+  and in Oxlint: `scripts/patch-typescript.ts` patches the workspace's
+  TypeScript, Oxlint and tsgolint, from the root `prepare` (a version it
+  has no build for is a warning there) and from `bun run typecheck` and
+  `bun run check` (an error), and its errors and warnings fail typecheck.
+  `typescript`, `oxlint`, `oxlint-tsgolint` and `@effect/tsgo` move
+  together, to versions its README lists. Typecheck's
   cache reads `tsc --version`, which names the patch. The plugin and its
   options are in `tsconfig.base.json` (a package that sets `plugins` lists
   it again, and inherits the options); an unstable or experimental Effect
@@ -254,20 +272,17 @@ several:
   `peal-sdk`'s TypeScript is the exception: its generator calls TypeScript
   6's compiler API, which 7 does not have (`packages/peal-sdk/AGENTS.md`).
   Dependabot (`.github/dependabot.yml`) proposes the upgrades weekly, grouped;
-  a new package joins its group there. Alchemy's and distilled's packages are
-  the exception: they follow the newest build of each one's `main`, pinned
-  by commit on their preview registries (`https://pkg.alchemy.run/<package>/<commit>`,
-  `https://pkg.distilled.cloud/<package>/<commit>`, one commit per
-  registry), never `branch:main`. Dependabot cannot read those, so
-  `scripts/upstream-builds.ts` moves them every day
-  (`.github/workflows/upstream-builds.yml`, one pull request; `--check` by
-  hand). A package that another of the same build names by content
-  (`@alchemy.run/ai`, which `@alchemy.run/pi` depends on;
-  `@distilled.cloud/core`) is pinned by that content, so one copy installs.
-  A distilled package may follow an open pull request's build, pinned as
-  its preview comment gives it (`…/<package>/pr:<number>:<commit>`): the
-  daily run follows the pull request's newer builds, moves the package to
-  main's build once it merges, and `--check` fails if it closes unmerged.
+  a new package joins its group there. Alchemy's (`alchemy`,
+  `@alchemy.run/*`), distilled's (`@distilled.cloud/*`) and Effect's
+  (`effect`, `@effect/*` but `@effect/tsgo`) packages are npm releases that
+  move together, in Dependabot's `alchemy-effect` group: each upstream's
+  packages at one version, and Effect at a version in the `effect` range
+  Alchemy's release asks for. A distilled package may follow an open pull
+  request's build, pinned as its preview comment gives it
+  (`https://pkg.distilled.cloud/<package>/pr:<number>:<commit>`), for a
+  fix Peal needs before it is released: Dependabot does not read it, so
+  move it by hand to the pull request's newer builds, and to distilled's
+  release once one has the merge. No other preview build is pinned.
 - A change to the contract regenerates the SDK in the same change:
   `bun nx run peal-sdk:generate`, which writes the contract's document
   first. `peal-sdk`'s tests and CI's plan fail while the document and the
@@ -294,9 +309,8 @@ and the AI SDK its own in
 assistant; on `main`, the server's too). Alchemy and
 distilled are read in their clones, `.local/alchemy` (its docs under
 `website/src/content/docs/`, its skills, its `CHANGELOG.md`) and
-`.local/distilled`: keep each at the commit the workspace pins
-(`bun scripts/upstream-builds.ts --check` prints both), so what you read is
-what is installed.
+`.local/distilled`: keep each at the pinned release's tag (`v<version>`,
+the version in `package.json`), so what you read is what is installed.
 
 ## Design
 
@@ -316,10 +330,12 @@ peal-ui and its theme: a reference is a starting point, not code to paste.
 
 ## Development stack
 
-- Start Postgres, the S3 store (SeaweedFS), Mailpit and the telemetry stack
-  with `bun nx run peal-docker:up`, which waits until every service is healthy.
-  Stop it with `bun nx run peal-docker:down` (`-- --volumes` also deletes the
-  data). The [contributing guide](.github/CONTRIBUTING.md) lists the ports.
+- Start Postgres, the S3 store (SeaweedFS), Mailpit and stripe-mock with
+  `bun nx run peal-stacks-dev:up`, an Alchemy stack on this machine's
+  engine, which waits until every service is healthy. Stop it with
+  `bun nx run peal-stacks-dev:down`, which keeps the data (its guide says
+  how to delete it). There is no local telemetry store. The
+  [contributing guide](.github/CONTRIBUTING.md) lists the ports.
 - On this branch the server's local entry (`bun nx run peal-server:dev`)
   needs none of it: the models, Better Auth, the bucket and the mail are in
   memory, unless `SMTP_URL` or `RESEND_API_KEY` sends the mail out and
@@ -342,7 +358,7 @@ peal-ui and its theme: a reference is a starting point, not code to paste.
   override it), store media in its SeaweedFS under `tests/media/`
   (`PEAL_S3_*` override it), and call its stripe-mock (`STRIPE_MOCK_URL`
   overrides it). CI runs its own Postgres, Mailpit and stripe-mock, pinned
-  by digest, and starts SeaweedFS from `compose.yaml`.
+  by digest; its blog job runs the development stack.
 - Tests that share a database with a running dev server share its jobs: leave
   no post scheduled or job waiting when a test ends, or the dev server runs
   it. Give each run its own database or `PEAL_S3_KEY_PREFIX` when several run
@@ -362,8 +378,9 @@ peal-ui and its theme: a reference is a starting point, not code to paste.
   bucket's media folder belongs to one database, whose media sweeps delete
   what it does not know of (off outside production unless
   `PEAL_MEDIA_SWEEPS=on`).
-- To run a second stack beside another, set `COMPOSE_PROJECT_NAME` and the
-  `PEAL_*_PORT` overrides listed in `packages/peal-docker/.env.example`.
+- The development stack is one per machine (its containers and volumes
+  have fixed names); the `PEAL_*_PORT` overrides in
+  `packages/peal-stacks/dev/.env.example` move its ports.
 
 ## Self-hosting
 
@@ -521,7 +538,7 @@ it reads besides, is the docs' environment variables page:
 
 ## Environments
 
-- `dev`: local, with the compose stack from `peal-docker`.
+- `dev`: local, with the development stack (`peal-stacks-dev`).
 - `sandbox`: pre-production, with its own database, R2 bucket, Stripe sandbox
   and platform redirect URIs.
 - `production`.

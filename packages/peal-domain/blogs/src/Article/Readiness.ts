@@ -27,16 +27,20 @@ export const readiness = Effect.fn(function* (
 ) {
   const clearance = yield* CurrentClearance;
   if (clearance.approvalRequired) {
-    return yield* new ArticleRejected({ violations: [{ _tag: "approvalRequired" }] });
+    return yield* ArticleRejected.make({ violations: [{ _tag: "approvalRequired" }] });
   }
-  if (clearance.overPlan) return yield* new PlanLimitReached();
+  if (clearance.overPlan) return yield* PlanLimitReached.make();
   const files = assetsShown(content);
   const answers = new Map(clearance.files.map((file) => [file.assetId, file.answer] as const));
   const [missing, ...more] = files.filter((id) => {
     const answer = answers.get(id);
-    return answer === undefined || answer === "missing" || (answer === "notImage" && id !== content.coverId);
+    return (
+      answer === undefined ||
+      answer === "missing" ||
+      (answer === "notImage" && id !== content.coverId)
+    );
   });
-  if (missing !== undefined) return yield* new UnknownMedia({ assetIds: [missing, ...more] });
+  if (missing !== undefined) return yield* UnknownMedia.make({ assetIds: [missing, ...more] });
   const coverNotImage = content.coverId !== null && answers.get(content.coverId) === "notImage";
   const [first, ...rest] = [
     ...(options.extra ?? []),
@@ -45,6 +49,6 @@ export const readiness = Effect.fn(function* (
       (violation) => options.siteTime !== false || violation._tag !== "siteTimeInPast",
     ),
   ];
-  if (first !== undefined) return yield* new ArticleRejected({ violations: [first, ...rest] });
+  if (first !== undefined) return yield* ArticleRejected.make({ violations: [first, ...rest] });
   return files satisfies ReadonlyArray<MediaAssetId>;
 });

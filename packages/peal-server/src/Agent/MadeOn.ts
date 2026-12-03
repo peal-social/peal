@@ -10,12 +10,23 @@ import { grace } from "peal-domain-publishing/Schedule/Schedule";
  * before now the time now, so a time up to `grace` after the instant is
  * the same change.
  */
-export const madeOn = (change: Change, post: Extract<PostState, { readonly _tag: "Created" }>): boolean => {
+export const madeOn = (
+  change: Change,
+  post: Extract<PostState, { readonly _tag: "Created" }>,
+): boolean => {
   if (change._tag === "UnschedulePost") return post.status._tag === "Draft";
   const { status } = post;
-  if (status._tag !== "Scheduled" && status._tag !== "PendingApproval" && status._tag !== "Publishing" && status._tag !== "Finished") {
+  if (
+    status._tag !== "Scheduled" &&
+    status._tag !== "PendingApproval" &&
+    status._tag !== "Publishing" &&
+    status._tag !== "Finished"
+  ) {
     return false;
   }
   const at = status.schedule.at;
-  return !DateTime.isLessThan(at, change.at) && !DateTime.isGreaterThan(at, DateTime.addDuration(change.at, grace));
+  return (
+    !DateTime.isLessThan(at, change.at) &&
+    !DateTime.isGreaterThan(at, DateTime.addDuration(change.at, grace))
+  );
 };

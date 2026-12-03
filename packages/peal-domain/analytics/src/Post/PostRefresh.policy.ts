@@ -42,22 +42,29 @@ export const PostRefreshLive = PostRefresh.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const targetId = source.id;
       const { workspaceId, socialAccountId, platform, platformPostId, due } = event;
-      const record = (result: RefreshResult) => posts.send(new RecordRefresh({ targetId, due, result }));
+      const record = (result: RefreshResult) =>
+        posts.send(RecordRefresh.make({ targetId, due, result }));
 
       const workspace = yield* workspaces.get(workspaceId);
       if (workspace._tag === "Erased") {
         yield* snapshots.forgetPost(targetId);
-        yield* posts.rewrite(source, new DropPost(), { rewriteId: `drop:${targetId}` }).pipe(Effect.orDie);
+        yield* posts
+          .rewrite(source, DropPost.make(), { rewriteId: `drop:${targetId}` })
+          .pipe(Effect.orDie);
         return;
       }
 
-      const claim = isMetered(platform) ? claimOf(workspaceId, platform, "post", platformPostId, due) : null;
+      const claim = isMetered(platform)
+        ? claimOf(workspaceId, platform, "post", platformPostId, due)
+        : null;
       let fresh = false;
       if (claim !== null) {
         const claimed = yield* usage.claim({ claim, workspaceId, kind: "post" }).pipe(
           Effect.map(({ fresh }) => ({ refused: null, fresh })),
-          Effect.catchTag("ReadsOff", () => Effect.succeed({ refused: "paused" as const, fresh: false })),
-          Effect.catchTag("NoRoom", () => Effect.succeed({ refused: "unpaid" as const, fresh: false })),
+          Effect.catchTags({
+            ReadsOff: () => Effect.succeed({ refused: "paused" as const, fresh: false }),
+            NoRoom: () => Effect.succeed({ refused: "unpaid" as const, fresh: false }),
+          }),
         );
         if (claimed.refused !== null) {
           yield* record(claimed.refused);
@@ -66,20 +73,24 @@ export const PostRefreshLive = PostRefresh.toLayer(
         fresh = claimed.fresh;
       }
 
-      const found = yield* reader.post({ socialAccountId, workspaceId, platform, targetId, platformPostId }).pipe(
-        Effect.map((found) => {
-          switch (found._tag) {
-            case "Counted":
-              return { result: "counted" as const, metrics: found.metrics };
-            case "Missing":
-              return { result: "missing" as const, metrics: null };
-            case "Failed":
-              return { result: "failed" as const, metrics: null };
-          }
-        }),
-        Effect.catchTag("PutOff", () => Effect.succeed({ result: "putOff" as const, metrics: null })),
-        Effect.catchTag("Unreadable", (e) => Effect.succeed({ result: e.reason, metrics: null })),
-      );
+      const found = yield* reader
+        .post({ socialAccountId, workspaceId, platform, targetId, platformPostId })
+        .pipe(
+          Effect.map((found) => {
+            switch (found._tag) {
+              case "Counted":
+                return { result: "counted" as const, metrics: found.metrics };
+              case "Missing":
+                return { result: "missing" as const, metrics: null };
+              case "Failed":
+                return { result: "failed" as const, metrics: null };
+            }
+          }),
+          Effect.catchTags({
+            PutOff: () => Effect.succeed({ result: "putOff" as const, metrics: null }),
+            Unreadable: (e) => Effect.succeed({ result: e.reason, metrics: null }),
+          }),
+        );
 
       const { reply } = yield* record(found.result);
       if (found.metrics !== null && same(reply.refreshedAt, due) && !reply.removed) {

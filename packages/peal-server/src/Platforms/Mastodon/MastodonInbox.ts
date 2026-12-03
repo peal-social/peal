@@ -1,8 +1,13 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { type CommentsRead, type InboxAdapter, InboxRefused, type MessagesRead } from "../../Inbox/InboxPlatforms.ts";
-import type { ReadRefusal } from "../Adapter.ts";
+import {
+  type CommentsRead,
+  type InboxAdapter,
+  InboxRefused,
+  type MessagesRead,
+} from "../../Inbox/InboxPlatforms.ts";
 import { publicUrlConfig } from "../../PublicUrl.ts";
+import type { ReadRefusal } from "../Adapter.ts";
 import { type MastodonSettings, mastodonPlatform } from "./MastodonAdapter.ts";
 import { MemoryMastodonApps } from "./MastodonApps.ts";
 
@@ -17,9 +22,14 @@ import { MemoryMastodonApps } from "./MastodonApps.ts";
 // each answers that nothing went out.
 
 /** A read put off: the instance down or slowing the account, until it said; a refused token is the gate's to renew. */
-const putOff = <A>(refusal: ReadRefusal): Effect.Effect<A | { readonly _tag: "PutOff"; readonly until: DateTime.Utc | null }, InboxRefused> =>
+const putOff = <A>(
+  refusal: ReadRefusal,
+): Effect.Effect<
+  A | { readonly _tag: "PutOff"; readonly until: DateTime.Utc | null },
+  InboxRefused
+> =>
   refusal._tag === "TokenRefused"
-    ? Effect.fail(new InboxRefused({ reason: "reconnectNeeded" }))
+    ? Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }))
     : Effect.succeed({
         _tag: "PutOff",
         until:
@@ -33,10 +43,9 @@ export const mastodonInbox = (settings: MastodonSettings) =>
     const { inbox } = yield* mastodonPlatform(settings);
     const adapter = {
       comments: {
-      read: ({ secret, platformPostId }) =>
-        inbox.thread(secret, platformPostId).pipe(
-          Effect.map(
-            (read): CommentsRead =>
+        read: ({ secret, platformPostId }) =>
+          inbox.thread(secret, platformPostId).pipe(
+            Effect.map((read): CommentsRead =>
               read._tag === "Missing"
                 ? read
                 : {
@@ -46,27 +55,31 @@ export const mastodonInbox = (settings: MastodonSettings) =>
                     comments: read.comments.map((comment) => ({
                       platformCommentId: comment.platformCommentId,
                       parentId: comment.inReplyTo,
-                      author: { platformId: comment.authorId, handle: comment.authorHandle, displayName: comment.authorName },
+                      author: {
+                        platformId: comment.authorId,
+                        handle: comment.authorHandle,
+                        displayName: comment.authorName,
+                      },
                       fromSocialAccount: comment.fromAccount,
                       text: comment.text,
                       permalink: comment.permalink,
                       writtenAt: comment.createdAt,
                     })),
                   },
+            ),
+            Effect.catch((refusal) => putOff<CommentsRead>(refusal)),
           ),
-          Effect.catch((refusal) => putOff<CommentsRead>(refusal)),
-        ),
-      reply: (call) => inbox.reply(call),
-      findReply: (call) => inbox.findReply(call),
+        reply: (call) => inbox.reply(call),
+        findReply: (call) => inbox.findReply(call),
       },
       messages: {
-      read: ({ secret, revisions }) =>
-        inbox.readMessages(secret, revisions).pipe(
-          Effect.map((read): MessagesRead => read),
-          Effect.catch((refusal) => putOff<MessagesRead>(refusal)),
-        ),
-      send: (call) => inbox.sendMessage(call),
-      find: (call) => inbox.findMessage(call),
+        read: ({ secret, revisions }) =>
+          inbox.readMessages(secret, revisions).pipe(
+            Effect.map((read): MessagesRead => read),
+            Effect.catch((refusal) => putOff<MessagesRead>(refusal)),
+          ),
+        send: (call) => inbox.sendMessage(call),
+        find: (call) => inbox.findMessage(call),
       },
     } satisfies InboxAdapter;
     return adapter;

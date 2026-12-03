@@ -19,16 +19,26 @@ const defaultRegion = "US";
  */
 export const youtubeLookup = Effect.gen(function* () {
   const http = yield* PlatformHttp;
-  return (grant: Grant, ask: Ask): Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused> => {
+  return (
+    grant: Grant,
+    ask: Ask,
+  ): Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused> => {
     switch (ask._tag) {
       case "YouTubePlaylists":
         return youtubeLookups.playlists(grant, { limit: playlistsPage, cursor: ask.cursor }).pipe(
-          Effect.map(({ items, nextCursor }): Answer => ({ _tag: "YouTubePlaylists", playlists: items, cursor: nextCursor })),
+          Effect.map(({ items, nextCursor }): Answer => ({
+            _tag: "YouTubePlaylists",
+            playlists: items,
+            cursor: nextCursor,
+          })),
           Effect.provideService(PlatformHttp, http),
         );
       case "YouTubeVideoCategories":
         return youtubeLookups
-          .videoCategories(grant, { region: ask.regionCode ?? defaultRegion, language: ask.language })
+          .videoCategories(grant, {
+            region: ask.regionCode ?? defaultRegion,
+            language: ask.language,
+          })
           .pipe(
             Effect.map((categories): Answer => ({ _tag: "YouTubeVideoCategories", categories })),
             Effect.provideService(PlatformHttp, http),

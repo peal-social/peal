@@ -9,6 +9,7 @@ import { servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { keyOf, openWorkspace } from "./accounts.ts";
 import { ws } from "./fixtures.ts";
+import { byText } from "./order.ts";
 import { ports } from "./support.ts";
 
 const served = () => {
@@ -22,7 +23,11 @@ const served = () => {
 /** One JSON-RPC message to `/mcp` (or `path`), its answer read whether it comes as JSON or as Server-Sent Events. */
 const rpc = (
   body: object,
-  options: { readonly credential?: Record<string, string>; readonly session?: string; readonly path?: string } = {},
+  options: {
+    readonly credential?: Record<string, string>;
+    readonly session?: string;
+    readonly path?: string;
+  } = {},
 ) =>
   HttpClientRequest.post(options.path ?? "/mcp").pipe(
     HttpClientRequest.setHeaders({
@@ -44,7 +49,8 @@ const rpc = (
         return {
           status: response.status,
           session: response.headers["mcp-session-id"],
-          message: data === undefined || data === "" ? null : (JSON.parse(data) as Record<string, any>),
+          message:
+            data === undefined || data === "" ? null : (JSON.parse(data) as Record<string, any>),
         };
       }),
     ),
@@ -63,9 +69,16 @@ const initialize = (credential?: Record<string, string>, path?: string) =>
         jsonrpc: "2.0",
         id: 1,
         method: "initialize",
-        params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "0.0.0" } },
+        params: {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "test", version: "0.0.0" },
+        },
       },
-      { ...(credential === undefined ? {} : { credential }), ...(path === undefined ? {} : { path }) },
+      {
+        ...(credential === undefined ? {} : { credential }),
+        ...(path === undefined ? {} : { path }),
+      },
     );
     const session = init.session;
     yield* rpc(
@@ -89,9 +102,18 @@ describe("the MCP endpoint", () => {
       const as = { credential: owner, ...(session === undefined ? {} : { session }) };
 
       const listed = yield* rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, as);
-      const names = (listed.message?.["result"]?.tools as ReadonlyArray<{ name: string }>).map((tool) => tool.name).sort();
+      const tools = listed.message?.["result"]?.tools;
+      assert.isDefined(tools);
+      const names = (tools as ReadonlyArray<{ name: string }>)
+        .map((tool) => tool.name)
+        .sort(byText);
       // Every tool peal-mcp lists, each model's over its own host.
-      assert.deepStrictEqual(names, listing().map((tool) => tool.name).sort());
+      assert.deepStrictEqual(
+        names,
+        listing()
+          .map((tool) => tool.name)
+          .sort(byText),
+      );
       assert.include(names, "publishing_SendPost_send");
 
       const chose = yield* rpc(
@@ -99,35 +121,65 @@ describe("the MCP endpoint", () => {
           jsonrpc: "2.0",
           id: 3,
           method: "tools/call",
-          params: { name: "short-links_ChooseDefault_send", arguments: { input: { workspaceId: ws, byDefault: true } } },
+          params: {
+            name: "short-links_ChooseDefault_send",
+            arguments: { input: { workspaceId: ws, byDefault: true } },
+          },
         },
         as,
       );
       assert.notStrictEqual(chose.message?.["result"]?.isError, true);
       // The receipt carries the default now in force.
-      assert.deepStrictEqual(chose.message?.["result"]?.structuredContent?.reply, { byDefault: true });
+      assert.deepStrictEqual(chose.message?.["result"]?.structuredContent?.reply, {
+        byDefault: true,
+      });
 
       const read = yield* rpc(
-        { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "short-links_Default_get", arguments: { key: ws } } },
+        {
+          jsonrpc: "2.0",
+          id: 4,
+          method: "tools/call",
+          params: { name: "short-links_Default_get", arguments: { key: ws } },
+        },
         as,
       );
-      assert.deepStrictEqual(read.message?.["result"]?.structuredContent, { value: { byDefault: true } });
+      assert.deepStrictEqual(read.message?.["result"]?.structuredContent, {
+        value: { byDefault: true },
+      });
 
       const report = yield* rpc(
-        { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "short-links_List_ask", arguments: { input: {} } } },
+        {
+          jsonrpc: "2.0",
+          id: 5,
+          method: "tools/call",
+          params: { name: "short-links_List_ask", arguments: { input: {} } },
+        },
         as,
       );
       assert.deepStrictEqual(report.message?.["result"]?.structuredContent?.entries, []);
 
       const auditLogs = yield* rpc(
-        { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "audit-logs_List_ask", arguments: { input: {} } } },
+        {
+          jsonrpc: "2.0",
+          id: 6,
+          method: "tools/call",
+          params: { name: "audit-logs_List_ask", arguments: { input: {} } },
+        },
         as,
       );
       assert.isArray(auditLogs.message?.["result"]?.structuredContent?.entries);
 
       const refused = yield* rpc(
-        { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "audit-logs_List_ask", arguments: { input: {} } } },
-        { credential: yield* keyOf(yield* openWorkspace("ws-reader"), "ws-reader", ["post:read"]), ...(session === undefined ? {} : { session }) },
+        {
+          jsonrpc: "2.0",
+          id: 7,
+          method: "tools/call",
+          params: { name: "audit-logs_List_ask", arguments: { input: {} } },
+        },
+        {
+          credential: yield* keyOf(yield* openWorkspace("ws-reader"), "ws-reader", ["post:read"]),
+          ...(session === undefined ? {} : { session }),
+        },
       );
       assert.strictEqual(refused.message?.["result"]?.isError, true);
       assert.include(JSON.stringify(refused.message?.["result"]?.content), "MissingPermission");
@@ -138,7 +190,12 @@ describe("the MCP endpoint", () => {
     Effect.gen(function* () {
       const { session } = yield* initialize();
       const call = yield* rpc(
-        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "short-links_Default_get", arguments: { key: ws } } },
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "short-links_Default_get", arguments: { key: ws } },
+        },
         session === undefined ? {} : { session },
       );
       assert.strictEqual(call.message?.["result"]?.isError, true);
@@ -158,11 +215,24 @@ describe("the MCP endpoint", () => {
         { credential: owner, path, ...(session === undefined ? {} : { session }) },
       );
       assert.strictEqual(listed.status, 200);
-      const names = (listed.message?.["result"]?.tools as ReadonlyArray<{ name: string }>).map((tool) => tool.name).sort();
-      assert.deepStrictEqual(names, listing().map((tool) => tool.name).sort());
+      const tools = listed.message?.["result"]?.tools;
+      assert.isDefined(tools);
+      const names = (tools as ReadonlyArray<{ name: string }>)
+        .map((tool) => tool.name)
+        .sort(byText);
+      assert.deepStrictEqual(
+        names,
+        listing()
+          .map((tool) => tool.name)
+          .sort(byText),
+      );
       // Counted as MCP: the answer says where the key stands.
       const counted = yield* HttpClientRequest.post(path).pipe(
-        HttpClientRequest.setHeaders({ accept: "application/json, text/event-stream", ...owner, ...(session === undefined ? {} : { "mcp-session-id": session }) }),
+        HttpClientRequest.setHeaders({
+          accept: "application/json, text/event-stream",
+          ...owner,
+          ...(session === undefined ? {} : { "mcp-session-id": session }),
+        }),
         HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
         HttpClient.execute,
       );

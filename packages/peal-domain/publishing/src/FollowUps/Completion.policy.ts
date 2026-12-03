@@ -33,7 +33,8 @@ export const CompletionLive = Completion.toLayer(
       const followUp = yield* followUps.get(source);
       if (followUp._tag !== "Kept" || !isOver(followUp.status)) return;
       const rule = yield* rules.get(FollowUpRule.ref(followUp.ruleId));
-      if (rule._tag !== "Kept" || rule.status._tag === "Ended" || rule.scope._tag !== "Post") return;
+      if (rule._tag !== "Kept" || rule.status._tag === "Ended" || rule.scope._tag !== "Post")
+        return;
       const post = yield* posts.get(Post.ref(rule.scope.postId));
       if (post._tag !== "Created" || post.status._tag !== "Finished") return;
       for (const target of post.targets) {
@@ -42,7 +43,7 @@ export const CompletionLive = Completion.toLayer(
           if (each._tag === "Kept" && !isOver(each.status)) return;
         }
       }
-      yield* rules.send(new EndFollowUpRule({ ruleId: followUp.ruleId, reason: "completed" }));
+      yield* rules.send(EndFollowUpRule.make({ ruleId: followUp.ruleId, reason: "completed" }));
     });
   }),
 );

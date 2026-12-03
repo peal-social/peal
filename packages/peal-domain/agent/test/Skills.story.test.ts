@@ -16,14 +16,32 @@ import { SkillChanged } from "../src/Skill/SkillChanged.event.ts";
 import { SkillNotFound } from "../src/Skill/SkillNotFound.rejection.ts";
 import { SkillRemoved } from "../src/Skill/SkillRemoved.event.ts";
 import { UnshareSkill } from "../src/Skill/UnshareSkill.command.ts";
-import { alice, alicePerson, aliceAgent, as, asKey, catalogue, manager, shelf, story, ws } from "./fixtures.ts";
+import {
+  alice,
+  alicePerson,
+  aliceAgent,
+  as,
+  asKey,
+  catalogue,
+  manager,
+  shelf,
+  story,
+  ws,
+} from "./fixtures.ts";
 
 const tone = SkillId.make("skill-tone");
 const legal = SkillId.make("skill-legal");
 const added = (skillId = tone, name = "Our tone", authorId: UserId | null = alice) =>
-  new SkillAdded({ skillId, name, instructions: "Write warmly.", authorId });
+  SkillAdded.make({ skillId, name, instructions: "Write warmly.", authorId });
 const create = (scope: "personal" | "workspace" = "personal", name = "Our tone", skillId = tone) =>
-  new CreateSkill({ workspaceId: ws, userId: alice, skillId, scope, name, instructions: "Write warmly." });
+  CreateSkill.make({
+    workspaceId: ws,
+    userId: alice,
+    skillId,
+    scope,
+    name,
+    instructions: "Write warmly.",
+  });
 const on = { workspaceId: ws, userId: alice };
 
 describe("a person's skills", () => {
@@ -43,17 +61,25 @@ describe("a person's skills", () => {
       Story.given(catalogue, added(legal, "Legal", null)),
       as(),
       Story.when(create("personal", "LEGAL")),
-      Story.rejected(new NameTaken()),
+      Story.rejected(NameTaken.make()),
     ),
   );
 
   it.effect("they see 100 skills at most, theirs and the workspace's", () =>
     story(
-      Story.given(shelf, ...Array.from({ length: 60 }, (_, i) => added(SkillId.make(`own-${i}`), `Own ${i}`))),
-      Story.given(catalogue, ...Array.from({ length: 40 }, (_, i) => added(SkillId.make(`ws-${i}`), `Shared ${i}`, null))),
+      Story.given(
+        shelf,
+        ...Array.from({ length: 60 }, (_, i) => added(SkillId.make(`own-${i}`), `Own ${i}`)),
+      ),
+      Story.given(
+        catalogue,
+        ...Array.from({ length: 40 }, (_, i) =>
+          added(SkillId.make(`ws-${i}`), `Shared ${i}`, null),
+        ),
+      ),
       as(),
       Story.when(create()),
-      Story.rejected(new TooManySkills({ limit: 100 })),
+      Story.rejected(TooManySkills.make({ limit: 100 })),
     ),
   );
 
@@ -61,10 +87,10 @@ describe("a person's skills", () => {
     story(
       asKey,
       Story.when(create()),
-      Story.rejected(new PersonRequired()),
+      Story.rejected(PersonRequired.make()),
       as(aliceAgent),
       Story.when(create()),
-      Story.rejected(new PersonRequired()),
+      Story.rejected(PersonRequired.make()),
     ),
   );
 
@@ -72,21 +98,29 @@ describe("a person's skills", () => {
     story(
       Story.given(shelf, added()),
       as(),
-      Story.when(new EditSkill({ ...on, skillId: tone, name: "House tone", instructions: null })),
-      Story.then(shelf, new SkillChanged({ skillId: tone, name: "House tone", instructions: "Write warmly." })),
-      Story.replied({ skills: [{ skillId: tone, name: "House tone", scope: "personal" }] } as const),
-      Story.when(new DeleteSkill({ ...on, skillId: tone })),
-      Story.then(shelf, new SkillRemoved({ skillId: tone })),
+      Story.when(EditSkill.make({ ...on, skillId: tone, name: "House tone", instructions: null })),
+      Story.then(
+        shelf,
+        SkillChanged.make({ skillId: tone, name: "House tone", instructions: "Write warmly." }),
+      ),
+      Story.replied({
+        skills: [{ skillId: tone, name: "House tone", scope: "personal" }],
+      } as const),
+      Story.when(DeleteSkill.make({ ...on, skillId: tone })),
+      Story.then(shelf, SkillRemoved.make({ skillId: tone })),
       Story.replied({ skills: [] } as const),
     ),
   );
 
   it.effect("another person's own skill reads as none", () =>
     story(
-      Story.given(Shelf.ref(deskId(ws, UserId.make("user-bob"))), added(tone, "Bob's", UserId.make("user-bob"))),
+      Story.given(
+        Shelf.ref(deskId(ws, UserId.make("user-bob"))),
+        added(tone, "Bob's", UserId.make("user-bob")),
+      ),
       as(alicePerson(manager)),
-      Story.when(new DeleteSkill({ ...on, skillId: tone })),
-      Story.rejected(new SkillNotFound()),
+      Story.when(DeleteSkill.make({ ...on, skillId: tone })),
+      Story.rejected(SkillNotFound.make()),
     ),
   );
 });
@@ -96,16 +130,16 @@ describe("the workspace's skills", () => {
     story(
       as(),
       Story.when(create("workspace")),
-      Story.rejected(new MissingPermission({ permission: "assistant:configure" })),
+      Story.rejected(MissingPermission.make({ permission: "assistant:configure" })),
       as(alicePerson(manager)),
       Story.when(create("workspace")),
       Story.then(catalogue, added()),
       Story.replied({ skills: [{ skillId: tone, name: "Our tone", scope: "workspace" }] } as const),
       as(),
-      Story.when(new EditSkill({ ...on, skillId: tone, name: null, instructions: "Be brief." })),
-      Story.rejected(new MissingPermission({ permission: "assistant:configure" })),
-      Story.when(new DeleteSkill({ ...on, skillId: tone })),
-      Story.rejected(new MissingPermission({ permission: "assistant:configure" })),
+      Story.when(EditSkill.make({ ...on, skillId: tone, name: null, instructions: "Be brief." })),
+      Story.rejected(MissingPermission.make({ permission: "assistant:configure" })),
+      Story.when(DeleteSkill.make({ ...on, skillId: tone })),
+      Story.rejected(MissingPermission.make({ permission: "assistant:configure" })),
     ),
   );
 
@@ -113,12 +147,12 @@ describe("the workspace's skills", () => {
     story(
       Story.given(shelf, added()),
       as(alicePerson(manager)),
-      Story.when(new ShareSkill({ ...on, skillId: tone })),
-      Story.then(shelf, new SkillRemoved({ skillId: tone })),
+      Story.when(ShareSkill.make({ ...on, skillId: tone })),
+      Story.then(shelf, SkillRemoved.make({ skillId: tone })),
       Story.then(catalogue, added()),
       Story.replied({ skills: [{ skillId: tone, name: "Our tone", scope: "workspace" }] } as const),
-      Story.when(new UnshareSkill({ ...on, skillId: tone })),
-      Story.then(catalogue, new SkillRemoved({ skillId: tone })),
+      Story.when(UnshareSkill.make({ ...on, skillId: tone })),
+      Story.then(catalogue, SkillRemoved.make({ skillId: tone })),
       Story.then(shelf, added()),
       Story.replied({ skills: [{ skillId: tone, name: "Our tone", scope: "personal" }] } as const),
     ),
@@ -128,8 +162,8 @@ describe("the workspace's skills", () => {
     story(
       Story.given(catalogue, added(legal, "Legal", UserId.make("user-bob"))),
       as(alicePerson(manager)),
-      Story.when(new UnshareSkill({ ...on, skillId: legal })),
-      Story.rejected(new SkillNotFound()),
+      Story.when(UnshareSkill.make({ ...on, skillId: legal })),
+      Story.rejected(SkillNotFound.make()),
     ),
   );
 });

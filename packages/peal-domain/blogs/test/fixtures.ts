@@ -1,25 +1,29 @@
-import * as Effect from "effect/Effect";
-import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Layer from "effect/Layer";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Article } from "../src/Article/Article.aggregate.ts";
-import { MemoryArticleIndex } from "../src/Article/ArticleIndex.ts";
 import { ArticleId } from "../src/Article/Article.id.ts";
+import { MemoryArticleIndex } from "../src/Article/ArticleIndex.ts";
 import type { Content } from "../src/Article/Content.ts";
 import { ArticleCreated } from "../src/Article/CreateArticle.command.ts";
 import { ArticleScheduled } from "../src/Article/ScheduleArticle.command.ts";
 import type { SitePlatform } from "../src/Article/SiteRules.ts";
 import { PublishingStarted } from "../src/Article/StartPublishing.command.ts";
 import { Blogs, BlogsHandlers } from "../src/Blogs.model.ts";
-import { type ClearanceAnswer, CurrentClearance, type HeldFile } from "../src/Clearance/Clearance.context.ts";
+import {
+  type ClearanceAnswer,
+  CurrentClearance,
+  type HeldFile,
+} from "../src/Clearance/Clearance.context.ts";
 import { Media } from "../src/Clearance/Media.external.ts";
 import { SiteSocialAccount } from "../src/Clearance/SiteSocialAccount.context.ts";
 import type { Schedule } from "../src/Schedule/Schedule.ts";
@@ -36,7 +40,12 @@ export const told: Array<Fact> = [];
 export const story = Story.make(Blogs, {
   layer: BlogsHandlers.pipe(
     Layer.provide(MemoryArticleIndex),
-    Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }))),
+    Layer.provide(
+      Layer.succeed(
+        Announcements,
+        Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }),
+      ),
+    ),
   ),
   stub: [Site, Plan, Media],
 });
@@ -59,7 +68,10 @@ export const scheduleAt = (iso: string): Schedule => ({ at: at(iso), timeZone: p
 
 export const hello: Content = {
   title: "Hello from a synthetic workspace",
-  body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A synthetic body." }] }] },
+  body: {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "A synthetic body." }] }],
+  },
   excerpt: null,
   tags: ["synthetic"],
   categories: [],
@@ -80,10 +92,20 @@ export const illustrated: Content = {
   },
 };
 
-export const writer = ["post:read", "post:create", "post:update", "post:delete", "post:schedule", "post:publish"];
+export const writer = [
+  "post:read",
+  "post:create",
+  "post:update",
+  "post:delete",
+  "post:schedule",
+  "post:publish",
+];
 
-export const as = (permissions: ReadonlyArray<string> = writer, userId = "user-of-ws-1", via?: Credential) =>
-  Story.provide(CurrentActor, member(ws, permissions, userId, via));
+export const as = (
+  permissions: ReadonlyArray<string> = writer,
+  userId = "user-of-ws-1",
+  via?: Credential,
+) => Story.provide(CurrentActor, member(ws, permissions, userId, via));
 
 export const site = (platform: SitePlatform = "wordpress", workspaceId = ws) =>
   Story.provide(SiteSocialAccount, { _tag: "Found", workspaceId, platform });
@@ -92,16 +114,31 @@ export const images = (...assetIds: ReadonlyArray<MediaAssetId>): ReadonlyArray<
   assetIds.map((assetId) => ({ assetId, answer: "image" }));
 
 export const cleared = (answer: Partial<ClearanceAnswer> = {}) =>
-  Story.provide(CurrentClearance, { approvalRequired: false, overPlan: false, files: [], ...answer });
+  Story.provide(CurrentClearance, {
+    approvalRequired: false,
+    overPlan: false,
+    files: [],
+    ...answer,
+  });
 
 export const created = (content: Content = hello, platform: SitePlatform = "wordpress") =>
-  new ArticleCreated({ workspaceId: ws, socialAccountId: blog, platform, authorId: author, content });
+  ArticleCreated.make({
+    workspaceId: ws,
+    socialAccountId: blog,
+    platform,
+    authorId: author,
+    content,
+  });
 
-export const scheduled = (iso: string, revision = 1, round = 0, held: ReadonlyArray<MediaAssetId> = []) =>
-  new ArticleScheduled({ schedule: scheduleAt(iso), sendAt: at(iso), revision, round, held });
+export const scheduled = (
+  iso: string,
+  revision = 1,
+  round = 0,
+  held: ReadonlyArray<MediaAssetId> = [],
+) => ArticleScheduled.make({ schedule: scheduleAt(iso), sendAt: at(iso), revision, round, held });
 
 export const started = (iso: string, revision = 1, round = 0) =>
-  new PublishingStarted({ revision, round, dueAt: at(iso) });
+  PublishingStarted.make({ revision, round, dueAt: at(iso) });
 
 export const roundOf = (n = 0, id = articleId) => roundIdOf(id, n);
 

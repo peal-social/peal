@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Audited } from "peal-domain-shared/Audit.middleware";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** The workspace chose whether its new posts ask for short links unless they say. */
 export class DefaultChosen extends Domain.Event("DefaultChosen", {

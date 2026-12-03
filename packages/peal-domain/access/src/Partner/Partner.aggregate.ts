@@ -9,8 +9,17 @@ import { CustomerAdded } from "./AddCustomer.command.ts";
 import { ClosePartner, PartnerClosed, PartnerOwnsWorkspaces } from "./ClosePartner.command.ts";
 import { accentOf, logoOf, originsOf, type Problem } from "./Details.ts";
 import { GrantPartner } from "./GrantPartner.command.ts";
-import { CustomerNotFound, CustomerOffboarded, OffboardCustomer } from "./OffboardCustomer.command.ts";
-import { AlreadyPartner, OpenPartner, PartnerAccountsClosed, PartnerOpened } from "./OpenPartner.command.ts";
+import {
+  CustomerNotFound,
+  CustomerOffboarded,
+  OffboardCustomer,
+} from "./OffboardCustomer.command.ts";
+import {
+  AlreadyPartner,
+  OpenPartner,
+  PartnerAccountsClosed,
+  PartnerOpened,
+} from "./OpenPartner.command.ts";
 import { PartnerDetailsInvalid } from "./PartnerDetailsInvalid.rejection.ts";
 import { PartnerNotFound } from "./PartnerNotFound.rejection.ts";
 import { PartnerTerms } from "./PartnerTerms.context.ts";
@@ -36,17 +45,29 @@ export type PartnerState = typeof PartnerState.Type;
 
 const generationOf = (s: PartnerState): number => (s._tag === "Absent" ? 0 : s.generation);
 
-const opened = (s: PartnerState) => (s._tag === "Open" ? Effect.succeed(s) : Effect.fail(new PartnerNotFound()));
+const opened = (s: PartnerState) =>
+  s._tag === "Open" ? Effect.succeed(s) : Effect.fail(PartnerNotFound.make());
 
-const whileOpen = (s: PartnerState, f: (open: Open) => Open): PartnerState => (s._tag === "Open" ? f(s) : s);
+const whileOpen = (s: PartnerState, f: (open: Open) => Open): PartnerState =>
+  s._tag === "Open" ? f(s) : s;
 
 /** A value checked as `Details` keeps it, or PartnerDetailsInvalid. */
 const checked = <A>(result: Result.Result<A, Problem>) =>
-  Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(new PartnerDetailsInvalid({ problem: result.failure }));
+  Result.isSuccess(result)
+    ? Effect.succeed(result.success)
+    : Effect.fail(PartnerDetailsInvalid.make({ problem: result.failure }));
 
 /** A change's value: the one it had when nothing is said, none when null, else checked. */
-const changed = (before: string | null, given: string | null | undefined, check: (input: string) => Result.Result<string, Problem>) =>
-  given === undefined ? Effect.succeed(before) : given === null ? Effect.succeed(null) : checked(check(given));
+const changed = (
+  before: string | null,
+  given: string | null | undefined,
+  check: (input: string) => Result.Result<string, Problem>,
+) =>
+  given === undefined
+    ? Effect.succeed(before)
+    : given === null
+      ? Effect.succeed(null)
+      : checked(check(given));
 
 /**
  * One workspace's partner account, keyed by that workspace (its home): what
@@ -68,15 +89,19 @@ export class Partner extends Domain.Aggregate(
     decide: {
       OpenPartner: Effect.fn(function* (s, cmd) {
         yield* memberWith(managePartner, cmd.workspaceId);
-        if (s._tag === "Open") return yield* new AlreadyPartner();
+        if (s._tag === "Open") return yield* AlreadyPartner.make();
         const { selfService } = yield* PartnerTerms;
-        if (!selfService) return yield* new PartnerAccountsClosed();
-        return [new PartnerOpened({ name: cmd.name, generation: generationOf(s) + 1, by: "member" })];
+        if (!selfService) return yield* PartnerAccountsClosed.make();
+        return [
+          PartnerOpened.make({ name: cmd.name, generation: generationOf(s) + 1, by: "member" }),
+        ];
       }),
       GrantPartner: Effect.fn(function* (s, cmd) {
         yield* staffOnly();
-        if (s._tag === "Open") return yield* new AlreadyPartner();
-        return [new PartnerOpened({ name: cmd.name, generation: generationOf(s) + 1, by: "staff" })];
+        if (s._tag === "Open") return yield* AlreadyPartner.make();
+        return [
+          PartnerOpened.make({ name: cmd.name, generation: generationOf(s) + 1, by: "staff" }),
+        ];
       }),
       UpdatePartner: Effect.fn(function* (s, cmd) {
         yield* memberWith(managePartner, cmd.workspaceId);
@@ -85,26 +110,30 @@ export class Partner extends Domain.Aggregate(
           name: cmd.name ?? p.name,
           logoUrl: yield* changed(p.logoUrl, cmd.logoUrl, logoOf),
           accentColor: yield* changed(p.accentColor, cmd.accentColor, accentOf),
-          returnOrigins: cmd.returnOrigins === undefined ? p.returnOrigins : yield* checked(originsOf(cmd.returnOrigins)),
+          returnOrigins:
+            cmd.returnOrigins === undefined
+              ? p.returnOrigins
+              : yield* checked(originsOf(cmd.returnOrigins)),
         };
         const same =
           next.name === p.name &&
           next.logoUrl === p.logoUrl &&
           next.accentColor === p.accentColor &&
           next.returnOrigins.join("\n") === p.returnOrigins.join("\n");
-        return same ? [] : [new PartnerChanged(next)];
+        return same ? [] : [PartnerChanged.make(next)];
       }),
       ClosePartner: Effect.fn(function* (s, cmd) {
         yield* memberWith(managePartner, cmd.workspaceId);
         const p = yield* opened(s);
         const owned = Object.keys(p.customers).length;
-        if (owned > 0) return yield* new PartnerOwnsWorkspaces({ workspaces: owned });
-        return [new PartnerClosed()];
+        if (owned > 0) return yield* PartnerOwnsWorkspaces.make({ workspaces: owned });
+        return [PartnerClosed.make()];
       }),
       OffboardCustomer: Effect.fn(function* (s, cmd) {
         const p = yield* opened(s);
-        if (!(cmd.workspaceId in p.customers)) return yield* new CustomerNotFound({ workspaceId: cmd.workspaceId });
-        return [new CustomerOffboarded({ workspaceId: cmd.workspaceId })];
+        if (!(cmd.workspaceId in p.customers))
+          return yield* CustomerNotFound.make({ workspaceId: cmd.workspaceId });
+        return [CustomerOffboarded.make({ workspaceId: cmd.workspaceId })];
       }),
     },
     evolve: {
@@ -126,11 +155,17 @@ export class Partner extends Domain.Aggregate(
           returnOrigins: e.returnOrigins,
         })),
       PartnerClosed: (s) => ({ _tag: "Closed" as const, generation: generationOf(s) }),
-      CustomerAdded: (s, e) => whileOpen(s, (p) => ({ ...p, customers: { ...p.customers, [e.workspaceId]: e.externalId } })),
+      CustomerAdded: (s, e) =>
+        whileOpen(s, (p) => ({
+          ...p,
+          customers: { ...p.customers, [e.workspaceId]: e.externalId },
+        })),
       CustomerOffboarded: (s, e) =>
         whileOpen(s, (p) => ({
           ...p,
-          customers: Object.fromEntries(Object.entries(p.customers).filter(([id]) => id !== e.workspaceId)),
+          customers: Object.fromEntries(
+            Object.entries(p.customers).filter(([id]) => id !== e.workspaceId),
+          ),
         })),
     },
   },

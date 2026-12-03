@@ -10,7 +10,8 @@ const reserved = /[|{}@[\]()<>#\\*_~]/gu;
 // digits and underscores with a letter among them, as the composer counts.
 const hashtags = /(?<![\p{L}\p{N}_&#])#(?<tag>[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*)/gu;
 
-const escaped = (text: string): string => text.replaceAll(reserved, (character) => `\\${character}`);
+const escaped = (text: string): string =>
+  text.replaceAll(reserved, (character) => `\\${character}`);
 
 const plain = (text: string): string => {
   let written = "";
@@ -34,7 +35,11 @@ const isWordAt = (text: string, index: number) => {
 const isLowSurrogate = (unit: number) => unit >= 0xdc_00 && unit <= 0xdf_ff;
 
 const isWordBefore = (text: string, index: number) =>
-  index > 0 && isWordAt(text, index > 1 && isLowSurrogate(text.codePointAt(index - 1) ?? 0) ? index - 2 : index - 1);
+  index > 0 &&
+  isWordAt(
+    text,
+    index > 1 && isLowSurrogate(text.codePointAt(index - 1) ?? 0) ? index - 2 : index - 1,
+  );
 
 /**
  * Where `text` names the pages of `mentions`: each `@` followed by a
@@ -43,16 +48,29 @@ const isWordBefore = (text: string, index: number) =>
  */
 const mentionSpans = (text: string, mentions: ReadonlyArray<LinkedInMention>) => {
   const longestFirst = mentions
-    .filter(({ name, urn }) => organizationUrn.test(urn) && name.trim() !== "" && name === name.trim() && !/[\n\r]/u.test(name))
+    .filter(
+      ({ name, urn }) =>
+        organizationUrn.test(urn) &&
+        name.trim() !== "" &&
+        name === name.trim() &&
+        !/[\n\r]/u.test(name),
+    )
     .toSorted((left, right) => right.name.length - left.name.length);
-  const spans: Array<{ readonly start: number; readonly end: number; readonly mention: LinkedInMention }> = [];
+  const spans: Array<{
+    readonly start: number;
+    readonly end: number;
+    readonly mention: LinkedInMention;
+  }> = [];
   let from = 0;
   while (from < text.length) {
     const start = text.indexOf("@", from);
     if (start === -1) break;
     const mention = isWordBefore(text, start)
       ? undefined
-      : longestFirst.find(({ name }) => text.startsWith(name, start + 1) && !isWordAt(text, start + 1 + name.length));
+      : longestFirst.find(
+          ({ name }) =>
+            text.startsWith(name, start + 1) && !isWordAt(text, start + 1 + name.length),
+        );
     if (mention === undefined) {
       from = start + 1;
     } else {
@@ -70,7 +88,10 @@ const mentionSpans = (text: string, mentions: ReadonlyArray<LinkedInMention>) =>
  * text names (`@` and its full name, for the pages in `mentions`) as a
  * mention, `@[name](urn)`. An `@` that names no page stays plain text.
  */
-export const littleTextOf = (text: string, mentions: ReadonlyArray<LinkedInMention> = []): string => {
+export const littleTextOf = (
+  text: string,
+  mentions: ReadonlyArray<LinkedInMention> = [],
+): string => {
   let written = "";
   let from = 0;
   for (const { start, end, mention } of mentionSpans(text, mentions)) {

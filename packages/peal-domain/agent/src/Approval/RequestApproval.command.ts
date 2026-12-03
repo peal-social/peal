@@ -11,7 +11,10 @@ import { Change } from "./Change.ts";
  * that asked. Nothing is shown yet: the server reads first what the change
  * acts on, as the person may read it.
  */
-export class ApprovalRequested extends Domain.Event("ApprovalRequested", { approvalId: ApprovalId, change: Change }) {}
+export class ApprovalRequested extends Domain.Event("ApprovalRequested", {
+  approvalId: ApprovalId,
+  change: Change,
+}) {}
 
 /**
  * Ask the person to approve a change before it is made. Sent by the

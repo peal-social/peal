@@ -36,7 +36,14 @@ export type PeriodState = typeof PeriodState.Type;
 export const initialPeriod: PeriodState = {
   opened: false,
   closed: false,
-  meters: { assistantRequests: zero, assistantImages: zero, outboundMessages: zero, managedAds: zero, xApi: zero, posts: zero },
+  meters: {
+    assistantRequests: zero,
+    assistantImages: zero,
+    outboundMessages: zero,
+    managedAds: zero,
+    xApi: zero,
+    posts: zero,
+  },
 };
 
 /** The period with one meter's count replaced. */

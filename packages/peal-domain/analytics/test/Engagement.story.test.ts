@@ -16,17 +16,25 @@ describe("what the posts gained each day", () => {
     story(
       ...twoPostsRead,
       reader(),
-      Story.query(Engagement, { from: day("2026-11-19"), to: day("2026-11-21") }, {
-        days: [
-          { day: day("2026-11-19"), likes: 0, comments: 0, shares: 0, quotes: 0 },
-          { day: day("2026-11-20"), likes: 8, comments: 2, shares: 4, quotes: 0 },
-          { day: day("2026-11-21"), likes: 0, comments: 0, shares: 0, quotes: 0 },
-        ],
-      }),
+      Story.query(
+        Engagement,
+        { from: day("2026-11-19"), to: day("2026-11-21") },
+        {
+          days: [
+            { day: day("2026-11-19"), likes: 0, comments: 0, shares: 0, quotes: 0 },
+            { day: day("2026-11-20"), likes: 8, comments: 2, shares: 4, quotes: 0 },
+            { day: day("2026-11-21"), likes: 0, comments: 0, shares: 0, quotes: 0 },
+          ],
+        },
+      ),
       reader(otherWs),
-      Story.query(Engagement, { from: day("2026-11-20"), to: day("2026-11-20") }, {
-        days: [{ day: day("2026-11-20"), likes: 0, comments: 0, shares: 0, quotes: 0 }],
-      }),
+      Story.query(
+        Engagement,
+        { from: day("2026-11-20"), to: day("2026-11-20") },
+        {
+          days: [{ day: day("2026-11-20"), likes: 0, comments: 0, shares: 0, quotes: 0 }],
+        },
+      ),
     ),
   );
 
@@ -34,10 +42,10 @@ describe("what the posts gained each day", () => {
     story(
       reader(),
       Story.query(Engagement, { from: day("2026-11-20"), to: day("2026-11-19") }),
-      Story.rejected(new InvalidRange({ maxDays: 366 })),
+      Story.rejected(InvalidRange.make({ maxDays: 366 })),
       Story.provide(CurrentActor, member("ws-1", [])),
       Story.query(Engagement, { from: day("2026-11-19"), to: day("2026-11-20") }),
-      Story.rejected(new MissingPermission({ permission: "analytics:read" })),
+      Story.rejected(MissingPermission.make({ permission: "analytics:read" })),
     ),
   );
 
@@ -64,7 +72,7 @@ describe("the platforms this server counts", () => {
     story(
       Story.provide(CurrentActor, member("ws-1", [])),
       Story.query(CountedPlatforms, {}),
-      Story.rejected(new MissingPermission({ permission: "analytics:read" })),
+      Story.rejected(MissingPermission.make({ permission: "analytics:read" })),
     ),
   );
 });

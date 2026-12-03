@@ -28,7 +28,11 @@ const signUp = async (url: string, name: string) => {
   const response = await fetch(`${url}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { origin: originOf(url), "content-type": "application/json" },
-    body: JSON.stringify({ name, email: `${name}@example.test`, password: "synthetic-password-for-scripts" }),
+    body: JSON.stringify({
+      name,
+      email: `${name}@example.test`,
+      password: "synthetic-password-for-scripts",
+    }),
   });
   const body = (await response.json()) as { user?: { id?: string } };
   if (response.status !== 200 || body.user?.id === undefined) {
@@ -50,11 +54,8 @@ const signUp = async (url: string, name: string) => {
 export const asBrowser = (headers: Record<string, string>) =>
   Layer.effect(
     HttpClient.HttpClient,
-    Effect.map(
-      Effect.gen(function* () {
-        return yield* HttpClient.HttpClient;
-      }),
-      (client) => client.pipe(HttpClient.mapRequest(HttpClientRequest.setHeaders(headers))),
+    Effect.map(HttpClient.HttpClient, (client) =>
+      client.pipe(HttpClient.mapRequest(HttpClientRequest.setHeaders(headers))),
     ),
   ).pipe(Layer.provide(FetchHttpClient.layer));
 
@@ -93,7 +94,12 @@ export const openWorkspace = async (url: string, name: string, id: string): Prom
 };
 
 /** An API key `owner` issues in their workspace, holding `permissions`: its secret. */
-export const issueKey = async (url: string, owner: Owner, name: string, permissions: ReadonlyArray<string>) => {
+export const issueKey = async (
+  url: string,
+  owner: Owner,
+  name: string,
+  permissions: ReadonlyArray<string>,
+) => {
   const response = await fetch(`${url}/api/keys`, {
     method: "POST",
     headers: { ...owner.headers, "content-type": "application/json" },
@@ -101,7 +107,9 @@ export const issueKey = async (url: string, owner: Owner, name: string, permissi
   });
   const body = (await response.json()) as { key?: string };
   if (response.status !== 201 || body.key === undefined) {
-    throw new Error(`issuing a key answered ${response.status}: ${JSON.stringify({ ...body, key: undefined })}`);
+    throw new Error(
+      `issuing a key answered ${response.status}: ${JSON.stringify({ ...body, key: undefined })}`,
+    );
   }
   return body.key;
 };

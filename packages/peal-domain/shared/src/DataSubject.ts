@@ -24,5 +24,11 @@ export const soleWorkspaces = (subject: DataSubject): ReadonlyArray<WorkspaceId>
  * thing of a workspace they alone belong to, and elsewhere what they made
  * (`madeBy`, null for what no person made: an API key's, the server's).
  */
-export const isTheirs = (subject: DataSubject, workspaceId: string, madeBy: string | null): boolean =>
-  subject.workspaces.some((each) => each.workspaceId === workspaceId && (each.alone || madeBy === subject.userId));
+export const isTheirs = (
+  subject: DataSubject,
+  workspaceId: string,
+  madeBy: string | null,
+): boolean =>
+  subject.workspaces.some(
+    (each) => each.workspaceId === workspaceId && (each.alone || madeBy === subject.userId),
+  );

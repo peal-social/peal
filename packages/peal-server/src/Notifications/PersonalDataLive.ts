@@ -20,7 +20,10 @@ export const NotificationsPersonalDataLive = Layer.effect(
     return PersonalData.of({
       of: (subject) =>
         Effect.all({
-          notices: client.List.entries({ userId: subject.userId }, { headers: person.headers() }).pipe(Stream.runCollect),
+          notices: client.List.entries(
+            { userId: subject.userId },
+            { headers: person.headers() },
+          ).pipe(Stream.runCollect),
           // A person who never chose has the view's first state: the defaults.
           preferences: client.Choices.get(subject.userId, { headers: person.headers() }).pipe(
             Effect.map((choice) => choice ?? { email: defaultEmail, everyPost: false }),

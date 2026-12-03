@@ -25,12 +25,18 @@ export const signedText = (text: string, signature: string): string => {
 
 // The text without the signature under it, when it ends with it.
 const unsigned = (text: string, signature: string): string =>
-  settled(text).endsWith(settled(signature)) ? settled(text).slice(0, -settled(signature).length).trimEnd() : text;
+  settled(text).endsWith(settled(signature))
+    ? settled(text).slice(0, -settled(signature).length).trimEnd()
+    : text;
 
 // One part with the signature under its text, or under one social
 // account's own text there, which it gets from the part's text when it had
 // none.
-const signedPart = (part: Part, socialAccountId: SocialAccountId | undefined, signature: string): Part => {
+const signedPart = (
+  part: Part,
+  socialAccountId: SocialAccountId | undefined,
+  signature: string,
+): Part => {
   if (socialAccountId === undefined) return { ...part, text: signedText(part.text, signature) };
   const overrides = part.overrides ?? [];
   const own = overrides.find((each) => each.socialAccountId === socialAccountId);
@@ -39,12 +45,18 @@ const signedPart = (part: Part, socialAccountId: SocialAccountId | undefined, si
       ...part,
       overrides: overrides.map((each) =>
         each.socialAccountId === socialAccountId
-          ? { ...each, text: signedText(each.text.trim() === "" ? part.text : each.text, signature) }
+          ? {
+              ...each,
+              text: signedText(each.text.trim() === "" ? part.text : each.text, signature),
+            }
           : each,
       ),
     };
   }
-  return { ...part, overrides: [...overrides, { socialAccountId, text: signedText(part.text, signature) }] };
+  return {
+    ...part,
+    overrides: [...overrides, { socialAccountId, text: signedText(part.text, signature) }],
+  };
 };
 
 /**
@@ -52,7 +64,11 @@ const signedPart = (part: Part, socialAccountId: SocialAccountId | undefined, si
  * at its end): under the text for every social account, or under
  * `socialAccountId`'s own text.
  */
-export const signedContent = (content: Content, socialAccountId: SocialAccountId | undefined, signature: string): Content => ({
+export const signedContent = (
+  content: Content,
+  socialAccountId: SocialAccountId | undefined,
+  signature: string,
+): Content => ({
   ...content,
   parts: content.parts.map((part, index) =>
     index === content.parts.length - 1 ? signedPart(part, socialAccountId, signature) : part,
@@ -82,7 +98,11 @@ const defaultText = (saved: SavedState, scope: string): string | undefined =>
  *   workspace's when it has none of its own;
  * - a text that ends with its signature already is left as it is.
  */
-export const withDefaultSignatures = (content: Content, accounts: ReadonlyArray<SignedAccount>, saved: SavedState): Content => {
+export const withDefaultSignatures = (
+  content: Content,
+  accounts: ReadonlyArray<SignedAccount>,
+  saved: SavedState,
+): Content => {
   const last = content.parts.at(-1);
   if (last === undefined) return content;
   const general = defaultText(saved, "workspace");
@@ -96,7 +116,10 @@ export const withDefaultSignatures = (content: Content, accounts: ReadonlyArray<
     const signature = own ?? general;
     if (signature === undefined || (own === undefined && written === undefined)) continue;
     const base = written === undefined || written.text.trim() === "" ? last.text : written.text;
-    const text = signedText(own === undefined || general === undefined ? base : unsigned(base, general), signature);
+    const text = signedText(
+      own === undefined || general === undefined ? base : unsigned(base, general),
+      signature,
+    );
     if (written === undefined) overrides.push({ socialAccountId: account.socialAccountId, text });
     else overrides[index] = { ...written, text };
   }
@@ -116,5 +139,8 @@ export const textsChanged = (before: Content, after: Content): boolean =>
     if (was === undefined || was.text !== part.text) return true;
     const wasOwn = new Map((was.overrides ?? []).map((each) => [each.socialAccountId, each.text]));
     const own = part.overrides ?? [];
-    return wasOwn.size !== own.length || own.some((each) => wasOwn.get(each.socialAccountId) !== each.text);
+    return (
+      wasOwn.size !== own.length ||
+      own.some((each) => wasOwn.get(each.socialAccountId) !== each.text)
+    );
   });

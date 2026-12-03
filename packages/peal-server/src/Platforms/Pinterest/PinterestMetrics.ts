@@ -1,17 +1,24 @@
 import { getUserAccount } from "@distilled.cloud/pinterest";
-import { maxCount } from "peal-domain-analytics/Metrics";
-import { type PostFound, PutOff } from "peal-domain-analytics/Reader.external";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { maxCount } from "peal-domain-analytics/Metrics";
+import { type PostFound, PutOff } from "peal-domain-analytics/Reader.external";
 import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { answerAs } from "../SdkHttp.ts";
-import { type Failed, failedOfAnswer, notFound, onPinterest, pinAnalytics, tokenRefused } from "./PinterestApi.ts";
+import {
+  type Failed,
+  failedOfAnswer,
+  notFound,
+  onPinterest,
+  pinAnalytics,
+  tokenRefused,
+} from "./PinterestApi.ts";
 import { type PinterestSettings, pinterestSettings } from "./PinterestSettings.ts";
 
 // Pinterest's metrics: a Pin's analytics over the 90 days `pins/analytics`
@@ -30,17 +37,25 @@ const metricTypes = ["IMPRESSION", "SAVE", "TOTAL_COMMENTS", "TOTAL_REACTIONS"] 
 const Counts = Schema.Record(Schema.String, Schema.Number);
 const Analytics = Schema.Record(
   Schema.String,
-  Schema.Struct({ lifetime_metrics: Schema.optional(Schema.NullOr(Counts)), summary_metrics: Schema.optional(Schema.NullOr(Counts)) }),
+  Schema.Struct({
+    lifetime_metrics: Counts.pipe(Schema.NullOr, Schema.optional),
+    summary_metrics: Counts.pipe(Schema.NullOr, Schema.optional),
+  }),
 );
 const Counters = Schema.Struct({
-  follower_count: Schema.optional(Schema.NullOr(Schema.Number)),
-  following_count: Schema.optional(Schema.NullOr(Schema.Number)),
-  pin_count: Schema.optional(Schema.NullOr(Schema.Number)),
+  follower_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
+  following_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
+  pin_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
 });
 
-const countOf = (counts: Readonly<Record<string, number | undefined>> | null | undefined, name: string): number | null => {
+const countOf = (
+  counts: Readonly<Record<string, number | undefined>> | null | undefined,
+  name: string,
+): number | null => {
   const value = counts?.[name];
-  return value === undefined || !Number.isFinite(value) || value < 0 ? null : Math.min(Math.round(value), maxCount);
+  return value === undefined || !Number.isFinite(value) || value < 0
+    ? null
+    : Math.min(Math.round(value), maxCount);
 };
 
 export const pinterestMetrics = (settings: PinterestSettings) =>
@@ -48,7 +63,7 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
     const http = yield* PlatformHttp;
 
     /** Pinterest's own 401 is the token's; anything else that failed puts the read off. */
-    const putOff = (failed: Failed) => (tokenRefused(failed) ? new TokenRefused() : new PutOff());
+    const putOff = (failed: Failed) => (tokenRefused(failed) ? TokenRefused.make() : PutOff.make());
 
     const post = (call: ReadCall & { readonly platformPostId: string }) =>
       Effect.gen(function* () {
@@ -56,15 +71,21 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
         const today = yield* DateTime.now;
         const day = (at: DateTime.Utc) => DateTime.formatIsoDateUtc(at);
         // No answer says nothing of the Pin: the read is put off.
-        const answer = yield* pinAnalytics(http, settings, call.secret.accessToken, call.platformPostId, {
-          start_date: day(DateTime.subtractDuration(today, window)),
-          end_date: day(today),
-          metric_types: metricTypes,
-        }).pipe(Effect.mapError(() => new PutOff()));
+        const answer = yield* pinAnalytics(
+          http,
+          settings,
+          call.secret.accessToken,
+          call.platformPostId,
+          {
+            start_date: day(DateTime.subtractDuration(today, window)),
+            end_date: day(today),
+            metric_types: metricTypes,
+          },
+        ).pipe(Effect.mapError(() => PutOff.make()));
         if (answer.status !== 200) {
           const failed = failedOfAnswer(answer);
-          if (tokenRefused(failed)) return yield* new TokenRefused();
-          if (answer.status === 429 || answer.status >= 500) return yield* new PutOff();
+          if (tokenRefused(failed)) return yield* TokenRefused.make();
+          if (answer.status === 429 || answer.status >= 500) return yield* PutOff.make();
           return { _tag: notFound(failed) ? "Missing" : "Failed" } satisfies PostFound;
         }
         const splits = bodyAs(Analytics)(answer);
@@ -98,8 +119,17 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
           Effect.provideService(PlatformHttp, http),
         );
         const given = (value: number | null | undefined) =>
-          value === undefined || value === null || value < 0 ? null : Math.min(Math.round(value), maxCount);
-        return { counters: { followers: given(counters.follower_count), following: given(counters.following_count), posts: given(counters.pin_count) }, days: [] };
+          value === undefined || value === null || value < 0
+            ? null
+            : Math.min(Math.round(value), maxCount);
+        return {
+          counters: {
+            followers: given(counters.follower_count),
+            following: given(counters.following_count),
+            posts: given(counters.pin_count),
+          },
+          days: [],
+        };
       });
 
     const adapter: MetricsAdapter = { post, socialAccount };

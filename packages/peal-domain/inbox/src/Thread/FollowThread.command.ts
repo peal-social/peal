@@ -1,11 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { SocialAccountAdded } from "../Workspace/SocialAccountAdded.event.ts";
-import { ThreadAdded } from "../SocialAccount/ThreadAdded.event.ts";
 import { Platform } from "../Platform.ts";
+import { ThreadAdded } from "../SocialAccount/ThreadAdded.event.ts";
+import { SocialAccountAdded } from "../Workspace/SocialAccountAdded.event.ts";
 import { ThreadId } from "./Thread.id.ts";
 
 /**
@@ -48,5 +48,8 @@ export class FollowThread extends Domain.Command(
     events: [ThreadFollowed, ThreadAdded, SocialAccountAdded],
     reply: { followed: Schema.Boolean },
   },
-  { description: "Follows the comments of a post that went live on one social account, until its window ends." },
+  {
+    description:
+      "Follows the comments of a post that went live on one social account, until its window ends.",
+  },
 ) {}

@@ -3,11 +3,16 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type { FailureReason } from "peal-domain-assistant/Generation/Brief";
-import { GenerationRefused, Generators } from "peal-domain-assistant/Generation/Generators.external";
+import {
+  GenerationRefused,
+  Generators,
+} from "peal-domain-assistant/Generation/Generators.external";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 
 /** How the fake answers the next generations: made, or refused for a reason. */
-export type GeneratorMode = { readonly _tag: "make" } | { readonly _tag: "refuse"; readonly reason: FailureReason };
+export type GeneratorMode =
+  | { readonly _tag: "make" }
+  | { readonly _tag: "refuse"; readonly reason: FailureReason };
 
 /**
  * A video provider and slideshow composer that make nothing: each
@@ -24,7 +29,10 @@ export class FakeGenerators extends Context.Service<
 
 const FakeState = Layer.effect(
   FakeGenerators,
-  Effect.all({ mode: Ref.make<GeneratorMode>({ _tag: "make" }), calls: Ref.make<ReadonlyArray<string>>([]) }),
+  Effect.all({
+    mode: Ref.make<GeneratorMode>({ _tag: "make" }),
+    calls: Ref.make<ReadonlyArray<string>>([]),
+  }),
 );
 
 const overFake = Generators.toLayer(
@@ -35,7 +43,7 @@ const overFake = Generators.toLayer(
         Effect.gen(function* () {
           yield* Ref.update(fake.calls, (all) => [...all, generationId]);
           const mode = yield* Ref.get(fake.mode);
-          if (mode._tag === "refuse") return yield* new GenerationRefused({ reason: mode.reason });
+          if (mode._tag === "refuse") return yield* GenerationRefused.make({ reason: mode.reason });
           return { assetId: MediaAssetId.make(`generated-${generationId}`) };
         }),
     };

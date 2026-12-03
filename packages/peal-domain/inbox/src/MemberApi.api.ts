@@ -39,7 +39,16 @@ export class MemberApi extends Domain.Api(
     ],
     views: ["Handling", "Details", "PrivateReplies", "Messaging", "Applications", "Outbox"],
     streams: [],
-    queries: ["Threads", "Comments", "Matches", "Conversations", "Messages", "Automations", "Reviews", "Abilities"],
+    queries: [
+      "Threads",
+      "Comments",
+      "Matches",
+      "Conversations",
+      "Messages",
+      "Automations",
+      "Reviews",
+      "Abilities",
+    ],
   },
   {
     description:

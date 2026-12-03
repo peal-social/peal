@@ -1,14 +1,7 @@
-import * as Domain from "@alchemy.run/domain";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { Slug } from "peal-domain-access/Workspace/Slug.id";
-import { importIdOf } from "peal-domain-publishing/Import/Import.id";
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -17,6 +10,13 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { importIdOf } from "peal-domain-publishing/Import/Import.id";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
@@ -38,7 +38,12 @@ const settings = ConfigProvider.layer(
 );
 
 const served = () => {
-  const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outsideInMemory());
+  const host = hostPeal(
+    Domain.InMemory,
+    MemoryStores,
+    AuthLive(Memory(), { secret: inMemorySecret }),
+    outsideInMemory(),
+  );
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
@@ -48,7 +53,10 @@ const served = () => {
 
 const post = (path: string, headers: Record<string, string>, body: unknown) =>
   HttpClient.execute(
-    HttpClientRequest.post(path).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyJsonUnsafe(body)),
+    HttpClientRequest.post(path).pipe(
+      HttpClientRequest.setHeaders(headers),
+      HttpClientRequest.bodyJsonUnsafe(body),
+    ),
   ).pipe(Effect.orDie);
 
 const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
@@ -89,9 +97,14 @@ describe("a CSV import, through the server", () => {
           platformAccountId: "fake-import",
           handle: "@import@fake.invalid",
         });
-        const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* connected.json).pipe(Effect.orDie);
+        const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
+          yield* connected.json,
+        ).pipe(Effect.orDie);
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
-        yield* waitFor(socialAccounts.Access.get(socialAccountId), (state) => state?._tag === "Connected");
+        yield* waitFor(
+          socialAccounts.Access.get(socialAccountId),
+          (state) => state?._tag === "Connected",
+        );
 
         const publishing = yield* PublishingApi.Client;
         const at = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 2 }));
@@ -104,7 +117,9 @@ describe("a CSV import, through the server", () => {
         const options = { headers };
 
         // The dry run: every row answered, nothing made.
-        const checked = yield* publishing.CheckImport({ workspaceId, importKey, csv }, options).pipe(Effect.orDie);
+        const checked = yield* publishing
+          .CheckImport({ workspaceId, importKey, csv }, options)
+          .pipe(Effect.orDie);
         assert.strictEqual(checked.importId, importIdOf(workspaceId, importKey));
         assert.deepStrictEqual(
           checked.rows.map((row) => (row._tag === "Read" ? row.verdict.sendable : row._tag)),
@@ -113,16 +128,23 @@ describe("a CSV import, through the server", () => {
 
         // The import: accepted whole, then each row followed to its outcome.
         const imported = yield* publishing
-          .ImportPosts({ workspaceId, importKey, csv }, { ...options, commandId: `import:${importKey}`, consistency: "strong" })
+          .ImportPosts(
+            { workspaceId, importKey, csv },
+            { ...options, commandId: `import:${importKey}`, consistency: "strong" },
+          )
           .pipe(Effect.orDie);
         assert.deepStrictEqual(imported.reply, { importId: checked.importId, rows: 2 });
-        const progress = yield* waitFor(publishing.ImportProgress.get(checked.importId, options), (state) => state?._tag === "Accepted" && state.done);
+        const progress = yield* waitFor(
+          publishing.ImportProgress.get(checked.importId, options),
+          (state) => state?._tag === "Accepted" && state.done,
+        );
         assert.strictEqual(progress?._tag, "Accepted");
         if (progress?._tag !== "Accepted") return;
         const [first, second] = progress.outcomes;
         assert.strictEqual(first?._tag, "Sent");
         assert.strictEqual(second?._tag, "Refused");
-        if (second?._tag === "Refused") assert.strictEqual(second.rejection._tag, "UnknownSocialAccounts");
+        if (second?._tag === "Refused")
+          assert.strictEqual(second.rejection._tag, "UnknownSocialAccounts");
         if (first?._tag === "Sent") {
           const made = yield* publishing.Details.get(first.postId, options).pipe(Effect.orDie);
           assert.strictEqual(made?._tag === "Created" ? made.status._tag : made?._tag, "Scheduled");
@@ -134,7 +156,10 @@ describe("a CSV import, through the server", () => {
           .pipe(Effect.orDie);
         assert.deepStrictEqual(again.reply, imported.reply);
         const other = yield* publishing
-          .ImportPosts({ workspaceId, importKey, csv: `${csv}\n` }, { ...options, consistency: "strong" })
+          .ImportPosts(
+            { workspaceId, importKey, csv: `${csv}\n` },
+            { ...options, consistency: "strong" },
+          )
           .pipe(Effect.flip, Effect.orDie);
         assert.strictEqual(other._tag, "ImportKeyReused");
       }).pipe(Effect.provide(served())),

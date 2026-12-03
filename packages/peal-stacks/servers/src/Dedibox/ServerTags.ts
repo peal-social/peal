@@ -2,8 +2,8 @@ import * as Dedibox from "@distilled.cloud/scaleway/dedibox_v1";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
-import type { Providers } from "./Providers.ts";
 import * as Effect from "effect/Effect";
+import type { Providers } from "./Providers.ts";
 
 export interface ServerTagsProps {
   /** The server, by the hosting company's id. */
@@ -29,7 +29,13 @@ export interface ServerTagsAttributes {
  *
  * @resource
  */
-export interface ServerTags extends Resource<"Peal.Dedibox.ServerTags", ServerTagsProps, ServerTagsAttributes, never, Providers> {}
+export interface ServerTags extends Resource<
+  "Peal.Dedibox.ServerTags",
+  ServerTagsProps,
+  ServerTagsAttributes,
+  never,
+  Providers
+> {}
 
 export const ServerTags = Resource<ServerTags>("Peal.Dedibox.ServerTags");
 
@@ -62,7 +68,8 @@ export const ServerTagsProvider = () =>
       diff: Effect.fn(function* ({ news, olds }) {
         if (!isResolved(news)) return undefined;
         // Another server is another resource.
-        if (news.serverId !== olds.serverId || news.zone !== olds.zone) return { action: "replace" } as const;
+        if (news.serverId !== olds.serverId || news.zone !== olds.zone)
+          return { action: "replace" } as const;
         return undefined;
       }),
       reconcile: Effect.fn(function* ({ news, olds, output }) {
@@ -73,7 +80,11 @@ export const ServerTagsProvider = () =>
         const desired = desiredTags(observed, previous, news.tags);
         // Sync: write only when the list differs.
         if (!sameList(observed, desired)) {
-          yield* Dedibox.updateServerTags({ zone: news.zone, server_id: news.serverId, tags: [...desired] });
+          yield* Dedibox.updateServerTags({
+            zone: news.zone,
+            server_id: news.serverId,
+            tags: [...desired],
+          });
         }
         return { serverId: news.serverId, zone: news.zone, tags: [...news.tags] };
       }),
@@ -84,7 +95,11 @@ export const ServerTagsProvider = () =>
         if (observed === undefined) return;
         const remaining = desiredTags(observed, output.tags, []);
         if (!sameList(observed, remaining)) {
-          yield* Dedibox.updateServerTags({ zone: output.zone, server_id: output.serverId, tags: [...remaining] });
+          yield* Dedibox.updateServerTags({
+            zone: output.zone,
+            server_id: output.serverId,
+            tags: [...remaining],
+          });
         }
       }),
       // Tags are not resources the account lists: nothing to enumerate.

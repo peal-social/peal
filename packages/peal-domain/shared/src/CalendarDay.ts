@@ -12,4 +12,5 @@ export const calendarDayOf = (instant: DateTime.Utc): CalendarDay =>
   CalendarDay.make(DateTime.formatIsoDateUtc(instant));
 
 /** A calendar day as its first instant (UTC). */
-export const instantOf = (day: CalendarDay): DateTime.Utc => DateTime.makeUnsafe(`${day}T00:00:00Z`);
+export const instantOf = (day: CalendarDay): DateTime.Utc =>
+  DateTime.makeUnsafe(`${day}T00:00:00Z`);

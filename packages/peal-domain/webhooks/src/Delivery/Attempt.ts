@@ -23,12 +23,20 @@ export type Attempt = typeof Attempt.Type;
  * disabled or deleted before it got through (`endpointDisabled`), or its
  * secret or a header value no longer opens (`notConfigured`).
  */
-export const FailureReason = Schema.Literals(["exhausted", "gone", "endpointDisabled", "notConfigured"]);
+export const FailureReason = Schema.Literals([
+  "exhausted",
+  "gone",
+  "endpointDisabled",
+  "notConfigured",
+]);
 export type FailureReason = typeof FailureReason.Type;
 
 /** Where a delivery stands: waiting for its next attempt, through, or failed for good. */
 export const Status = Schema.Union([
-  Schema.TaggedStruct("Pending", { nextAttemptAt: Schema.NullOr(Schema.DateTimeUtc), retryInMillis: Schema.Int }),
+  Schema.TaggedStruct("Pending", {
+    nextAttemptAt: Schema.NullOr(Schema.DateTimeUtc),
+    retryInMillis: Schema.Int,
+  }),
   Schema.TaggedStruct("Succeeded", { at: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Failed", { at: Schema.DateTimeUtc, reason: FailureReason }),
 ]);
@@ -45,5 +53,9 @@ export const statusAfter = (number: number, at: DateTime.Utc, outcome: Outcome):
   const delay = number < maxAttempts ? retryDelays[number - 1] : undefined;
   return delay === undefined
     ? { _tag: "Failed", at, reason: "exhausted" }
-    : { _tag: "Pending", nextAttemptAt: DateTime.addDuration(at, delay), retryInMillis: Duration.toMillis(delay) };
+    : {
+        _tag: "Pending",
+        nextAttemptAt: DateTime.addDuration(at, delay),
+        retryInMillis: Duration.toMillis(delay),
+      };
 };

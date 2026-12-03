@@ -52,7 +52,7 @@ export const AutomationsLive = Automations.toLayer(
     const automations = yield* Automation;
     return Effect.fn(function* () {
       const actor = yield* memberActing(readInbox);
-      if (actor._tag !== "Member") return yield* new MissingPermission({ permission: readInbox });
+      if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
       const workspace = yield* workspaces.get(actor.workspaceId);
       const day = DateTime.formatIsoDateUtc(yield* DateTime.now);
       const rows: Array<AutomationRow> = [];

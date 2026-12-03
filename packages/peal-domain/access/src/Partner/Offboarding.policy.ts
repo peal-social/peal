@@ -16,7 +16,9 @@ import { Partner } from "./Partner.aggregate.ts";
 export class Offboarding extends Domain.Policy(
   "Offboarding",
   { from: Partner, on: [CustomerOffboarded] },
-  { description: "Deletes the workspace a partner offboarded, through the workspace's own erasure." },
+  {
+    description: "Deletes the workspace a partner offboarded, through the workspace's own erasure.",
+  },
 ) {}
 
 export const OffboardingLive = Offboarding.toLayer(
@@ -24,7 +26,7 @@ export const OffboardingLive = Offboarding.toLayer(
     const workspaces = yield* Workspace;
     return Effect.fn(function* ({ event }) {
       yield* workspaces
-        .send(new DeleteWorkspace({ workspaceId: event.workspaceId, name: "" }), {
+        .send(DeleteWorkspace.make({ workspaceId: event.workspaceId, name: "" }), {
           commandId: `offboard:${event.workspaceId}`,
         })
         .pipe(Effect.provideService(CurrentActor, system("Offboarding")), Effect.orDie);

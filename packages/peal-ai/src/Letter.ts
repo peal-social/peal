@@ -21,5 +21,7 @@ const decodeLetter = Schema.decodeUnknownOption(Schema.fromJsonString(Letter));
 /** The key a round is counted under: `conversation:<id>` or `request:<id>`, read from a message's text. */
 export const ownerOf = (text: string): Option.Option<string> =>
   Option.map(decodeLetter(text), (letter) =>
-    "conversationId" in letter ? `conversation:${letter.conversationId}` : `request:${letter.requestId}`,
+    "conversationId" in letter
+      ? `conversation:${letter.conversationId}`
+      : `request:${letter.requestId}`,
   );

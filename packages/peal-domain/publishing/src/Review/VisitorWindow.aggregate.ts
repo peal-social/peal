@@ -27,13 +27,18 @@ export const WindowKey = Schema.String.pipe(Schema.brand("WindowKey"));
 export type WindowKey = typeof WindowKey.Type;
 
 /** The address's ten minutes, then the link's hour, that a write of `window` counts in. */
-export const windowsOf = (addressDigest: string, linkId: LinkId, window: string): ReadonlyArray<WindowKey> => [
+export const windowsOf = (
+  addressDigest: string,
+  linkId: LinkId,
+  window: string,
+): ReadonlyArray<WindowKey> => [
   WindowKey.make(`address:${addressDigest}@${window}`),
   WindowKey.make(`link:${linkId}@${window.slice(0, 13)}`),
 ];
 
 /** The most writes a window takes, by its kind. */
-export const limitOf = (key: WindowKey): number => (key.startsWith("address:") ? maxWritesPerAddress : maxWritesPerLink);
+export const limitOf = (key: WindowKey): number =>
+  key.startsWith("address:") ? maxWritesPerAddress : maxWritesPerLink;
 
 /** A visitor wrote through a link (a comment, an approval, a request for changes). */
 export class WriteCounted extends Domain.Event("WriteCounted", {}) {}
@@ -56,5 +61,8 @@ export class VisitorWindow extends Domain.Aggregate(
       WriteCounted: (s) => ({ writes: s.writes + 1 }),
     },
   },
-  { description: "The writes one visitor's address made in ten minutes, or one link took in an hour." },
+  {
+    description:
+      "The writes one visitor's address made in ten minutes, or one link took in an hour.",
+  },
 ) {}

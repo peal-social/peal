@@ -17,7 +17,10 @@ export const maxDue = 1_000;
 export class Due extends Domain.Query(
   "Due",
   {
-    input: { before: Schema.DateTimeUtc, limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxDue })) },
+    input: {
+      before: Schema.DateTimeUtc,
+      limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxDue })),
+    },
     success: Schema.Array(DueRow),
     waitsFor: [Schedule],
   },

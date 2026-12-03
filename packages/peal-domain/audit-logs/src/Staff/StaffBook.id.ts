@@ -9,9 +9,9 @@ import { banRetentionYears, keptAsBans, staffRetentionDays } from "../Retention.
  * and their lifting, kept five years. A book goes whole when its kind's
  * retention ends.
  */
-export const StaffBook = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}(?:\.bans)?$/u)).pipe(
-  Schema.brand("StaffBook"),
-);
+export const StaffBook = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}(?:\.bans)?$/u),
+).pipe(Schema.brand("StaffBook"));
 export type StaffBook = typeof StaffBook.Type;
 
 const bansSuffix = ".bans";

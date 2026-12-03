@@ -1,6 +1,3 @@
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import type { Actor } from "peal-domain-shared/Actor";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -9,11 +6,14 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
 import { RateLimit } from "peal-contract/Authentication";
 import { RateLimited } from "peal-contract/Errors";
 import { rateCard } from "peal-contract/rate-card";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import type { Actor } from "peal-domain-shared/Actor";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Authenticator } from "../Auth/Authenticator.ts";
-import * as Option from "effect/Option";
 import { WorkspaceLimits } from "./WorkspaceLimits.ts";
 
 /**
@@ -50,7 +50,9 @@ export const MemoryRateWindows = Layer.sync(RateWindows, () => {
         const key = `${window.toISOString()}\u0000${subject}`;
         const count = (counts.get(key) ?? 0) + 1;
         // Only the current minute counts: earlier ones go as a new one starts.
-        if (count === 1) for (const old of counts.keys()) if (!old.startsWith(window.toISOString())) counts.delete(old);
+        if (count === 1)
+          for (const old of counts.keys())
+            if (!old.startsWith(window.toISOString())) counts.delete(old);
         counts.set(key, count);
         return count;
       }),
@@ -69,7 +71,9 @@ export const MemoryRateWindows = Layer.sync(RateWindows, () => {
 });
 
 /** `PEAL_API_REQUESTS_PER_MINUTE`: what each key and each application may send a minute (600). */
-export const requestsPerMinuteConfig = Config.Int("PEAL_API_REQUESTS_PER_MINUTE").pipe(Config.withDefault(600));
+export const requestsPerMinuteConfig = Config.Int("PEAL_API_REQUESTS_PER_MINUTE").pipe(
+  Config.withDefault(600),
+);
 
 /** Requests refused for the rate limit, by the kind of caller. Never the caller. */
 export const rateLimited = Metric.counter("peal.api.rate_limited", {
@@ -148,7 +152,9 @@ export const RateCounterLive = Layer.effect(
         }
         const read = yield* billing.Limits({ workspaceId, socialAccounts: 0 }).pipe(Effect.option);
         const free = read._tag === "Some" && read.value.standing === "free";
-        const limit = free ? Math.min(perMinute, rateCard.apiRequestsPerMinute.withoutPaymentMethod) : perMinute;
+        const limit = free
+          ? Math.min(perMinute, rateCard.apiRequestsPerMinute.withoutPaymentMethod)
+          : perMinute;
         if (limits.size > 10_000) limits.clear();
         limits.set(workspaceId, { limit, until: now + limitTtl });
         return limit;
@@ -166,7 +172,10 @@ export const RateCounterLive = Layer.effect(
           const count = yield* windows.take(subject, window);
           const reset = Math.ceil((window.getTime() + 60_000 - now) / 1000);
           if (count > limit) {
-            yield* Metric.update(Metric.withAttributes(rateLimited, { kind: subject.split(":")[0] ?? "unknown" }), 1);
+            yield* Metric.update(
+              Metric.withAttributes(rateLimited, { kind: subject.split(":")[0] ?? "unknown" }),
+              1,
+            );
           }
           return Option.some({ limit, count, reset });
         }),
@@ -189,12 +198,14 @@ export const RateLimitLive = Layer.effect(
     return (httpEffect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest;
-        const actor = yield* authenticator.authenticate(request.headers, { write: false }).pipe(Effect.option);
+        const actor = yield* authenticator
+          .authenticate(request.headers, { write: false })
+          .pipe(Effect.option);
         if (actor._tag === "None") return yield* httpEffect;
         const standing = yield* counter.count(actor.value);
         if (Option.isNone(standing)) return yield* httpEffect;
         const { limit, count, reset } = standing.value;
-        if (count > limit) return yield* new RateLimited({ limit, retryAfterSeconds: reset });
+        if (count > limit) return yield* RateLimited.make({ limit, retryAfterSeconds: reset });
         const response = yield* httpEffect;
         return HttpServerResponse.setHeaders(response, standingHeaders(standing.value));
       });

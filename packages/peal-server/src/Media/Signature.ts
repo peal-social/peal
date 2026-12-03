@@ -23,7 +23,8 @@ const declarable: Readonly<Record<Container, ReadonlyArray<ContentType>>> = {
   wav: ["audio/wav"],
 };
 
-const ascii = (bytes: Uint8Array, from: number, to: number): string => String.fromCodePoint(...bytes.subarray(from, to));
+const ascii = (bytes: Uint8Array, from: number, to: number): string =>
+  String.fromCodePoint(...bytes.subarray(from, to));
 
 const startsWith = (bytes: Uint8Array, signature: ReadonlyArray<number>) =>
   signature.every((byte, index) => bytes[index] === byte);
@@ -65,7 +66,8 @@ export const containerOf = (bytes: Uint8Array): Container | undefined => {
     return undefined;
   }
   if (ascii(bytes, 0, 5) === pdfHeader) return "pdf";
-  if (ascii(bytes, 4, 8) === "ftyp") return imageBrands.has(ascii(bytes, 8, 12)) ? undefined : "iso";
+  if (ascii(bytes, 4, 8) === "ftyp")
+    return imageBrands.has(ascii(bytes, 8, 12)) ? undefined : "iso";
   // An MP3 starts with its tag (`ID3`) or straight with a frame's sync bits.
   if (ascii(bytes, 0, 3) === "ID3") return "mp3";
   const [first, second] = bytes;

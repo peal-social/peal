@@ -10,6 +10,7 @@ export class SecondStepRequired extends Domain.Rejection(
   {},
   {
     httpApiStatus: 403,
-    description: "Two-step verification is required here: turn it on for your account, then sign in again.",
+    description:
+      "Two-step verification is required here: turn it on for your account, then sign in again.",
   },
 ) {}

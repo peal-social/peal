@@ -20,13 +20,22 @@ export class Usage extends Domain.View(
     evolve: {
       DayCounted: (s, e) => {
         const kind = e.regime;
-        return { ...s, [kind]: { ...s[kind], [e.workspaceId]: (s[kind][e.workspaceId] ?? 0) + e.units } };
+        return {
+          ...s,
+          [kind]: { ...s[kind], [e.workspaceId]: (s[kind][e.workspaceId] ?? 0) + e.units },
+        };
       },
       UnitsReturned: (s, e) => ({
         ...s,
-        daily: { ...s.daily, [e.workspaceId]: Math.max(0, (s.daily[e.workspaceId] ?? 0) - e.units) },
+        daily: {
+          ...s.daily,
+          [e.workspaceId]: Math.max(0, (s.daily[e.workspaceId] ?? 0) - e.units),
+        },
       }),
     },
   },
-  { description: "What a pool's day counted, by workspace: the quota, the metered requests and the own providers'." },
+  {
+    description:
+      "What a pool's day counted, by workspace: the quota, the metered requests and the own providers'.",
+  },
 ) {}

@@ -1,7 +1,5 @@
 import * as Schema from "effect/Schema";
-
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-
 import { PlatformName as PlatformSchema } from "./PlatformName.ts";
 import type { PlatformName as Platform } from "./PlatformName.ts";
 import { maxPostTextLength, measureText } from "./PostText.ts";
@@ -17,12 +15,9 @@ const nul = String.fromCodePoint(0);
 // one.
 const OptionTextSchema = Schema.String.check(
   Schema.isMaxLength(maxPostTextLength),
-  Schema.makeFilter(
-    (text: string) => !text.includes(nul) && text.isWellFormed(),
-    {
-      expected: "text without NUL characters or unpaired surrogates",
-    }
-  )
+  Schema.makeFilter((text: string) => !text.includes(nul) && text.isWellFormed(), {
+    expected: "text without NUL characters or unpaired surrogates",
+  }),
 );
 
 /** The longest title YouTube takes, in characters (code points). */
@@ -38,9 +33,8 @@ export const maxYouTubeTagsLength = 500;
 /** How YouTube counts a video's tags against `maxYouTubeTagsLength`. */
 export const youTubeTagsLength = (tags: readonly string[]): number =>
   tags.reduce(
-    (length, tag) =>
-      length + measureText(tag, "codePoints") + (tag.includes(" ") ? 2 : 0),
-    Math.max(tags.length - 1, 0)
+    (length, tag) => length + measureText(tag, "codePoints") + (tag.includes(" ") ? 2 : 0),
+    Math.max(tags.length - 1, 0),
   );
 
 // A file of the workspace's library, by its id, as the media model makes it.
@@ -55,10 +49,7 @@ export const maxYouTubeThumbnailByteSize = 8 * 1024 * 1024;
 /** The types a YouTube thumbnail may be. */
 export const youTubeThumbnailTypes = ["image/jpeg", "image/png"] as const;
 
-export const YouTubeLicenseSchema = Schema.Literals([
-  "youtube",
-  "creativeCommon",
-]).annotate({
+export const YouTubeLicenseSchema = Schema.Literals(["youtube", "creativeCommon"]).annotate({
   description:
     "Under which licence a YouTube video is published. `youtube`: the standard YouTube licence. `creativeCommon`: Creative Commons.",
   identifier: "YouTubeLicense",
@@ -66,11 +57,7 @@ export const YouTubeLicenseSchema = Schema.Literals([
 
 export type YouTubeLicense = typeof YouTubeLicenseSchema.Type;
 
-export const YouTubePrivacySchema = Schema.Literals([
-  "public",
-  "unlisted",
-  "private",
-]).annotate({
+export const YouTubePrivacySchema = Schema.Literals(["public", "unlisted", "private"]).annotate({
   description:
     "Who can watch a YouTube video. `public`: anyone. `unlisted`: anyone with its link. `private`: only the channel and the people it shares the video with.",
   identifier: "YouTubePrivacy",
@@ -98,8 +85,7 @@ export const YouTubeOptionsSchema = Schema.Struct({
       'The language of the title and the description, as a BCP 47 tag such as "en" or "pt-BR".',
   }),
   embeddable: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "Whether other sites may embed the video. YouTube decides when left out.",
+    description: "Whether other sites may embed the video. YouTube decides when left out.",
   }),
   license: Schema.optionalKey(YouTubeLicenseSchema).annotateKey({
     description:
@@ -110,8 +96,7 @@ export const YouTubeOptionsSchema = Schema.Struct({
       "Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule.",
   }),
   notifySubscribers: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "Whether the channel's subscribers are told about the video. True when left out.",
+    description: "Whether the channel's subscribers are told about the video. True when left out.",
   }),
   platform: platformTag("youtube"),
   privacy: Schema.optionalKey(YouTubePrivacySchema).annotateKey({
@@ -125,9 +110,7 @@ export const YouTubeOptionsSchema = Schema.Struct({
     description: "The day the video was recorded, as `2026-11-27`.",
   }),
   tags: Schema.optionalKey(
-    Schema.Array(OptionTextSchema).check(
-      Schema.isMaxLength(maxYouTubeTagsLength)
-    )
+    Schema.Array(OptionTextSchema).check(Schema.isMaxLength(maxYouTubeTagsLength)),
   ).annotateKey({
     description: `The video's tags, without commas: ${String(maxYouTubeTagsLength)} characters at most together, the commas between them counted, and the quotes YouTube puts around a tag with a space.`,
   }),
@@ -163,20 +146,17 @@ export const maxTikTokPhotoTitleLength = 90;
 
 export const TikTokOptionsSchema = Schema.Struct({
   aiGenerated: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "Labels the post as AI-generated content. False when left out.",
+    description: "Labels the post as AI-generated content. False when left out.",
   }),
   autoAddMusic: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "For a photo post: adds the music TikTok recommends. False when left out.",
+    description: "For a photo post: adds the music TikTok recommends. False when left out.",
   }),
   brandContent: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
       'A paid partnership with a third party, labelled "Paid partnership". Never with `privacyLevel` `SELF_ONLY`.',
   }),
   brandOrganic: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      'Promotes the creator\'s own business, labelled "Promotional content".',
+    description: 'Promotes the creator\'s own business, labelled "Promotional content".',
   }),
   commercialContent: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
@@ -187,15 +167,14 @@ export const TikTokOptionsSchema = Schema.Struct({
       "Turns comments off. Comments are off when left out, until the creator turns them on.",
   }),
   disableDuet: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "Turns Duets off. Duets are off when left out, until the creator turns them on.",
+    description: "Turns Duets off. Duets are off when left out, until the creator turns them on.",
   }),
   disableStitch: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
       "Turns Stitches off. Stitches are off when left out, until the creator turns them on.",
   }),
   photoCoverIndex: Schema.optionalKey(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   ).annotateKey({
     description:
       "For a photo post: the place of its cover among its photos, from 0. The first when left out.",
@@ -205,11 +184,10 @@ export const TikTokOptionsSchema = Schema.Struct({
   }),
   platform: platformTag("tiktok"),
   privacyLevel: Schema.optionalKey(TikTokPrivacyLevelSchema).annotateKey({
-    description:
-      "Who can see the post. Needed to schedule, with no default: the creator chooses.",
+    description: "Who can see the post. Needed to schedule, with no default: the creator chooses.",
   }),
   videoCoverTimestampMs: Schema.optionalKey(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   ).annotateKey({
     description:
       "For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out.",
@@ -237,15 +215,12 @@ export const PinterestOptionsSchema = Schema.Struct({
     description:
       "The id of a section of that board, as the `pinterestBoardSections` lookup answers it.",
   }),
-  coverSecond: Schema.optionalKey(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-  ).annotateKey({
+  coverSecond: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotateKey({
     description:
       "The second of a video its cover is taken at. 0, the first frame, when left out; the last frame when the video is shorter.",
   }),
   dominantColor: Schema.optionalKey(OptionTextSchema).annotateKey({
-    description:
-      'The colour Pinterest shows while the image loads, as "#6E7874".',
+    description: 'The colour Pinterest shows while the image loads, as "#6E7874".',
   }),
   link: Schema.optionalKey(OptionTextSchema).annotateKey({
     description: `Where people land when they click the Pin: an http or https address of ${String(maxPinterestLinkLength)} characters at most.`,
@@ -287,8 +262,7 @@ export const GoogleBusinessCallToActionSchema = Schema.Literals([
   identifier: "GoogleBusinessCallToAction",
 });
 
-export type GoogleBusinessCallToAction =
-  typeof GoogleBusinessCallToActionSchema.Type;
+export type GoogleBusinessCallToAction = typeof GoogleBusinessCallToActionSchema.Type;
 
 /**
  * The longest title of a Google Business Profile event or offer, in
@@ -304,11 +278,8 @@ export const googleBusinessLocalTimePattern =
   /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})T(?<hours>\d{2}):(?<minutes>\d{2})$/u;
 
 export const GoogleBusinessOptionsSchema = Schema.Struct({
-  callToAction: Schema.optionalKey(
-    GoogleBusinessCallToActionSchema
-  ).annotateKey({
-    description:
-      "The button under a standard post or an event. An offer shows Google's own.",
+  callToAction: Schema.optionalKey(GoogleBusinessCallToActionSchema).annotateKey({
+    description: "The button under a standard post or an event. An offer shows Google's own.",
   }),
   callToActionUrl: Schema.optionalKey(OptionTextSchema).annotateKey({
     description:
@@ -379,18 +350,14 @@ export const maxLinkedInMentionNameLength = 200;
 export const LinkedInMentionSchema = Schema.Struct({
   name: Schema.String.check(
     Schema.isMaxLength(maxLinkedInMentionNameLength),
-    Schema.makeFilter(
-      (text: string) => !text.includes(nul) && text.isWellFormed(),
-      {
-        expected: "text without NUL characters or unpaired surrogates",
-      }
-    )
+    Schema.makeFilter((text: string) => !text.includes(nul) && text.isWellFormed(), {
+      expected: "text without NUL characters or unpaired surrogates",
+    }),
   ).annotateKey({
     description: `The page's full name, exactly as the \`linkedinOrganizations\` lookup answers it, ${String(maxLinkedInMentionNameLength)} UTF-16 code units at most.`,
   }),
   urn: Schema.String.check(Schema.isMaxLength(64)).annotateKey({
-    description:
-      "The page's URN, `urn:li:organization:<id>`, 64 characters at most.",
+    description: "The page's URN, `urn:li:organization:<id>`, 64 characters at most.",
   }),
 }).annotate({
   description:
@@ -417,9 +384,7 @@ export const LinkedInOptionsSchema = Schema.Struct({
     description: `The address of a link the post shows, ${String(maxLinkedInLinkUrlLength)} characters at most.`,
   }),
   mentions: Schema.optionalKey(
-    Schema.Array(LinkedInMentionSchema).check(
-      Schema.isMaxLength(maxLinkedInMentions)
-    )
+    Schema.Array(LinkedInMentionSchema).check(Schema.isMaxLength(maxLinkedInMentions)),
   ).annotateKey({
     description: `The company pages the post names, ${String(maxLinkedInMentions)} at most.`,
   }),
@@ -442,15 +407,13 @@ export type LinkedInOptions = typeof LinkedInOptionsSchema.Type;
  */
 export const maxMastodonContentWarningLength = 500;
 
-export const MastodonVisibilitySchema = Schema.Literals([
-  "public",
-  "unlisted",
-  "private",
-]).annotate({
-  description:
-    "Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the social account's followers. A private mention (`direct`) is not offered.",
-  identifier: "MastodonVisibility",
-});
+export const MastodonVisibilitySchema = Schema.Literals(["public", "unlisted", "private"]).annotate(
+  {
+    description:
+      "Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the social account's followers. A private mention (`direct`) is not offered.",
+    identifier: "MastodonVisibility",
+  },
+);
 
 export type MastodonVisibility = typeof MastodonVisibilitySchema.Type;
 
@@ -459,8 +422,7 @@ export const MastodonQuotePolicySchema = Schema.Literals([
   "followers",
   "nobody",
 ]).annotate({
-  description:
-    "Who may quote a Mastodon post: anyone, the social account's followers, or nobody.",
+  description: "Who may quote a Mastodon post: anyone, the social account's followers, or nobody.",
   identifier: "MastodonQuotePolicy",
 });
 
@@ -510,11 +472,7 @@ export const BlueskyContentLabelSchema = Schema.Literals([
 
 export type BlueskyContentLabel = typeof BlueskyContentLabelSchema.Type;
 
-export const BlueskyRepliesSchema = Schema.Literals([
-  "everyone",
-  "nobody",
-  "limited",
-]).annotate({
+export const BlueskyRepliesSchema = Schema.Literals(["everyone", "nobody", "limited"]).annotate({
   description:
     "Who may reply to a Bluesky thread: `everyone`, `nobody`, or those its `reply…` options name (`limited`).",
   identifier: "BlueskyReplies",
@@ -531,9 +489,7 @@ export const BlueskyOptionsSchema = Schema.Struct({
       "Keeps each part from being quoted. False when left out. Needs the social account to have granted its scope.",
   }),
   languages: Schema.optionalKey(
-    Schema.Array(OptionTextSchema).check(
-      Schema.isMaxLength(maxBlueskyLanguages)
-    )
+    Schema.Array(OptionTextSchema).check(Schema.isMaxLength(maxBlueskyLanguages)),
   ).annotateKey({
     description: `The languages of the text: ${String(maxBlueskyLanguages)} BCP 47 tags at most, as "en" or "pt-BR".`,
   }),
@@ -546,12 +502,10 @@ export const BlueskyOptionsSchema = Schema.Struct({
     description: "With `replies` `limited`: the author's followers may reply.",
   }),
   replyFollowing: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "With `replies` `limited`: the social accounts the author follows may reply.",
+    description: "With `replies` `limited`: the social accounts the author follows may reply.",
   }),
   replyMentioned: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "With `replies` `limited`: the social accounts the post mentions may reply.",
+    description: "With `replies` `limited`: the social accounts the post mentions may reply.",
   }),
 }).annotate({
   description:
@@ -618,21 +572,17 @@ export type XReplySettings = typeof XReplySettingsSchema.Type;
 
 export const XOptionsSchema = Schema.Struct({
   communityId: Schema.optionalKey(OptionTextSchema).annotateKey({
-    description:
-      "The id of the community the post goes to, as X gives it: digits.",
+    description: "The id of the community the post goes to, as X gives it: digits.",
   }),
   madeWithAi: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "Discloses AI-generated media, on each part with media. False when left out.",
+    description: "Discloses AI-generated media, on each part with media. False when left out.",
   }),
   paidPartnership: Schema.optionalKey(Schema.Boolean).annotateKey({
-    description:
-      "Labels every part of the post as a paid promotion. False when left out.",
+    description: "Labels every part of the post as a paid promotion. False when left out.",
   }),
   platform: platformTag("x"),
   replySettings: Schema.optionalKey(XReplySettingsSchema).annotateKey({
-    description:
-      "Who may reply to the post besides its author. Everyone when left out.",
+    description: "Who may reply to the post besides its author. Everyone when left out.",
   }),
   shareWithFollowers: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
@@ -658,10 +608,7 @@ export const maxInstagramCoverByteSize = 8 * 1024 * 1024;
 /** The types an Instagram reel's cover may be. */
 export const instagramCoverTypes = ["image/jpeg"] as const;
 
-export const InstagramTrialReelSchema = Schema.Literals([
-  "manual",
-  "performance",
-]).annotate({
+export const InstagramTrialReelSchema = Schema.Literals(["manual", "performance"]).annotate({
   description:
     "How an Instagram trial reel graduates to the social account's followers: by hand (`manual`), or by its performance.",
   identifier: "InstagramTrialReel",
@@ -669,10 +616,7 @@ export const InstagramTrialReelSchema = Schema.Literals([
 
 export type InstagramTrialReel = typeof InstagramTrialReelSchema.Type;
 
-export const InstagramFormatSchema = Schema.Literals([
-  "feed",
-  "story",
-]).annotate({
+export const InstagramFormatSchema = Schema.Literals(["feed", "story"]).annotate({
   description:
     "What kind of post goes out on an Instagram account: a `feed` post, a post of one video being a reel, or a `story`.",
   identifier: "InstagramFormat",
@@ -685,9 +629,7 @@ export const InstagramOptionsSchema = Schema.Struct({
     description: `For a reel: the name of its audio, on one line, ${String(maxInstagramAudioNameLength)} characters at most. Instagram lets it be renamed once.`,
   }),
   collaborators: Schema.optionalKey(
-    Schema.Array(OptionTextSchema).check(
-      Schema.isMaxLength(maxInstagramCollaborators)
-    )
+    Schema.Array(OptionTextSchema).check(Schema.isMaxLength(maxInstagramCollaborators)),
   ).annotateKey({
     description: `The usernames of other social accounts invited to co-author the post, ${String(maxInstagramCollaborators)} at most. Each receives an invitation, so set it only for social accounts the user named.`,
   }),
@@ -703,12 +645,12 @@ export const InstagramOptionsSchema = Schema.Struct({
     description:
       "For a reel: shows it in the feed too, besides the Reels tab. Instagram decides when left out.",
   }),
-  thumbOffsetMs: Schema.optionalKey(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-  ).annotateKey({
-    description:
-      "For a reel: the frame used as its cover, in milliseconds from its start. The first frame when left out.",
-  }),
+  thumbOffsetMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotateKey(
+    {
+      description:
+        "For a reel: the frame used as its cover, in milliseconds from its start. The first frame when left out.",
+    },
+  ),
   trialReel: Schema.optionalKey(InstagramTrialReelSchema).annotateKey({
     description:
       "Makes the reel a trial reel, shared with non-followers first, and says how it graduates.",
@@ -724,11 +666,7 @@ export type InstagramOptions = typeof InstagramOptionsSchema.Type;
 /** The longest title of a Facebook Page's video: Peal's ceiling. */
 export const maxFacebookVideoTitleLength = 255;
 
-export const FacebookFormatSchema = Schema.Literals([
-  "feed",
-  "story",
-  "reel",
-]).annotate({
+export const FacebookFormatSchema = Schema.Literals(["feed", "story", "reel"]).annotate({
   description:
     "What kind of post goes out on a Facebook Page: a `feed` post, a `story`, or a `reel`.",
   identifier: "FacebookFormat",
@@ -759,10 +697,7 @@ export type FacebookOptions = typeof FacebookOptionsSchema.Type;
  * counts a content warning with it, the warning then the text, on every
  * part.
  */
-export const countedText = (
-  text: string,
-  options: TargetOptions | undefined
-): string =>
+export const countedText = (text: string, options: TargetOptions | undefined): string =>
   options?.platform === "mastodon" && options.contentWarning !== undefined
     ? `${options.contentWarning}${text}`
     : text;
@@ -868,5 +803,6 @@ export type OptionsPlatform = TargetOptions["platform"];
 const isOptions = Schema.is(TargetOptionsSchema);
 
 /** The platforms that take options, in the platforms' order. */
-export const optionsPlatforms: readonly Platform[] =
-  PlatformSchema.literals.filter((platform) => isOptions({ platform }));
+export const optionsPlatforms: readonly Platform[] = PlatformSchema.literals.filter((platform) =>
+  isOptions({ platform }),
+);

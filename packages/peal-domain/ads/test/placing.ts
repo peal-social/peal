@@ -1,11 +1,11 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import type { Outcome, Step } from "../src/Boost/BoostState.ts";
 import { BoostFailed } from "../src/Boost/BoostFailed.event.ts";
+import type { Outcome, Step } from "../src/Boost/BoostState.ts";
 import type { FailureReason } from "../src/Boost/BoostState.ts";
 import { CommitmentAdjusted } from "../src/Ceiling/CommitmentAdjusted.event.ts";
-import { AccountChecked } from "../src/Placement/CheckAccount.command.ts";
 import { CallStarted } from "../src/Placement/CallStarted.event.ts";
+import { AccountChecked } from "../src/Placement/CheckAccount.command.ts";
 import { CallEnded } from "../src/Placement/EndCall.command.ts";
 import { type AccountFacts, Network, type ObjectKind } from "../src/Placement/Network.external.ts";
 import { Placement } from "../src/Placement/Placement.saga.ts";
@@ -53,7 +53,7 @@ export const facts = (changes: Partial<AccountFacts> = {}): AccountFacts => ({
   ...changes,
 });
 
-export const noCap = new AccountChecked({ cap: { spendCap: null, amountSpent: null } });
+export const noCap = AccountChecked.make({ cap: { spendCap: null, amountSpent: null } });
 
 /** Publishing holds the post for the boost. */
 export const held = [
@@ -67,21 +67,35 @@ export const held = [
 
 /** The network describes the account. */
 export const described = (value: AccountFacts = facts()) =>
-  [Story.call(Network.describe, { networkAccountId: metaAccount }), Story.succeed(Network.describe, value)] as const;
+  [
+    Story.call(Network.describe, { networkAccountId: metaAccount }),
+    Story.succeed(Network.describe, value),
+  ] as const;
 
 /** The post is held and the account read, as every attempt starts; the first time, the check is recorded. */
 export const opened = (first = true) =>
   [...held, ...described(), ...(first ? [Story.then(one, noCap)] : [])] as const;
 
-export const started = (seq: number, step: Step) => new CallStarted({ seq, step });
-export const ended = (seq: number, outcome: Outcome) => new CallEnded({ seq, outcome });
+export const started = (seq: number, step: Step) => CallStarted.make({ seq, step });
+export const ended = (seq: number, outcome: Outcome) => CallEnded.make({ seq, outcome });
 export const done = (objectId: string | null): Outcome => ({ _tag: "Done", objectId });
 export const found = (objectId: string | null): Outcome => ({ _tag: "Found", objectId });
 
 /** Make one object: recorded, sent, made. */
-export const made = (seq: number, step: Step, object: ObjectKind, objectId: string, parentId: string | null) =>
+export const made = (
+  seq: number,
+  step: Step,
+  object: ObjectKind,
+  objectId: string,
+  parentId: string | null,
+) =>
   [
-    Story.call(Network.create, { networkAccountId: metaAccount, boostId: boostId(1), object, parentId }),
+    Story.call(Network.create, {
+      networkAccountId: metaAccount,
+      boostId: boostId(1),
+      object,
+      parentId,
+    }),
     Story.succeed(Network.create, { objectId }),
     Story.then(one, started(seq, step), ended(seq, done(objectId))),
   ] as const;
@@ -122,16 +136,25 @@ export const builtHistory = [
 /** A failed boost's commitment is let go (unless the step that failed it did), and its post too. */
 export const letGo = (alreadyLetGo = false) =>
   [
-    ...(alreadyLetGo ? [] : [Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 0, standing: "closed" }))]),
+    ...(alreadyLetGo
+      ? []
+      : [
+          Story.then(
+            ceiling,
+            CommitmentAdjusted.make({ boostId: boostId(1), committed: 0, standing: "closed" }),
+          ),
+        ]),
     Story.call(Posts.release, { boostId: boostId(1) }),
     Story.succeed(Posts.release, undefined),
   ] as const;
 
-export const boostFailed = (reason: FailureReason, code: string | null = null) => new BoostFailed({ reason, code });
+export const boostFailed = (reason: FailureReason, code: string | null = null) =>
+  BoostFailed.make({ reason, code });
 
 /**
  * The id the engine gives the `n`th command a saga's step sends when the
  * step names none: the saga's name in its model, its run's key, the step's
  * name and the command's position, counted again on every run of the step.
  */
-export const stepCommandId = (saga: string, key: string, step: string, n: number) => `Ads/${saga}/${key}/${step}/${n}`;
+export const stepCommandId = (saga: string, key: string, step: string, n: number) =>
+  `Ads/${saga}/${key}/${step}/${n}`;

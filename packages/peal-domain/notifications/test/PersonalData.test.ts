@@ -11,11 +11,15 @@ import { defaultEmail } from "../src/Preferences/Email.ts";
 // notices and choices, never another person's. Synthetic ids.
 
 const person = UserId.make("user-copy");
-const none = Schema.decodeUnknownSync(Choice)({ email: defaultEmail, everyPost: false });
-const notice = Schema.decodeUnknownSync(Schema.toCodecJson(Row))({
+const none = Schema.decodeSync(Choice)({ email: defaultEmail, everyPost: false });
+const notice = Schema.decodeSync(Schema.toCodecJson(Row))({
   noticeId: "notice-1",
   workspaceId: "ws-1",
-  kind: { _tag: "PostApprovalRequested", postId: "post-1", scheduledAt: "2026-11-21T09:00:00.000Z" },
+  kind: {
+    _tag: "PostApprovalRequested",
+    postId: "post-1",
+    scheduledAt: "2026-11-21T09:00:00.000Z",
+  },
   issuedAt: "2026-11-20T09:00:00.000Z",
   read: false,
 });
@@ -31,7 +35,10 @@ describe("the notifications' part of a person's copy", () => {
       assert.deepStrictEqual(someone, { notices: [], preferences: none });
     }).pipe(
       Effect.provide(
-        memoryPersonalData({ [person]: { notices: [notice], preferences: { ...none, everyPost: true } } }, none),
+        memoryPersonalData(
+          { [person]: { notices: [notice], preferences: { ...none, everyPost: true } } },
+          none,
+        ),
       ),
     ),
   );

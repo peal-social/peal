@@ -18,14 +18,18 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import type { CallRefusal, ChangeCall, File, Grant, Outcome, PlatformAdapter, PublishCall, ReplyCall } from "../Adapter.ts";
+import type {
+  CallRefusal,
+  ChangeCall,
+  File,
+  Grant,
+  Outcome,
+  PlatformAdapter,
+  PublishCall,
+  ReplyCall,
+} from "../Adapter.ts";
 import { CallNotes } from "../CallNotes.ts";
 import { MediaFiles } from "../MediaFiles.ts";
-import { ContentRefused } from "../Refusal/ContentRefused.ts";
-import { MediaRefused } from "../Refusal/MediaRefused.ts";
-import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { Unavailable } from "../Refusal/Unavailable.ts";
-import { PlatformHttp } from "../PlatformHttp.ts";
 import { facebookLogin, type Page, pictureOf } from "../Meta/FacebookLogin.ts";
 import {
   appSecretProof,
@@ -52,6 +56,11 @@ import {
   Succeeded,
   versioned,
 } from "../Meta/Graph.ts";
+import { PlatformHttp } from "../PlatformHttp.ts";
+import { ContentRefused } from "../Refusal/ContentRefused.ts";
+import { MediaRefused } from "../Refusal/MediaRefused.ts";
+import { TokenRefused } from "../Refusal/TokenRefused.ts";
+import { Unavailable } from "../Refusal/Unavailable.ts";
 
 // Facebook Pages, through Facebook Login on Meta's main app, from the Pages
 // API's "Posts" page, the Page Feed, Photos and Videos references, the
@@ -70,10 +79,17 @@ import {
 // what the note names, and `Unknown` when nothing tells.
 
 /** The permissions posting on a Page needs. */
-export const facebookScopes = ["pages_show_list", "pages_read_engagement", "pages_manage_posts"] as const;
+export const facebookScopes = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_posts",
+] as const;
 
 /** Reading a Page's comments, and answering and hiding them. */
-export const facebookCommentScopes = ["pages_read_user_content", "pages_manage_engagement"] as const;
+export const facebookCommentScopes = [
+  "pages_read_user_content",
+  "pages_manage_engagement",
+] as const;
 
 /** Reading and answering the Page's messages, and following their events. */
 export const facebookMessageScopes = ["pages_messaging", "pages_manage_metadata"] as const;
@@ -92,7 +108,13 @@ export interface FacebookSettings {
 
 // Facebook takes these images (JPEG, BMP, PNG, GIF, TIFF on the Photos
 // reference) and videos; the platform rules refuse others before.
-const formats: ReadonlySet<string> = new Set(["image/gif", "image/jpeg", "image/png", "video/mp4", "video/quicktime"]);
+const formats: ReadonlySet<string> = new Set([
+  "image/gif",
+  "image/jpeg",
+  "image/png",
+  "video/mp4",
+  "video/quicktime",
+]);
 
 /** A Page's post's address, from its id. */
 const permalinkOf = (postId: string) => `https://www.facebook.com/${encodeURIComponent(postId)}`;
@@ -121,7 +143,9 @@ const Comments = Schema.Struct({
   ),
 });
 const Stories = Schema.Struct({
-  data: Schema.Array(Schema.Struct({ post_id: Schema.optional(IdText), media_id: Schema.optional(IdText) })),
+  data: Schema.Array(
+    Schema.Struct({ post_id: Schema.optional(IdText), media_id: Schema.optional(IdText) }),
+  ),
 });
 const Phase = Schema.Struct({ status: Schema.optional(Schema.String) });
 const VideoStatus = Schema.Struct({
@@ -129,7 +153,12 @@ const VideoStatus = Schema.Struct({
     Schema.Struct({
       video_status: Schema.optional(Schema.String),
       uploading_phase: Schema.optional(Phase),
-      processing_phase: Schema.optional(Schema.Struct({ status: Schema.optional(Schema.String), error: Schema.optional(Schema.Unknown) })),
+      processing_phase: Schema.optional(
+        Schema.Struct({
+          status: Schema.optional(Schema.String),
+          error: Schema.optional(Schema.Unknown),
+        }),
+      ),
       publishing_phase: Schema.optional(Phase),
     }),
   ),
@@ -144,14 +173,22 @@ const isDone = (status: string | undefined) => status === "complete" || status =
 const processingFailed = (found: VideoStatus) => {
   const status = found.status;
   const processing = status?.processing_phase;
-  return status?.video_status === "error" || processing?.status === "error" || (processing?.error !== undefined && processing.error !== null);
+  return (
+    status?.video_status === "error" ||
+    processing?.status === "error" ||
+    (processing?.error !== undefined && processing.error !== null)
+  );
 };
 
 /** What a call notes before its visible request: the format, and the video or photo that request publishes. */
 const Note = Schema.fromJsonString(
   Schema.Union([
     Schema.Struct({ step: Schema.Literal("feed") }),
-    Schema.Struct({ step: Schema.Literal("finish"), videoId: Schema.String, format: Schema.Literals(["reel", "story"]) }),
+    Schema.Struct({
+      step: Schema.Literal("finish"),
+      videoId: Schema.String,
+      format: Schema.Literals(["reel", "story"]),
+    }),
     Schema.Struct({ step: Schema.Literal("photoStory"), photoId: Schema.String }),
   ]),
 );
@@ -165,38 +202,65 @@ export const facebookAdapter = (settings: FacebookSettings) =>
     const polling = settings.polling ?? defaultPolling;
     const { app, hosts } = settings;
 
-    const asPage = (secret: Secret): As => ({ token: secret.accessToken, origin: hosts.facebookGraph, proofOf: app });
+    const asPage = (secret: Secret): As => ({
+      token: secret.accessToken,
+      origin: hosts.facebookGraph,
+      proofOf: app,
+    });
     const pageOf = (secret: Secret) =>
-      secret.account === undefined ? Effect.fail(new TokenRefused()) : Effect.succeed(secret.account.id);
+      secret.account === undefined
+        ? Effect.fail(TokenRefused.make())
+        : Effect.succeed(secret.account.id);
 
     /** One SDK call as the Page. */
     const call = <A, E extends { readonly _tag: string }>(
       secret: Secret,
       effect: Effect.Effect<A, E, MetaBusinessOpContext>,
       timeout?: Duration.Input,
-    ) => effect.pipe(graph(asPage(secret), timeout === undefined ? {} : { timeout }), Effect.provideService(PlatformHttp, http));
+    ) =>
+      effect.pipe(
+        graph(asPage(secret), timeout === undefined ? {} : { timeout }),
+        Effect.provideService(PlatformHttp, http),
+      );
 
-    const noted = (key: string, note: Note) => notes.note(key, Schema.encodeSync(Note)(note));
+    const noted = (key: string, note: Note) =>
+      Schema.encodeEffect(Note)(note).pipe(
+        Effect.orDie,
+        Effect.flatMap((text) => notes.note(key, text)),
+      );
 
     const fileOf = (publishCall: PublishCall, index: number) =>
       Effect.gen(function* () {
         const attached = publishCall.media[index];
-        if (attached === undefined) return yield* new MediaRefused({ code: "mediaUnavailable" });
-        const file = yield* files.deliver({ workspaceId: publishCall.workspaceId, assetId: attached.assetId });
-        if (!formats.has(file.contentType)) return yield* new MediaRefused({ code: "unsupportedType" });
+        if (attached === undefined) return yield* MediaRefused.make({ code: "mediaUnavailable" });
+        const file = yield* files.deliver({
+          workspaceId: publishCall.workspaceId,
+          assetId: attached.assetId,
+        });
+        if (!formats.has(file.contentType))
+          return yield* MediaRefused.make({ code: "unsupportedType" });
         return { file, altText: attached.altText };
       });
 
     const optionsOf = (publishCall: PublishCall) =>
       publishCall.options?.platform === "facebook" ? publishCall.options : undefined;
 
-    const liveAs = (postId: string): Outcome => ({ _tag: "Live", platformPostId: postId, permalink: permalinkOf(postId) });
+    const liveAs = (postId: string): Outcome => ({
+      _tag: "Live",
+      platformPostId: postId,
+      permalink: permalinkOf(postId),
+    });
 
     /** A photo uploaded unpublished: shown nowhere, deleted by Facebook after a day unless a post attaches it. */
     const unpublishedPhoto = (secret: Secret, pageId: string, file: File, altText: string) =>
       call(
         secret,
-        createPagePhotos({ page_id: pageId, url: file.download.url, published: false, ...(altText.trim() === "" ? {} : { alt_text_custom: altText }) }),
+        createPagePhotos({
+          page_id: pageId,
+          url: file.download.url,
+          published: false,
+          ...(altText.trim() === "" ? {} : { alt_text_custom: altText }),
+        }),
         Duration.minutes(2),
       ).pipe(
         Effect.flatMap(decoded(Photo)),
@@ -227,7 +291,9 @@ export const facebookAdapter = (settings: FacebookSettings) =>
           return yield* commit(
             idempotencyKey,
             { step: "feed" },
-            call(secret, createPageFeed({ page_id: pageId, ...message })).pipe(Effect.flatMap(decoded(Made))),
+            call(secret, createPageFeed({ page_id: pageId, ...message })).pipe(
+              Effect.flatMap(decoded(Made)),
+            ),
             ({ id }) => Effect.succeed(liveAs(idText(id))),
           );
         }
@@ -271,7 +337,7 @@ export const facebookAdapter = (settings: FacebookSettings) =>
         const photos: Array<string> = [];
         for (let index = 0; index < media.length; index += 1) {
           const { file, altText } = yield* fileOf(publishCall, index);
-          if (file.kind === "video") return yield* new ContentRefused({ code: "mixedMedia" });
+          if (file.kind === "video") return yield* ContentRefused.make({ code: "mixedMedia" });
           photos.push(yield* unpublishedPhoto(secret, pageId, file, altText));
         }
         return yield* commit(
@@ -279,7 +345,11 @@ export const facebookAdapter = (settings: FacebookSettings) =>
           { step: "feed" },
           call(
             secret,
-            createPageFeed({ page_id: pageId, ...message, attached_media: photos.map((photo) => ({ media_fbid: photo })) }),
+            createPageFeed({
+              page_id: pageId,
+              ...message,
+              attached_media: photos.map((photo) => ({ media_fbid: photo })),
+            }),
           ).pipe(Effect.flatMap(decoded(Made))),
           ({ id }) => Effect.succeed(liveAs(idText(id))),
         );
@@ -290,22 +360,29 @@ export const facebookAdapter = (settings: FacebookSettings) =>
       const url = versioned(hosts.facebookGraph, graphVersion, `/${encodeURIComponent(videoId)}`);
       url.searchParams.set("fields", "status");
       url.searchParams.set("appsecret_proof", appSecretProof(secret.accessToken, app.appSecret));
-      return exchange({ url, method: "GET", headers: { authorization: `Bearer ${secret.accessToken}` } }, VideoStatus).pipe(
-        Effect.provideService(PlatformHttp, http),
-      );
+      return exchange(
+        { url, method: "GET", headers: { authorization: `Bearer ${secret.accessToken}` } },
+        VideoStatus,
+      ).pipe(Effect.provideService(PlatformHttp, http));
     };
 
     /** Uploads a reel's or a video story's file: Meta's upload host fetches it from its signed address. */
     const upload = (secret: Secret, videoId: string, file: File) =>
       exchange(
         {
-          url: new URL(`/video-upload/${graphVersion}/${encodeURIComponent(videoId)}`, hosts.facebookUpload),
+          url: new URL(
+            `/video-upload/${graphVersion}/${encodeURIComponent(videoId)}`,
+            hosts.facebookUpload,
+          ),
           method: "POST",
           headers: { authorization: `OAuth ${secret.accessToken}`, file_url: file.download.url },
         },
         Succeeded,
         Duration.minutes(2),
-      ).pipe(Effect.provideService(PlatformHttp, http), Effect.mapError((failed) => callRefusal(failed, "media")));
+      ).pipe(
+        Effect.provideService(PlatformHttp, http),
+        Effect.mapError((failed) => callRefusal(failed, "media")),
+      );
 
     /** Waits until the upload is fetched: refused, expired (a later call starts again), or done. */
     const uploaded = (secret: Secret, videoId: string) =>
@@ -313,29 +390,46 @@ export const facebookAdapter = (settings: FacebookSettings) =>
         for (let round = 0; round < polling.times; round += 1) {
           const found = yield* videoStatus(secret, videoId).pipe(Effect.mapError(readRefusal));
           const status = found.status;
-          if (status?.video_status === "upload_failed") return yield* new MediaRefused({ code: "uploadFailed" });
-          if (processingFailed(found)) return yield* new MediaRefused({ code: "processingFailed" });
-          if (status?.video_status === "expired") return yield* new Unavailable({ code: "uploadExpired" });
+          if (status?.video_status === "upload_failed")
+            return yield* MediaRefused.make({ code: "uploadFailed" });
+          if (processingFailed(found))
+            return yield* MediaRefused.make({ code: "processingFailed" });
+          if (status?.video_status === "expired")
+            return yield* Unavailable.make({ code: "uploadExpired" });
           const phase = status?.uploading_phase?.status;
-          if (phase === undefined ? status?.video_status === "upload_complete" || status?.video_status === "ready" : isDone(phase)) return;
+          if (
+            phase === undefined
+              ? status?.video_status === "upload_complete" || status?.video_status === "ready"
+              : isDone(phase)
+          )
+            return;
           yield* pause(polling);
         }
         // Nothing visible was sent: a later call starts again.
-        return yield* new Unavailable({ code: "uploadTimeout" });
+        return yield* Unavailable.make({ code: "uploadTimeout" });
       });
 
     /** After a finish Meta took: live once its publishing is done, refused when processing failed, else not known yet. */
-    const publishedVideo = (secret: Secret, videoId: string, postId: string, format: "reel" | "story") =>
+    const publishedVideo = (
+      secret: Secret,
+      videoId: string,
+      postId: string,
+      format: "reel" | "story",
+    ) =>
       Effect.gen(function* () {
         for (let round = 0; round < polling.times; round += 1) {
           const found = yield* videoStatus(secret, videoId).pipe(Effect.option);
           if (found._tag === "Some") {
-            if (processingFailed(found.value)) return yield* new MediaRefused({ code: "processingFailed" });
+            if (processingFailed(found.value))
+              return yield* MediaRefused.make({ code: "processingFailed" });
             if (isDone(found.value.status?.publishing_phase?.status)) {
               const outcome: Outcome = {
                 _tag: "Live",
                 platformPostId: postId,
-                permalink: format === "reel" ? `https://www.facebook.com/reel/${encodeURIComponent(videoId)}` : null,
+                permalink:
+                  format === "reel"
+                    ? `https://www.facebook.com/reel/${encodeURIComponent(videoId)}`
+                    : null,
               };
               return outcome;
             }
@@ -346,7 +440,12 @@ export const facebookAdapter = (settings: FacebookSettings) =>
         return still;
       });
 
-    const videoFormat = (publishCall: PublishCall, pageId: string, format: "reel" | "story", file: File) =>
+    const videoFormat = (
+      publishCall: PublishCall,
+      pageId: string,
+      format: "reel" | "story",
+      file: File,
+    ) =>
       Effect.gen(function* () {
         const secret = publishCall.grant.secret;
         const start = format === "reel" ? createPageVideoReels : createPageVideoStories;
@@ -368,32 +467,45 @@ export const facebookAdapter = (settings: FacebookSettings) =>
               upload_phase: "finish",
               video_id: videoId,
               ...(format === "reel"
-                ? { video_state: "PUBLISHED", ...(publishCall.text.trim() === "" ? {} : { description: publishCall.text }), ...(title === undefined ? {} : { title }) }
+                ? {
+                    video_state: "PUBLISHED",
+                    ...(publishCall.text.trim() === "" ? {} : { description: publishCall.text }),
+                    ...(title === undefined ? {} : { title }),
+                  }
                 : {}),
             }),
           ).pipe(Effect.flatMap(decoded(Finished))),
           (finished) =>
             finished.success
               ? publishedVideo(secret, videoId, idText(finished.post_id ?? videoId), format)
-              : Effect.fail(new ContentRefused({ code: "finishRefused" })),
+              : Effect.fail(ContentRefused.make({ code: "finishRefused" })),
         );
       });
 
     const reelOrStory = (publishCall: PublishCall, pageId: string, format: "reel" | "story") =>
       Effect.gen(function* () {
-        if (publishCall.media.length !== 1) return yield* new ContentRefused({ code: "oneFileRequired" });
+        if (publishCall.media.length !== 1)
+          return yield* ContentRefused.make({ code: "oneFileRequired" });
         const { file } = yield* fileOf(publishCall, 0);
-        if (format === "reel" && file.kind !== "video") return yield* new MediaRefused({ code: "videoRequired" });
+        if (format === "reel" && file.kind !== "video")
+          return yield* MediaRefused.make({ code: "videoRequired" });
         if (file.kind === "video") return yield* videoFormat(publishCall, pageId, format, file);
         // A photo story: "A photo or video uploaded for a story can not have been used in a previously published post".
         const photoId = yield* unpublishedPhoto(publishCall.grant.secret, pageId, file, "");
         return yield* commit(
           publishCall.idempotencyKey,
           { step: "photoStory", photoId },
-          call(publishCall.grant.secret, createPagePhotoStories({ page_id: pageId, photo_id: photoId })).pipe(Effect.flatMap(decoded(Finished))),
+          call(
+            publishCall.grant.secret,
+            createPagePhotoStories({ page_id: pageId, photo_id: photoId }),
+          ).pipe(Effect.flatMap(decoded(Finished))),
           (finished) =>
             finished.success && finished.post_id !== undefined
-              ? Effect.succeed<Outcome>({ _tag: "Live", platformPostId: idText(finished.post_id), permalink: null })
+              ? Effect.succeed<Outcome>({
+                  _tag: "Live",
+                  platformPostId: idText(finished.post_id),
+                  permalink: null,
+                })
               : Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" }),
         );
       });
@@ -402,14 +514,20 @@ export const facebookAdapter = (settings: FacebookSettings) =>
       Effect.gen(function* () {
         const pageId = yield* pageOf(publishCall.grant.secret);
         const format = optionsOf(publishCall)?.format ?? "feed";
-        return format === "feed" ? yield* feed(publishCall, pageId) : yield* reelOrStory(publishCall, pageId, format);
+        return format === "feed"
+          ? yield* feed(publishCall, pageId)
+          : yield* reelOrStory(publishCall, pageId, format);
       });
 
     /** The Page's posts since the call began, by its text: Facebook keeps no key that would tell. */
     const lookUpFeed = (publishCall: PublishCall, pageId: string) =>
       call(
         publishCall.grant.secret,
-        listPagePublishedPosts({ page_id: pageId, fields: ["id", "message", "created_time", "permalink_url"], limit: 25 }),
+        listPagePublishedPosts({
+          page_id: pageId,
+          fields: ["id", "message", "created_time", "permalink_url"],
+          limit: 25,
+        }),
       ).pipe(
         Effect.flatMap(decoded(Published)),
         Effect.map(({ data }): Outcome => {
@@ -419,8 +537,14 @@ export const facebookAdapter = (settings: FacebookSettings) =>
             at: instantOf(each.created_time),
             permalink: each.permalink_url ?? permalinkOf(each.id),
           }));
-          const found = matching(publishCall.text, DateTime.toEpochMillis(publishCall.startedAt), listed);
-          return found === null ? { _tag: "Unknown", reason: "noResponse" } : { _tag: "Live", platformPostId: found.id, permalink: found.permalink };
+          const found = matching(
+            publishCall.text,
+            DateTime.toEpochMillis(publishCall.startedAt),
+            listed,
+          );
+          return found === null
+            ? { _tag: "Unknown", reason: "noResponse" }
+            : { _tag: "Live", platformPostId: found.id, permalink: found.permalink };
         }),
         Effect.orElseSucceed((): Outcome => ({ _tag: "Unknown", reason: "noResponse" })),
       );
@@ -436,59 +560,88 @@ export const facebookAdapter = (settings: FacebookSettings) =>
         const pageId = yield* pageOf(publishCall.grant.secret);
         const kept = yield* notes.read(publishCall.idempotencyKey);
         if (kept._tag === "None") return yield* publish(publishCall);
-        const note = Schema.decodeUnknownOption(Note)(kept.value);
+        const note = Schema.decodeOption(Note)(kept.value);
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         if (note._tag === "None") return unknown;
         const step = note.value;
         if (step.step === "feed") return yield* lookUpFeed(publishCall, pageId);
         if (step.step === "finish") {
-          const found = yield* videoStatus(publishCall.grant.secret, step.videoId).pipe(Effect.option);
+          const found = yield* videoStatus(publishCall.grant.secret, step.videoId).pipe(
+            Effect.option,
+          );
           if (found._tag === "Some" && isDone(found.value.status?.publishing_phase?.status)) {
             const outcome: Outcome = {
               _tag: "Live",
               platformPostId: step.videoId,
-              permalink: step.format === "reel" ? `https://www.facebook.com/reel/${encodeURIComponent(step.videoId)}` : null,
+              permalink:
+                step.format === "reel"
+                  ? `https://www.facebook.com/reel/${encodeURIComponent(step.videoId)}`
+                  : null,
             };
             return outcome;
           }
           return unknown;
         }
-        const stories = yield* call(publishCall.grant.secret, listPageStories({ page_id: pageId, fields: ["post_id", "media_id"] })).pipe(
-          Effect.flatMap(decoded(Stories)),
-          Effect.option,
-        );
+        const stories = yield* call(
+          publishCall.grant.secret,
+          listPageStories({ page_id: pageId, fields: ["post_id", "media_id"] }),
+        ).pipe(Effect.flatMap(decoded(Stories)), Effect.option);
         if (stories._tag === "None") return unknown;
-        const story = stories.value.data.find((each) => each.media_id !== undefined && idText(each.media_id) === step.photoId);
-        return story?.post_id === undefined ? unknown : ({ _tag: "Live", platformPostId: idText(story.post_id), permalink: null } satisfies Outcome);
+        const story = stories.value.data.find(
+          (each) => each.media_id !== undefined && idText(each.media_id) === step.photoId,
+        );
+        return story?.post_id === undefined
+          ? unknown
+          : ({
+              _tag: "Live",
+              platformPostId: idText(story.post_id),
+              permalink: null,
+            } satisfies Outcome);
       });
 
     /** A change call's failure: lost, it is the caller's to try again; gone, done. */
     const changeFailed = (failed: Failed) =>
-      failed._tag === "NoAnswer" && failed.noAnswer.sent === "lost" ? Effect.die(failed.noAnswer) : Effect.fail(callRefusal(failed));
+      failed._tag === "NoAnswer" && failed.noAnswer.sent === "lost"
+        ? Effect.die(failed.noAnswer)
+        : Effect.fail(callRefusal(failed));
 
     const remove = (changeCall: ChangeCall) =>
-      call(changeCall.grant.secret, deletePagePost({ page_post_id: changeCall.platformPostId })).pipe(
+      call(
+        changeCall.grant.secret,
+        deletePagePost({ page_post_id: changeCall.platformPostId }),
+      ).pipe(
         Effect.as({ alreadyGone: false }),
         Effect.catch((failed) =>
-          failed._tag === "Answered" && refusalOf(failed)._tag === "gone" ? Effect.succeed({ alreadyGone: true }) : changeFailed(failed),
+          failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
+            ? Effect.succeed({ alreadyGone: true })
+            : changeFailed(failed),
         ),
       );
 
     const edit = (changeCall: ChangeCall & { readonly text: string }) =>
-      call(changeCall.grant.secret, updatePagePost({ page_post_id: changeCall.platformPostId, message: changeCall.text })).pipe(
-        Effect.asVoid,
-        Effect.catch(changeFailed),
-      );
+      call(
+        changeCall.grant.secret,
+        updatePagePost({ page_post_id: changeCall.platformPostId, message: changeCall.text }),
+      ).pipe(Effect.asVoid, Effect.catch(changeFailed));
 
     const reply = (replyCall: ReplyCall) =>
       Effect.gen(function* () {
-        if (replyCall.kind === "repost") return yield* new ContentRefused({ code: "repostNotSupported" });
+        if (replyCall.kind === "repost")
+          return yield* ContentRefused.make({ code: "repostNotSupported" });
         yield* noted(replyCall.idempotencyKey, { step: "feed" });
-        return yield* call(replyCall.grant.secret, createPostComments({ post_id: replyCall.platformPostId, message: replyCall.text ?? "" })).pipe(
+        return yield* call(
+          replyCall.grant.secret,
+          createPostComments({ post_id: replyCall.platformPostId, message: replyCall.text ?? "" }),
+        ).pipe(
           Effect.flatMap(decoded(Made)),
           Effect.matchEffect({
             onFailure: commitFailed,
-            onSuccess: ({ id }) => Effect.succeed<Outcome>({ _tag: "Live", platformPostId: idText(id), permalink: null }),
+            onSuccess: ({ id }) =>
+              Effect.succeed<Outcome>({
+                _tag: "Live",
+                platformPostId: idText(id),
+                permalink: null,
+              }),
           }),
         );
       });
@@ -496,21 +649,39 @@ export const facebookAdapter = (settings: FacebookSettings) =>
     /** The Page's own comment under its post, since the call began, by its text: never sent blindly. */
     const findReply = (replyCall: ReplyCall) =>
       Effect.gen(function* () {
-        if (replyCall.kind === "repost") return yield* new ContentRefused({ code: "repostNotSupported" });
+        if (replyCall.kind === "repost")
+          return yield* ContentRefused.make({ code: "repostNotSupported" });
         const kept = yield* notes.read(replyCall.idempotencyKey);
         if (kept._tag === "None") return yield* reply(replyCall);
         const pageId = yield* pageOf(replyCall.grant.secret);
         return yield* call(
           replyCall.grant.secret,
-          listPostComments({ post_id: replyCall.platformPostId, fields: ["id", "message", "created_time", "from"], filter: "toplevel", order: "reverse_chronological", limit: 50 }),
+          listPostComments({
+            post_id: replyCall.platformPostId,
+            fields: ["id", "message", "created_time", "from"],
+            filter: "toplevel",
+            order: "reverse_chronological",
+            limit: 50,
+          }),
         ).pipe(
           Effect.flatMap(decoded(Comments)),
           Effect.map(({ data }): Outcome => {
             const own = data
               .filter((each) => each.from?.id === pageId)
-              .map((each): Listed => ({ id: each.id, text: each.message ?? "", at: instantOf(each.created_time), permalink: null }));
-            const found = matching(replyCall.text ?? "", DateTime.toEpochMillis(replyCall.startedAt), own);
-            return found === null ? { _tag: "Unknown", reason: "noResponse" } : { _tag: "Live", platformPostId: found.id, permalink: null };
+              .map((each): Listed => ({
+                id: each.id,
+                text: each.message ?? "",
+                at: instantOf(each.created_time),
+                permalink: null,
+              }));
+            const found = matching(
+              replyCall.text ?? "",
+              DateTime.toEpochMillis(replyCall.startedAt),
+              own,
+            );
+            return found === null
+              ? { _tag: "Unknown", reason: "noResponse" }
+              : { _tag: "Live", platformPostId: found.id, permalink: null };
           }),
           Effect.orElseSucceed((): Outcome => ({ _tag: "Unknown", reason: "noResponse" })),
         );
@@ -520,14 +691,19 @@ export const facebookAdapter = (settings: FacebookSettings) =>
       scopes: facebookScopes,
       optionalScopes: settings.optionalScopes,
       server: null,
-      ...(settings.subscribedFields === undefined ? {} : { subscribedFields: settings.subscribedFields }),
+      ...(settings.subscribedFields === undefined
+        ? {}
+        : { subscribedFields: settings.subscribedFields }),
       accountsOf: (page: Page) =>
         // Posting needs CREATE_CONTENT; a Page listed without tasks is taken as it comes.
         page.tasks === undefined || page.tasks.includes("CREATE_CONTENT")
           ? [
               {
                 platformAccountId: page.id,
-                handle: page.username === undefined || page.username.trim() === "" ? page.name : `@${page.username}`,
+                handle:
+                  page.username === undefined || page.username.trim() === ""
+                    ? page.name
+                    : `@${page.username}`,
                 displayName: page.name,
                 avatarUrl: pictureOf(page),
               },
@@ -539,7 +715,8 @@ export const facebookAdapter = (settings: FacebookSettings) =>
       platform: "facebook",
       capabilities: { server: false, threads: false, maxMedia: 10, lookUp: true },
       signIn,
-      publish: (publishCall) => publish(publishCall).pipe(Effect.provideService(PlatformHttp, http)),
+      publish: (publishCall) =>
+        publish(publishCall).pipe(Effect.provideService(PlatformHttp, http)),
       resume: (publishCall) => resume(publishCall).pipe(Effect.provideService(PlatformHttp, http)),
       remove,
       edit,

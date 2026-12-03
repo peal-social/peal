@@ -1,12 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { memberWith } from "peal-domain-shared/Permission";
-import { Session } from "peal-domain-shared/Session.middleware";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { memberWith } from "peal-domain-shared/Permission";
+import { Session } from "peal-domain-shared/Session.middleware";
 import { readMedia } from "../Grants.ts";
 import { SignedRequest, Signer } from "../Systems/Signer.ts";
 import { Asset } from "./Asset.aggregate.ts";
@@ -29,7 +29,11 @@ export class Download extends Domain.Query(
   {
     middleware: [Session],
     input: { assetId: MediaAssetId },
-    success: Schema.Struct({ assetId: MediaAssetId, contentType: ContentType, download: SignedRequest }),
+    success: Schema.Struct({
+      assetId: MediaAssetId,
+      contentType: ContentType,
+      download: SignedRequest,
+    }),
     rejects: [MissingPermission, AssetNotFound, NotPublishable],
   },
   {
@@ -46,13 +50,22 @@ export const DownloadLive = Download.toLayer(
       const actor = yield* memberWith(readMedia);
       const s = yield* assets.get(assetId);
       if (
-        !(s._tag === "Pending" || s._tag === "Uploaded" || s._tag === "Ready" || s._tag === "Rejected") ||
+        !(
+          s._tag === "Pending" ||
+          s._tag === "Uploaded" ||
+          s._tag === "Ready" ||
+          s._tag === "Rejected"
+        ) ||
         s.facts.workspaceId !== actor.workspaceId
       ) {
-        return yield* new AssetNotFound({ assetId });
+        return yield* AssetNotFound.make({ assetId });
       }
-      if (s._tag !== "Ready") return yield* new NotPublishable({ assetId, reason: "notReady", status: statusOf(s) });
-      const expiresAt = DateTime.addDuration(yield* DateTime.now, Duration.minutes(downloadMinutes));
+      if (s._tag !== "Ready")
+        return yield* NotPublishable.make({ assetId, reason: "notReady", status: statusOf(s) });
+      const expiresAt = DateTime.addDuration(
+        yield* DateTime.now,
+        Duration.minutes(downloadMinutes),
+      );
       return {
         assetId,
         contentType: s.facts.contentType,

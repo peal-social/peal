@@ -2,6 +2,7 @@ import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as Redacted from "effect/Redacted";
 import { HostRefused } from "./HostRefused.ts";
 import type { Providers } from "./Providers.ts";
@@ -50,29 +51,53 @@ export interface Configuration extends Resource<
 export const Configuration = Resource<Configuration>("Peal.Host.Configuration");
 
 export const ConfigurationProvider = () =>
-  Provider.succeed(
+  Provider.effect(
     Configuration,
-    Configuration.Provider.of({
-      diff: Effect.fn(function* ({ news, output }) {
-        if (!isResolved(news) || output === undefined) return undefined;
-        if (digestOf(news.steps) !== output.digest) return { action: "update" } as const;
-        // The same steps: whether the server still holds them.
-        const { statuses } = yield* runOnHost(news.target, news.steps, "check");
-        return statuses.every(({ status }) => status === "ok") ? ({ action: "noop" } as const) : ({ action: "update" } as const);
-      }),
-      reconcile: Effect.fn(function* ({ news, session }) {
-        const { statuses, stderr } = yield* runOnHost(news.target, news.steps, "apply");
-        const failed = statuses.find(({ status }) => status === "failed");
-        if (failed !== undefined) return yield* new HostRefused({ step: failed.step, stderr: stderr.trim().slice(-4000) });
-        const changed = statuses.filter(({ status }) => status === "changed").map(({ step }) => step);
-        const scheduled = statuses.filter(({ status }) => status === "scheduled").map(({ step }) => step);
-        if (changed.length > 0) yield* session.note(`changed: ${changed.join(", ")}`);
-        if (scheduled.length > 0) yield* session.note(`scheduled once this deploy has returned: ${scheduled.join(", ")}`);
-        return { digest: digestOf(news.steps), steps: news.steps.map(({ name }) => name), changed, scheduled };
-      }),
-      // The server keeps what it holds: removing sshd's settings or the
-      // administrators' account would lock everyone out.
-      delete: () => Effect.void,
-      list: () => Effect.succeed([]),
+    Effect.gen(function* () {
+      // The operator's own processes, which `ssh` runs among.
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const run = (...args: Parameters<typeof runOnHost>) =>
+        runOnHost(...args).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        );
+      return Configuration.Provider.of({
+        diff: Effect.fn(function* ({ news, output }) {
+          if (!isResolved(news) || output === undefined) return undefined;
+          if (digestOf(news.steps) !== output.digest) return { action: "update" } as const;
+          // The same steps: whether the server still holds them.
+          const { statuses } = yield* run(news.target, news.steps, "check");
+          return statuses.every(({ status }) => status === "ok")
+            ? ({ action: "noop" } as const)
+            : ({ action: "update" } as const);
+        }),
+        reconcile: Effect.fn(function* ({ news, session }) {
+          const { statuses, stderr } = yield* run(news.target, news.steps, "apply");
+          const failed = statuses.find(({ status }) => status === "failed");
+          if (failed !== undefined)
+            return yield* new HostRefused({
+              step: failed.step,
+              stderr: stderr.trim().slice(-4000),
+            });
+          const changed = statuses
+            .filter(({ status }) => status === "changed")
+            .map(({ step }) => step);
+          const scheduled = statuses
+            .filter(({ status }) => status === "scheduled")
+            .map(({ step }) => step);
+          if (changed.length > 0) yield* session.note(`changed: ${changed.join(", ")}`);
+          if (scheduled.length > 0)
+            yield* session.note(`scheduled once this deploy has returned: ${scheduled.join(", ")}`);
+          return {
+            digest: digestOf(news.steps),
+            steps: news.steps.map(({ name }) => name),
+            changed,
+            scheduled,
+          };
+        }),
+        // The server keeps what it holds: removing sshd's settings or the
+        // administrators' account would lock everyone out.
+        delete: () => Effect.void,
+        list: () => Effect.succeed([]),
+      });
     }),
   );

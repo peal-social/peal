@@ -2,19 +2,31 @@ import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { MemoryAssetIndex } from "../src/Asset/AssetIndex.ts";
 import { CompleteUpload, UploadFinished } from "../src/Asset/CompleteUpload.command.ts";
 import { UploadStored } from "../src/Asset/RecordArrival.command.ts";
 import { AssetReady } from "../src/Asset/RecordProbe.command.ts";
-import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Media, MediaHandlers } from "../src/Media.model.ts";
 import { Attachments } from "../src/Systems/Attachments.external.ts";
 import { Bucket } from "../src/Systems/Bucket.external.ts";
-import { MemorySigner } from "../src/Systems/Signer.ts";
 import { Probe } from "../src/Systems/Probe.external.ts";
-import { a1, allowing, as, asset1, at, create, created, image, roomTaken, storage, ws } from "./fixtures.ts";
+import { MemorySigner } from "../src/Systems/Signer.ts";
+import {
+  a1,
+  allowing,
+  as,
+  asset1,
+  at,
+  create,
+  created,
+  image,
+  roomTaken,
+  storage,
+  ws,
+} from "./fixtures.ts";
 
-const complete = () => new CompleteUpload({ assetId: a1, workspaceId: ws });
+const complete = () => CompleteUpload.make({ assetId: a1, workspaceId: ws });
 
 // What the workspace's webhook endpoints hear of an upload, through the
 // `Announcements` port, recorded as the server would send it. Synthetic ids only.
@@ -27,7 +39,10 @@ const recording = () => {
         Layer.mergeAll(
           MemorySigner,
           MemoryAssetIndex,
-          Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) })),
+          Layer.succeed(
+            Announcements,
+            Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }),
+          ),
         ),
       ),
     ),
@@ -47,13 +62,21 @@ describe("an upload, told to the workspace's endpoints", () => {
       Story.then(asset1, created()),
       Story.then(storage, roomTaken(1000)),
       Story.when(complete()),
-      Story.then(asset1, new UploadFinished({ key: created().key, contentType: "image/png", byteSize: 1000, parts: null })),
+      Story.then(
+        asset1,
+        UploadFinished.make({
+          key: created().key,
+          contentType: "image/png",
+          byteSize: 1000,
+          parts: null,
+        }),
+      ),
       Story.call(Bucket.inspect, { byteSize: 1000 }),
       Story.succeed(Bucket.inspect, { _tag: "Found", byteSize: 1000, contentType: "image/png" }),
-      Story.then(asset1, new UploadStored({ key: created().key, contentType: "image/png" })),
+      Story.then(asset1, UploadStored.make({ key: created().key, contentType: "image/png" })),
       Story.call(Probe.read, { contentType: "image/png" }),
       Story.succeed(Probe.read, { _tag: "Read", metadata: image }),
-      Story.then(asset1, new AssetReady({ metadata: image })),
+      Story.then(asset1, AssetReady.make({ metadata: image })),
     ).pipe(
       Effect.andThen(
         Effect.sync(() => {

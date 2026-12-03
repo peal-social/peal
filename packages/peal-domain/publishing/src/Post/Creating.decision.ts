@@ -8,7 +8,13 @@ import { Known } from "../Rules/Known.context.ts";
 import { Saved, type SavedState } from "../Saved/Saved.aggregate.ts";
 import { textsChanged, withDefaultSignatures } from "../Signature/Signing.ts";
 import type { Content } from "./Content.ts";
-import { CreatePost, DuplicateSocialAccount, PostCreated, PostExists, repeats } from "./CreatePost.command.ts";
+import {
+  CreatePost,
+  DuplicateSocialAccount,
+  PostCreated,
+  PostExists,
+  repeats,
+} from "./CreatePost.command.ts";
 import { viaOf } from "./Origin.ts";
 import { standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
@@ -31,7 +37,9 @@ export const signedIfAsked = Effect.fn(function* (
     content,
     targets.map((target) => ({
       socialAccountId: target.socialAccountId,
-      platform: known.socialAccounts.find((each) => each.socialAccountId === target.socialAccountId)?.platform ?? null,
+      platform:
+        known.socialAccounts.find((each) => each.socialAccountId === target.socialAccountId)
+          ?.platform ?? null,
     })),
     saved,
   );
@@ -56,15 +64,20 @@ export class Creating extends Domain.Decision(CreatePost, {
   keyOf: (cmd) => ({ post: cmd.postId, saved: cmd.workspaceId }),
   decide: Effect.fn(function* ({ post, saved }, cmd) {
     const actor = yield* memberWith(createPosts, cmd.workspaceId);
-    if (post.state._tag !== "Absent") return yield* new PostExists({ postId: cmd.postId });
-    if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
-    const content = yield* signedIfAsked(cmd.content, cmd.targets, saved.state, cmd.defaultSignatures);
+    if (post.state._tag !== "Absent") return yield* PostExists.make({ postId: cmd.postId });
+    if (repeats(cmd.targets)) return yield* DuplicateSocialAccount.make();
+    const content = yield* signedIfAsked(
+      cmd.content,
+      cmd.targets,
+      saved.state,
+      cmd.defaultSignatures,
+    );
     const violations = draftViolations(content, cmd.targets);
-    if (violations.length > 0) return yield* new ContentRejected({ violations });
+    if (violations.length > 0) return yield* ContentRejected.make({ violations });
     const shortened = yield* shortensLinks(cmd.shortenLinks);
     return [
       post.record(
-        new PostCreated({
+        PostCreated.make({
           workspaceId: cmd.workspaceId,
           authorId: actor.userId,
           content,

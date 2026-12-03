@@ -12,6 +12,6 @@ import { NotOfficer } from "./NotOfficer.rejection.ts";
 export const officerInPerson = Effect.fn(function* () {
   const actor = yield* CurrentActor;
   const { officer } = yield* CurrentOfficer;
-  if (actor._tag !== "Staff" || !officer) return yield* new NotOfficer();
+  if (actor._tag !== "Staff" || !officer) return yield* NotOfficer.make();
   return actor.staffId;
 });

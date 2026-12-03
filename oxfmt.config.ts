@@ -22,7 +22,9 @@ export const generated = [
 ];
 
 // The domain models and the packages over them, written to Alchemy's and
-// Effect's conventions, not Peal's: outside our lint and format rules.
+// Effect's conventions, not Peal's: outside Ultracite's lint and format
+// rules, and under Alchemy's (oxlint.effect.config.ts and
+// oxfmt.effect.config.ts, run by scripts/lint-effect.ts).
 export const alchemyPackages = [
   "packages/peal-domain/**",
   "packages/peal-ai/**",
@@ -35,6 +37,7 @@ export const alchemyPackages = [
   "packages/peal-stacks/github/**",
   "packages/peal-stacks/app/**",
   "packages/peal-stacks/cli-image/**",
+  "packages/peal-stacks/dev/**",
   "packages/peal-stacks/providers/**",
   "packages/peal-stacks/servers/**",
   "packages/peal-stacks/telemetry/**",

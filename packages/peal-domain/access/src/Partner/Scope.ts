@@ -5,7 +5,11 @@ import * as Schema from "effect/Schema";
  * read them, create and change them, and offboard them with everything
  * they hold.
  */
-export const PartnerScope = Schema.Literals(["workspaces:read", "workspaces:write", "workspaces:delete"]);
+export const PartnerScope = Schema.Literals([
+  "workspaces:read",
+  "workspaces:write",
+  "workspaces:delete",
+]);
 export type PartnerScope = typeof PartnerScope.Type;
 
 /**

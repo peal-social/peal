@@ -23,10 +23,20 @@ export interface LocationRow {
 export class ReviewLocations extends Context.Service<
   ReviewLocations,
   {
-    readonly follow: (socialAccountId: SocialAccountId, workspaceId: WorkspaceId, at: DateTime.Utc) => Effect.Effect<void>;
-    readonly reschedule: (socialAccountId: SocialAccountId, nextReadAt: DateTime.Utc) => Effect.Effect<void>;
+    readonly follow: (
+      socialAccountId: SocialAccountId,
+      workspaceId: WorkspaceId,
+      at: DateTime.Utc,
+    ) => Effect.Effect<void>;
+    readonly reschedule: (
+      socialAccountId: SocialAccountId,
+      nextReadAt: DateTime.Utc,
+    ) => Effect.Effect<void>;
     readonly forget: (socialAccountId: SocialAccountId) => Effect.Effect<void>;
-    readonly due: (before: DateTime.Utc, limit: number) => Effect.Effect<ReadonlyArray<LocationRow>>;
+    readonly due: (
+      before: DateTime.Utc,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<LocationRow>>;
   }
 >()("Peal/Inbox/ReviewLocations") {}
 
@@ -34,7 +44,8 @@ export const memoryReviewLocationsOf = (rows: Map<string, LocationRow>) =>
   Layer.succeed(ReviewLocations, {
     follow: (socialAccountId, workspaceId, at) =>
       Effect.sync(() => {
-        if (!rows.has(socialAccountId)) rows.set(socialAccountId, { socialAccountId, workspaceId, nextReadAt: at });
+        if (!rows.has(socialAccountId))
+          rows.set(socialAccountId, { socialAccountId, workspaceId, nextReadAt: at });
       }),
     reschedule: (socialAccountId, nextReadAt) =>
       Effect.sync(() => {
@@ -46,7 +57,9 @@ export const memoryReviewLocationsOf = (rows: Map<string, LocationRow>) =>
       Effect.sync(() =>
         [...rows.values()]
           .filter((row) => DateTime.toEpochMillis(row.nextReadAt) <= DateTime.toEpochMillis(before))
-          .sort((a, b) => DateTime.toEpochMillis(a.nextReadAt) - DateTime.toEpochMillis(b.nextReadAt))
+          .sort(
+            (a, b) => DateTime.toEpochMillis(a.nextReadAt) - DateTime.toEpochMillis(b.nextReadAt),
+          )
           .slice(0, limit),
       ),
   });

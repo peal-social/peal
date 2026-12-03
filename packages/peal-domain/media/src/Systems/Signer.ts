@@ -43,7 +43,10 @@ export class Signer extends Context.Service<
       readonly expiresAt: DateTime.Utc;
     }) => Effect.Effect<SignedRequest>;
     /** A GET anyone holding it can fetch the file with: what a platform that fetches files is given. */
-    readonly download: (request: { readonly key: Key; readonly expiresAt: DateTime.Utc }) => Effect.Effect<SignedRequest>;
+    readonly download: (request: {
+      readonly key: Key;
+      readonly expiresAt: DateTime.Utc;
+    }) => Effect.Effect<SignedRequest>;
   }
 >()("Peal/Media/Signer") {}
 
@@ -55,7 +58,11 @@ export const MemorySigner = Layer.succeed(Signer, {
     Effect.succeed({
       method: "PUT" as const,
       url: `https://bucket.invalid/${key}?until=${until(expiresAt)}`,
-      headers: { "content-type": contentType, "content-length": String(byteSize), "if-none-match": "*" },
+      headers: {
+        "content-type": contentType,
+        "content-length": String(byteSize),
+        "if-none-match": "*",
+      },
       expiresAt,
     }),
   part: ({ key, uploadId, partNumber, byteSize, expiresAt }) =>

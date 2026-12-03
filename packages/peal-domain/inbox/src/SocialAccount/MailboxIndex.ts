@@ -31,7 +31,10 @@ export class MailboxIndex extends Context.Service<
   MailboxIndex,
   {
     readonly put: (row: MailboxRow) => Effect.Effect<void>;
-    readonly reschedule: (socialAccountId: SocialAccountId, nextReadAt: DateTime.Utc) => Effect.Effect<void>;
+    readonly reschedule: (
+      socialAccountId: SocialAccountId,
+      nextReadAt: DateTime.Utc,
+    ) => Effect.Effect<void>;
     readonly remove: (socialAccountId: SocialAccountId) => Effect.Effect<void>;
     /** The social accounts due at `before`, those that waited longest first, at most `limit`. */
     readonly due: (before: DateTime.Utc, limit: number) => Effect.Effect<ReadonlyArray<MailboxRow>>;
@@ -52,7 +55,9 @@ export const memoryMailboxIndexOf = (rows: Map<string, MailboxRow>) =>
       Effect.sync(() =>
         [...rows.values()]
           .filter((row) => DateTime.toEpochMillis(row.nextReadAt) <= DateTime.toEpochMillis(before))
-          .sort((a, b) => DateTime.toEpochMillis(a.nextReadAt) - DateTime.toEpochMillis(b.nextReadAt))
+          .sort(
+            (a, b) => DateTime.toEpochMillis(a.nextReadAt) - DateTime.toEpochMillis(b.nextReadAt),
+          )
           .slice(0, limit),
       ),
   });

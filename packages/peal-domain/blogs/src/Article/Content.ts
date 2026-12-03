@@ -18,7 +18,9 @@ export const Content = Schema.Struct({
   excerpt: Schema.NullOr(Schema.String.check(Schema.isMaxLength(10_000))),
   // Names, as the site shows them: found there, or made.
   tags: Schema.Array(Schema.String.check(Schema.isMaxLength(1_000))).check(Schema.isMaxLength(200)),
-  categories: Schema.Array(Schema.String.check(Schema.isMaxLength(1_000))).check(Schema.isMaxLength(200)),
+  categories: Schema.Array(Schema.String.check(Schema.isMaxLength(1_000))).check(
+    Schema.isMaxLength(200),
+  ),
   // A file of the library, the site's featured image.
   coverId: Schema.NullOr(MediaAssetId),
   siteStatus: SiteStatus,

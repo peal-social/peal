@@ -6,7 +6,12 @@ import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { DigestClaimed, InvalidExpiry, KeyTaken, PermissionNotGrantable } from "../Key/CreateKey.command.ts";
+import {
+  DigestClaimed,
+  InvalidExpiry,
+  KeyTaken,
+  PermissionNotGrantable,
+} from "../Key/CreateKey.command.ts";
 import { KeyDigest } from "../Key/Digest.id.ts";
 import { KeyId } from "../Key/Key.id.ts";
 import { PartnerNotFound } from "./PartnerNotFound.rejection.ts";
@@ -58,7 +63,14 @@ export class CreatePartnerKey extends Domain.Command(
       expiresAt: Schema.NullOr(Schema.DateTimeUtc),
     },
     events: [PartnerKeyCreated, DigestClaimed],
-    rejects: [MissingPermission, PersonRequired, PartnerNotFound, PermissionNotGrantable, InvalidExpiry, KeyTaken],
+    rejects: [
+      MissingPermission,
+      PersonRequired,
+      PartnerNotFound,
+      PermissionNotGrantable,
+      InvalidExpiry,
+      KeyTaken,
+    ],
     reply: { keyId: KeyId, start: Schema.String },
   },
   {

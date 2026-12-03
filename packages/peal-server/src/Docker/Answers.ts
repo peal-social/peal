@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
-import * as Logger from "effect/Logger";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Logger from "effect/Logger";
 import { isUntraced } from "../Telemetry.ts";
 
 /**
@@ -17,7 +17,11 @@ const logAnswer = (response: HttpServerResponse.HttpServerResponse) =>
     return isUntraced(path)
       ? Effect.void
       : Effect.logInfo("answered").pipe(
-          Effect.annotateLogs({ "http.method": request.method, "url.path": path, "http.status": response.status }),
+          Effect.annotateLogs({
+            "http.method": request.method,
+            "url.path": path,
+            "http.status": response.status,
+          }),
         );
   });
 
@@ -32,7 +36,9 @@ const logAnswer = (response: HttpServerResponse.HttpServerResponse) =>
  */
 const withStdoutLine = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
   Effect.flatMap(Logger.CurrentLoggers, (loggers) =>
-    effect.pipe(Effect.provideService(Logger.CurrentLoggers, new Set([...loggers, Logger.consoleJson]))),
+    effect.pipe(
+      Effect.provideService(Logger.CurrentLoggers, new Set([...loggers, Logger.consoleJson])),
+    ),
   );
 
 /** Each answer of the Api, logged (`answered`, which the 5xx alert counts) to the collector and on stdout. */

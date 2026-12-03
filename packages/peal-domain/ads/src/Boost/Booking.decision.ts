@@ -13,12 +13,12 @@ import { CurrentModes } from "../CurrentModes.context.ts";
 import { spends } from "../Mode.ts";
 import { networkOf, traits } from "../Network.ts";
 import { spendAds } from "../Permissions.ts";
-import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
 import { single } from "../Single.ts";
+import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
 import { Boost } from "./Boost.aggregate.ts";
+import type { Order } from "./BoostState.ts";
 import { CurrentAllowance } from "./CurrentAllowance.context.ts";
 import { LimitReached } from "./LimitReached.rejection.ts";
-import type { Order } from "./BoostState.ts";
 import { committedOf, isValid, monthsOf, startOf, violationsOf } from "./Plan.ts";
 import {
   AccountUnusable,
@@ -51,34 +51,47 @@ const sameAsk = (order: Order, cmd: RequestBoost) =>
  */
 export class Booking extends Domain.Decision(RequestBoost, {
   reads: { boost: Boost, account: AdAccount, ceiling: Ceiling },
-  keyOf: (cmd) => ({ boost: cmd.boostId, account: cmd.adAccountId, ceiling: networkAccountOf(cmd.adAccountId) }),
+  keyOf: (cmd) => ({
+    boost: cmd.boostId,
+    account: cmd.adAccountId,
+    ceiling: networkAccountOf(cmd.adAccountId),
+  }),
   decide: Effect.fn(function* ({ boost, account, ceiling }, cmd, { now }) {
     const workspaceId = workspaceOf(cmd.adAccountId);
     const actor = yield* memberWith(spendAds, workspaceId);
     // Staff acting as a member only read.
     if (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined) {
-      return yield* new MissingPermission({ permission: spendAds });
+      return yield* MissingPermission.make({ permission: spendAds });
     }
     if (boost.state._tag === "Asked") {
       if (sameAsk(boost.state.order, cmd)) return [];
-      return yield* new BoostExists({ boostId: cmd.boostId });
+      return yield* BoostExists.make({ boostId: cmd.boostId });
     }
     const a = account.state;
-    if (a._tag !== "Connected") return yield* new AdAccountNotFound({ adAccountId: cmd.adAccountId });
+    if (a._tag !== "Connected")
+      return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     const network = networkOf(ceiling.id);
     if (!traits[network].spends || !spends(yield* CurrentModes, network)) {
-      return yield* new SpendingUnavailable({ network });
+      return yield* SpendingUnavailable.make({ network });
     }
-    if (a.status !== "active") return yield* new AccountUnusable({ status: a.status });
-    if (cmd.currency !== a.currency) return yield* new CurrencyMismatch({ expected: a.currency, given: cmd.currency });
+    if (a.status !== "active") return yield* AccountUnusable.make({ status: a.status });
+    if (cmd.currency !== a.currency)
+      return yield* CurrencyMismatch.make({ expected: a.currency, given: cmd.currency });
     // Billing would count no more of the workspace's ads this month: nothing is reserved.
     const { paused } = yield* CurrentAllowance;
-    if (paused !== null) return yield* new LimitReached(paused);
-    if (!isValid(cmd, a.timeZone, now)) return yield* new InvalidBoost({ violations: violationsOf(cmd, a.timeZone, now) });
+    if (paused !== null) return yield* LimitReached.make(paused);
+    if (!isValid(cmd, a.timeZone, now))
+      return yield* InvalidBoost.make({ violations: violationsOf(cmd, a.timeZone, now) });
     const months = monthsOf(cmd, a.timeZone, now);
     const amount = committedOf(cmd, a.timeZone, now);
     const startsAt = startOf(cmd, now);
-    const admitted = admit(ceiling.state, { boostId: cmd.boostId, workspaceId, currency: cmd.currency, months, committed: amount });
+    const admitted = admit(ceiling.state, {
+      boostId: cmd.boostId,
+      workspaceId,
+      currency: cmd.currency,
+      months,
+      committed: amount,
+    });
     if (admitted._tag !== "SpendCommitted") return yield* admitted;
     const order: Order = {
       workspaceId,
@@ -97,7 +110,7 @@ export class Booking extends Domain.Decision(RequestBoost, {
       timeZone: a.timeZone,
     };
     return [
-      boost.record(new BoostRequested({ order, committed: amount })),
+      boost.record(BoostRequested.make({ order, committed: amount })),
       ceiling.record(admitted),
     ];
   }),

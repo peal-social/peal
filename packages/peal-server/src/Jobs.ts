@@ -6,7 +6,10 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
 import { purge as adsPurge, sweep as adsSweep } from "./Ads/Sweep.ts";
-import { purgeAt as analyticsPurge, purgeSchedule as analyticsPurgeSchedule } from "./Analytics/Purge.ts";
+import {
+  purgeAt as analyticsPurge,
+  purgeSchedule as analyticsPurgeSchedule,
+} from "./Analytics/Purge.ts";
 import { purgeInbox, sweepComments, sweepMessages, sweepReviews } from "./Inbox/Sweeps.ts";
 import { SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedgerFromConfig } from "./Platforms/Google/DrizzleQuotaLedger.ts";
@@ -45,9 +48,14 @@ const purgeSignIns = (now: DateTime.Utc) =>
  */
 const pruneQuotas = (now: DateTime.Utc): Effect.Effect<void> =>
   Effect.gen(function* () {
-    const ledger = yield* Effect.flatMap(Layer.build(QuotaLedgerFromConfig), (built) => Effect.provide(Effect.service(QuotaLedger), built));
+    const ledger = yield* Effect.flatMap(Layer.build(QuotaLedgerFromConfig), (built) =>
+      Effect.provide(Effect.service(QuotaLedger), built),
+    );
     const at = (hours: number) => DateTime.formatIso(DateTime.subtract(now, { hours }));
-    yield* ledger.prune({ bucketPrefix: conversationsBucket, before: String(Math.floor(DateTime.toEpochMillis(now) / 1000) - 60).padStart(12, "0") });
+    yield* ledger.prune({
+      bucketPrefix: conversationsBucket,
+      before: String(Math.floor(DateTime.toEpochMillis(now) / 1000) - 60).padStart(12, "0"),
+    });
     yield* ledger.prune({ bucketPrefix: "connect.secret:", before: at(2).slice(0, 13) });
     yield* ledger.prune({ bucketPrefix: "linkedin.", before: at(72).slice(0, 10) });
     yield* ledger.prune({ bucketPrefix: "youtube.", before: at(72).slice(0, 10) });
@@ -61,8 +69,14 @@ const pruneQuotas = (now: DateTime.Utc): Effect.Effect<void> =>
  */
 const settleWebhooks = settleWebhookSecrets.pipe(
   Effect.tap((outcome) =>
-    (outcome.failed > 0 ? Effect.logWarning : Effect.logInfo)("The webhooks' vault was settled").pipe(
-      Effect.annotateLogs({ settled: outcome.settled, failed: outcome.failed, stopped: outcome.stopped }),
+    (outcome.failed > 0 ? Effect.logWarning : Effect.logInfo)(
+      "The webhooks' vault was settled",
+    ).pipe(
+      Effect.annotateLogs({
+        settled: outcome.settled,
+        failed: outcome.failed,
+        stopped: outcome.stopped,
+      }),
     ),
   ),
 );
@@ -77,7 +91,11 @@ export const jobs = {
   inboxReviews: job({ cron: "27 * * * *", skipIfOlderThan: "40 minutes", run: sweepReviews }),
   inboxMessages: job({ cron: "* * * * *", skipIfOlderThan: "1 minute", run: sweepMessages }),
   inboxRetention: job({ cron: "47 * * * *", skipIfOlderThan: "1 hour", run: purgeInbox }),
-  analyticsPurge: job({ cron: analyticsPurgeSchedule, skipIfOlderThan: "1 day", run: analyticsPurge }),
+  analyticsPurge: job({
+    cron: analyticsPurgeSchedule,
+    skipIfOlderThan: "1 day",
+    run: analyticsPurge,
+  }),
   adsSweep: job({
     cron: "*/10 * * * *",
     skipIfOlderThan: "10 minutes",
@@ -119,7 +137,10 @@ export const cronRun = <R>(name: string, definition: Job<R>) =>
     const time = yield* ClusterCron.CurrentScheduledTime;
     const result = yield* definition.run(DateTime.makeUnsafe(time.epochMilliseconds));
     const now = yield* DateTime.now;
-    yield* Metric.update(Metric.withAttributes(cronLastSuccess, { cron: name }), Math.floor(DateTime.toEpochMillis(now) / 1000));
+    yield* Metric.update(
+      Metric.withAttributes(cronLastSuccess, { cron: name }),
+      Math.floor(DateTime.toEpochMillis(now) / 1000),
+    );
     return result;
   }).pipe(
     Effect.catchCause((cause) => Effect.logWarning(`The job ${name} failed`, cause)),
@@ -131,11 +152,15 @@ export const cronRun = <R>(name: string, definition: Job<R>) =>
  * the job at each time it was scheduled for, with nothing left to provide.
  */
 export const cronJobOf = <R>(name: string, definition: Job<R>) =>
-  Effect.map(Effect.context<R>(), (services) => cronRun(name, definition).pipe(Effect.provide(services)));
+  Effect.map(Effect.context<R>(), (services) =>
+    cronRun(name, definition).pipe(Effect.provide(services)),
+  );
 
 /** Runs a job now, as its schedule would: what the test route calls. */
 export const runNow = (name: JobName) =>
-  Effect.flatMap(DateTime.now, (now) => (jobs[name] as Job<JobServices>).run(now)).pipe(Effect.asVoid);
+  Effect.flatMap(DateTime.now, (now) => (jobs[name] as Job<JobServices>).run(now)).pipe(
+    Effect.asVoid,
+  );
 
 /**
  * Every job in the local entry, each in a fiber on its own schedule, for as

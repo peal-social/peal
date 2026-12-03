@@ -33,7 +33,9 @@ const LinkBody = Schema.Struct({
   postId: PostId,
   access: Access,
   // Hours the link works: 14 days when null, between an hour and 90 days.
-  lifetimeHours: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: minLifetimeHours, maximum: maxLifetimeHours }))),
+  lifetimeHours: Schema.NullOr(
+    Schema.Int.check(Schema.isBetween({ minimum: minLifetimeHours, maximum: maxLifetimeHours })),
+  ),
 });
 const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(LinkBody));
 
@@ -58,11 +60,17 @@ const refusalStatus: Readonly<Record<string, number>> = {
 // limit or status it names. Never the request's own values.
 const refusalBody = (failure: object) => {
   const tag = "_tag" in failure ? String(failure._tag) : "Unavailable";
-  const named = failure as { readonly maximum?: unknown; readonly status?: unknown; readonly permission?: unknown };
+  const named = failure as {
+    readonly maximum?: unknown;
+    readonly status?: unknown;
+    readonly permission?: unknown;
+  };
   return {
     _tag: tag,
     ...(typeof named.maximum === "number" ? { maximum: named.maximum } : {}),
-    ...(tag === "PostNotReviewable" && typeof named.status === "string" ? { status: named.status } : {}),
+    ...(tag === "PostNotReviewable" && typeof named.status === "string"
+      ? { status: named.status }
+      : {}),
     ...(typeof named.permission === "string" ? { permission: named.permission } : {}),
   };
 };
@@ -87,15 +95,27 @@ const makeLink = Effect.gen(function* () {
   const publishing = yield* PublishingInternalApi.Client;
   const made = yield* publishing
     .MakeLink(
-      { linkId, postId: body.value.postId, access: body.value.access, lifetimeHours: body.value.lifetimeHours },
+      {
+        linkId,
+        postId: body.value.postId,
+        access: body.value.access,
+        lifetimeHours: body.value.lifetimeHours,
+      },
       { headers: atSurface("rpc", request.headers), consistency: "strong" },
     )
     .pipe(Effect.result);
   if (made._tag === "Failure") {
     const refusal = refusalBody(made.failure);
-    return answer(refusalStatus[refusal._tag] ?? (refusal._tag === "RpcClientError" ? 503 : 409), refusal);
+    return answer(
+      refusalStatus[refusal._tag] ?? (refusal._tag === "RpcClientError" ? 503 : 409),
+      refusal,
+    );
   }
-  return answer(201, { token, linkId, expiresAt: DateTime.formatIso(made.success.reply.expiresAt) });
+  return answer(201, {
+    token,
+    linkId,
+    expiresAt: DateTime.formatIso(made.success.reply.expiresAt),
+  });
 });
 
 /** The route, over the long-lived publishing client, read once when it is built. */

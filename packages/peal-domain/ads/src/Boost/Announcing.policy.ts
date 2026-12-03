@@ -5,9 +5,9 @@ import { BoostStarted, BoostUnconfirmed } from "../Placement/EndCall.command.ts"
 import { Boost } from "./Boost.aggregate.ts";
 import { BoostFailed } from "./BoostFailed.event.ts";
 import { BoostCompleted } from "./CompleteBoost.command.ts";
-import { BoostStopped } from "./StopBoost.command.ts";
 import { BoostPaused } from "./PauseBoost.command.ts";
 import { BoostResumed } from "./ResumeBoost.command.ts";
+import { BoostStopped } from "./StopBoost.command.ts";
 
 /**
  * Whenever a boost starts, may be spending, fails, is stopped or
@@ -16,7 +16,18 @@ import { BoostResumed } from "./ResumeBoost.command.ts";
  */
 export class Announcing extends Domain.Policy(
   "Announcing",
-  { from: Boost, on: [BoostStarted, BoostUnconfirmed, BoostFailed, BoostStopped, BoostCompleted, BoostPaused, BoostResumed] },
+  {
+    from: Boost,
+    on: [
+      BoostStarted,
+      BoostUnconfirmed,
+      BoostFailed,
+      BoostStopped,
+      BoostCompleted,
+      BoostPaused,
+      BoostResumed,
+    ],
+  },
   { description: "Tells the webhooks and notifications what became of a boost." },
 ) {}
 
@@ -55,7 +66,10 @@ export const AnnouncingLive = Announcing.toLayer(
         boostId: source.id,
         postId: order.postId,
         adAccountId: order.adAccountId,
-        budget: { amount: order.budget.amount, kind: order.budget._tag === "Daily" ? "daily" : "total" },
+        budget: {
+          amount: order.budget.amount,
+          kind: order.budget._tag === "Daily" ? "daily" : "total",
+        },
         committed: boost.committed,
         currency: order.currency,
         endsAt: order.endsAt,

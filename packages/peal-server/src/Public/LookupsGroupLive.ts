@@ -1,10 +1,6 @@
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
-import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import * as Effect from "effect/Effect";
-import type * as Headers from "effect/http/Headers";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import type * as Headers from "effect/http/Headers";
 import { SocialAccountNotFound } from "peal-contract/Errors";
 import {
   type LookupDescription,
@@ -20,42 +16,63 @@ import {
   type TikTokAccount,
 } from "peal-contract/LookupsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
+import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { SocialAccountAnswers } from "./Answering.ts";
 import { answer, atSurface, workspaceOf } from "./Domain.ts";
 
 /** The model's refusal of a lookup, as the contract says it. */
-const failed = ({ reason }: { readonly reason: "notSupported" | "unavailable" | "rateLimited" | "reconnectNeeded" | "notFound" }) => {
+const failed = ({
+  reason,
+}: {
+  readonly reason: "notSupported" | "unavailable" | "rateLimited" | "reconnectNeeded" | "notFound";
+}) => {
   switch (reason) {
     case "notSupported":
-      return new LookupNotFound({});
+      return LookupNotFound.make({});
     case "notFound":
-      return new LookupInputInvalid({});
+      return LookupInputInvalid.make({});
     case "reconnectNeeded":
-      return new SocialAccountCannotPost({});
+      return SocialAccountCannotPost.make({});
     case "rateLimited":
-      return new PlatformRateLimited({});
+      return PlatformRateLimited.make({});
     case "unavailable":
-      return new PlatformUnreachable({});
+      return PlatformUnreachable.make({});
   }
 };
 
 /** The model's ask for a lookup and its input: only the fields the description lists, the required ones present. */
-const askOf = (lookup: LookupDescription, query: LookupQuery): Effect.Effect<Ask, LookupInputInvalid> => {
+const askOf = (
+  lookup: LookupDescription,
+  query: LookupQuery,
+): Effect.Effect<Ask, LookupInputInvalid> => {
   const taken = new Set<LookupField>(lookup.input.map(({ field }) => field));
   const sent = (Object.keys(query) as Array<LookupField>).find((field) => !taken.has(field));
-  if (sent !== undefined) return Effect.fail(new LookupInputInvalid({ field: sent }));
-  const missing = lookup.input.find(({ field, required }) => required && query[field] === undefined);
-  if (missing !== undefined) return Effect.fail(new LookupInputInvalid({ field: missing.field }));
+  if (sent !== undefined) return Effect.fail(LookupInputInvalid.make({ field: sent }));
+  const missing = lookup.input.find(
+    ({ field, required }) => required && query[field] === undefined,
+  );
+  if (missing !== undefined) return Effect.fail(LookupInputInvalid.make({ field: missing.field }));
   const cursor = query.cursor ?? null;
   switch (lookup.name) {
     case "pinterestBoards":
       return Effect.succeed({ _tag: "PinterestBoards", cursor });
     case "pinterestBoardSections":
-      return Effect.succeed({ _tag: "PinterestBoardSections", boardId: query.boardId ?? "", cursor });
+      return Effect.succeed({
+        _tag: "PinterestBoardSections",
+        boardId: query.boardId ?? "",
+        cursor,
+      });
     case "youtubePlaylists":
       return Effect.succeed({ _tag: "YouTubePlaylists", cursor });
     case "youtubeVideoCategories":
-      return Effect.succeed({ _tag: "YouTubeVideoCategories", regionCode: query.regionCode ?? null, language: query.language ?? null });
+      return Effect.succeed({
+        _tag: "YouTubeVideoCategories",
+        regionCode: query.regionCode ?? null,
+        language: query.language ?? null,
+      });
     case "linkedinOrganizations":
       return Effect.succeed({ _tag: "LinkedInOrganizations", vanityName: query.vanityName ?? "" });
     case "tiktokCreator":
@@ -64,10 +81,18 @@ const askOf = (lookup: LookupDescription, query: LookupQuery): Effect.Effect<Ask
 };
 
 /** A TikTok creator's answer, in the contract's words. */
-const tiktokOf = (answered: Extract<Answer, { readonly _tag: "TikTokCreator" }>): TikTokAccount => ({
+const tiktokOf = (
+  answered: Extract<Answer, { readonly _tag: "TikTokCreator" }>,
+): TikTokAccount => ({
   posting:
     answered.posting._tag === "Ready"
-      ? { _tag: "ready", creator: { ...answered.posting.creator, privacyLevels: [...answered.posting.creator.privacyLevels] } }
+      ? {
+          _tag: "ready",
+          creator: {
+            ...answered.posting.creator,
+            privacyLevels: [...answered.posting.creator.privacyLevels],
+          },
+        }
       : { _tag: "blocked", reason: answered.posting.reason },
   takesPhotos: answered.takesPhotos,
 });
@@ -78,13 +103,25 @@ const resultOf = (answered: Answer): LookupResult | undefined => {
     case "PinterestBoards":
       return { _tag: "pinterestBoards", items: [...answered.boards], nextCursor: answered.cursor };
     case "PinterestBoardSections":
-      return { _tag: "pinterestBoardSections", items: [...answered.sections], nextCursor: answered.cursor };
+      return {
+        _tag: "pinterestBoardSections",
+        items: [...answered.sections],
+        nextCursor: answered.cursor,
+      };
     case "YouTubePlaylists":
-      return { _tag: "youtubePlaylists", items: [...answered.playlists], nextCursor: answered.cursor };
+      return {
+        _tag: "youtubePlaylists",
+        items: [...answered.playlists],
+        nextCursor: answered.cursor,
+      };
     case "YouTubeVideoCategories":
       return { _tag: "youtubeVideoCategories", items: [...answered.categories], nextCursor: null };
     case "LinkedInOrganizations":
-      return { _tag: "linkedinOrganizations", items: [...answered.organizations], nextCursor: null };
+      return {
+        _tag: "linkedinOrganizations",
+        items: [...answered.organizations],
+        nextCursor: null,
+      };
     case "TikTokCreator":
       return { _tag: "tiktokCreator", items: [tiktokOf(answered)], nextCursor: null };
     case "Restrictions":
@@ -106,18 +143,33 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
     const answers = yield* SocialAccountAnswers;
 
     /** The lookups the social account has, or SocialAccountNotFound. */
-    const lookupsOfAccount = Effect.fn(function* (id: string, headers: Headers.Headers, from: typeof socialAccounts = socialAccounts) {
-      const state = yield* from.Details.get(SocialAccountId.make(id), { headers: atSurface("api", headers) }).pipe(
-        answer({ AccountNotFound: () => new SocialAccountNotFound({ socialAccountId: id }) }),
+    const lookupsOfAccount = Effect.fn(function* (
+      id: string,
+      headers: Headers.Headers,
+      from: typeof socialAccounts = socialAccounts,
+    ) {
+      const state = yield* from.Details.get(SocialAccountId.make(id), {
+        headers: atSurface("api", headers),
+      }).pipe(
+        answer({ AccountNotFound: () => SocialAccountNotFound.make({ socialAccountId: id }) }),
       );
-      if (state === null || state._tag !== "Present") return yield* new SocialAccountNotFound({ socialAccountId: id });
+      if (state === null || state._tag !== "Present")
+        return yield* SocialAccountNotFound.make({ socialAccountId: id });
       return lookupsOf(state.platform, state.login);
     });
 
     const look = (id: string, ask: Ask, headers: Headers.Headers) =>
       publishing
-        .Lookup({ socialAccountId: SocialAccountId.make(id), ask }, { headers: atSurface("api", headers) })
-        .pipe(answer({ LookupFailed: failed, UnknownSocialAccounts: () => new SocialAccountNotFound({ socialAccountId: id }) }));
+        .Lookup(
+          { socialAccountId: SocialAccountId.make(id), ask },
+          { headers: atSurface("api", headers) },
+        )
+        .pipe(
+          answer({
+            LookupFailed: failed,
+            UnknownSocialAccounts: () => SocialAccountNotFound.make({ socialAccountId: id }),
+          }),
+        );
 
     return handlers
       .handle(
@@ -131,11 +183,19 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
         "run",
         Effect.fn(function* ({ headers, params, query, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const lookup = (yield* lookupsOfAccount(params.socialAccountId, request.headers, answers)).find(({ name }) => name === params.name);
-          if (lookup === undefined) return yield* new LookupNotFound({});
-          const answered = yield* look(params.socialAccountId, yield* askOf(lookup, query), request.headers);
+          const lookup = (yield* lookupsOfAccount(
+            params.socialAccountId,
+            request.headers,
+            answers,
+          )).find(({ name }) => name === params.name);
+          if (lookup === undefined) return yield* LookupNotFound.make({});
+          const answered = yield* look(
+            params.socialAccountId,
+            yield* askOf(lookup, query),
+            request.headers,
+          );
           const result = resultOf(answered);
-          return result === undefined ? yield* new PlatformUnreachable({}) : result;
+          return result === undefined ? yield* PlatformUnreachable.make({}) : result;
         }),
       )
       .handle(
@@ -144,13 +204,24 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const lookups = yield* lookupsOfAccount(params.socialAccountId, request.headers, answers);
           if (!lookups.some(({ name }) => name === "tiktokCreator")) {
-            return yield* new SocialAccountNotFound({ socialAccountId: params.socialAccountId });
+            return yield* SocialAccountNotFound.make({ socialAccountId: params.socialAccountId });
           }
-          const answered = yield* look(params.socialAccountId, { _tag: "TikTokCreator" }, request.headers).pipe(
-            Effect.catchTag("LookupNotFound", () => Effect.fail(new SocialAccountNotFound({ socialAccountId: params.socialAccountId }))),
-            Effect.catchTag("LookupInputInvalid", () => Effect.fail(new PlatformUnreachable({}))),
+          const answered = yield* look(
+            params.socialAccountId,
+            { _tag: "TikTokCreator" },
+            request.headers,
+          ).pipe(
+            Effect.catchTags({
+              LookupNotFound: () =>
+                Effect.fail(
+                  SocialAccountNotFound.make({ socialAccountId: params.socialAccountId }),
+                ),
+              LookupInputInvalid: () => Effect.fail(PlatformUnreachable.make({})),
+            }),
           );
-          return answered._tag === "TikTokCreator" ? tiktokOf(answered) : yield* new PlatformUnreachable({});
+          return answered._tag === "TikTokCreator"
+            ? tiktokOf(answered)
+            : yield* PlatformUnreachable.make({});
         }),
       );
   }),

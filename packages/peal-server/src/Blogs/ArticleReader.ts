@@ -31,7 +31,9 @@ export const ArticleReaderSlot = Layer.effect(
     ArticleReader.of({
       read: (articleId) =>
         Deferred.await(client).pipe(
-          Effect.flatMap((internal) => internal.Outgoing.get(articleId, { atLeast: [] }).pipe(Effect.orDie)),
+          Effect.flatMap((internal) =>
+            internal.Outgoing.get(articleId, { atLeast: [] }).pipe(Effect.orDie),
+          ),
           Effect.map((state): ArticleState => state ?? { _tag: "Absent" }),
         ),
       fill: (internal) => Deferred.succeed(client, internal).pipe(Effect.asVoid),

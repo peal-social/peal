@@ -18,14 +18,19 @@ export const billableDays = (day: CalendarDay, peak: number): number =>
  * `acc:<customer>:<day>:<peak>`, while per-social-account pricing bills the
  * customer. Undefined when nothing changes.
  */
-export const peakOf = (s: CustomerState, customerId: string, day: CalendarDay, held: number): PeakRaised | undefined => {
+export const peakOf = (
+  s: CustomerState,
+  customerId: string,
+  day: CalendarDay,
+  held: number,
+): PeakRaised | undefined => {
   const today = s.today !== null && s.today.day === day ? s.today : { day, peak: 0, reported: 0 };
   const peak = Math.max(today.peak, held);
   if (peak <= 0) return undefined;
   const { billedAs } = entitlementOf(s);
   const value = billedAs === undefined ? 0 : billableDays(day, peak) - today.reported;
   if (peak === today.peak && value <= 0) return undefined;
-  return new PeakRaised({
+  return PeakRaised.make({
     day,
     peak,
     report:

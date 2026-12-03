@@ -14,7 +14,14 @@ import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { type FakeStateStore, fakeStateOnPostgres, memoryFakeState } from "../SharedFakeState.ts";
 import { articleHtml } from "./ArticleHtml.ts";
 import { articleMarkdown } from "./ArticleMarkdown.ts";
-import { type Refusal, type SiteAdapter, type SiteCall, type SiteChange, SiteAdapters, type TakenFiles } from "./SiteAdapters.ts";
+import {
+  type Refusal,
+  type SiteAdapter,
+  type SiteCall,
+  type SiteChange,
+  SiteAdapters,
+  type TakenFiles,
+} from "./SiteAdapters.ts";
 
 /**
  * How the fake site answers the next calls, whatever they are: it takes
@@ -85,7 +92,11 @@ export class FakeSite extends Context.Service<
   }
 >()("Peal/Blogs/FakeSite") {}
 
-const formatOf = (platform: SitePlatform, content: Content, images: ReadonlyMap<MediaAssetId, string>) => {
+const formatOf = (
+  platform: SitePlatform,
+  content: Content,
+  images: ReadonlyMap<MediaAssetId, string>,
+) => {
   switch (platform) {
     case "wordpress":
     case "wordpressCom":
@@ -103,9 +114,9 @@ const counted = (kind: keyof FakeSiteCalls) => (state: FakeSiteState) =>
 
 const refusalOf = (mode: FakeSiteMode): Option.Option<Refusal> =>
   mode === "refuse"
-    ? Option.some(new BadRequest({ code: "fakeRefused" }))
+    ? Option.some(BadRequest.make({ code: "fakeRefused" }))
     : mode === "unavailable"
-      ? Option.some(new PlatformUnavailable({ code: "fakeDown" }))
+      ? Option.some(PlatformUnavailable.make({ code: "fakeDown" }))
       : Option.none();
 
 /** One post's change, where it exists; the post as it was before, if any. */
@@ -114,14 +125,21 @@ const replace =
   (state: FakeSiteState): readonly [FakeSitePost | undefined, FakeSiteState] => {
     const at = state.posts.findIndex((post) => post.platformPostId === platformPostId);
     const post = state.posts[at];
-    return post === undefined ? [undefined, state] : [post, { ...state, posts: state.posts.with(at, change(post)) }];
+    return post === undefined
+      ? [undefined, state]
+      : [post, { ...state, posts: state.posts.with(at, change(post)) }];
   };
 
 /** A post made now, under the next id. */
 const make =
   (post: Omit<FakeSitePost, "platformPostId" | "removed" | "updates">) =>
   (state: FakeSiteState): readonly [FakeSitePost, FakeSiteState] => {
-    const made: FakeSitePost = { ...post, platformPostId: `site-post-${state.made + 1}`, removed: false, updates: 0 };
+    const made: FakeSitePost = {
+      ...post,
+      platformPostId: `site-post-${state.made + 1}`,
+      removed: false,
+      updates: 0,
+    };
     return [made, { ...state, made: state.made + 1, posts: [...state.posts, made] }];
   };
 
@@ -152,18 +170,28 @@ const search = (posts: ReadonlyArray<FakeSitePost>, call: SiteCall, from: DateTi
  * made, and a planted one with the same title makes the search find
  * several.
  */
-export const fakeSiteOver = <E, R>(registered: boolean, makeStore: Effect.Effect<FakeSiteStore, E, R>) =>
+export const fakeSiteOver = <E, R>(
+  registered: boolean,
+  makeStore: Effect.Effect<FakeSiteStore, E, R>,
+) =>
   Layer.effectContext(
     Effect.map(makeStore, (store) => {
-      const read = <A>(pick: (state: FakeSiteState) => A) => store.update((state) => [pick(state), state] as const);
+      const read = <A>(pick: (state: FakeSiteState) => A) =>
+        store.update((state) => [pick(state), state] as const);
       // The call counted, then refused when the site refuses or is down.
       const reached = (kind: keyof FakeSiteCalls) =>
-        store.update(counted(kind)).pipe(
-          Effect.flatMap((mode) => Option.match(refusalOf(mode), { onNone: () => Effect.void, onSome: Effect.fail })),
-        );
+        store
+          .update(counted(kind))
+          .pipe(
+            Effect.flatMap((mode) =>
+              Option.match(refusalOf(mode), { onNone: () => Effect.void, onSome: Effect.fail }),
+            ),
+          );
       // The change was made; the answer is lost on the way back.
       const answered = read((state) => state.mode).pipe(
-        Effect.flatMap((mode) => (mode === "lose" ? Effect.die(new Error("the fake site's answer was lost")) : Effect.void)),
+        Effect.flatMap((mode) =>
+          mode === "lose" ? Effect.die(new Error("the fake site's answer was lost")) : Effect.void,
+        ),
       );
 
       const upload = (platform: SitePlatform, content: Content, files: TakenFiles) =>
@@ -211,7 +239,10 @@ export const fakeSiteOver = <E, R>(registered: boolean, makeStore: Effect.Effect
             const found = yield* read((state) => search(state.posts, call, call.startedAt));
             const [only] = found;
             if (found.length === 1 && only !== undefined) return live(only, true);
-            return { _tag: "Unknown", reason: found.length > 1 ? "severalOnSite" : "interrupted" } satisfies Unknown;
+            return {
+              _tag: "Unknown",
+              reason: found.length > 1 ? "severalOnSite" : "interrupted",
+            } satisfies Unknown;
           }),
         find: (call) =>
           Effect.gen(function* () {
@@ -226,20 +257,27 @@ export const fakeSiteOver = <E, R>(registered: boolean, makeStore: Effect.Effect
           Effect.gen(function* () {
             yield* reached("unpublish");
             // A post gone already is done.
-            yield* store.update(replace(call.platformPostId, (post) => ({ ...post, removed: true })));
+            yield* store.update(
+              replace(call.platformPostId, (post) => ({ ...post, removed: true })),
+            );
             yield* answered;
           }),
         update: (call: SiteChange) =>
           Effect.gen(function* () {
             yield* reached("update");
             const content = call.content;
-            if (content === null) return yield* new BadRequest({ code: "noPendingUpdate" });
+            if (content === null) return yield* BadRequest.make({ code: "noPendingUpdate" });
             const images = yield* upload(call.platform, content, call.files);
             const body = formatOf(call.platform, content, images);
             const post = yield* store.update(
-              replace(call.platformPostId, (post) => ({ ...post, title: content.title, body, updates: post.updates + 1 })),
+              replace(call.platformPostId, (post) => ({
+                ...post,
+                title: content.title,
+                body,
+                updates: post.updates + 1,
+              })),
             );
-            if (post === undefined) return yield* new BadRequest({ code: "postNotFound" });
+            if (post === undefined) return yield* BadRequest.make({ code: "postNotFound" });
             yield* answered;
           }),
       };
@@ -249,7 +287,14 @@ export const fakeSiteOver = <E, R>(registered: boolean, makeStore: Effect.Effect
         plant: (socialAccountId, title) =>
           Effect.flatMap(DateTime.now, (madeAt) =>
             store.update(
-              make({ socialAccountId, idempotencyKey: null, title, body: "<p>Made by someone else.</p>", status: "publish", madeAt }),
+              make({
+                socialAccountId,
+                idempotencyKey: null,
+                title,
+                body: "<p>Made by someone else.</p>",
+                status: "publish",
+                madeAt,
+              }),
             ),
           ).pipe(Effect.map((post) => post.platformPostId)),
         posts: read((state) => state.posts),
@@ -258,12 +303,18 @@ export const fakeSiteOver = <E, R>(registered: boolean, makeStore: Effect.Effect
       const every: Partial<Record<SitePlatform, SiteAdapter>> = registered
         ? { wordpress: adapter, wordpressCom: adapter, devto: adapter, hashnode: adapter }
         : {};
-      return Context.make(FakeSite, controls).pipe(Context.add(SiteAdapters, { of: (platform) => every[platform] }));
+      return Context.make(FakeSite, controls).pipe(
+        Context.add(SiteAdapters, { of: (platform) => every[platform] }),
+      );
     }),
   );
 
 /** The fake site in this process's memory, fresh each time the Layer is built. */
-export const fakeSite = (registered: boolean) => fakeSiteOver(registered, Effect.sync(() => memoryFakeState(emptyFakeSite)));
+export const fakeSite = (registered: boolean) =>
+  fakeSiteOver(
+    registered,
+    Effect.sync(() => memoryFakeState(emptyFakeSite)),
+  );
 
 /**
  * The fake site's state shared by every process of a developer's stage

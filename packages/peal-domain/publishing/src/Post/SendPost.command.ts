@@ -1,24 +1,29 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MonthlyAllowance } from "../Allowance/MonthlyAllowance.middleware.ts";
-import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
-import { LookUp } from "../Rules/LookUp.middleware.ts";
-import { UnknownSocialAccounts } from "../Rules/UnknownSocialAccounts.rejection.ts";
-import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
 import { FingerprintKept } from "../Duplicates/FingerprintKept.event.ts";
-import { QueueId } from "../Queue/Slot.id.ts";
 import { QueueHasNoRoom } from "../Queue/QueueHasNoRoom.rejection.ts";
 import { QueueNotFound } from "../Queue/QueueNotFound.rejection.ts";
+import { QueueId } from "../Queue/Slot.id.ts";
 import { SlotHeld } from "../Queue/SlotHeld.event.ts";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
+import { LookUp } from "../Rules/LookUp.middleware.ts";
+import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
+import { UnknownSocialAccounts } from "../Rules/UnknownSocialAccounts.rejection.ts";
 import { When } from "../Schedule/Schedule.ts";
 import { Content } from "./Content.ts";
-import { Destinations, DuplicateSocialAccount, PostCreated, PostExists } from "./CreatePost.command.ts";
+import {
+  Destinations,
+  DuplicateSocialAccount,
+  PostCreated,
+  PostExists,
+} from "./CreatePost.command.ts";
 import {
   ApprovalRequested,
   EmptyPart,
@@ -38,7 +43,10 @@ import { Standing } from "./Standing.ts";
 export class DuplicatePost extends Domain.Rejection(
   "DuplicatePost",
   { socialAccountId: SocialAccountId, postId: PostId },
-  { httpApiStatus: 409, description: "Another post sends the same content to this social account within 23 hours." },
+  {
+    httpApiStatus: 409,
+    description: "Another post sends the same content to this social account within 23 hours.",
+  },
 ) {}
 
 /**

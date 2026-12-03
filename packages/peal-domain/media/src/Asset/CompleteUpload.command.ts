@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 import { AssetNotFound } from "./AssetNotFound.rejection.ts";
 import { ByteSize, ContentType } from "./Format.ts";
 import { Key } from "./Key.ts";
@@ -14,14 +14,20 @@ import { ProbeState, RejectionReason, Status, UploadId } from "./State.ts";
 export class AssetExpired extends Domain.Rejection(
   "AssetExpired",
   { assetId: MediaAssetId },
-  { httpApiStatus: 410, description: "The upload was not finished in time. Declare the file again." },
+  {
+    httpApiStatus: 410,
+    description: "The upload was not finished in time. Declare the file again.",
+  },
 ) {}
 
 /** The stored file was not the one declared, and was deleted. */
 export class AssetRejected extends Domain.Rejection(
   "AssetRejected",
   { assetId: MediaAssetId, reason: RejectionReason },
-  { httpApiStatus: 422, description: "The stored file was not the one declared (`reason`), and was deleted." },
+  {
+    httpApiStatus: 422,
+    description: "The stored file was not the one declared (`reason`), and was deleted.",
+  },
 ) {}
 
 /** The client says the bytes are sent: the bucket is asked whether they arrived as declared. */

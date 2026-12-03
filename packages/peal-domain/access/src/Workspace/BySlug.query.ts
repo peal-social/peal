@@ -38,10 +38,11 @@ export const BySlugLive = BySlug.toLayer(
     return Effect.fn(function* ({ slug }) {
       const { userId, only } = yield* reader();
       const claim = yield* claims.get(SlugClaim.ref(slug));
-      if (claim._tag !== "Held") return yield* new WorkspaceNotFound();
-      if (Option.isSome(only) && only.value !== claim.workspaceId) return yield* new WorkspaceNotFound();
+      if (claim._tag !== "Held") return yield* WorkspaceNotFound.make();
+      if (Option.isSome(only) && only.value !== claim.workspaceId)
+        return yield* WorkspaceNotFound.make();
       const found = yield* belongingOf(workspaces, claim.workspaceId, userId);
-      if (Option.isNone(found)) return yield* new WorkspaceNotFound();
+      if (Option.isNone(found)) return yield* WorkspaceNotFound.make();
       return found.value;
     });
   }),

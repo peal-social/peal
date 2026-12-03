@@ -20,7 +20,10 @@ export class LinkMade extends Domain.Event("LinkMade", {
 }) {}
 
 /** A link was counted among the post's working links. */
-export class LinkCounted extends Domain.Event("LinkCounted", { linkId: LinkId, expiresAt: Schema.DateTimeUtc }) {}
+export class LinkCounted extends Domain.Event("LinkCounted", {
+  linkId: LinkId,
+  expiresAt: Schema.DateTimeUtc,
+}) {}
 
 /** A link already has this token. */
 export class LinkExists extends Domain.Rejection(
@@ -33,7 +36,10 @@ export class LinkExists extends Domain.Rejection(
 export class TooManyLinks extends Domain.Rejection(
   "TooManyLinks",
   { maximum: Schema.Int },
-  { httpApiStatus: 409, description: "The post has as many working links as it may: revoke one first." },
+  {
+    httpApiStatus: 409,
+    description: "The post has as many working links as it may: revoke one first.",
+  },
 ) {}
 
 /**
@@ -50,7 +56,10 @@ export class ApprovalNeedsPerson extends Domain.Rejection(
 export class PostNotReviewable extends Domain.Rejection(
   "PostNotReviewable",
   { postId: PostId, status: Schema.String },
-  { httpApiStatus: 409, description: "The post went out or was cancelled: there is nothing left to review." },
+  {
+    httpApiStatus: 409,
+    description: "The post went out or was cancelled: there is nothing left to review.",
+  },
 ) {}
 
 /**
@@ -68,10 +77,21 @@ export class MakeLink extends Domain.Command(
       postId: PostId,
       access: Access,
       // Hours the link works: 14 days when null, between an hour and 90 days.
-      lifetimeHours: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: minLifetimeHours, maximum: maxLifetimeHours }))),
+      lifetimeHours: Schema.NullOr(
+        Schema.Int.check(
+          Schema.isBetween({ minimum: minLifetimeHours, maximum: maxLifetimeHours }),
+        ),
+      ),
     },
     events: [LinkMade, LinkCounted],
-    rejects: [MissingPermission, PostNotFound, PostNotReviewable, ApprovalNeedsPerson, TooManyLinks, LinkExists],
+    rejects: [
+      MissingPermission,
+      PostNotFound,
+      PostNotReviewable,
+      ApprovalNeedsPerson,
+      TooManyLinks,
+      LinkExists,
+    ],
     reply: { expiresAt: Schema.DateTimeUtc },
   },
   {

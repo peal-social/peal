@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { TargetOptionsSchema } from "../Rules/TargetOptions.ts";
@@ -10,7 +10,10 @@ import { DefaultsNotFound } from "./DefaultsNotFound.rejection.ts";
 import { DefaultsStanding } from "./DefaultsStanding.ts";
 
 /** A member kept these options as what the workspace's new posts take on the social account, in place of any before. */
-export class DefaultsSet extends Domain.Event("DefaultsSet", { workspaceId: WorkspaceId, options: TargetOptionsSchema }) {}
+export class DefaultsSet extends Domain.Event("DefaultsSet", {
+  workspaceId: WorkspaceId,
+  options: TargetOptionsSchema,
+}) {}
 
 /**
  * Keep the options new posts take on one of the workspace's social accounts when
@@ -21,7 +24,11 @@ export class SetDefaults extends Domain.Command(
   "SetDefaults",
   {
     middleware: [Session, Audited],
-    input: { socialAccountId: SocialAccountId, workspaceId: WorkspaceId, options: TargetOptionsSchema },
+    input: {
+      socialAccountId: SocialAccountId,
+      workspaceId: WorkspaceId,
+      options: TargetOptionsSchema,
+    },
     events: [DefaultsSet],
     rejects: [MissingPermission, DefaultsNotFound, ContentRejected],
     reply: DefaultsStanding,

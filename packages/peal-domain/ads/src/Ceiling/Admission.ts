@@ -1,6 +1,11 @@
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { BoostId } from "../Boost/Boost.id.ts";
-import { BoostExists, CeilingExceeded, SpendCommitted, SpendingOff } from "../Boost/RequestBoost.command.ts";
+import {
+  BoostExists,
+  CeilingExceeded,
+  SpendCommitted,
+  SpendingOff,
+} from "../Boost/RequestBoost.command.ts";
 import { CurrencyMismatch } from "../CurrencyMismatch.rejection.ts";
 import type { Currency } from "../Money.ts";
 import { HeldElsewhere } from "./AllowSpending.command.ts";
@@ -27,22 +32,34 @@ export interface Ask {
 export const admit = (
   s: CeilingState,
   ask: Ask,
-): SpendCommitted | BoostExists | SpendingOff | HeldElsewhere | CurrencyMismatch | CeilingExceeded => {
-  if (s.commitments.map((each) => each.boostId).includes(ask.boostId)) return new BoostExists({ boostId: ask.boostId });
+):
+  | SpendCommitted
+  | BoostExists
+  | SpendingOff
+  | HeldElsewhere
+  | CurrencyMismatch
+  | CeilingExceeded => {
+  if (s.commitments.map((each) => each.boostId).includes(ask.boostId))
+    return BoostExists.make({ boostId: ask.boostId });
   const spending = s.spending;
-  if (spending._tag === "Off") return new SpendingOff();
-  if (spending.workspaceId !== ask.workspaceId) return new HeldElsewhere();
+  if (spending._tag === "Off") return SpendingOff.make();
+  if (spending.workspaceId !== ask.workspaceId) return HeldElsewhere.make();
   if (spending.ceiling.currency !== ask.currency) {
-    return new CurrencyMismatch({ expected: spending.ceiling.currency, given: ask.currency });
+    return CurrencyMismatch.make({ expected: spending.ceiling.currency, given: ask.currency });
   }
   for (const month of ask.months) {
     const committed = committedIn(s, month, null);
     // Written as a difference, so that an amount the prover only compares is never added.
     if (ask.committed > spending.ceiling.amount - committed) {
-      return new CeilingExceeded({ ceiling: spending.ceiling, month, committed, requested: ask.committed });
+      return CeilingExceeded.make({
+        ceiling: spending.ceiling,
+        month,
+        committed,
+        requested: ask.committed,
+      });
     }
   }
-  return new SpendCommitted({
+  return SpendCommitted.make({
     boostId: ask.boostId,
     workspaceId: ask.workspaceId,
     months: ask.months,

@@ -5,9 +5,12 @@ import { Reader } from "../Reader.external.ts";
 import { same } from "../Schedule.ts";
 import { Snapshots } from "../Snapshots.ts";
 import { claimOf, isMetered, Usage } from "../Usage.external.ts";
-import { SocialAccount } from "./SocialAccount.aggregate.ts";
-import { type SocialAccountResult, RecordSocialAccountRefresh } from "./RecordSocialAccountRefresh.command.ts";
+import {
+  type SocialAccountResult,
+  RecordSocialAccountRefresh,
+} from "./RecordSocialAccountRefresh.command.ts";
 import { SocialAccountRefreshDue } from "./RefreshSocialAccount.command.ts";
+import { SocialAccount } from "./SocialAccount.aggregate.ts";
 
 /**
  * Whenever a social account's refresh is due, read it through its gate and
@@ -20,7 +23,10 @@ import { SocialAccountRefreshDue } from "./RefreshSocialAccount.command.ts";
 export class SocialAccountRefresh extends Domain.Policy(
   "SocialAccountRefresh",
   { from: SocialAccount, on: [SocialAccountRefreshDue] },
-  { description: "Reads a social account whose refresh is due, records how it went and keeps its metrics." },
+  {
+    description:
+      "Reads a social account whose refresh is due, records how it went and keeps its metrics.",
+  },
 ) {}
 
 export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
@@ -32,15 +38,20 @@ export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const socialAccountId = source.id;
       const { workspaceId, platform, due } = event;
-      const record = (result: SocialAccountResult) => socialAccounts.send(new RecordSocialAccountRefresh({ socialAccountId, due, result }));
+      const record = (result: SocialAccountResult) =>
+        socialAccounts.send(RecordSocialAccountRefresh.make({ socialAccountId, due, result }));
 
-      const claim = isMetered(platform) ? claimOf(workspaceId, platform, "socialAccount", socialAccountId, due) : null;
+      const claim = isMetered(platform)
+        ? claimOf(workspaceId, platform, "socialAccount", socialAccountId, due)
+        : null;
       let fresh = false;
       if (claim !== null) {
         const claimed = yield* usage.claim({ claim, workspaceId, kind: "socialAccount" }).pipe(
           Effect.map(({ fresh }) => ({ refused: null, fresh })),
-          Effect.catchTag("ReadsOff", () => Effect.succeed({ refused: "paused" as const, fresh: false })),
-          Effect.catchTag("NoRoom", () => Effect.succeed({ refused: "unpaid" as const, fresh: false })),
+          Effect.catchTags({
+            ReadsOff: () => Effect.succeed({ refused: "paused" as const, fresh: false }),
+            NoRoom: () => Effect.succeed({ refused: "unpaid" as const, fresh: false }),
+          }),
         );
         if (claimed.refused !== null) {
           yield* record(claimed.refused);
@@ -51,12 +62,18 @@ export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
 
       const found = yield* reader.socialAccount({ socialAccountId, workspaceId, platform }).pipe(
         Effect.map((metrics) =>
-          tellsSomething(metrics) ? { result: "counted" as const, metrics } : { result: "empty" as const, metrics: null },
+          tellsSomething(metrics)
+            ? { result: "counted" as const, metrics }
+            : { result: "empty" as const, metrics: null },
         ),
-        Effect.catchTag("PutOff", () => Effect.succeed({ result: "putOff" as const, metrics: null })),
-        Effect.catchTag("Unreadable", (e) =>
-          Effect.succeed({ result: e.reason === "unsupported" ? ("unsupported" as const) : ("paused" as const), metrics: null }),
-        ),
+        Effect.catchTags({
+          PutOff: () => Effect.succeed({ result: "putOff" as const, metrics: null }),
+          Unreadable: (e) =>
+            Effect.succeed({
+              result: e.reason === "unsupported" ? ("unsupported" as const) : ("paused" as const),
+              metrics: null,
+            }),
+        }),
       );
 
       const { reply } = yield* record(found.result);

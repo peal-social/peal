@@ -30,7 +30,7 @@ export const OpeningLive = Opening.toLayer(
       if (event.plan._tag !== "Multipart") return;
       const { uploadId } = yield* bucket.open({ key: event.key, contentType: event.contentType });
       const recorded = yield* assets
-        .send(new RecordParts({ assetId: source.id, uploadId }), {
+        .send(RecordParts.make({ assetId: source.id, uploadId }), {
           commandId: `parts:${source.id}`,
         })
         .pipe(
@@ -41,7 +41,11 @@ export const OpeningLive = Opening.toLayer(
       if (recorded === uploadId) return;
       yield* bucket
         .abort({ key: event.key, uploadId })
-        .pipe(Effect.catchTag("FolderNotOwned", ({ reason }) => Effect.logWarning(`media: an upload left open, folder ${reason}`)));
+        .pipe(
+          Effect.catchTag("FolderNotOwned", ({ reason }) =>
+            Effect.logWarning(`media: an upload left open, folder ${reason}`),
+          ),
+        );
     });
   }),
 );

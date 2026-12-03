@@ -41,7 +41,8 @@ export class RuleDetails extends Domain.View(
 export const RuleDetailsLive = RuleDetails.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Kept") return yield* new FollowUpRuleNotFound({ ruleId: request.key.id });
+      if (state === null || state._tag !== "Kept")
+        return yield* FollowUpRuleNotFound.make({ ruleId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

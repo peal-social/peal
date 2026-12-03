@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import { CheckWelcome, WelcomeDue } from "./CheckWelcome.command.ts";
 import {
   checks,
@@ -41,19 +41,21 @@ export class Welcome extends Domain.Aggregate("Welcome", {
   commands: [StartWelcome, CheckWelcome, RecordWelcome],
   keyOf: (command) => command.userId,
   decide: {
-    StartWelcome: (s) => (s._tag === "Absent" ? [new WelcomeStarted()] : []),
+    StartWelcome: (s) => (s._tag === "Absent" ? [WelcomeStarted.make()] : []),
     CheckWelcome: (s, cmd) =>
-      s._tag === "Waiting" && s.check === cmd.check && !s.due ? [new WelcomeDue({ check: cmd.check })] : [],
+      s._tag === "Waiting" && s.check === cmd.check && !s.due
+        ? [WelcomeDue.make({ check: cmd.check })]
+        : [],
     RecordWelcome: (s, cmd) => {
       if (s._tag !== "Waiting" || s.check !== cmd.check || !s.due) return [];
       const outcome = cmd.outcome;
       return outcome._tag === "Sent"
-        ? [new WelcomeSent({ check: cmd.check })]
+        ? [WelcomeSent.make({ check: cmd.check })]
         : outcome._tag === "Skipped"
-          ? [new WelcomeSkipped({ check: cmd.check, reason: outcome.reason })]
+          ? [WelcomeSkipped.make({ check: cmd.check, reason: outcome.reason })]
           : cmd.check < checks.length
-            ? [new WelcomePostponed({ check: cmd.check + 1 })]
-            : [new WelcomeExpired()];
+            ? [WelcomePostponed.make({ check: cmd.check + 1 })]
+            : [WelcomeExpired.make()];
     },
   },
   evolve: {
@@ -61,7 +63,10 @@ export class Welcome extends Domain.Aggregate("Welcome", {
     WelcomeDue: (s) => (s._tag === "Waiting" ? { ...s, due: true } : s),
     WelcomePostponed: (_, e) => ({ _tag: "Waiting" as const, check: e.check, due: false }),
     WelcomeSent: () => ({ _tag: "Ended" as const, outcome: { _tag: "Sent" as const } }),
-    WelcomeSkipped: (_, e) => ({ _tag: "Ended" as const, outcome: { _tag: "Skipped" as const, reason: e.reason } }),
+    WelcomeSkipped: (_, e) => ({
+      _tag: "Ended" as const,
+      outcome: { _tag: "Skipped" as const, reason: e.reason },
+    }),
     WelcomeExpired: () => ({ _tag: "Ended" as const, outcome: { _tag: "Expired" as const } }),
   },
 }) {}

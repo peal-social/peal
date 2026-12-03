@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import { Week } from "./Week.ts";
 
 /** Why a digest did not go: the person is gone, turned it off meanwhile, or had nothing to be told. */
@@ -21,10 +21,16 @@ export type DigestOutcome = typeof DigestOutcome.Type;
 export class DigestSent extends Domain.Event("DigestSent", { week: Week }) {}
 
 /** The week's digest did not go, and why. */
-export class DigestSkipped extends Domain.Event("DigestSkipped", { week: Week, reason: SkipReason }) {}
+export class DigestSkipped extends Domain.Event("DigestSkipped", {
+  week: Week,
+  reason: SkipReason,
+}) {}
 
 /** The week's digest could not be sent. */
-export class DigestFailed extends Domain.Event("DigestFailed", { week: Week, reason: FailReason }) {}
+export class DigestFailed extends Domain.Event("DigestFailed", {
+  week: Week,
+  reason: FailReason,
+}) {}
 
 /** Report how a week's digest ended. Sent by `SendDigest`; never refused, recorded once a week. */
 export class RecordDigest extends Domain.Command(

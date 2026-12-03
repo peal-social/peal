@@ -84,7 +84,8 @@ if (passCli(["info"]).status !== 0) {
 }
 /** Whether the item holds the field: its value goes nowhere. */
 const holds = (field: string) =>
-  passCli(["item", "view", "--vault-name", vault, "--item-title", title, "--field", field]).status === 0;
+  passCli(["item", "view", "--vault-name", vault, "--item-title", title, "--field", field])
+    .status === 0;
 const exists = passCli(["item", "view", "--vault-name", vault, "--item-title", title]).status === 0;
 
 // `pass-cli folder list` prints `- <name>: <id>` per folder.
@@ -109,16 +110,28 @@ const generatedHex = (random: string): string | undefined => {
   try {
     answer = execFileSync(
       "alchemy",
-      ["state", "read", `App/${stage}/${random}`, "--reveal", "--profile", "peal", "--backend", "cloudflare", "--no-input"],
+      [
+        "state",
+        "read",
+        `App/${stage}/${random}`,
+        "--reveal",
+        "--profile",
+        "peal",
+        "--backend",
+        "cloudflare",
+        "--no-input",
+      ],
       { encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "ignore"] },
     );
   } catch {
     return undefined;
   }
   const record = decodeRecord(answer);
-  if (record._tag === "None") throw new Error(`The state's record ${random} has no hex text: nothing written.`);
+  if (record._tag === "None")
+    throw new Error(`The state's record ${random} has no hex text: nothing written.`);
   const hex = record.value.attr.text.__redacted__;
-  if (!/^[0-9a-f]{64}$/u.test(hex)) throw new Error(`The state's record ${random} is not 32 bytes of hex: nothing written.`);
+  if (!/^[0-9a-f]{64}$/u.test(hex))
+    throw new Error(`The state's record ${random} is not 32 bytes of hex: nothing written.`);
   return hex;
 };
 
@@ -128,7 +141,11 @@ for (const secret of fresh ? stageSecrets : []) {
     console.log(`${secret.name}: kept, the item holds it already`);
     continue;
   }
-  fields.push({ field_name: secret.name, field_type: "hidden", value: secret.format(randomBytes(32).toString("hex")) });
+  fields.push({
+    field_name: secret.name,
+    field_type: "hidden",
+    value: secret.format(randomBytes(32).toString("hex")),
+  });
   console.log(`${secret.name}: made now`);
 }
 for (const secret of fresh ? [] : kept) {
@@ -138,7 +155,9 @@ for (const secret of fresh ? [] : kept) {
       fields.push({ field_name: secret.name, field_type: "hidden", value: given });
       console.log(`${secret.name}: from the deploy's environment`);
     } else {
-      console.log(`${secret.name}: given by the deploy's environment, left out (--with-given keeps it)`);
+      console.log(
+        `${secret.name}: given by the deploy's environment, left out (--with-given keeps it)`,
+      );
     }
     continue;
   }
@@ -151,7 +170,9 @@ for (const secret of fresh ? [] : kept) {
   console.log(`${secret.name}: generated, from the stack's state`);
 }
 if (fields.length === 0) {
-  console.error(exists ? "Nothing to change: the item holds every field." : "Nothing to keep: no field.");
+  console.error(
+    exists ? "Nothing to change: the item holds every field." : "Nothing to keep: no field.",
+  );
   process.exit(exists ? 0 : 1);
 }
 
@@ -172,7 +193,9 @@ if (exists) {
     console.error(`pass-cli refused the update (exit ${updated.status}).`);
     process.exit(1);
   }
-  console.log(`Updated "${title}" in the vault "${vault}" in place: ${fields.map((field) => field.field_name).join(", ")}.`);
+  console.log(
+    `Updated "${title}" in the vault "${vault}" in place: ${fields.map((field) => field.field_name).join(", ")}.`,
+  );
   process.exit(0);
 }
 
@@ -183,11 +206,23 @@ const template = {
   extra_fields: [],
 };
 const created = passCli(
-  ["item", "create", "custom", "--vault-name", vault, "--folder-id", folderId, "--from-template", "-"],
+  [
+    "item",
+    "create",
+    "custom",
+    "--vault-name",
+    vault,
+    "--folder-id",
+    folderId,
+    "--from-template",
+    "-",
+  ],
   JSON.stringify(template),
 );
 if (created.status !== 0) {
   console.error(`pass-cli refused the item (exit ${created.status}).`);
   process.exit(1);
 }
-console.log(`Kept "${title}" in the vault "${vault}", folder ${folders[stage]}: ${fields.map((field) => field.field_name).join(", ")}.`);
+console.log(
+  `Kept "${title}" in the vault "${vault}", folder ${folders[stage]}: ${fields.map((field) => field.field_name).join(", ")}.`,
+);

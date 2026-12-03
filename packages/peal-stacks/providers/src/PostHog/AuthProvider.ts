@@ -1,7 +1,11 @@
 import { DEFAULT_API_BASE_URL } from "@distilled.cloud/posthog/Credentials";
 import { AuthError } from "alchemy/Auth/AuthProvider";
 import { getEnv, getEnvRedacted } from "alchemy/Auth/Env";
-import { makeStoredAuthProvider, storedSecret, storedValueText } from "alchemy/Auth/StoredAuthProvider";
+import {
+  makeStoredAuthProvider,
+  storedSecret,
+  storedValueText,
+} from "alchemy/Auth/StoredAuthProvider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
@@ -17,7 +21,9 @@ export interface PostHogResolvedCredentials {
 const readEnvironment = Effect.gen(function* () {
   const apiKey = yield* getEnvRedacted("POSTHOG_API_KEY");
   if (!apiKey) {
-    return yield* AuthError.make({ message: "PostHog CI credentials not found. Set POSTHOG_API_KEY." });
+    return yield* AuthError.make({
+      message: "PostHog CI credentials not found. Set POSTHOG_API_KEY.",
+    });
   }
   return {
     apiKey,

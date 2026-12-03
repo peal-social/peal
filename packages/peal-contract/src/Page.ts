@@ -8,7 +8,8 @@ import * as Schema from "effect/Schema";
 export const pageQuery = (maximum: number) => ({
   cursor: Schema.optionalKey(
     Schema.String.check(Schema.isMaxLength(1024)).annotate({
-      description: "The `nextCursor` of the page before, as given. Leave it out for the first page.",
+      description:
+        "The `nextCursor` of the page before, as given. Leave it out for the first page.",
     }),
   ),
   limit: Schema.optionalKey(
@@ -20,7 +21,9 @@ export const pageQuery = (maximum: number) => ({
 
 /** The opaque cursor of the next page; null on the last one. */
 export const nextCursor = Schema.NullOr(
-  Schema.String.annotate({ description: "Pass it as `cursor` for the next page; null on the last one." }),
+  Schema.String.annotate({
+    description: "Pass it as `cursor` for the next page; null on the last one.",
+  }),
 );
 
 /** A page of a list: its items, and the cursor of the next one. */

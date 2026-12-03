@@ -9,7 +9,9 @@ import { ConnectionId } from "./Connection.id.ts";
  * once. It names the connection's workspace, so the workspace's list of
  * sign-ins (`SignIns`) follows it.
  */
-export class ReconnectNeeded extends Domain.Event("ReconnectNeeded", { workspaceId: WorkspaceId }) {}
+export class ReconnectNeeded extends Domain.Event("ReconnectNeeded", {
+  workspaceId: WorkspaceId,
+}) {}
 
 /**
  * The connection's token was refused, from a read, a placement or a

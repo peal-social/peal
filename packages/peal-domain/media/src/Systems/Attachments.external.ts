@@ -14,5 +14,8 @@ export class Attachments extends Domain.ExternalSystem(
     /** Drafts of the workspace stop showing the file. */
     forget: { args: { workspaceId: WorkspaceId, assetId: MediaAssetId } },
   },
-  { description: "The drafts of posts and articles that show a file, which lose it once it is deleted." },
+  {
+    description:
+      "The drafts of posts and articles that show a file, which lose it once it is deleted.",
+  },
 ) {}

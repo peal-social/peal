@@ -30,11 +30,13 @@ export const collectorUrl = `http://${collectorAlias}:4318`;
  * Alchemy's runtime does not: the local entry (`src/Dev.ts`) and the
  * cluster's runners (`RunnerTelemetry`).
  */
-export const ProcessTelemetry: Layer.Layer<never> = Layer.effectContext(
-  provideProcessTelemetry()(Effect.context<never>()),
-).pipe(
+export const ProcessTelemetry: Layer.Layer<never> = Effect.context<never>().pipe(
+  provideProcessTelemetry(),
+  Layer.effectContext,
   Layer.provide(FetchHttpClient.layer),
-  Layer.provide(ConfigProvider.layerAdd(ConfigProvider.fromEnv({ env: { OTEL_SERVICE_NAME: serviceName } }))),
+  Layer.provide(
+    ConfigProvider.layerAdd(ConfigProvider.fromEnv({ env: { OTEL_SERVICE_NAME: serviceName } })),
+  ),
 );
 
 /**
@@ -43,7 +45,9 @@ export const ProcessTelemetry: Layer.Layer<never> = Layer.effectContext(
  * `sendsAnywhere` in `Docker/CollectorConfig`). Without one, the Api, the
  * runners and the backups' scheduler export nothing.
  */
-export const CollectorRuns = Context.Reference<boolean>("peal/server/CollectorRuns", { defaultValue: () => true });
+export const CollectorRuns = Context.Reference<boolean>("peal/server/CollectorRuns", {
+  defaultValue: () => true,
+});
 
 /**
  * Export to the stack's collector, as `name`: bound at deploy onto the
@@ -55,7 +59,9 @@ export const ExportToCollector = (name: string): Layer.Layer<never> =>
   Layer.unwrap(
     Effect.gen(function* () {
       const runs = yield* CollectorRuns;
-      return runs ? Alchemy.Telemetry.layerOtlp({ url: collectorUrl, serviceName: name }) : Layer.empty;
+      return runs
+        ? Alchemy.Telemetry.layerOtlp({ url: collectorUrl, serviceName: name })
+        : Layer.empty;
     }),
   );
 
@@ -172,4 +178,6 @@ export const isUntraced = (url: string): boolean => {
 };
 
 /** The tracer's exception, for whatever serves the routes. */
-export const UntracedRedirect = Layer.succeed(HttpMiddleware.TracerDisabledWhen)((request) => isUntraced(request.url));
+export const UntracedRedirect = Layer.succeed(HttpMiddleware.TracerDisabledWhen)((request) =>
+  isUntraced(request.url),
+);

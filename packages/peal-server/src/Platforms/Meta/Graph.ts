@@ -1,10 +1,17 @@
 import { createHmac } from "node:crypto";
-import { Credentials as BusinessCredentials, check as checkBusiness } from "@distilled.cloud/meta-business/Credentials";
+import {
+  Credentials as BusinessCredentials,
+  check as checkBusiness,
+} from "@distilled.cloud/meta-business/Credentials";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import { Retry as BusinessRetry } from "@distilled.cloud/meta-business/Retry";
-import { Credentials as ThreadsCredentials, check as checkThreads } from "@distilled.cloud/meta-threads/Credentials";
+import {
+  Credentials as ThreadsCredentials,
+  check as checkThreads,
+} from "@distilled.cloud/meta-threads/Credentials";
 import type { MetaThreadsOpContext } from "@distilled.cloud/meta-threads/Protocol";
 import { Retry as ThreadsRetry } from "@distilled.cloud/meta-threads/Retry";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -89,7 +96,8 @@ export interface Polling {
 export const defaultPolling: Polling = { every: Duration.seconds(5), times: 24 };
 
 /** Waits `polling.every`, never when it is zero (a test's). */
-export const pause = (polling: Polling) => (Duration.isZero(polling.every) ? Effect.void : Effect.sleep(polling.every));
+export const pause = (polling: Polling) =>
+  Duration.isZero(polling.every) ? Effect.void : Effect.sleep(polling.every);
 
 /** The `appsecret_proof` of a token: the HMAC-SHA256 of the token under the app's secret, in hexadecimal. */
 export const appSecretProof = (token: string, secret: Redacted.Redacted<string>): string =>
@@ -123,7 +131,10 @@ const ErrorBody = Schema.Union([
       is_transient: Schema.optional(Schema.Boolean),
     }),
   }),
-  Schema.Struct({ code: Schema.optional(Schema.Number), error_type: Schema.optional(Schema.String) }),
+  Schema.Struct({
+    code: Schema.optional(Schema.Number),
+    error_type: Schema.optional(Schema.String),
+  }),
 ]);
 const decodeErrorBody = Schema.decodeUnknownOption(ErrorBody);
 
@@ -132,7 +143,11 @@ const errorOf = (body: unknown) =>
     onNone: () => ({ code: null, subcode: null, transient: false }),
     onSome: (decoded) =>
       "error" in decoded
-        ? { code: decoded.error.code ?? null, subcode: decoded.error.error_subcode ?? null, transient: decoded.error.is_transient ?? false }
+        ? {
+            code: decoded.error.code ?? null,
+            subcode: decoded.error.error_subcode ?? null,
+            transient: decoded.error.is_transient ?? false,
+          }
         : { code: decoded.code ?? null, subcode: null, transient: false },
   });
 
@@ -152,28 +167,52 @@ const statusOfClass: Readonly<Record<string, number>> = {
   GatewayTimeout: 504,
 };
 
-const Fields = Schema.Struct({ status: Schema.optional(Schema.Number), body: Schema.optional(Schema.Unknown) });
+const Fields = Schema.Struct({
+  status: Schema.optional(Schema.Number),
+  body: Schema.optional(Schema.Unknown),
+});
 
 const retryAfterOf = (error: object): number | null =>
-  Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter) ? Duration.toMillis(error.retryAfter) : null;
+  Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
+    ? Duration.toMillis(error.retryAfter)
+    : null;
 
 /** Reads what an SDK call failed with: its status, Meta's code and subcode from the body, never the message. */
 export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error instanceof HttpClientError.HttpClientError) {
     // A redirect, never followed (`SdkHttp`): answered with its status.
     const redirect = redirectOf(error);
-    if (redirect !== undefined) return { _tag: "Answered", status: redirect.status, ...errorOf(undefined), retryAfterMillis: null };
-    const noAnswer: NoAnswer = noAnswerOf(error) ?? { _tag: "NoAnswer", sent: "unsent", reason: null };
+    if (redirect !== undefined)
+      return {
+        _tag: "Answered",
+        status: redirect.status,
+        ...errorOf(undefined),
+        retryAfterMillis: null,
+      };
+    const noAnswer: NoAnswer = noAnswerOf(error) ?? {
+      _tag: "NoAnswer",
+      sent: "unsent",
+      reason: null,
+    };
     return { _tag: "NoAnswer", noAnswer };
   }
-  if (error._tag === "MetaBusinessParseError" || error._tag === "MetaThreadsParseError") return { _tag: "Unreadable" };
-  const fields = Option.getOrElse(Schema.decodeUnknownOption(Fields)(error), (): typeof Fields.Type => ({}));
+  if (error._tag === "MetaBusinessParseError" || error._tag === "MetaThreadsParseError")
+    return { _tag: "Unreadable" };
+  const fields = Option.getOrElse(
+    Schema.decodeUnknownOption(Fields)(error),
+    (): typeof Fields.Type => ({}),
+  );
   const status = statusOfClass[error._tag] ?? fields.status;
   if (status === undefined) {
     // The SDK could not make the request (its input, its configuration): nothing left.
     return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
   }
-  return { _tag: "Answered", status, ...errorOf(fields.body), retryAfterMillis: retryAfterOf(error) };
+  return {
+    _tag: "Answered",
+    status,
+    ...errorOf(fields.body),
+    retryAfterMillis: retryAfterOf(error),
+  };
 };
 
 /** Reads a hand-written call's answer that is not a success. */
@@ -184,7 +223,12 @@ export const failedAnswer = (answer: PlatformAnswer, now: number): Failed => {
   } catch {
     body = undefined;
   }
-  return { _tag: "Answered", status: answer.status, ...errorOf(body), retryAfterMillis: retryAfterMillis(answer, now) };
+  return {
+    _tag: "Answered",
+    status: answer.status,
+    ...errorOf(body),
+    retryAfterMillis: retryAfterMillis(answer, now),
+  };
 };
 
 /**
@@ -211,13 +255,23 @@ export type Refusal =
   | { readonly _tag: "refused"; readonly code: string };
 
 const isPermissionCode = (code: number) => code === 10 || (code >= 200 && code <= 299);
-const isTokenCode = (code: number) => code === 102 || code === 190 || code === 492 || isPermissionCode(code);
+const isTokenCode = (code: number) =>
+  code === 102 || code === 190 || code === 492 || isPermissionCode(code);
 const isRateLimitCode = (code: number) =>
-  code === 4 || code === 17 || code === 32 || code === 613 || code === 368 || (code >= 80_001 && code <= 80_014);
+  code === 4 ||
+  code === 17 ||
+  code === 32 ||
+  code === 613 ||
+  code === 368 ||
+  (code >= 80_001 && code <= 80_014);
 
 /** Meta's code as kept for support: `graph<code>[.<subcode>]`, else the status. */
 export const codeName = (failed: Extract<Failed, { _tag: "Answered" }>): string =>
-  failed.code === null ? `http${failed.status}` : failed.subcode === null ? `graph${failed.code}` : `graph${failed.code}.${failed.subcode}`;
+  failed.code === null
+    ? `http${failed.status}`
+    : failed.subcode === null
+      ? `graph${failed.code}`
+      : `graph${failed.code}.${failed.subcode}`;
 
 /** What an answered failure means, by its status, code and subcode. */
 export const refusalOf = (failed: Extract<Failed, { _tag: "Answered" }>): Refusal => {
@@ -245,22 +299,24 @@ export const callRefusal = (
   as: "content" | "media" = "content",
 ): Unavailable | RateLimited | TokenRefused | ContentRefused | MediaRefused => {
   if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-  if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
+  if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
   const refusal = refusalOf(failed);
   switch (refusal._tag) {
     case "token":
       // A permission the token lacks is refused again with any token the same sign-in gives:
       // the call fails, and the account, which works for every other call, stays connected.
-      return refusal.permission ? new ContentRefused({ code: refusal.code }) : new TokenRefused();
+      return refusal.permission ? ContentRefused.make({ code: refusal.code }) : TokenRefused.make();
     case "rateLimited":
-      return new RateLimited({ code: null, retryAfterMillis: refusal.retryAfterMillis });
+      return RateLimited.make({ code: null, retryAfterMillis: refusal.retryAfterMillis });
     case "unavailable":
-      return new Unavailable({ code: refusal.code });
+      return Unavailable.make({ code: refusal.code });
     case "duplicate":
-      return new ContentRefused({ code: "duplicate" });
+      return ContentRefused.make({ code: "duplicate" });
     case "gone":
     case "refused":
-      return as === "media" ? new MediaRefused({ code: refusal.code }) : new ContentRefused({ code: refusal.code });
+      return as === "media"
+        ? MediaRefused.make({ code: refusal.code })
+        : ContentRefused.make({ code: refusal.code });
   }
 };
 
@@ -272,15 +328,19 @@ export const callRefusal = (
  */
 export const renewalRefusal = (failed: Failed): Unavailable | TokenRefused => {
   if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-  if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
+  if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
   const refusal = refusalOf(failed);
-  return refusal._tag === "token" && !refusal.permission ? new TokenRefused() : new Unavailable({ code: codeName(failed) });
+  return refusal._tag === "token" && !refusal.permission
+    ? TokenRefused.make()
+    : Unavailable.make({ code: codeName(failed) });
 };
 
 /** A read's failure: the token refused, a rate limit, else the platform unavailable. */
 export const readRefusal = (failed: Failed): Unavailable | RateLimited | TokenRefused => {
   const refusal = callRefusal(failed);
-  return refusal._tag === "ContentRefused" || refusal._tag === "MediaRefused" ? new Unavailable({ code: refusal.code }) : refusal;
+  return refusal._tag === "ContentRefused" || refusal._tag === "MediaRefused"
+    ? Unavailable.make({ code: refusal.code })
+    : refusal;
 };
 
 /**
@@ -288,13 +348,23 @@ export const readRefusal = (failed: Failed): Unavailable | RateLimited | TokenRe
  * an unreadable answer, or Meta failing on it, and it may be live
  * (`Unknown`); any other refusal changed nothing.
  */
-export const commitFailed = (failed: Failed): Effect.Effect<Outcome, Unavailable | RateLimited | TokenRefused | ContentRefused | MediaRefused> => {
+export const commitFailed = (
+  failed: Failed,
+): Effect.Effect<
+  Outcome,
+  Unavailable | RateLimited | TokenRefused | ContentRefused | MediaRefused
+> => {
   if (failed._tag === "NoAnswer") {
-    return failed.noAnswer.sent === "unsent" ? Effect.fail(unanswered(failed.noAnswer)) : Effect.succeed({ _tag: "Unknown", reason: "noResponse" });
+    return failed.noAnswer.sent === "unsent"
+      ? Effect.fail(unanswered(failed.noAnswer))
+      : Effect.succeed({ _tag: "Unknown", reason: "noResponse" });
   }
-  if (failed._tag === "Unreadable") return Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" });
+  if (failed._tag === "Unreadable")
+    return Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" });
   const refusal = refusalOf(failed);
-  return refusal._tag === "unavailable" ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" }) : Effect.fail(callRefusal(failed));
+  return refusal._tag === "unavailable"
+    ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" })
+    : Effect.fail(callRefusal(failed));
 };
 
 // --- Usage ceilings ----------------------------------------------------------
@@ -320,17 +390,25 @@ const Shares = Schema.Struct({
   estimated_time_to_regain_access: Schema.optional(Schema.Number),
 });
 const decodeAppUsage = Schema.decodeUnknownOption(Schema.fromJsonString(Shares));
-const decodeBusinessUsage = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Shares))));
+const decodeBusinessUsage = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Shares))),
+);
 const decodeAccountUsage = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Struct({ acc_id_util_pct: Schema.optional(Schema.Number), reset_time_duration: Schema.optional(Schema.Number) }),
+    Schema.Struct({
+      acc_id_util_pct: Schema.optional(Schema.Number),
+      reset_time_duration: Schema.optional(Schema.Number),
+    }),
   ),
 );
 
-const highest = (shares: typeof Shares.Type) => Math.max(shares.call_count ?? 0, shares.total_cputime ?? 0, shares.total_time ?? 0);
+const highest = (shares: typeof Shares.Type) =>
+  Math.max(shares.call_count ?? 0, shares.total_cputime ?? 0, shares.total_time ?? 0);
 
 /** What an answer's usage headers say; null when it has none. Every field is optional: Meta adds and drops some between versions. */
-export const usageOf = (headers: Readonly<Record<string, string | undefined>>): GraphUsage | null => {
+export const usageOf = (
+  headers: Readonly<Record<string, string | undefined>>,
+): GraphUsage | null => {
   const header = (name: string) => headers[name] ?? headers[name.toLowerCase()];
   const app = Option.getOrUndefined(decodeAppUsage(header("x-app-usage") ?? ""));
   const business = Option.match(decodeBusinessUsage(header("x-business-use-case-usage") ?? ""), {
@@ -345,10 +423,16 @@ export const usageOf = (headers: Readonly<Record<string, string | undefined>>): 
         ? [each.estimated_time_to_regain_access * 60_000]
         : [],
     ),
-    ...(account?.reset_time_duration !== undefined && account.reset_time_duration > 0 ? [account.reset_time_duration * 1000] : []),
+    ...(account?.reset_time_duration !== undefined && account.reset_time_duration > 0
+      ? [account.reset_time_duration * 1000]
+      : []),
   ];
   return {
-    percent: Math.max(app === undefined ? 0 : highest(app), ...(business ?? []).map(highest), account?.acc_id_util_pct ?? 0),
+    percent: Math.max(
+      app === undefined ? 0 : highest(app),
+      ...(business ?? []).map(highest),
+      account?.acc_id_util_pct ?? 0,
+    ),
     waitMillis: waits.length === 0 ? null : Math.max(...waits),
   };
 };
@@ -366,7 +450,10 @@ export const usageWatch = () => {
           ? usage
           : {
               percent: Math.max(seen.percent, usage.percent),
-              waitMillis: usage.waitMillis === null ? seen.waitMillis : Math.max(seen.waitMillis ?? 0, usage.waitMillis),
+              waitMillis:
+                usage.waitMillis === null
+                  ? seen.waitMillis
+                  : Math.max(seen.waitMillis ?? 0, usage.waitMillis),
             };
     },
     /** Whether the reads should stop here: Meta's limits are near. */
@@ -393,9 +480,11 @@ export const graph =
   <A, E extends { readonly _tag: string }>(call: Effect.Effect<A, E, MetaBusinessOpContext>) =>
     Effect.gen(function* () {
       const http = yield* PlatformHttp;
-      const config = yield* checkBusiness({ accessToken: Redacted.make(as.token), apiVersion: graphVersion, apiBaseUrl: as.origin }).pipe(
-        Effect.orDie,
-      );
+      const config = yield* checkBusiness({
+        accessToken: Redacted.make(as.token),
+        apiVersion: graphVersion,
+        apiBaseUrl: as.origin,
+      }).pipe(Effect.orDie);
       const proof = as.proofOf === null ? null : appSecretProof(as.token, as.proofOf.appSecret);
       const proven =
         proof === null && observe === undefined
@@ -404,7 +493,13 @@ export const graph =
               Effect.provideServiceEffect(
                 HttpClient.HttpClient,
                 Effect.map(Effect.service(HttpClient.HttpClient), (client) => {
-                  const signed = proof === null ? client : HttpClient.mapRequest(client, HttpClientRequest.setUrlParam("appsecret_proof", proof));
+                  const signed =
+                    proof === null
+                      ? client
+                      : HttpClient.mapRequest(
+                          client,
+                          HttpClientRequest.setUrlParam("appsecret_proof", proof),
+                        );
                   // The usage headers of every answer, which the SDK does not hand back.
                   return observe === undefined
                     ? signed
@@ -431,9 +526,11 @@ export const threads =
   <A, E extends { readonly _tag: string }>(call: Effect.Effect<A, E, MetaThreadsOpContext>) =>
     Effect.gen(function* () {
       const http = yield* PlatformHttp;
-      const config = yield* checkThreads({ accessToken: Redacted.make(token), apiVersion: threadsVersion, apiBaseUrl: origin }).pipe(
-        Effect.orDie,
-      );
+      const config = yield* checkThreads({
+        accessToken: Redacted.make(token),
+        apiVersion: threadsVersion,
+        apiBaseUrl: origin,
+      }).pipe(Effect.orDie);
       return yield* call.pipe(
         withSdk({ credentials: ThreadsCredentials, retry: ThreadsRetry }, config),
         withLimits(limits),
@@ -448,7 +545,12 @@ export const threads =
  * answered it.
  */
 export const exchange = <A>(
-  request: { readonly url: URL; readonly method: "GET" | "POST"; readonly headers?: Readonly<Record<string, string>>; readonly body?: Uint8Array | null },
+  request: {
+    readonly url: URL;
+    readonly method: "GET" | "POST";
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly body?: Uint8Array | null;
+  },
   schema: Schema.Codec<A, unknown>,
   timeout?: Duration.Input,
 ) =>
@@ -463,13 +565,12 @@ export const exchange = <A>(
         ...(timeout === undefined ? {} : { timeout }),
       })
       .pipe(Effect.mapError((noAnswer): Failed => ({ _tag: "NoAnswer", noAnswer })));
-    if (answer.status < 200 || answer.status >= 300) return yield* Effect.fail(failedAnswer(answer, Date.now()));
-    let body: unknown;
-    try {
-      body = JSON.parse(new TextDecoder().decode(answer.body));
-    } catch {
-      return yield* Effect.fail<Failed>({ _tag: "Unreadable" });
-    }
+    if (answer.status < 200 || answer.status >= 300)
+      return yield* Effect.fail(failedAnswer(answer, yield* Clock.currentTimeMillis));
+    const body = yield* Effect.try({
+      try: (): unknown => JSON.parse(new TextDecoder().decode(answer.body)),
+      catch: (): Failed => ({ _tag: "Unreadable" }),
+    });
     return yield* Option.match(Schema.decodeUnknownOption(schema)(body), {
       onNone: () => Effect.fail<Failed>({ _tag: "Unreadable" }),
       onSome: (value) => Effect.succeed(value),
@@ -477,13 +578,21 @@ export const exchange = <A>(
   });
 
 /** A form POST over `PlatformHttp` (the OAuth code exchanges). */
-export const postForm = <A>(url: URL, fields: Readonly<Record<string, string>>, schema: Schema.Codec<A, unknown>) => {
+export const postForm = <A>(
+  url: URL,
+  fields: Readonly<Record<string, string>>,
+  schema: Schema.Codec<A, unknown>,
+) => {
   const body = form(fields);
   return exchange({ url, method: "POST", headers: body.headers, body: body.body }, schema);
 };
 
 /** A GET with its query over `PlatformHttp` (the token endpoints neither SDK routes). */
-export const getQuery = <A>(url: URL, query: Readonly<Record<string, string>>, schema: Schema.Codec<A, unknown>) => {
+export const getQuery = <A>(
+  url: URL,
+  query: Readonly<Record<string, string>>,
+  schema: Schema.Codec<A, unknown>,
+) => {
   const withQuery = new URL(url);
   for (const [name, value] of Object.entries(query)) withQuery.searchParams.set(name, value);
   return exchange({ url: withQuery, method: "GET" }, schema);
@@ -494,15 +603,22 @@ export const getQuery = <A>(url: URL, query: Readonly<Record<string, string>>, s
  * insights edge whose `metric` and `period` the spec types as objects),
  * over `PlatformHttp`: the token in the header, the proof in the query.
  */
-export const graphGet = <A>(as: As, path: string, query: Readonly<Record<string, string>>, schema: Schema.Codec<A, unknown>) => {
+export const graphGet = <A>(
+  as: As,
+  path: string,
+  query: Readonly<Record<string, string>>,
+  schema: Schema.Codec<A, unknown>,
+) => {
   const url = versioned(as.origin, graphVersion, path);
   for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
-  if (as.proofOf !== null) url.searchParams.set("appsecret_proof", appSecretProof(as.token, as.proofOf.appSecret));
+  if (as.proofOf !== null)
+    url.searchParams.set("appsecret_proof", appSecretProof(as.token, as.proofOf.appSecret));
   return exchange({ url, method: "GET", headers: { authorization: `Bearer ${as.token}` } }, schema);
 };
 
 /** An address at the API's version: `<origin>/<version><path>`. */
-export const versioned = (origin: string, version: string, path: string) => new URL(`/${version}${path}`, origin);
+export const versioned = (origin: string, version: string, path: string) =>
+  new URL(`/${version}${path}`, origin);
 
 // --- What every adapter reads alike ----------------------------------------
 
@@ -523,7 +639,9 @@ export const Paging = Schema.optional(
 
 /** The cursor of the next page, none when this one is the last. */
 export const nextCursor = (paging: typeof Paging.Type): string | null =>
-  paging?.next === undefined || paging.cursors?.after === undefined || paging.cursors.after === "" ? null : paging.cursors.after;
+  paging?.next === undefined || paging.cursors?.after === undefined || paging.cursors.after === ""
+    ? null
+    : paging.cursors.after;
 
 /** An open answer read as `schema`, or `Unreadable`. */
 export const decoded =
@@ -559,17 +677,26 @@ const clockSlack = 60_000;
  * call started with its text, when exactly one is. Meta keeps no
  * idempotency key, so the text and the time are all a lookup has.
  */
-export const matching = (text: string, startedAtMillis: number, listed: ReadonlyArray<Listed>): Listed | null => {
+export const matching = (
+  text: string,
+  startedAtMillis: number,
+  listed: ReadonlyArray<Listed>,
+): Listed | null => {
   const since = startedAtMillis - clockSlack;
-  const found = listed.filter((each) => each.text.trim() === text.trim() && (each.at === null || each.at.getTime() >= since));
+  const found = listed.filter(
+    (each) => each.text.trim() === text.trim() && (each.at === null || each.at.getTime() >= since),
+  );
   return found.length === 1 ? (found[0] ?? null) : null;
 };
 
 /** A token as the SDK gives it: text, or `Redacted` where its spec marks it sensitive. */
 export const TokenText = Schema.Union([
   Schema.String,
-  Schema.declare((value: unknown): value is Redacted.Redacted<string> => Redacted.isRedacted(value)),
+  Schema.declare((value: unknown): value is Redacted.Redacted<string> =>
+    Redacted.isRedacted(value),
+  ),
 ]);
 
 /** A token's text, whichever way the SDK gave it. */
-export const reveal = (value: string | Redacted.Redacted<string>): string => (typeof value === "string" ? value : Redacted.value(value));
+export const reveal = (value: string | Redacted.Redacted<string>): string =>
+  typeof value === "string" ? value : Redacted.value(value);

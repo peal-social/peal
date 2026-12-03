@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import type { MemberActor } from "peal-domain-shared/Actor";
-import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import type { Credential } from "peal-domain-shared/Credential";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { createPosts, schedulePosts } from "../Permissions.ts";
@@ -11,7 +11,8 @@ import type { Approvals } from "./ChooseApprovals.command.ts";
 export type Asker = "person" | "application";
 
 /** Whether a credential is an application's: an API key, an OAuth client, a partner's key. */
-export const isApplication = (via: Credential | undefined): boolean => via !== undefined && via._tag !== "Session";
+export const isApplication = (via: Credential | undefined): boolean =>
+  via !== undefined && via._tag !== "Session";
 
 /** Whether staff act as the member. */
 export const isImpersonated = (via: Credential | undefined): boolean =>
@@ -40,11 +41,11 @@ export const admissionOf = Effect.fn(function* (
 ) {
   const actor = yield* CurrentActor;
   if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-    return yield* new MissingPermission({ permission: schedulePosts });
+    return yield* MissingPermission.make({ permission: schedulePosts });
   }
   const maySchedule = actor.permissions.includes(schedulePosts);
   const mayAsk = actor.permissions.includes(createPosts) || maySchedule;
-  if (!mayAsk) return yield* new MissingPermission({ permission: schedulePosts });
+  if (!mayAsk) return yield* MissingPermission.make({ permission: schedulePosts });
   const admission: Admission =
     approvedSubject === subject
       ? "admitted"
@@ -55,9 +56,14 @@ export const admissionOf = Effect.fn(function* (
           : maySchedule && !isApplication(actor.via)
             ? "admitted"
             : "held";
-  if (approvals === "never" && !maySchedule) return yield* new MissingPermission({ permission: schedulePosts });
+  if (approvals === "never" && !maySchedule)
+    return yield* MissingPermission.make({ permission: schedulePosts });
   if (admission === "held" && isImpersonated(actor.via)) {
-    return yield* new MissingPermission({ permission: schedulePosts });
+    return yield* MissingPermission.make({ permission: schedulePosts });
   }
-  return { admission, actor: actor satisfies MemberActor, asker: (isApplication(actor.via) ? "application" : "person") as Asker };
+  return {
+    admission,
+    actor: actor satisfies MemberActor,
+    asker: (isApplication(actor.via) ? "application" : "person") as Asker,
+  };
 });

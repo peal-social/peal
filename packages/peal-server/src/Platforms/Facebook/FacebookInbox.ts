@@ -12,11 +12,39 @@ import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Proto
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type CommentsRead, InboxRefused, type InboxAdapter, type ReadComment, type Sending, type CommentCalls } from "../../Inbox/InboxPlatforms.ts";
+import {
+  type CommentsRead,
+  InboxRefused,
+  type InboxAdapter,
+  type ReadComment,
+  type Sending,
+  type CommentCalls,
+} from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
+import {
+  type As,
+  decoded,
+  graph,
+  type GraphUsage,
+  IdText,
+  instantOf,
+  type MetaApp,
+  type MetaHosts,
+  nextCursor,
+  Paging,
+  refusalOf,
+} from "../Meta/Graph.ts";
+import {
+  foundAmong,
+  inboxUsage,
+  type MessagingSettings,
+  metaMessages,
+  moderated,
+  readFailed,
+  replyCodes,
+  sendFailed,
+} from "../Meta/MetaInbox.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
-import { type As, decoded, graph, type GraphUsage, IdText, instantOf, type MetaApp, type MetaHosts, nextCursor, Paging, refusalOf } from "../Meta/Graph.ts";
-import { foundAmong, inboxUsage, type MessagingSettings, metaMessages, moderated, readFailed, replyCodes, sendFailed } from "../Meta/MetaInbox.ts";
 import { facebookCommentScopes, facebookMessageScopes } from "./FacebookAdapter.ts";
 
 // A Page's comments and messages, from Meta's pages read by the old
@@ -50,10 +78,18 @@ const Made = Schema.Struct({ id: Schema.String });
 const commentsPerPage = 25;
 const maxPages = 20;
 
-export const facebookInbox = (settings: { readonly app: MetaApp; readonly hosts: MetaHosts; readonly messaging?: MessagingSettings }) =>
+export const facebookInbox = (settings: {
+  readonly app: MetaApp;
+  readonly hosts: MetaHosts;
+  readonly messaging?: MessagingSettings;
+}) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
-    const as = (secret: Secret): As => ({ token: secret.accessToken, origin: settings.hosts.facebookGraph, proofOf: settings.app });
+    const as = (secret: Secret): As => ({
+      token: secret.accessToken,
+      origin: settings.hosts.facebookGraph,
+      proofOf: settings.app,
+    });
     const on = <A, E extends { readonly _tag: string }>(
       secret: Secret,
       effect: Effect.Effect<A, E, MetaBusinessOpContext>,
@@ -64,13 +100,20 @@ export const facebookInbox = (settings: { readonly app: MetaApp; readonly hosts:
     const readComments: CommentCalls["read"] = ({ secret, platformPostId }) =>
       Effect.gen(function* () {
         // A Page that did not grant reading its comments is not read: nothing is asked of Meta.
-        if (secret.scopes !== undefined && !secret.scopes.includes(facebookCommentScopes[0])) return yield* new InboxRefused({ reason: "refused" });
+        if (secret.scopes !== undefined && !secret.scopes.includes(facebookCommentScopes[0]))
+          return yield* InboxRefused.make({ reason: "refused" });
         const comments: Array<ReadComment> = [];
         const usage = inboxUsage();
         let after: string | null = null;
         for (let page = 0; page < maxPages; page += 1) {
           // Meta's limits near: what was read is kept, the rest waits for the next run.
-          if (usage.past()) return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
+          if (usage.past())
+            return {
+              _tag: "Read",
+              complete: false,
+              comments,
+              refreshBy: null,
+            } satisfies CommentsRead;
           const listed = yield* on(
             secret,
             listPostComments({
@@ -87,17 +130,34 @@ export const facebookInbox = (settings: { readonly app: MetaApp; readonly hosts:
             if (written === null) continue;
             comments.push({
               platformCommentId: comment.id,
-              parentId: comment.parent === undefined || comment.parent.id === platformPostId ? null : comment.parent.id,
+              parentId:
+                comment.parent === undefined || comment.parent.id === platformPostId
+                  ? null
+                  : comment.parent.id,
               // Facebook shows a name, and no handle; an author who did not authorize the app is not given.
-              author: comment.from === undefined ? null : { platformId: String(comment.from.id), handle: "", displayName: comment.from.name ?? null },
-              fromSocialAccount: comment.from !== undefined && String(comment.from.id) === pageOf(secret),
+              author:
+                comment.from === undefined
+                  ? null
+                  : {
+                      platformId: String(comment.from.id),
+                      handle: "",
+                      displayName: comment.from.name ?? null,
+                    },
+              fromSocialAccount:
+                comment.from !== undefined && String(comment.from.id) === pageOf(secret),
               text: comment.message ?? "",
               permalink: null,
               writtenAt: DateTime.makeUnsafe(written.getTime()),
             });
           }
           after = nextCursor(listed.paging);
-          if (after === null) return { _tag: "Read", complete: true, comments, refreshBy: null } satisfies CommentsRead;
+          if (after === null)
+            return {
+              _tag: "Read",
+              complete: true,
+              comments,
+              refreshBy: null,
+            } satisfies CommentsRead;
         }
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       }).pipe(
@@ -106,9 +166,9 @@ export const facebookInbox = (settings: { readonly app: MetaApp; readonly hosts:
           if (failed._tag === "Answered" && refusalOf(failed)._tag === "gone") {
             // The post is gone only when the same token still loads the Page; else the read waits.
             return on(secret, getPage({ page_id: pageOf(secret), fields: ["id"] })).pipe(
-              Effect.matchEffect({
-                onFailure: () => Effect.succeed<CommentsRead>({ _tag: "PutOff", until: null }),
-                onSuccess: () => Effect.succeed<CommentsRead>({ _tag: "Missing" }),
+              Effect.match({
+                onFailure: (): CommentsRead => ({ _tag: "PutOff", until: null }),
+                onSuccess: (): CommentsRead => ({ _tag: "Missing" }),
               }),
             );
           }
@@ -121,12 +181,20 @@ export const facebookInbox = (settings: { readonly app: MetaApp; readonly hosts:
         Effect.flatMap(decoded(Made)),
         Effect.matchEffect({
           onFailure: (failed) => sendFailed(failed, replyCodes),
-          onSuccess: ({ id }) => Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
+          onSuccess: ({ id }) =>
+            Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
         }),
       );
 
     const findReply: CommentCalls["findReply"] = ({ secret, platformCommentId, text, startedAt }) =>
-      on(secret, listCommentComments({ comment_id: platformCommentId, fields: ["id", "from{id}", "message", "created_time"], limit: 100 })).pipe(
+      on(
+        secret,
+        listCommentComments({
+          comment_id: platformCommentId,
+          fields: ["id", "from{id}", "message", "created_time"],
+          limit: 100,
+        }),
+      ).pipe(
         Effect.flatMap(decoded(Comments)),
         Effect.map(({ data, paging }) =>
           // More replies than one page: the one sought may be past them.
@@ -150,7 +218,9 @@ export const facebookInbox = (settings: { readonly app: MetaApp; readonly hosts:
       http,
       as,
       "messenger",
-      (secret) => secret.scopes === undefined || facebookMessageScopes.every((scope) => secret.scopes?.includes(scope)),
+      (secret) =>
+        secret.scopes === undefined ||
+        facebookMessageScopes.every((scope) => secret.scopes?.includes(scope)),
       settings.messaging,
     );
 
@@ -162,20 +232,29 @@ export const facebookInbox = (settings: { readonly app: MetaApp; readonly hosts:
           action,
           action === "delete"
             ? on(secret, deleteComment({ comment_id: platformCommentId }))
-            : on(secret, updateComment({ comment_id: platformCommentId, is_hidden: action === "hide" })),
+            : on(
+                secret,
+                updateComment({ comment_id: platformCommentId, is_hidden: action === "hide" }),
+              ),
         ),
       messages: {
         ...messages.messages,
         // The Page's webhook subscription to its messages (`POST /{page-id}/subscribed_apps`), renewed daily; dropped once they are off.
         follow: ({ secret }) =>
-          on(secret, createPageSubscribedApps({ page_id: secret.account?.id ?? "", subscribed_fields: ["messages", "message_echoes"] })).pipe(
+          on(
+            secret,
+            createPageSubscribedApps({
+              page_id: secret.account?.id ?? "",
+              subscribed_fields: ["messages", "message_echoes"],
+            }),
+          ).pipe(
             Effect.asVoid,
-            Effect.mapError(() => new InboxRefused({ reason: "platformUnavailable" })),
+            Effect.mapError(() => InboxRefused.make({ reason: "platformUnavailable" })),
           ),
         unfollow: ({ secret }) =>
           on(secret, deletePageSubscribedApps({ page_id: secret.account?.id ?? "" })).pipe(
             Effect.asVoid,
-            Effect.mapError(() => new InboxRefused({ reason: "platformUnavailable" })),
+            Effect.mapError(() => InboxRefused.make({ reason: "platformUnavailable" })),
           ),
       },
       privateReplies: messages.privateReplies,

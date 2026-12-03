@@ -5,8 +5,8 @@ stages, `sandbox` and `production`: its tunnel, the host names that point
 to it and its routes, its Access applications, the uptime server's service
 token on the sandbox, its buckets in R2's EU jurisdiction with their
 lifecycle, CORS and lock rules, a key per bucket, and the docs assistant's
-Turnstile widget in production. It replaces the Pulumi project's
-`environment` program.
+Turnstile widget in production. It replaced the Pulumi project's
+`environment` program (deleted on 2026-12-02).
 
 - The stages differ by their settings alone (`src/Settings.ts`): add a
   setting rather than a branch on the stage's name. The stack refuses any
@@ -19,11 +19,9 @@ Turnstile widget in production. It replaces the Pulumi project's
   tunnel's configuration (`Cloudflare.Tunnel.Configuration`) with the
   audience tags of the applications declared beside it. A path added for
   an outside service goes there, with a case in `test/Routes.test.ts`.
-- `tunnelIngress` says where the connector reads its routes: `local` while
-  the server's connector still runs from the Ansible project's file, then
-  `remote`, once it runs from the token alone. The tunnel itself is
-  declared remotely managed from the start, so switching never replaces
-  it.
+- The tunnel's routes are this stack's (`TunnelRoutes`, the tunnel's
+  configuration at Cloudflare): the connector, the App stack's `Tunnel`
+  service, runs from the token alone.
 - `sshTunnel` gives SSH a tunnel of its own (`SshTunnel`,
   `peal-<environment>-ssh`, remotely managed, one route to the host's
   sshd behind the `ssh` application) and its connector: `none` (a server
@@ -82,8 +80,8 @@ Turnstile widget in production. It replaces the Pulumi project's
 ## Deploying
 
 Both stages were adopted from Pulumi on 2026-11-30: Alchemy's state owns
-their resources now, and Pulumi's `sandbox` and `production` stacks still
-list them (left in place, never `up` again).
+their resources. Pulumi's state bucket still lists them until the owner
+deletes it; nothing may ever apply it again.
 
 - **Profile and state** are the Account stack's (its guide,
   "Deploying"): the Alchemy profile `peal` and the account's
@@ -103,15 +101,10 @@ list them (left in place, never `up` again).
   of the same names, which only the old release used. The App stack's
   stages use the new ones; the old tokens are deleted in the dashboard by
   hand, the owner's act.
-- **Drift on the tunnel.** `drift` reports `Tunnel` as an update, and
-  exits 2, until the tunnel is migrated to remote configuration: the code
-  declares `configSrc: "cloudflare"`, its target, and Cloudflare still
-  says `local`. The reconcile writes no configuration while `tunnelIngress`
-  is `local` (it has no routes to write), so the connector is untouched.
-  Read the rest of the report: any other resource it names is real drift.
-  Do not repair the tunnel's: the repair cannot change `configSrc`. The
-  sandbox's tunnel has been remote-managed since 2026-11-30, and its
-  `drift` is clean.
+- **Drift on the tunnel.** Both tunnels are remote-managed (the sandbox's
+  since 2026-11-30, production's since 2026-12-01). Should `drift` report
+  `Tunnel` as an update, read the rest of the report: the repair cannot
+  change `configSrc`.
 - **Rotating a tunnel's secret.** The `Tunnel` resource's `tunnelSecret`
   replaces the tunnel (a new id, so new DNS targets), which protection
   refuses: rotate it in place at Cloudflare instead

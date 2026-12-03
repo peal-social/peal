@@ -18,7 +18,10 @@ export const rateWindows = apiSchema.table(
     window: timestamp("window", { withTimezone: true, mode: "date" }).notNull(),
     count: integer("count").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.subject, table.window] }), index("rate_windows_window").on(table.window)],
+  (table) => [
+    primaryKey({ columns: [table.subject, table.window] }),
+    index("rate_windows_window").on(table.window),
+  ],
 );
 
 /** A workspace's own rate limit, as staff set it, with their reason. */

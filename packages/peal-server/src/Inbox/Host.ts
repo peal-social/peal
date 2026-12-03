@@ -1,16 +1,22 @@
+import * as Layer from "effect/Layer";
 import { Inbox, InboxHandlers } from "peal-domain-inbox/Inbox.model";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { memoryInbox } from "peal-domain-inbox/Memory";
-import * as Layer from "effect/Layer";
 import { PlatformCallsLive } from "../Platforms/Calls.ts";
+import { QuotaLedgerFromConfig } from "../Platforms/Google/DrizzleQuotaLedger.ts";
 import { MemoryAccountDirectory } from "./AccountDirectory.ts";
 import { InboxAllowanceLive, InboxMembersLive } from "./AllowanceLive.ts";
 import { GateLive, InboxGateLive } from "./GateLive.ts";
-import { fillInboxReader, InboxReaderSlot } from "./InboxReader.ts";
 import { InboxMeterLive } from "./InboxMeter.ts";
-import { QuotaLedgerFromConfig } from "../Platforms/Google/DrizzleQuotaLedger.ts";
-import { AccountLookupLive, ConversationLookupLive, LookupLive, ReviewLookupLive, StandingsLive } from "./LookupLive.ts";
+import { fillInboxReader, InboxReaderSlot } from "./InboxReader.ts";
+import {
+  AccountLookupLive,
+  ConversationLookupLive,
+  LookupLive,
+  ReviewLookupLive,
+  StandingsLive,
+} from "./LookupLive.ts";
 import { MemoryReviewLocations } from "./ReviewLocations.ts";
 
 export { grants } from "peal-domain-inbox/Grants";
@@ -43,12 +49,19 @@ export const MemoryInboxStores = Layer.suspend(() =>
  */
 export const hostInbox = <M, EM, RM>(member: Layer.Layer<M, EM, RM>) => {
   const standings = StandingsLive;
-  const middlewares = Layer.mergeAll(LookupLive, ReviewLookupLive, ConversationLookupLive, AccountLookupLive).pipe(
-    Layer.provide(standings),
-  );
+  const middlewares = Layer.mergeAll(
+    LookupLive,
+    ReviewLookupLive,
+    ConversationLookupLive,
+    AccountLookupLive,
+  ).pipe(Layer.provide(standings));
   // The social accounts' gate as the inbox calls platforms: its `Gate` port, and the sweeps' reads.
   const gateway = InboxGateLive.pipe(Layer.provide(PlatformCallsLive));
-  const ports = Layer.mergeAll(GateLive.pipe(Layer.provide(gateway)), InboxAllowanceLive, InboxMembersLive);
+  const ports = Layer.mergeAll(
+    GateLive.pipe(Layer.provide(gateway)),
+    InboxAllowanceLive,
+    InboxMembersLive,
+  );
   const core = Layer.mergeAll(member, middlewares).pipe(
     Layer.provideMerge(inboxModel),
     Layer.provide(ports),
@@ -66,4 +79,6 @@ export const hostInbox = <M, EM, RM>(member: Layer.Layer<M, EM, RM>) => {
 
 /** The inbox's long-lived in-process clients, over its host: what the sweeps and the events route call. */
 export const inboxClients = <A, E, R>(host: Layer.Layer<A, E, R>) =>
-  Layer.mergeAll(InboxInternalApi.layerClientInProcess, InboxApi.layerClientInProcess).pipe(Layer.provide(host));
+  Layer.mergeAll(InboxInternalApi.layerClientInProcess, InboxApi.layerClientInProcess).pipe(
+    Layer.provide(host),
+  );

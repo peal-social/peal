@@ -15,4 +15,5 @@ export class Settings extends Context.Service<Settings, { readonly modes: Effect
 ) {}
 
 /** Settings that never change, for stories and a server whose settings are fixed at start. */
-export const fixedSettings = (modes: Modes) => Layer.succeed(Settings, Settings.of({ modes: Effect.succeed(modes) }));
+export const fixedSettings = (modes: Modes) =>
+  Layer.succeed(Settings, Settings.of({ modes: Effect.succeed(modes) }));

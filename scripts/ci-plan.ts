@@ -40,13 +40,10 @@ const named =
   (name: string): boolean =>
     names.includes(name);
 
-// The development stack's compose file, which the blog's smoke test starts.
-const compose = "packages/peal-docker/compose.yaml";
-
 export const rules: Readonly<Record<Job, Rule>> = {
   // The blog's smoke test builds it and runs it against Postgres and the
-  // S3 store the compose file starts.
-  blog: { paths: [compose], project: named("peal-blog") },
+  // S3 store the development stack starts.
+  blog: { paths: [], project: named("peal-blog", "peal-stacks-dev") },
   // The end-to-end run starts the server's local entry (every model in
   // memory) and serves the web app's and the site's builds itself, which
   // peal-e2e names as implicit dependencies: Nx finds it affected by each.

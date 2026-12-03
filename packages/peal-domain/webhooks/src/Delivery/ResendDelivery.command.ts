@@ -15,7 +15,10 @@ import { DeliveryResent } from "./DeliveryResent.event.ts";
 export class DeliveryPending extends Domain.Rejection(
   "DeliveryPending",
   { deliveryId: DeliveryId },
-  { httpApiStatus: 409, description: "The delivery is still on its way. Resend it once it succeeded or failed." },
+  {
+    httpApiStatus: 409,
+    description: "The delivery is still on its way. Resend it once it succeeded or failed.",
+  },
 ) {}
 
 /**
@@ -32,7 +35,13 @@ export class ResendDelivery extends Domain.Command(
     middleware: [Session, Audited, SendBudget],
     input: { deliveryId: DeliveryId, endpointId: EndpointId, workspaceId: WorkspaceId },
     events: [DeliveryResent],
-    rejects: [MissingPermission, EndpointNotFound, EndpointNotEnabled, DeliveryNotFound, DeliveryPending],
+    rejects: [
+      MissingPermission,
+      EndpointNotFound,
+      EndpointNotEnabled,
+      DeliveryNotFound,
+      DeliveryPending,
+    ],
   },
   {
     description:

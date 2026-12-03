@@ -1,11 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { Content } from "./Content.ts";
 import { DraftDestinations, DuplicateSocialAccount } from "./CreatePost.command.ts";
@@ -25,8 +25,8 @@ import { Destination } from "./Target.ts";
 export class PostEdited extends Domain.Event("PostEdited", {
   content: Content,
   targets: Schema.Array(Destination),
-  released: Schema.optionalKey(Schema.Array(MediaAssetId)),
-  leftSocialAccounts: Schema.optionalKey(Schema.Array(SocialAccountId)),
+  released: MediaAssetId.pipe(Schema.Array, Schema.optionalKey),
+  leftSocialAccounts: SocialAccountId.pipe(Schema.Array, Schema.optionalKey),
   // Whether its links go out shortened, when the change says.
   shortenLinks: Schema.optionalKey(Schema.Boolean),
 }) {}
@@ -40,9 +40,20 @@ export class EditPost extends Domain.Command(
   "EditPost",
   {
     middleware: [Session, Audited],
-    input: { postId: PostId, content: Content, targets: DraftDestinations, shortenLinks: Schema.optionalKey(Schema.Boolean) },
+    input: {
+      postId: PostId,
+      content: Content,
+      targets: DraftDestinations,
+      shortenLinks: Schema.optionalKey(Schema.Boolean),
+    },
     events: [PostEdited],
-    rejects: [MissingPermission, PostNotFound, InvalidTransition, DuplicateSocialAccount, ContentRejected],
+    rejects: [
+      MissingPermission,
+      PostNotFound,
+      InvalidTransition,
+      DuplicateSocialAccount,
+      ContentRejected,
+    ],
     reply: Standing,
   },
   {

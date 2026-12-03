@@ -3,7 +3,11 @@ import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MonthlyAllowance } from "../Allowance/MonthlyAllowance.middleware.ts";
-import { ApprovalRequested, PlanLimitReached, PostScheduled } from "../Post/SchedulePost.command.ts";
+import {
+  ApprovalRequested,
+  PlanLimitReached,
+  PostScheduled,
+} from "../Post/SchedulePost.command.ts";
 import { TimeZone } from "../Schedule/TimeZone.ts";
 import { QueueId } from "./Slot.id.ts";
 
@@ -32,5 +36,8 @@ export class MovePost extends Domain.Command(
     rejects: [PlanLimitReached],
     reply: { moved: Schema.Boolean },
   },
-  { description: "Moves a post a queue's reshuffle placed to its new time, changing nothing else. Internal." },
+  {
+    description:
+      "Moves a post a queue's reshuffle placed to its new time, changing nothing else. Internal.",
+  },
 ) {}

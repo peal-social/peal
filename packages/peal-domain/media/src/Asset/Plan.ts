@@ -69,7 +69,11 @@ export const lastSignature = (windowEndsAt: DateTime.Utc): DateTime.Utc =>
   DateTime.subtractDuration(windowEndsAt, Duration.hours(1));
 
 /** How long a signed request made now for this plan works, within the window. */
-export const signedUntil = (plan: Plan, now: DateTime.Utc, windowEndsAt: DateTime.Utc): DateTime.Utc =>
+export const signedUntil = (
+  plan: Plan,
+  now: DateTime.Utc,
+  windowEndsAt: DateTime.Utc,
+): DateTime.Utc =>
   DateTime.min(
     DateTime.addDuration(now, plan._tag === "Single" ? singleUrlLife : partUrlLife),
     lastSignature(windowEndsAt),

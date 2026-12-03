@@ -1,9 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { Stage } from "alchemy/Stage";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import { kindOf, localSecrets, serverEnvironment, settingsOf } from "peal-server/Docker/Settings";
-import { repositoryRoot } from "./RepositoryImage.ts";
+import { gitOutput } from "./RepositoryImage.ts";
 
 /**
  * The release a deploy gives the server's processes (`OTEL_SERVICE_VERSION`,
@@ -11,8 +10,9 @@ import { repositoryRoot } from "./RepositoryImage.ts";
  * characters. A server's stage deploys commits, so the same commit deployed
  * twice changes nothing.
  */
-export const releaseOf = (): string =>
-  execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).trim();
+export const releaseOf = gitOutput(["rev-parse", "--short=12", "HEAD"]).pipe(
+  Effect.map((sha) => sha.trim()),
+);
 
 /**
  * The stage's plain settings as a source of `Config`, first in the stack's
@@ -29,11 +29,12 @@ export const releaseOf = (): string =>
 export const StageSettings = ConfigProvider.layerAdd(
   Effect.gen(function* () {
     const stage = yield* Stage;
+    const release = yield* releaseOf;
     return ConfigProvider.fromEnv({
       env: {
         ...serverEnvironment(settingsOf(stage)),
         ...(kindOf(stage) === "local" ? localSecrets(stage) : {}),
-        OTEL_SERVICE_VERSION: releaseOf(),
+        OTEL_SERVICE_VERSION: release,
       },
     });
   }),

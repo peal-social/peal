@@ -13,21 +13,35 @@ import { sameName, type SkillId, type SkillList } from "./Skill.ts";
  * person's desk, and only that person may send it: an API key, an
  * application or staff acting as them get `PersonRequired`.
  */
-export const readerOf = Effect.fn(function* (cmd: { readonly workspaceId: WorkspaceId; readonly userId: UserId }) {
+export const readerOf = Effect.fn(function* (cmd: {
+  readonly workspaceId: WorkspaceId;
+  readonly userId: UserId;
+}) {
   const actor = yield* memberInPerson(useAssistant, cmd.workspaceId);
-  if (actor.userId !== cmd.userId) return yield* new PersonRequired();
+  if (actor.userId !== cmd.userId) return yield* PersonRequired.make();
   return { userId: actor.userId, configures: actor.permissions.includes(configureAssistant) };
 });
 
 /** Every skill the person sees: their own, then the workspace's. */
-export const visible = (shelf: SkillList, catalogue: SkillList) => [...shelf.skills, ...catalogue.skills];
+export const visible = (shelf: SkillList, catalogue: SkillList) => [
+  ...shelf.skills,
+  ...catalogue.skills,
+];
 
 /** Whether another skill the person sees than `skillId` has the name. */
-export const nameTaken = (shelf: SkillList, catalogue: SkillList, name: string, skillId: SkillId): boolean =>
-  visible(shelf, catalogue).some((skill) => skill.skillId !== skillId && sameName(skill.name, name));
+export const nameTaken = (
+  shelf: SkillList,
+  catalogue: SkillList,
+  name: string,
+  skillId: SkillId,
+): boolean =>
+  visible(shelf, catalogue).some(
+    (skill) => skill.skillId !== skillId && sameName(skill.name, name),
+  );
 
 /** Whether the person sees as many skills as they may. */
-export const full = (shelf: SkillList, catalogue: SkillList): boolean => visible(shelf, catalogue).length >= maxSkills;
+export const full = (shelf: SkillList, catalogue: SkillList): boolean =>
+  visible(shelf, catalogue).length >= maxSkills;
 
 /**
  * One instance's state from what a decision's `reply` is given, typed for one
@@ -36,7 +50,8 @@ export const full = (shelf: SkillList, catalogue: SkillList): boolean => visible
 export const one = (state: SkillList | ReadonlyArray<SkillList>): SkillList =>
   isList(state) ? (state[0] ?? { skills: [] }) : state;
 
-const isList = (state: SkillList | ReadonlyArray<SkillList>): state is ReadonlyArray<SkillList> => Array.isArray(state);
+const isList = (state: SkillList | ReadonlyArray<SkillList>): state is ReadonlyArray<SkillList> =>
+  Array.isArray(state);
 
 /** What a skill command replies: every skill the person sees after it, by id, name and scope. */
 export const replyOf = (states: {
@@ -46,9 +61,13 @@ export const replyOf = (states: {
   const shelf = one(states.shelf);
   const catalogue = one(states.catalogue);
   return {
-  skills: [
-    ...shelf.skills.map(({ skillId, name }) => ({ skillId, name, scope: "personal" as const })),
-    ...catalogue.skills.map(({ skillId, name }) => ({ skillId, name, scope: "workspace" as const })),
-  ],
+    skills: [
+      ...shelf.skills.map(({ skillId, name }) => ({ skillId, name, scope: "personal" as const })),
+      ...catalogue.skills.map(({ skillId, name }) => ({
+        skillId,
+        name,
+        scope: "workspace" as const,
+      })),
+    ],
   };
 };

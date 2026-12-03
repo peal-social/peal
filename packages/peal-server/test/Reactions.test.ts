@@ -1,19 +1,7 @@
-import * as Domain from "@alchemy.run/domain";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { Slug } from "peal-domain-access/Workspace/Slug.id";
-import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
-import { PostId } from "peal-domain-shared/Post.id";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { UserId } from "peal-domain-shared/User.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -22,6 +10,18 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { DrizzleStores } from "../src/DrizzleStores.ts";
 import { servePeal } from "../src/Http.ts";
@@ -49,7 +49,12 @@ const settings = ConfigProvider.layer(
 const stores = { memory: MemoryStores, postgres: DrizzleStores } as const;
 
 const served = (where: keyof typeof stores) => {
-  const host = hostPeal(Domain.InMemory, stores[where], AuthLive(Memory(), { secret: inMemorySecret }), outsideInMemory());
+  const host = hostPeal(
+    Domain.InMemory,
+    stores[where],
+    AuthLive(Memory(), { secret: inMemorySecret }),
+    outsideInMemory(),
+  );
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
@@ -59,7 +64,10 @@ const served = (where: keyof typeof stores) => {
 
 const post = (path: string, headers: Record<string, string>, body: unknown) =>
   HttpClient.execute(
-    HttpClientRequest.post(path).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyJsonUnsafe(body)),
+    HttpClientRequest.post(path).pipe(
+      HttpClientRequest.setHeaders(headers),
+      HttpClientRequest.bodyJsonUnsafe(body),
+    ),
   ).pipe(Effect.orDie);
 
 const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
@@ -73,94 +81,139 @@ const Connected = Schema.Struct({ socialAccountId: SocialAccountId });
 
 for (const where of ["memory", "postgres"] as const) {
   const available = where === "memory" || databaseUrl !== "";
-  describe.skipIf(!available)(`what the models tell each other: ${where}${available ? "" : ` (${databaseMissing})`}`, () => {
-    it.live(
-      "a social account connected and disconnected, a post scheduled: each told to the endpoint once; its author told once it went live",
-      () =>
-        Effect.gen(function* () {
-          const name = `told-${where}`;
-          const owner = yield* signUp(name);
-          const workspaceId = WorkspaceId.make(`ws-${name}`);
-          const access = yield* AccessApi.Client;
-          yield* access
-            .CreateWorkspace(
-              { workspaceId, name: "Synthetic workspace", slug: Slug.make(`told-${where}`) },
-              { headers: browser(owner), consistency: "strong" },
-            )
-            .pipe(Effect.orDie);
-          const key = yield* secretOf(owner, workspaceId, [
-            "social-accounts:read",
-            "social-accounts:connect",
-            "post:read",
-            "post:create",
-            "post:schedule",
-            "webhooks:read",
-            "webhooks:manage",
-          ]);
-          const headers = { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin };
+  describe.skipIf(!available)(
+    `what the models tell each other: ${where}${available ? "" : ` (${databaseMissing})`}`,
+    () => {
+      it.live(
+        "a social account connected and disconnected, a post scheduled: each told to the endpoint once; its author told once it went live",
+        () =>
+          Effect.gen(function* () {
+            const name = `told-${where}`;
+            const owner = yield* signUp(name);
+            const workspaceId = WorkspaceId.make(`ws-${name}`);
+            const access = yield* AccessApi.Client;
+            yield* access
+              .CreateWorkspace(
+                { workspaceId, name: "Synthetic workspace", slug: Slug.make(`told-${where}`) },
+                { headers: browser(owner), consistency: "strong" },
+              )
+              .pipe(Effect.orDie);
+            const key = yield* secretOf(owner, workspaceId, [
+              "social-accounts:read",
+              "social-accounts:connect",
+              "post:read",
+              "post:create",
+              "post:schedule",
+              "webhooks:read",
+              "webhooks:manage",
+            ]);
+            const headers = {
+              authorization: `Bearer ${key}`,
+              "peal-workspace": workspaceId,
+              origin,
+            };
 
-          const created = yield* post("/api/webhooks/endpoints", headers, {
-            url: "https://receiver.fake.invalid/told",
-            eventTypes: ["social_account.connected", "social_account.disconnected", "post.scheduled", "post.published"],
-          });
-          assert.strictEqual(created.status, 201);
+            const created = yield* post("/api/webhooks/endpoints", headers, {
+              url: "https://receiver.fake.invalid/told",
+              eventTypes: [
+                "social_account.connected",
+                "social_account.disconnected",
+                "post.scheduled",
+                "post.published",
+              ],
+            });
+            assert.strictEqual(created.status, 201);
 
-          const connected = yield* post("/test/connect", headers, {
-            workspaceId,
-            platform: "mastodon",
-            platformAccountId: `fake-${name}`,
-            handle: `@${name}@fake.invalid`,
-          });
-          const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* connected.json).pipe(Effect.orDie);
-          const socialAccounts = yield* SocialAccountsInternalApi.Client;
-          yield* waitFor(socialAccounts.Access.get(socialAccountId), (state) => state?._tag === "Connected");
-
-          const publishing = yield* PublishingApi.Client;
-          const postId = PostId.make(`post-${name}`);
-          yield* publishing.SendPost(
-            {
-              postId,
+            const connected = yield* post("/test/connect", headers, {
               workspaceId,
-              content: { parts: [{ text: "A synthetic post", media: [], delaySeconds: 0 }] },
-              targets: [{ targetId: PostTargetId.make(`target-${name}`), socialAccountId }],
-              when: { _tag: "Instant", at: DateTime.add(yield* DateTime.now, { seconds: 1 }), timeZone: TimeZone.make("UTC") },
-              queueId: null,
-              allowDuplicate: false,
-            },
-            { headers, consistency: "strong" },
-          );
-          yield* waitFor(
-            publishing.Details.get(postId, { headers }),
-            (state) => state?._tag === "Created" && state.status._tag === "Finished",
-          );
+              platform: "mastodon",
+              platformAccountId: `fake-${name}`,
+              handle: `@${name}@fake.invalid`,
+            });
+            const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
+              yield* connected.json,
+            ).pipe(Effect.orDie);
+            const socialAccounts = yield* SocialAccountsInternalApi.Client;
+            yield* waitFor(
+              socialAccounts.Access.get(socialAccountId),
+              (state) => state?._tag === "Connected",
+            );
 
-          const members = yield* SocialAccountsApi.Client;
-          yield* members.DisconnectAccount({ accountId: socialAccountId }, { headers, consistency: "strong" });
+            const publishing = yield* PublishingApi.Client;
+            const postId = PostId.make(`post-${name}`);
+            yield* publishing.SendPost(
+              {
+                postId,
+                workspaceId,
+                content: { parts: [{ text: "A synthetic post", media: [], delaySeconds: 0 }] },
+                targets: [{ targetId: PostTargetId.make(`target-${name}`), socialAccountId }],
+                when: {
+                  _tag: "Instant",
+                  at: DateTime.add(yield* DateTime.now, { seconds: 1 }),
+                  timeZone: TimeZone.make("UTC"),
+                },
+                queueId: null,
+                allowDuplicate: false,
+              },
+              { headers, consistency: "strong" },
+            );
+            yield* waitFor(
+              publishing.Details.get(postId, { headers }),
+              (state) => state?._tag === "Created" && state.status._tag === "Finished",
+            );
 
-          // Each type reached the endpoint once, about this workspace's own ids.
-          const receivers = yield* FakeReceivers;
-          const mine = receivers.received.pipe(
-            Effect.map((all) => all.filter((each) => each.body.includes(workspaceId)).map((each) => each.body)),
-          );
-          const types = ["social_account.connected", "post.scheduled", "post.published", "social_account.disconnected"];
-          yield* waitFor(mine, (bodies) => types.every((type) => bodies.some((body) => body.includes(`"${type}"`))));
-          yield* Effect.sleep("1 second");
-          const bodies = yield* mine;
-          for (const type of types) {
-            assert.strictEqual(bodies.filter((body) => body.includes(`"${type}"`)).length, 1, type);
-          }
-          assert.ok(bodies.every((body) => !body.includes("A synthetic post") && !body.includes(`@${name}`)));
+            const members = yield* SocialAccountsApi.Client;
+            yield* members.DisconnectAccount(
+              { accountId: socialAccountId },
+              { headers, consistency: "strong" },
+            );
 
-          // The author hears it went live, once.
-          const notifications = yield* NotificationsApi.Client;
-          const live = notifications
-            .List({ userId: UserId.make(owner.userId) }, { headers: browser(owner) })
-            .pipe(Effect.map((page) => page.entries.filter((row) => row.kind._tag === "PostPublished")));
-          yield* waitFor(live, (rows) => rows.length >= 1);
-          yield* Effect.sleep("500 millis");
-          assert.strictEqual((yield* live).length, 1);
-        }).pipe(Effect.provide(served(where))),
-      120_000,
-    );
-  });
+            // Each type reached the endpoint once, about this workspace's own ids.
+            const receivers = yield* FakeReceivers;
+            const mine = receivers.received.pipe(
+              Effect.map((all) =>
+                all.filter((each) => each.body.includes(workspaceId)).map((each) => each.body),
+              ),
+            );
+            const types = [
+              "social_account.connected",
+              "post.scheduled",
+              "post.published",
+              "social_account.disconnected",
+            ];
+            yield* waitFor(mine, (bodies) =>
+              types.every((type) => bodies.some((body) => body.includes(`"${type}"`))),
+            );
+            yield* Effect.sleep("1 second");
+            const bodies = yield* mine;
+            for (const type of types) {
+              assert.strictEqual(
+                bodies.filter((body) => body.includes(`"${type}"`)).length,
+                1,
+                type,
+              );
+            }
+            assert.ok(
+              bodies.every(
+                (body) => !body.includes("A synthetic post") && !body.includes(`@${name}`),
+              ),
+            );
+
+            // The author hears it went live, once.
+            const notifications = yield* NotificationsApi.Client;
+            const live = notifications
+              .List({ userId: UserId.make(owner.userId) }, { headers: browser(owner) })
+              .pipe(
+                Effect.map((page) =>
+                  page.entries.filter((row) => row.kind._tag === "PostPublished"),
+                ),
+              );
+            yield* waitFor(live, (rows) => rows.length >= 1);
+            yield* Effect.sleep("500 millis");
+            assert.strictEqual((yield* live).length, 1);
+          }).pipe(Effect.provide(served(where))),
+        120_000,
+      );
+    },
+  );
 }

@@ -39,7 +39,10 @@ export const refusedWhileImpersonating = (path: string): boolean =>
   grantsAccess.has(path) || changesAccount.has(path) || path.startsWith(twoStepRoutes);
 
 /** The answer to a request staff make as someone that would outlive it. */
-export const impersonationRefused = { code: "IMPERSONATION_REFUSED", message: "Staff acting as someone may not do this." } as const;
+export const impersonationRefused = {
+  code: "IMPERSONATION_REFUSED",
+  message: "Staff acting as someone may not do this.",
+} as const;
 
 /**
  * Better Auth's before hook: a browser's request, in a session staff act
@@ -50,7 +53,9 @@ export const impersonationRefused = { code: "IMPERSONATION_REFUSED", message: "S
 export const refuseImpersonated = async (ctx: GenericEndpointContext): Promise<void> => {
   if (ctx.request === undefined || !refusedWhileImpersonating(ctx.path)) return;
   const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
-  const impersonatedBy: unknown = (session?.session as { readonly impersonatedBy?: unknown } | undefined)?.impersonatedBy;
+  const impersonatedBy: unknown = (
+    session?.session as { readonly impersonatedBy?: unknown } | undefined
+  )?.impersonatedBy;
   if (typeof impersonatedBy === "string" && impersonatedBy !== "") {
     throw APIError.from("FORBIDDEN", impersonationRefused);
   }

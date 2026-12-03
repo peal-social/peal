@@ -33,7 +33,7 @@ export class Event extends Domain.Aggregate(
     commands: [ExpireEvent],
     keyOf: (command) => command.eventId,
     decide: {
-      ExpireEvent: (s) => (s._tag === "Published" && !s.expired ? [new EventExpired()] : []),
+      ExpireEvent: (s) => (s._tag === "Published" && !s.expired ? [EventExpired.make()] : []),
     },
     evolve: {
       EventPublished: (_, e) => ({
@@ -48,5 +48,7 @@ export class Event extends Domain.Aggregate(
       EventExpired: (s) => (s._tag === "Published" ? { ...s, expired: true } : s),
     },
   },
-  { description: "One event told to a workspace's endpoints, with the payload every attempt sends." },
+  {
+    description: "One event told to a workspace's endpoints, with the payload every attempt sends.",
+  },
 ) {}

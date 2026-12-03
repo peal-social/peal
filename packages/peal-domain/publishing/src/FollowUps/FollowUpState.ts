@@ -1,8 +1,8 @@
 import type * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { RefusalKind, UnconfirmedReason } from "../Post/Target.ts";
 import type { FollowUpArmed } from "./ArmFollowUp.command.ts";
@@ -22,7 +22,13 @@ import { Kind } from "./Terms.ts";
  * platform put it off (`windowEnded`). Stored: add a name, never rename
  * or remove one.
  */
-export const Hold = Schema.Literals(["belowThreshold", "paused", "notApproved", "dailyLimit", "windowEnded"]);
+export const Hold = Schema.Literals([
+  "belowThreshold",
+  "paused",
+  "notApproved",
+  "dailyLimit",
+  "windowEnded",
+]);
 export type Hold = typeof Hold.Type;
 
 /**
@@ -56,12 +62,35 @@ export const Facts = {
  * `Expired` when its window passed, `Cancelled` when it was given up.
  */
 export const FollowUpStatus = Schema.Union([
-  Schema.TaggedStruct("Armed", { dueAt: Schema.DateTimeUtc, attempt: Schema.Int, hold: Schema.NullOr(Hold) }),
-  Schema.TaggedStruct("Due", { attempt: Schema.Int, day: Schema.String, hold: Schema.NullOr(Hold) }),
-  Schema.TaggedStruct("Calling", { attempt: Schema.Int, startedAt: Schema.DateTimeUtc, idempotencyKey: Schema.String }),
-  Schema.TaggedStruct("Sent", { sentAt: Schema.DateTimeUtc, platformPostId: Schema.String, permalink: Schema.NullOr(Schema.String) }),
-  Schema.TaggedStruct("Failed", { failedAt: Schema.DateTimeUtc, refusal: RefusalKind, code: Schema.NullOr(Schema.String) }),
-  Schema.TaggedStruct("Unconfirmed", { attemptedAt: Schema.DateTimeUtc, reason: UnconfirmedReason }),
+  Schema.TaggedStruct("Armed", {
+    dueAt: Schema.DateTimeUtc,
+    attempt: Schema.Int,
+    hold: Schema.NullOr(Hold),
+  }),
+  Schema.TaggedStruct("Due", {
+    attempt: Schema.Int,
+    day: Schema.String,
+    hold: Schema.NullOr(Hold),
+  }),
+  Schema.TaggedStruct("Calling", {
+    attempt: Schema.Int,
+    startedAt: Schema.DateTimeUtc,
+    idempotencyKey: Schema.String,
+  }),
+  Schema.TaggedStruct("Sent", {
+    sentAt: Schema.DateTimeUtc,
+    platformPostId: Schema.String,
+    permalink: Schema.NullOr(Schema.String),
+  }),
+  Schema.TaggedStruct("Failed", {
+    failedAt: Schema.DateTimeUtc,
+    refusal: RefusalKind,
+    code: Schema.NullOr(Schema.String),
+  }),
+  Schema.TaggedStruct("Unconfirmed", {
+    attemptedAt: Schema.DateTimeUtc,
+    reason: UnconfirmedReason,
+  }),
   Schema.TaggedStruct("Expired", { expiredAt: Schema.DateTimeUtc, reason: Hold }),
   Schema.TaggedStruct("Cancelled", { cancelledAt: Schema.DateTimeUtc, reason: CancelReason }),
 ]);
@@ -90,7 +119,10 @@ export const isOver = (status: FollowUpStatus): boolean =>
  * window.
  */
 export const AfterCall = Schema.Union([
-  Schema.TaggedStruct("Sent", { platformPostId: Schema.String, permalink: Schema.NullOr(Schema.String) }),
+  Schema.TaggedStruct("Sent", {
+    platformPostId: Schema.String,
+    permalink: Schema.NullOr(Schema.String),
+  }),
   Schema.TaggedStruct("Failed", { refusal: RefusalKind, code: Schema.NullOr(Schema.String) }),
   Schema.TaggedStruct("Unconfirmed", { reason: UnconfirmedReason }),
   Schema.TaggedStruct("PutOff", { dueAt: Schema.DateTimeUtc }),
@@ -98,7 +130,8 @@ export const AfterCall = Schema.Union([
 ]);
 export type AfterCall = typeof AfterCall.Type;
 
-const kept = (s: FollowUpState, f: (followUp: Kept) => FollowUpState): FollowUpState => (s._tag === "Kept" ? f(s) : s);
+const kept = (s: FollowUpState, f: (followUp: Kept) => FollowUpState): FollowUpState =>
+  s._tag === "Kept" ? f(s) : s;
 
 // Folding a follow-up's events. The aggregate and its view share these.
 export const followUpFold = {
@@ -115,30 +148,58 @@ export const followUpFold = {
     until: e.until,
     // Armed again after it was given up, it counts on from every time it fell due.
     attempts: s._tag === "Kept" ? s.attempts : 0,
-    status: { _tag: "Armed", dueAt: e.dueAt, attempt: s._tag === "Kept" ? s.attempts : 0, hold: null },
+    status: {
+      _tag: "Armed",
+      dueAt: e.dueAt,
+      attempt: s._tag === "Kept" ? s.attempts : 0,
+      hold: null,
+    },
   }),
   FollowUpDue: (s: FollowUpState, e: FollowUpDue): FollowUpState =>
     kept(s, (followUp) => ({
       ...followUp,
       attempts: Math.max(followUp.attempts, e.attempt),
-      status: { _tag: "Due", attempt: e.attempt, day: e.day, hold: followUp.status._tag === "Armed" ? followUp.status.hold : null },
+      status: {
+        _tag: "Due",
+        attempt: e.attempt,
+        day: e.day,
+        hold: followUp.status._tag === "Armed" ? followUp.status.hold : null,
+      },
     })),
   FollowUpPutOff: (s: FollowUpState, e: FollowUpPutOff): FollowUpState =>
-    kept(s, (followUp) => ({ ...followUp, status: { _tag: "Armed", dueAt: e.dueAt, attempt: e.attempt, hold: e.hold } })),
+    kept(s, (followUp) => ({
+      ...followUp,
+      status: { _tag: "Armed", dueAt: e.dueAt, attempt: e.attempt, hold: e.hold },
+    })),
   FollowUpExpired: (s: FollowUpState, e: FollowUpExpired, at: DateTime.Utc): FollowUpState =>
-    kept(s, (followUp) => ({ ...followUp, status: { _tag: "Expired", expiredAt: at, reason: e.reason } })),
+    kept(s, (followUp) => ({
+      ...followUp,
+      status: { _tag: "Expired", expiredAt: at, reason: e.reason },
+    })),
   FollowUpCancelled: (s: FollowUpState, e: FollowUpCancelled, at: DateTime.Utc): FollowUpState =>
-    kept(s, (followUp) => ({ ...followUp, status: { _tag: "Cancelled", cancelledAt: at, reason: e.reason } })),
+    kept(s, (followUp) => ({
+      ...followUp,
+      status: { _tag: "Cancelled", cancelledAt: at, reason: e.reason },
+    })),
   FollowUpDayTurned: (s: FollowUpState, e: FollowUpDayTurned): FollowUpState =>
     kept(s, (followUp) =>
       followUp.status._tag === "Due" && followUp.status.attempt === e.attempt
         ? { ...followUp, status: { ...followUp.status, day: e.day } }
         : followUp,
     ),
-  FollowUpCallStarted: (s: FollowUpState, e: FollowUpCallStarted, at: DateTime.Utc): FollowUpState =>
+  FollowUpCallStarted: (
+    s: FollowUpState,
+    e: FollowUpCallStarted,
+    at: DateTime.Utc,
+  ): FollowUpState =>
     kept(s, (followUp) => ({
       ...followUp,
-      status: { _tag: "Calling", attempt: e.attempt, startedAt: at, idempotencyKey: e.idempotencyKey },
+      status: {
+        _tag: "Calling",
+        attempt: e.attempt,
+        startedAt: at,
+        idempotencyKey: e.idempotencyKey,
+      },
     })),
   FollowUpCallEnded: (s: FollowUpState, e: FollowUpCallEnded, at: DateTime.Utc): FollowUpState =>
     kept(s, (followUp) => {
@@ -147,14 +208,33 @@ export const followUpFold = {
         case "Sent":
           return {
             ...followUp,
-            status: { _tag: "Sent", sentAt: at, platformPostId: e.after.platformPostId, permalink: e.after.permalink },
+            status: {
+              _tag: "Sent",
+              sentAt: at,
+              platformPostId: e.after.platformPostId,
+              permalink: e.after.permalink,
+            },
           };
         case "Failed":
-          return { ...followUp, status: { _tag: "Failed", failedAt: at, refusal: e.after.refusal, code: e.after.code } };
+          return {
+            ...followUp,
+            status: { _tag: "Failed", failedAt: at, refusal: e.after.refusal, code: e.after.code },
+          };
         case "Unconfirmed":
-          return { ...followUp, status: { _tag: "Unconfirmed", attemptedAt: startedAt, reason: e.after.reason } };
+          return {
+            ...followUp,
+            status: { _tag: "Unconfirmed", attemptedAt: startedAt, reason: e.after.reason },
+          };
         case "PutOff":
-          return { ...followUp, status: { _tag: "Armed", dueAt: e.after.dueAt, attempt: e.attempt, hold: "windowEnded" } };
+          return {
+            ...followUp,
+            status: {
+              _tag: "Armed",
+              dueAt: e.after.dueAt,
+              attempt: e.attempt,
+              hold: "windowEnded",
+            },
+          };
         case "Expired":
           return { ...followUp, status: { _tag: "Expired", expiredAt: at, reason: "windowEnded" } };
       }

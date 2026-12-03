@@ -42,13 +42,9 @@
           "@effect/atom-react/Hooks",
           "@effect/atom-react/ReactHydration",
           "@effect/atom-react/RegistryContext",
-          "@effect/platform-bun/BunFileSystem",
-          "@effect/platform-bun/BunHttpServer",
-          "@effect/platform-bun/BunPath",
-          "@effect/platform-bun/BunRuntime",
-          "@effect/platform-bun/BunServices",
           "@effect/platform-node-shared/NodeChildProcessSpawner",
           "@effect/platform-node-shared/NodeFileSystem",
+          "@effect/platform-node/NodeFileSystem",
           "@effect/platform-node/NodeHttpServer",
           "@effect/platform-node/NodeRuntime",
           "@effect/platform-node/NodeServices",
@@ -115,6 +111,7 @@
           "effect/http/Cookies",
           "effect/http/FetchHttpClient",
           "effect/http/Headers",
+          "effect/http/HttpBody",
           "effect/http/HttpClient",
           "effect/http/HttpClientError",
           "effect/http/HttpClientRequest",
@@ -161,21 +158,13 @@
         ],
         // The outbound guard resolves names itself (Dns), and the MCP tests
         // call the server as a client would.
-        "allowedExperimentalApis": [
-          "@effect/platform-bun/BunDns",
-          "effect/ai/McpClient",
-          "effect/net/Dns"
-        ],
-        // Alchemy's packages name their own copies of these distilled
-        // packages (built from its submodule, served by pkg.alchemy.run, by
-        // URL, which Bun's overrides cannot replace), and Peal installs
-        // distilled's main beside them: two copies wherever the stacks import
-        // both. The language service warns once their version labels differ.
-        "allowedDuplicatedPackages": [
-          "@distilled.cloud/aws4signer",
-          "@distilled.cloud/core",
-          "@distilled.cloud/s3"
-        ]
+        "allowedExperimentalApis": ["effect/ai/McpClient", "effect/net/Dns"],
+        // The distilled packages pinned to a pull request's build name their
+        // own preview copy of `@distilled.cloud/core` (by URL, which Bun's
+        // overrides cannot replace), beside the release every other distilled
+        // and Alchemy package installs. The language service warns once
+        // their version labels differ.
+        "allowedDuplicatedPackages": ["@distilled.cloud/core"]
       }
     ]
   }

@@ -1,15 +1,17 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 
 /**
  * The file is not one the post can hold: gone, another workspace's, not
  * ready yet, or audio. The post keeps its time; when it is due, the gate
  * refuses the part with the file (`mediaRemoved`).
  */
-export class FileUnavailable extends Domain.Rejection("FileUnavailable", { assetId: MediaAssetId }) {}
+export class FileUnavailable extends Domain.Rejection("FileUnavailable", {
+  assetId: MediaAssetId,
+}) {}
 
 const Args = {
   assetId: MediaAssetId,
@@ -32,5 +34,8 @@ export class Files extends Domain.ExternalSystem(
     hold: { args: Args, error: FileUnavailable },
     release: { args: Args },
   },
-  { description: "The media model's files, held by a post while it is on its way, and let go after." },
+  {
+    description:
+      "The media model's files, held by a post while it is on its way, and let go after.",
+  },
 ) {}

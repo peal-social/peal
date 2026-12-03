@@ -16,5 +16,8 @@ export class ForgetAccount extends Domain.Command(
     input: { accountId: SocialAccountId },
     events: [AccountForgotten],
   },
-  { description: "Marks an account that left its workspace a day ago as forgotten, so it is removed." },
+  {
+    description:
+      "Marks an account that left its workspace a day ago as forgotten, so it is removed.",
+  },
 ) {}

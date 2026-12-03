@@ -7,4 +7,6 @@ import { Addressee } from "./Addressee.context.ts";
  * keyed digest as the {@link Addressee}. The server implements it with its
  * secret; stories provide the digest directly.
  */
-export class Addressing extends RpcMiddleware.Service<Addressing, { provides: Addressee }>()("Peal/Access/Addressing") {}
+export class Addressing extends RpcMiddleware.Service<Addressing, { provides: Addressee }>()(
+  "Peal/Access/Addressing",
+) {}

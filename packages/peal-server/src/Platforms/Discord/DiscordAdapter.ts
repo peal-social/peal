@@ -2,9 +2,16 @@ import * as Discord from "@distilled.cloud/discord/discord";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { CallRefusal, ChangeCall, Outcome, PlatformAdapter, PublishCall, Reached } from "../Adapter.ts";
-import { bodyAs, unanswered, unknownOutcome } from "../Exchange.ts";
+import type {
+  CallRefusal,
+  ChangeCall,
+  Outcome,
+  PlatformAdapter,
+  PublishCall,
+  Reached,
+} from "../Adapter.ts";
 import { CallNotes } from "../CallNotes.ts";
+import { bodyAs, unanswered, unknownOutcome } from "../Exchange.ts";
 import { MediaFiles, streamOf } from "../MediaFiles.ts";
 import { streamedForm } from "../Multipart.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
@@ -13,7 +20,17 @@ import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
 import type { SdkFailure } from "../SdkFailure.ts";
-import { codeOf, codes, onWebhook, refusalOf, secretOf, userAgent, type Webhook, webhookOfAddress, webhookOfSecret } from "./Webhook.ts";
+import {
+  codeOf,
+  codes,
+  onWebhook,
+  refusalOf,
+  secretOf,
+  userAgent,
+  type Webhook,
+  webhookOfAddress,
+  webhookOfSecret,
+} from "./Webhook.ts";
 
 // Discord: a channel, posted to through its incoming webhook. The member
 // pastes the webhook's address; Peal reads the webhook on Discord's API
@@ -45,7 +62,8 @@ export interface DiscordSettings {
 const incoming = 1;
 
 // A post id: `<webhook>/<channel>/<message>`, and `/thread` for one in a thread.
-const postIdPattern = /^(?<webhook>\d{1,20})\/(?<channel>\d{1,20})\/(?<message>\d{1,20})(?<thread>\/thread)?$/u;
+const postIdPattern =
+  /^(?<webhook>\d{1,20})\/(?<channel>\d{1,20})\/(?<message>\d{1,20})(?<thread>\/thread)?$/u;
 
 interface PostId {
   readonly webhookId: string;
@@ -65,7 +83,8 @@ export const postIdOf = (id: string): Option.Option<PostId> => {
     : Option.some({ webhookId, channelId, messageId, inThread: groups?.["thread"] !== undefined });
 };
 
-const postIdText = (id: PostId) => `${id.webhookId}/${id.channelId}/${id.messageId}${id.inThread ? "/thread" : ""}`;
+const postIdText = (id: PostId) =>
+  `${id.webhookId}/${id.channelId}/${id.messageId}${id.inThread ? "/thread" : ""}`;
 
 // "SUPPRESS_EMBEDS: 1 << 2", "SUPPRESS_NOTIFICATIONS: 1 << 12".
 const suppressEmbeds = 4;
@@ -85,20 +104,36 @@ export const discordAdapter = (settings: DiscordSettings) =>
     const connect = ({ secret }: { readonly identifier: string; readonly secret: string }) =>
       Effect.gen(function* () {
         const webhook = webhookOfAddress(secret);
-        if (Option.isNone(webhook)) return yield* new SignInRefused({ reason: "notAWebhook" });
-        const found = yield* Discord.getWebhookByToken({ webhook_id: webhook.value.id, webhook_token: webhook.value.token }).pipe(
+        if (Option.isNone(webhook)) return yield* SignInRefused.make({ reason: "notAWebhook" });
+        const found = yield* Discord.getWebhookByToken({
+          webhook_id: webhook.value.id,
+          webhook_token: webhook.value.token,
+        }).pipe(
           onWebhook(http, api),
           Effect.mapError((failure) => {
             if (failure._tag === "Answered" && (failure.status === 401 || failure.status === 404)) {
               const code = codeOf(failure);
-              if (code === codes.unknownWebhook || code === codes.invalidWebhookToken) return new SignInRefused({ reason: "webhookNotFound" });
+              if (code === codes.unknownWebhook || code === codes.invalidWebhookToken)
+                return SignInRefused.make({ reason: "webhookNotFound" });
             }
-            return new Unavailable({ code: failure._tag === "Answered" ? `http${failure.status}` : failure._tag === "NoAnswer" ? (failure.noAnswer.reason ?? "noAnswer") : "unreadableAnswer" });
+            return Unavailable.make({
+              code:
+                failure._tag === "Answered"
+                  ? `http${failure.status}`
+                  : failure._tag === "NoAnswer"
+                    ? (failure.noAnswer.reason ?? "noAnswer")
+                    : "unreadableAnswer",
+            });
           }),
         );
         const guild = "guild_id" in found ? found.guild_id : null;
-        if (found.type !== incoming || guild === null || guild === undefined || found.channel_id === null) {
-          return yield* new SignInRefused({ reason: "webhookKindNotSupported" });
+        if (
+          found.type !== incoming ||
+          guild === null ||
+          guild === undefined ||
+          found.channel_id === null
+        ) {
+          return yield* SignInRefused.make({ reason: "webhookKindNotSupported" });
         }
         const name = found.name.trim() === "" ? null : found.name;
         const accountId = `${guild}/${found.channel_id}`;
@@ -107,7 +142,11 @@ export const discordAdapter = (settings: DiscordSettings) =>
           handle: name ?? `#${found.channel_id}`,
           displayName: name,
           avatarUrl: null,
-          secret: { accessToken: secretOf(webhook.value), refreshToken: null, account: { id: accountId, server: null } },
+          secret: {
+            accessToken: secretOf(webhook.value),
+            refreshToken: null,
+            account: { id: accountId, server: null },
+          },
           lifetime: { _tag: "Lasting" },
           scopes: [],
         };
@@ -117,10 +156,7 @@ export const discordAdapter = (settings: DiscordSettings) =>
     // --- Publishing -----------------------------------------------------
 
     const webhookOf = (call: { readonly grant: PublishCall["grant"] }) =>
-      Option.match(webhookOfSecret(call.grant.secret.accessToken), {
-        onNone: () => Effect.fail(new TokenRefused()),
-        onSome: (webhook) => Effect.succeed(webhook),
-      });
+      Effect.fromOption(webhookOfSecret(call.grant.secret.accessToken), () => TokenRefused.make());
 
     const guildOf = (call: PublishCall) => call.grant.secret.account?.id.split("/")[0] ?? "";
 
@@ -133,7 +169,9 @@ export const discordAdapter = (settings: DiscordSettings) =>
           return Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" });
         case "Answered": {
           const refusal = refusalOf(failure);
-          return refusal === null ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }) : Effect.fail(refusal);
+          return refusal === null
+            ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" })
+            : Effect.fail(refusal);
         }
       }
     };
@@ -144,18 +182,23 @@ export const discordAdapter = (settings: DiscordSettings) =>
         case "NoAnswer":
           return unanswered(failure.noAnswer);
         case "Unreadable":
-          return new Unavailable({ code: "unreadableAnswer" });
+          return Unavailable.make({ code: "unreadableAnswer" });
         case "Answered":
-          return refusalOf(failure) ?? new Unavailable({ code: `http${failure.status}` });
+          return refusalOf(failure) ?? Unavailable.make({ code: `http${failure.status}` });
       }
     };
 
     const payloadOf = (call: PublishCall) => {
       const options = call.options?.platform === "discord" ? call.options : undefined;
-      const flags = (options?.silent === true ? suppressNotifications : 0) + (options?.suppressEmbeds === true ? suppressEmbeds : 0);
+      const flags =
+        (options?.silent === true ? suppressNotifications : 0) +
+        (options?.suppressEmbeds === true ? suppressEmbeds : 0);
       const threadName = call.replyTo === null ? options?.threadName : undefined;
       return {
-        allowed_mentions: { parse: options?.mentions === true ? (["users", "roles", "everyone"] as const) : ([] as const) },
+        allowed_mentions: {
+          parse:
+            options?.mentions === true ? (["users", "roles", "everyone"] as const) : ([] as const),
+        },
         ...(call.text.trim() === "" ? {} : { content: call.text }),
         ...(flags === 0 ? {} : { flags }),
         ...(threadName === undefined ? {} : { thread_name: threadName }),
@@ -169,31 +212,58 @@ export const discordAdapter = (settings: DiscordSettings) =>
       return Option.isSome(root) && root.value.inThread ? root.value.channelId : null;
     };
 
-    const live = (call: PublishCall, webhook: Webhook, inThread: boolean, sent: { readonly id: string; readonly channel_id: string }): Outcome => ({
+    const live = (
+      call: PublishCall,
+      webhook: Webhook,
+      inThread: boolean,
+      sent: { readonly id: string; readonly channel_id: string },
+    ): Outcome => ({
       _tag: "Live",
-      platformPostId: postIdText({ webhookId: webhook.id, channelId: sent.channel_id, messageId: sent.id, inThread }),
+      platformPostId: postIdText({
+        webhookId: webhook.id,
+        channelId: sent.channel_id,
+        messageId: sent.id,
+        inThread,
+      }),
       permalink: `https://discord.com/channels/${guildOf(call)}/${sent.channel_id}/${sent.id}`,
     });
 
     /** Files: one multipart Execute Webhook, written here. The step that makes the post visible. */
-    const sendFiles = (call: PublishCall, webhook: Webhook, payload: ReturnType<typeof payloadOf>, thread: string | null, inThread: boolean) =>
+    const sendFiles = (
+      call: PublishCall,
+      webhook: Webhook,
+      payload: ReturnType<typeof payloadOf>,
+      thread: string | null,
+      inThread: boolean,
+    ) =>
       Effect.gen(function* () {
         const held = yield* Effect.forEach(call.media, (attached) =>
-          Effect.map(files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId }), (file) => ({ file, altText: attached.altText })),
+          Effect.map(
+            files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId }),
+            (file) => ({ file, altText: attached.altText }),
+          ),
         );
         // One of the process's upload slots for the request when a file is large, taken before the note and the request.
         const largest = held.reduce<(typeof held)[number]["file"] | undefined>(
-          (found, { file }) => (found === undefined || file.byteSize > found.byteSize ? file : found),
+          (found, { file }) =>
+            found === undefined || file.byteSize > found.byteSize ? file : found,
           undefined,
         );
         if (largest !== undefined) yield* files.hold(largest);
         // The send that makes the post visible goes next: noted first, or nothing is sent.
         yield* notes.note(call.idempotencyKey, "send");
-        const attachments = held.map(({ altText }, id) => (altText.trim() === "" ? { id } : { id, description: altText }));
+        const attachments = held.map(({ altText }, id) =>
+          altText.trim() === "" ? { id } : { id, description: altText },
+        );
         // The files streamed into the form, a chunk in memory at a time.
         const form = streamedForm(
           [{ name: "payload_json", value: JSON.stringify({ ...payload, attachments }) }],
-          held.map(({ file }, index) => ({ name: `files[${index}]`, fileName: file.fileName, contentType: file.contentType, upload: streamOf(files, file) })),
+          held.map(({ file }, index) => ({
+            name: `files[${index}]`,
+            fileName: file.fileName,
+            contentType: file.contentType,
+            upload: streamOf(files, file),
+          })),
         );
         const url = new URL(`${api}/webhooks/${webhook.id}/${webhook.token}`);
         url.searchParams.set("wait", "true");
@@ -202,7 +272,11 @@ export const discordAdapter = (settings: DiscordSettings) =>
           .send({
             url,
             method: "POST",
-            headers: { "content-type": form.contentType, accept: "application/json", "user-agent": userAgent },
+            headers: {
+              "content-type": form.contentType,
+              accept: "application/json",
+              "user-agent": userAgent,
+            },
             body: null,
             stream: form.upload,
             timeout: "5 minutes",
@@ -211,7 +285,9 @@ export const discordAdapter = (settings: DiscordSettings) =>
         if ("_tag" in answer) return yield* unknownOutcome(answer);
         if (answer.status === 200) {
           const sent = bodyAs(Sent)(answer);
-          return Option.isSome(sent) ? live(call, webhook, inThread, sent.value) : ({ _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome);
+          return Option.isSome(sent)
+            ? live(call, webhook, inThread, sent.value)
+            : ({ _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome);
         }
         const body = bodyAs(Schema.Unknown)(answer);
         return yield* sendFailure({
@@ -230,7 +306,8 @@ export const discordAdapter = (settings: DiscordSettings) =>
         const thread = threadOf(call);
         // In a thread: one the first part opens, or the first part's.
         const inThread = payload.thread_name !== undefined || thread !== null;
-        if (call.media.length > 0) return yield* Effect.scoped(sendFiles(call, webhook, payload, thread, inThread));
+        if (call.media.length > 0)
+          return yield* Effect.scoped(sendFiles(call, webhook, payload, thread, inThread));
         yield* notes.note(call.idempotencyKey, "send");
         return yield* Discord.executeWebhook({
           webhook_id: webhook.id,
@@ -254,7 +331,9 @@ export const discordAdapter = (settings: DiscordSettings) =>
      */
     const resume = (call: PublishCall) =>
       Effect.flatMap(notes.read(call.idempotencyKey), (note) =>
-        Option.isNone(note) ? publish(call) : Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
+        Option.isNone(note)
+          ? publish(call)
+          : Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
       );
 
     // --- Changing -------------------------------------------------------
@@ -264,9 +343,10 @@ export const discordAdapter = (settings: DiscordSettings) =>
       Effect.gen(function* () {
         const webhook = yield* webhookOf(call);
         const id = postIdOf(call.platformPostId);
-        if (Option.isNone(id)) return yield* new ContentRefused({ code: "invalidPlatformId" });
+        if (Option.isNone(id)) return yield* ContentRefused.make({ code: "invalidPlatformId" });
         // A webhook edits and deletes only its own messages: the channel was connected again with another.
-        if (id.value.webhookId !== webhook.id) return yield* new ContentRefused({ code: "webhookChanged" });
+        if (id.value.webhookId !== webhook.id)
+          return yield* ContentRefused.make({ code: "webhookChanged" });
         return {
           webhook_id: webhook.id,
           webhook_token: webhook.token,
@@ -276,7 +356,9 @@ export const discordAdapter = (settings: DiscordSettings) =>
       });
 
     const isUnknownMessage = (failure: SdkFailure) =>
-      failure._tag === "Answered" && failure.status === 404 && codeOf(failure) === codes.unknownMessage;
+      failure._tag === "Answered" &&
+      failure.status === 404 &&
+      codeOf(failure) === codes.unknownMessage;
 
     /** Deletes a message of the channel's webhook; Discord's unknown message is gone already. */
     const remove = (call: ChangeCall) =>
@@ -285,7 +367,11 @@ export const discordAdapter = (settings: DiscordSettings) =>
         return yield* Discord.deleteWebhookMessage(target).pipe(
           onWebhook(http, api),
           Effect.as({ alreadyGone: false }),
-          Effect.catch((failure) => (isUnknownMessage(failure) ? Effect.succeed({ alreadyGone: true }) : Effect.fail(changeFailure(failure)))),
+          Effect.catch((failure) =>
+            isUnknownMessage(failure)
+              ? Effect.succeed({ alreadyGone: true })
+              : Effect.fail(changeFailure(failure)),
+          ),
         );
       });
 
@@ -293,11 +379,17 @@ export const discordAdapter = (settings: DiscordSettings) =>
     const edit = (call: ChangeCall & { readonly text: string }) =>
       Effect.gen(function* () {
         const target = yield* messageOf(call);
-        yield* Discord.updateWebhookMessage({ ...target, content: call.text, allowed_mentions: { parse: [] } }).pipe(
+        yield* Discord.updateWebhookMessage({
+          ...target,
+          content: call.text,
+          allowed_mentions: { parse: [] },
+        }).pipe(
           onWebhook(http, api),
           Effect.asVoid,
           Effect.catch((failure) =>
-            isUnknownMessage(failure) ? Effect.fail(new ContentRefused({ code: "postGone" })) : Effect.fail(changeFailure(failure)),
+            isUnknownMessage(failure)
+              ? Effect.fail(ContentRefused.make({ code: "postGone" }))
+              : Effect.fail(changeFailure(failure)),
           ),
         );
       });

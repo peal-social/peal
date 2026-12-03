@@ -5,9 +5,9 @@ import { ClaimedUnits, Meter, Units } from "../Meter.ts";
 import { Pricing } from "../Pricing.middleware.ts";
 import { AllowanceReached } from "./AllowanceReached.event.ts";
 import { LimitReached } from "./LimitReached.rejection.ts";
-import { SpendCapUsed } from "./SpendCapUsed.event.ts";
 import { CalendarMonth } from "./Period.id.ts";
 import { Counted } from "./Report.ts";
+import { SpendCapUsed } from "./SpendCapUsed.event.ts";
 
 /** The period's first usage: its deadlines are armed. */
 export class PeriodOpened extends Domain.Event("PeriodOpened", {}) {}
@@ -24,7 +24,10 @@ export class UsageClaimed extends Domain.Event("UsageClaimed", {
 export class NotBilledTo extends Domain.Rejection(
   "NotBilledTo",
   { customerId: Schema.NullOr(WorkspaceId) },
-  { httpApiStatus: 409, description: "The workspace is billed to another customer, named here. Claim again from it." },
+  {
+    httpApiStatus: 409,
+    description: "The workspace is billed to another customer, named here. Claim again from it.",
+  },
 ) {}
 
 /** The month named is not the one now: claim in `month`. */

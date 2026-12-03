@@ -9,7 +9,8 @@ import { stampRpc } from "../src/Http.ts";
 const message = (headers: ReadonlyArray<readonly [string, string]>) =>
   JSON.stringify({ _tag: "Request", id: "1", tag: "ChooseDefault", payload: {}, headers });
 
-const headersOf = (line: string) => (JSON.parse(line) as { headers: ReadonlyArray<readonly [string, string]> }).headers;
+const headersOf = (line: string) =>
+  (JSON.parse(line) as { headers: ReadonlyArray<readonly [string, string]> }).headers;
 
 describe("a Domain-protocol message's own headers", () => {
   it("never carry the client's address or the surface: those are the HTTP request's and the route's", () => {
@@ -27,8 +28,9 @@ describe("a Domain-protocol message's own headers", () => {
       ["x-request-id", "req-synthetic"],
       [surfaceHeader, "rpc"],
     ]);
-    assert.deepStrictEqual(headersOf(stampRpc(message([["X-Client-Address", "198.51.100.5"]]), ["x-client-address"])), [
-      [surfaceHeader, "rpc"],
-    ]);
+    assert.deepStrictEqual(
+      headersOf(stampRpc(message([["X-Client-Address", "198.51.100.5"]]), ["x-client-address"])),
+      [[surfaceHeader, "rpc"]],
+    );
   });
 });

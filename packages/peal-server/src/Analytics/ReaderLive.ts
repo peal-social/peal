@@ -1,8 +1,9 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { Platform } from "peal-domain-analytics/Platform";
 import { PutOff, Reader, Unreadable } from "peal-domain-analytics/Reader.external";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import type { Platform } from "peal-domain-analytics/Platform";
-import * as Effect from "effect/Effect";
 import { PlatformCalls } from "../Platforms/Calls.ts";
 import { TokenRefused } from "../Platforms/Refusal/TokenRefused.ts";
 import { type MetricsAdapter, MetricsAdapters, type ReadCall } from "./MetricsAdapters.ts";
@@ -39,34 +40,48 @@ export const ReaderLive = Reader.toLayer(
       socialAccountId: SocialAccountId,
       workspaceId: WorkspaceId,
       platform: Platform,
-      read: (adapter: MetricsAdapter, call: ReadCall) => Effect.Effect<A, PutOff | Unreadable | TokenRefused>,
+      read: (
+        adapter: MetricsAdapter,
+        call: ReadCall,
+      ) => Effect.Effect<A, PutOff | Unreadable | TokenRefused>,
     ) =>
       calls
         .withToken(
           socialAccountId,
           (grant, access) => {
-            if (access.workspaceId !== workspaceId) return Effect.fail(new Unreadable({ reason: "disconnected" }));
+            if (access.workspaceId !== workspaceId)
+              return Effect.fail(Unreadable.make({ reason: "disconnected" }));
             const adapter = adapters.of(platform);
-            if (adapter === undefined) return Effect.fail(new Unreadable({ reason: "unsupported" }));
+            if (adapter === undefined)
+              return Effect.fail(Unreadable.make({ reason: "unsupported" }));
             return read(adapter, { socialAccountId, secret: grant.secret, scopes: access.scopes });
           },
-          (error) => error instanceof TokenRefused,
+          (error) => Schema.is(TokenRefused)(error),
         )
         .pipe(
-          Effect.catchTag("Unusable", ({ reason }) =>
-            Effect.fail(new Unreadable({ reason: reason === "disconnected" ? "disconnected" : "paused" })),
-          ),
-          // Never seen by the caller (the gate renews or marks), but typed: the account waits for a reconnect.
-          Effect.catchTag("TokenRefused", () => Effect.fail(new Unreadable({ reason: "paused" }))),
-          Effect.catchTag(["NotTaken", "Lost", "Unavailable"], () => Effect.fail(new PutOff())),
+          Effect.catchTags({
+            Unusable: ({ reason }) =>
+              Effect.fail(
+                Unreadable.make({ reason: reason === "disconnected" ? "disconnected" : "paused" }),
+              ),
+            // Never seen by the caller (the gate renews or marks), but typed: the account waits for a reconnect.
+            TokenRefused: () => Effect.fail(Unreadable.make({ reason: "paused" })),
+            NotTaken: () => Effect.fail(PutOff.make()),
+            Lost: () => Effect.fail(PutOff.make()),
+            Unavailable: () => Effect.fail(PutOff.make()),
+          }),
           Effect.provide(context),
         );
 
     return {
       post: ({ socialAccountId, workspaceId, platform, platformPostId }) =>
-        through(socialAccountId, workspaceId, platform, (adapter, call) => adapter.post({ ...call, platformPostId })),
+        through(socialAccountId, workspaceId, platform, (adapter, call) =>
+          adapter.post({ ...call, platformPostId }),
+        ),
       socialAccount: ({ socialAccountId, workspaceId, platform }) =>
-        through(socialAccountId, workspaceId, platform, (adapter, call) => adapter.socialAccount(call)),
+        through(socialAccountId, workspaceId, platform, (adapter, call) =>
+          adapter.socialAccount(call),
+        ),
     };
   }),
 );

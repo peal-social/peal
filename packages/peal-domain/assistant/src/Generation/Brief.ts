@@ -38,7 +38,10 @@ export const Slide = Schema.Struct({
 export const SlideshowBrief = Schema.TaggedStruct("Slideshow", {
   aspect: Aspect,
   plan: Schema.Union([
-    Schema.TaggedStruct("Slides", { slides: Schema.Array(Slide), voiceOver: Schema.NullOr(MediaAssetId) }),
+    Schema.TaggedStruct("Slides", {
+      slides: Schema.Array(Slide),
+      voiceOver: Schema.NullOr(MediaAssetId),
+    }),
     Schema.TaggedStruct("Edit", { edit: Schema.Unknown, assetIds: Schema.Array(MediaAssetId) }),
   ]),
 });
@@ -83,10 +86,16 @@ export const problemOf = (brief: Brief): BriefProblem | undefined => {
     const length = brief.prompt.trim().length;
     return length < 1 || length > maxPromptLength ? "prompt" : undefined;
   }
-  if (brief.plan._tag === "Edit") return editProblemOf(brief.plan.edit, brief.plan.assetIds, brief.aspect);
+  if (brief.plan._tag === "Edit")
+    return editProblemOf(brief.plan.edit, brief.plan.assetIds, brief.aspect);
   const slides = brief.plan.slides;
   if (slides.length === 0 || slides.length > maxSlides) return "slides";
-  if (slides.some(({ seconds }) => seconds !== null && (seconds < slideSeconds.min || seconds > slideSeconds.max))) {
+  if (
+    slides.some(
+      ({ seconds }) =>
+        seconds !== null && (seconds < slideSeconds.min || seconds > slideSeconds.max),
+    )
+  ) {
     return "slideLength";
   }
   const total = slides.reduce((sum, { seconds }) => sum + (seconds ?? slideSeconds.standard), 0);

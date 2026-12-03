@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { namedBy } from "../Rules/Check.ts";
 import { PostRejected } from "../Approval/RejectPost.command.ts";
+import { namedBy } from "../Rules/Check.ts";
 import { PostCancelled } from "./CancelPost.command.ts";
 import { PostEdited } from "./EditPost.command.ts";
 import { Files } from "./Files.external.ts";
@@ -21,7 +21,18 @@ import { PostUnscheduled } from "./UnschedulePost.command.ts";
  */
 export class Holding extends Domain.Policy(
   "Holding",
-  { from: Post, on: [PostScheduled, ApprovalRequested, PostRejected, PostUnscheduled, PostCancelled, PostFinished, PostEdited] },
+  {
+    from: Post,
+    on: [
+      PostScheduled,
+      ApprovalRequested,
+      PostRejected,
+      PostUnscheduled,
+      PostCancelled,
+      PostFinished,
+      PostEdited,
+    ],
+  },
   { description: "Holds the files a post shows while it is on its way, and lets them go after." },
 ) {}
 
@@ -35,7 +46,12 @@ export const HoldingLive = Holding.toLayer(
       const occurrence = `${envelope.stream}:${envelope.seq}`;
       if (event._tag === "PostEdited") {
         for (const assetId of event.released ?? []) {
-          yield* files.release({ assetId, workspaceId: post.workspaceId, postId: source.id, occurrence });
+          yield* files.release({
+            assetId,
+            workspaceId: post.workspaceId,
+            postId: source.id,
+            occurrence,
+          });
         }
         return;
       }
@@ -47,7 +63,11 @@ export const HoldingLive = Holding.toLayer(
         if (holds) {
           yield* files
             .hold(args)
-            .pipe(Effect.catchTag("FileUnavailable", () => Effect.logWarning("A scheduled post shows a file it cannot hold")));
+            .pipe(
+              Effect.catchTag("FileUnavailable", () =>
+                Effect.logWarning("A scheduled post shows a file it cannot hold"),
+              ),
+            );
         } else {
           yield* files.release(args);
         }

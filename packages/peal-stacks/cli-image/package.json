@@ -16,13 +16,13 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/f35afe8",
-    "alchemy": "https://pkg.alchemy.run/alchemy/f35afe8",
-    "effect": "4.1.7"
+    "@alchemy.run/docker": "2.0.0-beta.88",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.7",
-    "@effect/vitest": "4.1.7",
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
     "@types/node": "26.6.6",
     "typescript": "7.0.2",
     "vitest": "5.1.1"

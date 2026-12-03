@@ -42,5 +42,7 @@ export class Outgoing extends Domain.View(
       TargetDropped: (s, e, { at }) => liveFold.TargetDropped(s, e, at),
     },
   },
-  { description: "A post's content and targets, for the platforms' gate to send, in process only." },
+  {
+    description: "A post's content and targets, for the platforms' gate to send, in process only.",
+  },
 ) {}

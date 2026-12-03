@@ -19,7 +19,17 @@ export const maxTagNameLength = 40;
  * draws with its own tokens. Never a CSS value: a tag is written by one
  * member and shown to all.
  */
-export const Colour = Schema.Literals(["gray", "red", "orange", "amber", "green", "teal", "blue", "purple", "pink"]);
+export const Colour = Schema.Literals([
+  "gray",
+  "red",
+  "orange",
+  "amber",
+  "green",
+  "teal",
+  "blue",
+  "purple",
+  "pink",
+]);
 export type Colour = typeof Colour.Type;
 
 /** What a member writes of a tag. */
@@ -33,7 +43,10 @@ export class TagExists extends Domain.Rejection(
 ) {}
 
 /** A member saved a tag: a label to find posts again by (a campaign, a theme, a client). */
-export class TagCreated extends Domain.Event("TagCreated", { workspaceId: WorkspaceId, ...TagDetails }) {}
+export class TagCreated extends Domain.Event("TagCreated", {
+  workspaceId: WorkspaceId,
+  ...TagDetails,
+}) {}
 
 /** Save a tag, under a name no other tag of the workspace has, whatever its case. */
 export class CreateTag extends Domain.Command(

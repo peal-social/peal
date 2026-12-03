@@ -1,12 +1,12 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { Visitor } from "peal-domain-publishing/Review/Visitor.context";
-import { VisitorCheck } from "peal-domain-publishing/Review/VisitorCheck.middleware";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { Visitor } from "peal-domain-publishing/Review/Visitor.context";
+import { VisitorCheck } from "peal-domain-publishing/Review/VisitorCheck.middleware";
 import { secretOrStandIn } from "../DeployStandIns.ts";
 
 /**
@@ -42,7 +42,9 @@ export const VisitorCheckLive = Layer.effect(
       onNone: () => randomBytes(32).toString("hex"),
       onSome: (value) => Redacted.value(value),
     });
-    const names = (yield* Config.String("AUTH_IP_HEADERS").pipe(Config.withDefault("x-forwarded-for")))
+    const names = (yield* Config.String("AUTH_IP_HEADERS").pipe(
+      Config.withDefault("x-forwarded-for"),
+    ))
       .split(",")
       .map((name) => name.trim())
       .filter((name) => name !== "");

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { Stack } from "alchemy/Stack";
+import * as Effect from "effect/Effect";
 import { publicUrlSetting } from "../PublicUrl.ts";
 import { clientAddressHeader } from "./Door.ts";
-import * as Effect from "effect/Effect";
 
 /**
  * The four kinds of stage the App stack runs as. `local` is any stage on a
@@ -229,7 +229,9 @@ const originOf = (name: string, value: string | undefined): string => {
     if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error(url.protocol);
     return url.href.replace(/\/+$/u, "");
   } catch {
-    throw new Error(`A self-hosted stage needs ${name}, an http(s) address (https://peal.example.com).`);
+    throw new Error(
+      `A self-hosted stage needs ${name}, an http(s) address (https://peal.example.com).`,
+    );
   }
 };
 
@@ -248,7 +250,10 @@ const originOf = (name: string, value: string | undefined): string => {
 export const selfHost = (environment: StageEnvironment): AppSettings => {
   const publicUrl = originOf(publicUrlSetting, environment[publicUrlSetting]);
   const mailFrom = environment["MAIL_FROM"] ?? "";
-  if (mailFrom.trim() === "") throw new Error("A self-hosted stage needs MAIL_FROM, who its mail leaves from (Peal <notifications@example.com>).");
+  if (mailFrom.trim() === "")
+    throw new Error(
+      "A self-hosted stage needs MAIL_FROM, who its mail leaves from (Peal <notifications@example.com>).",
+    );
   const given = (name: string) => {
     const value = environment[name];
     return value === undefined || value === "" ? undefined : value;
@@ -280,7 +285,10 @@ export const selfHost = (environment: StageEnvironment): AppSettings => {
 };
 
 /** The settings of a stage, by its name, and for a self-hoster's, the settings it is deployed with. */
-export const settingsOf = (stage: string, environment: StageEnvironment = process.env): AppSettings => {
+export const settingsOf = (
+  stage: string,
+  environment: StageEnvironment = process.env,
+): AppSettings => {
   const kind = kindOf(stage, environment);
   if (kind === "local") return local(stage);
   return kind === "self-host" ? selfHost(environment) : server[kind];
@@ -364,7 +372,8 @@ export const serverEnvironment = (settings: AppSettings): Readonly<Record<string
  * stack's state (`StageSecrets.ts`), unless the operator gives them.
  */
 export const localSecrets = (stage: string): Readonly<Record<string, string>> => {
-  const derive = (purpose: string) => createHash("sha256").update(`synthetic:${stage}:${purpose}`).digest();
+  const derive = (purpose: string) =>
+    createHash("sha256").update(`synthetic:${stage}:${purpose}`).digest();
   return {
     PEAL_TOKEN_KEYS: `local:${derive("token-keys").toString("base64")}`,
     PEAL_VISITOR_SALT: `synthetic-${derive("visitor-salt").toString("hex")}`,

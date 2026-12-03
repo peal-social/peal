@@ -26,12 +26,14 @@ export const ReleaseLive = Release.toLayer(
       const boost = yield* boosts.get(source);
       if (boost._tag !== "Asked") return;
       // Publishing away for a moment: the policy runs again.
-      yield* posts.release({
-        boostId: source.id,
-        workspaceId: boost.order.workspaceId,
-        postId: boost.order.postId,
-        targetId: boost.order.targetId,
-      }).pipe(Effect.orDie);
+      yield* posts
+        .release({
+          boostId: source.id,
+          workspaceId: boost.order.workspaceId,
+          postId: boost.order.postId,
+          targetId: boost.order.targetId,
+        })
+        .pipe(Effect.orDie);
     });
   }),
 );

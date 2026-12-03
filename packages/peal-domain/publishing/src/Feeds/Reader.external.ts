@@ -65,5 +65,8 @@ export class Reader extends Domain.ExternalSystem(
       success: Answer,
     },
   },
-  { description: "Reads a web feed's address: its items, or that nothing changed, or why it could not." },
+  {
+    description:
+      "Reads a web feed's address: its items, or that nothing changed, or why it could not.",
+  },
 ) {}

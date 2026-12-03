@@ -12,5 +12,7 @@ export class HoldExpired extends Domain.Event("HoldExpired", {}) {}
 export class ExpireHold extends Domain.Command(
   "ExpireHold",
   { input: { userId: UserId }, events: [HoldExpired] },
-  { description: "Ends the five years a closed account's identity is kept, so the hold is removed." },
+  {
+    description: "Ends the five years a closed account's identity is kept, so the hold is removed.",
+  },
 ) {}

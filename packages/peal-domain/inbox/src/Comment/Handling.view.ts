@@ -45,7 +45,8 @@ export class Handling extends Domain.View(
 export const HandlingLive = Handling.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Known") return yield* new CommentNotFound({ commentId: request.key.id });
+      if (state === null || state._tag !== "Known")
+        return yield* CommentNotFound.make({ commentId: request.key.id });
       yield* memberActing(readInbox, state.workspaceId);
     }),
   ),

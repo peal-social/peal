@@ -33,15 +33,25 @@ export type Failed =
    * when the body is not Pinterest's JSON: a page of a server on the way),
    * and how long it asked to wait.
    */
-  | { readonly _tag: "Answered"; readonly status: number; readonly code: number | null; readonly retryAfterMillis: number | null }
+  | {
+      readonly _tag: "Answered";
+      readonly status: number;
+      readonly code: number | null;
+      readonly retryAfterMillis: number | null;
+    }
   /** A 2xx whose body is not Pinterest's documented shape. */
   | { readonly _tag: "Unreadable" };
 
 const PinterestError = Schema.Struct({ code: Schema.Number });
-const codeIn = (body: unknown): number | null => Option.getOrNull(Option.map(Schema.decodeUnknownOption(PinterestError)(body), ({ code }) => code));
+const codeIn = (body: unknown): number | null =>
+  Option.getOrNull(
+    Option.map(Schema.decodeUnknownOption(PinterestError)(body), ({ code }) => code),
+  );
 
 // The headers of the answer, which the SDK's errors keep.
-const Headers = Schema.Struct({ headers: Schema.optional(Schema.Record(Schema.String, Schema.String)) });
+const Headers = Schema.Struct({
+  headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+});
 
 /** How long a 429 asked to wait: `x-ratelimit-reset` (seconds to wait), which the SDK does not read, else `Retry-After`. */
 const waitOf = (error: unknown, retryAfterMillis: number | null): number | null => {
@@ -54,7 +64,12 @@ const waitOf = (error: unknown, retryAfterMillis: number | null): number | null 
 export const failedOf = (error: unknown): Failed => {
   const failure = sdkFailureOf(error);
   return failure._tag === "Answered"
-    ? { _tag: "Answered", status: failure.status, code: codeIn(failure.body), retryAfterMillis: waitOf(error, failure.retryAfterMillis) }
+    ? {
+        _tag: "Answered",
+        status: failure.status,
+        code: codeIn(failure.body),
+        retryAfterMillis: waitOf(error, failure.retryAfterMillis),
+      }
     : failure;
 };
 
@@ -65,7 +80,10 @@ export const failedOfAnswer = (answer: PlatformAnswer): Failed => {
     _tag: "Answered",
     status: answer.status,
     code: Option.getOrNull(Option.map(bodyAs(PinterestError)(answer), ({ code }) => code)),
-    retryAfterMillis: waitOf({ headers: answer.headers }, Number.isFinite(after) && after >= 0 ? Math.round(after * 1000) : null),
+    retryAfterMillis: waitOf(
+      { headers: answer.headers },
+      Number.isFinite(after) && after >= 0 ? Math.round(after * 1000) : null,
+    ),
   };
 };
 
@@ -82,11 +100,24 @@ export const pinAnalytics = (
   settings: PinterestSettings,
   accessToken: string,
   pinId: string,
-  window: { readonly start_date: string; readonly end_date: string; readonly metric_types: ReadonlyArray<string> },
+  window: {
+    readonly start_date: string;
+    readonly end_date: string;
+    readonly metric_types: ReadonlyArray<string>;
+  },
 ) => {
   const url = new URL(`/v5/pins/${encodeURIComponent(pinId)}/analytics`, settings.api);
-  url.search = new URLSearchParams({ start_date: window.start_date, end_date: window.end_date, metric_types: window.metric_types.join(",") }).toString();
-  return http.send({ url, method: "GET", headers: { accept: "application/json", authorization: `Bearer ${accessToken}` }, body: null });
+  url.search = new URLSearchParams({
+    start_date: window.start_date,
+    end_date: window.end_date,
+    metric_types: window.metric_types.join(","),
+  }).toString();
+  return http.send({
+    url,
+    method: "GET",
+    headers: { accept: "application/json", authorization: `Bearer ${accessToken}` },
+    body: null,
+  });
 };
 
 /** Runs one SDK call under the account's access token, failing with how it failed. */
@@ -94,16 +125,21 @@ export const onPinterest =
   (settings: PinterestSettings, accessToken: string, limits: Partial<Limits> = {}) =>
   <A, E, R>(call: Effect.Effect<A, E, R>) =>
     call.pipe(
-      withSdk({ credentials: Credentials, retry: Retry }, { accessToken: Redacted.make(accessToken), baseUrl: settings.api.origin }),
+      withSdk(
+        { credentials: Credentials, retry: Retry },
+        { accessToken: Redacted.make(accessToken), baseUrl: settings.api.origin },
+      ),
       withLimits(limits),
       Effect.mapError(failedOf),
     );
 
 /** Whether Pinterest itself refused the token: its own 401, not a page of a server on the way. */
-export const tokenRefused = (failed: Failed): boolean => failed._tag === "Answered" && failed.status === 401 && failed.code !== null;
+export const tokenRefused = (failed: Failed): boolean =>
+  failed._tag === "Answered" && failed.status === 401 && failed.code !== null;
 
 /** Whether Pinterest itself said there is no such thing: its own 404. */
-export const notFound = (failed: Failed): boolean => failed._tag === "Answered" && failed.status === 404 && failed.code !== null;
+export const notFound = (failed: Failed): boolean =>
+  failed._tag === "Answered" && failed.status === 404 && failed.code !== null;
 
 /**
  * What a failed call means: no answer, or a 2xx in another shape,
@@ -116,11 +152,17 @@ export const notFound = (failed: Failed): boolean => failed._tag === "Answered" 
  */
 export const refusalOf = (failed: Failed, about: "media" | "pin"): CallRefusal => {
   if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-  if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
+  if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
   const { status, code } = failed;
-  if (status >= 500) return new Unavailable({ code: `http${status}` });
-  if (status === 429) return new RateLimited({ code: null, retryAfterMillis: failed.retryAfterMillis });
-  if (code === null) return status === 401 || status === 403 ? new Unavailable({ code: `http${status}` }) : new ContentRefused({ code: `http${status}` });
-  if (status === 401) return new TokenRefused();
-  return about === "media" ? new MediaRefused({ code: `pinterest${code}` }) : new ContentRefused({ code: `pinterest${code}` });
+  if (status >= 500) return Unavailable.make({ code: `http${status}` });
+  if (status === 429)
+    return RateLimited.make({ code: null, retryAfterMillis: failed.retryAfterMillis });
+  if (code === null)
+    return status === 401 || status === 403
+      ? Unavailable.make({ code: `http${status}` })
+      : ContentRefused.make({ code: `http${status}` });
+  if (status === 401) return TokenRefused.make();
+  return about === "media"
+    ? MediaRefused.make({ code: `pinterest${code}` })
+    : ContentRefused.make({ code: `pinterest${code}` });
 };

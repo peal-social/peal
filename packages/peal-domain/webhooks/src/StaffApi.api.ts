@@ -15,5 +15,7 @@ export class StaffApi extends Domain.Api(
     streams: [],
     queries: ["Deliveries"],
   },
-  { description: "A workspace's webhook endpoints and deliveries, as the server's staff read them." },
+  {
+    description: "A workspace's webhook endpoints and deliveries, as the server's staff read them.",
+  },
 ) {}

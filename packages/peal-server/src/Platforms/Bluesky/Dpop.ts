@@ -1,8 +1,20 @@
-import { createHash, createPrivateKey, generateKeyPairSync, type KeyObject, randomBytes, sign } from "node:crypto";
+import {
+  createHash,
+  createPrivateKey,
+  generateKeyPairSync,
+  type KeyObject,
+  randomBytes,
+  sign,
+} from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { type NoAnswer, type PlatformAnswer, PlatformHttp, type PlatformRequest } from "../PlatformHttp.ts";
+import {
+  type NoAnswer,
+  type PlatformAnswer,
+  PlatformHttp,
+  type PlatformRequest,
+} from "../PlatformHttp.ts";
 
 // The AT Protocol's OAuth binds every token to a key the client holds
 // (DPoP, RFC 9449): each request carries a proof, a JWT signed with that
@@ -28,13 +40,21 @@ const PrivateJwkJson = Schema.fromJsonString(PrivateJwk);
 /** A signing key: its private half for node's crypto, and the public JWK a proof or a key set shows. */
 export interface SigningKey {
   readonly privateKey: KeyObject;
-  readonly publicJwk: { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string };
+  readonly publicJwk: {
+    readonly kty: "EC";
+    readonly crv: "P-256";
+    readonly x: string;
+    readonly y: string;
+  };
   /** The private JWK as JSON: what a session keeps, sealed, to sign its next proofs. */
   readonly sealed: string;
 }
 
 const keyOf = (jwk: PrivateJwk): SigningKey => ({
-  privateKey: createPrivateKey({ key: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d }, format: "jwk" }),
+  privateKey: createPrivateKey({
+    key: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d },
+    format: "jwk",
+  }),
   publicJwk: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y },
   sealed: JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d }),
 });
@@ -42,13 +62,17 @@ const keyOf = (jwk: PrivateJwk): SigningKey => ({
 /** A new key for one session. */
 export const newKey = (): SigningKey => {
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  const jwk = Schema.decodeUnknownSync(PrivateJwk)(privateKey.export({ format: "jwk" }));
+  // A key Node just made is always a P-256 JWK: anything else is a defect.
+  const jwk = Option.getOrThrowWith(
+    Schema.decodeUnknownOption(PrivateJwk)(privateKey.export({ format: "jwk" })),
+    () => new Error("Node made a signing key that is not a P-256 JWK"),
+  );
   return keyOf(jwk);
 };
 
 /** A key a session kept, or none when it does not read as one. */
 export const keyFrom = (sealed: string): Option.Option<SigningKey> => {
-  const jwk = Schema.decodeUnknownOption(PrivateJwkJson)(sealed);
+  const jwk = Schema.decodeOption(PrivateJwkJson)(sealed);
   if (Option.isNone(jwk)) return Option.none();
   try {
     return Option.some(keyOf(jwk.value));
@@ -69,9 +93,16 @@ export const keyFromBase64 = (encoded: string): Option.Option<SigningKey> => {
 const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A JWT signed with `key` (ES256, the signature as `r || s`). */
-export const signedJwt = (key: SigningKey, header: Record<string, unknown>, claims: Record<string, unknown>): string => {
+export const signedJwt = (
+  key: SigningKey,
+  header: Record<string, unknown>,
+  claims: Record<string, unknown>,
+): string => {
   const input = `${segment({ ...header, alg: "ES256" })}.${segment(claims)}`;
-  const signature = sign("sha256", Buffer.from(input), { key: key.privateKey, dsaEncoding: "ieee-p1363" });
+  const signature = sign("sha256", Buffer.from(input), {
+    key: key.privateKey,
+    dsaEncoding: "ieee-p1363",
+  });
   return `${input}.${signature.toString("base64url")}`;
 };
 
@@ -151,7 +182,11 @@ export const sendWithProof = <E = never>(
           headers: {
             ...request.headers,
             ...(accessToken === undefined ? {} : { authorization: `DPoP ${accessToken}` }),
-            dpop: proofOf(key, { method: request.method, url: request.url }, { nonce, accessToken }),
+            dpop: proofOf(
+              key,
+              { method: request.method, url: request.url },
+              { nonce, accessToken },
+            ),
           },
         })
         .pipe(
@@ -165,7 +200,9 @@ export const sendWithProof = <E = never>(
     const sent = nonces.get(origin);
     const first = yield* attempt(sent);
     const fresh = nonces.get(origin);
-    return wantsNonce(first) && fresh !== undefined && fresh !== sent ? yield* attempt(fresh) : first;
+    return wantsNonce(first) && fresh !== undefined && fresh !== sent
+      ? yield* attempt(fresh)
+      : first;
   });
 
 /**
@@ -183,9 +220,14 @@ export const dpopHttp = (
   PlatformHttp.of({
     send: <E>(request: PlatformRequest<E>) => {
       const entries = Object.entries(request.headers);
-      const bearer = entries.find(([name, value]) => name.toLowerCase() === "authorization" && value === `Bearer ${accessToken}`);
+      const bearer = entries.find(
+        ([name, value]) =>
+          name.toLowerCase() === "authorization" && value === `Bearer ${accessToken}`,
+      );
       if (bearer === undefined) return http.send(request);
-      const headers = Object.fromEntries(entries.filter(([name]) => name.toLowerCase() !== "authorization"));
+      const headers = Object.fromEntries(
+        entries.filter(([name]) => name.toLowerCase() !== "authorization"),
+      );
       return sendWithProof(http, nonces, key, { ...request, headers }, accessToken);
     },
   });

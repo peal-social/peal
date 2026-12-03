@@ -17,7 +17,9 @@ export const adminUser = "ops";
  * name the operator's `~/.ssh/config` proxies with `cloudflared access
  * ssh` (no inbound port).
  */
-export type SshRoute = { readonly via: "address" } | { readonly via: "access"; readonly hostname: string };
+export type SshRoute =
+  | { readonly via: "address" }
+  | { readonly via: "access"; readonly hostname: string };
 
 /**
  * How the Servers stack configures a server it does not create, over SSH
@@ -215,7 +217,8 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
       imageUsers: ["install"],
       firewall: "deny-incoming",
       diskHealth: true,
-      ansibleLeftovers: "kept",
+      // Removed without a rollback window (the owner, 2026-12-02).
+      ansibleLeftovers: "removed",
     },
   },
 };

@@ -21,7 +21,7 @@ export const RequestDeadlineLive = RequestDeadline.toLayer(
   Effect.gen(function* () {
     const requests = yield* Request;
     return Effect.fn(function* ({ source, envelope }) {
-      yield* requests.schedule(new ExpireRequest({ requestId: source.id }), {
+      yield* requests.schedule(ExpireRequest.make({ requestId: source.id }), {
         at: DateTime.addDuration(envelope.at, requestLease),
         commandId: `expire:${source.id}`,
       });

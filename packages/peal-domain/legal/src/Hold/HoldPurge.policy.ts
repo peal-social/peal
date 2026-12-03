@@ -18,7 +18,10 @@ import { HoldTrimmed } from "./TrimHold.command.ts";
 export class HoldPurge extends Domain.Policy(
   "HoldPurge",
   { from: Hold, on: [HoldTrimmed, HoldExpired] },
-  { description: "Shreds what a closed account's hold no longer keeps, then removes the hold after five years." },
+  {
+    description:
+      "Shreds what a closed account's hold no longer keeps, then removes the hold after five years.",
+  },
 ) {}
 
 export const HoldPurgeLive = HoldPurge.toLayer(
@@ -26,10 +29,10 @@ export const HoldPurgeLive = HoldPurge.toLayer(
     const holds = yield* Hold;
     const vault = yield* Domain.Vault;
     return Effect.fn(function* ({ source, event }) {
-      yield* vault.shred(accountSubject(source.id)).pipe(Effect.orDie);
+      yield* vault.shred(accountSubject(source.id));
       if (event._tag !== "HoldExpired") return;
-      yield* vault.shred(identitySubject(source.id)).pipe(Effect.orDie);
-      yield* holds.rewrite(source, new DropHold(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
-    });
+      yield* vault.shred(identitySubject(source.id));
+      yield* holds.rewrite(source, DropHold.make(), { rewriteId: `drop:${source.id}` });
+    }, Effect.orDie);
   }),
 );

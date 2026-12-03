@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity } from "effect/workflow";
-import { ArticleId } from "../Article/Article.id.ts";
 import { Article } from "../Article/Article.aggregate.ts";
+import { ArticleId } from "../Article/Article.id.ts";
 import { Site } from "../Send/Site.external.ts";
 import { ChangeOutcome, EndChange } from "./EndChange.command.ts";
 
@@ -11,7 +11,8 @@ import { ChangeOutcome, EndChange } from "./EndChange.command.ts";
 export const ChangeId = Schema.String.pipe(Schema.brand("ChangeId"));
 export type ChangeId = typeof ChangeId.Type;
 
-export const changeIdOf = (articleId: ArticleId, change: number): ChangeId => ChangeId.make(`${articleId}~${change}`);
+export const changeIdOf = (articleId: ArticleId, change: number): ChangeId =>
+  ChangeId.make(`${articleId}~${change}`);
 
 /**
  * Makes one change of an article's post on its site, then records how it
@@ -39,8 +40,15 @@ export const ChangeArticleLive = ChangeArticle.toLayer(
           const s = yield* articles.get(articleId);
           if (s._tag !== "Created" || s.change === null || s.change.change !== change) return null;
           if (s.status._tag !== "Published") return null;
-          const args = { socialAccountId: s.socialAccountId, articleId, platformPostId: s.status.platformPostId, change };
-          return yield* (s.change._tag === "Unpublish" ? site.unpublish(args) : site.update(args)).pipe(
+          const args = {
+            socialAccountId: s.socialAccountId,
+            articleId,
+            platformPostId: s.status.platformPostId,
+            change,
+          };
+          return yield* (
+            s.change._tag === "Unpublish" ? site.unpublish(args) : site.update(args)
+          ).pipe(
             Effect.as<ChangeOutcome>({ _tag: "Done" }),
             Effect.catch((refusal) =>
               Effect.succeed<ChangeOutcome>({
@@ -50,14 +58,16 @@ export const ChangeArticleLive = ChangeArticle.toLayer(
                 retryAfterMillis: refusal._tag === "RateLimited" ? refusal.retryAfterMillis : null,
               }),
             ),
-            Effect.catchDefect(() => Effect.succeed<ChangeOutcome>({ _tag: "Unknown", reason: "adapterFailure" })),
+            Effect.catchDefect(() =>
+              Effect.succeed<ChangeOutcome>({ _tag: "Unknown", reason: "adapterFailure" }),
+            ),
           );
         }),
       });
       if (outcome === null) return;
       yield* Activity.make({
         name: "record",
-        execute: articles.send(new EndChange({ articleId, change, outcome })).pipe(Effect.asVoid),
+        execute: articles.send(EndChange.make({ articleId, change, outcome })).pipe(Effect.asVoid),
       });
     });
   }),

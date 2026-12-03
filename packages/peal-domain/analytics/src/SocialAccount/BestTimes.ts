@@ -25,7 +25,15 @@ export const settlingHours = 48;
 export const Period = Schema.Literals([30, 90, 180]);
 export type Period = typeof Period.Type;
 
-export const Weekday = Schema.Literals(["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]);
+export const Weekday = Schema.Literals([
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+]);
 export type Weekday = typeof Weekday.Type;
 const weekdays = Weekday.literals;
 
@@ -69,7 +77,9 @@ export interface Weighed {
 const median = (scores: ReadonlyArray<number>): number => {
   const sorted = [...scores].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? (sorted[middle] ?? 0) : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+  return sorted.length % 2 === 1
+    ? (sorted[middle] ?? 0)
+    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 };
 
 const indexOf = (weekday: Weekday) => weekdays.indexOf(weekday);
@@ -94,14 +104,12 @@ export const bestTimesOf = (posts: ReadonlyArray<Weighed>, timeZone: TimeZone): 
   }
   const enough = posts.length >= minimumPosts;
   const hours = [...buckets.values()]
-    .map(
-      ({ weekday, hour, scores }): Hour => ({
-        weekday,
-        hour,
-        posts: scores.length,
-        median: enough && scores.length >= minimumPostsPerHour ? median(scores) : null,
-      }),
-    )
+    .map(({ weekday, hour, scores }): Hour => ({
+      weekday,
+      hour,
+      posts: scores.length,
+      median: enough && scores.length >= minimumPostsPerHour ? median(scores) : null,
+    }))
     .sort((a, b) => indexOf(a.weekday) - indexOf(b.weekday) || a.hour - b.hour);
   const best = hours
     .filter((hour) => hour.median !== null)

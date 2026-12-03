@@ -8,5 +8,8 @@ import { Publishing } from "./Publishing.model.ts";
 export class StaffApi extends Domain.Api(
   "publishing-staff",
   { model: Publishing, commands: [], views: [], streams: [], queries: ["Due"] },
-  { description: "Publishing across every workspace, as the server's staff read it: the posts due soon and those overdue." },
+  {
+    description:
+      "Publishing across every workspace, as the server's staff read it: the posts due soon and those overdue.",
+  },
 ) {}

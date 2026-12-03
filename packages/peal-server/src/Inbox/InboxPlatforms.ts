@@ -13,12 +13,17 @@ import type { Secret } from "../SocialAccounts/TokenVault.ts";
  * The platform refused a call, nothing having gone out: the reason the
  * inbox records (`windowClosed`, `commentGone`, `rateLimited`, ...).
  */
-export class InboxRefused extends Schema.TaggedError<InboxRefused>()("InboxRefused", { reason: FailureReason }) {}
+export class InboxRefused extends Schema.TaggedError<InboxRefused>()("InboxRefused", {
+  reason: FailureReason,
+}) {}
 
 /** How a call that may have sent something ended. */
 export type Sending =
   | { readonly _tag: "Sent"; readonly platformReplyId: string; readonly permalink: string | null }
-  | { readonly _tag: "Unconfirmed"; readonly reason: "noResponse" | "interrupted" | "adapterFailure" };
+  | {
+      readonly _tag: "Unconfirmed";
+      readonly reason: "noResponse" | "interrupted" | "adapterFailure";
+    };
 
 /** A read the platform put off (down, or slowing the social account), until `until` if it said. */
 export interface PutOff {
@@ -58,7 +63,13 @@ export interface ReadReview {
   readonly locationReply: string | null;
 }
 
-export type ReviewsRead = { readonly _tag: "Read"; readonly complete: boolean; readonly reviews: ReadonlyArray<ReadReview> } | PutOff;
+export type ReviewsRead =
+  | {
+      readonly _tag: "Read";
+      readonly complete: boolean;
+      readonly reviews: ReadonlyArray<ReadReview>;
+    }
+  | PutOff;
 
 export interface ReadConversation {
   readonly platformConversationId: string;
@@ -78,7 +89,11 @@ export interface ReadConversation {
 }
 
 export type MessagesRead =
-  | { readonly _tag: "Read"; readonly listedWhole: boolean; readonly conversations: ReadonlyArray<ReadConversation> }
+  | {
+      readonly _tag: "Read";
+      readonly listedWhole: boolean;
+      readonly conversations: ReadonlyArray<ReadConversation>;
+    }
   | PutOff
   | { readonly _tag: "Ungranted" };
 
@@ -101,7 +116,9 @@ interface OnComment {
 
 /** Comments under the social account's posts, and the account's public replies to them. */
 export interface CommentCalls {
-  readonly read: (call: Granted & { readonly platformPostId: string }) => Effect.Effect<CommentsRead, InboxRefused>;
+  readonly read: (
+    call: Granted & { readonly platformPostId: string },
+  ) => Effect.Effect<CommentsRead, InboxRefused>;
   readonly reply: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
   readonly findReply: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
 }
@@ -109,7 +126,9 @@ export interface CommentCalls {
 /** A location's reviews, and its one reply to each. */
 export interface ReviewCalls {
   readonly read: (call: Granted) => Effect.Effect<ReviewsRead, InboxRefused>;
-  readonly reply: (call: Keyed & { readonly platformReviewId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly reply: (
+    call: Keyed & { readonly platformReviewId: string },
+  ) => Effect.Effect<Sending, InboxRefused>;
   readonly findReply: (
     call: Granted & { readonly platformReviewId: string; readonly text: string },
   ) => Effect.Effect<"Shown" | "NotShown" | "Unknown">;
@@ -118,7 +137,9 @@ export interface ReviewCalls {
    * a second call changes nothing more). Absent where the platform has no
    * such call: a withdrawal is then refused before any call.
    */
-  readonly deleteReply?: (call: Granted & { readonly platformReviewId: string }) => Effect.Effect<void, InboxRefused>;
+  readonly deleteReply?: (
+    call: Granted & { readonly platformReviewId: string },
+  ) => Effect.Effect<void, InboxRefused>;
 }
 
 /** Direct messages: the conversations, and the account's messages in them. */
@@ -130,7 +151,9 @@ export interface MessageCalls {
   readonly send: (
     call: Keyed & { readonly platformConversationId: string; readonly humanAgent?: boolean },
   ) => Effect.Effect<Sending, InboxRefused>;
-  readonly find: (call: Keyed & { readonly platformConversationId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly find: (
+    call: Keyed & { readonly platformConversationId: string },
+  ) => Effect.Effect<Sending, InboxRefused>;
   /**
    * Asks the platform to tell the server of the account's messages (Meta's
    * webhook subscription), which it may drop: the messages sweep asks once
@@ -169,7 +192,9 @@ export interface InboxAdapter {
    * a hide of one is `commentGone`. Absent where the platform's adapter has
    * no such call: the inbox then offers no moderation there.
    */
-  readonly moderate?: (call: Granted & OnComment & { readonly action: ModerationAction }) => Effect.Effect<void, InboxRefused>;
+  readonly moderate?: (
+    call: Granted & OnComment & { readonly action: ModerationAction },
+  ) => Effect.Effect<void, InboxRefused>;
 }
 
 /** The inbox's adapters, by platform. */

@@ -20,7 +20,13 @@ export class UnitsReturned extends Domain.Event("UnitsReturned", {
 export class ReturnUnits extends Domain.Command(
   "ReturnUnits",
   {
-    input: { poolId: PoolId, day: CalendarDay, workspaceId: WorkspaceId, requestId: RequestId, units: Schema.Int },
+    input: {
+      poolId: PoolId,
+      day: CalendarDay,
+      workspaceId: WorkspaceId,
+      requestId: RequestId,
+      units: Schema.Int,
+    },
     events: [UnitsReturned],
   },
   { description: "Gives a request's units back to the day that counted them." },

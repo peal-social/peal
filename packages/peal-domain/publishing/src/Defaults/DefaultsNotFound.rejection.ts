@@ -5,5 +5,8 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 export class DefaultsNotFound extends Domain.Rejection(
   "DefaultsNotFound",
   { socialAccountId: SocialAccountId },
-  { httpApiStatus: 404, description: "The social account has no default options in the caller's workspace." },
+  {
+    httpApiStatus: 404,
+    description: "The social account has no default options in the caller's workspace.",
+  },
 ) {}

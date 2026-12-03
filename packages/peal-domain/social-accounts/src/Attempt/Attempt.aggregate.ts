@@ -2,9 +2,9 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { memberWith } from "peal-domain-shared/Permission";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { connectSocialAccounts } from "../Permissions.ts";
@@ -50,9 +50,9 @@ export class Attempt extends Domain.Aggregate(
     decide: {
       StartAttempt: Effect.fn(function* (s, cmd, { now }) {
         const actor = yield* memberWith(connectSocialAccounts, cmd.workspaceId);
-        if (s._tag !== "Absent") return yield* new InvalidConnectState();
+        if (s._tag !== "Absent") return yield* InvalidConnectState.make();
         return [
-          new AttemptStarted({
+          AttemptStarted.make({
             workspaceId: cmd.workspaceId,
             platform: cmd.platform,
             login: cmd.login,
@@ -73,11 +73,11 @@ export class Attempt extends Domain.Aggregate(
           cmd.platform !== s.platform ||
           !DateTime.isLessThan(now, s.expiresAt)
         ) {
-          return yield* new InvalidConnectState();
+          return yield* InvalidConnectState.make();
         }
-        return [new AttemptCompleted()];
+        return [AttemptCompleted.make()];
       }),
-      ExpireAttempt: (s) => (s._tag === "Started" ? [new AttemptExpired()] : []),
+      ExpireAttempt: (s) => (s._tag === "Started" ? [AttemptExpired.make()] : []),
     },
     evolve: {
       AttemptStarted: (_, e) => ({
@@ -94,10 +94,18 @@ export class Attempt extends Domain.Aggregate(
       AttemptExpired: (s) => (s._tag === "Started" ? { ...s, _tag: "Ended" as const } : s),
     },
     reply: {
-      StartAttempt: (s) => ({ expiresAt: s._tag === "Absent" ? DateTime.makeUnsafe(0) : s.expiresAt }),
+      StartAttempt: (s) => ({
+        expiresAt: s._tag === "Absent" ? DateTime.makeUnsafe(0) : s.expiresAt,
+      }),
       CompleteAttempt: (s) =>
         s._tag === "Absent"
-          ? { workspaceId: WorkspaceId.make(""), platform: "mastodon" as const, login: null, instance: null, accountId: null }
+          ? {
+              workspaceId: WorkspaceId.make(""),
+              platform: "mastodon" as const,
+              login: null,
+              instance: null,
+              accountId: null,
+            }
           : {
               workspaceId: s.workspaceId,
               platform: s.platform,

@@ -8,6 +8,10 @@ export class SignInsPurge extends Cluster.Cron<SignInsPurge>()("SignInsPurge") {
 
 /** Once per scheduled time across the cluster. The App stack deploys it (`Crons.ts`). */
 export default SignInsPurge.make(
-  { main: import.meta.url, cron: jobs.signInsPurge.cron, skipIfOlderThan: jobs.signInsPurge.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.signInsPurge.cron,
+    skipIfOlderThan: jobs.signInsPurge.skipIfOlderThan,
+  },
   cronJob("signInsPurge", jobs.signInsPurge).pipe(Effect.orDie),
 );

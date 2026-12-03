@@ -1,6 +1,6 @@
-import { Announcing, AnnouncingLive } from "./Article/Announcing.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
+import { Announcing, AnnouncingLive } from "./Article/Announcing.policy.ts";
 import { Article } from "./Article/Article.aggregate.ts";
 import { ArticleLedger, ArticleLedgerLive } from "./Article/ArticleLedger.projection.ts";
 import { Details, DetailsLive } from "./Article/Details.view.ts";

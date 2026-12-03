@@ -51,10 +51,11 @@ export const OutboxLive = Outbox.toLayer(
     Effect.fn(function* (request, state) {
       if (state === null || state._tag !== "Known") {
         yield* memberActing(readMessages);
-        return yield* new ConversationNotFound({ conversationId: request.key.id });
+        return yield* ConversationNotFound.make({ conversationId: request.key.id });
       }
       const actor = yield* memberActing(readMessages, state.workspaceId);
-      if (actor._tag === "Member" && actor.via?._tag === "OAuth") return yield* new ConsentNeeded({ clientId: actor.via.clientId });
+      if (actor._tag === "Member" && actor.via?._tag === "OAuth")
+        return yield* ConsentNeeded.make({ clientId: actor.via.clientId });
     }),
   ),
 );

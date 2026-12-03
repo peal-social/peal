@@ -122,8 +122,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
       zoneId: "lookup-Zone-peal.social-zone-id",
       name: "peal.social",
       type: "TXT",
-      content:
-        '"google-site-verification=0gyfRTApb84oQ70oMMZwW_NdQOU15S0fvTqQ8Xl0pOs"',
+      content: '"google-site-verification=0gyfRTApb84oQ70oMMZwW_NdQOU15S0fvTqQ8Xl0pOs"',
       proxied: false,
     },
     removalPolicy: "destroy",
@@ -137,8 +136,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
       zoneId: "lookup-Zone-peal.social-zone-id",
       name: "peal.social",
       type: "TXT",
-      content:
-        '"tiktok-developers-site-verification=uaLiK7ir8LCIzfP1Q6gwHzDtMsCn2L8x"',
+      content: '"tiktok-developers-site-verification=uaLiK7ir8LCIzfP1Q6gwHzDtMsCn2L8x"',
       proxied: false,
     },
     removalPolicy: "destroy",
@@ -177,8 +175,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
               preserveQueryString: true,
               statusCode: 301,
               targetUrl: {
-                expression:
-                  'concat("https://peal.social/blog", http.request.uri.path)',
+                expression: 'concat("https://peal.social/blog", http.request.uri.path)',
               },
             },
           },
@@ -221,8 +218,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
             },
           },
           description: "The blog's resized images, by their whole query",
-          expression:
-            '(http.host eq "peal.social" and http.request.uri.path eq "/blog/_image")',
+          expression: '(http.host eq "peal.social" and http.request.uri.path eq "/blog/_image")',
         },
       ],
     },
@@ -370,8 +366,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
             },
           },
           description: "The bare domain to the site",
-          expression:
-            '(http.host eq "peal.link" and http.request.uri.path eq "/")',
+          expression: '(http.host eq "peal.link" and http.request.uri.path eq "/")',
         },
       ],
     },

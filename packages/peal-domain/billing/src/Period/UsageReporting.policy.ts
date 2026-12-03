@@ -29,14 +29,14 @@ export const UsageReportingLive = UsageReporting.toLayer(
     return Effect.fn(function* ({ source, event, envelope }) {
       const report = event.report;
       if (report === null) return;
-      const refusal = yield* payments
-        .reportUsage({ ...report, at: envelope.at })
-        .pipe(
-          Effect.as(null),
-          Effect.catchTag("UsageRefused", (refused) => Effect.succeed(refused.code)),
-        );
+      const refusal = yield* payments.reportUsage({ ...report, at: envelope.at }).pipe(
+        Effect.as(null),
+        Effect.catchTag("UsageRefused", (refused) => Effect.succeed(refused.code)),
+      );
       const { customerId, month } = periodOf(source.id);
-      yield* periods.send(new SettleReport({ customerId, month, identifier: report.identifier, refusal }));
+      yield* periods.send(
+        SettleReport.make({ customerId, month, identifier: report.identifier, refusal }),
+      );
     });
   }),
 );

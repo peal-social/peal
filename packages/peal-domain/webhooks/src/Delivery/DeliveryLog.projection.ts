@@ -9,7 +9,11 @@ import { AttemptRecorded, DeliveryAbandoned } from "./RecordAttempt.command.ts";
 /** Every workspace's deliveries, one row each, in the log outside the model. */
 export class DeliveryLog extends Domain.Projection(
   "DeliveryLog",
-  { from: [Delivery], key: Delivery, on: [DeliveryCreated, AttemptRecorded, DeliveryAbandoned, DeliveryResent] },
+  {
+    from: [Delivery],
+    key: Delivery,
+    on: [DeliveryCreated, AttemptRecorded, DeliveryAbandoned, DeliveryResent],
+  },
   { description: "Every workspace's deliveries and their attempts, for the log a member reads." },
 ) {}
 
@@ -45,10 +49,18 @@ export const DeliveryLogLive = DeliveryLog.toLayer(
               );
               break;
             case "AttemptRecorded":
-              yield* index.apply(key.id, envelope.seq, { _tag: "Attempted", attempt: event.attempt, status: event.status });
+              yield* index.apply(key.id, envelope.seq, {
+                _tag: "Attempted",
+                attempt: event.attempt,
+                status: event.status,
+              });
               break;
             case "DeliveryAbandoned":
-              yield* index.apply(key.id, envelope.seq, { _tag: "Abandoned", at: event.at, reason: event.reason });
+              yield* index.apply(key.id, envelope.seq, {
+                _tag: "Abandoned",
+                at: event.at,
+                reason: event.reason,
+              });
               break;
             case "DeliveryResent":
               yield* index.apply(key.id, envelope.seq, { _tag: "Resent", run: event.run });
@@ -57,7 +69,9 @@ export const DeliveryLogLive = DeliveryLog.toLayer(
         }
       }),
       rewrite: Effect.fn(function* (batch) {
-        yield* index.remove([...new Set(batch.filter(({ after }) => after === undefined).map(({ key }) => key.id))]);
+        yield* index.remove([
+          ...new Set(batch.filter(({ after }) => after === undefined).map(({ key }) => key.id)),
+        ]);
       }),
     };
   }),

@@ -18,5 +18,8 @@ export class Standing extends Domain.View(
     initial: emptyRoster,
     evolve: rosterEvolve,
   },
-  { description: "Each member's role in a workspace, and whether it requires two-step verification." },
+  {
+    description:
+      "Each member's role in a workspace, and whether it requires two-step verification.",
+  },
 ) {}

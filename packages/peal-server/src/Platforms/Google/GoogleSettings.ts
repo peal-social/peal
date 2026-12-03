@@ -12,9 +12,14 @@ import type { GoogleClient } from "./GoogleOAuth.ts";
 // client without the other stops the server.
 
 const nonBlank = (name: string) =>
-  Config.option(Config.String(name)).pipe(Config.map(Option.filter((value) => value.trim() !== "")), Config.map(Option.map((value) => value.trim())));
+  Config.option(Config.String(name)).pipe(
+    Config.map(Option.filter((value) => value.trim() !== "")),
+    Config.map(Option.map((value) => value.trim())),
+  );
 const nonBlankRedacted = (name: string) =>
-  Config.option(Config.Redacted(name)).pipe(Config.map(Option.filter((value) => Redacted.value(value).trim() !== "")));
+  Config.option(Config.Redacted(name)).pipe(
+    Config.map(Option.filter((value) => Redacted.value(value).trim() !== "")),
+  );
 
 /** `<PREFIX>_CLIENT_ID` and `<PREFIX>_CLIENT_SECRET`: the client, none when both are unset. */
 const clientOf = (prefix: string) =>
@@ -23,7 +28,9 @@ const clientOf = (prefix: string) =>
     const clientSecret = yield* nonBlankRedacted(`${prefix}_CLIENT_SECRET`);
     if (Option.isNone(clientId) && Option.isNone(clientSecret)) return null;
     if (Option.isNone(clientId) || Option.isNone(clientSecret)) {
-      return yield* Effect.die(new Error(`${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET go together`));
+      return yield* Effect.die(
+        new Error(`${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET go together`),
+      );
     }
     const client: GoogleClient = { clientId: clientId.value, clientSecret: clientSecret.value };
     return client;
@@ -31,7 +38,9 @@ const clientOf = (prefix: string) =>
 
 /** A whole number of units a day, 0 or more; anything else stops the server. */
 const daily = (name: string, fallback: number) =>
-  Config.schema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), name).pipe(Config.withDefault(fallback));
+  Config.schema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), name).pipe(
+    Config.withDefault(fallback),
+  );
 
 /** Whether `PEAL_INBOX_PLATFORMS` names `platform`: its sign-in then asks for the comment scope, as optional. */
 const inboxReads = (platform: string) =>
@@ -63,7 +72,9 @@ export const youtubeSettings = Effect.gen(function* () {
  * `GOOGLE_BUSINESS_CLIENT_SECRET`, the client of the project Google gave
  * access to the Business Profile APIs.
  */
-export const googleBusinessSettings = Effect.map(clientOf("GOOGLE_BUSINESS"), (client) => (client === null ? null : { client }));
+export const googleBusinessSettings = Effect.map(clientOf("GOOGLE_BUSINESS"), (client) =>
+  client === null ? null : { client },
+);
 
 /**
  * Google Ads, read only: `GOOGLE_ADS_CLIENT_ID` and `GOOGLE_ADS_CLIENT_SECRET`,

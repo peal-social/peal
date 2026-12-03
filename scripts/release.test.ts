@@ -89,13 +89,13 @@ describe("changesFrom", () => {
         "fix(sdk): the client keeps its base URL",
         "docs: the SDK's page",
         "feat(sdk)!: posts take a tag",
-        "chore(deps): Alchemy at main's build",
+        "chore(deps): Alchemy at its latest release",
       ])
     ).toEqual([
       "- feat(sdk)!: posts take a tag",
       "- fix(sdk): the client keeps its base URL",
       "- docs: the SDK's page",
-      "- chore(deps): Alchemy at main's build",
+      "- chore(deps): Alchemy at its latest release",
     ]);
   });
 

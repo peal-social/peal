@@ -1,11 +1,12 @@
-import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
+import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
 import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
 import type { NetworkAccountId } from "peal-domain-ads/Network";
 import { Gate, Lost, NotTaken } from "peal-domain-ads/Placement/Gate";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
 import { TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { vaultKeyOf } from "./ConnectionTokens.ts";
 
@@ -20,11 +21,16 @@ import { vaultKeyOf } from "./ConnectionTokens.ts";
 const prefix = "ads-connection:";
 
 /** A holder `TokenVault.holdersOf` answered, split: a social account, or an ad connection. */
-export const splitHolders = <H extends { readonly accountId: SocialAccountId }>(holders: ReadonlyArray<H>) => ({
+export const splitHolders = <H extends { readonly accountId: SocialAccountId }>(
+  holders: ReadonlyArray<H>,
+) => ({
   accounts: holders.filter((each) => !each.accountId.startsWith(prefix)),
   connections: holders
     .filter((each) => each.accountId.startsWith(prefix))
-    .map((each) => ({ ...each, connectionId: ConnectionId.make(each.accountId.slice(prefix.length)) })),
+    .map((each) => ({
+      ...each,
+      connectionId: ConnectionId.make(each.accountId.slice(prefix.length)),
+    })),
 });
 
 /**
@@ -41,7 +47,12 @@ export const deauthorizeConnections = (
     const ads = yield* AdsInternalApi.Client;
     for (const { connectionId, savedAt } of connections) {
       if (issuedAt !== null && savedAt.getTime() > DateTime.toEpochMillis(issuedAt)) continue;
-      yield* ads.RejectToken({ connectionId }, { commandId: `deauthorized:${connectionId}:${savedAt.getTime()}` }).pipe(Effect.orDie);
+      yield* ads
+        .RejectToken(
+          { connectionId },
+          { commandId: `deauthorized:${connectionId}:${savedAt.getTime()}` },
+        )
+        .pipe(Effect.orDie);
     }
   });
 
@@ -53,21 +64,24 @@ export const deauthorizeConnections = (
  * its retries leaves the drop to go ahead without it: the person's
  * request outranks a call that was not running.
  */
-export const holdingAccounts = <A, E, R>(gate: Gate["Service"], accounts: ReadonlyArray<NetworkAccountId>, drop: Effect.Effect<A, E, R>) =>
-  [...new Set(accounts)]
-    .toSorted()
-    .reduceRight(
-      (inner: Effect.Effect<A, E, R>, account) =>
-        gate.serial(account, inner).pipe(
-          Effect.catch((error): Effect.Effect<A, E, R> => {
-            if (error instanceof NotTaken) return inner;
-            // The turn ended while the drop ran: it ran, or will be asked for again.
-            if (error instanceof Lost) return Effect.die(new Error("the ads' gate lost a token's drop"));
-            return Effect.fail(error);
-          }),
-        ),
-      drop,
-    );
+export const holdingAccounts = <A, E, R>(
+  gate: Gate["Service"],
+  accounts: ReadonlyArray<NetworkAccountId>,
+  drop: Effect.Effect<A, E, R>,
+) =>
+  [...new Set(accounts)].toSorted().reduceRight(
+    (inner: Effect.Effect<A, E, R>, account) =>
+      gate.serial(account, inner).pipe(
+        Effect.catch((error): Effect.Effect<A, E, R> => {
+          if (Schema.is(NotTaken)(error)) return inner;
+          // The turn ended while the drop ran: it ran, or will be asked for again.
+          if (Schema.is(Lost)(error))
+            return Effect.die(new Error("the ads' gate lost a token's drop"));
+          return Effect.fail(error);
+        }),
+      ),
+    drop,
+  );
 
 /**
  * The user asked Meta for their data to be deleted: each connection they
@@ -79,7 +93,10 @@ export const holdingAccounts = <A, E, R>(gate: Gate["Service"], accounts: Readon
  * the person's, and stay; boosts running at Meta are Meta's to stop, as
  * the user took Peal's access away.
  */
-export const eraseConnections = (connections: ReadonlyArray<{ readonly connectionId: ConnectionId }>, code: string) =>
+export const eraseConnections = (
+  connections: ReadonlyArray<{ readonly connectionId: ConnectionId }>,
+  code: string,
+) =>
   Effect.gen(function* () {
     const ads = yield* AdsInternalApi.Client;
     const vault = yield* TokenVault;
@@ -92,6 +109,8 @@ export const eraseConnections = (connections: ReadonlyArray<{ readonly connectio
         reached.map((row) => row.networkAccountId),
         vault.discard(vaultKeyOf(connectionId)),
       );
-      yield* ads.RejectToken({ connectionId }, { commandId: `data-deletion:${code}:${connectionId}` }).pipe(Effect.orDie);
+      yield* ads
+        .RejectToken({ connectionId }, { commandId: `data-deletion:${code}:${connectionId}` })
+        .pipe(Effect.orDie);
     }
   });

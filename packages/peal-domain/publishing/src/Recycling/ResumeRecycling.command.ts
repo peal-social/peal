@@ -12,8 +12,8 @@ import { RecyclingRuleId } from "./RecyclingRule.id.ts";
 import { RecyclingRuleEnded } from "./RecyclingRuleEnded.rejection.ts";
 import { RecyclingRuleNotFound } from "./RecyclingRuleNotFound.rejection.ts";
 import { RecyclingRuleCounted } from "./RecyclingRules.aggregate.ts";
-import { RuleReply } from "./RuleReply.ts";
 import { SourceTaken } from "./Repeated.aggregate.ts";
+import { RuleReply } from "./RuleReply.ts";
 import { TooManyRecyclingRules } from "./TooManyRecyclingRules.rejection.ts";
 import { Variants } from "./Variant.ts";
 

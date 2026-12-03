@@ -1,18 +1,18 @@
 import { check, Credentials } from "@distilled.cloud/telegram/Credentials";
 import { Retry } from "@distilled.cloud/telegram/Retry";
 import * as Effect from "effect/Effect";
-import { platformRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { platformRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
 import type { Outcome } from "../Adapter.ts";
 import { unanswered } from "../Exchange.ts";
+import { PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { PlatformHttp } from "../PlatformHttp.ts";
 import { type SdkFailure, sdkFailureOf } from "../SdkFailure.ts";
 import { type Limits, withLimits, withSdk } from "../SdkHttp.ts";
 
@@ -30,7 +30,13 @@ export const defaultTelegramApi = "https://api.telegram.org";
 export const isBotToken = (token: string): boolean => /^\d{1,20}:[\w-]{1,100}$/u.test(token);
 
 // A token that is not a bot's: refused as Telegram refuses a bad token.
-const notABotToken: SdkFailure = { _tag: "Answered", status: 401, code: null, body: undefined, retryAfterMillis: null };
+const notABotToken: SdkFailure = {
+  _tag: "Answered",
+  status: 401,
+  code: null,
+  body: undefined,
+  retryAfterMillis: null,
+};
 
 /** Runs one SDK call with the bot's token at `api`, failing with how it failed. */
 export const onBot =
@@ -49,7 +55,9 @@ export const onBot =
     );
 
 // "The group has been migrated to a supergroup with the specified identifier".
-const Migrated = Schema.Struct({ parameters: Schema.Struct({ migrate_to_chat_id: Schema.Number }) });
+const Migrated = Schema.Struct({
+  parameters: Schema.Struct({ migrate_to_chat_id: Schema.Number }),
+});
 const isMigrated = Schema.is(Migrated);
 
 /**
@@ -64,17 +72,21 @@ const isMigrated = Schema.is(Migrated);
  * (`telegram<code>`). A 5xx is null: the caller decides.
  */
 export const refusalOf = (failure: Extract<SdkFailure, { readonly _tag: "Answered" }>) => {
-  if (failure.status === 401) return new TokenRefused();
-  if (failure.status === 403) return new ContentRefused({ code: platformRefusalCodes.cannotPost });
-  if (failure.status === 429) return new RateLimited({ code: null, retryAfterMillis: failure.retryAfterMillis });
+  if (failure.status === 401) return TokenRefused.make();
+  if (failure.status === 403) return ContentRefused.make({ code: platformRefusalCodes.cannotPost });
+  if (failure.status === 429)
+    return RateLimited.make({ code: null, retryAfterMillis: failure.retryAfterMillis });
   if (failure.status >= 500) return null;
-  if (failure.status === 413) return new MediaRefused({ code: "tooLarge" });
-  if (failure.status === 400 && isMigrated(failure.body)) return new ContentRefused({ code: "chatMigrated" });
-  return new ContentRefused({ code: `telegram${failure.status}` });
+  if (failure.status === 413) return MediaRefused.make({ code: "tooLarge" });
+  if (failure.status === 400 && isMigrated(failure.body))
+    return ContentRefused.make({ code: "chatMigrated" });
+  return ContentRefused.make({ code: `telegram${failure.status}` });
 };
 
 /** A failed call that sends a message: no answer, a 5xx or an unreadable answer may follow a message sent. */
-export const sendFailure = (failure: SdkFailure): Effect.Effect<Outcome, Exclude<ReturnType<typeof refusalOf>, null> | Unavailable> => {
+export const sendFailure = (
+  failure: SdkFailure,
+): Effect.Effect<Outcome, Exclude<ReturnType<typeof refusalOf>, null> | Unavailable> => {
   switch (failure._tag) {
     case "NoAnswer":
       return failure.noAnswer.sent === "unsent"
@@ -84,7 +96,9 @@ export const sendFailure = (failure: SdkFailure): Effect.Effect<Outcome, Exclude
       return Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" });
     case "Answered": {
       const refusal = refusalOf(failure);
-      return refusal === null ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" }) : Effect.fail(refusal);
+      return refusal === null
+        ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" })
+        : Effect.fail(refusal);
     }
   }
 };
@@ -95,9 +109,9 @@ export const plainFailure = (failure: SdkFailure) => {
     case "NoAnswer":
       return unanswered(failure.noAnswer);
     case "Unreadable":
-      return new Unavailable({ code: "unreadableAnswer" });
+      return Unavailable.make({ code: "unreadableAnswer" });
     case "Answered":
-      return refusalOf(failure) ?? new Unavailable({ code: `http${failure.status}` });
+      return refusalOf(failure) ?? Unavailable.make({ code: `http${failure.status}` });
   }
 };
 

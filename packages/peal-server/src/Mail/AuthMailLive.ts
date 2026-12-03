@@ -2,11 +2,16 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { type AccountEmail, type Letterhead, type RenderedEmail, renderAccountEmail } from "peal-emails";
+import {
+  type AccountEmail,
+  type Letterhead,
+  type RenderedEmail,
+  renderAccountEmail,
+} from "peal-emails";
 import { AuthMail, type AuthMessage, type Locale } from "../Auth/AuthMail.ts";
 import { MailNotSent } from "../Auth/MailNotSent.ts";
-import { Mailer } from "./Mailer.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
+import { Mailer } from "./Mailer.ts";
 
 const optional = (name: string) =>
   Config.option(Config.String(name)).pipe(
@@ -43,7 +48,13 @@ const accountEmailOf = (message: AuthMessage): AccountEmail => {
         workspaceName: message.workspaceName,
       };
     case "DataExported":
-      return { _tag: "DataExported", to: message.to, locale: message.locale, url: message.url, via: message.via };
+      return {
+        _tag: "DataExported",
+        to: message.to,
+        locale: message.locale,
+        url: message.url,
+        via: message.via,
+      };
   }
 };
 
@@ -64,13 +75,21 @@ export const AuthMailLive = Layer.effect(
     return AuthMail.of({
       send: (message) =>
         Effect.tryPromise({
-          try: (): Promise<RenderedEmail> => renderAccountEmail(accountEmailOf(message), letterheadIn(message.locale)),
-          catch: (cause) => new MailNotSent({ cause }),
+          try: (): Promise<RenderedEmail> =>
+            renderAccountEmail(accountEmailOf(message), letterheadIn(message.locale)),
+          catch: (cause) => MailNotSent.make({ cause }),
         }).pipe(
           Effect.flatMap((rendered) =>
-            mailer.send({ to: message.to, subject: rendered.subject, text: rendered.text, html: rendered.html }),
+            mailer.send({
+              to: message.to,
+              subject: rendered.subject,
+              text: rendered.text,
+              html: rendered.html,
+            }),
           ),
-          Effect.mapError((cause) => (cause instanceof MailNotSent ? cause : new MailNotSent({ cause }))),
+          Effect.mapError((cause) =>
+            cause._tag === "MailNotSent" ? cause : MailNotSent.make({ cause }),
+          ),
           Effect.withSpan("AuthMail.send", { attributes: { "peal.mail.kind": message._tag } }),
         ),
     });

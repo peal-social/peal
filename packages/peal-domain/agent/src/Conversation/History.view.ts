@@ -7,9 +7,9 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { DeskId, deskId, deskOf } from "../Desk.id.ts";
 import { useAssistant } from "../Permissions.ts";
-import { Details, type DetailsState } from "./Details.view.ts";
 import { ConversationId } from "./Conversation.id.ts";
 import { ConversationNotFound } from "./ConversationNotFound.rejection.ts";
+import { Details, type DetailsState } from "./Details.view.ts";
 
 const Listed = Schema.Struct({
   conversationId: ConversationId,
@@ -20,7 +20,8 @@ const Listed = Schema.Struct({
 
 const State = Schema.Struct({ listed: Schema.Array(Listed) });
 
-const without = (listed: ReadonlyArray<typeof Listed.Type>, id: string) => listed.filter((one) => one.conversationId !== id);
+const without = (listed: ReadonlyArray<typeof Listed.Type>, id: string) =>
+  listed.filter((one) => one.conversationId !== id);
 
 /**
  * A person's conversations in a workspace, the latest written in first:
@@ -47,16 +48,25 @@ export class History extends Domain.View(
     evolve: {
       MessageSent: (s, _, { source, at }) => {
         const known = s.listed.find((one) => one.conversationId === source.id);
-        const entry = known ?? { conversationId: source.id, title: null, starred: false, lastMessageAt: at };
+        const entry = known ?? {
+          conversationId: source.id,
+          title: null,
+          starred: false,
+          lastMessageAt: at,
+        };
         return { ...s, listed: [{ ...entry, lastMessageAt: at }, ...without(s.listed, source.id)] };
       },
       ConversationNamed: (s, e, { source }) => ({
         ...s,
-        listed: s.listed.map((one) => (one.conversationId === source.id ? { ...one, title: e.title } : one)),
+        listed: s.listed.map((one) =>
+          one.conversationId === source.id ? { ...one, title: e.title } : one,
+        ),
       }),
       ConversationStarred: (s, e, { source }) => ({
         ...s,
-        listed: s.listed.map((one) => (one.conversationId === source.id ? { ...one, starred: e.starred } : one)),
+        listed: s.listed.map((one) =>
+          one.conversationId === source.id ? { ...one, starred: e.starred } : one,
+        ),
       }),
       ConversationDeleted: (s, _, { source }) => ({ ...s, listed: without(s.listed, source.id) }),
       ConversationExpired: (s, _, { source }) => ({ ...s, listed: without(s.listed, source.id) }),
@@ -81,7 +91,7 @@ export const HistoryLive = History.toLayer(
       const { workspaceId, userId } = deskOf(request.key);
       const actor = yield* CurrentActor;
       if (actor._tag !== "Member" || actor.userId !== userId || actor.workspaceId !== workspaceId) {
-        return yield* new ConversationNotFound();
+        return yield* ConversationNotFound.make();
       }
       yield* memberWith(useAssistant, workspaceId);
     }),

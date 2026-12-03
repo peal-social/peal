@@ -20,7 +20,10 @@ import { SettleApproval } from "./SettleApproval.command.ts";
 export class Application extends Domain.Policy(
   "Application",
   { from: Conversation, on: [ChangeApproved] },
-  { description: "Makes a change its person approved, if it still reads as they saw it, and records how it ended." },
+  {
+    description:
+      "Makes a change its person approved, if it still reads as they saw it, and records how it ended.",
+  },
 ) {}
 
 /** The policy's handler, run as `options` say (a story reruns a run that stopped, as the platform redelivers it). */
@@ -31,19 +34,31 @@ export const applicationLive = (options?: Options) =>
       const changes = yield* Changes;
       return Effect.fn(function* ({ source, event }) {
         const conversation = yield* conversations.get(source);
-        const approval = conversation._tag === "Open" ? conversation.approvals[event.approvalId] : undefined;
+        const approval =
+          conversation._tag === "Open" ? conversation.approvals[event.approvalId] : undefined;
         if (conversation._tag !== "Open" || approval === undefined) return;
         const settle = (outcome: Outcome) =>
           conversations
-            .send(new SettleApproval({ conversationId: source.id, approvalId: event.approvalId, outcome }), {
-              commandId: `settle:${event.approvalId}`,
-            })
+            .send(
+              SettleApproval.make({
+                conversationId: source.id,
+                approvalId: event.approvalId,
+                outcome,
+              }),
+              {
+                commandId: `settle:${event.approvalId}`,
+              },
+            )
             // An earlier run settled this approval: its outcome stands.
             .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
         let version = approval.confirmed;
         if (version === undefined) {
           const shown = yield* changes
-            .show({ workspaceId: conversation.workspaceId, userId: conversation.userId, change: approval.change })
+            .show({
+              workspaceId: conversation.workspaceId,
+              userId: conversation.userId,
+              change: approval.change,
+            })
             .pipe(Effect.option);
           if (shown._tag === "None" || shown.value.digest !== event.digest) {
             yield* settle({ _tag: "Changed" });
@@ -51,17 +66,29 @@ export const applicationLive = (options?: Options) =>
           }
           const read = shown.value.version;
           version = yield* conversations
-            .send(new ConfirmChange({ conversationId: source.id, approvalId: event.approvalId, version: read }), {
-              commandId: `confirm:${event.approvalId}`,
-            })
+            .send(
+              ConfirmChange.make({
+                conversationId: source.id,
+                approvalId: event.approvalId,
+                version: read,
+              }),
+              {
+                commandId: `confirm:${event.approvalId}`,
+              },
+            )
             .pipe(
               Effect.as(read),
               // An earlier run confirmed this approval at the version it read: that version stands, never this run's.
               Effect.catchTag("CommandIdReused", () =>
                 conversations.get(source).pipe(
                   Effect.flatMap((again) => {
-                    const confirmed = again._tag === "Open" ? again.approvals[event.approvalId]?.confirmed : undefined;
-                    return confirmed === undefined ? Effect.die("a reused confirmation with no version recorded") : Effect.succeed(confirmed);
+                    const confirmed =
+                      again._tag === "Open"
+                        ? again.approvals[event.approvalId]?.confirmed
+                        : undefined;
+                    return confirmed === undefined
+                      ? Effect.die("a reused confirmation with no version recorded")
+                      : Effect.succeed(confirmed);
                   }),
                 ),
               ),
@@ -77,8 +104,10 @@ export const applicationLive = (options?: Options) =>
           })
           .pipe(
             Effect.as<Outcome>({ _tag: "Applied" }),
-            Effect.catchTag("SubjectChanged", () => Effect.succeed<Outcome>({ _tag: "Changed" })),
-            Effect.catchTag("ChangeRefused", ({ reason }) => Effect.succeed<Outcome>({ _tag: "Refused", reason })),
+            Effect.catchTags({
+              SubjectChanged: () => Effect.succeed<Outcome>({ _tag: "Changed" }),
+              ChangeRefused: ({ reason }) => Effect.succeed<Outcome>({ _tag: "Refused", reason }),
+            }),
           );
         yield* settle(outcome);
       });

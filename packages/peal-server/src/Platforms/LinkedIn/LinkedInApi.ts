@@ -30,13 +30,16 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 // LinkedIn gave (its storage, not its API), also by hand.
 
 /** A URN as Rest.li 2.0 takes one in a path or a query: every reserved character escaped, parentheses included. */
-export const encodedUrn = (urn: string): string => encodeURIComponent(urn).replaceAll("(", "%28").replaceAll(")", "%29");
+export const encodedUrn = (urn: string): string =>
+  encodeURIComponent(urn).replaceAll("(", "%28").replaceAll(")", "%29");
 
 /** Whether the account is a company page: its id is the page's URN. */
-export const isOrganization = (accountId: string): boolean => accountId.startsWith("urn:li:organization:");
+export const isOrganization = (accountId: string): boolean =>
+  accountId.startsWith("urn:li:organization:");
 
 /** The URN a post and its uploads are by: the page's own, or the person a member's OpenID subject names. */
-export const authorUrnOf = (accountId: string): string => (isOrganization(accountId) ? accountId : `urn:li:person:${accountId}`);
+export const authorUrnOf = (accountId: string): string =>
+  isOrganization(accountId) ? accountId : `urn:li:person:${accountId}`;
 
 /** A post's URN: `urn:li:share:<id>` or `urn:li:ugcPost:<id>`. */
 export const postUrn = /^urn:li:(?:share|ugcPost):[\w-]+$/u;
@@ -53,11 +56,17 @@ const LinkedInError = Schema.Struct({
   error: Schema.optional(Schema.String),
   message: Schema.optional(Schema.String),
   errorDetails: Schema.optional(
-    Schema.Struct({ inputErrors: Schema.optional(Schema.Array(Schema.Struct({ code: Schema.optional(Schema.String) }))) }),
+    Schema.Struct({
+      inputErrors: Schema.Struct({ code: Schema.optional(Schema.String) }).pipe(
+        Schema.Array,
+        Schema.optional,
+      ),
+    }),
   ),
 });
 type LinkedInError = typeof LinkedInError.Type;
-const errorIn = (body: unknown): LinkedInError => Option.getOrElse(Schema.decodeUnknownOption(LinkedInError)(body), (): LinkedInError => ({}));
+const errorIn = (body: unknown): LinkedInError =>
+  Option.getOrElse(Schema.decodeUnknownOption(LinkedInError)(body), (): LinkedInError => ({}));
 
 /** How a LinkedIn call failed, as the adapters decide on it. */
 export type Failed =
@@ -83,13 +92,21 @@ type Answered = Extract<Failed, { readonly _tag: "Answered" }>;
 
 const answered = (status: number, body: unknown, retryAfter: number | null): Answered => {
   const error = errorIn(body);
-  return { _tag: "Answered", status, error, own: error.status === status, retryAfterMillis: retryAfter };
+  return {
+    _tag: "Answered",
+    status,
+    error,
+    own: error.status === status,
+    retryAfterMillis: retryAfter,
+  };
 };
 
 /** Reads what an SDK call failed with. */
 export const failedOf = (error: unknown): Failed => {
   const failure = sdkFailureOf(error);
-  return failure._tag === "Answered" ? answered(failure.status, failure.body, failure.retryAfterMillis) : failure;
+  return failure._tag === "Answered"
+    ? answered(failure.status, failure.body, failure.retryAfterMillis)
+    : failure;
 };
 
 /** Reads a failed answer to a call written by hand as a failed SDK call is. */
@@ -107,7 +124,12 @@ const readLimits: Partial<Limits> = { maxBytes: 2 * 1024 * 1024 };
  * checked when the settings were read: one the SDK refuses is a defect.
  */
 export const onLinkedIn =
-  (http: PlatformHttp["Service"], settings: LinkedInSettings, accessToken: string | null, limits: Partial<Limits> = {}) =>
+  (
+    http: PlatformHttp["Service"],
+    settings: LinkedInSettings,
+    accessToken: string | null,
+    limits: Partial<Limits> = {},
+  ) =>
   <A, E, R>(call: Effect.Effect<A, E, R>) =>
     check({
       ...(accessToken === null ? {} : { accessToken: Redacted.make(accessToken) }),
@@ -127,13 +149,16 @@ export const onLinkedIn =
     );
 
 /** Whether LinkedIn itself refused the token: its own 401, not a page of a server on the way. */
-export const tokenRefused = (failed: Failed): boolean => failed._tag === "Answered" && failed.status === 401 && failed.own;
+export const tokenRefused = (failed: Failed): boolean =>
+  failed._tag === "Answered" && failed.status === 401 && failed.own;
 
 /** Whether LinkedIn's error names this (its code, a field's code, its words): read to decide, never kept. */
 const mentions = (error: LinkedInError, word: string) =>
-  [error.code, error.message, ...(error.errorDetails?.inputErrors ?? []).map(({ code }) => code)].some((text) =>
-    (text ?? "").toUpperCase().includes(word),
-  );
+  [
+    error.code,
+    error.message,
+    ...(error.errorDetails?.inputErrors ?? []).map(({ code }) => code),
+  ].some((text) => (text ?? "").toUpperCase().includes(word));
 
 /** LinkedIn's limits are daily and reset at midnight UTC; it sends no header saying when. */
 const untilMidnight = (said: number | null, now: number) => {
@@ -154,18 +179,26 @@ const untilMidnight = (said: number | null, now: number) => {
  */
 export const refusalOf = (failed: Failed, call: "media" | "post", now: number): CallRefusal => {
   if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-  if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
+  if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
   const { status, error } = failed;
   // LinkedIn's own 401 carries its error body; a bare one is a page from something on the way, not the token's.
-  if (status === 401) return failed.own ? new TokenRefused() : new Unavailable({ code: "http401" });
-  if (status === 429) return new RateLimited({ code: null, retryAfterMillis: untilMidnight(failed.retryAfterMillis, now) });
-  if (status >= 500) return new Unavailable({ code: `http${status}` });
-  if (status === 426) return new Unavailable({ code: "apiVersionRetired" });
-  if (call === "post" && mentions(error, "PROCESSING_FAILED")) return new MediaRefused({ code: "processingFailed" });
-  if (status === 409 || (call === "post" && mentions(error, "WAITING_UPLOAD"))) return new Unavailable({ code: `http${status}` });
-  if (call === "post" && mentions(error, "DUPLICATE")) return new ContentRefused({ code: "duplicate" });
+  if (status === 401)
+    return failed.own ? TokenRefused.make() : Unavailable.make({ code: "http401" });
+  if (status === 429)
+    return RateLimited.make({
+      code: null,
+      retryAfterMillis: untilMidnight(failed.retryAfterMillis, now),
+    });
+  if (status >= 500) return Unavailable.make({ code: `http${status}` });
+  if (status === 426) return Unavailable.make({ code: "apiVersionRetired" });
+  if (call === "post" && mentions(error, "PROCESSING_FAILED"))
+    return MediaRefused.make({ code: "processingFailed" });
+  if (status === 409 || (call === "post" && mentions(error, "WAITING_UPLOAD")))
+    return Unavailable.make({ code: `http${status}` });
+  if (call === "post" && mentions(error, "DUPLICATE"))
+    return ContentRefused.make({ code: "duplicate" });
   const code = error.code ?? error.errorDetails?.inputErrors?.[0]?.code ?? `http${status}`;
-  return call === "media" ? new MediaRefused({ code }) : new ContentRefused({ code });
+  return call === "media" ? MediaRefused.make({ code }) : ContentRefused.make({ code });
 };
 
 /** A token endpoint's answer as the sign-in reads it, the SDK's redacted values opened. */
@@ -176,7 +209,8 @@ export const tokenOf = (answer: {
   readonly refresh_token_expires_in?: number | undefined;
   readonly scope?: string | undefined;
 }) => {
-  const open = (value: string | Redacted.Redacted<string> | undefined) => (Redacted.isRedacted(value) ? Redacted.value(value) : value);
+  const open = (value: string | Redacted.Redacted<string> | undefined) =>
+    Redacted.isRedacted(value) ? Redacted.value(value) : value;
   const accessToken = open(answer.access_token) ?? "";
   const refreshToken = open(answer.refresh_token);
   return accessToken === ""
@@ -185,7 +219,9 @@ export const tokenOf = (answer: {
         access_token: accessToken,
         ...(refreshToken === undefined ? {} : { refresh_token: refreshToken }),
         ...(answer.expires_in === undefined ? {} : { expires_in: answer.expires_in }),
-        ...(answer.refresh_token_expires_in === undefined ? {} : { refresh_token_expires_in: answer.refresh_token_expires_in }),
+        ...(answer.refresh_token_expires_in === undefined
+          ? {}
+          : { refresh_token_expires_in: answer.refresh_token_expires_in }),
         ...(answer.scope === undefined ? {} : { scope: answer.scope }),
       });
 };
@@ -203,7 +239,13 @@ const restHeaders = (settings: LinkedInSettings, accessToken: string) => ({
  * versioned API with the headers every SDK call sends, the query written
  * whole as Rest.li 2.0 reads its lists (`List(…)`), never encoded again.
  */
-const restGet = (http: PlatformHttp["Service"], settings: LinkedInSettings, accessToken: string, path: string, query: string) =>
+const restGet = (
+  http: PlatformHttp["Service"],
+  settings: LinkedInSettings,
+  accessToken: string,
+  path: string,
+  query: string,
+) =>
   http.send({
     url: new URL(`${path}?${query}`, settings.api),
     method: "GET",
@@ -230,8 +272,16 @@ export const createComment = (
   settings: LinkedInSettings,
   accessToken: string,
   on: string,
-  comment: { readonly actor: string; readonly object: string; readonly parentComment?: string; readonly message: { readonly text: string } },
-): Effect.Effect<{ readonly commentUrn?: string | undefined; readonly xRestliId?: string | undefined }, Failed> =>
+  comment: {
+    readonly actor: string;
+    readonly object: string;
+    readonly parentComment?: string;
+    readonly message: { readonly text: string };
+  },
+): Effect.Effect<
+  { readonly commentUrn?: string | undefined; readonly xRestliId?: string | undefined },
+  Failed
+> =>
   http
     .send({
       url: new URL(`/rest/socialActions/${encodedUrn(on)}/comments`, settings.api),
@@ -244,8 +294,13 @@ export const createComment = (
       Effect.mapError((noAnswer): Failed => ({ _tag: "NoAnswer", noAnswer })),
       Effect.flatMap((answer) =>
         answer.status >= 200 && answer.status < 300
-          ? Effect.succeed({ commentUrn: Option.getOrUndefined(bodyAs(MadeComment)(answer))?.commentUrn, xRestliId: answer.headers["x-restli-id"] })
-          : Effect.flatMap(DateTime.now, (now) => Effect.fail(failedOfAnswer(answer, DateTime.toEpochMillis(now)))),
+          ? Effect.succeed({
+              commentUrn: Option.getOrUndefined(bodyAs(MadeComment)(answer))?.commentUrn,
+              xRestliId: answer.headers["x-restli-id"],
+            })
+          : Effect.flatMap(DateTime.now, (now) =>
+              Effect.fail(failedOfAnswer(answer, DateTime.toEpochMillis(now))),
+            ),
       ),
     );
 
@@ -254,7 +309,10 @@ export const createComment = (
  *
  * SDK gap: `listSocialActionComments` takes no `start` or `count`, so it
  * reads LinkedIn's first ten only and cannot page. This read stays
- * written by hand.
+ * written by hand until distilled gives it both
+ * (https://github.com/alchemy-run/distilled/issues/2145); it then moves to
+ * the SDK, but for a comment's own list, whose URN the SDK's path leaves
+ * with bare parentheses (see `createComment`).
  */
 export const commentsPage = (
   http: PlatformHttp["Service"],
@@ -262,16 +320,31 @@ export const commentsPage = (
   accessToken: string,
   on: string,
   page: { readonly start: number; readonly count: number },
-) => restGet(http, settings, accessToken, `/rest/socialActions/${encodedUrn(on)}/comments`, `start=${page.start}&count=${page.count}`);
+) =>
+  restGet(
+    http,
+    settings,
+    accessToken,
+    `/rest/socialActions/${encodedUrn(on)}/comments`,
+    `start=${page.start}&count=${page.count}`,
+  );
 
 /**
  * A page's lifetime statistics of one post made in the Posts API.
  *
  * SDK gap: `findOrganizationalEntityShareStatisticsByOrganizationalEntity`
  * takes `shares` but not `ugcPosts`, so it cannot read a `urn:li:ugcPost`
- * post's. This read stays written by hand; a share's goes through the SDK.
+ * post's. This read stays written by hand until distilled adds `ugcPosts`
+ * (https://github.com/alchemy-run/distilled/issues/2146), then moves to
+ * the SDK beside a share's, which goes through it already.
  */
-export const ugcPostStatistics = (http: PlatformHttp["Service"], settings: LinkedInSettings, accessToken: string, page: string, urn: string) =>
+export const ugcPostStatistics = (
+  http: PlatformHttp["Service"],
+  settings: LinkedInSettings,
+  accessToken: string,
+  page: string,
+  urn: string,
+) =>
   restGet(
     http,
     settings,
@@ -281,31 +354,54 @@ export const ugcPostStatistics = (http: PlatformHttp["Service"], settings: Linke
   );
 
 /** Bytes to an upload address LinkedIn gave: with the token to its own hosts only. */
-export const put = (http: PlatformHttp["Service"], accessToken: string | null, url: URL, body: Uint8Array) =>
+export const put = (
+  http: PlatformHttp["Service"],
+  accessToken: string | null,
+  url: URL,
+  body: Uint8Array,
+) =>
   http.send({
     url,
     method: "PUT",
-    headers: { "content-type": "application/octet-stream", ...(accessToken === null ? {} : { authorization: `Bearer ${accessToken}` }) },
+    headers: {
+      "content-type": "application/octet-stream",
+      ...(accessToken === null ? {} : { authorization: `Bearer ${accessToken}` }),
+    },
     body,
     timeout: Duration.minutes(5),
   });
 
 /** A large file to an upload address LinkedIn gave, streamed (`MediaFiles.streamOf`): never whole in memory. */
-export const putStream = <E>(http: PlatformHttp["Service"], accessToken: string | null, url: URL, upload: Upload<E>) =>
+export const putStream = <E>(
+  http: PlatformHttp["Service"],
+  accessToken: string | null,
+  url: URL,
+  upload: Upload<E>,
+) =>
   http.send({
     url,
     method: "PUT",
-    headers: { "content-type": "application/octet-stream", ...(accessToken === null ? {} : { authorization: `Bearer ${accessToken}` }) },
+    headers: {
+      "content-type": "application/octet-stream",
+      ...(accessToken === null ? {} : { authorization: `Bearer ${accessToken}` }),
+    },
     body: null,
     stream: upload,
     timeout: Duration.minutes(15),
   });
 
 /** An upload address from LinkedIn's answer, accepted only on LinkedIn's own hosts (or its API's origin, a fake's). */
-export const uploadUrlOf = (value: string | undefined, api: URL): Effect.Effect<URL, MediaRefused> => {
+export const uploadUrlOf = (
+  value: string | undefined,
+  api: URL,
+): Effect.Effect<URL, MediaRefused> => {
   const url = URL.parse(value ?? "");
   const ours =
     url !== null &&
-    (url.origin === api.origin || (url.protocol === "https:" && (url.hostname === "linkedin.com" || url.hostname.endsWith(".linkedin.com"))));
-  return ours ? Effect.succeed(url) : Effect.fail(new MediaRefused({ code: "uploadUrlNotAllowed" }));
+    (url.origin === api.origin ||
+      (url.protocol === "https:" &&
+        (url.hostname === "linkedin.com" || url.hostname.endsWith(".linkedin.com"))));
+  return ours
+    ? Effect.succeed(url)
+    : Effect.fail(MediaRefused.make({ code: "uploadUrlNotAllowed" }));
 };

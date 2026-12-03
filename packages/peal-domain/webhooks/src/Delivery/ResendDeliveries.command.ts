@@ -29,7 +29,10 @@ export class ResendDeliveries extends Domain.Command(
     input: {
       endpointId: EndpointId,
       workspaceId: WorkspaceId,
-      deliveryIds: Schema.Array(DeliveryId).check(Schema.isMinLength(1), Schema.isMaxLength(maxResend)),
+      deliveryIds: Schema.Array(DeliveryId).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(maxResend),
+      ),
     },
     events: [DeliveryResent],
     rejects: [MissingPermission, EndpointNotFound, EndpointNotEnabled],

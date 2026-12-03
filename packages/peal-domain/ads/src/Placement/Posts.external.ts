@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { BoostId } from "../Boost/Boost.id.ts";
 
@@ -19,7 +19,12 @@ export class NotPromotable extends Domain.Rejection("NotPromotable", {
 export class PostsUnavailable extends Domain.Rejection("PostsUnavailable", {}) {}
 
 /** The holds' arguments: the boost holding, and the post's target it holds. */
-const HoldArgs = { boostId: BoostId, workspaceId: WorkspaceId, postId: PostId, targetId: PostTargetId };
+const HoldArgs = {
+  boostId: BoostId,
+  workspaceId: WorkspaceId,
+  postId: PostId,
+  targetId: PostTargetId,
+};
 
 /**
  * The published posts a boost promotes, which the publishing model owns.
@@ -49,5 +54,8 @@ export class Posts extends Domain.ExternalSystem(
     },
     release: { args: HoldArgs, error: PostsUnavailable },
   },
-  { description: "Publishing's posts: hold a published post while a boost promotes it, and let it go." },
+  {
+    description:
+      "Publishing's posts: hold a published post while a boost promotes it, and let it go.",
+  },
 ) {}

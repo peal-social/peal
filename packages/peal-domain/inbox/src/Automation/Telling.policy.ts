@@ -8,7 +8,9 @@ import { AutomationEnded } from "./AutomationEnded.event.ts";
 export class RuleTelling extends Domain.Policy(
   "RuleTelling",
   { from: Automation, on: [AutomationEnded] },
-  { description: "Tells the members who may act that a rule answering comments stopped by itself." },
+  {
+    description: "Tells the members who may act that a rule answering comments stopped by itself.",
+  },
 ) {}
 
 export const RuleTellingLive = RuleTelling.toLayer(

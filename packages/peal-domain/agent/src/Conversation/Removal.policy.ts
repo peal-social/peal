@@ -25,7 +25,7 @@ export const RemovalLive = Removal.toLayer(
     return Effect.fn(function* ({ source }) {
       yield* sessions.end({ conversationId: source.id });
       yield* conversations
-        .rewrite(source, new DropConversation(), { rewriteId: `drop:${source.id}` })
+        .rewrite(source, DropConversation.make(), { rewriteId: `drop:${source.id}` })
         .pipe(Effect.orDie);
     });
   }),

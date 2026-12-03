@@ -1,7 +1,4 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import type { Platform } from "peal-domain-social-accounts/Platform";
-import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -11,6 +8,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import type { Platform } from "peal-domain-social-accounts/Platform";
+import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { deauthorizeConnections, eraseConnections, splitHolders } from "../Ads/PlatformUsers.ts";
 import { metaSettings } from "../Platforms/Meta/MetaSettings.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
@@ -69,7 +69,9 @@ const platformsOf: Readonly<Record<MetaApp, ReadonlyArray<Platform>>> = {
   threads: ["threads"],
 };
 
-const refused = HttpServerResponse.json({ _tag: "SignedRequestRefused" }, { status: 400 }).pipe(Effect.orDie);
+const refused = HttpServerResponse.json({ _tag: "SignedRequestRefused" }, { status: 400 }).pipe(
+  Effect.orDie,
+);
 
 /** The form Meta posts, its `signed_request` field. */
 const signedRequestOf = Effect.gen(function* () {
@@ -84,7 +86,12 @@ export const DataDeletionRoutes = Layer.unwrap(
     const settings = yield* metaSettings;
     const origin = yield* publicUrlConfig.pipe(Effect.orDie);
     const secretOf = (app: MetaApp) =>
-      (app === "facebook" ? settings.meta : app === "instagram" ? settings.instagram : settings.threads)?.appSecret ?? null;
+      (app === "facebook"
+        ? settings.meta
+        : app === "instagram"
+          ? settings.instagram
+          : settings.threads
+      )?.appSecret ?? null;
 
     /** The app named in the path, its secret, and the user its signed request names. */
     const signed = Effect.gen(function* () {
@@ -104,7 +111,9 @@ export const DataDeletionRoutes = Layer.unwrap(
     const held = (app: MetaApp, userId: string) =>
       Effect.gen(function* () {
         const vault = yield* TokenVault;
-        const found = yield* Effect.forEach(platformsOf[app], (platform) => vault.holdersOf(platform, userId));
+        const found = yield* Effect.forEach(platformsOf[app], (platform) =>
+          vault.holdersOf(platform, userId),
+        );
         return found.flat();
       });
 
@@ -124,7 +133,10 @@ export const DataDeletionRoutes = Layer.unwrap(
           yield* eraseConnections(connections, code);
           for (const { accountId } of accounts) {
             yield* internal
-              .RemoveAccount({ accountId, cause: "dataDeletion" }, { commandId: `data-deletion:${code}:${accountId}` })
+              .RemoveAccount(
+                { accountId, cause: "dataDeletion" },
+                { commandId: `data-deletion:${code}:${accountId}` },
+              )
               .pipe(Effect.orDie);
           }
           yield* (yield* DataDeletions).record({
@@ -154,7 +166,12 @@ export const DataDeletionRoutes = Layer.unwrap(
             // The model ignores a deauthorization older than the account's last sign-in.
             yield* internal
               .RejectToken(
-                { accountId, generation: Generation.make(generation), cause: "deauthorized", issuedAt },
+                {
+                  accountId,
+                  generation: Generation.make(generation),
+                  cause: "deauthorized",
+                  issuedAt,
+                },
                 { commandId: `deauthorized:${accountId}:${generation}` },
               )
               .pipe(Effect.orDie);
@@ -170,7 +187,10 @@ export const DataDeletionRoutes = Layer.unwrap(
           const code = params["code"] ?? "";
           const found = yield* (yield* DataDeletions).find(code);
           if (Option.isNone(found)) {
-            return yield* HttpServerResponse.json({ _tag: "DataDeletionNotFound" }, { status: 404 }).pipe(Effect.orDie);
+            return yield* HttpServerResponse.json(
+              { _tag: "DataDeletionNotFound" },
+              { status: 404 },
+            ).pipe(Effect.orDie);
           }
           const deletion = found.value;
           return yield* HttpServerResponse.json({

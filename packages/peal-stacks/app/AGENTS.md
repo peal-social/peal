@@ -49,9 +49,6 @@ logs`. The collector's configuration is written at deploy, as TypeScript
 (`peal-server/Docker/CollectorConfig`): every record names its stage
 (`deployment.environment.name`) and none keeps a client's address; on a
 server it also reads the host's metrics, with `/` mounted at `/hostfs`.
-The development compose stack and the old server still mount
-`peal-docker`'s `otel-collector.yaml` files and run their own stores: the
-App stack reads none of them.
 
 Until 2026-12-02 the stack also ran Tempo, Loki, Prometheus and Grafana,
 with Grafana's alert rules. The deploy that removed them deleted their
@@ -63,7 +60,8 @@ stages' history is Axiom's from 2026-12-02 on.
 A local stage adds the development services (`src/DevServices.ts`): Mailpit,
 the S3 store (SeaweedFS) with its bucket and the payment provider's mock,
 plain containers on the loopback address, which the server reaches on its
-network. `alchemy deploy` replaces `nx run peal-docker:up`. The stage
+network, the same images the development stack runs
+(`packages/peal-stacks/dev`). The stage
 publishes the Api on a port of its own (20000 to 29999, from the stage's
 name), and the development services on ports Docker picks;
 the deploy prints them.
@@ -260,7 +258,7 @@ file on the operator's machine that gave the same values before
 The server stages' settings are read by Varlock (varlock.dev), with its
 Proton Pass plugin. `.env.schema` declares each setting the scripts give
 (sensitive unless marked `@public`, required on a server stage where
-`@required=forEnv(sandbox, production)` says so), and `.env.sandbox` and
+`@required=or(eq($ALCHEMY_STAGE, sandbox), …)` says so), and `.env.sandbox` and
 `.env.production` give each stage's values: plain words, or
 `protonPass("pass://Peal/<item>/<field>")`, which the plugin resolves
 through the operator's `pass-cli` (`pass-cli login` first). No value in

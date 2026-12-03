@@ -1,11 +1,11 @@
 import { Story } from "@alchemy.run/domain/Story";
+import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
 import { member, type Actor } from "peal-domain-shared/Actor";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Agent, AgentHandlers } from "../src/Agent.model.ts";
-import * as Layer from "effect/Layer";
-import * as Schedule from "effect/Schedule";
 import { applicationLive } from "../src/Approval/Application.policy.ts";
 import { Changes } from "../src/Approval/Changes.external.ts";
 import { Conversation } from "../src/Conversation/Conversation.aggregate.ts";
@@ -51,8 +51,14 @@ export const alicePerson = (permissions: ReadonlyArray<string> = user): Actor =>
 export const aliceAgent: Actor = member(ws, user, alice, { _tag: "OAuth", clientId: "peal-agent" });
 
 export const as = (actor: Actor = alicePerson()) => Story.provide(CurrentActor, actor);
-export const asBob = Story.provide(CurrentActor, member(ws, manager, bob, { _tag: "Session", secondFactor: false }));
-export const asKey = Story.provide(CurrentActor, member(ws, manager, alice, { _tag: "ApiKey", keyId: "key-1" }));
+export const asBob = Story.provide(
+  CurrentActor,
+  member(ws, manager, bob, { _tag: "Session", secondFactor: false }),
+);
+export const asKey = Story.provide(
+  CurrentActor,
+  member(ws, manager, alice, { _tag: "ApiKey", keyId: "key-1" }),
+);
 
-export const started = new ConversationStarted({ workspaceId: ws, userId: alice });
+export const started = ConversationStarted.make({ workspaceId: ws, userId: alice });
 export const aliceAs = { workspaceId: ws, userId: alice };

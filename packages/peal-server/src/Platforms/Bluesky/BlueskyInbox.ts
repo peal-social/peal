@@ -1,6 +1,11 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { type CommentsRead, type InboxAdapter, InboxRefused, type Sending } from "../../Inbox/InboxPlatforms.ts";
+import {
+  type CommentsRead,
+  type InboxAdapter,
+  InboxRefused,
+  type Sending,
+} from "../../Inbox/InboxPlatforms.ts";
 import type { CallRefusal, Outcome, ReadRefusal } from "../Adapter.ts";
 import { type AnswerCall, type BlueskySettings, blueskyPlatform } from "./BlueskyAdapter.ts";
 import { blueskySettings } from "./BlueskySettings.ts";
@@ -17,7 +22,7 @@ import { blueskySettings } from "./BlueskySettings.ts";
 /** A read put off: the platform down or slowing the account, until it said. */
 const putOff = (refusal: ReadRefusal): Effect.Effect<CommentsRead, InboxRefused> =>
   refusal._tag === "TokenRefused"
-    ? Effect.fail(new InboxRefused({ reason: "reconnectNeeded" }))
+    ? Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }))
     : Effect.succeed({
         _tag: "PutOff",
         until:
@@ -30,13 +35,15 @@ const putOff = (refusal: ReadRefusal): Effect.Effect<CommentsRead, InboxRefused>
 const refusedAs = (refusal: CallRefusal): InboxRefused => {
   switch (refusal._tag) {
     case "TokenRefused":
-      return new InboxRefused({ reason: "reconnectNeeded" });
+      return InboxRefused.make({ reason: "reconnectNeeded" });
     case "RateLimited":
-      return new InboxRefused({ reason: "rateLimited" });
+      return InboxRefused.make({ reason: "rateLimited" });
     case "Unavailable":
-      return new InboxRefused({ reason: "platformUnavailable" });
+      return InboxRefused.make({ reason: "platformUnavailable" });
     default:
-      return new InboxRefused({ reason: refusal.code === "commentGone" ? "commentGone" : "refused" });
+      return InboxRefused.make({
+        reason: refusal.code === "commentGone" ? "commentGone" : "refused",
+      });
   }
 };
 
@@ -45,11 +52,16 @@ const sendingOf = (outcome: Outcome): Sending =>
     ? { _tag: "Sent", platformReplyId: outcome.platformPostId, permalink: outcome.permalink }
     : { _tag: "Unconfirmed", reason: "noResponse" };
 
-
 export const blueskyInbox = (settings: BlueskySettings) =>
   Effect.gen(function* () {
     const { inbox } = yield* blueskyPlatform(settings);
-    const callOf = (call: { readonly secret: AnswerCall["secret"]; readonly platformCommentId: string; readonly text: string; readonly idempotencyKey: string; readonly startedAt: DateTime.Utc }): AnswerCall => ({
+    const callOf = (call: {
+      readonly secret: AnswerCall["secret"];
+      readonly platformCommentId: string;
+      readonly text: string;
+      readonly idempotencyKey: string;
+      readonly startedAt: DateTime.Utc;
+    }): AnswerCall => ({
       secret: call.secret,
       commentUri: call.platformCommentId,
       text: call.text,
@@ -58,10 +70,9 @@ export const blueskyInbox = (settings: BlueskySettings) =>
     });
     const adapter = {
       comments: {
-      read: ({ secret, platformPostId }) =>
-        inbox.thread(secret, platformPostId).pipe(
-          Effect.map(
-            (read): CommentsRead =>
+        read: ({ secret, platformPostId }) =>
+          inbox.thread(secret, platformPostId).pipe(
+            Effect.map((read): CommentsRead =>
               read._tag === "Missing"
                 ? read
                 : {
@@ -71,37 +82,44 @@ export const blueskyInbox = (settings: BlueskySettings) =>
                     comments: read.comments.map((comment) => ({
                       platformCommentId: comment.platformCommentId,
                       parentId: comment.inReplyTo,
-                      author: { platformId: comment.authorId, handle: comment.authorHandle, displayName: comment.authorName },
+                      author: {
+                        platformId: comment.authorId,
+                        handle: comment.authorHandle,
+                        displayName: comment.authorName,
+                      },
                       fromSocialAccount: comment.fromAccount,
                       text: comment.text,
                       permalink: comment.permalink,
                       writtenAt: comment.createdAt,
                     })),
                   },
+            ),
+            Effect.catch(putOff),
           ),
-          Effect.catch(putOff),
-        ),
-      // A first send: a refusal proves nothing was made; no answer may have made it.
-      reply: (call) => inbox.answer(callOf(call)).pipe(Effect.map(sendingOf), Effect.mapError(refusedAs)),
-      // A resumed send: looked up by its key first. The lookup failing proves nothing either way.
-      findReply: (call) =>
-        inbox.findAnswer(callOf(call)).pipe(
-          Effect.map(sendingOf),
-          Effect.catch((refusal) =>
-            refusal._tag === "TokenRefused"
-              ? Effect.fail(refusedAs(refusal))
-              : refusal._tag === "Unavailable" || refusal._tag === "RateLimited"
-                ? Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "interrupted" })
-                : Effect.fail(refusedAs(refusal)),
+        // A first send: a refusal proves nothing was made; no answer may have made it.
+        reply: (call) =>
+          inbox.answer(callOf(call)).pipe(Effect.map(sendingOf), Effect.mapError(refusedAs)),
+        // A resumed send: looked up by its key first. The lookup failing proves nothing either way.
+        findReply: (call) =>
+          inbox.findAnswer(callOf(call)).pipe(
+            Effect.map(sendingOf),
+            Effect.catch((refusal) =>
+              refusal._tag === "TokenRefused"
+                ? refusal.pipe(refusedAs, Effect.fail)
+                : refusal._tag === "Unavailable" || refusal._tag === "RateLimited"
+                  ? Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "interrupted" })
+                  : refusal.pipe(refusedAs, Effect.fail),
+            ),
           ),
-        ),
       },
       // Hides a reply under the account's post, or shows it again, in the post's thread gate.
       // Nobody deletes another account's record: the inbox offers Bluesky no delete, and this refuses one.
       moderate: ({ secret, platformCommentId, action }) =>
         action === "delete"
-          ? Effect.fail(new InboxRefused({ reason: "refused" }))
-          : inbox.hideReply(secret, platformCommentId, action === "hide").pipe(Effect.mapError(refusedAs)),
+          ? Effect.fail(InboxRefused.make({ reason: "refused" }))
+          : inbox
+              .hideReply(secret, platformCommentId, action === "hide")
+              .pipe(Effect.mapError(refusedAs)),
     } satisfies InboxAdapter;
     return adapter;
   });

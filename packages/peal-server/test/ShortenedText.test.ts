@@ -1,11 +1,11 @@
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { linksToShorten, withShortLinks } from "peal-domain-publishing/Rules/ShortLinks";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { linksToShorten, withShortLinks } from "peal-domain-publishing/Rules/ShortLinks";
 import { Shortener, ShortenerLive } from "../src/Publishing/ShortenedText.ts";
 
 const addresses = { base: base.href, codeLength: 7 };
@@ -28,7 +28,13 @@ describe("which links go out shortened", () => {
   it("leaves Pinterest's, Instagram's and TikTok's links as written, and a platform's own pages", () => {
     expect(linksToShorten(`See ${long}`, "pinterest", addresses)).toEqual([]);
     expect(linksToShorten(`See ${long}`, "tiktok", addresses)).toEqual([]);
-    expect(linksToShorten("Watch https://www.youtube.com/watch?v=synthetic-video-id-long", "youtube", addresses)).toEqual([]);
+    expect(
+      linksToShorten(
+        "Watch https://www.youtube.com/watch?v=synthetic-video-id-long",
+        "youtube",
+        addresses,
+      ),
+    ).toEqual([]);
   });
 
   it("replaces from the end, and never with something longer", () => {

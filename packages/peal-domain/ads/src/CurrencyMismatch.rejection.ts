@@ -10,6 +10,7 @@ export class CurrencyMismatch extends Domain.Rejection(
   { expected: Currency, given: Currency },
   {
     httpApiStatus: 422,
-    description: "The amount is not in the ad account's currency, which is named. Amounts are never converted.",
+    description:
+      "The amount is not in the ad account's currency, which is named. Amounts are never converted.",
   },
 ) {}

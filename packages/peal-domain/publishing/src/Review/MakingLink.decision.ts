@@ -8,7 +8,15 @@ import { approvePosts } from "../Permissions.ts";
 import { found, Post } from "../Post/Post.aggregate.ts";
 import { lifetimeOf, maxOpenLinksPerPost } from "./Access.ts";
 import { Link, type LinkState } from "./Link.aggregate.ts";
-import { ApprovalNeedsPerson, LinkCounted, LinkExists, LinkMade, MakeLink, PostNotReviewable, TooManyLinks } from "./MakeLink.command.ts";
+import {
+  ApprovalNeedsPerson,
+  LinkCounted,
+  LinkExists,
+  LinkMade,
+  MakeLink,
+  PostNotReviewable,
+  TooManyLinks,
+} from "./MakeLink.command.ts";
 import { openAt, PostLinks } from "./PostLinks.aggregate.ts";
 import { reviewable } from "./Reviewable.ts";
 
@@ -31,17 +39,27 @@ export class MakingLink extends Domain.Decision(MakeLink, {
     const written = found(post.state, cmd.postId);
     if (written._tag !== "Created") return yield* written;
     const actor = yield* memberWith(approvePosts, written.workspaceId);
-    if (isImpersonated(actor.via)) return yield* new MissingPermission({ permission: approvePosts });
-    if (cmd.access === "approve" && isApplication(actor.via)) return yield* new ApprovalNeedsPerson({ postId: cmd.postId });
-    if (!reviewable(written)) return yield* new PostNotReviewable({ postId: cmd.postId, status: written.status._tag });
-    if (link.state._tag !== "Absent") return yield* new LinkExists();
-    if (openAt(links.state, now) >= maxOpenLinksPerPost) return yield* new TooManyLinks({ maximum: maxOpenLinksPerPost });
+    if (isImpersonated(actor.via))
+      return yield* MissingPermission.make({ permission: approvePosts });
+    if (cmd.access === "approve" && isApplication(actor.via))
+      return yield* ApprovalNeedsPerson.make({ postId: cmd.postId });
+    if (!reviewable(written))
+      return yield* PostNotReviewable.make({ postId: cmd.postId, status: written.status._tag });
+    if (link.state._tag !== "Absent") return yield* LinkExists.make();
+    if (openAt(links.state, now) >= maxOpenLinksPerPost)
+      return yield* TooManyLinks.make({ maximum: maxOpenLinksPerPost });
     const expiresAt = DateTime.addDuration(now, lifetimeOf(cmd.lifetimeHours));
     return [
       link.record(
-        new LinkMade({ workspaceId: written.workspaceId, postId: cmd.postId, access: cmd.access, madeBy: actor.userId, expiresAt }),
+        LinkMade.make({
+          workspaceId: written.workspaceId,
+          postId: cmd.postId,
+          access: cmd.access,
+          madeBy: actor.userId,
+          expiresAt,
+        }),
       ),
-      links.record(new LinkCounted({ linkId: cmd.linkId, expiresAt })),
+      links.record(LinkCounted.make({ linkId: cmd.linkId, expiresAt })),
     ];
   }),
   reply: ({ link }) => expiryOf(link),

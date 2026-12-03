@@ -23,8 +23,15 @@ export class Catalogue extends Domain.Aggregate("Catalogue", {
   commands: [EraseCatalogue, ForgetAuthor],
   keyOf: (command) => command.workspaceId,
   decide: {
-    EraseCatalogue: () => [new CatalogueErased()],
-    ForgetAuthor: (s, cmd) => (s.skills.some((skill) => skill.authorId === cmd.userId) ? [new AuthorForgotten({ userId: cmd.userId })] : []),
+    EraseCatalogue: () => [CatalogueErased.make()],
+    ForgetAuthor: (s, cmd) =>
+      s.skills.some((skill) => skill.authorId === cmd.userId)
+        ? [AuthorForgotten.make({ userId: cmd.userId })]
+        : [],
   },
-  evolve: { ...foldSkills, CatalogueErased: (s: SkillList) => s, AuthorForgotten: (s: SkillList) => s },
+  evolve: {
+    ...foldSkills,
+    CatalogueErased: (s: SkillList) => s,
+    AuthorForgotten: (s: SkillList) => s,
+  },
 }) {}

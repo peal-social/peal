@@ -57,5 +57,6 @@ export const fakeApi = (handle: Handler) =>
       const { port } = server.address() as AddressInfo;
       return { server, received, url: `http://127.0.0.1:${port}` };
     }),
-    ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve()))),
+    ({ server }) =>
+      Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve()))),
   );

@@ -4,8 +4,8 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { isImpersonated } from "../Approval/Admission.ts";
-import type { Starter } from "../Post/Behalf.ts";
 import { createPosts, schedulePosts } from "../Permissions.ts";
+import type { Starter } from "../Post/Behalf.ts";
 
 // From packages/peal-server/src/publishing/application/recycling.ts
 // (`mayStart`, `mayChange`) and started-by.ts on main.
@@ -23,7 +23,7 @@ export const mayStart = Effect.fn(function* (workspaceId: WorkspaceId) {
     isImpersonated(actor.via) ||
     !(actor.permissions.includes(schedulePosts) || actor.permissions.includes(createPosts))
   ) {
-    return yield* new MissingPermission({ permission: schedulePosts });
+    return yield* MissingPermission.make({ permission: schedulePosts });
   }
   return actor satisfies MemberActor;
 });
@@ -35,7 +35,7 @@ export const mayStart = Effect.fn(function* (workspaceId: WorkspaceId) {
 export const mayChange = Effect.fn(function* (workspaceId: WorkspaceId, starter: Starter) {
   const actor = yield* mayStart(workspaceId);
   if (!actor.permissions.includes(schedulePosts) && actor.userId !== starter.userId) {
-    return yield* new MissingPermission({ permission: schedulePosts });
+    return yield* MissingPermission.make({ permission: schedulePosts });
   }
   return actor;
 });

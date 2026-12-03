@@ -1,7 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { EndErasure, EraseWorkspace, WorkspaceErased, WorkspaceErasing } from "./EraseWorkspace.command.ts";
+import {
+  EndErasure,
+  EraseWorkspace,
+  WorkspaceErased,
+  WorkspaceErasing,
+} from "./EraseWorkspace.command.ts";
 
 export const ErasureState = Schema.Literals(["none", "erasing", "erased"]);
 export type ErasureState = typeof ErasureState.Type;
@@ -17,8 +22,8 @@ export class Erasure extends Domain.Aggregate(
     commands: [EraseWorkspace, EndErasure],
     keyOf: (command) => command.workspaceId,
     decide: {
-      EraseWorkspace: (s) => (s.status === "none" ? [new WorkspaceErasing()] : []),
-      EndErasure: (s) => (s.status === "erasing" ? [new WorkspaceErased()] : []),
+      EraseWorkspace: (s) => (s.status === "none" ? [WorkspaceErasing.make()] : []),
+      EndErasure: (s) => (s.status === "erasing" ? [WorkspaceErased.make()] : []),
     },
     evolve: {
       WorkspaceErasing: (_, __, { at }) => ({ status: "erasing" as const, since: at }),

@@ -37,7 +37,10 @@ export class GenerationUnavailable extends Domain.Rejection(
 export class GenerationBusy extends Domain.Rejection(
   "GenerationBusy",
   { generationId: GenerationId },
-  { httpApiStatus: 409, description: "One of this kind is on its way in the workspace. Wait for it to end." },
+  {
+    httpApiStatus: 409,
+    description: "One of this kind is on its way in the workspace. Wait for it to end.",
+  },
 ) {}
 
 /** The workspace asked for as many of this kind as a day allows. */

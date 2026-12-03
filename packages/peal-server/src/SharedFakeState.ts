@@ -37,7 +37,7 @@ export const fakeStateOnPostgres = <S, E, R>(
 ) =>
   Effect.gen(function* () {
     // Through the schema's JSON codec, so instants (`DateTimeUtc`) are kept as strings.
-    const json = Schema.fromJsonString(Schema.toCodecJson(schema));
+    const json = schema.pipe(Schema.toCodecJson, Schema.fromJsonString);
     const decode = Schema.decodeUnknownEffect(json);
     const encode = Schema.encodeEffect(json);
     const client = yield* SQL.Postgres({ url, maxConnections: 2 });
@@ -56,7 +56,9 @@ export const fakeStateOnPostgres = <S, E, R>(
         client
           .withTransaction(
             Effect.gen(function* () {
-              const rows = yield* client<{ readonly state: string }>`SELECT state FROM peal_test.fakes WHERE name = ${name} FOR UPDATE`;
+              const rows = yield* client<{
+                readonly state: string;
+              }>`SELECT state FROM peal_test.fakes WHERE name = ${name} FOR UPDATE`;
               const [answer, next] = change(yield* decode(rows[0]?.state ?? empty));
               yield* client`UPDATE peal_test.fakes SET state = ${yield* encode(next)} WHERE name = ${name}`;
               return answer;

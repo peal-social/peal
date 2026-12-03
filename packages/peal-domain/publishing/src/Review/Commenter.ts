@@ -19,7 +19,7 @@ export const commenter = Effect.fn(function* (workspaceId: WorkspaceId) {
     !(actor.permissions.includes(createPosts) || actor.permissions.includes(approvePosts)) ||
     isImpersonated(actor.via)
   ) {
-    return yield* new MissingPermission({ permission: createPosts });
+    return yield* MissingPermission.make({ permission: createPosts });
   }
   return actor;
 });

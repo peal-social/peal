@@ -1,11 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { Part } from "./Part.ts";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "./Link.id.ts";
+import { Part } from "./Part.ts";
 
 /** Another link holds the code drawn: draw another and send again. */
 export class CodeTaken extends Domain.Rejection(

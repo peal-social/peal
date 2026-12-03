@@ -1,11 +1,11 @@
+import { join } from "node:path";
 import * as SQL from "@alchemy.run/sql/Postgres";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as PgClient from "@effect/sql-pg/PgClient";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import { migrate as migrateDrizzle } from "drizzle-orm/effect-postgres/migrator";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import type * as Redacted from "effect/Redacted";
 import { migrations } from "./Migrations.generated.ts";
 
@@ -16,17 +16,15 @@ import { migrations } from "./Migrations.generated.ts";
  * the SQL (src/Migrations.generated.ts) and hands Drizzle's migrator the same
  * files a checkout has.
  */
-export const migrationsFolder = Effect.acquireRelease(
-  Effect.sync(() => {
-    const folder = mkdtempSync(join(tmpdir(), "peal-domain-migrations-"));
-    for (const { name, sql } of migrations) {
-      mkdirSync(join(folder, name));
-      writeFileSync(join(folder, name, "migration.sql"), sql);
-    }
-    return folder;
-  }),
-  (folder) => Effect.sync(() => rmSync(folder, { recursive: true, force: true })),
-);
+export const migrationsFolder = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const folder = yield* fs.makeTempDirectoryScoped({ prefix: "peal-domain-migrations-" });
+  for (const { name, sql } of migrations) {
+    yield* fs.makeDirectory(join(folder, name));
+    yield* fs.writeFileString(join(folder, name, "migration.sql"), sql);
+  }
+  return folder;
+}).pipe(Effect.orDie, Effect.provide(NodeFileSystem.layer));
 
 /**
  * Applies the pending migrations with Drizzle's migrator, which records them
@@ -35,15 +33,19 @@ export const migrationsFolder = Effect.acquireRelease(
  * together (two runners and the server's container on the cluster) take
  * turns, and each migration runs once. The pool it opens closes when it ends.
  */
-export const migrate = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
-  Effect.gen(function* () {
+export const migrate = Effect.fn("Peal.migrate")(
+  function* <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) {
     const folder = yield* migrationsFolder;
     const client = yield* SQL.Postgres({ url });
-    const db = yield* PgDrizzle.makeWithDefaults().pipe(Effect.provideService(PgClient.PgClient, client));
+    const db = yield* PgDrizzle.makeWithDefaults().pipe(
+      Effect.provideService(PgClient.PgClient, client),
+    );
     yield* client.withTransaction(
       Effect.gen(function* () {
         yield* client`SELECT pg_advisory_xact_lock(hashtext('peal-domain/migrations'))`;
         yield* migrateDrizzle(db, { migrationsFolder: folder });
       }),
     );
-  }).pipe(Effect.scoped, Effect.withSpan("Peal.migrate"));
+  },
+  (_) => Effect.scoped(_),
+);

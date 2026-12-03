@@ -5,5 +5,8 @@ import { Comment } from "./Comment.aggregate.ts";
 export class DropComment extends Domain.Rewrite(
   "DropComment",
   { of: Comment, delete: true },
-  { description: "Removes a comment's history: its replies, their texts and whether it was archived." },
+  {
+    description:
+      "Removes a comment's history: its replies, their texts and whether it was archived.",
+  },
 ) {}

@@ -15,7 +15,9 @@ export const DeliveryRemovalLive = DeliveryRemoval.toLayer(
   Effect.gen(function* () {
     const deliveries = yield* Delivery;
     return Effect.fn(function* ({ source }) {
-      yield* deliveries.rewrite(source, new DropDelivery(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* deliveries
+        .rewrite(source, DropDelivery.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

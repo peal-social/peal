@@ -11,10 +11,12 @@ const lastC1 = 0x9f;
 // Characters that reorder or hide text: bidirectional overrides and
 // isolates, zero-width marks and the byte order mark.
 const invisible = new Set([
-  0x20_0b, 0x20_0e, 0x20_0f, 0x20_2a, 0x20_2b, 0x20_2c, 0x20_2d, 0x20_2e, 0x20_60, 0x20_66, 0x20_67, 0x20_68, 0x20_69, 0xfe_ff,
+  0x20_0b, 0x20_0e, 0x20_0f, 0x20_2a, 0x20_2b, 0x20_2c, 0x20_2d, 0x20_2e, 0x20_60, 0x20_66, 0x20_67,
+  0x20_68, 0x20_69, 0xfe_ff,
 ]);
 
-const isControl = (code: number) => code < space || (code >= del && code <= lastC1) || invisible.has(code);
+const isControl = (code: number) =>
+  code < space || (code >= del && code <= lastC1) || invisible.has(code);
 
 // Code point by code point: a control character is one, and what remains
 // keeps its characters whole.
@@ -43,7 +45,9 @@ export const maxQuoteLength = 500;
  * nothing is left, or more than `maxCommentLength`.
  */
 export const commentText = (typed: string): string | undefined => {
-  const text = withoutControls(typed, true).replaceAll(/\n{4,}/gu, "\n\n\n").trim();
+  const text = withoutControls(typed, true)
+    .replaceAll(/\n{4,}/gu, "\n\n\n")
+    .trim();
   return text === "" || text.length > maxCommentLength ? undefined : text;
 };
 

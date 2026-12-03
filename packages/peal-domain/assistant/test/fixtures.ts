@@ -10,8 +10,8 @@ import { Assistant, AssistantHandlers } from "../src/Assistant.model.ts";
 import { CurrentStanding } from "../src/Generation/CurrentStanding.context.ts";
 import { Generators } from "../src/Generation/Generators.external.ts";
 import { Notices } from "../src/Generation/Notices.external.ts";
-import { ProviderConnected } from "../src/Provider/ConnectProvider.command.ts";
 import { ModelChosen } from "../src/Provider/ChooseModel.command.ts";
+import { ProviderConnected } from "../src/Provider/ConnectProvider.command.ts";
 import { Keys } from "../src/Provider/Keys.external.ts";
 import { Setup } from "../src/Provider/Setup.aggregate.ts";
 import { Allowance } from "../src/Request/Allowance.external.ts";
@@ -59,7 +59,11 @@ export const as = (permissions: ReadonlyArray<string> = user) =>
 export const asStaffActingAsAlice = (permissions: ReadonlyArray<string> = manager) =>
   Story.provide(
     CurrentActor,
-    member(ws, permissions, alice, { _tag: "Session", secondFactor: true, impersonatedBy: UserId.make("staff-1") }),
+    member(ws, permissions, alice, {
+      _tag: "Session",
+      secondFactor: true,
+      impersonatedBy: UserId.make("staff-1"),
+    }),
   );
 
 export const terms = (value: Terms) => Story.provide(CurrentTerms, value);
@@ -69,15 +73,22 @@ export const metered = (granted = true) =>
   terms({
     _tag: "Metered",
     poolId: pool,
-    claim: granted ? { _tag: "Granted", fresh: true } : { _tag: "Refused", reason: "spendCapReached" },
+    claim: granted
+      ? { _tag: "Granted", fresh: true }
+      : { _tag: "Refused", reason: "spendCapReached" },
   });
 export const ownTerms = terms({ _tag: "Own", poolId: pool });
 
 export const standing = (billed: boolean, paymentMethod: boolean) =>
   Story.provide(CurrentStanding, { billed, paymentMethod });
 
-export const connected = (provider: ProviderConnected["provider"] = "openai", address = "https://api.openai.com/v1") =>
-  new ProviderConnected({ provider, address, keyGeneration: 1 });
+export const connected = (
+  provider: ProviderConnected["provider"] = "openai",
+  address = "https://api.openai.com/v1",
+) => ProviderConnected.make({ provider, address, keyGeneration: 1 });
 
-export const chosen = (use: ModelChosen["use"], provider: ModelChosen["provider"] = "openai", model = "model-1") =>
-  new ModelChosen({ use, provider, model });
+export const chosen = (
+  use: ModelChosen["use"],
+  provider: ModelChosen["provider"] = "openai",
+  model = "model-1",
+) => ModelChosen.make({ use, provider, model });

@@ -22,7 +22,12 @@ export interface SmokeSettings {
 }
 
 /** What a smoke key may do, and what the steps that run with it need: reading its workspace, and one file's life. */
-export const smokeKeyPermissions: ReadonlyArray<string> = ["member:read", "media:read", "media:upload", "media:delete"];
+export const smokeKeyPermissions: ReadonlyArray<string> = [
+  "member:read",
+  "media:read",
+  "media:upload",
+  "media:delete",
+];
 
 export const smokeSettings = (
   argv: ReadonlyArray<string>,
@@ -33,7 +38,9 @@ export const smokeSettings = (
   const mail = argv[1] ?? env["PEAL_MAIL_URL"];
   const origin = argv[2] ?? env["PEAL_ORIGIN"] ?? new URL(url).origin;
   const run = `smoke-${now}`;
-  const email = env["PEAL_SMOKE_EMAIL"] ?? (mail === undefined ? `delivered+${run}@resend.dev` : `owner-${run}@example.test`);
+  const email =
+    env["PEAL_SMOKE_EMAIL"] ??
+    (mail === undefined ? `delivered+${run}@resend.dev` : `owner-${run}@example.test`);
   const base = env["SHORT_LINK_BASE"] ?? `${url}/l/`;
   const unknownShortLink = `${base.endsWith("/") ? base : `${base}/`}0000000`;
   return { url, mail, origin, run, email, unknownShortLink };

@@ -1,14 +1,14 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Directory } from "../Rules/Directory.external.ts";
 import { ArmFollowUp } from "./ArmFollowUp.command.ts";
 import { FollowUp } from "./FollowUp.aggregate.ts";
-import { FollowUpRule } from "./FollowUpRule.aggregate.ts";
 import { type FollowUpId, followUpIdOf } from "./FollowUp.id.ts";
+import { FollowUpRule } from "./FollowUpRule.aggregate.ts";
 import type { FollowUpRuleId } from "./FollowUpRule.id.ts";
 import { type Kept, kindsOf } from "./RuleState.ts";
 import { carries, putOffFirst, window } from "./Terms.ts";
@@ -52,34 +52,47 @@ export const Armer = Effect.gen(function* () {
     if (existing._tag !== "Kept" || existing.ruleId === ruleId) return {};
     if (existing.status._tag !== "Armed" && existing.status._tag !== "Due") return {};
     const holder = yield* rules.get(FollowUpRule.ref(existing.ruleId));
-    return holder._tag === "Kept" && holder.status._tag === "Ended" ? { replaces: existing.ruleId } : {};
+    return holder._tag === "Kept" && holder.status._tag === "Ended"
+      ? { replaces: existing.ruleId }
+      : {};
   });
-  return Effect.fn(function* (ruleId: FollowUpRuleId, rule: Kept, target: LiveTarget, now: DateTime.Utc) {
-  const until = DateTime.addDuration(target.liveAt, window);
-  if (DateTime.isGreaterThan(now, until)) return;
-  const facts = yield* directory.lookUp({ workspaceId: target.workspaceId, socialAccountIds: [target.socialAccountId], assetIds: [] });
-  const socialAccount = facts.socialAccounts.find((each) => each.socialAccountId === target.socialAccountId);
-  if (socialAccount === undefined) return;
-  for (const kind of kindsOf(rule)) {
-    if (!carries(socialAccount.platform, kind)) continue;
-    const followUpId = followUpIdOf(target.targetId, kind);
-    const over = yield* endedHolder(followUpId, ruleId);
-    yield* followUps.send(
-      new ArmFollowUp({
-        followUpId,
-        workspaceId: target.workspaceId,
-        ruleId,
-        postId: target.postId,
-        targetId: target.targetId,
-        socialAccountId: target.socialAccountId,
-        platformPostId: target.platformPostId,
-        kind,
-        liveAt: target.liveAt,
-        until,
-        dueAt: firstDueOf(rule, target.liveAt),
-        ...over,
-      }),
+  return Effect.fn(function* (
+    ruleId: FollowUpRuleId,
+    rule: Kept,
+    target: LiveTarget,
+    now: DateTime.Utc,
+  ) {
+    const until = DateTime.addDuration(target.liveAt, window);
+    if (DateTime.isGreaterThan(now, until)) return;
+    const facts = yield* directory.lookUp({
+      workspaceId: target.workspaceId,
+      socialAccountIds: [target.socialAccountId],
+      assetIds: [],
+    });
+    const socialAccount = facts.socialAccounts.find(
+      (each) => each.socialAccountId === target.socialAccountId,
     );
-  }
+    if (socialAccount === undefined) return;
+    for (const kind of kindsOf(rule)) {
+      if (!carries(socialAccount.platform, kind)) continue;
+      const followUpId = followUpIdOf(target.targetId, kind);
+      const over = yield* endedHolder(followUpId, ruleId);
+      yield* followUps.send(
+        ArmFollowUp.make({
+          followUpId,
+          workspaceId: target.workspaceId,
+          ruleId,
+          postId: target.postId,
+          targetId: target.targetId,
+          socialAccountId: target.socialAccountId,
+          platformPostId: target.platformPostId,
+          kind,
+          liveAt: target.liveAt,
+          until,
+          dueAt: firstDueOf(rule, target.liveAt),
+          ...over,
+        }),
+      );
+    }
   });
 });

@@ -37,11 +37,16 @@ export class PostLinks extends Domain.Aggregate(
     keyOf: (command) => command.postId,
     decide: {
       UncountLink: (s, cmd) =>
-        s.links.some((link) => link.linkId === cmd.linkId) ? [new LinkUncounted({ linkId: cmd.linkId })] : [],
+        s.links.some((link) => link.linkId === cmd.linkId)
+          ? [LinkUncounted.make({ linkId: cmd.linkId })]
+          : [],
     },
     evolve: {
       LinkCounted: (s, e, { at }) => ({
-        links: [...s.links.filter((link) => DateTime.isLessThan(at, link.expiresAt)), { linkId: e.linkId, expiresAt: e.expiresAt }],
+        links: [
+          ...s.links.filter((link) => DateTime.isLessThan(at, link.expiresAt)),
+          { linkId: e.linkId, expiresAt: e.expiresAt },
+        ],
       }),
       LinkUncounted: (s, e) => ({ links: s.links.filter((link) => link.linkId !== e.linkId) }),
     },

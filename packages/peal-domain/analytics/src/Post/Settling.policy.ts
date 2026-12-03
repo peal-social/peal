@@ -20,7 +20,10 @@ import { PostSettled } from "./SettlePost.command.ts";
 export class Settling extends Domain.Policy(
   "Settling",
   { from: Post, on: [PostSettled] },
-  { description: "Thins a settled post's snapshots to one a day and drops the post, its metrics staying in the store." },
+  {
+    description:
+      "Thins a settled post's snapshots to one a day and drops the post, its metrics staying in the store.",
+  },
 ) {}
 
 export const SettlingLive = Settling.toLayer(
@@ -30,7 +33,9 @@ export const SettlingLive = Settling.toLayer(
     return Effect.fn(function* ({ source }) {
       if (!isSettled(yield* posts.get(source))) return;
       yield* snapshots.thinPost(source.id);
-      yield* posts.rewrite(source, new DropPost(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* posts
+        .rewrite(source, DropPost.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

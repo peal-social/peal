@@ -50,9 +50,15 @@ const run = (server: Server = empty) => {
       server.refuses === undefined ? "" : `case "$*" in *"${server.refuses}"*) exit 125;; esac`,
       'case "$3 $4" in',
       `  "service ls") cat ${answer("services", server.services)};;`,
-      `  "ps --all") cat ${answer("ids", server.containers.map((_, index) => `c${index}`))};;`,
+      `  "ps --all") cat ${answer(
+        "ids",
+        server.containers.map((_, index) => `c${index}`),
+      )};;`,
       `  "container inspect") cat ${answer("containers", server.containers)};;`,
-      `  "image ls") cat ${answer("images", server.images.map((line) => line.join("\t")))};;`,
+      `  "image ls") cat ${answer(
+        "images",
+        server.images.map((line) => line.join("\t")),
+      )};;`,
       "esac",
       "",
     ].join("\n"),
@@ -70,7 +76,9 @@ const run = (server: Server = empty) => {
 };
 
 const removed = (calls: ReadonlyArray<string>) =>
-  calls.filter((call) => call.includes(" image rm ")).map((call) => call.replace("--context peal-sandbox image rm ", ""));
+  calls
+    .filter((call) => call.includes(" image rm "))
+    .map((call) => call.replace("--context peal-sandbox image rm ", ""));
 
 describe("a server's prune after a deploy", () => {
   it("removes the old tags first, then keeps the newest build cache up to its bound and drops the images nothing names", () => {
@@ -97,7 +105,9 @@ describe("a server's prune after a deploy", () => {
     });
     // The runners: 5d1d in service, 4e61 the rollback's, 1cc1 a stopped task's.
     // The runtime: no service names it (the Api's bundle is built over it): eff1 and aa2b are the newest.
-    expect(removed(calls).toSorted()).toEqual([`${runner}:47ab`, `${runner}:c41c`, `${runtime}:4f24`].toSorted());
+    expect(removed(calls).toSorted()).toEqual(
+      [`${runner}:47ab`, `${runner}:c41c`, `${runtime}:4f24`].toSorted(),
+    );
     // Before the cache, which the old tags held.
     expect(calls.findIndex((call) => call.includes(" image rm "))).toBeLessThan(
       calls.findIndex((call) => call.includes("builder prune")),
@@ -141,7 +151,9 @@ describe("a server's prune after a deploy", () => {
   it("never forces, prunes all, or touches volumes, nor anything but the server's engine", () => {
     for (const call of run({ images: [], services: [], containers: ["x:y"] })) {
       expect(call.startsWith("--context peal-sandbox ")).toBe(true);
-      expect(call).not.toMatch(/prune.*(--all|\s-a\b)|image rm .*(-f\b|--force)|system prune|volume|container (rm|prune)/u);
+      expect(call).not.toMatch(
+        /prune.*(--all|\s-a\b)|image rm .*(-f\b|--force)|system prune|volume|container (rm|prune)/u,
+      );
     }
   });
 

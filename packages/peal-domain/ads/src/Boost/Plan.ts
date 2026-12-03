@@ -50,13 +50,22 @@ export interface Plan {
   readonly committed: number;
 }
 
-const runViolations = (ask: Ask, startsAt: DateTime.Utc, now: DateTime.Utc): ReadonlyArray<Violation> => {
-  if (DateTime.isLessThanOrEqualTo(ask.endsAt, startsAt) || DateTime.isLessThanOrEqualTo(ask.endsAt, now)) {
+const runViolations = (
+  ask: Ask,
+  startsAt: DateTime.Utc,
+  now: DateTime.Utc,
+): ReadonlyArray<Violation> => {
+  if (
+    DateTime.isLessThanOrEqualTo(ask.endsAt, startsAt) ||
+    DateTime.isLessThanOrEqualTo(ask.endsAt, now)
+  ) {
     return ["endsBeforeStart"];
   }
   const run = DateTime.distance(startsAt, ask.endsAt);
   const tooShort =
-    ask.budget._tag === "Daily" ? Duration.isLessThanOrEqualTo(run, minRun) : Duration.isLessThan(run, minRun);
+    ask.budget._tag === "Daily"
+      ? Duration.isLessThanOrEqualTo(run, minRun)
+      : Duration.isLessThan(run, minRun);
   return [
     ...(tooShort ? (["runTooShort"] as const) : []),
     ...(Duration.isGreaterThan(run, Duration.days(maxRunDays)) ? (["runTooLong"] as const) : []),
@@ -76,8 +85,11 @@ export const planOf = (
   ask: Ask,
   timeZone: TimeZone,
   now: DateTime.Utc,
-): { readonly _tag: "Plan"; readonly plan: Plan } | { readonly _tag: "Invalid"; readonly violations: ReadonlyArray<Violation> } => {
-  const startsAt = ask.startsAt !== null && DateTime.isGreaterThan(ask.startsAt, now) ? ask.startsAt : now;
+):
+  | { readonly _tag: "Plan"; readonly plan: Plan }
+  | { readonly _tag: "Invalid"; readonly violations: ReadonlyArray<Violation> } => {
+  const startsAt =
+    ask.startsAt !== null && DateTime.isGreaterThan(ask.startsAt, now) ? ask.startsAt : now;
   const violations: ReadonlyArray<Violation> = [
     ...(ask.budget.amount > 0 ? [] : (["budgetEmpty"] as const)),
     ...runViolations(ask, startsAt, now),
@@ -108,7 +120,11 @@ export const isValid = (ask: Ask, timeZone: TimeZone, now: DateTime.Utc): boolea
   planOf(ask, timeZone, now)._tag === "Plan";
 
 /** The rules a boost breaks, none when it is valid. */
-export const violationsOf = (ask: Ask, timeZone: TimeZone, now: DateTime.Utc): ReadonlyArray<Violation> => {
+export const violationsOf = (
+  ask: Ask,
+  timeZone: TimeZone,
+  now: DateTime.Utc,
+): ReadonlyArray<Violation> => {
   const planned = planOf(ask, timeZone, now);
   return planned._tag === "Invalid" ? planned.violations : [];
 };

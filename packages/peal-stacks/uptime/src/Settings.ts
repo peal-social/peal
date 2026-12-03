@@ -61,7 +61,12 @@ export const uptimeSettings: UptimeSettings = {
   environments: [
     {
       name: "production",
-      hostnames: { app: "app.peal.social", site: "peal.social", docs: "docs.peal.social", shortLinks: "peal.link" },
+      hostnames: {
+        app: "app.peal.social",
+        site: "peal.social",
+        docs: "docs.peal.social",
+        shortLinks: "peal.link",
+      },
       // Its Grafana sent one until the App stack left Grafana for Axiom
       // (2026-12-02), whose dead man's switch, the Telemetry stack's
       // `silent` monitor, watches the stage's records instead.

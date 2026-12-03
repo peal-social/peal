@@ -3,7 +3,6 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-
 import { generated } from "./src/Env.generated.ts";
 import { isTelemetryStage, telemetrySettings, telemetryStages } from "./src/Settings.ts";
 import { Telemetry } from "./src/Stack.ts";
@@ -34,13 +33,18 @@ export default Telemetry.make(
     const { stage } = yield* Alchemy.Stack;
     if (!isTelemetryStage(stage)) {
       return yield* Effect.die(
-        new Error(`The Telemetry stack has the stages ${telemetryStages.join(" and ")}, not "${stage}": pass --stage.`),
+        new Error(
+          `The Telemetry stack has the stages ${telemetryStages.join(" and ")}, not "${stage}": pass --stage.`,
+        ),
       );
     }
     const env = yield* generated;
     const slackWebhook = env.SLACK_ALERTS_WEBHOOK_URL;
     const telegram = Option.all({ botToken: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID });
-    const claudeRoutine = Option.all({ routineId: env.CLAUDE_ROUTINE_ID, token: env.CLAUDE_ROUTINE_TOKEN });
+    const claudeRoutine = Option.all({
+      routineId: env.CLAUDE_ROUTINE_ID,
+      token: env.CLAUDE_ROUTINE_TOKEN,
+    });
     return yield* telemetry(telemetrySettings[stage], { slackWebhook, telegram, claudeRoutine });
   }),
 );

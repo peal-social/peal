@@ -5,14 +5,14 @@ import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
-import { CommentId } from "../Comment/Comment.id.ts";
 import { checkText } from "../Comment/Comment.aggregate.ts";
+import { CommentId } from "../Comment/Comment.id.ts";
 import { replyInInbox } from "../Permissions.ts";
+import { AutomationSkipped, AutomationTriggered } from "./AnswerComment.command.ts";
 import { AutomationId } from "./Automation.id.ts";
 import { AutomationEnded, EndReason } from "./AutomationEnded.event.ts";
 import { AutomationNotFound } from "./AutomationNotFound.rejection.ts";
 import { AutomationOver } from "./AutomationOver.rejection.ts";
-import { AutomationSkipped, AutomationTriggered } from "./AnswerComment.command.ts";
 import { AutomationChanged, ChangeAutomation } from "./ChangeAutomation.command.ts";
 import { keywordProblemOf, keywordsOf } from "./Keywords.ts";
 import { AutomationPaused, PauseAutomation } from "./PauseAutomation.command.ts";
@@ -39,7 +39,11 @@ export const AutomationState = Schema.Union([
     /** The comments it looked at and answered or left: once a comment. */
     comments: Schema.Array(CommentId),
   }),
-  Schema.TaggedStruct("Ended", { workspaceId: WorkspaceId, reason: EndReason, endedAt: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("Ended", {
+    workspaceId: WorkspaceId,
+    reason: EndReason,
+    endedAt: Schema.DateTimeUtc,
+  }),
 ]);
 export type AutomationState = typeof AutomationState.Type;
 export type Live = Extract<AutomationState, { readonly _tag: "Live" }>;
@@ -49,7 +53,11 @@ export const repliesOn = (s: Live, day: string): number => (s.day === day ? s.re
 
 /** How each event changes an automation, shared by the aggregate and its view. */
 export const fold = {
-  AutomationStarted: (_: AutomationState, e: AutomationStarted, at: DateTime.Utc): AutomationState => ({
+  AutomationStarted: (
+    _: AutomationState,
+    e: AutomationStarted,
+    at: DateTime.Utc,
+  ): AutomationState => ({
     _tag: "Live",
     workspaceId: e.workspaceId,
     scope: e.scope,
@@ -65,11 +73,14 @@ export const fold = {
   }),
   AutomationChanged: (s: AutomationState, e: AutomationChanged): AutomationState =>
     s._tag === "Live" ? { ...s, keywords: e.keywords, reply: e.reply } : s,
-  AutomationPaused: (s: AutomationState): AutomationState => (s._tag === "Live" ? { ...s, paused: true } : s),
+  AutomationPaused: (s: AutomationState): AutomationState =>
+    s._tag === "Live" ? { ...s, paused: true } : s,
   AutomationResumed: (s: AutomationState, e: AutomationResumed): AutomationState =>
     s._tag === "Live" ? { ...s, paused: false, answersFrom: e.answersFrom } : s,
   AutomationEnded: (s: AutomationState, e: AutomationEnded, at: DateTime.Utc): AutomationState =>
-    s._tag === "Live" ? { _tag: "Ended", workspaceId: s.workspaceId, reason: e.reason, endedAt: at } : s,
+    s._tag === "Live"
+      ? { _tag: "Ended", workspaceId: s.workspaceId, reason: e.reason, endedAt: at }
+      : s,
   AutomationTriggered: (s: AutomationState, e: AutomationTriggered): AutomationState =>
     s._tag === "Live"
       ? {
@@ -88,9 +99,9 @@ export const fold = {
 const own = Effect.fn(function* (s: AutomationState, automationId: AutomationId) {
   const actor = yield* memberActing(replyInInbox);
   if (s._tag === "Absent" || actor._tag !== "Member" || actor.workspaceId !== s.workspaceId) {
-    return yield* new AutomationNotFound({ automationId });
+    return yield* AutomationNotFound.make({ automationId });
   }
-  if (s._tag === "Ended") return yield* new AutomationOver({ reason: s.reason });
+  if (s._tag === "Ended") return yield* AutomationOver.make({ reason: s.reason });
   return s;
 });
 
@@ -114,20 +125,20 @@ export class Automation extends Domain.Aggregate(
         const live = yield* own(s, cmd.automationId);
         const keywords = cmd.keywords === undefined ? live.keywords : keywordsOf(cmd.keywords);
         const problem = keywordProblemOf(keywords);
-        if (problem !== undefined) return yield* new InvalidKeywords({ problem });
+        if (problem !== undefined) return yield* InvalidKeywords.make({ problem });
         const reply = cmd.reply ?? live.reply;
         const refused = checkText(reply, null);
         if (refused !== undefined) return yield* refused;
         if (reply === live.reply && keywords.join("\n") === live.keywords.join("\n")) return [];
-        return [new AutomationChanged({ keywords, reply })];
+        return [AutomationChanged.make({ keywords, reply })];
       }),
       PauseAutomation: Effect.fn(function* (s, cmd) {
         const live = yield* own(s, cmd.automationId);
-        return live.paused ? [] : [new AutomationPaused()];
+        return live.paused ? [] : [AutomationPaused.make()];
       }),
       ResumeAutomation: Effect.fn(function* (s, cmd, { now }) {
         const live = yield* own(s, cmd.automationId);
-        return live.paused ? [new AutomationResumed({ answersFrom: now })] : [];
+        return live.paused ? [AutomationResumed.make({ answersFrom: now })] : [];
       }),
     },
     evolve: {
@@ -140,5 +151,8 @@ export class Automation extends Domain.Aggregate(
       AutomationSkipped: (s, e) => fold.AutomationSkipped(s, e),
     },
   },
-  { description: "A rule that answers comments by itself: its keywords, its reply, where it answers, and today's replies." },
+  {
+    description:
+      "A rule that answers comments by itself: its keywords, its reply, where it answers, and today's replies.",
+  },
 ) {}

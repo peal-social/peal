@@ -13,5 +13,8 @@
  */
 export const isRefusedPath = (url: string): boolean => {
   const [path = url] = url.split(/[?#]/u, 1);
-  return /%2f|%5c|\\|;/iu.test(path) || path.split("/").some((segment) => /^(?:\.|%2e){1,2}$/iu.test(segment));
+  return (
+    /%2f|%5c|\\|;/iu.test(path) ||
+    path.split("/").some((segment) => /^(?:\.|%2e){1,2}$/iu.test(segment))
+  );
 };

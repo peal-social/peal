@@ -45,7 +45,10 @@ export const MemoryReadClaims = Layer.sync(ReadClaims, () => {
     put: (row) => Effect.sync(() => void rows.set(row.claim, row)),
     allowanceUsed: (workspaceId, day) =>
       Effect.sync(
-        () => [...rows.values()].filter((row) => row.workspaceId === workspaceId && row.day === day && !row.metered).length,
+        () =>
+          [...rows.values()].filter(
+            (row) => row.workspaceId === workspaceId && row.day === day && !row.metered,
+          ).length,
       ),
     purgeBefore: (day) =>
       Effect.sync(() => {

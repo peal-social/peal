@@ -46,7 +46,7 @@ export const CampaignInsightsLive = CampaignInsights.toLayer(
     const accounts = yield* AdAccount;
     return Effect.fn(function* ({ adAccountId, since, until }) {
       const account = yield* accounts.get(adAccountId);
-      if (account._tag !== "Connected") return yield* new AdAccountNotFound({ adAccountId });
+      if (account._tag !== "Connected") return yield* AdAccountNotFound.make({ adAccountId });
       yield* memberWith(readAds, account.workspaceId);
       const invalid = checkRange({ since, until });
       if (invalid !== undefined) return yield* invalid;
@@ -59,7 +59,8 @@ export const CampaignInsightsLive = CampaignInsights.toLayer(
         after = page.cursor;
       } while (after !== null);
       const ofCampaign = new Map<string, Array<(typeof days)[number]>>();
-      for (const day of days) ofCampaign.set(day.objectId, [...(ofCampaign.get(day.objectId) ?? []), day]);
+      for (const day of days)
+        ofCampaign.set(day.objectId, [...(ofCampaign.get(day.objectId) ?? []), day]);
       const campaigns = [...ofCampaign.entries()]
         .flatMap(([campaignId, own]) => {
           const campaign = named.get(campaignId);

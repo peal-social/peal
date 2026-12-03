@@ -33,7 +33,16 @@ export class Release extends Domain.Policy(
   "Release",
   {
     from: Article,
-    on: [ArticleSettled, ArticleMissed, ArticleUnscheduled, ArticleDeleted, ArticleUpdated, ChangeFailed, ArticleScheduled, UpdateRequested],
+    on: [
+      ArticleSettled,
+      ArticleMissed,
+      ArticleUnscheduled,
+      ArticleDeleted,
+      ArticleUpdated,
+      ChangeFailed,
+      ArticleScheduled,
+      UpdateRequested,
+    ],
   },
   { description: "Lets go of the files an article held once it is no longer on its way." },
 ) {}
@@ -44,7 +53,13 @@ export const ReleaseLive = Release.toLayer(
     const articles = yield* Article;
     // The files the article holds now, as it stands.
     const holdingNow = (articleId: ArticleId) =>
-      articles.get(articleId).pipe(Effect.map((s) => (s._tag === "Created" ? { workspaceId: s.workspaceId, held: heldBy(s) } : null)));
+      articles
+        .get(articleId)
+        .pipe(
+          Effect.map((s) =>
+            s._tag === "Created" ? { workspaceId: s.workspaceId, held: heldBy(s) } : null,
+          ),
+        );
     return Effect.fn(function* ({ source, event, envelope }) {
       const occurrence = `${envelope.stream}:${envelope.seq}`;
       if (event._tag === "ArticleScheduled" || event._tag === "UpdateRequested") {
@@ -53,7 +68,12 @@ export const ReleaseLive = Release.toLayer(
         const now = yield* holdingNow(source.id);
         if (now === null) return;
         for (const assetId of event.held.filter((id) => now.held.includes(id))) {
-          yield* media.hold({ assetId, holder: holderOf(source.id), workspaceId: now.workspaceId, occurrence });
+          yield* media.hold({
+            assetId,
+            holder: holderOf(source.id),
+            workspaceId: now.workspaceId,
+            occurrence,
+          });
         }
         return;
       }
@@ -63,7 +83,9 @@ export const ReleaseLive = Release.toLayer(
         yield* media.release({ assetId, holder: holderOf(source.id), occurrence });
       }
       if (event._tag === "ArticleDeleted") {
-        yield* articles.rewrite(source, new DropArticle(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+        yield* articles
+          .rewrite(source, DropArticle.make(), { rewriteId: `drop:${source.id}` })
+          .pipe(Effect.orDie);
       }
     });
   }),

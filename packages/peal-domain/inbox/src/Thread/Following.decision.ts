@@ -4,8 +4,8 @@ import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
 import { ThreadAdded } from "../SocialAccount/ThreadAdded.event.ts";
 import { SocialAccountAdded } from "../Workspace/SocialAccountAdded.event.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
-import { FollowThread, ThreadFollowed } from "./FollowThread.command.ts";
 import { windowEndOf } from "./Cadence.ts";
+import { FollowThread, ThreadFollowed } from "./FollowThread.command.ts";
 import { Thread } from "./Thread.aggregate.ts";
 
 /**
@@ -18,15 +18,28 @@ import { Thread } from "./Thread.aggregate.ts";
  */
 export class Following extends Domain.Decision(FollowThread, {
   reads: { thread: Thread, socialAccount: SocialAccount, workspace: Workspace },
-  keyOf: (cmd) => ({ thread: cmd.threadId, socialAccount: cmd.socialAccountId, workspace: cmd.workspaceId }),
+  keyOf: (cmd) => ({
+    thread: cmd.threadId,
+    socialAccount: cmd.socialAccountId,
+    workspace: cmd.workspaceId,
+  }),
   decide: ({ thread, socialAccount, workspace }, cmd, { now }) => {
-    if (thread.state._tag !== "Absent" || workspace.state.erased || socialAccount.state.status === "gone") return [];
-    if (socialAccount.state.workspaceId !== null && socialAccount.state.workspaceId !== cmd.workspaceId) return [];
+    if (
+      thread.state._tag !== "Absent" ||
+      workspace.state.erased ||
+      socialAccount.state.status === "gone"
+    )
+      return [];
+    if (
+      socialAccount.state.workspaceId !== null &&
+      socialAccount.state.workspaceId !== cmd.workspaceId
+    )
+      return [];
     const windowEndsAt = windowEndOf(cmd.publishedAt);
     if (DateTime.toEpochMillis(windowEndsAt) <= DateTime.toEpochMillis(now)) return [];
     return [
       thread.record(
-        new ThreadFollowed({
+        ThreadFollowed.make({
           workspaceId: cmd.workspaceId,
           socialAccountId: cmd.socialAccountId,
           postId: cmd.postId,
@@ -37,10 +50,16 @@ export class Following extends Domain.Decision(FollowThread, {
           nextReadAt: now,
         }),
       ),
-      socialAccount.record(new ThreadAdded({ threadId: cmd.threadId, workspaceId: cmd.workspaceId, platform: cmd.platform })),
+      socialAccount.record(
+        ThreadAdded.make({
+          threadId: cmd.threadId,
+          workspaceId: cmd.workspaceId,
+          platform: cmd.platform,
+        }),
+      ),
       ...(workspace.state.socialAccounts.includes(cmd.socialAccountId)
         ? []
-        : [workspace.record(new SocialAccountAdded({ socialAccountId: cmd.socialAccountId }))]),
+        : [workspace.record(SocialAccountAdded.make({ socialAccountId: cmd.socialAccountId }))]),
     ];
   },
   reply: ({ thread }) => ({ followed: thread._tag === "Followed" }),

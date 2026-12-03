@@ -49,7 +49,7 @@ export const clickRangeOf = (
 
   return days >= 1 && days <= maxClickRangeDays
     ? Result.succeed(range)
-    : Result.fail(new InvalidClickRange({ maxDays: maxClickRangeDays }));
+    : Result.fail(InvalidClickRange.make({ maxDays: maxClickRangeDays }));
 };
 
 /** Whether `day` falls in the range, both ends included. */

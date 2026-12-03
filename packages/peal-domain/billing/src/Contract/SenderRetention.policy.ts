@@ -3,8 +3,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { ContractRequest } from "./ContractRequest.aggregate.ts";
 import { ForgetSender, SenderForgotten, unmatchedRetentionYears } from "./ForgetSender.command.ts";
-import { RequestReceived } from "./RequestReceived.event.ts";
 import { SenderReleased } from "./ReleaseSender.command.ts";
+import { RequestReceived } from "./RequestReceived.event.ts";
 import { senderSubject } from "./Sender.ts";
 
 /**
@@ -18,7 +18,10 @@ import { senderSubject } from "./Sender.ts";
 export class SenderRetention extends Domain.Policy(
   "SenderRetention",
   { from: ContractRequest, on: [RequestReceived, SenderReleased, SenderForgotten] },
-  { description: "Forgets what a form's sender wrote at the end of its retention, by shredding the request's key." },
+  {
+    description:
+      "Forgets what a form's sender wrote at the end of its retention, by shredding the request's key.",
+  },
 ) {}
 
 export const SenderRetentionLive = SenderRetention.toLayer(
@@ -31,14 +34,14 @@ export const SenderRetentionLive = SenderRetention.toLayer(
         return;
       }
       if (event._tag === "SenderReleased") {
-        yield* requests.schedule(new ForgetSender({ requestId: source.id }), {
+        yield* requests.schedule(ForgetSender.make({ requestId: source.id }), {
           at: DateTime.add(event.releasedAt, { years: unmatchedRetentionYears }),
           commandId: `forget-released:${source.id}`,
         });
         return;
       }
       if (event.channel !== "form") return;
-      yield* requests.schedule(new ForgetSender({ requestId: source.id }), {
+      yield* requests.schedule(ForgetSender.make({ requestId: source.id }), {
         at: DateTime.add(event.receivedAt, { years: unmatchedRetentionYears }),
         commandId: `forget:${source.id}`,
       });

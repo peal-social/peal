@@ -28,7 +28,10 @@ export type Tenant = typeof Tenant.Type;
 export class Tenancy extends Domain.Query(
   "Tenancy",
   { input: { partnerId: WorkspaceId }, success: Tenant },
-  { description: "A partner account by its home workspace: its opening, return origins and workspaces, or that it is not open." },
+  {
+    description:
+      "A partner account by its home workspace: its opening, return origins and workspaces, or that it is not open.",
+  },
 ) {}
 
 export const TenancyLive = Tenancy.toLayer(

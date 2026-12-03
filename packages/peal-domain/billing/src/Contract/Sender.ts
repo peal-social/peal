@@ -17,10 +17,17 @@ const quotable = /^[\p{L}\p{M}\p{N} '’,&()-]+$/u;
  * What a person writes in the form to say who they are, or which contract
  * they mean: trimmed, 100 characters at most, and nothing a link is made of.
  */
-export const RequestText = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxRequestText), Schema.isPattern(quotable));
+export const RequestText = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(maxRequestText),
+  Schema.isPattern(quotable),
+);
 
 /** An email address, as the form takes it: trimmed, with one `@`. */
-export const RequestEmail = Schema.Trimmed.check(Schema.isMaxLength(maxRequestEmail), Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/u));
+export const RequestEmail = Schema.Trimmed.check(
+  Schema.isMaxLength(maxRequestEmail),
+  Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/u),
+);
 
 /** What a form's sender wrote to say who they are and which contract they mean. */
 export const Identity = Schema.Struct({
@@ -48,7 +55,9 @@ export const senderSubject = (requestId: string): string => `contract-request.${
  * same for every request from it, so the acknowledgements one address is
  * sent a day are counted without reading any of them.
  */
-export const RecipientKey = Schema.NonEmptyString.check(Schema.isMaxLength(128)).pipe(Schema.brand("RecipientKey"));
+export const RecipientKey = Schema.NonEmptyString.check(Schema.isMaxLength(128)).pipe(
+  Schema.brand("RecipientKey"),
+);
 export type RecipientKey = typeof RecipientKey.Type;
 
 /**

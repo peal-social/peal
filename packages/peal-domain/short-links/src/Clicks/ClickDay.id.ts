@@ -1,5 +1,5 @@
-import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import * as Schema from "effect/Schema";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { ShortCode } from "../Link/Link.id.ts";
 
 /** One link's book for one UTC day: `${code}.${YYYY-MM-DD}`. */
@@ -10,7 +10,9 @@ export const clickDayId = (code: ShortCode, day: CalendarDay): ClickDayId =>
   ClickDayId.make(`${code}.${day}`);
 
 /** The code and the day a book is for. A code holds no `.`, so the first one splits them. */
-export const splitClickDayId = (id: string): { readonly code: ShortCode; readonly day: CalendarDay } => {
+export const splitClickDayId = (
+  id: string,
+): { readonly code: ShortCode; readonly day: CalendarDay } => {
   const split = id.indexOf(".");
   return { code: ShortCode.make(id.slice(0, split)), day: CalendarDay.make(id.slice(split + 1)) };
 };

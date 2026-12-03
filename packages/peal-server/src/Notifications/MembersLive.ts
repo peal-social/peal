@@ -1,13 +1,13 @@
 import type * as Domain from "@alchemy.run/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { Members } from "peal-domain-notifications/Systems/Members.external";
 import type { Role } from "peal-domain-shared/Role";
 import { UserId } from "peal-domain-shared/User.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import { roleTable } from "../Auth/Roles.ts";
 import { People } from "./People.ts";
 
@@ -29,7 +29,10 @@ export class Workforce extends Context.Service<
   {
     readonly name: (workspaceId: WorkspaceId) => Effect.Effect<Option.Option<string>>;
     readonly acting: (workspaceId: WorkspaceId) => Effect.Effect<ReadonlyArray<Acting>>;
-    readonly one: (workspaceId: WorkspaceId, userId: UserId) => Effect.Effect<Option.Option<Acting>>;
+    readonly one: (
+      workspaceId: WorkspaceId,
+      userId: UserId,
+    ) => Effect.Effect<Option.Option<Acting>>;
   }
 >()("Peal/Notifications/Workforce") {}
 
@@ -89,13 +92,18 @@ export const MembersLive = Members.toLayer(
       list: ({ workspaceId, permissions }) =>
         Effect.map(workforce.acting(workspaceId), (acting) => ({
           members: acting.flatMap((member) => {
-            const held = permissions.filter((permission) => member.permissions.includes(permission));
+            const held = permissions.filter((permission) =>
+              member.permissions.includes(permission),
+            );
             return held.length === 0 ? [] : [{ userId: member.userId, permissions: held }];
           }),
         })),
       member: ({ workspaceId, userId }) =>
         Effect.map(workforce.one(workspaceId, userId), (found) => ({
-          permissions: Option.match(found, { onNone: () => null, onSome: (member) => [...member.permissions] }),
+          permissions: Option.match(found, {
+            onNone: () => null,
+            onSome: (member) => [...member.permissions],
+          }),
         })),
     };
   }),

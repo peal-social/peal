@@ -5,16 +5,16 @@ import { ApprovalChanged } from "../Approval/ApprovalChanged.rejection.ts";
 import { PostApproved } from "../Approval/ApprovePost.command.ts";
 import { PostRejected } from "../Approval/RejectPost.command.ts";
 import { nothingFreed } from "../Post/Freed.ts";
-import { freedBy, Post } from "../Post/Post.aggregate.ts";
 import { standingOf } from "../Post/Placement.ts";
+import { freedBy, Post } from "../Post/Post.aggregate.ts";
 import { isPast } from "../Schedule/Schedule.ts";
 import { DecideThroughLink } from "./DecideThroughLink.command.ts";
 import { DecidedThroughLink, Link } from "./Link.aggregate.ts";
 import { Thread } from "./Thread.aggregate.ts";
 import { admitted } from "./Visiting.ts";
 import { VisitorWindow, WriteCounted, windowsOf } from "./VisitorWindow.aggregate.ts";
-import { writing } from "./Writing.ts";
 import { WorkspaceOverPlan } from "./WorkspaceOverPlan.rejection.ts";
+import { writing } from "./Writing.ts";
 
 /**
  * A visitor's decision on the link's post, as one decision across the
@@ -38,10 +38,16 @@ export class VisitorDeciding extends Domain.Decision(DecideThroughLink, {
     const visit = yield* admitted(link.state, post.state, windows, cmd, now, "approve");
     const written = visit.post;
     const pending = written.status;
-    if (pending._tag !== "PendingApproval" || pending.requestId !== cmd.requestId || pending.subjectHash !== cmd.subjectHash) {
-      return yield* new ApprovalChanged();
+    if (
+      pending._tag !== "PendingApproval" ||
+      pending.requestId !== cmd.requestId ||
+      pending.subjectHash !== cmd.subjectHash
+    ) {
+      return yield* ApprovalChanged.make();
     }
-    const counted = windows.map((window: (typeof windows)[number]) => window.record(new WriteCounted()));
+    const counted = windows.map((window: (typeof windows)[number]) =>
+      window.record(WriteCounted.make()),
+    );
     const by = visit.link.madeBy;
     const revision = written.revision + 1;
     if (cmd.decision._tag === "Approve") {
@@ -49,10 +55,10 @@ export class VisitorDeciding extends Domain.Decision(DecideThroughLink, {
       // The month is claimed again, as for a member's approval: a workspace
       // that went over its plan while the post waited has it refused.
       const claim = yield* AllowanceClaim;
-      if (!late && claim._tag === "Refused") return yield* new WorkspaceOverPlan();
+      if (!late && claim._tag === "Refused") return yield* WorkspaceOverPlan.make();
       return [
         post.record(
-          new PostApproved({
+          PostApproved.make({
             requestId: pending.requestId,
             subjectHash: pending.subjectHash,
             by,
@@ -61,20 +67,42 @@ export class VisitorDeciding extends Domain.Decision(DecideThroughLink, {
             freed: late ? freedBy(written) : nothingFreed,
           }),
         ),
-        link.record(new DecidedThroughLink({ requestId: pending.requestId, decision: "approved", name: visit.name })),
+        link.record(
+          DecidedThroughLink.make({
+            requestId: pending.requestId,
+            decision: "approved",
+            name: visit.name,
+          }),
+        ),
         ...counted,
       ];
     }
     const [asked] = thread;
-    if (asked === undefined) return yield* new ApprovalChanged();
-    const why = yield* writing(asked.state, cmd.decision.threadId, cmd.postId, written, null, cmd.decision.text, {
-      _tag: "Visitor",
-      linkId: cmd.linkId,
-      name: visit.name,
-    });
+    if (asked === undefined) return yield* ApprovalChanged.make();
+    const why = yield* writing(
+      asked.state,
+      cmd.decision.threadId,
+      cmd.postId,
+      written,
+      null,
+      cmd.decision.text,
+      {
+        _tag: "Visitor",
+        linkId: cmd.linkId,
+        name: visit.name,
+      },
+    );
     return [
-      post.record(new PostRejected({ requestId: pending.requestId, by, revision, freed: freedBy(written) })),
-      link.record(new DecidedThroughLink({ requestId: pending.requestId, decision: "changesRequested", name: visit.name })),
+      post.record(
+        PostRejected.make({ requestId: pending.requestId, by, revision, freed: freedBy(written) }),
+      ),
+      link.record(
+        DecidedThroughLink.make({
+          requestId: pending.requestId,
+          decision: "changesRequested",
+          name: visit.name,
+        }),
+      ),
       asked.record(why),
       ...counted,
     ];

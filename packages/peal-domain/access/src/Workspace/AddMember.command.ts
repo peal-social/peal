@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import { Role } from "peal-domain-shared/Role";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Membership } from "./Membership.ts";
 import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
+import { Membership } from "./Membership.ts";
 
 /** The person is a member already: change their role instead. */
 export class AlreadyMember extends Domain.Rejection(
@@ -28,5 +28,8 @@ export class AddMember extends Domain.Command(
     rejects: [WorkspaceNotFound, AlreadyMember],
     reply: { members: Membership },
   },
-  { description: "Adds a person to a workspace in one role, once an invitation of theirs is accepted." },
+  {
+    description:
+      "Adds a person to a workspace in one role, once an invitation of theirs is accepted.",
+  },
 ) {}

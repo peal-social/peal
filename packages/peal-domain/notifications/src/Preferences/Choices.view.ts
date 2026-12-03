@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
 import { NotSignedIn } from "peal-domain-shared/NotSignedIn.rejection";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
-import * as Effect from "effect/Effect";
 import { NotYours } from "../NotYours.rejection.ts";
 import { owner } from "../Owner.ts";
 import { Choice } from "./ChoosePreferences.command.ts";

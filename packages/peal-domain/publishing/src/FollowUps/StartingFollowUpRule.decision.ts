@@ -38,19 +38,27 @@ export class StartingFollowUpRule extends Domain.Decision(StartFollowUpRule, {
   }),
   decide: Effect.fn(function* ({ rule, followed, count, settings }, cmd) {
     const actor = yield* CurrentActor;
-    if (actor._tag !== "Member" || actor.workspaceId !== cmd.workspaceId || isImpersonated(actor.via)) {
-      return yield* new MissingPermission({ permission: schedulePosts });
+    if (
+      actor._tag !== "Member" ||
+      actor.workspaceId !== cmd.workspaceId ||
+      isImpersonated(actor.via)
+    ) {
+      return yield* MissingPermission.make({ permission: schedulePosts });
     }
     const held = isHeld(settings.state.approvals, actor.permissions, actor.via);
-    const may = actor.permissions.includes(schedulePosts) || (held && actor.permissions.includes(createPosts));
-    if (!may) return yield* new MissingPermission({ permission: schedulePosts });
-    if (cmd.comment === null && !cmd.repost) return yield* new NothingToFollowUp();
-    if (rule.state._tag !== "Absent") return yield* new FollowUpRuleExists({ ruleId: cmd.ruleId });
-    if (followed.state._tag === "Taken") return yield* new AlreadyFollowedUp({ ruleId: followed.state.ruleId });
-    if (count.state.rules.length >= maxRulesPerWorkspace) return yield* new TooManyRules({ maximum: maxRulesPerWorkspace });
+    const may =
+      actor.permissions.includes(schedulePosts) ||
+      (held && actor.permissions.includes(createPosts));
+    if (!may) return yield* MissingPermission.make({ permission: schedulePosts });
+    if (cmd.comment === null && !cmd.repost) return yield* NothingToFollowUp.make();
+    if (rule.state._tag !== "Absent") return yield* FollowUpRuleExists.make({ ruleId: cmd.ruleId });
+    if (followed.state._tag === "Taken")
+      return yield* AlreadyFollowedUp.make({ ruleId: followed.state.ruleId });
+    if (count.state.rules.length >= maxRulesPerWorkspace)
+      return yield* TooManyRules.make({ maximum: maxRulesPerWorkspace });
     return [
       rule.record(
-        new FollowUpRuleStarted({
+        FollowUpRuleStarted.make({
           workspaceId: cmd.workspaceId,
           scope: cmd.scope,
           comment: cmd.comment,
@@ -60,8 +68,8 @@ export class StartingFollowUpRule extends Domain.Decision(StartFollowUpRule, {
           approval: held ? { _tag: "Pending" } : { _tag: "NotNeeded" },
         }),
       ),
-      followed.record(new ScopeTaken({ ruleId: cmd.ruleId })),
-      count.record(new RuleCounted({ ruleId: cmd.ruleId })),
+      followed.record(ScopeTaken.make({ ruleId: cmd.ruleId })),
+      count.record(RuleCounted.make({ ruleId: cmd.ruleId })),
     ];
   }),
   reply: ({ rule }) => standingOfRule(rule),

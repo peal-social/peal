@@ -15,7 +15,12 @@ import { ReviewId } from "./Review.id.ts";
 export class SettleReviewReply extends Domain.Command(
   "SettleReviewReply",
   {
-    input: { reviewId: ReviewId, replyId: ReplyId, shown: Schema.Boolean, readStartedAt: Schema.DateTimeUtc },
+    input: {
+      reviewId: ReviewId,
+      replyId: ReplyId,
+      shown: Schema.Boolean,
+      readStartedAt: Schema.DateTimeUtc,
+    },
     events: [ReviewReplySent, ReviewReplyFailed],
   },
   { description: "Settles a reply to a review that was in doubt, by what the location shows." },

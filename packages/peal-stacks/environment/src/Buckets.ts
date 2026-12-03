@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
-
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
-
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 
 /** Cloudflare's permission group "Workers R2 Storage Bucket Item Write". */
@@ -67,8 +65,7 @@ export const blogUploadRule = (origin: string) => ({
 });
 
 /** The physical name of an environment's bucket. */
-export const bucketName = (environment: string, kind: string) =>
-  `peal-${environment}-${kind}`;
+export const bucketName = (environment: string, kind: string) => `peal-${environment}-${kind}`;
 
 /**
  * An environment's buckets, each with a key of its own. A bucket is
@@ -105,10 +102,8 @@ export const buckets = (settings: EnvironmentSettings) =>
           accessKeyId: token.tokenId,
           secretAccessKey: token.value.pipe(
             Output.map((value) =>
-              Redacted.make(
-                createHash("sha256").update(Redacted.value(value)).digest("hex")
-              )
-            )
+              Redacted.make(createHash("sha256").update(Redacted.value(value)).digest("hex")),
+            ),
           ),
         };
       });
@@ -129,9 +124,7 @@ export const buckets = (settings: EnvironmentSettings) =>
     const backups = yield* Cloudflare.R2.Bucket("BucketBackups", {
       name: bucketName(env, "backups"),
       jurisdiction,
-      lifecycleRules: [
-        abortIncompleteUploads("Default Multipart Abort Rule", 7),
-      ],
+      lifecycleRules: [abortIncompleteUploads("Default Multipart Abort Rule", 7)],
     }).pipe(RemovalPolicy.protect());
 
     // The blog's media: a bucket of its own, as EmDash has no key prefix and
@@ -171,9 +164,7 @@ export const buckets = (settings: EnvironmentSettings) =>
       : undefined;
 
     const withKey = (bucket: Cloudflare.R2.Bucket, id: string, kind: string) =>
-      keyOf(id, bucket, kind).pipe(
-        Effect.map((key) => ({ bucket: bucket.bucketName, key }))
-      );
+      keyOf(id, bucket, kind).pipe(Effect.map((key) => ({ bucket: bucket.bucketName, key })));
 
     return {
       r2Endpoint: `https://${accountId}.${jurisdiction}.r2.cloudflarestorage.com`,

@@ -1,19 +1,37 @@
 // The npm package `@peal-social/cli` (scripts/npm.ts): built, packed and
 // installed from its tarball as a user's npm would, then run on Node.js.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { mainManifest, mainPackage, nodeFloor, workspaceVersion, writePackage } from "../scripts/npm.ts";
+import {
+  mainManifest,
+  mainPackage,
+  nodeFloor,
+  workspaceVersion,
+  writePackage,
+} from "../scripts/npm.ts";
 
 const work = mkdtempSync(path.join(tmpdir(), "peal-npm-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
-const version = workspaceVersion();
+/** Runs one of the script's effects on Node.js's services. */
+const runScript = <A, E>(effect: Effect.Effect<A, E, NodeServices.NodeServices>) =>
+  Effect.runPromise(effect.pipe(Effect.provide(NodeServices.layer)));
+
+const version = await runScript(workspaceVersion);
 let folder = "";
 
 /** The environment `peal` runs in: plain text, as a pipe gets it. */
@@ -27,8 +45,8 @@ const ManifestSchema = Schema.Struct({
 });
 
 // Bundling, packing and installing take a few seconds: once for the file.
-beforeAll(() => {
-  folder = writePackage(path.join(work, "out"), version);
+beforeAll(async () => {
+  folder = await runScript(writePackage(path.join(work, "out"), version));
   const tarballs = path.join(work, "tarballs");
   mkdirSync(tarballs, { recursive: true });
   execFileSync("npm", ["pack", folder, "--pack-destination", tarballs], { stdio: "ignore" });
@@ -36,11 +54,10 @@ beforeAll(() => {
   const project = path.join(work, "project");
   mkdirSync(project, { recursive: true });
   writeFileSync(path.join(project, "package.json"), '{"name":"peal-npm-check","private":true}\n');
-  execFileSync(
-    "npm",
-    ["install", "--no-audit", "--no-fund", path.join(tarballs, tarball ?? "")],
-    { cwd: project, stdio: "ignore" }
-  );
+  execFileSync("npm", ["install", "--no-audit", "--no-fund", path.join(tarballs, tarball ?? "")], {
+    cwd: project,
+    stdio: "ignore",
+  });
   peal = path.join(project, "node_modules", ".bin", "peal");
 }, 120_000);
 
@@ -63,14 +80,16 @@ describe("the npm package", () => {
 
     expect(readFileSync(bin, "utf-8").startsWith("#!/usr/bin/env node\n")).toBe(true);
     expect(statSync(bin).mode & 0o111).not.toBe(0);
-    const manifest = Schema.decodeUnknownSync(Schema.fromJsonString(ManifestSchema))(
-      readFileSync(path.join(folder, "package.json"), "utf-8")
+    const manifest = Schema.decodeSync(Schema.fromJsonString(ManifestSchema))(
+      readFileSync(path.join(folder, "package.json"), "utf-8"),
     );
     expect(manifest).toStrictEqual({ name: mainPackage, version, bin: { peal: "bin/peal.js" } });
   });
 
-  it("refuses a version the workspace does not carry", () => {
-    expect(() => writePackage(path.join(work, "other"), "0.0.0-not-this")).toThrow("bump packages/peal-cli first");
+  it("refuses a version the workspace does not carry", async () => {
+    await expect(
+      runScript(writePackage(path.join(work, "other"), "0.0.0-not-this")),
+    ).rejects.toThrow("bump packages/peal-cli first");
   });
 });
 

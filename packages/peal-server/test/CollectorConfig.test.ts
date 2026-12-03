@@ -18,7 +18,11 @@ import {
 
 const axiom = {
   edgeUrl: "https://eu-central-1.aws.edge.axiom.co",
-  datasets: { traces: "peal-production-traces", logs: "peal-production-logs", metrics: "peal-production-metrics" },
+  datasets: {
+    traces: "peal-production-traces",
+    logs: "peal-production-logs",
+    metrics: "peal-production-metrics",
+  },
 };
 
 const options = (overrides: Partial<CollectorOptions> = {}): CollectorOptions => ({
@@ -35,7 +39,12 @@ describe("the collector's configuration", () => {
     const nowhere = { axiom: undefined, operator: undefined };
     expect(sendsAnywhere(nowhere)).toBe(false);
     expect(sendsAnywhere({ axiom, operator: undefined })).toBe(true);
-    expect(sendsAnywhere({ axiom: undefined, operator: { endpoint: "https://otlp.example.test", headers: [] } })).toBe(true);
+    expect(
+      sendsAnywhere({
+        axiom: undefined,
+        operator: { endpoint: "https://otlp.example.test", headers: [] },
+      }),
+    ).toBe(true);
     expect(() => collectorConfig(options({ ...nowhere, stage: "live_someone_peal" }))).toThrow(
       "The live_someone_peal stage's collector has nowhere to send",
     );
@@ -112,7 +121,9 @@ describe("the collector's configuration", () => {
 
   it("removes every client's address from every record, before any store or export, on every stage", () => {
     for (const config of [
-      collectorConfig(options({ axiom, operator: { endpoint: "https://otlp.example.test", headers: [] } })),
+      collectorConfig(
+        options({ axiom, operator: { endpoint: "https://otlp.example.test", headers: [] } }),
+      ),
       collectorConfig(options({ telemetry: "development", stage: "live_someone_peal" })),
     ]) {
       expect(config.processors["attributes/client_address"]).toStrictEqual({
@@ -120,7 +131,10 @@ describe("the collector's configuration", () => {
       });
       for (const pipeline of Object.values(config.service.pipelines)) {
         // After the memory limiter, before anything batches or leaves.
-        expect(pipeline.processors.slice(0, 2)).toStrictEqual(["memory_limiter", "attributes/client_address"]);
+        expect(pipeline.processors.slice(0, 2)).toStrictEqual([
+          "memory_limiter",
+          "attributes/client_address",
+        ]);
       }
     }
     // What the server's HTTP spans set (Effect's tracer middleware), and
@@ -141,29 +155,49 @@ describe("the collector's configuration", () => {
 
   it("keeps every secret out of the file", () => {
     const text = collectorConfigText(
-      options({ axiom, operator: { endpoint: "https://otlp.example.test", headers: ["authorization"] } }),
+      options({
+        axiom,
+        operator: { endpoint: "https://otlp.example.test", headers: ["authorization"] },
+      }),
     );
     expect(text).not.toMatch(/xaat-|synthetic/u);
     expect(text).toContain(`\${env:${axiomTokenVariable}}`);
     expect(JSON.parse(text)).toStrictEqual(
-      collectorConfig(options({ axiom, operator: { endpoint: "https://otlp.example.test", headers: ["authorization"] } })),
+      collectorConfig(
+        options({
+          axiom,
+          operator: { endpoint: "https://otlp.example.test", headers: ["authorization"] },
+        }),
+      ),
     );
   });
 
   it("reads the host on a server alone, and bounds itself by its budget's size on every stage", () => {
     const server = collectorConfig(options());
     expect(server.service.pipelines.metrics.receivers).toStrictEqual(["otlp", "host_metrics"]);
-    expect(server.processors.memory_limiter).toStrictEqual({ check_interval: "1s", limit_mib: 153, spike_limit_mib: 38 });
-    const development = collectorConfig(options({ telemetry: "development", stage: "live_someone_peal", memoryMiB: 1310 }));
+    expect(server.processors.memory_limiter).toStrictEqual({
+      check_interval: "1s",
+      limit_mib: 153,
+      spike_limit_mib: 38,
+    });
+    const development = collectorConfig(
+      options({ telemetry: "development", stage: "live_someone_peal", memoryMiB: 1310 }),
+    );
     expect(development.service.pipelines.metrics.receivers).toStrictEqual(["otlp"]);
     expect(development.receivers).not.toHaveProperty("host_metrics");
-    expect(development.processors.memory_limiter).toStrictEqual({ check_interval: "1s", limit_mib: 1048, spike_limit_mib: 262 });
+    expect(development.processors.memory_limiter).toStrictEqual({
+      check_interval: "1s",
+      limit_mib: 1048,
+      spike_limit_mib: 262,
+    });
   });
 });
 
 describe("the operator's headers", () => {
   it("reads OpenTelemetry's name=value pairs, values URL-decoded", () => {
-    expect(parseOperatorHeaders("authorization=Bearer%20synthetic-token, x-tenant=peal")).toStrictEqual([
+    expect(
+      parseOperatorHeaders("authorization=Bearer%20synthetic-token, x-tenant=peal"),
+    ).toStrictEqual([
       { name: "authorization", value: "Bearer synthetic-token" },
       { name: "x-tenant", value: "peal" },
     ]);

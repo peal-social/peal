@@ -44,7 +44,8 @@ export class RecyclingCard extends Domain.View(
 export const RecyclingCardLive = RecyclingCard.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Kept") return yield* new RecyclingRuleNotFound({ ruleId: request.key.id });
+      if (state === null || state._tag !== "Kept")
+        return yield* RecyclingRuleNotFound.make({ ruleId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

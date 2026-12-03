@@ -8,9 +8,9 @@ import { BoostId } from "../Boost/Boost.id.ts";
 import { type Asked, type BoostState, lastCallOf } from "../Boost/BoostState.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { Activation } from "./Activation.decision.ts";
+import { callsOf, creates } from "./Calls.ts";
 import { CheckAccount } from "./CheckAccount.command.ts";
 import { Next } from "./EndCall.command.ts";
-import { callsOf, creates } from "./Calls.ts";
 import { FailBoost } from "./FailBoost.command.ts";
 import { Gate } from "./Gate.ts";
 import { Network } from "./Network.external.ts";
@@ -64,7 +64,10 @@ const asked = (s: BoostState): Asked | undefined =>
 export class Placement extends Domain.Saga(
   "Placement",
   { key: BoostId, input: {} },
-  { description: "Makes a boost's campaign, ad set and ad at its network, paused, then turns them on, each request once." },
+  {
+    description:
+      "Makes a boost's campaign, ad set and ad at its network, paused, then turns them on, each request once.",
+  },
 ) {}
 
 export const PlacementLive = Placement.toLayer(
@@ -78,10 +81,16 @@ export const PlacementLive = Placement.toLayer(
 
     return Effect.fn(function* ({ key: boostId }) {
       const read = boosts.get(boostId);
-      const { ids, end, start, lookUp, settlePending, sent } = callsOf(boostId, `Placement/${boostId}`, { boosts, network, gate });
+      const { ids, end, start, lookUp, settlePending, sent } = callsOf(
+        boostId,
+        `Placement/${boostId}`,
+        { boosts, network, gate },
+      );
       // Sent at most once by the step named, so its id is the step's.
       const fail = (step: string, reason: FailBoost["reason"], code: string | null = null) =>
-        boosts.send(new FailBoost({ boostId, reason, code }), { commandId: ids.once(step, "fail") }).pipe(Effect.as<Next>("Stop"));
+        boosts
+          .send(FailBoost.make({ boostId, reason, code }), { commandId: ids.once(step, "fail") })
+          .pipe(Effect.as<Next>("Stop"));
 
       // Make one object, paused, unless it is made already.
       const make = (step: (typeof creates)[number]) =>
@@ -91,7 +100,12 @@ export const PlacementLive = Placement.toLayer(
           const pending = yield* settlePending(s);
           s = asked(yield* read);
           if (s === undefined) return "Stop" as Next;
-          const current = step.step === "createCampaign" ? s.objects.campaignId : step.step === "createAdSet" ? s.objects.adSetId : s.objects.adId;
+          const current =
+            step.step === "createCampaign"
+              ? s.objects.campaignId
+              : step.step === "createAdSet"
+                ? s.objects.adSetId
+                : s.objects.adId;
           if (current !== null) return "Continue" as Next;
           // A call of this step just settled: unknown waits for the next attempt, absent is made now.
           if (pending !== undefined && pending.outcome._tag === "Unknown") return "Retry" as Next;
@@ -110,8 +124,19 @@ export const PlacementLive = Placement.toLayer(
             if (looked._tag !== "Absent") return yield* end(seq, looked);
           }
           const account = networkAccountOf(s.order.adAccountId);
-          const parentId = step.step === "createAdSet" ? s.objects.campaignId : step.step === "createAd" ? s.objects.adSetId : null;
-          const create = network.create({ networkAccountId: account, adAccountId: s.order.adAccountId, boostId, object: step.object, parentId });
+          const parentId =
+            step.step === "createAdSet"
+              ? s.objects.campaignId
+              : step.step === "createAd"
+                ? s.objects.adSetId
+                : null;
+          const create = network.create({
+            networkAccountId: account,
+            adAccountId: s.order.adAccountId,
+            boostId,
+            object: step.object,
+            parentId,
+          });
           return yield* sent(s, seq, step.step, create, (made) => made.objectId);
         });
 
@@ -125,13 +150,23 @@ export const PlacementLive = Placement.toLayer(
           if (s === undefined) return "Stop" as Next;
           if (pending !== undefined && pending.outcome._tag === "Unknown") return "Retry" as Next;
           const last = lastCallOf(s, step)?.outcome;
-          if (last !== undefined && last !== null && (last._tag === "Done" || last._tag === "Found")) return "Continue" as Next;
+          if (
+            last !== undefined &&
+            last !== null &&
+            (last._tag === "Done" || last._tag === "Found")
+          )
+            return "Continue" as Next;
           const objectId = step === "activateAd" ? s.objects.adId : s.objects.adSetId;
           if (objectId === null) return "Retry" as Next;
           const call = yield* start(s, step);
           if (call._tag === "Stop") return "Stop" as Next;
           const account = networkAccountOf(s.order.adAccountId);
-          const turn = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId, running: true });
+          const turn = network.setRunning({
+            networkAccountId: account,
+            adAccountId: s.order.adAccountId,
+            objectId,
+            running: true,
+          });
           return yield* sent(s, call.seq, step, turn, () => objectId);
         });
 
@@ -141,64 +176,97 @@ export const PlacementLive = Placement.toLayer(
         if (s === undefined) return "Stop" as Next;
         const pending = yield* settlePending(s);
         // A start cut short is settled by what the network says, never sent again in this attempt.
-        if (pending !== undefined) return pending.next === "Continue" ? ("Stop" as Next) : pending.next;
+        if (pending !== undefined)
+          return pending.next === "Continue" ? ("Stop" as Next) : pending.next;
         s = asked(yield* read);
         if (s === undefined || s.objects.campaignId === null) return "Stop" as Next;
         const account = networkAccountOf(s.order.adAccountId);
         const modes = yield* settings.modes;
         const { reply } = yield* activation
-          .send(new StartSpending({ boostId, networkAccountId: account }), { commandId: ids.start(s) })
+          .send(StartSpending.make({ boostId, networkAccountId: account }), {
+            commandId: ids.start(s),
+          })
           .pipe(Effect.provideService(CurrentModes, modes));
         if (reply.call._tag === "Stop") return "Stop" as Next;
         const objectId = s.objects.campaignId;
-        const turn = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId, running: true });
+        const turn = network.setRunning({
+          networkAccountId: account,
+          adAccountId: s.order.adAccountId,
+          objectId,
+          running: true,
+        });
         return yield* sent(s, reply.call.seq, "activateCampaign", turn, () => objectId);
       });
 
       // Hold the post for the boost: publishing then keeps it as it is.
       const hold = (name: string) =>
         Effect.gen(function* () {
-        const s = asked(yield* read);
-        if (s === undefined) return "Stop" as Next;
-        const held = yield* posts
-          .hold({ boostId, workspaceId: s.order.workspaceId, postId: s.order.postId, targetId: s.order.targetId })
-          .pipe(
-            Effect.as<Next>("Continue"),
-            Effect.catchTag("NotPromotable", () => fail(name, "postNotPromotable")),
-            Effect.catchTag("PostsUnavailable", () => Effect.succeed<Next>("Retry")),
-          );
-        return held;
+          const s = asked(yield* read);
+          if (s === undefined) return "Stop" as Next;
+          const held = yield* posts
+            .hold({
+              boostId,
+              workspaceId: s.order.workspaceId,
+              postId: s.order.postId,
+              targetId: s.order.targetId,
+            })
+            .pipe(
+              Effect.as<Next>("Continue"),
+              Effect.catchTags({
+                NotPromotable: () => fail(name, "postNotPromotable"),
+                PostsUnavailable: () => Effect.succeed<Next>("Retry"),
+              }),
+            );
+          return held;
         });
 
       // Read the account from the network now.
       const check = (name: string) =>
         Effect.gen(function* () {
-        const s = asked(yield* read);
-        if (s === undefined) return "Stop" as Next;
-        const account = networkAccountOf(s.order.adAccountId);
-        return yield* gate.serial(account, network.describe({ networkAccountId: account, adAccountId: s.order.adAccountId })).pipe(
-          Effect.flatMap((facts) =>
-            boosts
-              .send(new CheckAccount({ boostId, facts }), { commandId: ids.once(name, "check") })
-              .pipe(
-                Effect.map(({ reply }) => reply.next),
-                // An earlier run checked, reading other facts: the boost answers as its reply did,
-                // still asked (the account passed) or settled (it failed it).
-                Effect.catchTag("CommandIdReused", () => Effect.map(read, (now) => (asked(now) === undefined ? "Stop" : "Continue") as Next)),
+          const s = asked(yield* read);
+          if (s === undefined) return "Stop" as Next;
+          const account = networkAccountOf(s.order.adAccountId);
+          return yield* gate
+            .serial(
+              account,
+              network.describe({ networkAccountId: account, adAccountId: s.order.adAccountId }),
+            )
+            .pipe(
+              Effect.flatMap((facts) =>
+                boosts
+                  .send(CheckAccount.make({ boostId, facts }), {
+                    commandId: ids.once(name, "check"),
+                  })
+                  .pipe(
+                    Effect.map(({ reply }) => reply.next),
+                    // An earlier run checked, reading other facts: the boost answers as its reply did,
+                    // still asked (the account passed) or settled (it failed it).
+                    Effect.catchTag("CommandIdReused", () =>
+                      Effect.map(
+                        read,
+                        (now) => (asked(now) === undefined ? "Stop" : "Continue") as Next,
+                      ),
+                    ),
+                  ),
               ),
-          ),
-          Effect.catchTag("TokenRejected", () => fail(name, "reconnectNeeded")),
-          Effect.catchTag("NetworkUnavailable", () => Effect.succeed<Next>("Retry")),
-          // A read the gate did not take, or lost, changed nothing: tried again later.
-          Effect.catchTag(["NotTaken", "Lost"], () => Effect.succeed<Next>("Retry")),
-          Effect.catchTag("NetworkRefused", (refused) =>
-            refused.kind === "unavailable"
-              ? Effect.succeed<Next>("Retry")
-              : refused.kind === "tokenRejected"
-                ? fail(name, "reconnectNeeded")
-                : fail(name, refused.kind === "accountUnusable" ? "accountUnusable" : "refused", refused.code),
-          ),
-        );
+              Effect.catchTags({
+                TokenRejected: () => fail(name, "reconnectNeeded"),
+                NetworkUnavailable: () => Effect.succeed<Next>("Retry"),
+                // A read the gate did not take, or lost, changed nothing: tried again later.
+                NotTaken: () => Effect.succeed<Next>("Retry"),
+                Lost: () => Effect.succeed<Next>("Retry"),
+                NetworkRefused: (refused) =>
+                  refused.kind === "unavailable"
+                    ? Effect.succeed<Next>("Retry")
+                    : refused.kind === "tokenRejected"
+                      ? fail(name, "reconnectNeeded")
+                      : fail(
+                          name,
+                          refused.kind === "accountUnusable" ? "accountUnusable" : "refused",
+                          refused.code,
+                        ),
+              }),
+            );
         });
 
       // Past the last attempt: hold the campaign paused if it was ever told to run, then fail.
@@ -218,7 +286,12 @@ export const PlacementLive = Placement.toLayer(
         const call = yield* start(s, "pause");
         if (call._tag === "Stop") return;
         const account = networkAccountOf(s.order.adAccountId);
-        const pause = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: false });
+        const pause = network.setRunning({
+          networkAccountId: account,
+          adAccountId: s.order.adAccountId,
+          objectId: campaignId,
+          running: false,
+        });
         yield* sent(s, call.seq, "pause", pause, () => campaignId);
       });
 
@@ -231,7 +304,9 @@ export const PlacementLive = Placement.toLayer(
           name,
           success: Next,
           execute: execute.pipe(
-            Effect.catchTag("CommandIdReused", () => execute.pipe(Effect.catchTag("CommandIdReused", () => Effect.succeed<Next>("Retry")))),
+            Effect.catchTag("CommandIdReused", () =>
+              execute.pipe(Effect.catchTag("CommandIdReused", () => Effect.succeed<Next>("Retry"))),
+            ),
           ),
         });
 
@@ -256,7 +331,11 @@ export const PlacementLive = Placement.toLayer(
         if (next === "Stop") return;
         const delay = retryDelays[n - 1];
         if (delay === undefined) break;
-        yield* DurableClock.sleep({ name: `retry/${n}`, duration: delay, inMemoryThreshold: Duration.zero });
+        yield* DurableClock.sleep({
+          name: `retry/${n}`,
+          duration: delay,
+          inMemoryThreshold: Duration.zero,
+        });
       }
       yield* Activity.make({
         name: "give-up",

@@ -88,4 +88,5 @@ export const wantsEmail = (email: Email, kind: Kind): boolean => {
  * every post the broken social account held.
  */
 export const emailedTo = (email: Email, kind: Kind, mayReconnect: boolean): boolean =>
-  !(awaitsReconnect(kind) && mayReconnect && email.socialAccountReconnect) && wantsEmail(email, kind);
+  !(awaitsReconnect(kind) && mayReconnect && email.socialAccountReconnect) &&
+  wantsEmail(email, kind);

@@ -1,11 +1,11 @@
-import type { BoostId } from "peal-domain-ads/Boost/Boost.id";
-import type { Objects, Order } from "peal-domain-ads/Boost/BoostState";
-import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
-import { NetworkUnavailable } from "peal-domain-ads/Placement/NetworkErrors";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { BoostId } from "peal-domain-ads/Boost/Boost.id";
+import type { Objects, Order } from "peal-domain-ads/Boost/BoostState";
+import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
+import { NetworkUnavailable } from "peal-domain-ads/Placement/NetworkErrors";
 
 /** The post a boost's ad shows, as its platform names it. */
 export interface Promoted {
@@ -44,7 +44,10 @@ export class PromotedPosts extends Context.Service<
 >()("Peal/Ads/PromotedPosts") {}
 
 /** No publishing to ask: every ad is refused, nothing sent (a host without publishing, the fake network's tests). */
-export const NoPromotedPosts = Layer.succeed(PromotedPosts, PromotedPosts.of({ of: () => Effect.succeed(null) }));
+export const NoPromotedPosts = Layer.succeed(
+  PromotedPosts,
+  PromotedPosts.of({ of: () => Effect.succeed(null) }),
+);
 
 type Internal = typeof AdsInternalApi.Client.Service;
 
@@ -65,7 +68,7 @@ export class Placings extends Context.Service<
   }
 >()("Peal/Ads/Placings") {}
 
-const notYet = new NetworkUnavailable({ code: "boostNotReadable", retryAfterMillis: null });
+const notYet = NetworkUnavailable.make({ code: "boostNotReadable", retryAfterMillis: null });
 
 /** An empty port: one per build, as Layers are shared by reference. */
 export const PlacingsSlot = Layer.effect(
@@ -77,10 +80,17 @@ export const PlacingsSlot = Layer.effect(
       of: (boostId) =>
         Effect.gen(function* () {
           const internal = yield* Deferred.await(client);
-          const state = yield* internal.Placing.get(boostId, { atLeast: [] }).pipe(Effect.mapError(() => notYet));
+          const state = yield* internal.Placing.get(boostId, { atLeast: [] }).pipe(
+            Effect.mapError(() => notYet),
+          );
           if (state === null || state._tag !== "Asked") return yield* notYet;
           const post = yield* promoted.of(state.order);
-          const placed: Placed = { order: state.order, objects: state.objects, specialAdCategory: "none", post };
+          const placed: Placed = {
+            order: state.order,
+            objects: state.objects,
+            specialAdCategory: "none",
+            post,
+          };
           return placed;
         }),
       fill: (internal) => Deferred.succeed(client, internal).pipe(Effect.asVoid),

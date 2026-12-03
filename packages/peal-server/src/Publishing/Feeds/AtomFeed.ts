@@ -10,7 +10,8 @@ export const atomNamespace = "http://www.w3.org/2005/Atom";
 
 const childOf = (element: XmlElement, name: string) => childNamed(element, name, atomNamespace);
 
-const nonEmpty = (text: string) => (text.trim().length === 0 ? Option.none() : Option.some(text.trim()));
+const nonEmpty = (text: string) =>
+  text.trim().length === 0 ? Option.none() : Option.some(text.trim());
 
 interface TextConstruct {
   readonly isText: boolean;
@@ -53,7 +54,9 @@ const entryOf = (entry: XmlElement): RawItem => {
     links.find(
       (link) =>
         relOf(link) === "enclosure" &&
-        Option.exists(attributeOf(link, "type"), (type) => type.trim().toLowerCase().startsWith("image/")),
+        Option.exists(attributeOf(link, "type"), (type) =>
+          type.trim().toLowerCase().startsWith("image/"),
+        ),
     ),
   ).pipe(Option.flatMap((link) => attributeOf(link, "href")));
   const summary = childOf(entry, "summary").pipe(

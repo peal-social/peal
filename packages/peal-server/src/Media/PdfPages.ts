@@ -1,17 +1,9 @@
 import { promisify } from "node:util";
 import { inflate } from "node:zlib";
-
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
-import {
-  afterLineEnd,
-  bytesOf,
-  find,
-  nextToken,
-  startsAt,
-} from "./PdfSyntax.ts";
+import { afterLineEnd, bytesOf, find, nextToken, startsAt } from "./PdfSyntax.ts";
 
 const inflated = promisify(inflate);
 
@@ -77,12 +69,7 @@ const direct = (first: string, words: number): Option.Option<number> =>
 
 // The dictionary with one more of its keys read. `first` is the first word
 // of the key's value, and `words` how many it has.
-const withKey = (
-  dictionary: Dictionary,
-  key: string,
-  first: string,
-  words: number
-): Dictionary => {
+const withKey = (dictionary: Dictionary, key: string, first: string, words: number): Dictionary => {
   if (key === "/Type") {
     return { ...dictionary, type: words === 1 ? first : "" };
   }
@@ -117,10 +104,7 @@ interface Keys {
 const noKeys: Keys = { dictionary: noDictionary, first: "", key: "", words: 0 };
 
 // The keys once the one being read is over, and `next` starts.
-const settled = (
-  { dictionary, first, key, words }: Keys,
-  next: string
-): Keys => ({
+const settled = ({ dictionary, first, key, words }: Keys, next: string): Keys => ({
   dictionary: key === "" ? dictionary : withKey(dictionary, key, first, words),
   first: "",
   key: next,
@@ -134,9 +118,7 @@ const valued = (keys: Keys, text: string): Keys => ({
 });
 
 const named = (keys: Keys, text: string): Keys =>
-  keys.key !== "" && keys.words === 0
-    ? settled(valued(keys, text), "")
-    : settled(keys, text);
+  keys.key !== "" && keys.words === 0 ? settled(valued(keys, text), "") : settled(keys, text);
 
 type TokenKind = ReturnType<typeof nextToken>["kind"];
 
@@ -166,7 +148,7 @@ interface ReadDictionary {
 // what cannot be read through.
 const readDictionary = function* readDictionary(
   bytes: Uint8Array,
-  start: number
+  start: number,
 ): Generator<undefined, ReadDictionary> {
   let keys = noKeys;
   let at = start + 2;
@@ -207,14 +189,14 @@ const readDictionary = function* readDictionary(
 const findSliced = function* findSliced(
   bytes: Uint8Array,
   sequence: readonly number[],
-  from: number
+  from: number,
 ): Generator<undefined, number> {
   for (let start = from; start < bytes.length; start += sliceBytes) {
     const found = find(
       bytes,
       sequence,
       start,
-      Math.min(bytes.length, start + sliceBytes + sequence.length - 1)
+      Math.min(bytes.length, start + sliceBytes + sequence.length - 1),
     );
 
     if (found !== -1) {
@@ -232,18 +214,14 @@ const findSliced = function* findSliced(
 const streamEnd = function* streamEnd(
   bytes: Uint8Array,
   start: number,
-  length: Option.Option<number>
+  length: Option.Option<number>,
 ): Generator<undefined, number> {
   const told = length.pipe(
     Option.map((bytesLong) => start + bytesLong),
-    Option.filter((end) =>
-      startsAt(bytes, afterLineEnd(bytes, end), endStreamKeyword)
-    )
+    Option.filter((end) => startsAt(bytes, afterLineEnd(bytes, end), endStreamKeyword)),
   );
 
-  return Option.isSome(told)
-    ? told.value
-    : yield* findSliced(bytes, endStreamKeyword, start);
+  return Option.isSome(told) ? told.value : yield* findSliced(bytes, endStreamKeyword, start);
 };
 
 /** An object stream's bytes, still compressed, and where they are. */
@@ -269,10 +247,7 @@ interface Scan {
 }
 
 // A page tree's root is the node of type Pages that has no parent.
-const rootOf = (
-  dictionary: Dictionary,
-  offset: number
-): Option.Option<PageTreeRoot> =>
+const rootOf = (dictionary: Dictionary, offset: number): Option.Option<PageTreeRoot> =>
   dictionary.type === "/Pages" && !dictionary.parented
     ? Option.some({ count: dictionary.count, offset })
     : Option.none();
@@ -281,17 +256,16 @@ const rootOf = (
 // the last root is the one its readers follow.
 const later = (
   one: Option.Option<PageTreeRoot>,
-  other: Option.Option<PageTreeRoot>
+  other: Option.Option<PageTreeRoot>,
 ): Option.Option<PageTreeRoot> =>
-  Option.isSome(one) &&
-  (Option.isNone(other) || one.value.offset >= other.value.offset)
+  Option.isSome(one) && (Option.isNone(other) || one.value.offset >= other.value.offset)
     ? one
     : other;
 
 const objectStreamOf = (
   dictionary: Dictionary,
   body: Uint8Array,
-  offset: number
+  offset: number,
 ): ObjectStream => ({
   body,
   inflates: !dictionary.filtered || dictionary.filter === "/FlateDecode",
@@ -306,7 +280,7 @@ const objectStreamOf = (
 const scan = function* scan(
   bytes: Uint8Array,
   offset: number,
-  inFile: boolean
+  inFile: boolean,
 ): Generator<undefined, Scan> {
   const streams: ObjectStream[] = [];
   let root = Option.none<PageTreeRoot>();
@@ -343,9 +317,7 @@ const scan = function* scan(
       }
 
       if (last.value.type === "/ObjStm") {
-        streams.push(
-          objectStreamOf(last.value, bytes.subarray(start, end), start)
-        );
+        streams.push(objectStreamOf(last.value, bytes.subarray(start, end), start));
         complete = streams.length <= maxObjectStreams;
       }
 
@@ -385,7 +357,7 @@ const plainOf = (stream: ObjectStream, room: number) =>
         async () =>
           await inflated(stream.body, {
             maxOutputLength: Math.min(maxInflatedStream, room),
-          })
+          }),
       ).pipe(Effect.option)
     : Effect.succeedNone;
 
@@ -411,9 +383,7 @@ const plainOf = (stream: ObjectStream, room: number) =>
  * the count can stop waiting, and the process answers its other requests
  * meanwhile. Inflating runs off the main thread, one stream at a time.
  */
-export const countPdfPages = (
-  bytes: Uint8Array
-): Effect.Effect<Option.Option<number>> =>
+export const countPdfPages = (bytes: Uint8Array): Effect.Effect<Option.Option<number>> =>
   Effect.gen(function* counting() {
     const outer = yield* sliced(scan(bytes, 0, true));
 

@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 import { AssetNotFound } from "./AssetNotFound.rejection.ts";
 import { Holder } from "./Holder.ts";
 import { Key } from "./Key.ts";

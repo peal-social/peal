@@ -20,5 +20,8 @@ export class DeleteConversation extends Domain.Command(
     rejects: [MissingPermission, PersonRequired, ConversationNotFound],
     reply: Summary,
   },
-  { description: "Deletes one of your conversations, its messages and the agent's transcript. Needs assistant:use, in your own session." },
+  {
+    description:
+      "Deletes one of your conversations, its messages and the agent's transcript. Needs assistant:use, in your own session.",
+  },
 ) {}

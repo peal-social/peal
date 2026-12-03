@@ -34,6 +34,6 @@ server's signed delivery by `packages/peal-server/test/PublicWebhooks.test.ts`.
 
 ## The SDK
 
-`@distilled.cloud/n8n` comes from distilled's registry, pinned by commit
-like every distilled package, and moves with them
-(`scripts/upstream-builds.ts`). Never pin a pull request's build of it.
+`@distilled.cloud/n8n` is an npm release, at the version every distilled
+package is pinned to, and moves with them (Dependabot's `alchemy-effect`
+group). Never pin a pull request's build of it.

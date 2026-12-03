@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { FreeStudio } from "./FreeStudio.command.ts";
 import { ForgetBrief } from "./ForgetBrief.rewrite.ts";
+import { FreeStudio } from "./FreeStudio.command.ts";
 import { Generation } from "./Generation.aggregate.ts";
 import { GenerationEnded } from "./GenerationEnded.event.ts";
 import { Notices } from "./Notices.external.ts";
@@ -26,13 +26,19 @@ export const AftermathLive = Aftermath.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const generation = yield* generations.get(source);
       if (generation._tag !== "Ended") return;
-      yield* studios.send(
-        new FreeStudio({ workspaceId: generation.workspaceId, generationId: source.id, kind: generation.kind }),
-        { commandId: `free:${source.id}` },
-      ).pipe(
-        // The id was applied before, with what the generation was then: done.
-        Effect.catchTag("CommandIdReused", () => Effect.void),
-      );
+      yield* studios
+        .send(
+          FreeStudio.make({
+            workspaceId: generation.workspaceId,
+            generationId: source.id,
+            kind: generation.kind,
+          }),
+          { commandId: `free:${source.id}` },
+        )
+        .pipe(
+          // The id was applied before, with what the generation was then: done.
+          Effect.catchTag("CommandIdReused", () => Effect.void),
+        );
       yield* notices.tell({
         key: `generation:${source.id}`,
         workspaceId: generation.workspaceId,
@@ -42,7 +48,7 @@ export const AftermathLive = Aftermath.toLayer(
         ending: event.ending,
       });
       yield* generations
-        .rewrite(source, new ForgetBrief(), { rewriteId: `forget:${source.id}` })
+        .rewrite(source, ForgetBrief.make(), { rewriteId: `forget:${source.id}` })
         .pipe(Effect.orDie);
     });
   }),

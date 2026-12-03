@@ -16,5 +16,8 @@ export class InternalApi extends Domain.Api(
     streams: [],
     queries: [],
   },
-  { description: "Articles as the server reaches them, in process: what to send, files deleted, erasure." },
+  {
+    description:
+      "Articles as the server reaches them, in process: what to send, files deleted, erasure.",
+  },
 ) {}

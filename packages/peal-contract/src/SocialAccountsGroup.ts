@@ -28,7 +28,12 @@ export const minConnectLinkHours = 1;
 export const maxConnectLinkHours = 720;
 export const defaultConnectLinkHours = 168;
 
-export const SocialAccountStatusSchema = Schema.Literals(["pending", "active", "reconnectNeeded", "disabled"]).annotate({
+export const SocialAccountStatusSchema = Schema.Literals([
+  "pending",
+  "active",
+  "reconnectNeeded",
+  "disabled",
+]).annotate({
   identifier: "SocialAccountStatus",
   description:
     "`pending` while its sign-in is being admitted, `active`, `reconnectNeeded` once its token stopped working, `disabled` while turned off.",
@@ -48,7 +53,9 @@ const socialAccountFields = {
   status: SocialAccountStatusSchema,
 };
 
-export const SocialAccountSchema = Schema.Struct(socialAccountFields).annotate({ identifier: "SocialAccount" });
+export const SocialAccountSchema = Schema.Struct(socialAccountFields).annotate({
+  identifier: "SocialAccount",
+});
 
 export const SocialAccountDetailsSchema = Schema.Struct({
   ...socialAccountFields,
@@ -62,14 +69,18 @@ export const SocialAccountDetailsSchema = Schema.Struct({
 export const SocialAccountPageSchema = pageOf(SocialAccountSchema, "SocialAccountPage");
 
 export const RenameSchema = Schema.Struct({
-  label: Schema.NullOr(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))).annotate({
+  label: Schema.NullOr(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+  ).annotate({
     description: "The name the workspace calls the social account by; null takes it back.",
   }),
 }).annotate({ identifier: "SocialAccountRename" });
 
 const socialAccountId = { socialAccountId: Schema.String };
 const accountErrors = [...workspaceErrors, SocialAccountNotFound];
-const accountsDocs = OpenApi.annotations({ externalDocs: docsLink("/guides/channels", "Social accounts") });
+const accountsDocs = OpenApi.annotations({
+  externalDocs: docsLink("/guides/channels", "Social accounts"),
+});
 
 export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
   .add(
@@ -159,7 +170,12 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
   .annotateMerge(accountsDocs)
   .prefix("/api/v1/social-accounts") {}
 
-export const ConnectLinkStatusSchema = Schema.Literals(["pending", "completed", "revoked", "expired"]).annotate({
+export const ConnectLinkStatusSchema = Schema.Literals([
+  "pending",
+  "completed",
+  "revoked",
+  "expired",
+]).annotate({
   identifier: "ConnectLinkStatus",
 });
 
@@ -182,17 +198,19 @@ export const NewConnectLinkSchema = Schema.Struct({
   /** The platforms whose accounts the link connects, one each. */
   platforms: Schema.NonEmptyArray(Schema.String),
   /** A social account to connect again instead, as when its token stopped working. */
-  socialAccountId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  socialAccountId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   /** How the platform's account signs in where it offers several ways (`linkedinPage`). */
-  login: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  login: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   hours: Schema.optionalKey(
-    Schema.Int.check(Schema.isBetween({ minimum: minConnectLinkHours, maximum: maxConnectLinkHours })).annotate({
+    Schema.Int.check(
+      Schema.isBetween({ minimum: minConnectLinkHours, maximum: maxConnectLinkHours }),
+    ).annotate({
       description: `How long the link can be used, ${minConnectLinkHours} to ${maxConnectLinkHours} hours; ${defaultConnectLinkHours} (a week) by default.`,
     }),
   ),
   /** Where the link's page sends its holder once done: an address the server trusts. */
-  returnUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  locale: Schema.optionalKey(Schema.NullOr(Schema.Literals(["en", "fr"]))),
+  returnUrl: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  locale: Schema.Literals(["en", "fr"]).pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "NewConnectLink" });
 
 export const CreatedConnectLinkSchema = Schema.Struct({
@@ -208,7 +226,9 @@ export class ConnectLinksGroup extends HttpApiGroup.make("connectLinks")
   .add(
     HttpApiEndpoint.get("list", "/", {
       headers: workspaceHeaders,
-      success: Schema.Struct({ items: Schema.Array(ConnectLinkSchema) }).annotate({ identifier: "ConnectLinkList" }),
+      success: Schema.Struct({ items: Schema.Array(ConnectLinkSchema) }).annotate({
+        identifier: "ConnectLinkList",
+      }),
       error: workspaceErrors,
     }).annotateMerge(
       OpenApi.annotations({

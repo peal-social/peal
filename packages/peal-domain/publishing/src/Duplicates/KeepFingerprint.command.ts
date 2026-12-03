@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { FingerprintKept } from "./FingerprintKept.event.ts";
 
 /**
@@ -12,8 +12,16 @@ import { FingerprintKept } from "./FingerprintKept.event.ts";
 export class KeepFingerprint extends Domain.Command(
   "KeepFingerprint",
   {
-    input: { socialAccountId: SocialAccountId, postId: PostId, digest: Schema.String, at: Schema.DateTimeUtc },
+    input: {
+      socialAccountId: SocialAccountId,
+      postId: PostId,
+      digest: Schema.String,
+      at: Schema.DateTimeUtc,
+    },
     events: [FingerprintKept],
   },
-  { description: "Remembers what a post sends to a social account and when, for the duplicate refusal." },
+  {
+    description:
+      "Remembers what a post sends to a social account and when, for the duplicate refusal.",
+  },
 ) {}

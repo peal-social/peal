@@ -26,4 +26,7 @@ export const AccountFactsValue = Schema.Union([
 export type AccountFactsValue = typeof AccountFactsValue.Type;
 
 /** The facts `AccountLookup` read for the command's social account. */
-export class AccountFacts extends Domain.RequestContext<AccountFacts>()("Peal/Inbox/AccountFacts", AccountFactsValue) {}
+export class AccountFacts extends Domain.RequestContext<AccountFacts>()(
+  "Peal/Inbox/AccountFacts",
+  AccountFactsValue,
+) {}

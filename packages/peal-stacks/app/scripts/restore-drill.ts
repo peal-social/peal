@@ -27,9 +27,10 @@ import * as Schema from "effect/Schema";
 
 const ContainerSpecSchema = Schema.Struct({
   Image: Schema.String,
-  Env: Schema.optional(Schema.Array(Schema.String)),
-  Mounts: Schema.optional(
-    Schema.Array(Schema.Struct({ Source: Schema.optional(Schema.String), Target: Schema.String })),
+  Env: Schema.String.pipe(Schema.Array, Schema.optional),
+  Mounts: Schema.Struct({ Source: Schema.optional(Schema.String), Target: Schema.String }).pipe(
+    Schema.Array,
+    Schema.optional,
   ),
 });
 
@@ -50,10 +51,17 @@ if (stage === undefined || stage.startsWith("--")) {
 }
 const contextAt = argv.indexOf("--context");
 const context = contextAt === -1 ? undefined : argv[contextAt + 1];
-const docker = (args: ReadonlyArray<string>) => [...(context === undefined ? [] : ["--context", context]), ...args];
+const docker = (args: ReadonlyArray<string>) => [
+  ...(context === undefined ? [] : ["--context", context]),
+  ...args,
+];
 
 const run = (args: ReadonlyArray<string>, timeoutMs = 60_000): string =>
-  execFileSync("docker", docker(args), { encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "pipe"] });
+  execFileSync("docker", docker(args), {
+    encoding: "utf8",
+    timeout: timeoutMs,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
 
 /** The stage's swarm service whose Alchemy id is `id`, by the labels Alchemy puts on it. */
 const serviceOf = (id: string) => {
@@ -103,9 +111,24 @@ const liveContainer = run([
 ])
   .split("\n")
   .find((id) => id !== "");
-if (liveContainer === undefined) throw new Error("The stage's Postgres has no running container on this engine.");
+if (liveContainer === undefined)
+  throw new Error("The stage's Postgres has no running container on this engine.");
 const live = parseCounts(
-  run(["exec", "--user", "postgres", liveContainer, "psql", "--no-psqlrc", "-At", "-U", "peal", "-d", "peal", "-c", countsQuery]),
+  run([
+    "exec",
+    "--user",
+    "postgres",
+    liveContainer,
+    "psql",
+    "--no-psqlrc",
+    "-At",
+    "-U",
+    "peal",
+    "-d",
+    "peal",
+    "-c",
+    countsQuery,
+  ]),
 );
 
 const drill = `
@@ -162,7 +185,8 @@ try {
     console.log(
       `live: ${live.migrations} migrations, ${live.messages} messages; restored: ${restored.migrations} migrations, ${restored.messages} messages`,
     );
-    const passed = restored.migrations === live.migrations && restored.migrations > 0 && restored.messages > 0;
+    const passed =
+      restored.migrations === live.migrations && restored.migrations > 0 && restored.messages > 0;
     console.log(passed ? "The drill passed." : "The drill failed: the restored database differs.");
     if (!passed) process.exitCode = 1;
   }

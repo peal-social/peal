@@ -2,14 +2,14 @@ import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { DeliveryCreated } from "../src/Delivery/CreateDelivery.command.ts";
+import { DeliveryResent } from "../src/Delivery/DeliveryResent.event.ts";
 import { InvalidCursor, List } from "../src/Delivery/List.query.ts";
 import { AttemptRecorded } from "../src/Delivery/RecordAttempt.command.ts";
-import { DeliveryResent } from "../src/Delivery/DeliveryResent.event.ts";
 import { ResendDelivery } from "../src/Delivery/ResendDelivery.command.ts";
-import { EndpointDisabled, EndpointFailing } from "../src/Endpoint/ReportAttempt.command.ts";
 import { EndpointListed } from "../src/Endpoint/EndpointListed.event.ts";
-import { EraseWebhooks, WebhooksErased } from "../src/Endpoint/EraseWebhooks.command.ts";
 import { Endpoints } from "../src/Endpoint/Endpoints.view.ts";
+import { EraseWebhooks, WebhooksErased } from "../src/Endpoint/EraseWebhooks.command.ts";
+import { EndpointDisabled, EndpointFailing } from "../src/Endpoint/ReportAttempt.command.ts";
 import { EventId } from "../src/Event/Event.id.ts";
 import { EventPublished } from "../src/Event/PublishEvent.command.ts";
 import { type Outcome, Receivers } from "../src/Receivers.external.ts";
@@ -47,14 +47,30 @@ const delivered = [
   Story.when(publish()),
   Story.then(
     event1,
-    new EventPublished({ workspaceId: ws, occurredAt: at(t0), resourceId: postId, payload: published, sample: false, endpointIds: [ep1] }),
+    EventPublished.make({
+      workspaceId: ws,
+      occurredAt: at(t0),
+      resourceId: postId,
+      payload: published,
+      sample: false,
+      endpointIds: [ep1],
+    }),
   ),
-  Story.then(delivery1, new DeliveryCreated({ workspaceId: ws, endpointId: ep1, eventId: evt1, type: "post.published", resourceId: postId })),
+  Story.then(
+    delivery1,
+    DeliveryCreated.make({
+      workspaceId: ws,
+      endpointId: ep1,
+      eventId: evt1,
+      type: "post.published",
+      resourceId: postId,
+    }),
+  ),
   Story.call(Receivers.send, { eventId: evt1 }),
   Story.succeed(Receivers.send, { at: at(t0), durationMs: 75, outcome: ok }),
   Story.then(
     delivery1,
-    new AttemptRecorded({
+    AttemptRecorded.make({
       attempt: { run: 1, number: 1, at: at(t0), durationMs: 75, outcome: ok },
       status: { _tag: "Succeeded", at: at(t0) },
     }),
@@ -80,7 +96,9 @@ describe("the delivery log", () => {
         },
       ]),
       Story.query(List, { status: "failed" }, []),
-      Story.query(List, { endpointId: ep1, type: "post.published", resourceId: postId }, [{ deliveryId: deliveryId1 }]),
+      Story.query(List, { endpointId: ep1, type: "post.published", resourceId: postId }, [
+        { deliveryId: deliveryId1 },
+      ]),
     ),
   );
 
@@ -91,23 +109,49 @@ describe("the delivery log", () => {
       Story.when(publish()),
       Story.then(
         event1,
-        new EventPublished({ workspaceId: ws, occurredAt: at(t0), resourceId: postId, payload: published, sample: false, endpointIds: [ep1] }),
+        EventPublished.make({
+          workspaceId: ws,
+          occurredAt: at(t0),
+          resourceId: postId,
+          payload: published,
+          sample: false,
+          endpointIds: [ep1],
+        }),
       ),
-      Story.then(delivery1, new DeliveryCreated({ workspaceId: ws, endpointId: ep1, eventId: evt1, type: "post.published", resourceId: postId })),
+      Story.then(
+        delivery1,
+        DeliveryCreated.make({
+          workspaceId: ws,
+          endpointId: ep1,
+          eventId: evt1,
+          type: "post.published",
+          resourceId: postId,
+        }),
+      ),
       Story.call(Receivers.send, { eventId: evt1 }),
       Story.succeed(Receivers.send, { at: at(t0), durationMs: 75, outcome: gone }),
       Story.then(
         delivery1,
-        new AttemptRecorded({
+        AttemptRecorded.make({
           attempt: { run: 1, number: 1, at: at(t0), durationMs: 75, outcome: gone },
           status: { _tag: "Failed", at: at(t0), reason: "gone" },
         }),
       ),
-      Story.then(endpoint1, new EndpointDisabled({ workspaceId: ws, reason: "gone", at: at(t0) })),
-      Story.then(roster, new EndpointListed({ endpointId: ep1, listing: listing({ status: { _tag: "Disabled", reason: "gone", at: at(t0) } }) })),
+      Story.then(endpoint1, EndpointDisabled.make({ workspaceId: ws, reason: "gone", at: at(t0) })),
+      Story.then(
+        roster,
+        EndpointListed.make({
+          endpointId: ep1,
+          listing: listing({ status: { _tag: "Disabled", reason: "gone", at: at(t0) } }),
+        }),
+      ),
       as(reader),
       Story.query(List, {}, [
-        { status: "failed", reason: "gone", attempts: [{ run: 1, number: 1, at: at(t0), durationMs: 75, outcome: gone }] },
+        {
+          status: "failed",
+          reason: "gone",
+          attempts: [{ run: 1, number: 1, at: at(t0), durationMs: 75, outcome: gone }],
+        },
       ]),
     ),
   );
@@ -117,11 +161,21 @@ describe("the delivery log", () => {
   );
 
   it.effect("the log is not read without webhooks:read", () =>
-    story(...delivered, as([]), Story.query(List, {}), Story.rejected(new MissingPermission({ permission: "webhooks:read" }))),
+    story(
+      ...delivered,
+      as([]),
+      Story.query(List, {}),
+      Story.rejected(MissingPermission.make({ permission: "webhooks:read" })),
+    ),
   );
 
   it.effect("a cursor this log never gave is refused", () =>
-    story(...delivered, as(reader), Story.query(List, {}, undefined, { after: "not-a-cursor" }), Story.rejected(new InvalidCursor())),
+    story(
+      ...delivered,
+      as(reader),
+      Story.query(List, {}, undefined, { after: "not-a-cursor" }),
+      Story.rejected(InvalidCursor.make()),
+    ),
   );
 
   it.effect("pages follow each other, newest first", () =>
@@ -129,14 +183,29 @@ describe("the delivery log", () => {
       ...delivered,
       as(manager),
       Story.clock("2026-12-01T09:00:00.000Z"),
-      Story.when(new ResendDelivery({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws })),
-      Story.then(delivery1, new DeliveryResent({ deliveryId: deliveryId1, run: 2, delayMillis: 0 })),
-      Story.call(Receivers.send, { eventId: evt1 }),
-      Story.succeed(Receivers.send, { at: at("2026-12-01T09:00:00.000Z"), durationMs: 20, outcome: failed }),
+      Story.when(
+        ResendDelivery.make({ deliveryId: deliveryId1, endpointId: ep1, workspaceId: ws }),
+      ),
       Story.then(
         delivery1,
-        new AttemptRecorded({
-          attempt: { run: 2, number: 1, at: at("2026-12-01T09:00:00.000Z"), durationMs: 20, outcome: failed },
+        DeliveryResent.make({ deliveryId: deliveryId1, run: 2, delayMillis: 0 }),
+      ),
+      Story.call(Receivers.send, { eventId: evt1 }),
+      Story.succeed(Receivers.send, {
+        at: at("2026-12-01T09:00:00.000Z"),
+        durationMs: 20,
+        outcome: failed,
+      }),
+      Story.then(
+        delivery1,
+        AttemptRecorded.make({
+          attempt: {
+            run: 2,
+            number: 1,
+            at: at("2026-12-01T09:00:00.000Z"),
+            durationMs: 20,
+            outcome: failed,
+          },
           status: {
             _tag: "Pending",
             nextAttemptAt: at("2026-12-01T09:00:05.000Z"),
@@ -144,26 +213,33 @@ describe("the delivery log", () => {
           },
         }),
       ),
-      Story.then(endpoint1, new EndpointFailing({ since: at("2026-12-01T09:00:00.000Z") })),
+      Story.then(endpoint1, EndpointFailing.make({ since: at("2026-12-01T09:00:00.000Z") })),
       Story.query(List, {}, [{ deliveryId: deliveryId1, run: 2, status: "pending" }]),
     ),
   );
 });
 
 describe("retention", () => {
-  it.effect("a delivery and its event leave the log 30 days after the delivery's last run started", () =>
-    story(
-      ...delivered,
-      Story.advance("30 days"),
-      Story.state(delivery1, { _tag: "Absent" }),
-      Story.state(event1, { _tag: "Absent" }),
-      as(reader),
-      Story.query(List, {}, []),
-    ),
+  it.effect(
+    "a delivery and its event leave the log 30 days after the delivery's last run started",
+    () =>
+      story(
+        ...delivered,
+        Story.advance("30 days"),
+        Story.state(delivery1, { _tag: "Absent" }),
+        Story.state(event1, { _tag: "Absent" }),
+        as(reader),
+        Story.query(List, {}, []),
+      ),
   );
 
   it.effect("nothing leaves before", () =>
-    story(...delivered, Story.advance("29 days"), Story.state(delivery1, { _tag: "Open" }), Story.state(event1, { _tag: "Published" })),
+    story(
+      ...delivered,
+      Story.advance("29 days"),
+      Story.state(delivery1, { _tag: "Open" }),
+      Story.state(event1, { _tag: "Published" }),
+    ),
   );
 });
 
@@ -171,8 +247,8 @@ describe("erasing a workspace", () => {
   it.effect("its endpoints, their secrets, its deliveries and their events are removed", () =>
     story(
       ...delivered,
-      Story.when(new EraseWebhooks({ workspaceId: ws })),
-      Story.then(roster, new WebhooksErased({ endpointIds: [ep1] })),
+      Story.when(EraseWebhooks.make({ workspaceId: ws })),
+      Story.then(roster, WebhooksErased.make({ endpointIds: [ep1] })),
       Story.call(Secrets.discard, { endpointId: ep1 }),
       Story.succeed(Secrets.discard, {}),
       Story.state(endpoint1, { _tag: "Absent" }),
@@ -187,4 +263,3 @@ describe("erasing a workspace", () => {
     ),
   );
 });
-

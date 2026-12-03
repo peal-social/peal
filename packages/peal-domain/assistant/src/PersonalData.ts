@@ -18,7 +18,10 @@ export const DayUsage = Schema.Struct({
 export type DayUsage = typeof DayUsage.Type;
 
 /** A workspace's assistant usage, day by day, newest first. */
-export const WorkspaceUsage = Schema.Struct({ workspaceId: WorkspaceId, days: Schema.Array(DayUsage) });
+export const WorkspaceUsage = Schema.Struct({
+  workspaceId: WorkspaceId,
+  days: Schema.Array(DayUsage),
+});
 export type WorkspaceUsage = typeof WorkspaceUsage.Type;
 
 /** How many days back a copy reads the usage: what the days' counts are useful for. */
@@ -54,4 +57,7 @@ export class PersonalData extends Context.Service<
 
 /** Over usage held in memory, for stories and tests. */
 export const memoryPersonalData = (read: ReadonlyArray<WorkspaceUsage>) =>
-  Layer.succeed(PersonalData, PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }));
+  Layer.succeed(
+    PersonalData,
+    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }),
+  );

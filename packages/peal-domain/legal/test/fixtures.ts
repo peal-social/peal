@@ -8,7 +8,13 @@ import * as Layer from "effect/Layer";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryHoldIndex } from "../src/Hold/HoldIndex.ts";
-import { Identifiers, Identity, Payments, accountSubject, identitySubject } from "../src/Hold/Identification.ts";
+import {
+  Identifiers,
+  Identity,
+  Payments,
+  accountSubject,
+  identitySubject,
+} from "../src/Hold/Identification.ts";
 import { HoldPlaced, PlaceHold } from "../src/Hold/PlaceHold.command.ts";
 import type { Connection } from "../src/Journal/Connection.ts";
 import { memoryJournal } from "../src/Journal/Journal.ts";
@@ -49,7 +55,9 @@ export const at = (iso: string) => {
 /** The model in memory, with a journal holding `lines`: what the middleware wrote. */
 export const storyWith = (lines: Map<string, Connection> = new Map()) =>
   Story.make(Legal, {
-    layer: LegalHandlers.pipe(Layer.provide(Layer.mergeAll(MemoryHoldIndex, memoryJournal(lines), MemoryRequestIndex))),
+    layer: LegalHandlers.pipe(
+      Layer.provide(Layer.mergeAll(MemoryHoldIndex, memoryJournal(lines), MemoryRequestIndex)),
+    ),
   });
 
 /** A journal holding these connections. */
@@ -72,7 +80,7 @@ export const connection = (id: string, at: string, over: Partial<Connection> = {
 
 /** The access model's closure, holding Sam's account as closed at `closedAt`. */
 export const placeHold = (closedAt: string, userId: UserId = sam) =>
-  new PlaceHold({
+  PlaceHold.make({
     userId,
     closedAt: DateTime.makeUnsafe(closedAt),
     identity: Identity.plain(identitySubject(userId), samIdentity),
@@ -82,7 +90,7 @@ export const placeHold = (closedAt: string, userId: UserId = sam) =>
 
 /** The hold that records, sealed by the story's Vault. */
 export const holdPlaced = (closedAt: string, userId: UserId = sam) =>
-  new HoldPlaced({
+  HoldPlaced.make({
     closedAt: DateTime.makeUnsafe(closedAt),
     identity: Domain.sealedInTest(Identity, identitySubject(userId), samIdentity),
     identifiers: Domain.sealedInTest(Identifiers, accountSubject(userId), samSignIns),

@@ -1,6 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { ReviewReplyFailed, ReviewReplySent, ReviewReplyUnconfirmed } from "./EndReviewReply.command.ts";
+import {
+  ReviewReplyFailed,
+  ReviewReplySent,
+  ReviewReplyUnconfirmed,
+} from "./EndReviewReply.command.ts";
 import { Review, reviewReplyOf } from "./Review.aggregate.ts";
 import { ReviewStore } from "./ReviewStore.ts";
 
@@ -29,7 +33,8 @@ export const ReviewDoubtsLive = ReviewDoubts.toLayer(
           }
           const s = yield* reviews.get(key);
           const reply = reviewReplyOf(s, event.replyId);
-          if (s._tag !== "Known" || reply === undefined || reply.status._tag !== "Unconfirmed") continue;
+          if (s._tag !== "Known" || reply === undefined || reply.status._tag !== "Unconfirmed")
+            continue;
           yield* store.doubt({
             reviewId: key.id,
             replyId: event.replyId,

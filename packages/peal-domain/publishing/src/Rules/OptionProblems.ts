@@ -48,7 +48,12 @@ export type OptionProblem =
   // The platform needs the option, and the target has none.
   | { readonly _tag: "missing"; readonly field: string }
   // Longer than the platform takes, in code points (TikTok's photo title in UTF-16 units).
-  | { readonly _tag: "tooLong"; readonly field: string; readonly length: number; readonly maximum: number }
+  | {
+      readonly _tag: "tooLong";
+      readonly field: string;
+      readonly length: number;
+      readonly maximum: number;
+    }
   // A value the platform refuses: the field's description says why.
   | { readonly _tag: "invalid"; readonly field: string };
 
@@ -56,22 +61,38 @@ const missing = (field: string): OptionProblem => ({ _tag: "missing", field });
 const invalid = (field: string): OptionProblem => ({ _tag: "invalid", field });
 const characters = (text: string) => measureText(text, "codePoints");
 const isBlank = (text: string | undefined): boolean => text === undefined || text.trim() === "";
-const holdsAny = (text: string, forbidden: ReadonlyArray<string>) => forbidden.some((character) => text.includes(character));
+const holdsAny = (text: string, forbidden: ReadonlyArray<string>) =>
+  forbidden.some((character) => text.includes(character));
 const lineBreaks = ["\n", "\r"];
 
-const tooLong = (field: string, text: string | undefined, maximum: number): ReadonlyArray<OptionProblem> => {
+const tooLong = (
+  field: string,
+  text: string | undefined,
+  maximum: number,
+): ReadonlyArray<OptionProblem> => {
   const length = characters(text ?? "");
   return length > maximum ? [{ _tag: "tooLong", field, length, maximum }] : [];
 };
 
-const unlike = (field: string, text: string | undefined, pattern: RegExp): ReadonlyArray<OptionProblem> =>
+const unlike = (
+  field: string,
+  text: string | undefined,
+  pattern: RegExp,
+): ReadonlyArray<OptionProblem> =>
   text === undefined || pattern.test(text) ? [] : [invalid(field)];
 
 // A line of text that may not be blank nor break: a name, a title.
-const oneLine = (field: string, text: string | undefined, maximum: number): ReadonlyArray<OptionProblem> =>
+const oneLine = (
+  field: string,
+  text: string | undefined,
+  maximum: number,
+): ReadonlyArray<OptionProblem> =>
   text === undefined
     ? []
-    : [...(text.trim() === "" || holdsAny(text, lineBreaks) ? [invalid(field)] : []), ...tooLong(field, text, maximum)];
+    : [
+        ...(text.trim() === "" || holdsAny(text, lineBreaks) ? [invalid(field)] : []),
+        ...tooLong(field, text, maximum),
+      ];
 
 /**
  * A BCP 47 tag (RFC 5646's langtag), as a Bluesky post's languages and a
@@ -97,33 +118,57 @@ const youTube = (options: YouTubeOptions): ReadonlyArray<OptionProblem> => [
         ...(holdsAny(options.title ?? "", ["<", ">"]) ? [invalid("title")] : []),
       ]),
   ...(options.madeForKids === undefined ? [missing("madeForKids")] : []),
-  ...((options.tags ?? []).some((tag) => tag.trim() === "" || tag.includes(",")) ? [invalid("tags")] : []),
+  ...((options.tags ?? []).some((tag) => tag.trim() === "" || tag.includes(","))
+    ? [invalid("tags")]
+    : []),
   ...(youTubeTagsLength(options.tags ?? []) > maxYouTubeTagsLength
-    ? [{ _tag: "tooLong" as const, field: "tags", length: youTubeTagsLength(options.tags ?? []), maximum: maxYouTubeTagsLength }]
+    ? [
+        {
+          _tag: "tooLong" as const,
+          field: "tags",
+          length: youTubeTagsLength(options.tags ?? []),
+          maximum: maxYouTubeTagsLength,
+        },
+      ]
     : []),
   ...unlike("categoryId", options.categoryId, /^\d+$/u),
   ...unlike("defaultLanguage", options.defaultLanguage, languageTag),
-  ...(options.recordingDate === undefined || isCalendarDay(options.recordingDate) ? [] : [invalid("recordingDate")]),
+  ...(options.recordingDate === undefined || isCalendarDay(options.recordingDate)
+    ? []
+    : [invalid("recordingDate")]),
 ];
 
 const tikTok = (options: TikTokOptions): ReadonlyArray<OptionProblem> => {
   const length = measureText(options.photoTitle ?? "", "utf16Units");
   return [
     ...(length > maxTikTokPhotoTitleLength
-      ? [{ _tag: "tooLong" as const, field: "photoTitle", length, maximum: maxTikTokPhotoTitleLength }]
+      ? [
+          {
+            _tag: "tooLong" as const,
+            field: "photoTitle",
+            length,
+            maximum: maxTikTokPhotoTitleLength,
+          },
+        ]
       : []),
     ...(options.privacyLevel === undefined ? [missing("privacyLevel")] : []),
-    ...(options.commercialContent === true && options.brandOrganic !== true && options.brandContent !== true
+    ...(options.commercialContent === true &&
+    options.brandOrganic !== true &&
+    options.brandContent !== true
       ? [invalid("commercialContent")]
       : []),
-    ...(options.brandContent === true && options.privacyLevel === "SELF_ONLY" ? [invalid("brandContent")] : []),
+    ...(options.brandContent === true && options.privacyLevel === "SELF_ONLY"
+      ? [invalid("brandContent")]
+      : []),
   ];
 };
 
 const pinterestId = /^\d+$/u;
 
 const pinterest = (options: PinterestOptions): ReadonlyArray<OptionProblem> => [
-  ...(options.boardId === undefined ? [missing("boardId")] : unlike("boardId", options.boardId, pinterestId)),
+  ...(options.boardId === undefined
+    ? [missing("boardId")]
+    : unlike("boardId", options.boardId, pinterestId)),
   ...unlike("boardSectionId", options.boardSectionId, pinterestId),
   ...unlike("dominantColor", options.dominantColor, /^#[\dA-Fa-f]{6}$/u),
   ...tooLong("link", options.link, maxPinterestLinkLength),
@@ -133,7 +178,9 @@ const pinterest = (options: PinterestOptions): ReadonlyArray<OptionProblem> => [
 
 const isWebAddress = (value: string): boolean => {
   const url = URL.parse(value);
-  return url !== null && (url.protocol === "https:" || url.protocol === "http:") && url.hostname !== "";
+  return (
+    url !== null && (url.protocol === "https:" || url.protocol === "http:") && url.hostname !== ""
+  );
 };
 
 const localTime = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/u;
@@ -154,9 +201,11 @@ const googleBusiness = (options: GoogleBusinessOptions): ReadonlyArray<OptionPro
   const endsAt = options.endsAt ?? "";
   const buttons = (): ReadonlyArray<OptionProblem> => {
     const { callToAction, callToActionUrl } = options;
-    if (callToAction === undefined) return callToActionUrl === undefined ? [] : [invalid("callToActionUrl")];
+    if (callToAction === undefined)
+      return callToActionUrl === undefined ? [] : [invalid("callToActionUrl")];
     if (type === "offer") return [invalid("callToAction")];
-    if (callToAction === "call") return callToActionUrl === undefined ? [] : [invalid("callToActionUrl")];
+    if (callToAction === "call")
+      return callToActionUrl === undefined ? [] : [invalid("callToActionUrl")];
     if (isBlank(callToActionUrl)) return [missing("callToActionUrl")];
     return isWebAddress(callToActionUrl ?? "") ? [] : [invalid("callToActionUrl")];
   };
@@ -167,23 +216,40 @@ const googleBusiness = (options: GoogleBusinessOptions): ReadonlyArray<OptionPro
           ...tooLong("title", options.title, maxGoogleBusinessTitleLength),
           ...(!isBlank(options.startsAt) && !isLocalTime(startsAt) ? [invalid("startsAt")] : []),
           ...(!isBlank(options.endsAt) && !isLocalTime(endsAt) ? [invalid("endsAt")] : []),
-          ...(isLocalTime(startsAt) && isLocalTime(endsAt) && endsAt <= startsAt ? [invalid("endsAt")] : []),
+          ...(isLocalTime(startsAt) && isLocalTime(endsAt) && endsAt <= startsAt
+            ? [invalid("endsAt")]
+            : []),
         ]
       : scheduleFields.flatMap((field) => (options[field] === undefined ? [] : [invalid(field)]))),
     ...buttons(),
-    ...(type === "offer" ? [] : offerFields.flatMap((field) => (options[field] === undefined ? [] : [invalid(field)]))),
-    ...(type === "offer" && options.redeemUrl !== undefined && !isWebAddress(options.redeemUrl) ? [invalid("redeemUrl")] : []),
+    ...(type === "offer"
+      ? []
+      : offerFields.flatMap((field) => (options[field] === undefined ? [] : [invalid(field)]))),
+    ...(type === "offer" && options.redeemUrl !== undefined && !isWebAddress(options.redeemUrl)
+      ? [invalid("redeemUrl")]
+      : []),
   ];
 };
 
-const isLinkableMention = ({ name, urn }: { readonly name: string; readonly urn: string }): boolean =>
-  /^urn:li:organization:\d+$/u.test(urn) && name.trim() !== "" && name === name.trim() && !holdsAny(name, lineBreaks);
+const isLinkableMention = ({
+  name,
+  urn,
+}: {
+  readonly name: string;
+  readonly urn: string;
+}): boolean =>
+  /^urn:li:organization:\d+$/u.test(urn) &&
+  name.trim() !== "" &&
+  name === name.trim() &&
+  !holdsAny(name, lineBreaks);
 
 const linkedIn = (options: LinkedInOptions): ReadonlyArray<OptionProblem> => {
   const mentions = options.mentions ?? [];
   const link = (): ReadonlyArray<OptionProblem> => {
     if (isBlank(options.linkUrl)) {
-      return isBlank(options.linkTitle) && isBlank(options.linkDescription) ? [] : [missing("linkUrl")];
+      return isBlank(options.linkTitle) && isBlank(options.linkDescription)
+        ? []
+        : [missing("linkUrl")];
     }
     return [
       ...(isWebAddress(options.linkUrl ?? "") ? [] : [invalid("linkUrl")]),
@@ -201,7 +267,8 @@ const linkedIn = (options: LinkedInOptions): ReadonlyArray<OptionProblem> => {
           ...tooLong("documentTitle", options.documentTitle, maxLinkedInDocumentTitleLength),
         ]),
     ...link(),
-    ...(mentions.every(isLinkableMention) && new Set(mentions.map(({ name }) => name)).size === mentions.length
+    ...(mentions.every(isLinkableMention) &&
+    new Set(mentions.map(({ name }) => name)).size === mentions.length
       ? []
       : [invalid("mentions")]),
   ];
@@ -221,9 +288,15 @@ const mastodon = (options: MastodonOptions): ReadonlyArray<OptionProblem> => [
 const replyRules = ["replyFollowers", "replyFollowing", "replyMentioned"] as const;
 
 const bluesky = (options: BlueskyOptions): ReadonlyArray<OptionProblem> => [
-  ...((options.languages ?? []).every((tag) => languageTag.test(tag)) ? [] : [invalid("languages")]),
-  ...(options.replies === "limited" && replyRules.every((rule) => options[rule] !== true) ? [invalid("replies")] : []),
-  ...replyRules.flatMap((rule) => (options[rule] === true && options.replies !== "limited" ? [invalid(rule)] : [])),
+  ...((options.languages ?? []).every((tag) => languageTag.test(tag))
+    ? []
+    : [invalid("languages")]),
+  ...(options.replies === "limited" && replyRules.every((rule) => options[rule] !== true)
+    ? [invalid("replies")]
+    : []),
+  ...replyRules.flatMap((rule) =>
+    options[rule] === true && options.replies !== "limited" ? [invalid(rule)] : [],
+  ),
 ];
 
 const threads = (options: ThreadsOptions): ReadonlyArray<OptionProblem> => [
@@ -238,13 +311,28 @@ const threads = (options: ThreadsOptions): ReadonlyArray<OptionProblem> => [
 
 const x = (options: XOptions): ReadonlyArray<OptionProblem> => [
   ...unlike("communityId", options.communityId, /^[0-9]{1,19}$/u),
-  ...(options.shareWithFollowers === true && options.communityId === undefined ? [missing("communityId")] : []),
+  ...(options.shareWithFollowers === true && options.communityId === undefined
+    ? [missing("communityId")]
+    : []),
 ];
 
 /** The options a reel takes, and a post of anything but one video refuses. */
-export const instagramReelFields = ["audioName", "coverMediaId", "shareToFeed", "thumbOffsetMs", "trialReel"] as const;
+export const instagramReelFields = [
+  "audioName",
+  "coverMediaId",
+  "shareToFeed",
+  "thumbOffsetMs",
+  "trialReel",
+] as const;
 
-const instagramFeedFields = ["audioName", "collaborators", "coverMediaId", "shareToFeed", "thumbOffsetMs", "trialReel"] as const;
+const instagramFeedFields = [
+  "audioName",
+  "collaborators",
+  "coverMediaId",
+  "shareToFeed",
+  "thumbOffsetMs",
+  "trialReel",
+] as const;
 
 const instagram = (options: InstagramOptions): ReadonlyArray<OptionProblem> => {
   if (options.format === "story") {
@@ -265,7 +353,8 @@ const instagram = (options: InstagramOptions): ReadonlyArray<OptionProblem> => {
 const facebook = (options: FacebookOptions): ReadonlyArray<OptionProblem> => {
   const title = options.videoTitle;
   return [
-    ...(title !== undefined && (options.format === "story" || title.trim() === "" || holdsAny(title, lineBreaks))
+    ...(title !== undefined &&
+    (options.format === "story" || title.trim() === "" || holdsAny(title, lineBreaks))
       ? [invalid("videoTitle")]
       : []),
     ...tooLong("videoTitle", title, maxFacebookVideoTitleLength),
@@ -283,7 +372,10 @@ const none = (): ReadonlyArray<OptionProblem> => [];
  * options with nothing chosen): what it needs and lacks, then what it
  * refuses. Options of another platform are `Check.ts`'s to refuse.
  */
-export const optionProblems = (platform: PlatformName, options: TargetOptions | undefined): ReadonlyArray<OptionProblem> => {
+export const optionProblems = (
+  platform: PlatformName,
+  options: TargetOptions | undefined,
+): ReadonlyArray<OptionProblem> => {
   const chosen = options ?? ({ platform } as TargetOptions);
   if (chosen.platform !== platform) return [];
   switch (chosen.platform) {
@@ -318,7 +410,9 @@ export const optionProblems = (platform: PlatformName, options: TargetOptions | 
 
 /** What a LinkedIn company page refuses beyond a profile: posting to connections only. */
 export const pageProblems = (options: TargetOptions | undefined): ReadonlyArray<OptionProblem> =>
-  options?.platform === "linkedin" && options.visibility === "connections" ? [invalid("visibility")] : [];
+  options?.platform === "linkedin" && options.visibility === "connections"
+    ? [invalid("visibility")]
+    : [];
 
 /** A file an option names (a thumbnail, a cover), with the types and size it takes. */
 export interface NamedFile {
@@ -342,7 +436,12 @@ export const filesNamedBy = (options: TargetOptions | undefined): ReadonlyArray<
   }
   if (options?.platform === "instagram" && options.coverMediaId !== undefined) {
     return [
-      { field: "coverMediaId", assetId: options.coverMediaId, types: ["image/jpeg"], maxByteSize: maxInstagramCoverByteSize },
+      {
+        field: "coverMediaId",
+        assetId: options.coverMediaId,
+        types: ["image/jpeg"],
+        maxByteSize: maxInstagramCoverByteSize,
+      },
     ];
   }
   return [];

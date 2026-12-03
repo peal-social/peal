@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -31,7 +32,11 @@ const sourcesIn = (folder: string): ReadonlyArray<string> =>
 
 /** The settings a source names: `Config.<kind>("NAME")`, `optional("NAME")`, `platformsOf("NAME")`. */
 const namedIn = (text: string): ReadonlyArray<string> =>
-  [...text.matchAll(/(?:Config\.\w+|optional|platformsOf|secretOrStandIn)\(\s*"([A-Z][A-Z0-9_]+)"/gu)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
+  [
+    ...text.matchAll(
+      /(?:Config\.\w+|optional|platformsOf|secretOrStandIn)\(\s*"([A-Z][A-Z0-9_]+)"/gu,
+    ),
+  ].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
 
 /**
  * What the server reads that a stage never binds: the stack's own
@@ -59,13 +64,15 @@ const unbound = new Set([
 
 describe("the settings a stage binds", () => {
   it("name every setting the server and its AI processes read", () => {
-    const sources = [...sourcesIn(join(root, "src")), ...sourcesIn(join(root, "../peal-ai/src"))].filter(
-      (path) => !path.includes("/Docker/"),
-    );
+    const sources = [
+      ...sourcesIn(join(root, "src")),
+      ...sourcesIn(join(root, "../peal-ai/src")),
+    ].filter((path) => !path.includes("/Docker/"));
     const read = new Set(sources.flatMap((path) => namedIn(readFileSync(path, "utf8"))));
     // The AI's settings are named by prefix (`${prefix}_PROVIDER`).
     for (const prefix of ["PEAL_AI", "PEAL_AI_IMAGE"]) {
-      for (const suffix of ["PROVIDER", "API_KEY", "MODEL", "BASE_URL"]) read.add(`${prefix}_${suffix}`);
+      for (const suffix of ["PROVIDER", "API_KEY", "MODEL", "BASE_URL"])
+        read.add(`${prefix}_${suffix}`);
     }
     const bound = new Set(boundSettingNames("sandbox"));
     const missing = [...read].filter((name) => !bound.has(name) && !unbound.has(name)).toSorted();
@@ -93,12 +100,20 @@ describe("the settings a stage binds", () => {
 
 describe("the inbox's digest key", () => {
   const keyWith = (settings: Record<string, string>) =>
-    digestKeyOf.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(settings))), Effect.exit);
+    digestKeyOf.pipe(
+      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(settings))),
+      Effect.exit,
+    );
 
   it.effect("is the operator's when set", () =>
     Effect.gen(function* () {
-      const exit = yield* keyWith({ PEAL_INBOX_DIGEST_KEY: "synthetic-operator-key", PUBLIC_URL: "https://sandbox.peal.test" });
-      assert.isTrue(Exit.isSuccess(exit) && Redacted.value(exit.value) === "synthetic-operator-key");
+      const exit = yield* keyWith({
+        PEAL_INBOX_DIGEST_KEY: "synthetic-operator-key",
+        PUBLIC_URL: "https://sandbox.peal.test",
+      });
+      assert.isTrue(
+        Exit.isSuccess(exit) && Redacted.value(exit.value) === "synthetic-operator-key",
+      );
     }),
   );
 
@@ -134,21 +149,38 @@ describe("each process's share of the server's memory", () => {
   });
 
   it("budgets no telemetry store: the records go to Axiom, or to the operator's endpoint", () => {
-    for (const store of ["tempo", "loki", "prometheus", "grafana"]) expect(memoryShares).not.toHaveProperty(store);
+    for (const store of ["tempo", "loki", "prometheus", "grafana"])
+      expect(memoryShares).not.toHaveProperty(store);
   });
 
-  it("bounds Node's heap on the Api and in the runners' image", () => {
-    expect(nodeHeapMiB(sandbox, "runner")).toBeLessThan(sandbox.processes.runner);
-    expect(runnerDockerfile(sandbox)).toContain(`ENV NODE_OPTIONS=${nodeMemoryOptions(sandbox, "runner")}`);
-    expect(readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8")).toContain('NODE_OPTIONS: nodeMemoryOptions(budget, "api")');
-  });
+  it.effect("bounds Node's heap on the Api and in the runners' image", () =>
+    Effect.gen(function* () {
+      assert.isBelow(nodeHeapMiB(sandbox, "runner"), sandbox.processes.runner);
+      assert.include(
+        yield* runnerDockerfile(sandbox),
+        `ENV NODE_OPTIONS=${nodeMemoryOptions(sandbox, "runner")}`,
+      );
+      assert.include(
+        readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8"),
+        'NODE_OPTIONS: nodeMemoryOptions(budget, "api")',
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it("bounds the collector by its budget's size, not by a share of the whole server", () => {
     const operator = { endpoint: "https://otlp.example.test", headers: [] };
     const memoryMiB = sandbox.processes.collector;
-    const { processors } = collectorConfig({ telemetry: "production", memoryMiB, stage: "sandbox", axiom: undefined, operator });
+    const { processors } = collectorConfig({
+      telemetry: "production",
+      memoryMiB,
+      stage: "sandbox",
+      axiom: undefined,
+      operator,
+    });
     expect(processors.memory_limiter.limit_mib).toBeLessThan(memoryMiB);
-    expect(processors.memory_limiter.spike_limit_mib).toBeLessThan(processors.memory_limiter.limit_mib);
+    expect(processors.memory_limiter.spike_limit_mib).toBeLessThan(
+      processors.memory_limiter.limit_mib,
+    );
   });
 });
 
@@ -156,7 +188,8 @@ describe("PUBLIC_URL", () => {
   it("has one default, read in one place", () => {
     expect(defaultPublicUrl).toBe("http://localhost:8787");
     const readers = sourcesIn(join(root, "src")).filter(
-      (path) => !path.endsWith("/PublicUrl.ts") && readFileSync(path, "utf8").includes('"PUBLIC_URL"'),
+      (path) =>
+        !path.endsWith("/PublicUrl.ts") && readFileSync(path, "utf8").includes('"PUBLIC_URL"'),
     );
     expect(readers).toEqual([]);
   });

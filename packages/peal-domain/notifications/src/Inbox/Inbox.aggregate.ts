@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import { ForgetPerson, PersonForgotten } from "../Erasure/ForgetPerson.command.ts";
 import { owner } from "../Owner.ts";
 import { AllRead, MarkAllRead } from "./MarkAllRead.command.ts";
@@ -28,12 +28,16 @@ export class Inbox extends Domain.Aggregate("Inbox", {
   decide: {
     MarkAllRead: Effect.fn(function* (_, cmd, { now }) {
       yield* owner(cmd.userId, true);
-      return [new AllRead({ upTo: now })];
+      return [AllRead.make({ upTo: now })];
     }),
-    ForgetPerson: (s) => (s.forgotten ? [] : [new PersonForgotten()]),
+    ForgetPerson: (s) => (s.forgotten ? [] : [PersonForgotten.make()]),
   },
   evolve: {
-    NoticeRead: (s, e) => ({ ...s, forgotten: false, read: [...s.read, { noticeId: e.noticeId, issuedAt: e.issuedAt }] }),
+    NoticeRead: (s, e) => ({
+      ...s,
+      forgotten: false,
+      read: [...s.read, { noticeId: e.noticeId, issuedAt: e.issuedAt }],
+    }),
     AllRead: (s, e) => ({
       ...s,
       forgotten: false,

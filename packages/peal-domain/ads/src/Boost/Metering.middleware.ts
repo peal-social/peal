@@ -11,4 +11,6 @@ import type { CurrentAllowance } from "./CurrentAllowance.context.ts";
  * `Room` query; a server that does not bill provides `paused: null`. It
  * never refuses: `Booking` does.
  */
-export class Metering extends RpcMiddleware.Service<Metering, { provides: CurrentAllowance }>()("Peal/Ads/Metering") {}
+export class Metering extends RpcMiddleware.Service<Metering, { provides: CurrentAllowance }>()(
+  "Peal/Ads/Metering",
+) {}

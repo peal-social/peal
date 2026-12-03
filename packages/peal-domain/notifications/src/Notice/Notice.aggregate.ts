@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Schema from "effect/Schema";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { NoticeAddressed, Reader } from "./AddressNotice.command.ts";
-import { ExpireNotice, NoticeExpired } from "./ExpireNotice.command.ts";
 import { Audience } from "./Audience.ts";
+import { ExpireNotice, NoticeExpired } from "./ExpireNotice.command.ts";
 import { IssueNotice, NoticeIssued } from "./IssueNotice.command.ts";
 import { Kind } from "./Kind.ts";
 import { NoticeId } from "./Notice.id.ts";
@@ -23,7 +23,7 @@ export const NoticeState = Schema.Union([
     kind: Kind,
     audience: Audience,
     issuedAt: Schema.DateTimeUtc,
-    readers: Schema.NullOr(Schema.Array(Reader)),
+    readers: Reader.pipe(Schema.Array, Schema.NullOr),
     resolvedAt: Schema.NullOr(Schema.DateTimeUtc),
   }),
   Schema.TaggedStruct("Expired", { expiredAt: Schema.DateTimeUtc }),
@@ -33,7 +33,9 @@ export type Issued = Extract<NoticeState, { _tag: "Issued" }>;
 
 /** Whether the person is among the notice's readers. */
 export const isReader = (state: NoticeState, userId: string): boolean =>
-  state._tag === "Issued" && state.readers !== null && state.readers.some((reader) => reader.userId === userId);
+  state._tag === "Issued" &&
+  state.readers !== null &&
+  state.readers.some((reader) => reader.userId === userId);
 
 /**
  * One thing a workspace's members are told, keyed by the id the model that
@@ -51,13 +53,21 @@ export class Notice extends Domain.Aggregate("Notice", {
   decide: {
     IssueNotice: (s, cmd, { now }) =>
       s._tag === "Absent"
-        ? [new NoticeIssued({ workspaceId: cmd.workspaceId, kind: cmd.kind, audience: cmd.audience, issuedAt: now })]
+        ? [
+            NoticeIssued.make({
+              workspaceId: cmd.workspaceId,
+              kind: cmd.kind,
+              audience: cmd.audience,
+              issuedAt: now,
+            }),
+          ]
         : [],
     ResolveNotice: (s, _, { now }) =>
       s._tag === "Absent" || (s._tag === "Issued" && s.resolvedAt === null)
-        ? [new NoticeResolved({ resolvedAt: now })]
+        ? [NoticeResolved.make({ resolvedAt: now })]
         : [],
-    ExpireNotice: (s, _, { now }) => (s._tag === "Issued" ? [new NoticeExpired({ expiredAt: now })] : []),
+    ExpireNotice: (s, _, { now }) =>
+      s._tag === "Issued" ? [NoticeExpired.make({ expiredAt: now })] : [],
   },
   evolve: {
     NoticeIssued: (_, e) => ({

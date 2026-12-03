@@ -23,7 +23,12 @@ interface Told {
  *   cap is in it, so a raised cap is told again.
  */
 export type Fact =
-  | (Told & { readonly _tag: "AllowanceReached"; readonly meter: Meter; readonly allowed: number; readonly resetsAt: DateTime.Utc })
+  | (Told & {
+      readonly _tag: "AllowanceReached";
+      readonly meter: Meter;
+      readonly allowed: number;
+      readonly resetsAt: DateTime.Utc;
+    })
   | (Told & {
       readonly _tag: "SpendCapUsed";
       readonly group: SpendGroup;
@@ -32,7 +37,11 @@ export type Fact =
       readonly resetsAt: DateTime.Utc;
     })
   // The customer's contract was cancelled and ends at `endsAt`; or a consumer withdrew from it, and `refunded` goes back.
-  | (Told & { readonly _tag: "SubscriptionCancelled"; readonly plan: PaidPlan; readonly endsAt: DateTime.Utc })
+  | (Told & {
+      readonly _tag: "SubscriptionCancelled";
+      readonly plan: PaidPlan;
+      readonly endsAt: DateTime.Utc;
+    })
   | (Told & {
       readonly _tag: "SubscriptionWithdrawn";
       readonly plan: PaidPlan;

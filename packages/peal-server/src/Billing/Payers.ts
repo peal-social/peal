@@ -1,7 +1,7 @@
 import type * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Effect from "effect/Effect";
 import { Partners } from "./Partners.ts";
 
 /** What `payerOf` reads with: billing's internal client, and whose customer a workspace is (`Partners`). */
@@ -15,7 +15,8 @@ export type PayerClients = Domain.Api.ClientKey<"billing-internal"> | Partners;
  * hear that its own customer won. Under one id per pair, the second is
  * decided, and answered `BilledElsewhere` with the customer that pays.
  */
-export const enrolId = (workspaceId: WorkspaceId, customerId: WorkspaceId) => `enrol:${workspaceId}:${customerId}`;
+export const enrolId = (workspaceId: WorkspaceId, customerId: WorkspaceId) =>
+  `enrol:${workspaceId}:${customerId}`;
 
 /**
  * Bills a workspace to `customerId` (`AddWorkspace` under `enrolId`, so
@@ -27,7 +28,10 @@ export const enrol = (workspaceId: WorkspaceId, customerId: WorkspaceId) =>
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     return yield* billing
-      .AddWorkspace({ workspaceId, customerId }, { commandId: enrolId(workspaceId, customerId), consistency: "strong" })
+      .AddWorkspace(
+        { workspaceId, customerId },
+        { commandId: enrolId(workspaceId, customerId), consistency: "strong" },
+      )
       .pipe(
         Effect.as(customerId),
         Effect.catchTag("BilledElsewhere", ({ customerId: payer }) => Effect.succeed(payer)),
@@ -39,14 +43,20 @@ export const enrol = (workspaceId: WorkspaceId, customerId: WorkspaceId) =>
 // loop, which access never makes, ends there with the workspace billed to itself.
 const partnerDepth = 4;
 
-const payerAt = (workspaceId: WorkspaceId, depth: number): Effect.Effect<WorkspaceId, never, PayerClients> =>
+const payerAt = (
+  workspaceId: WorkspaceId,
+  depth: number,
+): Effect.Effect<WorkspaceId, never, PayerClients> =>
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const partners = yield* Partners;
     const known = yield* billing.Payer.get(workspaceId).pipe(Effect.orDie);
     if (known !== null && known.customerId !== null) return known.customerId;
     const partnerId = yield* partners.partnerOf(workspaceId);
-    const customerId = partnerId === null || depth >= partnerDepth ? workspaceId : yield* payerAt(partnerId, depth + 1);
+    const customerId =
+      partnerId === null || depth >= partnerDepth
+        ? workspaceId
+        : yield* payerAt(partnerId, depth + 1);
     return yield* enrol(workspaceId, customerId);
   });
 
@@ -70,5 +80,8 @@ export const poolOf = Effect.fn("Peal.poolOf")(function* (workspaceId: Workspace
   const customerId = yield* payerOf(workspaceId);
   const pool = yield* billing.Pool.get(customerId).pipe(Effect.orDie);
   const workspaces = pool?.workspaces ?? [];
-  return { customerId, workspaces: workspaces.includes(workspaceId) ? workspaces : [...workspaces, workspaceId] };
+  return {
+    customerId,
+    workspaces: workspaces.includes(workspaceId) ? workspaces : [...workspaces, workspaceId],
+  };
 });

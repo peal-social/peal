@@ -71,17 +71,17 @@ const statusOfClass: Readonly<Record<string, number>> = {
 const Envelope = Schema.Struct({
   error: Schema.Struct({
     status: Schema.optional(Schema.String),
-    errors: Schema.optional(Schema.Array(Schema.Struct({ reason: Schema.optional(Schema.String) }))),
-    details: Schema.optional(
-      Schema.Array(
-        Schema.Struct({
-          reason: Schema.optional(Schema.String),
-          errorDetails: Schema.optional(
-            Schema.Array(Schema.Struct({ code: Schema.optional(Schema.Number), field: Schema.optional(Schema.String) })),
-          ),
-        }),
-      ),
+    errors: Schema.Struct({ reason: Schema.optional(Schema.String) }).pipe(
+      Schema.Array,
+      Schema.optional,
     ),
+    details: Schema.Struct({
+      reason: Schema.optional(Schema.String),
+      errorDetails: Schema.Struct({
+        code: Schema.optional(Schema.Number),
+        field: Schema.optional(Schema.String),
+      }).pipe(Schema.Array, Schema.optional),
+    }).pipe(Schema.Array, Schema.optional),
   }),
 });
 const envelopeOf = Schema.decodeUnknownOption(Envelope);
@@ -100,7 +100,11 @@ const retryAfterOf = (error: object): number | null =>
     : null;
 
 /** What Google said in a failed answer's body: its names, never its words. */
-export const answered = (status: number, body: unknown, retryAfterMillis: number | null): Failed => {
+export const answered = (
+  status: number,
+  body: unknown,
+  retryAfterMillis: number | null,
+): Failed => {
   const envelope = envelopeOf(body);
   const error = Option.getOrUndefined(envelope)?.error;
   const details = error?.details ?? [];
@@ -126,7 +130,11 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     const redirect = redirectOf(error);
     if (redirect !== undefined) return answered(redirect.status, undefined, null);
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
-    const noAnswer: NoAnswer = noAnswerOf(error) ?? { _tag: "NoAnswer", sent: "unsent", reason: null };
+    const noAnswer: NoAnswer = noAnswerOf(error) ?? {
+      _tag: "NoAnswer",
+      sent: "unsent",
+      reason: null,
+    };
     return { _tag: "NoAnswer", noAnswer };
   }
   if (error._tag === "GCPParseError") return { _tag: "Unreadable" };
@@ -134,7 +142,8 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   const fields = Option.getOrElse(Schema.decodeUnknownOption(Fields)(error), () => none);
   const classStatus = statusOfClass[error._tag];
   if (classStatus !== undefined) return answered(classStatus, fields.body, retryAfterOf(error));
-  if (error._tag === "UnknownGCPError") return answered(typeof fields.status === "number" ? fields.status : 0, fields.body, null);
+  if (error._tag === "UnknownGCPError")
+    return answered(typeof fields.status === "number" ? fields.status : 0, fields.body, null);
   // The SDK could not make the request (its input, the credentials): nothing left.
   return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
 };
@@ -145,7 +154,11 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
  * Ads' `developer-token`), on this call only.
  */
 export const google =
-  (accessToken: string, limits: Partial<Limits> = {}, headers: Readonly<Record<string, string>> = {}) =>
+  (
+    accessToken: string,
+    limits: Partial<Limits> = {},
+    headers: Readonly<Record<string, string>> = {},
+  ) =>
   <A, E extends { readonly _tag: string }, R>(call: Effect.Effect<A, E, R>) =>
     call.pipe(
       // Inside `withSdk`, so the client it gives is the one changed.
@@ -154,7 +167,10 @@ export const google =
         : Effect.updateService(HttpClient.HttpClient, (client) =>
             HttpClient.mapRequest(client, HttpClientRequest.setHeaders(headers)),
           ),
-      withSdk({ credentials: Credentials, retry: Retry }, { accessToken: Redacted.make(accessToken) }),
+      withSdk(
+        { credentials: Credentials, retry: Retry },
+        { accessToken: Redacted.make(accessToken) },
+      ),
       withLimits(limits),
       Effect.mapError(failedOf),
     );

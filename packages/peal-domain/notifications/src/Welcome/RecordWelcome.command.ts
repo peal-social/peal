@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 
 /**
  * The wait before each check of a new account, the first counted from its
@@ -32,7 +32,10 @@ export type WelcomeOutcome = typeof WelcomeOutcome.Type;
 export class WelcomeSent extends Domain.Event("WelcomeSent", { check: Schema.Int }) {}
 
 /** No welcome goes, and why. */
-export class WelcomeSkipped extends Domain.Event("WelcomeSkipped", { check: Schema.Int, reason: SkipReason }) {}
+export class WelcomeSkipped extends Domain.Event("WelcomeSkipped", {
+  check: Schema.Int,
+  reason: SkipReason,
+}) {}
 
 /** The address is not confirmed yet, or the refusal may be put right: check `check` comes next. */
 export class WelcomePostponed extends Domain.Event("WelcomePostponed", { check: Schema.Int }) {}

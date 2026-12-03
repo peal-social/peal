@@ -1,11 +1,12 @@
 import type * as Domain from "@alchemy.run/domain";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { pageCursor } from "peal-domain-shared/PageCursor";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Action, EntryActor, EntryResult, Reason, Surface, Targets } from "./Entry.ts";
 
 /** One audit log, as the index keeps it and the list answers it. */
@@ -29,13 +30,13 @@ export type EntryRow = typeof EntryRow.Type;
 /** Where a page ends, newest first: the last log's time, then its id. */
 const PageEnd = Schema.Struct({ occurredAt: Schema.Number, id: Schema.String });
 type PageEnd = typeof PageEnd.Type;
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+const PageCursor = pageCursor(PageEnd);
 
 export const cursorOf = (row: EntryRow): string =>
-  Schema.encodeSync(PageCursor)({ occurredAt: DateTime.toEpochMillis(row.occurredAt), id: row.id });
+  PageCursor.encode({ occurredAt: DateTime.toEpochMillis(row.occurredAt), id: row.id });
 
 /** Where the next page starts; none for a string that is no cursor of this list. */
-export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Which of a workspace's audit logs the list answers. */
 export interface EntryFilter {
@@ -68,12 +69,15 @@ export class EntryIndex extends Context.Service<
 >()("Peal/EntryIndex") {}
 
 const newestFirst = (a: EntryRow, b: EntryRow): number =>
-  DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+  DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt) ||
+  (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-const after = (end: PageEnd) => (row: EntryRow): boolean => {
-  const at = DateTime.toEpochMillis(row.occurredAt);
-  return at < end.occurredAt || (at === end.occurredAt && row.id < end.id);
-};
+const after =
+  (end: PageEnd) =>
+  (row: EntryRow): boolean => {
+    const at = DateTime.toEpochMillis(row.occurredAt);
+    return at < end.occurredAt || (at === end.occurredAt && row.id < end.id);
+  };
 
 /** An index in memory, for stories and tests. */
 export const memoryEntryIndex = () => {
@@ -97,14 +101,23 @@ export const memoryEntryIndex = () => {
           .filter(
             (row) =>
               row.workspaceId === workspaceId &&
-              Option.match(filter.actorId, { onNone: () => true, onSome: (id) => id === row.actor.id }) &&
-              Option.match(filter.action, { onNone: () => true, onSome: (action) => action === row.action }),
+              Option.match(filter.actorId, {
+                onNone: () => true,
+                onSome: (id) => id === row.actor.id,
+              }) &&
+              Option.match(filter.action, {
+                onNone: () => true,
+                onSome: (action) => action === row.action,
+              }),
           )
           .sort(newestFirst)
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
         const entries = found.slice(0, page.take);
         const last = entries.at(-1);
-        return { entries, cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null };
+        return {
+          entries,
+          cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
       }),
   });
 };

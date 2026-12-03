@@ -15,7 +15,9 @@ export const ClearingLive = Clearing.toLayer(
   Effect.gen(function* () {
     const shelves = yield* Shelf;
     return Effect.fn(function* ({ source, envelope }) {
-      yield* shelves.rewrite(source, new DropShelf(), { rewriteId: `drop:${source.id}:${envelope.seq}` }).pipe(Effect.orDie);
+      yield* shelves
+        .rewrite(source, DropShelf.make(), { rewriteId: `drop:${source.id}:${envelope.seq}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

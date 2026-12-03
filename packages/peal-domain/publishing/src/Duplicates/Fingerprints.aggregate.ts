@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { grace } from "../Schedule/Schedule.ts";
 import { duplicateWindow, isWithinWindow } from "./Digest.ts";
 import { DropFingerprint, FingerprintDropped } from "./DropFingerprint.command.ts";
@@ -24,8 +24,15 @@ const current = (entries: ReadonlyArray<Entry>, now: DateTime.Utc) => {
 };
 
 /** Another post of the social account sends the same digest less than the window from `at`. */
-export const clashOf = (state: FingerprintsState, postId: PostId, digest: string, at: DateTime.Utc) =>
-  state.entries.find((entry) => entry.postId !== postId && entry.digest === digest && isWithinWindow(entry.at, at));
+export const clashOf = (
+  state: FingerprintsState,
+  postId: PostId,
+  digest: string,
+  at: DateTime.Utc,
+) =>
+  state.entries.find(
+    (entry) => entry.postId !== postId && entry.digest === digest && isWithinWindow(entry.at, at),
+  );
 
 /**
  * What the posts going out on one social account send, and when: the digests the
@@ -43,19 +50,32 @@ export class Fingerprints extends Domain.Aggregate(
     decide: {
       KeepFingerprint: (s, cmd) =>
         s.entries.some(
-          (entry) => entry.postId === cmd.postId && entry.digest === cmd.digest && DateTime.Equivalence(entry.at, cmd.at),
+          (entry) =>
+            entry.postId === cmd.postId &&
+            entry.digest === cmd.digest &&
+            DateTime.Equivalence(entry.at, cmd.at),
         )
           ? []
-          : [new FingerprintKept({ postId: cmd.postId, digest: cmd.digest, at: cmd.at })],
+          : [FingerprintKept.make({ postId: cmd.postId, digest: cmd.digest, at: cmd.at })],
       DropFingerprint: (s, cmd) =>
-        s.entries.some((entry) => entry.postId === cmd.postId) ? [new FingerprintDropped({ postId: cmd.postId })] : [],
+        s.entries.some((entry) => entry.postId === cmd.postId)
+          ? [FingerprintDropped.make({ postId: cmd.postId })]
+          : [],
     },
     evolve: {
       FingerprintKept: (s, e, { at }) => ({
-        entries: [...current(s.entries, at).filter((entry) => entry.postId !== e.postId), { postId: e.postId, digest: e.digest, at: e.at }],
+        entries: [
+          ...current(s.entries, at).filter((entry) => entry.postId !== e.postId),
+          { postId: e.postId, digest: e.digest, at: e.at },
+        ],
       }),
-      FingerprintDropped: (s, e) => ({ entries: s.entries.filter((entry) => entry.postId !== e.postId) }),
+      FingerprintDropped: (s, e) => ({
+        entries: s.entries.filter((entry) => entry.postId !== e.postId),
+      }),
     },
   },
-  { description: "What the posts going out on one social account send, and when, for the duplicate refusal." },
+  {
+    description:
+      "What the posts going out on one social account send, and when, for the duplicate refusal.",
+  },
 ) {}

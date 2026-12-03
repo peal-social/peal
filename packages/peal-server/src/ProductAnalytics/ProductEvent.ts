@@ -49,9 +49,12 @@ export const PropertyValue = Schema.Union([ProductAnalyticsToken, Schema.Finite,
  * record's key schema is not checked when it decodes.
  */
 export const Properties = Schema.Record(Schema.String, PropertyValue).check(
-  Schema.makeFilter((properties: Readonly<Record<string, unknown>>) => Object.keys(properties).every(isPropertyKey), {
-    expected: "snake_case keys naming no address, name, text, URL or secret",
-  }),
+  Schema.makeFilter(
+    (properties: Readonly<Record<string, unknown>>) => Object.keys(properties).every(isPropertyKey),
+    {
+      expected: "snake_case keys naming no address, name, text, URL or secret",
+    },
+  ),
 );
 
 /** The groups an event is linked to, by their ids. */

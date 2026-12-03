@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
-import { isInPerson } from "peal-domain-shared/Credential";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { isInPerson } from "peal-domain-shared/Credential";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
@@ -11,22 +11,27 @@ import { NotUnconfirmed } from "../Comment/ConfirmReply.command.ts";
 import type { ReplyStatus } from "../Comment/Reply.ts";
 import { readMessages, sendMessages } from "../Permissions.ts";
 import { windowOf, windowOpen } from "../Platform.ts";
-import { conversationsKeptFor } from "./ConversationStore.ts";
+import { MessagesUnavailable } from "../SocialAccount/MessagesUnavailable.rejection.ts";
 import { ConfirmMessage, MessageConfirmed, MessageNotFound } from "./ConfirmMessage.command.ts";
 import { ConversationId } from "./Conversation.id.ts";
 import { ConversationFacts } from "./ConversationFacts.context.ts";
 import { ConversationNotFound } from "./ConversationNotFound.rejection.ts";
+import { conversationsKeptFor } from "./ConversationStore.ts";
 import { EndMessage, MessageSent, MessageUnconfirmed } from "./EndMessage.command.ts";
 import { HandOverMessage } from "./HandOverMessage.command.ts";
 import { ConversationMarkedRead, MarkConversationRead } from "./MarkConversationRead.command.ts";
-import { blocks, Message } from "./Message.ts";
 import { type MessageId, messageIdOf } from "./Message.id.ts";
+import { blocks, Message } from "./Message.ts";
 import { MessageFailed } from "./MessageFailed.event.ts";
-import { messagesActing } from "./Messaging.ts";
 import { MessagesOff } from "./MessagesOff.rejection.ts";
-import { MessagesUnavailable } from "../SocialAccount/MessagesUnavailable.rejection.ts";
+import { messagesActing } from "./Messaging.ts";
 import { ConversationRemoved, RemoveConversation } from "./RemoveConversation.command.ts";
-import { MessagePending, MessageWritten, SendMessage, WindowClosed } from "./SendMessage.command.ts";
+import {
+  MessagePending,
+  MessageWritten,
+  SendMessage,
+  WindowClosed,
+} from "./SendMessage.command.ts";
 import { MessageAttempted, StartMessage } from "./StartMessage.command.ts";
 
 /**
@@ -57,18 +62,29 @@ const pendingOf = (s: ConversationState, messageId: MessageId) => {
   return message !== undefined && message.status._tag === "Pending" ? message.status : undefined;
 };
 
-const withStatus = (s: ConversationState, messageId: MessageId, status: ReplyStatus, at: DateTime.Utc): ConversationState =>
+const withStatus = (
+  s: ConversationState,
+  messageId: MessageId,
+  status: ReplyStatus,
+  at: DateTime.Utc,
+): ConversationState =>
   s._tag === "Known"
     ? {
         ...s,
         lastActivityAt: at,
-        messages: s.messages.map((message) => (message.messageId === messageId ? { ...message, status } : message)),
+        messages: s.messages.map((message) =>
+          message.messageId === messageId ? { ...message, status } : message,
+        ),
       }
     : s;
 
 /** How each event changes a conversation, shared by the aggregate and its member view. */
 export const fold = {
-  MessageWritten: (s: ConversationState, e: MessageWritten, at: DateTime.Utc): ConversationState => {
+  MessageWritten: (
+    s: ConversationState,
+    e: MessageWritten,
+    at: DateTime.Utc,
+  ): ConversationState => {
     const message: Message = {
       messageId: e.messageId,
       text: e.text,
@@ -87,25 +103,54 @@ export const fold = {
           lastActivityAt: at,
         };
   },
-  MessageAttempted: (s: ConversationState, e: MessageAttempted, at: DateTime.Utc): ConversationState =>
-    withStatus(s, e.messageId, { _tag: "Pending", attemptedAt: at }, at),
+  MessageAttempted: (
+    s: ConversationState,
+    e: MessageAttempted,
+    at: DateTime.Utc,
+  ): ConversationState => withStatus(s, e.messageId, { _tag: "Pending", attemptedAt: at }, at),
   MessageSent: (s: ConversationState, e: MessageSent, at: DateTime.Utc): ConversationState =>
-    withStatus(s, e.messageId, { _tag: "Sent", at, platformReplyId: e.platformMessageId, permalink: null }, at),
-  MessageFailed: (s: ConversationState, e: MessageFailed, at: DateTime.Utc): ConversationState =>
-    withStatus(s, e.messageId, { _tag: "Failed", at, reason: e.reason }, at),
-  MessageUnconfirmed: (s: ConversationState, e: MessageUnconfirmed, at: DateTime.Utc): ConversationState =>
-    withStatus(s, e.messageId, { _tag: "Unconfirmed", at, reason: e.reason }, at),
-  MessageConfirmed: (s: ConversationState, e: MessageConfirmed, at: DateTime.Utc): ConversationState =>
     withStatus(
       s,
       e.messageId,
-      e.found ? { _tag: "Sent", at, platformReplyId: null, permalink: null } : { _tag: "Failed", at, reason: "notSent" },
+      { _tag: "Sent", at, platformReplyId: e.platformMessageId, permalink: null },
       at,
     ),
-  ConversationMarkedRead: (s: ConversationState, e: ConversationMarkedRead, at: DateTime.Utc): ConversationState =>
+  MessageFailed: (s: ConversationState, e: MessageFailed, at: DateTime.Utc): ConversationState =>
+    withStatus(s, e.messageId, { _tag: "Failed", at, reason: e.reason }, at),
+  MessageUnconfirmed: (
+    s: ConversationState,
+    e: MessageUnconfirmed,
+    at: DateTime.Utc,
+  ): ConversationState =>
+    withStatus(s, e.messageId, { _tag: "Unconfirmed", at, reason: e.reason }, at),
+  MessageConfirmed: (
+    s: ConversationState,
+    e: MessageConfirmed,
+    at: DateTime.Utc,
+  ): ConversationState =>
+    withStatus(
+      s,
+      e.messageId,
+      e.found
+        ? { _tag: "Sent", at, platformReplyId: null, permalink: null }
+        : { _tag: "Failed", at, reason: "notSent" },
+      at,
+    ),
+  ConversationMarkedRead: (
+    s: ConversationState,
+    e: ConversationMarkedRead,
+    at: DateTime.Utc,
+  ): ConversationState =>
     s._tag === "Known"
       ? { ...s, readAt: at, lastActivityAt: at }
-      : { _tag: "Known", workspaceId: e.workspaceId, socialAccountId: e.socialAccountId, messages: [], readAt: at, lastActivityAt: at },
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          messages: [],
+          readAt: at,
+          lastActivityAt: at,
+        },
 };
 
 /**
@@ -118,31 +163,46 @@ export class Conversation extends Domain.Aggregate(
     id: ConversationId,
     state: ConversationState,
     initial: { _tag: "Absent" },
-    commands: [SendMessage, StartMessage, EndMessage, HandOverMessage, ConfirmMessage, MarkConversationRead, RemoveConversation],
+    commands: [
+      SendMessage,
+      StartMessage,
+      EndMessage,
+      HandOverMessage,
+      ConfirmMessage,
+      MarkConversationRead,
+      RemoveConversation,
+    ],
     keyOf: (command) => command.conversationId,
     decide: {
       SendMessage: Effect.fn(function* (s, cmd, { now }) {
         const facts = yield* ConversationFacts;
         yield* memberActing(sendMessages);
-        if (facts._tag !== "Known") return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+        if (facts._tag !== "Known")
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         const actor = yield* messagesActing(sendMessages, undefined, facts.applications);
         if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
-          return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         }
-        if (!facts.messagesOn) return yield* new MessagesOff();
-        if (facts.sending !== "available") return yield* new MessagesUnavailable({ standing: facts.sending });
+        if (!facts.messagesOn) return yield* MessagesOff.make();
+        if (facts.sending !== "available")
+          return yield* MessagesUnavailable.make({ standing: facts.sending });
         // Meta's Human Agent tag is a person's own, in their session: the seven days for them alone.
         const humanAgent = facts.humanAgent && isInPerson(actor.via);
         const window = windowOf(facts.platform, facts.lastFromOthersAt, humanAgent);
-        if (!windowOpen(window, now)) return yield* new WindowClosed({ closedAt: window._tag === "Until" ? window.at : null });
+        if (!windowOpen(window, now))
+          return yield* WindowClosed.make({ closedAt: window._tag === "Until" ? window.at : null });
         // A message is held to the inbox's 5,000 characters (`maxMessageLength`, as a reply's) and the platform's.
         const refused = checkText(cmd.text, facts.maxLength);
         if (refused !== undefined) return yield* refused;
         const waiting = s._tag === "Known" ? s.messages.find(blocks) : undefined;
-        if (waiting !== undefined) return yield* new MessagePending({ messageId: waiting.messageId });
+        if (waiting !== undefined)
+          return yield* MessagePending.make({ messageId: waiting.messageId });
         return [
-          new MessageWritten({
-            messageId: messageIdOf(cmd.conversationId, s._tag === "Known" ? s.messages.length + 1 : 1),
+          MessageWritten.make({
+            messageId: messageIdOf(
+              cmd.conversationId,
+              s._tag === "Known" ? s.messages.length + 1 : 1,
+            ),
             workspaceId: facts.workspaceId,
             socialAccountId: facts.socialAccountId,
             text: cmd.text,
@@ -153,61 +213,82 @@ export class Conversation extends Domain.Aggregate(
       }),
       StartMessage: (s, cmd) => {
         const status = pendingOf(s, cmd.messageId);
-        return status !== undefined && status.attemptedAt === null ? [new MessageAttempted({ messageId: cmd.messageId })] : [];
+        return status !== undefined && status.attemptedAt === null
+          ? [MessageAttempted.make({ messageId: cmd.messageId })]
+          : [];
       },
       EndMessage: (s, cmd) => {
         if (pendingOf(s, cmd.messageId) === undefined) return [];
         const outcome = cmd.outcome;
         switch (outcome._tag) {
           case "Sent":
-            return [new MessageSent({ messageId: cmd.messageId, platformMessageId: outcome.platformReplyId })];
+            return [
+              MessageSent.make({
+                messageId: cmd.messageId,
+                platformMessageId: outcome.platformReplyId,
+              }),
+            ];
           case "Failed":
-            return [new MessageFailed({ messageId: cmd.messageId, reason: outcome.reason })];
+            return [MessageFailed.make({ messageId: cmd.messageId, reason: outcome.reason })];
           case "Unconfirmed":
-            return [new MessageUnconfirmed({ messageId: cmd.messageId, reason: outcome.reason })];
+            return [MessageUnconfirmed.make({ messageId: cmd.messageId, reason: outcome.reason })];
         }
       },
       HandOverMessage: (s, cmd) => {
         const status = pendingOf(s, cmd.messageId);
         return status !== undefined && status.attemptedAt === null
-          ? [new MessageFailed({ messageId: cmd.messageId, reason: "stranded" })]
+          ? [MessageFailed.make({ messageId: cmd.messageId, reason: "stranded" })]
           : [];
       },
       ConfirmMessage: Effect.fn(function* (s, cmd) {
         const facts = yield* ConversationFacts;
         yield* memberActing(sendMessages);
-        if (s._tag !== "Known") return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
-        const actor = yield* messagesActing(sendMessages, undefined, facts._tag === "Known" ? facts.applications : []);
+        if (s._tag !== "Known")
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
+        const actor = yield* messagesActing(
+          sendMessages,
+          undefined,
+          facts._tag === "Known" ? facts.applications : [],
+        );
         if (actor._tag !== "Member" || actor.workspaceId !== s.workspaceId) {
-          return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         }
         const message = messageOf(s, cmd.messageId);
-        if (message === undefined) return yield* new MessageNotFound({ messageId: cmd.messageId });
-        if (message.status._tag !== "Unconfirmed") return yield* new NotUnconfirmed({ status: message.status._tag });
-        return [new MessageConfirmed({ messageId: cmd.messageId, found: cmd.found })];
+        if (message === undefined) return yield* MessageNotFound.make({ messageId: cmd.messageId });
+        if (message.status._tag !== "Unconfirmed")
+          return yield* NotUnconfirmed.make({ status: message.status._tag });
+        return [MessageConfirmed.make({ messageId: cmd.messageId, found: cmd.found })];
       }),
       MarkConversationRead: Effect.fn(function* (s, cmd) {
         const facts = yield* ConversationFacts;
         yield* memberActing(readMessages);
-        if (facts._tag !== "Known") return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+        if (facts._tag !== "Known")
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         const actor = yield* messagesActing(readMessages, undefined, facts.applications);
         if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
-          return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         }
         const readAt = s._tag === "Known" ? s.readAt : null;
         if (
           readAt !== null &&
-          (facts.lastFromOthersAt === null || DateTime.toEpochMillis(readAt) >= DateTime.toEpochMillis(facts.lastFromOthersAt))
+          (facts.lastFromOthersAt === null ||
+            DateTime.toEpochMillis(readAt) >= DateTime.toEpochMillis(facts.lastFromOthersAt))
         ) {
           return [];
         }
-        return [new ConversationMarkedRead({ workspaceId: facts.workspaceId, socialAccountId: facts.socialAccountId })];
+        return [
+          ConversationMarkedRead.make({
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+          }),
+        ];
       }),
       RemoveConversation: (s, _, { now }) =>
         s._tag === "Known" &&
         !s.messages.some((message) => message.status._tag === "Pending") &&
-        DateTime.toEpochMillis(DateTime.addDuration(s.lastActivityAt, conversationsKeptFor)) <= DateTime.toEpochMillis(now)
-          ? [new ConversationRemoved({ socialAccountId: s.socialAccountId })]
+        DateTime.toEpochMillis(DateTime.addDuration(s.lastActivityAt, conversationsKeptFor)) <=
+          DateTime.toEpochMillis(now)
+          ? [ConversationRemoved.make({ socialAccountId: s.socialAccountId })]
           : [],
     },
     evolve: {
@@ -222,19 +303,29 @@ export class Conversation extends Domain.Aggregate(
     },
     reply: {
       SendMessage: (s) => ({
-        messageId: s._tag === "Known" ? s.messages[s.messages.length - 1]!.messageId : messageIdOf("", 0),
+        messageId:
+          s._tag === "Known" ? s.messages[s.messages.length - 1]!.messageId : messageIdOf("", 0),
       }),
       StartMessage: (s, events) => {
         const attempted = events.find((e) => e._tag === "MessageAttempted");
         const message = attempted === undefined ? undefined : messageOf(s, attempted.messageId);
         return {
           call:
-            s._tag === "Known" && message?.status._tag === "Pending" && message.status.attemptedAt !== null
-              ? { _tag: "Send" as const, socialAccountId: s.socialAccountId, startedAt: message.status.attemptedAt }
+            s._tag === "Known" &&
+            message?.status._tag === "Pending" &&
+            message.status.attemptedAt !== null
+              ? {
+                  _tag: "Send" as const,
+                  socialAccountId: s.socialAccountId,
+                  startedAt: message.status.attemptedAt,
+                }
               : { _tag: "Stop" as const },
         };
       },
     },
   },
-  { description: "One conversation as the workspace dealt with it: the messages it sent, each once, and when it was read." },
+  {
+    description:
+      "One conversation as the workspace dealt with it: the messages it sent, each once, and when it was read.",
+  },
 ) {}

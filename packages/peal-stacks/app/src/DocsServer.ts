@@ -1,13 +1,13 @@
 import * as Docker from "@alchemy.run/docker";
+import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import * as Output from "alchemy/Output";
 import * as Redacted from "effect/Redacted";
-import type { AppInputs } from "./Inputs.ts";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
+import type { AppInputs } from "./Inputs.ts";
 import { RepositoryImage } from "./RepositoryImage.ts";
 
 /**
@@ -34,7 +34,11 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
     const image = yield* RepositoryImage(
       "DocsServerImage",
       "docs",
-      { DOCS_ASSISTANT_MODEL: model, DOCS_SITE_URL: settings.docsUrl, DOCS_APP_URL: settings.publicUrl },
+      {
+        DOCS_ASSISTANT_MODEL: model,
+        DOCS_SITE_URL: settings.docsUrl,
+        DOCS_APP_URL: settings.publicUrl,
+      },
       { DOCS_TURNSTILE_SITE_KEY: siteKey },
     );
     const scratch = yield* Docker.Volume("DocsServerScratch", yield* Engine);

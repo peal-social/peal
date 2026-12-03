@@ -16,7 +16,10 @@ import { SendArticle } from "./SendArticle.saga.ts";
 export class Dispatch extends Domain.Policy(
   "Dispatch",
   { from: Article, on: [PublishingStarted, UnpublishRequested, UpdateRequested] },
-  { description: "Starts sending an article whose time came, and each change of its post a member asked for." },
+  {
+    description:
+      "Starts sending an article whose time came, and each change of its post a member asked for.",
+  },
 ) {}
 
 export const DispatchLive = Dispatch.toLayer(
@@ -25,10 +28,16 @@ export const DispatchLive = Dispatch.toLayer(
     const changes = yield* ChangeArticle;
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "PublishingStarted") {
-        yield* sends.start(roundIdOf(source.id, event.round), { articleId: source.id, round: event.round });
+        yield* sends.start(roundIdOf(source.id, event.round), {
+          articleId: source.id,
+          round: event.round,
+        });
         return;
       }
-      yield* changes.start(changeIdOf(source.id, event.change), { articleId: source.id, change: event.change });
+      yield* changes.start(changeIdOf(source.id, event.change), {
+        articleId: source.id,
+        change: event.change,
+      });
     });
   }),
 );

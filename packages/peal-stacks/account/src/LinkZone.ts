@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
-
 import { linkZoneSettings } from "./Https.ts";
 import { recordDefaults } from "./MainZone.ts";
 import type { AccountSettings } from "./Settings.ts";
@@ -66,14 +65,11 @@ export const linkZone = (settings: AccountSettings) =>
       });
     }
 
-    yield* Cloudflare.UrlNormalization.UrlNormalization(
-      "LinkUrlNormalization",
-      {
-        zoneId,
-        scope: "incoming",
-        type: "cloudflare",
-      }
-    ).pipe(RemovalPolicy.protect());
+    yield* Cloudflare.UrlNormalization.UrlNormalization("LinkUrlNormalization", {
+      zoneId,
+      scope: "incoming",
+      type: "cloudflare",
+    }).pipe(RemovalPolicy.protect());
 
     yield* Cloudflare.DNS.Record("LinkMailNullMx", {
       ...recordDefaults,

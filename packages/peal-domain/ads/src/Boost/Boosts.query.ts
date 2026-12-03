@@ -3,8 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { PostId } from "peal-domain-shared/Post.id";
 import { memberWith } from "peal-domain-shared/Permission";
+import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { AdAccountId } from "../AdAccount/AdAccount.id.ts";
 import { readAds } from "../Permissions.ts";
@@ -15,7 +15,10 @@ import { BoostLedger } from "./BoostLedger.projection.ts";
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description: "The cursor is not one this list gave. Start again from the first page.",
+  },
 ) {}
 
 /** The caller's workspace's boosts, newest first. */
@@ -42,7 +45,7 @@ export const BoostsLive = Boosts.toLayer(
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAds);
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* index.page(
         actor.workspaceId,
         Option.fromUndefinedOr(input.adAccountId),

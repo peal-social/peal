@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
+import { dateAt } from "../Dates.ts";
 import { RateWindows } from "./RateLimit.ts";
 import { rateWindows } from "./schema.ts";
 
@@ -20,7 +21,8 @@ export const DrizzleRateWindows = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const scope = yield* Effect.scope;
-      const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) => query.pipe(Scope.provide(scope), Effect.orDie);
+      const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
+        query.pipe(Scope.provide(scope), Effect.orDie);
       return RateWindows.of({
         take: (subject, window) =>
           Effect.gen(function* () {
@@ -36,7 +38,11 @@ export const DrizzleRateWindows = <E, R>(url: Effect.Effect<Redacted.Redacted<st
             );
             const count = rows[0]?.count ?? 1;
             if (count === 1) {
-              yield* run(db.delete(rateWindows).where(lt(rateWindows.window, new Date(window.getTime() - 10 * 60_000))));
+              yield* run(
+                db
+                  .delete(rateWindows)
+                  .where(lt(rateWindows.window, dateAt(window.getTime() - 10 * 60_000))),
+              );
             }
             return count;
           }),

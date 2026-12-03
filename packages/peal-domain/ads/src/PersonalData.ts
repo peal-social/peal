@@ -37,4 +37,7 @@ export class PersonalData extends Context.Service<
 
 /** Over ads held in memory, for stories and tests. */
 export const memoryPersonalData = (read: ReadonlyArray<WorkspaceAds>) =>
-  Layer.succeed(PersonalData, PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }));
+  Layer.succeed(
+    PersonalData,
+    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }),
+  );

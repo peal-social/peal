@@ -14,4 +14,8 @@ export const ScopeKey = Schema.String.pipe(Schema.brand("ScopeKey"));
 export type ScopeKey = typeof ScopeKey.Type;
 
 export const scopeKeyOf = (workspaceId: WorkspaceId, scope: Scope): ScopeKey =>
-  ScopeKey.make(scope._tag === "Post" ? `${workspaceId}/post:${scope.postId}` : `${workspaceId}/social-account:${scope.socialAccountId}`);
+  ScopeKey.make(
+    scope._tag === "Post"
+      ? `${workspaceId}/post:${scope.postId}`
+      : `${workspaceId}/social-account:${scope.socialAccountId}`,
+  );

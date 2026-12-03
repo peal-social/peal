@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import type { FeedId } from "./Feed.id.ts";
-import { Feed } from "./Feed.aggregate.ts";
 import { FeedStarted } from "./CreateFeed.command.ts";
+import { Feed } from "./Feed.aggregate.ts";
+import type { FeedId } from "./Feed.id.ts";
 import { Follows, Unfollow } from "./Follows.aggregate.ts";
 import { FeedMoved } from "./MoveFeed.command.ts";
 import { FeedPaused } from "./PauseFeed.command.ts";
@@ -25,8 +25,23 @@ export const readDeadlineOf = (feedId: FeedId): string => `read:${feedId}`;
  */
 export class FeedTiming extends Domain.Policy(
   "FeedTiming",
-  { from: Feed, on: [FeedStarted, FeedMoved, FeedResumed, FeedRead, FeedFailed, FeedPaused, FeedStopped, FeedRemoved] },
-  { description: "Reads a feed at once when it starts, arms its next read after each, and disarms it when it stops." },
+  {
+    from: Feed,
+    on: [
+      FeedStarted,
+      FeedMoved,
+      FeedResumed,
+      FeedRead,
+      FeedFailed,
+      FeedPaused,
+      FeedStopped,
+      FeedRemoved,
+    ],
+  },
+  {
+    description:
+      "Reads a feed at once when it starts, arms its next read after each, and disarms it when it stops.",
+  },
 ) {}
 
 export const FeedTimingLive = FeedTiming.toLayer(
@@ -36,18 +51,23 @@ export const FeedTimingLive = FeedTiming.toLayer(
     const disarm = (feedId: FeedId) =>
       feeds
         .unschedule(feedId, readDeadlineOf(feedId))
-        .pipe(Effect.catchTag(["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"], () => Effect.void));
+        .pipe(
+          Effect.catchTag(
+            ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+            () => Effect.void,
+          ),
+        );
     return Effect.fn(function* ({ source, event }) {
       switch (event._tag) {
         case "FeedStarted":
         case "FeedMoved":
         case "FeedResumed":
-          yield* feeds.send(new ReadFeed({ feedId: source.id }));
+          yield* feeds.send(ReadFeed.make({ feedId: source.id }));
           return;
         case "FeedRead":
         case "FeedFailed":
           if (event.nextReadAt === null) return;
-          yield* feeds.schedule(new ReadFeed({ feedId: source.id }), {
+          yield* feeds.schedule(ReadFeed.make({ feedId: source.id }), {
             at: event.nextReadAt,
             commandId: readDeadlineOf(source.id),
           });
@@ -55,7 +75,10 @@ export const FeedTimingLive = FeedTiming.toLayer(
         case "FeedRemoved": {
           yield* disarm(source.id);
           const feed = yield* feeds.get(source);
-          if (feed._tag === "Removed") yield* follows.send(new Unfollow({ workspaceId: feed.workspaceId, feedId: source.id }));
+          if (feed._tag === "Removed")
+            yield* follows.send(
+              Unfollow.make({ workspaceId: feed.workspaceId, feedId: source.id }),
+            );
           return;
         }
         default:

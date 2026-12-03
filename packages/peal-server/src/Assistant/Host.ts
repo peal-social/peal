@@ -1,9 +1,9 @@
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { Assistant, AssistantHandlers } from "peal-domain-assistant/Assistant.model";
 import { grants as assistantGrants } from "peal-domain-assistant/Grants";
 import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
 import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { AllowanceLive, StandingLive } from "./BillingPorts.ts";
 import { ChoicesReaderSlot, fillChoices } from "./ChoicesReader.ts";
 import { generatedFilesOver } from "./GeneratedFiles.ts";
@@ -40,7 +40,22 @@ export { assistantGrants };
  * provider routes seal with, the owners of the sessions' rounds, and
  * `making`: the images, voice-overs and transcripts its routes make.
  */
-export const hostAssistant = <MS, EM, RM, SS, ES, RS, BS, EB, RB, MM, EMM, RMM, EN = never, RN = never>(
+export const hostAssistant = <
+  MS,
+  EM,
+  RM,
+  SS,
+  ES,
+  RS,
+  BS,
+  EB,
+  RB,
+  MM,
+  EMM,
+  RMM,
+  EN = never,
+  RN = never,
+>(
   member: Layer.Layer<MS, EM, RM>,
   shared: Layer.Layer<SS, ES, RS>,
   billing: Layer.Layer<BS, EB, RB>,
@@ -74,10 +89,14 @@ export const hostAssistant = <MS, EM, RM, SS, ES, RS, BS, EB, RB, MM, EMM, RMM, 
       Layer.provide(ChoicesReaderSlot),
     ),
   );
-  const clients = Layer.mergeAll(AssistantInternalApi.layerClientInProcess, AssistantApi.layerClientInProcess).pipe(
-    Layer.provide(assistant),
-  );
+  const clients = Layer.mergeAll(
+    AssistantInternalApi.layerClientInProcess,
+    AssistantApi.layerClientInProcess,
+  ).pipe(Layer.provide(assistant));
   const host = Layer.effect(AssistantHost, Effect.context<never>()).pipe(Layer.provide(assistant));
-  const making = makingOver(assistant).pipe(Layer.provide(Layer.mergeAll(keys, files)), Layer.provide(shared));
+  const making = makingOver(assistant).pipe(
+    Layer.provide(Layer.mergeAll(keys, files)),
+    Layer.provide(shared),
+  );
   return { assistant, clients, host, keys, owners: OwnersLive, making };
 };

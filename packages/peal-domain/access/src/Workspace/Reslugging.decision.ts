@@ -18,12 +18,15 @@ export class Reslugging extends Domain.Decision(ChangeSlug, {
   keyOf: (cmd) => ({ workspace: cmd.workspaceId, claim: cmd.slug }),
   decide: Effect.fn(function* ({ workspace, claim }, cmd) {
     yield* memberWith(updateWorkspace, cmd.workspaceId);
-    if (workspace.state._tag !== "Active") return yield* new WorkspaceNotFound();
-    if (claim.state._tag === "Held" && claim.state.workspaceId !== workspace.id) return yield* new SlugTaken();
+    if (workspace.state._tag !== "Active") return yield* WorkspaceNotFound.make();
+    if (claim.state._tag === "Held" && claim.state.workspaceId !== workspace.id)
+      return yield* SlugTaken.make();
     if (workspace.state.slug === cmd.slug) return [];
     return [
-      workspace.record(new SlugChanged({ slug: cmd.slug })),
-      ...(claim.state._tag === "Free" ? [claim.record(new SlugClaimed({ workspaceId: workspace.id }))] : []),
+      workspace.record(SlugChanged.make({ slug: cmd.slug })),
+      ...(claim.state._tag === "Free"
+        ? [claim.record(SlugClaimed.make({ workspaceId: workspace.id }))]
+        : []),
     ];
   }),
   reply: (states) => {

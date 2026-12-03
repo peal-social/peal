@@ -24,7 +24,14 @@ export class RetryArticle extends Domain.Command(
     middleware: [Session, Audited, Clearance],
     input: { articleId: ArticleId },
     events: [ArticleScheduled],
-    rejects: [MissingPermission, ArticleNotFound, InvalidTransition, ArticleRejected, UnknownMedia, PlanLimitReached],
+    rejects: [
+      MissingPermission,
+      ArticleNotFound,
+      InvalidTransition,
+      ArticleRejected,
+      UnknownMedia,
+      PlanLimitReached,
+    ],
     reply: Standing,
   },
   {

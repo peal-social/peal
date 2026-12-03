@@ -20,7 +20,10 @@ export class TooManyTags extends Domain.Rejection(
 ) {}
 
 /** A member gave a post its tags, in place of those it had. */
-export class PostTagged extends Domain.Event("PostTagged", { workspaceId: WorkspaceId, tagIds: Schema.Array(TagId) }) {}
+export class PostTagged extends Domain.Event("PostTagged", {
+  workspaceId: WorkspaceId,
+  tagIds: Schema.Array(TagId),
+}) {}
 
 /**
  * Give a post its tags, in place of those it had: none to take them all

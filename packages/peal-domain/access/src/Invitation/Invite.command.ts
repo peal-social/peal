@@ -26,7 +26,8 @@ export class NoRoom extends Domain.Rejection(
   { allowed: Schema.Int },
   {
     httpApiStatus: 403,
-    description: "The workspace's plan allows no more members; pending invitations count. Change plan, or cancel an invitation.",
+    description:
+      "The workspace's plan allows no more members; pending invitations count. Change plan, or cancel an invitation.",
   },
 ) {}
 
@@ -34,7 +35,10 @@ export class NoRoom extends Domain.Rejection(
 export class TooManyInvitations extends Domain.Rejection(
   "TooManyInvitations",
   { limit: Schema.Int },
-  { httpApiStatus: 429, description: "The workspace has as many pending invitations as it may. Cancel some first." },
+  {
+    httpApiStatus: 429,
+    description: "The workspace has as many pending invitations as it may. Cancel some first.",
+  },
 ) {}
 
 /** Another invitation has this id: draw again. */
@@ -61,7 +65,9 @@ export class InvitationSent extends Domain.Event("InvitationSent", {
 }) {}
 
 /** An invitation was withdrawn: by hand, by a newer one to the same address, or with its workspace. */
-export class InvitationCancelled extends Domain.Event("InvitationCancelled", { invitationId: InvitationId }) {}
+export class InvitationCancelled extends Domain.Event("InvitationCancelled", {
+  invitationId: InvitationId,
+}) {}
 
 /**
  * Invite someone to the workspace by their address, in one role, for seven
@@ -78,7 +84,14 @@ export class Invite extends Domain.Command(
     middleware: [Session, Audited, Room, Addressing],
     input: { workspaceId: WorkspaceId, invitationId: InvitationId, invitee: Invitee, role: Role },
     events: [InvitationSent, InvitationCancelled],
-    rejects: [MissingPermission, WorkspaceNotFound, NoRoom, TooManyInvitations, InvitationTaken, WrongInvitee],
+    rejects: [
+      MissingPermission,
+      WorkspaceNotFound,
+      NoRoom,
+      TooManyInvitations,
+      InvitationTaken,
+      WrongInvitee,
+    ],
     reply: { invitationId: InvitationId, expiresAt: Schema.DateTimeUtc },
   },
   {

@@ -29,5 +29,8 @@ export class ExpireToken extends Domain.Command(
     input: { accountId: SocialAccountId, generation: Generation },
     events: [TokenExpired],
   },
-  { description: "Marks an account whose token could not be renewed and ran out as needing a reconnect." },
+  {
+    description:
+      "Marks an account whose token could not be renewed and ran out as needing a reconnect.",
+  },
 ) {}

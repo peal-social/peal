@@ -27,10 +27,17 @@ export const RemovalLive = Removal.toLayer(
   Effect.gen(function* () {
     const bucket = yield* Bucket;
     return Effect.fn(function* ({ event }) {
-      if ((event._tag === "UploadExpired" || event._tag === "AssetDeleted") && event.uploadId !== null) {
-        yield* bucket.abort({ key: event.key, uploadId: event.uploadId }).pipe(Effect.catchTag("FolderNotOwned", keepTheBytes));
+      if (
+        (event._tag === "UploadExpired" || event._tag === "AssetDeleted") &&
+        event.uploadId !== null
+      ) {
+        yield* bucket
+          .abort({ key: event.key, uploadId: event.uploadId })
+          .pipe(Effect.catchTag("FolderNotOwned", keepTheBytes));
       }
-      yield* bucket.remove({ key: event.key }).pipe(Effect.catchTag("FolderNotOwned", keepTheBytes));
+      yield* bucket
+        .remove({ key: event.key })
+        .pipe(Effect.catchTag("FolderNotOwned", keepTheBytes));
     });
   }),
 );

@@ -25,7 +25,10 @@ export class Shown extends Domain.View(
       AccountRenamed: (v, e) => ({ ...v, label: e.label }),
     },
   },
-  { description: "How an account shows: the workspace's name for it, its display name, its handle. In process only." },
+  {
+    description:
+      "How an account shows: the workspace's name for it, its display name, its handle. In process only.",
+  },
 ) {}
 
 /** The name an account shows under. */

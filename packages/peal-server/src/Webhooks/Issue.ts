@@ -1,10 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { SecondStepRequired } from "peal-domain-shared/SecondStepRequired.rejection";
 import { Unauthorized } from "peal-domain-shared/Session.middleware";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -12,7 +14,11 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
 import { CreateEndpoint } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
 import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
-import { type HeaderSetId, type HeadersChange, isFieldValue } from "peal-domain-webhooks/Endpoint/Headers";
+import {
+  type HeaderSetId,
+  type HeadersChange,
+  isFieldValue,
+} from "peal-domain-webhooks/Endpoint/Headers";
 import { HeadersRefused } from "peal-domain-webhooks/Endpoint/HeadersRefused.rejection";
 import type { Holdings } from "peal-domain-webhooks/Endpoint/ReadHoldings.command";
 import { RotateSecret } from "peal-domain-webhooks/Endpoint/RotateSecret.command";
@@ -23,6 +29,8 @@ import type { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
 import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
 import { UrlNotDeliverable } from "peal-domain-webhooks/Reachable.middleware";
+import { dateAt } from "../Dates.ts";
+import { randomUuid } from "../RandomIds.ts";
 import type { Keep } from "./SecretRows.ts";
 import { unrecordedFor, WebhookVault } from "./WebhookVault.ts";
 
@@ -46,7 +54,10 @@ export interface CreateRequest {
   readonly eventTypes: readonly [SubscribableType, ...Array<SubscribableType>];
   readonly socialAccountIds: ReadonlyArray<SocialAccountId>;
   readonly enabled: boolean;
-  readonly headers: ReadonlyArray<{ readonly name: string; readonly value: Redacted.Redacted<string> }>;
+  readonly headers: ReadonlyArray<{
+    readonly name: string;
+    readonly value: Redacted.Redacted<string>;
+  }>;
 }
 
 /** What a member changes of an endpoint: what is left out stays. */
@@ -72,14 +83,24 @@ const originOfInput = (url: string): Option.Option<string> => {
 
 /** Every value given is one Peal sends as it is (`isFieldValue`); HeadersRefused otherwise, before anything is sealed. */
 const checkValues = (values: ReadonlyArray<Redacted.Redacted<string> | null>) =>
-  values.every((value) => value === null || isFieldValue(Redacted.value(value))) ? Effect.void : Effect.fail(new HeadersRefused());
+  values.every((value) => value === null || value.pipe(Redacted.value, isFieldValue))
+    ? Effect.void
+    : Effect.fail(HeadersRefused.make());
 
 // What the session and the address check refuse before a command reaches its decision.
-const refusedBeforeDeciding = [Unauthorized, WorkspaceNotFound, SecondStepRequired, UrlNotDeliverable];
+const refusedBeforeDeciding = [
+  Unauthorized,
+  WorkspaceNotFound,
+  SecondStepRequired,
+  UrlNotDeliverable,
+];
 
 /** Whether the model refused the command, which then committed nothing: one of its declared rejections. */
-const refusedBy = (command: { readonly rejects: ReadonlyArray<Domain.Rejection.Any> }, error: unknown): boolean =>
-  [...command.rejects, ...refusedBeforeDeciding].some((rejection) => error instanceof rejection);
+const refusedBy = (
+  command: { readonly rejects: ReadonlyArray<Domain.Rejection.Any> },
+  error: unknown,
+): boolean =>
+  [...command.rejects, ...refusedBeforeDeciding].some((rejection) => Schema.is(rejection)(error));
 
 interface Receipt {
   readonly commits: ReadonlyArray<{ readonly stream: string; readonly version: number }>;
@@ -98,7 +119,9 @@ export const holdingsOf = Effect.fn("Webhooks.holdingsOf")(function* (endpointId
 const isTheirs = (holdings: Holdings, workspaceId: WorkspaceId) =>
   holdings.state === "Registered" && holdings.workspaceId === workspaceId;
 
-const cutoff = Effect.sync(() => new Date(Date.now() - Duration.toMillis(unrecordedFor)));
+const cutoff = Clock.currentTimeMillis.pipe(
+  Effect.map((now) => dateAt(now - Duration.toMillis(unrecordedFor))),
+);
 
 /**
  * Settles the endpoint's rows with the model: what it holds is recorded
@@ -134,7 +157,9 @@ export const settleWithin = Duration.seconds(5);
 export const settleStale = Effect.gen(function* () {
   const vault = yield* WebhookVault;
   const endpointIds = yield* vault.unsettled(yield* cutoff, settledPerDraw);
-  yield* Effect.forEach(endpointIds, (endpointId) => reconcile(EndpointId.make(endpointId)), { discard: true });
+  yield* Effect.forEach(endpointIds, (endpointId) => reconcile(EndpointId.make(endpointId)), {
+    discard: true,
+  });
 });
 
 /** How many endpoints a round of {@link settleAll} settles, beside those that failed before. */
@@ -223,11 +248,15 @@ const settled =
       return yield* self.pipe(
         Effect.onExit((exit) => {
           if (Exit.isSuccess(exit)) {
-            const version = exit.value.commits.find((commit) => commit.stream === streamOf(endpointId))?.version;
+            const version = exit.value.commits.find(
+              (commit) => commit.stream === streamOf(endpointId),
+            )?.version;
             // A command that committed nothing to the endpoint changed nothing it holds.
-            return version === undefined ? Effect.void : vault.record(endpointId, options.held(exit.value), version);
+            return version === undefined
+              ? Effect.void
+              : vault.record(endpointId, options.held(exit.value), version);
           }
-          const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+          const error = exit.pipe(Exit.findErrorOption, Option.getOrUndefined);
           if (error !== undefined && refusedBy(options.command, error)) {
             return vault.abandon({ secretIds: options.secretIds, setIds: options.setIds });
           }
@@ -244,12 +273,15 @@ const settled =
  * then settle what was drawn (`settled`). The secret is answered this once
  * and never again. Sent strong, so the endpoint hears the next event.
  */
-export const createEndpoint = Effect.fn("Webhooks.createEndpoint")(function* (request: CreateRequest, headers: Headers.Headers) {
+export const createEndpoint = Effect.fn("Webhooks.createEndpoint")(function* (
+  request: CreateRequest,
+  headers: Headers.Headers,
+) {
   const webhooks = yield* WebhooksApi.Client;
   const vault = yield* WebhookVault;
   yield* checkValues(request.headers.map(({ value }) => value));
   yield* settleStale;
-  const endpointId = request.endpointId ?? EndpointId.make(crypto.randomUUID());
+  const endpointId = request.endpointId ?? EndpointId.make(yield* randomUuid);
   const { secretId, secret } = yield* vault.issueSecret(endpointId);
   // An address the model refuses has no origin: its headers are not sealed, and the model says why.
   const origin = originOfInput(request.url);
@@ -302,19 +334,26 @@ export const rotateSecret = Effect.fn("Webhooks.rotateSecret")(function* (
   const { holdings } = yield* holdingsOf(request.endpointId);
   // Absent may be one the caller is creating at this moment: drawn, it is settled like any other.
   if (!isTheirs(holdings, request.workspaceId) && holdings.state !== "Absent") {
-    yield* webhooks.RotateSecret({ ...request, secretId: SecretId.make(crypto.randomUUID()) }, { headers, consistency: "strong" });
-    return yield* Effect.die(new Error("The model rotated the secret of an endpoint that is not the workspace's."));
+    yield* webhooks.RotateSecret(
+      { ...request, secretId: SecretId.make(yield* randomUuid) },
+      { headers, consistency: "strong" },
+    );
+    return yield* Effect.die(
+      new Error("The model rotated the secret of an endpoint that is not the workspace's."),
+    );
   }
   const { secretId, secret } = yield* vault.issueSecret(request.endpointId);
-  const receipt = yield* webhooks.RotateSecret({ ...request, secretId }, { headers, consistency: "strong" }).pipe(
-    settled({
-      command: RotateSecret,
-      endpointId: request.endpointId,
-      secretIds: [secretId],
-      setIds: [],
-      held: (done) => ({ secretIds: done.reply.secretIds }),
-    }),
-  );
+  const receipt = yield* webhooks
+    .RotateSecret({ ...request, secretId }, { headers, consistency: "strong" })
+    .pipe(
+      settled({
+        command: RotateSecret,
+        endpointId: request.endpointId,
+        secretIds: [secretId],
+        setIds: [],
+        held: (done) => ({ secretIds: done.reply.secretIds }),
+      }),
+    );
   return { endpoint: receipt.reply.endpoint, secret };
 });
 
@@ -332,36 +371,59 @@ export const rotateSecret = Effect.fn("Webhooks.rotateSecret")(function* (
  * found, or not allowed), so nothing about an endpoint is answered before
  * the model judged the caller.
  */
-export const updateEndpoint = Effect.fn("Webhooks.updateEndpoint")(function* (request: UpdateRequest, headers: Headers.Headers) {
+export const updateEndpoint = Effect.fn("Webhooks.updateEndpoint")(function* (
+  request: UpdateRequest,
+  headers: Headers.Headers,
+) {
   const webhooks = yield* WebhooksApi.Client;
   const vault = yield* WebhookVault;
   const { headers: given, ...change } = request;
   if (given !== undefined) yield* checkValues(given.map(({ value }) => value));
 
   const none: HeadersChange = { setId: null, origin: null, headers: [], copied: [] };
-  const sealed = yield* Effect.gen(function* () {
+  // The headers sealed for the change, when it names any.
+  const sealing = Effect.gen(function* () {
     if (given === undefined) return Option.none<HeadersChange>();
     if (given.length === 0) return Option.some(none);
     yield* settleStale;
     const { holdings } = yield* holdingsOf(request.endpointId);
     // Not the workspace's: nothing is sealed under it, and the model says it is not found.
     if (!isTheirs(holdings, request.workspaceId)) return Option.some(none);
-    const origin = request.url === undefined ? Option.fromNullishOr(holdings.origin) : originOfInput(request.url);
+    const origin =
+      request.url === undefined
+        ? Option.fromNullishOr(holdings.origin)
+        : originOfInput(request.url);
     // An address the model refuses has no origin: it says why.
     if (Option.isNone(origin)) return Option.some(none);
-    const { setId, missing } = yield* vault.sealHeaders(request.endpointId, origin.value, given, holdings.setId);
+    const { setId, missing } = yield* vault.sealHeaders(
+      request.endpointId,
+      origin.value,
+      given,
+      holdings.setId,
+    );
     return Option.some<HeadersChange>({
       setId,
       origin: origin.value,
       headers: given.map(({ name, value }) => ({ name, given: value !== null })),
-      copied: given.filter(({ name, value }) => value === null && !missing.includes(name)).map(({ name }) => name),
+      copied: given
+        .filter(({ name, value }) => value === null && !missing.includes(name))
+        .map(({ name }) => name),
     });
   });
-  const setId = Option.getOrNull(Option.flatMapNullishOr(sealed, (headersChange) => headersChange.setId));
+  const sealed = yield* sealing;
+  const setId = Option.getOrNull(
+    Option.flatMapNullishOr(sealed, (headersChange) => headersChange.setId),
+  );
 
   const receipt = yield* webhooks
     .UpdateEndpoint(
-      { ...change, ...Option.match(sealed, { onNone: () => ({}), onSome: (headersChange) => ({ headers: headersChange }) }) },
+      {
+        ...change,
+        ...Option.match(sealed, {
+          onNone: () => ({}),
+          onSome: (headersChange) => ({ headers: headersChange }),
+        }),
+      },
       { headers, consistency: "strong" },
     )
     .pipe(

@@ -15,5 +15,8 @@ export class EraseWorkspace extends Domain.Command(
     input: { workspaceId: WorkspaceId },
     events: [WorkspaceErased],
   },
-  { description: "Erases a workspace's analytics: its tracked posts and social accounts and every snapshot of them." },
+  {
+    description:
+      "Erases a workspace's analytics: its tracked posts and social accounts and every snapshot of them.",
+  },
 ) {}

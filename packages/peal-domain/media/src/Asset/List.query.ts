@@ -6,9 +6,9 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { readMedia } from "../Grants.ts";
-import { Kind } from "./Format.ts";
 import { AssetIndex, AssetRow, Listed, parseCursor } from "./AssetIndex.ts";
 import { AssetLedger } from "./AssetLedger.projection.ts";
+import { Kind } from "./Format.ts";
 
 /** How many files a page holds, unless `take` says otherwise, and at most. */
 export const defaultPageSize = 30;
@@ -18,7 +18,10 @@ export const maxPageSize = 100;
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description: "The cursor is not one this list gave. Start again from the first page.",
+  },
 ) {}
 
 /** The caller's workspace's files, newest first. */
@@ -52,12 +55,19 @@ export const ListLive = List.toLayer(
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readMedia);
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       const search = {
         ...(input.kind === undefined ? {} : { kind: input.kind }),
-        ...(input.name === undefined || input.name.trim() === "" ? {} : { name: input.name.trim() }),
+        ...(input.name === undefined || input.name.trim() === ""
+          ? {}
+          : { name: input.name.trim() }),
       };
-      return yield* index.page(actor.workspaceId, Option.fromUndefinedOr(input.status), { after, take: page.take }, search);
+      return yield* index.page(
+        actor.workspaceId,
+        Option.fromUndefinedOr(input.status),
+        { after, take: page.take },
+        search,
+      );
     });
   }),
   { take: { default: defaultPageSize, max: maxPageSize } },

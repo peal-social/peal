@@ -1,14 +1,14 @@
-import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import { Allowance, LimitReached } from "peal-domain-inbox/Comment/Allowance.external";
-import { Members } from "peal-domain-inbox/Automation/Members";
-import { grants } from "peal-domain-inbox/Grants";
-import { replyInInbox } from "peal-domain-inbox/Permissions";
-import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
+import { Members } from "peal-domain-inbox/Automation/Members";
+import { Allowance, LimitReached } from "peal-domain-inbox/Comment/Allowance.external";
+import { grants } from "peal-domain-inbox/Grants";
+import { replyInInbox } from "peal-domain-inbox/Permissions";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 /**
@@ -42,7 +42,9 @@ export const InboxAllowanceLive = Allowance.toLayer(
             Effect.asVoid,
             // Billing's own refusal of the month; anything else is billing failing, a defect.
             Effect.catch((error) =>
-              error._tag === "LimitReached" ? Effect.fail(new LimitReached({ reason: "monthFull" })) : Effect.die(error),
+              error._tag === "LimitReached"
+                ? Effect.fail(LimitReached.make({ reason: "monthFull" }))
+                : Effect.die(error),
             ),
           );
           return {};
@@ -62,7 +64,10 @@ export const InboxAllowanceLive = Allowance.toLayer(
             }),
             Effect.orDie,
           );
-          if (counted) yield* billing.ReturnUsage(usage, { commandId: `${claimId}:return` }).pipe(Effect.orDie);
+          if (counted)
+            yield* billing
+              .ReturnUsage(usage, { commandId: `${claimId}:return` })
+              .pipe(Effect.orDie);
           return {};
         }).pipe(Effect.provide(context)),
     };

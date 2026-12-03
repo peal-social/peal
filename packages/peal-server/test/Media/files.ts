@@ -31,12 +31,14 @@ export const syntheticImage = async (
 ): Promise<Uint8Array<ArrayBuffer>> => {
   const image = sharp({ create: { background: "#ffffff", channels: 3, width, height } });
   const encoded = image[format]();
-  const withOrientation = orientation === undefined ? encoded : encoded.withMetadata({ orientation });
+  const withOrientation =
+    orientation === undefined ? encoded : encoded.withMetadata({ orientation });
   return new Uint8Array(await withOrientation.toBuffer());
 };
 
 /** Whether FFmpeg and its prober are installed: CI runners may lack them. */
-export const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0 && spawnSync("ffprobe", ["-version"]).status === 0;
+export const hasFfmpeg =
+  spawnSync("ffmpeg", ["-version"]).status === 0 && spawnSync("ffprobe", ["-version"]).status === 0;
 
 const encoded = (name: string, args: ReadonlyArray<string>): Uint8Array<ArrayBuffer> => {
   const folder = mkdtempSync(join(tmpdir(), "peal-media-test-"));
@@ -51,8 +53,23 @@ const encoded = (name: string, args: ReadonlyArray<string>): Uint8Array<ArrayBuf
 
 /** A one-second 320×240 test pattern, with FFmpeg's own MPEG-4 encoder, which every build has. */
 export const syntheticVideo = (extension: "mp4" | "mov" = "mp4"): Uint8Array<ArrayBuffer> =>
-  encoded(`pattern.${extension}`, ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-t", "1", "-c:v", "mpeg4"]);
+  encoded(`pattern.${extension}`, [
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc=size=320x240:rate=25",
+    "-t",
+    "1",
+    "-c:v",
+    "mpeg4",
+  ]);
 
 /** One second of a 440 Hz tone, as each audio type Peal stores. */
 export const syntheticAudio = (extension: "wav" | "mp3" | "m4a"): Uint8Array<ArrayBuffer> =>
-  encoded(`tone.${extension}`, ["-f", "lavfi", "-i", "sine=frequency=440:duration=1", ...(extension === "m4a" ? ["-c:a", "aac"] : [])]);
+  encoded(`tone.${extension}`, [
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=frequency=440:duration=1",
+    ...(extension === "m4a" ? ["-c:a", "aac"] : []),
+  ]);

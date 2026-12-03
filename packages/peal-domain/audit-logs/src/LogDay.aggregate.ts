@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { LogDayId, logDayId } from "./LogDay.id.ts";
 import { LogDayExpired, ExpireLogDay } from "./ExpireLogDay.command.ts";
+import { LogDayId, logDayId } from "./LogDay.id.ts";
 import { EntryRecorded, RecordEntry } from "./RecordEntry.command.ts";
 
 /**
@@ -18,7 +18,7 @@ export class LogDay extends Domain.Aggregate(
     keyOf: (command) => logDayId(command.workspaceId, command.day),
     decide: {
       RecordEntry: (s, cmd) => [
-        new EntryRecorded({
+        EntryRecorded.make({
           action: cmd.action,
           result: cmd.result,
           reason: cmd.reason,
@@ -29,7 +29,7 @@ export class LogDay extends Domain.Aggregate(
           logsAfter: s.logs + 1,
         }),
       ],
-      ExpireLogDay: (s) => (s.expired ? [] : [new LogDayExpired()]),
+      ExpireLogDay: (s) => (s.expired ? [] : [LogDayExpired.make()]),
     },
     evolve: {
       EntryRecorded: (s, e) => ({ ...s, logs: e.logsAfter }),

@@ -13,7 +13,12 @@ export class ForgetBrief extends Domain.Rewrite(
   {
     of: Generation,
     events: {
-      GenerationRequested: (event) => new GenerationRequested({ ...event, brief: forgotten(event.brief) }),
+      GenerationRequested: (event) =>
+        GenerationRequested.make({
+          workspaceId: event.workspaceId,
+          requestedBy: event.requestedBy,
+          brief: forgotten(event.brief),
+        }),
     },
   },
   { description: "Erases a generation's prompt, captions and edit once it ended." },

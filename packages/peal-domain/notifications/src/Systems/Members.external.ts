@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 
 /** A workspace's member, with the permissions asked about that their role holds now. */
 export const Holder = Schema.Struct({ userId: UserId, permissions: Schema.Array(Schema.String) });
@@ -24,7 +24,7 @@ export class Members extends Domain.ExternalSystem(
     /** One person's permissions in the workspace now; null once they are no longer a member. */
     member: {
       args: { workspaceId: WorkspaceId, userId: UserId },
-      success: { permissions: Schema.NullOr(Schema.Array(Schema.String)) },
+      success: { permissions: Schema.String.pipe(Schema.Array, Schema.NullOr) },
     },
   },
   { description: "The workspaces' members and what their roles hold now." },

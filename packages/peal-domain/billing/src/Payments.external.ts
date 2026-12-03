@@ -43,5 +43,8 @@ export class Payments extends Domain.ExternalSystem(
       success: Schema.Struct({}),
     },
   },
-  { description: "The payment provider: usage reports for metered prices, and ending a subscription at once." },
+  {
+    description:
+      "The payment provider: usage reports for metered prices, and ending a subscription at once.",
+  },
 ) {}

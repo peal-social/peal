@@ -4,24 +4,51 @@ import * as Effect from "effect/Effect";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { manageAds, spendAds } from "../Permissions.ts";
-import { commitmentOf } from "./Budget.ts";
-import { BoostNotFound } from "./BoostNotFound.rejection.ts";
-import { BoostStopped, CallInFlight, StopAsked, StopBoost, StopNotConfirmed } from "./StopBoost.command.ts";
-import { AccountChecked, CheckAccount } from "../Placement/CheckAccount.command.ts";
 import { CallStarted } from "../Placement/CallStarted.event.ts";
-import { BoostStarted, BoostUnconfirmed, CallEnded, EndCall, type Next } from "../Placement/EndCall.command.ts";
+import { AccountChecked, CheckAccount } from "../Placement/CheckAccount.command.ts";
+import {
+  BoostStarted,
+  BoostUnconfirmed,
+  CallEnded,
+  EndCall,
+  type Next,
+} from "../Placement/EndCall.command.ts";
 import { FailBoost } from "../Placement/FailBoost.command.ts";
 import { failureOf, isForNow } from "../Placement/Refusal.ts";
 import { StartCall } from "../Placement/StartCall.command.ts";
 import { BoostId } from "./Boost.id.ts";
 import { BoostFailed } from "./BoostFailed.event.ts";
-import { type Asked, BoostState, type Call, callInFlight, noObjects, type Objects, type Outcome } from "./BoostState.ts";
+import { BoostNotFound } from "./BoostNotFound.rejection.ts";
+import {
+  type Asked,
+  BoostState,
+  type Call,
+  callInFlight,
+  noObjects,
+  type Objects,
+  type Outcome,
+} from "./BoostState.ts";
+import { commitmentOf } from "./Budget.ts";
 import { BoostCompleted, CompleteBoost } from "./CompleteBoost.command.ts";
 import { BoostPaused, PauseAsked, PauseBoost, PauseNotConfirmed } from "./PauseBoost.command.ts";
-import { BoostResumed, ResumeAsked, ResumeBoost, ResumeNotConfirmed, ResumeRefused } from "./ResumeBoost.command.ts";
 import { BoostRequested } from "./RequestBoost.command.ts";
+import {
+  BoostResumed,
+  ResumeAsked,
+  ResumeBoost,
+  ResumeNotConfirmed,
+  ResumeRefused,
+} from "./ResumeBoost.command.ts";
+import {
+  BoostStopped,
+  CallInFlight,
+  StopAsked,
+  StopBoost,
+  StopNotConfirmed,
+} from "./StopBoost.command.ts";
 
-const asked = (s: BoostState, f: (s: Asked) => Asked): BoostState => (s._tag === "Asked" ? f(s) : s);
+const asked = (s: BoostState, f: (s: Asked) => Asked): BoostState =>
+  s._tag === "Asked" ? f(s) : s;
 
 // An object a call made or found, kept on the boost.
 const withObject = (objects: Objects, step: Call["step"], outcome: Outcome): Objects => {
@@ -51,23 +78,39 @@ export const fold = {
     resumeAsked: null,
     activatedAt: null,
   }),
-  StopAsked: (s: BoostState, _: StopAsked, at: DateTime.Utc): BoostState => asked(s, (b) => ({ ...b, stopAsked: at })),
+  StopAsked: (s: BoostState, _: StopAsked, at: DateTime.Utc): BoostState =>
+    asked(s, (b) => ({ ...b, stopAsked: at })),
   // A pause or a resume asked before the stop went with it: the member asks again.
-  StopNotConfirmed: (s: BoostState): BoostState => asked(s, (b) => ({ ...b, stopAsked: null, pauseAsked: null, resumeAsked: null })),
+  StopNotConfirmed: (s: BoostState): BoostState =>
+    asked(s, (b) => ({ ...b, stopAsked: null, pauseAsked: null, resumeAsked: null })),
   BoostStopped: (s: BoostState, e: BoostStopped, at: DateTime.Utc): BoostState =>
-    asked(s, (b) => ({ ...b, committed: e.committed, stopAsked: null, pauseAsked: null, resumeAsked: null, status: { _tag: "Stopped", at } })),
-  PauseAsked: (s: BoostState, _: PauseAsked, at: DateTime.Utc): BoostState => asked(s, (b) => ({ ...b, pauseAsked: at })),
+    asked(s, (b) => ({
+      ...b,
+      committed: e.committed,
+      stopAsked: null,
+      pauseAsked: null,
+      resumeAsked: null,
+      status: { _tag: "Stopped", at },
+    })),
+  PauseAsked: (s: BoostState, _: PauseAsked, at: DateTime.Utc): BoostState =>
+    asked(s, (b) => ({ ...b, pauseAsked: at })),
   PauseNotConfirmed: (s: BoostState): BoostState => asked(s, (b) => ({ ...b, pauseAsked: null })),
   BoostPaused: (s: BoostState, _: BoostPaused, at: DateTime.Utc): BoostState =>
     asked(s, (b) => ({ ...b, pauseAsked: null, status: { _tag: "Paused", since: at } })),
-  ResumeAsked: (s: BoostState, _: ResumeAsked, at: DateTime.Utc): BoostState => asked(s, (b) => ({ ...b, resumeAsked: at })),
+  ResumeAsked: (s: BoostState, _: ResumeAsked, at: DateTime.Utc): BoostState =>
+    asked(s, (b) => ({ ...b, resumeAsked: at })),
   ResumeNotConfirmed: (s: BoostState): BoostState => asked(s, (b) => ({ ...b, resumeAsked: null })),
-  ResumeRefused: (s: BoostState, _: ResumeRefused): BoostState => asked(s, (b) => ({ ...b, resumeAsked: null })),
+  ResumeRefused: (s: BoostState, _: ResumeRefused): BoostState =>
+    asked(s, (b) => ({ ...b, resumeAsked: null })),
   BoostResumed: (s: BoostState, _: BoostResumed, at: DateTime.Utc): BoostState =>
     asked(s, (b) => ({ ...b, resumeAsked: null, status: { _tag: "Active", since: at } })),
-  AccountChecked: (s: BoostState, e: AccountChecked): BoostState => asked(s, (b) => ({ ...b, cap: e.cap })),
+  AccountChecked: (s: BoostState, e: AccountChecked): BoostState =>
+    asked(s, (b) => ({ ...b, cap: e.cap })),
   CallStarted: (s: BoostState, e: CallStarted, at: DateTime.Utc): BoostState =>
-    asked(s, (b) => ({ ...b, calls: [...b.calls, { seq: e.seq, step: e.step, startedAt: at, outcome: null }] })),
+    asked(s, (b) => ({
+      ...b,
+      calls: [...b.calls, { seq: e.seq, step: e.step, startedAt: at, outcome: null }],
+    })),
   CallEnded: (s: BoostState, e: CallEnded): BoostState =>
     asked(s, (b) => {
       const call = b.calls.find((each) => each.seq === e.seq);
@@ -78,7 +121,11 @@ export const fold = {
       };
     }),
   BoostStarted: (s: BoostState, _: BoostStarted, at: DateTime.Utc): BoostState =>
-    asked(s, (b) => ({ ...b, status: { _tag: "Active", since: at }, activatedAt: b.activatedAt ?? at })),
+    asked(s, (b) => ({
+      ...b,
+      status: { _tag: "Active", since: at },
+      activatedAt: b.activatedAt ?? at,
+    })),
   BoostUnconfirmed: (s: BoostState, _: BoostUnconfirmed, at: DateTime.Utc): BoostState =>
     asked(s, (b) => ({
       ...b,
@@ -88,7 +135,11 @@ export const fold = {
       activatedAt: b.activatedAt ?? at,
     })),
   BoostFailed: (s: BoostState, e: BoostFailed, at: DateTime.Utc): BoostState =>
-    asked(s, (b) => ({ ...b, committed: 0, status: { _tag: "Failed", at, reason: e.reason, code: e.code } })),
+    asked(s, (b) => ({
+      ...b,
+      committed: 0,
+      status: { _tag: "Failed", at, reason: e.reason, code: e.code },
+    })),
   BoostCompleted: (s: BoostState, _: BoostCompleted, at: DateTime.Utc): BoostState =>
     asked(s, (b) => ({ ...b, status: { _tag: "Completed", at } })),
 };
@@ -97,15 +148,20 @@ const isRunning = (s: Asked) =>
   s.status._tag === "Active" || s.status._tag === "Paused" || s.status._tag === "Unconfirmed";
 
 /** A boost whose run is over: completed, stopped or failed. */
-const isOver = (s: Asked) => s.status._tag === "Completed" || s.status._tag === "Stopped" || s.status._tag === "Failed";
+const isOver = (s: Asked) =>
+  s.status._tag === "Completed" || s.status._tag === "Stopped" || s.status._tag === "Failed";
 
 /** A boost still being placed, with no call under way, that no member asked to stop. */
 const placeable = (s: BoostState): s is Asked =>
-  s._tag === "Asked" && s.status._tag === "Requested" && s.stopAsked === null && callInFlight(s) === undefined;
+  s._tag === "Asked" &&
+  s.status._tag === "Requested" &&
+  s.stopAsked === null &&
+  callInFlight(s) === undefined;
 
 /** Whether the network may run the boost now: it ran, or was told to. */
 const mayRun = (s: Asked): boolean =>
-  isRunning(s) || (s.objects.campaignId !== null && s.calls.some((call) => call.step === "activateCampaign"));
+  isRunning(s) ||
+  (s.objects.campaignId !== null && s.calls.some((call) => call.step === "activateCampaign"));
 
 /**
  * What a boost stopped at \`now\` can have cost at most. One that never ran
@@ -117,7 +173,10 @@ export const committedWhenStopped = (s: Asked, now: DateTime.Utc): number => {
   if (s.activatedAt === null) return 0;
   if (s.order.budget._tag === "Lifetime") return s.committed;
   const until = DateTime.isLessThan(now, s.order.endsAt) ? now : s.order.endsAt;
-  return Math.min(s.committed, commitmentOf(s.order.budget, s.activatedAt, until, s.order.timeZone));
+  return Math.min(
+    s.committed,
+    commitmentOf(s.order.budget, s.activatedAt, until, s.order.timeZone),
+  );
 };
 
 /**
@@ -127,12 +186,13 @@ export const committedWhenStopped = (s: Asked, now: DateTime.Utc): number => {
  */
 const judged = (s: BoostState, boostId: BoostId, permissions: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    if (s._tag !== "Asked") return yield* new BoostNotFound({ boostId });
+    if (s._tag !== "Asked") return yield* BoostNotFound.make({ boostId });
     const actor = yield* CurrentActor;
-    if (actor._tag !== "Member" || actor.workspaceId !== s.order.workspaceId) return yield* new BoostNotFound({ boostId });
+    if (actor._tag !== "Member" || actor.workspaceId !== s.order.workspaceId)
+      return yield* BoostNotFound.make({ boostId });
     const holds = permissions.some((permission) => actor.permissions.includes(permission));
     if (!holds || (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined)) {
-      return yield* new MissingPermission({ permission: permissions[0] ?? spendAds });
+      return yield* MissingPermission.make({ permission: permissions[0] ?? spendAds });
     }
     return s;
   });
@@ -141,15 +201,23 @@ const judged = (s: BoostState, boostId: BoostId, permissions: ReadonlyArray<stri
 const consequenceOf = (step: Call["step"], outcome: Outcome) => {
   // The member's stop, confirmed or not.
   if (outcome._tag === "Refused") {
-    if (step === "pause") return [new BoostUnconfirmed()];
-    return isForNow(outcome.kind) ? [] : [new BoostFailed({ reason: failureOf(outcome.kind), code: outcome.code })];
+    if (step === "pause") return [BoostUnconfirmed.make()];
+    return isForNow(outcome.kind)
+      ? []
+      : [BoostFailed.make({ reason: failureOf(outcome.kind), code: outcome.code })];
   }
   const done = outcome._tag === "Done" || outcome._tag === "Found";
   if (step === "activateCampaign") {
-    return done ? [new BoostStarted()] : outcome._tag === "Unknown" ? [new BoostUnconfirmed()] : [];
+    return done
+      ? [BoostStarted.make()]
+      : outcome._tag === "Unknown"
+        ? [BoostUnconfirmed.make()]
+        : [];
   }
   if (step === "pause") {
-    return done ? [new BoostFailed({ reason: "networkUnavailable", code: null })] : [new BoostUnconfirmed()];
+    return done
+      ? [BoostFailed.make({ reason: "networkUnavailable", code: null })]
+      : [BoostUnconfirmed.make()];
   }
   return [];
 };
@@ -173,95 +241,133 @@ export class Boost extends Domain.Aggregate(
     id: BoostId,
     state: BoostState,
     initial: { _tag: "Absent" },
-    commands: [StopBoost, PauseBoost, ResumeBoost, CheckAccount, StartCall, EndCall, FailBoost, CompleteBoost],
+    commands: [
+      StopBoost,
+      PauseBoost,
+      ResumeBoost,
+      CheckAccount,
+      StartCall,
+      EndCall,
+      FailBoost,
+      CompleteBoost,
+    ],
     events: [BoostRequested, CallStarted, ResumeRefused],
     keyOf: (cmd) => cmd.boostId,
     decide: {
       CheckAccount: (s, cmd) => {
         if (!placeable(s)) return [];
-        if (cmd.facts.currency !== s.order.currency) return [new BoostFailed({ reason: "currencyMismatch", code: null })];
-        if (cmd.facts.status !== "active") return [new BoostFailed({ reason: "accountUnusable", code: null })];
+        if (cmd.facts.currency !== s.order.currency)
+          return [BoostFailed.make({ reason: "currencyMismatch", code: null })];
+        if (cmd.facts.status !== "active")
+          return [BoostFailed.make({ reason: "accountUnusable", code: null })];
         const cap = { spendCap: cmd.facts.spendCap, amountSpent: cmd.facts.amountSpent };
-        return s.cap !== null && s.cap.spendCap === cap.spendCap && s.cap.amountSpent === cap.amountSpent
+        return s.cap !== null &&
+          s.cap.spendCap === cap.spendCap &&
+          s.cap.amountSpent === cap.amountSpent
           ? []
-          : [new AccountChecked({ cap })];
+          : [AccountChecked.make({ cap })];
       },
       StopBoost: Effect.fn(function* (s, cmd, { now }) {
-        if (s._tag !== "Asked") return yield* new BoostNotFound({ boostId: cmd.boostId });
+        if (s._tag !== "Asked") return yield* BoostNotFound.make({ boostId: cmd.boostId });
         const actor = yield* CurrentActor;
         const holds = (permission: string) =>
-          actor._tag === "Member" && actor.workspaceId === s.order.workspaceId && actor.permissions.includes(permission);
+          actor._tag === "Member" &&
+          actor.workspaceId === s.order.workspaceId &&
+          actor.permissions.includes(permission);
         if (actor._tag !== "Member" || actor.workspaceId !== s.order.workspaceId) {
-          return yield* new BoostNotFound({ boostId: cmd.boostId });
+          return yield* BoostNotFound.make({ boostId: cmd.boostId });
         }
         // Staff acting as a member only read.
-        if ((!holds(spendAds) && !holds(manageAds)) || (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined)) {
-          return yield* new MissingPermission({ permission: spendAds });
+        if (
+          (!holds(spendAds) && !holds(manageAds)) ||
+          (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined)
+        ) {
+          return yield* MissingPermission.make({ permission: spendAds });
         }
-        if (s.stopAsked !== null || s.status._tag === "Stopped" || s.status._tag === "Completed" || s.status._tag === "Failed") {
+        if (
+          s.stopAsked !== null ||
+          s.status._tag === "Stopped" ||
+          s.status._tag === "Completed" ||
+          s.status._tag === "Failed"
+        ) {
           return [];
         }
-        if (callInFlight(s) !== undefined) return yield* new CallInFlight();
-        return mayRun(s) ? [new StopAsked()] : [new BoostStopped({ committed: committedWhenStopped(s, now) })];
+        if (callInFlight(s) !== undefined) return yield* CallInFlight.make();
+        return mayRun(s)
+          ? [StopAsked.make()]
+          : [BoostStopped.make({ committed: committedWhenStopped(s, now) })];
       }),
       PauseBoost: Effect.fn(function* (s, cmd) {
         const b = yield* judged(s, cmd.boostId, [spendAds, manageAds]);
         if (b.status._tag !== "Active" || b.stopAsked !== null || b.pauseAsked !== null) return [];
-        if (callInFlight(b) !== undefined) return yield* new CallInFlight();
-        return [new PauseAsked()];
+        if (callInFlight(b) !== undefined) return yield* CallInFlight.make();
+        return [PauseAsked.make()];
       }),
       ResumeBoost: Effect.fn(function* (s, cmd) {
         const b = yield* judged(s, cmd.boostId, [spendAds]);
         if (b.status._tag !== "Paused" || b.stopAsked !== null || b.resumeAsked !== null) return [];
-        if (callInFlight(b) !== undefined) return yield* new CallInFlight();
-        return [new ResumeAsked()];
+        if (callInFlight(b) !== undefined) return yield* CallInFlight.make();
+        return [ResumeAsked.make()];
       }),
       StartCall: (s, cmd) => {
         if (s._tag !== "Asked") return [];
         const idle = callInFlight(s) === undefined;
         const stopping = cmd.step === "pause" && s.stopAsked !== null && idle;
-        const pausing = cmd.step === "pause" && s.pauseAsked !== null && s.status._tag === "Active" && idle;
-        return placeable(s) || stopping || pausing ? [new CallStarted({ seq: s.calls.length + 1, step: cmd.step })] : [];
+        const pausing =
+          cmd.step === "pause" && s.pauseAsked !== null && s.status._tag === "Active" && idle;
+        return placeable(s) || stopping || pausing
+          ? [CallStarted.make({ seq: s.calls.length + 1, step: cmd.step })]
+          : [];
       },
       EndCall: (s, cmd, { now }) => {
         if (s._tag !== "Asked") return [];
         const call = s.calls.find((each) => each.seq === cmd.seq);
         if (call === undefined || call.outcome !== null) return [];
-        const ended = new CallEnded({ seq: cmd.seq, outcome: cmd.outcome });
+        const ended = CallEnded.make({ seq: cmd.seq, outcome: cmd.outcome });
         // Over (its run ended, stopped or failed) while the call was out: the call's end is all
         // that is recorded, so a late pause or resume never moves a closed boost or its commitment.
         if (isOver(s)) return [ended];
         const confirmed = cmd.outcome._tag === "Done" || cmd.outcome._tag === "Found";
         if (call.step === "pause" && s.stopAsked !== null) {
-          if (confirmed) return [ended, new BoostStopped({ committed: committedWhenStopped(s, now) })];
+          if (confirmed)
+            return [ended, BoostStopped.make({ committed: committedWhenStopped(s, now) })];
           // Still being placed, its placement ended on the stop: the campaign may run, and nothing
           // places it any more. Unconfirmed, counted, for a person, who may ask to stop again.
-          return s.status._tag === "Requested" ? [ended, new StopNotConfirmed(), new BoostUnconfirmed()] : [ended, new StopNotConfirmed()];
+          return s.status._tag === "Requested"
+            ? [ended, StopNotConfirmed.make(), BoostUnconfirmed.make()]
+            : [ended, StopNotConfirmed.make()];
         }
         if (call.step === "pause" && s.pauseAsked !== null) {
-          return [ended, confirmed ? new BoostPaused() : new PauseNotConfirmed()];
+          return [ended, confirmed ? BoostPaused.make() : PauseNotConfirmed.make()];
         }
         if (call.step === "resume" && s.resumeAsked !== null) {
           // Turned on, it spends; no answer it can read is the start's lost answer: counted, for a person.
           return [
             ended,
-            confirmed ? new BoostResumed() : cmd.outcome._tag === "Unknown" ? new BoostUnconfirmed() : new ResumeNotConfirmed(),
+            confirmed
+              ? BoostResumed.make()
+              : cmd.outcome._tag === "Unknown"
+                ? BoostUnconfirmed.make()
+                : ResumeNotConfirmed.make(),
           ];
         }
         if (s.status._tag !== "Requested") return [ended];
         const consequence = consequenceOf(call.step, cmd.outcome);
         // Its end passed while the call was out, which `CompleteBoost` left to it: a boost that
         // runs from now, or may, completes at once. Its commitment stays counted.
-        const runs = consequence.some((event) => event._tag === "BoostStarted" || event._tag === "BoostUnconfirmed");
+        const runs = consequence.some(
+          (event) => event._tag === "BoostStarted" || event._tag === "BoostUnconfirmed",
+        );
         return runs && !DateTime.isLessThan(now, s.order.endsAt)
-          ? [ended, ...consequence, new BoostCompleted()]
+          ? [ended, ...consequence, BoostCompleted.make()]
           : [ended, ...consequence];
       },
-      FailBoost: (s, cmd) => (placeable(s) ? [new BoostFailed({ reason: cmd.reason, code: cmd.code })] : []),
+      FailBoost: (s, cmd) =>
+        placeable(s) ? [BoostFailed.make({ reason: cmd.reason, code: cmd.code })] : [],
       CompleteBoost: (s, _, { now }) => {
         if (s._tag !== "Asked" || DateTime.isLessThan(now, s.order.endsAt)) return [];
-        if (isRunning(s)) return [new BoostCompleted()];
-        if (placeable(s)) return [new BoostFailed({ reason: "runOver", code: null })];
+        if (isRunning(s)) return [BoostCompleted.make()];
+        if (placeable(s)) return [BoostFailed.make({ reason: "runOver", code: null })];
         return [];
       },
     },
@@ -298,10 +404,17 @@ export class Boost extends Domain.Aggregate(
         status: s._tag === "Asked" ? s.status._tag : "Requested",
         stopping: s._tag === "Asked" && s.stopAsked !== null,
       }),
-      CheckAccount: (s) => ({ next: s._tag === "Asked" && s.status._tag === "Requested" ? "Continue" : "Stop" }),
+      CheckAccount: (s) => ({
+        next: s._tag === "Asked" && s.status._tag === "Requested" ? "Continue" : "Stop",
+      }),
       StartCall: (_, events) => {
         const started = events.find((event) => event._tag === "CallStarted");
-        return { call: started === undefined ? { _tag: "Stop" as const } : { _tag: "Go" as const, seq: started.seq } };
+        return {
+          call:
+            started === undefined
+              ? { _tag: "Stop" as const }
+              : { _tag: "Go" as const, seq: started.seq },
+        };
       },
       EndCall: (s) => ({ next: nextOf(s) }),
     },
@@ -317,8 +430,13 @@ export class Boost extends Domain.Aggregate(
         before._tag !== "Asked" ||
         before.status._tag !== "Unconfirmed" ||
         (after._tag === "Asked" &&
-          (after.status._tag === "Unconfirmed" || after.status._tag === "Completed" || after.status._tag === "Stopped")),
+          (after.status._tag === "Unconfirmed" ||
+            after.status._tag === "Completed" ||
+            after.status._tag === "Stopped")),
     },
   },
-  { description: "A published post promoted on an ad account: its order, its commitment, its calls to the network." },
+  {
+    description:
+      "A published post promoted on an ad account: its order, its commitment, its calls to the network.",
+  },
 ) {}

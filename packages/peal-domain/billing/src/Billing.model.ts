@@ -1,20 +1,31 @@
-import { Thresholding, ThresholdingLive } from "./Period/Thresholding.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
+import { ContractRequest } from "./Contract/ContractRequest.aggregate.ts";
+import { ContractRequests, ContractRequestsLive } from "./Contract/ContractRequests.view.ts";
+import { OpenRequests, OpenRequestsLive } from "./Contract/OpenRequests.view.ts";
+import { Recipient } from "./Contract/Recipient.aggregate.ts";
+import { RequestCarrying, RequestCarryingLive } from "./Contract/RequestCarrying.policy.ts";
+import { RequestDeciding, RequestDecidingLive } from "./Contract/RequestDeciding.policy.ts";
+import { RequestDetails, RequestDetailsLive } from "./Contract/RequestDetails.query.ts";
+import { RequestMatching, RequestMatchingLive } from "./Contract/RequestMatching.policy.ts";
+import { RequestTelling, RequestTellingLive } from "./Contract/RequestTelling.policy.ts";
+import { SenderRetention, SenderRetentionLive } from "./Contract/SenderRetention.policy.ts";
+import { Senders, SendersLive } from "./Contract/Senders.query.ts";
+import { TiedSenders } from "./Contract/TiedSenders.view.ts";
 import { CreditProblem } from "./CreditProblem/CreditProblem.aggregate.ts";
 import { CreditProblems, CreditProblemsLive } from "./CreditProblem/CreditProblems.view.ts";
-import { AccountDaysReporting, AccountDaysReportingLive } from "./Customer/AccountDaysReporting.policy.ts";
+import { AccountDays, AccountDaysLive } from "./Customer/AccountDays.view.ts";
+import {
+  AccountDaysReporting,
+  AccountDaysReportingLive,
+} from "./Customer/AccountDaysReporting.policy.ts";
+import { Closing, ClosingLive } from "./Customer/Closing.policy.ts";
 import { Customer } from "./Customer/Customer.aggregate.ts";
 import { DayStart, DayStartLive } from "./Customer/DayStart.policy.ts";
 import { DuplicateEnding, DuplicateEndingLive } from "./Customer/DuplicateEnding.policy.ts";
-import { Closing, ClosingLive } from "./Customer/Closing.policy.ts";
-import { Room, RoomLive } from "./Period/Room.query.ts";
 import { Oversight, OversightLive } from "./Customer/Oversight.view.ts";
 import { Pool } from "./Customer/Pool.view.ts";
 import { Standing, StandingLive } from "./Customer/Standing.view.ts";
-import { AccountDays, AccountDaysLive } from "./Customer/AccountDays.view.ts";
-import { Billed, BilledLive } from "./Workspace/Billed.view.ts";
-import { Prices, PricesLive } from "./Prices.query.ts";
 import { Limits, LimitsLive } from "./Limits/Limits.query.ts";
 import { ChargeCarry, ChargeCarryLive } from "./Period/ChargeCarry.policy.ts";
 import { Claim } from "./Period/Claim.decision.ts";
@@ -24,22 +35,14 @@ import { Period } from "./Period/Period.aggregate.ts";
 import { PeriodDeadlines, PeriodDeadlinesLive } from "./Period/PeriodDeadlines.policy.ts";
 import { PeriodRemoval, PeriodRemovalLive } from "./Period/PeriodRemoval.policy.ts";
 import { Return } from "./Period/Return.decision.ts";
+import { Room, RoomLive } from "./Period/Room.query.ts";
+import { Thresholding, ThresholdingLive } from "./Period/Thresholding.policy.ts";
 import { Usage, UsageLive } from "./Period/Usage.view.ts";
 import { UsageReporting, UsageReportingLive } from "./Period/UsageReporting.policy.ts";
+import { Prices, PricesLive } from "./Prices.query.ts";
+import { Billed, BilledLive } from "./Workspace/Billed.view.ts";
 import { Enrolment } from "./Workspace/Enrolment.decision.ts";
 import { Payer } from "./Workspace/Payer.view.ts";
-import { ContractRequest } from "./Contract/ContractRequest.aggregate.ts";
-import { ContractRequests, ContractRequestsLive } from "./Contract/ContractRequests.view.ts";
-import { OpenRequests, OpenRequestsLive } from "./Contract/OpenRequests.view.ts";
-import { RequestCarrying, RequestCarryingLive } from "./Contract/RequestCarrying.policy.ts";
-import { RequestDeciding, RequestDecidingLive } from "./Contract/RequestDeciding.policy.ts";
-import { RequestDetails, RequestDetailsLive } from "./Contract/RequestDetails.query.ts";
-import { RequestMatching, RequestMatchingLive } from "./Contract/RequestMatching.policy.ts";
-import { RequestTelling, RequestTellingLive } from "./Contract/RequestTelling.policy.ts";
-import { Recipient } from "./Contract/Recipient.aggregate.ts";
-import { Senders, SendersLive } from "./Contract/Senders.query.ts";
-import { TiedSenders } from "./Contract/TiedSenders.view.ts";
-import { SenderRetention, SenderRetentionLive } from "./Contract/SenderRetention.policy.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 
 /**
@@ -53,7 +56,19 @@ export class Billing extends Domain.Model(
   {
     aggregates: [Customer, Workspace, Period, CreditProblem, ContractRequest, Recipient],
     decisions: [Enrolment, Claim, Return, Forgiveness],
-    views: [Payer, Pool, Standing, Usage, Oversight, CreditProblems, Billed, AccountDays, ContractRequests, OpenRequests, TiedSenders],
+    views: [
+      Payer,
+      Pool,
+      Standing,
+      Usage,
+      Oversight,
+      CreditProblems,
+      Billed,
+      AccountDays,
+      ContractRequests,
+      OpenRequests,
+      TiedSenders,
+    ],
     policies: [
       PeriodDeadlines,
       PeriodRemoval,
@@ -73,7 +88,10 @@ export class Billing extends Domain.Model(
     queries: [Limits, Room, Prices, RequestDetails, Senders],
     rewrites: [DropPeriod],
   },
-  { description: "Customers, their plans and standing from the payment provider, and the usage they claim each period." },
+  {
+    description:
+      "Customers, their plans and standing from the payment provider, and the usage they claim each period.",
+  },
 ) {}
 
 /** The policies, the guarded views and the queries. They require the Payments, Contracts, Holders and RequestMail external systems, and the model's `Domain.Vault`, which seals what a form's sender wrote. */

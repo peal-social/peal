@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 import { Allowance } from "../Storage/Allowance.middleware.ts";
 import { AltTextTooLong } from "./AltTextTooLong.rejection.ts";
 import { ByteSize, ContentType, Kind } from "./Format.ts";
@@ -25,7 +25,8 @@ export class InvalidAssetId extends Domain.Rejection(
   { assetId: Schema.String },
   {
     httpApiStatus: 400,
-    description: "A file's id is 1 to 128 letters, digits, `-` and `_`, starting with a letter or a digit.",
+    description:
+      "A file's id is 1 to 128 letters, digits, `-` and `_`, starting with a letter or a digit.",
   },
 ) {}
 
@@ -106,7 +107,15 @@ export class CreateUpload extends Domain.Command(
       aiGenerated: Schema.optionalKey(Schema.Boolean),
     },
     events: [UploadCreated, RoomTaken],
-    rejects: [MissingPermission, InvalidAssetId, AssetExists, UnsupportedType, TooLarge, AltTextTooLong, StorageFull],
+    rejects: [
+      MissingPermission,
+      InvalidAssetId,
+      AssetExists,
+      UnsupportedType,
+      TooLarge,
+      AltTextTooLong,
+      StorageFull,
+    ],
     reply: { plan: Plan, windowEndsAt: Schema.DateTimeUtc },
   },
   {

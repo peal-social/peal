@@ -17,4 +17,6 @@ export const surfaceHeader = "x-peal-surface";
  * a record that fails is logged and the command's answer stands. The server
  * implements it.
  */
-export class Audited extends RpcMiddleware.Service<Audited, { requires: CurrentActor }>()("Peal/Audited") {}
+export class Audited extends RpcMiddleware.Service<Audited, { requires: CurrentActor }>()(
+  "Peal/Audited",
+) {}

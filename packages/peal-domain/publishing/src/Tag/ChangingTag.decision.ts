@@ -17,14 +17,20 @@ export class ChangingTag extends Domain.Decision(ChangeTag, {
   keyOf: (cmd) => ({ tag: cmd.tagId, name: nameKeyOf(cmd.workspaceId, "tag", cmd.name) }),
   decide: Effect.fn(function* ({ tag, name }, cmd) {
     const kept = tagIn(tag.state, cmd.workspaceId);
-    if (kept === undefined) return yield* new TagNotFound({ tagId: cmd.tagId });
+    if (kept === undefined) return yield* TagNotFound.make({ tagId: cmd.tagId });
     yield* memberWith(updatePosts, cmd.workspaceId);
-    if (!isFreeFor(name.state, cmd.tagId)) return yield* new NameInUse({ name: cmd.name });
+    if (!isFreeFor(name.state, cmd.tagId)) return yield* NameInUse.make({ name: cmd.name });
     const before = nameKeyOf(cmd.workspaceId, "tag", kept.name);
     const after = nameKeyOf(cmd.workspaceId, "tag", cmd.name);
     return [
-      tag.record(new TagChanged({ name: cmd.name, colour: cmd.colour, freedName: before === after ? null : before })),
-      ...(name.state._tag === "Free" ? [name.record(new NameTaken({ itemId: cmd.tagId }))] : []),
+      tag.record(
+        TagChanged.make({
+          name: cmd.name,
+          colour: cmd.colour,
+          freedName: before === after ? null : before,
+        }),
+      ),
+      ...(name.state._tag === "Free" ? [name.record(NameTaken.make({ itemId: cmd.tagId }))] : []),
     ];
   }),
   reply: ({ tag }) => ({ name: nameOfTag(tag) }),

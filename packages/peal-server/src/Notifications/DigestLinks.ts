@@ -1,15 +1,15 @@
-import { UserId } from "peal-domain-shared/User.id";
-import { linkSecretOr } from "../PublicUrl.ts";
 import * as Context from "effect/Context";
 import { Mac } from "effect/crypto";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import { Base64Url } from "effect/encoding";
 import * as Effect from "effect/Effect";
+import { Base64Url } from "effect/encoding";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
+import { linkSecretOr } from "../PublicUrl.ts";
 
 /** Whom an unsubscribe token is for, and which generation of their links. */
 export interface Holder {
@@ -45,7 +45,8 @@ const decodeUserId = Schema.decodeUnknownOption(UserId);
 const decodeGeneration = Schema.decodeUnknownOption(
   Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
 );
-const signed = (userId: string, generation: number) => encoder.encode(`${purpose}${userId}:${String(generation)}`);
+const signed = (userId: string, generation: number) =>
+  encoder.encode(`${purpose}${userId}:${String(generation)}`);
 
 /**
  * Tokens written `<user>.<generation>.<tag>`, the tag the HMAC-SHA256 of
@@ -87,7 +88,9 @@ export const DigestLinksLive = (fallback: Redacted.Redacted<string>) =>
             onNone: () => Effect.succeedNone,
             onSome: ({ userId, generation: links, tag }) =>
               mac.verify(key, tag, signed(userId, links)).pipe(
-                Effect.map((valid) => (valid ? Option.some({ userId, generation: links }) : Option.none())),
+                Effect.map((valid) =>
+                  valid ? Option.some({ userId, generation: links }) : Option.none(),
+                ),
                 Effect.orElseSucceed(() => Option.none()),
               ),
           });

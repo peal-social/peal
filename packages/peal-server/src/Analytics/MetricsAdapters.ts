@@ -1,10 +1,10 @@
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import type { SocialAccountMetrics } from "peal-domain-analytics/Metrics";
 import type { Platform } from "peal-domain-analytics/Platform";
 import type { PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import type { TokenRefused } from "../Platforms/Refusal/TokenRefused.ts";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 
@@ -32,7 +32,9 @@ export interface MetricsAdapter {
   readonly post: (
     call: ReadCall & { readonly platformPostId: string },
   ) => Effect.Effect<PostFound, PutOff | Unreadable | TokenRefused>;
-  readonly socialAccount: (call: ReadCall) => Effect.Effect<SocialAccountMetrics, PutOff | Unreadable | TokenRefused>;
+  readonly socialAccount: (
+    call: ReadCall,
+  ) => Effect.Effect<SocialAccountMetrics, PutOff | Unreadable | TokenRefused>;
 }
 
 /** The metrics readers the server has, by platform: a platform without one is read as `unsupported`. */

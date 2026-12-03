@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -71,7 +72,9 @@ const decodeClaims = Schema.decodeUnknownOption(Claims);
 export const subjectOf = (idToken: string | undefined): string | null => {
   const payload = idToken?.split(".")[1];
   if (payload === undefined) return null;
-  return Option.getOrNull(Option.map(decodeClaims(Buffer.from(payload, "base64url").toString("utf8")), ({ sub }) => sub));
+  return Option.getOrNull(
+    Option.map(decodeClaims(Buffer.from(payload, "base64url").toString("utf8")), ({ sub }) => sub),
+  );
 };
 
 /** A sign-in's start: the consent page and the PKCE verifier to keep. */
@@ -117,16 +120,25 @@ const lifetimeOf = (answer: TokenAnswer, issuedAt: DateTime.Utc): TokenLifetime 
   _tag: "Renewable",
   expiresAt: DateTime.addDuration(
     issuedAt,
-    Duration.seconds(answer.expires_in !== undefined && answer.expires_in > 0 ? answer.expires_in : 3600),
+    Duration.seconds(
+      answer.expires_in !== undefined && answer.expires_in > 0 ? answer.expires_in : 3600,
+    ),
   ),
   renewAt: DateTime.addDuration(issuedAt, keepAlive),
 });
 
-const issuedOf = (answer: TokenAnswer, issuedAt: DateTime.Utc, scopesBefore: ReadonlyArray<string>): Issued => ({
+const issuedOf = (
+  answer: TokenAnswer,
+  issuedAt: DateTime.Utc,
+  scopesBefore: ReadonlyArray<string>,
+): Issued => ({
   accessToken: answer.access_token,
   refreshToken: answer.refresh_token ?? null,
   lifetime: lifetimeOf(answer, issuedAt),
-  scopes: answer.scope === undefined ? scopesBefore : answer.scope.split(" ").filter((scope) => scope !== ""),
+  scopes:
+    answer.scope === undefined
+      ? scopesBefore
+      : answer.scope.split(" ").filter((scope) => scope !== ""),
   subject: subjectOf(answer.id_token),
 });
 
@@ -138,7 +150,11 @@ export const googleOAuth = (client: GoogleClient) =>
       http.send({
         url: new URL(googleOAuthEndpoints.token),
         method: "POST",
-        ...form({ ...fields, client_id: client.clientId, client_secret: Redacted.value(client.clientSecret) }),
+        ...form({
+          ...fields,
+          client_id: client.clientId,
+          client_secret: Redacted.value(client.clientSecret),
+        }),
       });
     const errorName = (body: Parameters<ReturnType<typeof bodyAs>>[0]) =>
       Option.getOrElse(
@@ -166,19 +182,24 @@ export const googleOAuth = (client: GoogleClient) =>
           redirect_uri: request.redirectUri,
         }).pipe(Effect.mapError(unanswered));
         if (answer.status !== 200) {
-          const down = outage(answer, Date.now());
-          if (down !== null) return yield* new Unavailable({ code: down._tag === "Unavailable" ? down.code : "http429" });
+          const down = outage(answer, yield* Clock.currentTimeMillis);
+          if (down !== null)
+            return yield* Unavailable.make({
+              code: down._tag === "Unavailable" ? down.code : "http429",
+            });
           const name = errorName(answer);
-          if (clientErrors.has(name)) return yield* new Unavailable({ code: "clientRefused" });
-          return yield* new SignInRefused({ reason: name === "invalid_grant" ? "denied" : "failed" });
+          if (clientErrors.has(name)) return yield* Unavailable.make({ code: "clientRefused" });
+          return yield* SignInRefused.make({
+            reason: name === "invalid_grant" ? "denied" : "failed",
+          });
         }
         const read = bodyAs(TokenAnswer)(answer);
-        if (Option.isNone(read)) return yield* new SignInRefused({ reason: "failed" });
+        if (Option.isNone(read)) return yield* SignInRefused.make({ reason: "failed" });
         const issued = issuedOf(read.value, issuedAt, []);
         if (!request.needed.every((any) => any.some((scope) => issued.scopes.includes(scope)))) {
-          return yield* new SignInRefused({ reason: "denied" });
+          return yield* SignInRefused.make({ reason: "denied" });
         }
-        if (issued.refreshToken === null) return yield* new SignInRefused({ reason: "failed" });
+        if (issued.refreshToken === null) return yield* SignInRefused.make({ reason: "failed" });
         return issued;
       });
 
@@ -190,19 +211,23 @@ export const googleOAuth = (client: GoogleClient) =>
      */
     const refresh = (refreshToken: string | null, scopesBefore: ReadonlyArray<string>) =>
       Effect.gen(function* () {
-        if (refreshToken === null) return yield* new TokenRefused();
+        if (refreshToken === null) return yield* TokenRefused.make();
         const issuedAt = yield* DateTime.now;
-        const answer = yield* token({ grant_type: "refresh_token", refresh_token: refreshToken }).pipe(
-          Effect.mapError(unanswered),
-        );
+        const answer = yield* token({
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+        }).pipe(Effect.mapError(unanswered));
         if (answer.status !== 200) {
-          if (answer.status >= 500 || answer.status === 429) return yield* new Unavailable({ code: `http${answer.status}` });
+          if (answer.status >= 500 || answer.status === 429)
+            return yield* Unavailable.make({ code: `http${answer.status}` });
           const name = errorName(answer);
-          if (name === "invalid_grant") return yield* new TokenRefused();
-          return yield* new Unavailable({ code: clientErrors.has(name) ? "clientRefused" : `http${answer.status}` });
+          if (name === "invalid_grant") return yield* TokenRefused.make();
+          return yield* Unavailable.make({
+            code: clientErrors.has(name) ? "clientRefused" : `http${answer.status}`,
+          });
         }
         const read = bodyAs(TokenAnswer)(answer);
-        if (Option.isNone(read)) return yield* new Unavailable({ code: "unreadableAnswer" });
+        if (Option.isNone(read)) return yield* Unavailable.make({ code: "unreadableAnswer" });
         const issued = issuedOf(read.value, issuedAt, scopesBefore);
         // A refresh rarely answers a new refresh token: the old one still works otherwise.
         return { ...issued, refreshToken: issued.refreshToken ?? refreshToken };
@@ -212,7 +237,10 @@ export const googleOAuth = (client: GoogleClient) =>
      * Revokes the grant: the refresh token, which ends its access tokens
      * too. Google answers 400 to a token it no longer knows: done.
      */
-    const revoke = (secret: { readonly accessToken: string; readonly refreshToken: string | null }) =>
+    const revoke = (secret: {
+      readonly accessToken: string;
+      readonly refreshToken: string | null;
+    }) =>
       http
         .send({
           url: new URL(googleOAuthEndpoints.revocation),
@@ -223,7 +251,9 @@ export const googleOAuth = (client: GoogleClient) =>
         .pipe(
           Effect.mapError(unanswered),
           Effect.flatMap((answer) =>
-            answer.status === 200 || answer.status === 400 ? Effect.void : Effect.fail(new Unavailable({ code: `http${answer.status}` })),
+            answer.status === 200 || answer.status === 400
+              ? Effect.void
+              : Effect.fail(Unavailable.make({ code: `http${answer.status}` })),
           ),
         );
 

@@ -16,7 +16,10 @@ export const maxVariants = 10;
 export const Variant = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(maxTextLength)),
   overrides: Schema.Array(
-    Schema.Struct({ socialAccountId: SocialAccountId, text: Schema.String.check(Schema.isMaxLength(maxTextLength)) }),
+    Schema.Struct({
+      socialAccountId: SocialAccountId,
+      text: Schema.String.check(Schema.isMaxLength(maxTextLength)),
+    }),
   ).check(Schema.isMaxLength(50)),
 });
 export type Variant = typeof Variant.Type;
@@ -28,7 +31,10 @@ export const Variants = Schema.Array(Variant).check(Schema.isMaxLength(maxVarian
  * text, which the first says, then each variant in turn, then the
  * source's again, and so on.
  */
-export const variantFor = (variants: ReadonlyArray<Variant>, number: number): Variant | undefined => {
+export const variantFor = (
+  variants: ReadonlyArray<Variant>,
+  number: number,
+): Variant | undefined => {
   const turn = (number - 1) % (variants.length + 1);
   return turn === 0 ? undefined : variants[turn - 1];
 };
@@ -53,11 +59,18 @@ export const saying = (content: Content, variant: Variant | undefined): Content 
       ? []
       : ownMedia
           .filter((own) => !said.some((kept) => kept.socialAccountId === own.socialAccountId))
-          .map((own) => ({ socialAccountId: own.socialAccountId, text: variant.text, ...(own.media === undefined ? {} : { media: own.media }) }));
+          .map((own) => ({
+            socialAccountId: own.socialAccountId,
+            text: variant.text,
+            ...(own.media === undefined ? {} : { media: own.media }),
+          }));
   const overrides = [...said, ...mediaOnly];
   const { overrides: _dropped, ...kept } = first;
   return {
     ...content,
-    parts: [{ ...kept, text: variant.text, ...(overrides.length === 0 ? {} : { overrides }) }, ...rest],
+    parts: [
+      { ...kept, text: variant.text, ...(overrides.length === 0 ? {} : { overrides }) },
+      ...rest,
+    ],
   };
 };

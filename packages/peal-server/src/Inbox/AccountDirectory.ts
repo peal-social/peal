@@ -18,8 +18,15 @@ import { Platform } from "peal-domain-social-accounts/Platform";
 export class AccountDirectory extends Context.Service<
   AccountDirectory,
   {
-    readonly of: (platform: string, platformAccountId: string) => Effect.Effect<ReadonlyArray<SocialAccountId>>;
-    readonly remember: (platform: string, platformAccountId: string, socialAccountId: SocialAccountId) => Effect.Effect<void>;
+    readonly of: (
+      platform: string,
+      platformAccountId: string,
+    ) => Effect.Effect<ReadonlyArray<SocialAccountId>>;
+    readonly remember: (
+      platform: string,
+      platformAccountId: string,
+      socialAccountId: SocialAccountId,
+    ) => Effect.Effect<void>;
   }
 >()("Peal/Inbox/AccountDirectory") {}
 
@@ -29,7 +36,9 @@ export const AccountDirectoryOverIndex = Layer.effect(
   Effect.map(SocialAccountIndex, (index) =>
     AccountDirectory.of({
       of: (platform, platformAccountId) =>
-        Schema.is(Platform)(platform) ? index.holding(platform, platformAccountId) : Effect.succeed([]),
+        Schema.is(Platform)(platform)
+          ? index.holding(platform, platformAccountId)
+          : Effect.succeed([]),
       remember: () => Effect.void,
     }),
   ),
@@ -38,7 +47,8 @@ export const AccountDirectoryOverIndex = Layer.effect(
 export const MemoryAccountDirectory = Layer.sync(AccountDirectory, () => {
   const rows = new Map<string, Set<SocialAccountId>>();
   return AccountDirectory.of({
-    of: (platform, platformAccountId) => Effect.sync(() => [...(rows.get(`${platform}/${platformAccountId}`) ?? [])]),
+    of: (platform, platformAccountId) =>
+      Effect.sync(() => [...(rows.get(`${platform}/${platformAccountId}`) ?? [])]),
     remember: (platform, platformAccountId, socialAccountId) =>
       Effect.sync(() => {
         const key = `${platform}/${platformAccountId}`;

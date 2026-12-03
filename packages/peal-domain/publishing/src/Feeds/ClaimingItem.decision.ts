@@ -3,9 +3,16 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import { ClaimItem } from "./ClaimItem.command.ts";
 import { Feed } from "./Feed.aggregate.ts";
-import { claimLifetime, Item, ItemAbandoned, ItemClaimed, type ItemState } from "./Item.aggregate.ts";
+import {
+  claimLifetime,
+  Item,
+  ItemAbandoned,
+  ItemClaimed,
+  type ItemState,
+} from "./Item.aggregate.ts";
 
-const one = (s: ItemState | ReadonlyArray<ItemState>): ItemState | undefined => ("_tag" in s ? s : s[0]);
+const one = (s: ItemState | ReadonlyArray<ItemState>): ItemState | undefined =>
+  "_tag" in s ? s : s[0];
 
 /**
  * Claim an item as one decision with its feed: only a feed still followed
@@ -21,13 +28,20 @@ export class ClaimingItem extends Domain.Decision(ClaimItem, {
     const f = feed.state;
     if (f._tag !== "Following" || f.status._tag === "Stopped") return [];
     const s = item.state;
-    if (s._tag === "Unseen") return [item.record(new ItemClaimed())];
+    if (s._tag === "Unseen") return [item.record(ItemClaimed.make())];
     if (s._tag === "Done") return [];
-    return Duration.isLessThan(DateTime.distance(s.at, now), claimLifetime) ? [] : [item.record(new ItemAbandoned())];
+    return Duration.isLessThan(DateTime.distance(s.at, now), claimLifetime)
+      ? []
+      : [item.record(ItemAbandoned.make())];
   },
   reply: ({ feed, item }, events) => {
     const f = "_tag" in feed ? feed : feed[0];
     const following = f?._tag === "Following" && f.status._tag !== "Stopped";
-    return { go: following && one(item)?._tag === "Claimed" && !events.some((event) => event._tag === "ItemAbandoned") };
+    return {
+      go:
+        following &&
+        one(item)?._tag === "Claimed" &&
+        !events.some((event) => event._tag === "ItemAbandoned"),
+    };
   },
 }) {}

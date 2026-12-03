@@ -8,8 +8,8 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ImpersonationRefused } from "../ImpersonationRefused.rejection.ts";
 import { Use } from "../Provider/Catalogue.ts";
 import { RefusalReason } from "./CurrentTerms.context.ts";
-import { DayCounted } from "./DayCounted.event.ts";
 import { PoolId } from "./Day.id.ts";
+import { DayCounted } from "./DayCounted.event.ts";
 import { Lane } from "./Limits.ts";
 import { Regime, Source } from "./Regime.ts";
 import { RequestId } from "./Request.id.ts";
@@ -42,7 +42,10 @@ export class ProviderChanged extends Domain.Rejection(
 export class AssistantUnavailable extends Domain.Rejection(
   "AssistantUnavailable",
   { use: Use },
-  { httpApiStatus: 503, description: "No model answers this use on this server. A workspace may connect its own." },
+  {
+    httpApiStatus: 503,
+    description: "No model answers this use on this server. A workspace may connect its own.",
+  },
 ) {}
 
 /** The pool's day quota is used up until `resetsAt`. */
@@ -56,7 +59,10 @@ export class QuotaReached extends Domain.Rejection(
 export class OwnLimitReached extends Domain.Rejection(
   "OwnLimitReached",
   { use: Use, limit: Schema.Int, resetsAt: Schema.DateTimeUtc },
-  { httpApiStatus: 429, description: "The workspace's own provider was asked as often as a day allows for this use." },
+  {
+    httpApiStatus: 429,
+    description: "The workspace's own provider was asked as often as a day allows for this use.",
+  },
 ) {}
 
 /** Billing refused the month's meter, for this reason. */
@@ -70,7 +76,10 @@ export class UsageRefused extends Domain.Rejection(
 export class Busy extends Domain.Rejection(
   "Busy",
   { lane: Lane },
-  { httpApiStatus: 429, description: "Too many requests of this kind are on their way. Try again in a moment." },
+  {
+    httpApiStatus: 429,
+    description: "Too many requests of this kind are on their way. Try again in a moment.",
+  },
 ) {}
 
 /** A slot a request holds while its provider works. */
@@ -104,7 +113,13 @@ export class OpenRequest extends Domain.Command(
   "OpenRequest",
   {
     middleware: [Session, Terms],
-    input: { requestId: RequestId, workspaceId: WorkspaceId, poolId: PoolId, day: CalendarDay, use: Use },
+    input: {
+      requestId: RequestId,
+      workspaceId: WorkspaceId,
+      poolId: PoolId,
+      day: CalendarDay,
+      use: Use,
+    },
     events: [RequestOpened, DayCounted, SlotTaken],
     rejects: [
       MissingPermission,

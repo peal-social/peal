@@ -33,5 +33,8 @@ export class StartPublishing extends Domain.Command(
     input: { articleId: ArticleId, revision: Schema.Int, round: Schema.Int },
     events: [PublishingStarted, ArticleMissed],
   },
-  { description: "The time of an article's revision came: it starts sending, or is missed when over an hour late." },
+  {
+    description:
+      "The time of an article's revision came: it starts sending, or is missed when over an hour late.",
+  },
 ) {}

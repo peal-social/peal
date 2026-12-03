@@ -4,11 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { secretOrStandIn } from "../DeployStandIns.ts";
-import { isLoopback, publicUrlConfig } from "../PublicUrl.ts";
 import * as Schema from "effect/Schema";
 import { Platform } from "peal-domain-inbox/Platform";
+import { secretOrStandIn } from "../DeployStandIns.ts";
 import { humanAgentConfig } from "../Platforms/Meta/MetaSettings.ts";
+import { isLoopback, publicUrlConfig } from "../PublicUrl.ts";
 
 const isPlatform = Schema.is(Platform);
 
@@ -53,7 +53,8 @@ const platformsOf = Effect.fn(function* (name: string) {
     .map((each) => each.trim())
     .filter((each) => each !== "");
   const unknown = names.filter((each) => !isPlatform(each));
-  if (unknown.length > 0) return yield* Effect.die(new Error(`${name} names no such platform: ${unknown.join(", ")}`));
+  if (unknown.length > 0)
+    return yield* Effect.die(new Error(`${name} names no such platform: ${unknown.join(", ")}`));
   return new Set(names.filter(isPlatform));
 });
 
@@ -70,11 +71,13 @@ export const digestKeyOf = Effect.gen(function* () {
   const publicUrl = yield* publicUrlConfig;
   if (isLoopback(publicUrl)) return Redacted.make("synthetic-inbox-digest-key-for-development");
   return yield* Effect.die(
-    new Error(`PEAL_INBOX_DIGEST_KEY is not set, and PUBLIC_URL (${publicUrl}) is not this machine's: set a key of your own.`),
+    new Error(
+      `PEAL_INBOX_DIGEST_KEY is not set, and PUBLIC_URL (${publicUrl}) is not this machine's: set a key of your own.`,
+    ),
   );
 });
 
-export const InboxSettingsLive =Layer.effect(
+export const InboxSettingsLive = Layer.effect(
   InboxSettings,
   Effect.gen(function* () {
     const platforms = yield* platformsOf("PEAL_INBOX_PLATFORMS");
@@ -90,20 +93,32 @@ export const InboxSettingsLive =Layer.effect(
       humanAgent: yield* humanAgentConfig,
       meta:
         appSecret._tag === "Some" && verifyToken._tag === "Some"
-          ? { appSecret: appSecret.value, verifyToken: verifyToken.value, instagramSecret: Option.getOrNull(instagramSecret) }
+          ? {
+              appSecret: appSecret.value,
+              verifyToken: verifyToken.value,
+              instagramSecret: Option.getOrNull(instagramSecret),
+            }
           : null,
     });
   }),
 ).pipe(Layer.orDie);
 
 /** Settings a test gives: every platform read, a made-up digest key, Meta's route on with made-up secrets. */
-export const inboxSettingsFor = (options: { readonly platforms?: ReadonlyArray<Platform>; readonly messages?: ReadonlyArray<Platform> } = {}) =>
+export const inboxSettingsFor = (
+  options: {
+    readonly platforms?: ReadonlyArray<Platform>;
+    readonly messages?: ReadonlyArray<Platform>;
+  } = {},
+) =>
   Layer.succeed(
     InboxSettings,
     InboxSettings.of({
       platforms: new Set(options.platforms ?? Platform.literals),
       messages: new Set(options.messages ?? ["mastodon", "bluesky", "facebook", "instagram"]),
       digestKey: Redacted.make("synthetic-inbox-digest-key"),
-      meta: { appSecret: Redacted.make("synthetic-meta-app-secret"), verifyToken: Redacted.make("synthetic-verify-token") },
+      meta: {
+        appSecret: Redacted.make("synthetic-meta-app-secret"),
+        verifyToken: Redacted.make("synthetic-verify-token"),
+      },
     }),
   );

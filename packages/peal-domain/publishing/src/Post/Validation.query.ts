@@ -72,14 +72,22 @@ export const ValidationLive = Validation.toLayer(
       const now = yield* DateTime.now;
       const facts = yield* Known;
       const post = yield* posts.get(Post.ref(input.postId));
-      const own = post._tag === "Created" && post.workspaceId === input.workspaceId ? post : undefined;
+      const own =
+        post._tag === "Created" && post.workspaceId === input.workspaceId ? post : undefined;
       const timed = input.when !== null;
-      const approvals = timed ? (yield* settings.get(Settings.ref(input.workspaceId))).approvals : "never";
+      const approvals = timed
+        ? (yield* settings.get(Settings.ref(input.workspaceId))).approvals
+        : "never";
       const awaitsApproval = timed
-        ? (yield* admissionOf(approvals, input.workspaceId, subjectOf(input.content, input.targets), own?.approvedSubject ?? null))
-            .admission === "held"
+        ? (yield* admissionOf(
+            approvals,
+            input.workspaceId,
+            subjectOf(input.content, input.targets),
+            own?.approvedSubject ?? null,
+          )).admission === "held"
         : false;
-      const queue = input.queueId === null ? undefined : yield* queues.get(Queue.ref(input.queueId));
+      const queue =
+        input.queueId === null ? undefined : yield* queues.get(Queue.ref(input.queueId));
       const kept =
         timed && !input.allowDuplicate
           ? yield* Effect.forEach(input.targets, (target) =>

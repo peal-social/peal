@@ -1,12 +1,21 @@
 import * as Domain from "@alchemy.run/domain";
-import { assert, describe, it } from "@effect/vitest";
-import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { type Control, make as makePlatform } from "@alchemy.run/domain/InMemory";
 import type { Internals } from "@alchemy.run/domain/Model";
+import { assert, describe, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import type { Addressing } from "peal-domain-access/Invitation/Addressing.middleware";
 import type { Room } from "peal-domain-access/Invitation/Room.middleware";
-import type { Partnering } from "peal-domain-access/Partner/Partnering.middleware";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import type { Partnering } from "peal-domain-access/Partner/Partnering.middleware";
 import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
 import { nobodyNamed } from "peal-domain-notifications/Notice/Audience";
@@ -18,22 +27,16 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as ConfigProvider from "effect/ConfigProvider";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Ref from "effect/Ref";
-import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as TestClock from "effect/testing/TestClock";
 import { inMemorySecret } from "../src/Auth/Auth.ts";
-import { type Email, Mailer } from "../src/Mail/Mailer.ts";
 import { MailDeliveryFailed } from "../src/Mail/MailDeliveryFailed.ts";
+import { type Email, Mailer } from "../src/Mail/Mailer.ts";
 import { DigestLinks } from "../src/Notifications/DigestLinks.ts";
 import { DigestSources } from "../src/Notifications/DigestSources.ts";
 import { NewAccounts, NewAccountsSlot } from "../src/Notifications/NewAccounts.ts";
-import { hostNotifications, MemoryNotificationsStores } from "../src/Notifications/NotificationsHost.ts";
+import {
+  hostNotifications,
+  MemoryNotificationsStores,
+} from "../src/Notifications/NotificationsHost.ts";
 import { memoryPeople, type Person } from "../src/Notifications/People.ts";
 import { unsubscribe } from "../src/Notifications/Unsubscribe.ts";
 import { pealInMemory } from "../src/PealLive.ts";
@@ -96,7 +99,11 @@ const transport = (recorded: Recording) =>
         Effect.flatMap(Ref.get(recorded.refuse), (refused) =>
           refused
             ? SubscriptionRef.update(recorded.refusals, (count) => count + 1).pipe(
-                Effect.andThen(Effect.fail(new MailDeliveryFailed({ cause: "synthetic refusal", retryable: true }))),
+                Effect.andThen(
+                  Effect.fail(
+                    MailDeliveryFailed.make({ cause: "synthetic refusal", retryable: true }),
+                  ),
+                ),
               )
             : SubscriptionRef.update(recorded.sent, (all) => [...all, email]),
         ),
@@ -114,7 +121,7 @@ const digest = Layer.succeed(
         wentOut: [],
         planned: [],
       }),
-    engagementOf: () => Effect.succeed(Option.none()),
+    engagementOf: () => Effect.succeedNone,
   }),
 );
 
@@ -130,10 +137,13 @@ const settings = ConfigProvider.layer(
 /** What a model's host gives, kept apart so each Api's client is built over its own model. */
 type AccessServices = Internals | Audited | Room | Addressing | Partnering;
 type NotificationsServices = Internals | Audited;
-class AccessHost extends Context.Service<AccessHost, Context.Context<AccessServices>>()("test/AccessHost") {}
-class NotificationsHost extends Context.Service<NotificationsHost, Context.Context<NotificationsServices>>()(
-  "test/NotificationsHost",
+class AccessHost extends Context.Service<AccessHost, Context.Context<AccessServices>>()(
+  "test/AccessHost",
 ) {}
+class NotificationsHost extends Context.Service<
+  NotificationsHost,
+  Context.Context<NotificationsServices>
+>()("test/NotificationsHost") {}
 
 /** The notifications platform's control: whether every run is done or waits. */
 class PlatformControl extends Context.Service<PlatformControl, Control>()("test/PlatformControl") {}
@@ -146,7 +156,9 @@ class PlatformControl extends Context.Service<PlatformControl, Control>()("test/
 const platformOnTestClock = Layer.unwrap(
   Effect.clockWith((clock) => {
     const platform = makePlatform({ now: () => clock.currentTimeMillisUnsafe() });
-    return Effect.succeed(Layer.merge(platform.layer, Layer.succeed(PlatformControl, platform.control)));
+    return Effect.succeed(
+      Layer.merge(platform.layer, Layer.succeed(PlatformControl, platform.control)),
+    );
   }),
 );
 
@@ -161,7 +173,9 @@ const world = (recorded: Recording) => {
     clients: apart(
       Layer.mergeAll(
         server.clients,
-        Layer.effect(AccessHost, Effect.context<AccessServices>()).pipe(Layer.provide(server.access)),
+        Layer.effect(AccessHost, Effect.context<AccessServices>()).pipe(
+          Layer.provide(server.access),
+        ),
       ),
     ),
   };
@@ -188,21 +202,23 @@ const world = (recorded: Recording) => {
     platformOnTestClock,
     // Each Api's client in process, built over its own model's host: two
     // models in one context would leave the Api reading the last one's.
-    Layer.effect(NotificationsHost, Effect.context<NotificationsServices>()).pipe(Layer.provide(host.notifications)),
-  ).pipe(
-    Layer.provideMerge(NewAccountsSlot),
-    Layer.provide(settings),
-  );
+    Layer.effect(NotificationsHost, Effect.context<NotificationsServices>()).pipe(
+      Layer.provide(host.notifications),
+    ),
+  ).pipe(Layer.provideMerge(NewAccountsSlot), Layer.provide(settings));
 };
 
 /** A person in their own session. */
-const sessionOf = (userId: UserId) => actingAs(person(userId, { _tag: "Session", secondFactor: false }));
+const sessionOf = (userId: UserId) =>
+  actingAs(person(userId, { _tag: "Session", secondFactor: false }));
 
 /** The person's notifications Api, in process, over the notifications model's host alone. */
 const asPerson = (userId: UserId) =>
   Effect.gen(function* () {
     const host = yield* NotificationsHost;
-    const protocol = yield* Layer.build(Domain.protocolInProcess(NotificationsApi)).pipe(
+    const protocol = yield* NotificationsApi.pipe(
+      Domain.protocolInProcess,
+      Layer.build,
       Effect.provide(sessionOf(userId)),
       Effect.provide(host),
     );
@@ -213,7 +229,9 @@ const asPerson = (userId: UserId) =>
 const asFounder = (userId: UserId) =>
   Effect.gen(function* () {
     const host = yield* AccessHost;
-    const protocol = yield* Layer.build(Domain.protocolInProcess(AccessApi)).pipe(
+    const protocol = yield* AccessApi.pipe(
+      Domain.protocolInProcess,
+      Layer.build,
       Effect.provide(sessionOf(userId)),
       Effect.provide(host),
     );
@@ -223,10 +241,19 @@ const asFounder = (userId: UserId) =>
 /** A workspace with its owner, an editor and a banned editor. */
 const setUp = Effect.gen(function* () {
   const founder = yield* asFounder(owner);
-  yield* founder.CreateWorkspace({ workspaceId: ws, name: "Synthetic Studio", slug: slugOf(ws) }, { consistency: "strong" });
+  yield* founder.CreateWorkspace(
+    { workspaceId: ws, name: "Synthetic Studio", slug: slugOf(ws) },
+    { consistency: "strong" },
+  );
   const access = yield* AccessInternalApi.Client;
-  yield* access.AddMember({ workspaceId: ws, userId: editor, role: "editor" }, { consistency: "strong" });
-  yield* access.AddMember({ workspaceId: ws, userId: banned, role: "editor" }, { consistency: "strong" });
+  yield* access.AddMember(
+    { workspaceId: ws, userId: editor, role: "editor" },
+    { consistency: "strong" },
+  );
+  yield* access.AddMember(
+    { workspaceId: ws, userId: banned, role: "editor" },
+    { consistency: "strong" },
+  );
 });
 
 /**
@@ -278,31 +305,42 @@ const issue = (n: number, author: UserId | null = owner) =>
   });
 
 describe("notifications, hosted", () => {
-  it.effect("tells a notice to its author in the app, then by email once its window closes, in one email", () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(start);
-      const recorded = yield* recording;
-      yield* Effect.gen(function* () {
-        yield* setUp;
-        const first = yield* issue(1);
-        yield* issue(1).pipe(Effect.asVoid);
-        const second = yield* issue(2);
-        yield* settle;
-        const mine = yield* asPerson(owner);
-        const listed = yield* mine.List({ userId: owner }, {});
-        assert.deepStrictEqual(listed.entries.map((row) => row.noticeId), [second, first]);
-        assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 2 });
-        assert.deepStrictEqual(yield* SubscriptionRef.get(recorded.sent), []);
-        yield* advance("5 minutes");
-        const sent = yield* sentAtLeast(recorded, 2);
-        assert.deepStrictEqual(sent.map((email) => email.to), ["owner@peal.example", "owner@peal.example"]);
-        assert.match(sent[0]?.html ?? "", /Synthetic Studio/u);
-        assert.match(sent[0]?.text ?? "", /https:\/\/app\.peal\.example\/ws-notifications\/posts\/post-notify-/u);
-        yield* mine.MarkRead({ userId: owner, noticeId: first });
-        yield* settle;
-        assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 1 });
-      }).pipe(Effect.provide(world(recorded)), Effect.scoped);
-    }),
+  it.effect(
+    "tells a notice to its author in the app, then by email once its window closes, in one email",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(start);
+        const recorded = yield* recording;
+        yield* Effect.gen(function* () {
+          yield* setUp;
+          const first = yield* issue(1);
+          yield* issue(1).pipe(Effect.asVoid);
+          const second = yield* issue(2);
+          yield* settle;
+          const mine = yield* asPerson(owner);
+          const listed = yield* mine.List({ userId: owner }, {});
+          assert.deepStrictEqual(
+            listed.entries.map((row) => row.noticeId),
+            [second, first],
+          );
+          assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 2 });
+          assert.deepStrictEqual(yield* SubscriptionRef.get(recorded.sent), []);
+          yield* advance("5 minutes");
+          const sent = yield* sentAtLeast(recorded, 2);
+          assert.deepStrictEqual(
+            sent.map((email) => email.to),
+            ["owner@peal.example", "owner@peal.example"],
+          );
+          assert.match(sent[0]?.html ?? "", /Synthetic Studio/u);
+          assert.match(
+            sent[0]?.text ?? "",
+            /https:\/\/app\.peal\.example\/ws-notifications\/posts\/post-notify-/u,
+          );
+          yield* mine.MarkRead({ userId: owner, noticeId: first });
+          yield* settle;
+          assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 1 });
+        }).pipe(Effect.provide(world(recorded)), Effect.scoped);
+      }),
   );
 
   it.effect("asks the access model who may read: a banned member and a stranger hear nothing", () =>
@@ -317,12 +355,21 @@ describe("notifications, hosted", () => {
         const counts = yield* Effect.forEach([owner, editor, banned], (userId) =>
           Effect.flatMap(asPerson(userId), (client) => client.Unread({ userId })),
         );
-        assert.deepStrictEqual(counts.map((count) => count.count), [1, 1, 0]);
+        assert.deepStrictEqual(
+          counts.map((count) => count.count),
+          [1, 1, 0],
+        );
         yield* advance("5 minutes");
         const sent = yield* sentAtLeast(recorded, 2);
-        assert.deepStrictEqual(sent.map((email) => email.to).toSorted(), ["editor@peal.example", "owner@peal.example"]);
+        assert.deepStrictEqual(sent.map((email) => email.to).toSorted(), [
+          "editor@peal.example",
+          "owner@peal.example",
+        ]);
         // The editor reads French.
-        assert.match(sent.find((email) => email.to === "editor@peal.example")?.text ?? "", /app\.peal\.example\/fr\//u);
+        assert.match(
+          sent.find((email) => email.to === "editor@peal.example")?.text ?? "",
+          /app\.peal\.example\/fr\//u,
+        );
       }).pipe(Effect.provide(world(recorded)), Effect.scoped);
     }),
   );
@@ -368,9 +415,10 @@ describe("notifications, hosted", () => {
         const email = sent[1];
         assert.isDefined(email);
         assert.strictEqual(email?.headers?.["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
-        const link = /<https:\/\/app\.peal\.example\/api\/notifications\/weekly-digest\/unsubscribe\/([^>]+)>/u.exec(
-          email?.headers?.["List-Unsubscribe"] ?? "",
-        );
+        const link =
+          /<https:\/\/app\.peal\.example\/api\/notifications\/weekly-digest\/unsubscribe\/([^>]+)>/u.exec(
+            email?.headers?.["List-Unsubscribe"] ?? "",
+          );
         assert.isNotNull(link);
         const token = link?.[1] ?? "";
         assert.isFalse(yield* unsubscribe(`${token}x`));
@@ -389,26 +437,31 @@ describe("notifications, hosted", () => {
     }),
   );
 
-  it.effect("welcomes a new account once its address is confirmed, signed, from sign-in's hook", () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(start);
-      const recorded = yield* recording;
-      yield* Effect.gen(function* () {
-        const hook = yield* NewAccounts;
-        yield* hook.created(owner);
-        yield* hook.created(owner);
-        yield* settle;
-        yield* advance("5 minutes");
-        const sent = yield* sentAtLeast(recorded, 1);
-        assert.deepStrictEqual(sent.map((email) => [email.to, email.idempotencyKey]), [["owner@peal.example", `welcome:${owner}`]]);
-        assert.match(sent[0]?.text ?? "", /Synthetic Signer/u);
-        // Not confirmed: no welcome yet.
-        yield* hook.created(newcomer);
-        yield* settle;
-        yield* advance("5 minutes");
-        assert.strictEqual((yield* SubscriptionRef.get(recorded.sent)).length, 1);
-      }).pipe(Effect.provide(world(recorded)), Effect.scoped);
-    }),
+  it.effect(
+    "welcomes a new account once its address is confirmed, signed, from sign-in's hook",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(start);
+        const recorded = yield* recording;
+        yield* Effect.gen(function* () {
+          const hook = yield* NewAccounts;
+          yield* hook.created(owner);
+          yield* hook.created(owner);
+          yield* settle;
+          yield* advance("5 minutes");
+          const sent = yield* sentAtLeast(recorded, 1);
+          assert.deepStrictEqual(
+            sent.map((email) => [email.to, email.idempotencyKey]),
+            [["owner@peal.example", `welcome:${owner}`]],
+          );
+          assert.match(sent[0]?.text ?? "", /Synthetic Signer/u);
+          // Not confirmed: no welcome yet.
+          yield* hook.created(newcomer);
+          yield* settle;
+          yield* advance("5 minutes");
+          assert.strictEqual((yield* SubscriptionRef.get(recorded.sent)).length, 1);
+        }).pipe(Effect.provide(world(recorded)), Effect.scoped);
+      }),
   );
 
   it.effect("keeps a notice 180 days, then lists it no more and never tells it again", () =>

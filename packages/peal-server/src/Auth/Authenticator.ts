@@ -1,8 +1,13 @@
 import { RuntimeContext } from "alchemy";
 import { verifyJwsAccessToken } from "better-auth/oauth2";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import type { Tenant } from "peal-domain-access/Partner/Tenancy.query";
-import { isPartnerKey } from "../Access/PartnerSecrets.ts";
 import type { Actor } from "peal-domain-shared/Actor";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import type { Credential } from "peal-domain-shared/Credential";
@@ -11,17 +16,18 @@ import { Unauthorized, workspaceHeader } from "peal-domain-shared/Session.middle
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
-import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import type * as Headers from "effect/http/Headers";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
+import { isPartnerKey } from "../Access/PartnerSecrets.ts";
 import { staffRole } from "../Legal/OfficerLive.ts";
 import { Auth } from "./Auth.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
 import { digestOf, isApiKey } from "./Keys.ts";
-import { apiResourceOf, grantedPermissions, issuerOf, mcpResourcesOf, workspaceClaim } from "./OAuth.ts";
+import {
+  apiResourceOf,
+  grantedPermissions,
+  issuerOf,
+  mcpResourcesOf,
+  workspaceClaim,
+} from "./OAuth.ts";
 import { personOnlyPermissions, roleTable, withheldWhileImpersonating } from "./Roles.ts";
 
 /** What a request presents: a bearer credential, a session cookie, or nothing. */
@@ -75,7 +81,10 @@ export class Authenticator extends Context.Service<
      * step the workspace (or, for staff, the server) requires is
      * SecondStepRequired.
      */
-    readonly authenticate: (headers: Headers.Headers, options: { readonly write: boolean }) => Effect.Effect<Actor, Refusal>;
+    readonly authenticate: (
+      headers: Headers.Headers,
+      options: { readonly write: boolean },
+    ) => Effect.Effect<Actor, Refusal>;
     /**
      * The partner key a request presents, for the partner's own routes:
      * its partner and account, its scopes, and what it holds in each
@@ -85,9 +94,9 @@ export class Authenticator extends Context.Service<
   }
 >()("Peal/Authenticator") {}
 
-const refused = Effect.fail(new Unauthorized());
-const notFound = Effect.fail(new WorkspaceNotFound());
-const secondStep = Effect.fail(new SecondStepRequired());
+const refused = Effect.fail(Unauthorized.make());
+const notFound = Effect.fail(WorkspaceNotFound.make());
+const secondStep = Effect.fail(SecondStepRequired.make());
 
 /**
  * What the session reads of an account's row: what the admin plugin adds
@@ -95,13 +104,13 @@ const secondStep = Effect.fail(new SecondStepRequired());
  * is on.
  */
 const Account = Schema.Struct({
-  role: Schema.optional(Schema.NullOr(Schema.String)),
-  banned: Schema.optional(Schema.NullOr(Schema.Boolean)),
-  banExpires: Schema.optional(Schema.NullOr(Schema.Date)),
-  twoFactorEnabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  role: Schema.String.pipe(Schema.NullOr, Schema.optional),
+  banned: Schema.Boolean.pipe(Schema.NullOr, Schema.optional),
+  banExpires: Schema.Date.pipe(Schema.NullOr, Schema.optional),
+  twoFactorEnabled: Schema.Boolean.pipe(Schema.NullOr, Schema.optional),
 });
 type Account = typeof Account.Type;
-const decodeAccount = Schema.decodeUnknownSync(Account);
+const decodeAccount = Schema.decodeUnknownEffect(Account);
 
 /** Whether an account's roles, as Better Auth stores them (comma-separated, `admin,legal`), make it staff. */
 export const holdsStaffRole = (roles: string | null | undefined) =>
@@ -148,25 +157,31 @@ export const AuthenticatorLive = Layer.effect(
           const instance = yield* auth.auth;
           const context = yield* Effect.promise(() => instance.$context);
           const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
-          return user === null ? null : decodeAccount(user);
+          return user === null ? null : yield* decodeAccount(user).pipe(Effect.orDie);
         }),
       );
 
     /** An account that may act now: it exists and is not banned. */
     const standingAccount = Effect.fn(function* (userId: string) {
       const account = yield* accountOf(userId);
-      if (account === null || banned(account, DateTime.toDateUtc(yield* DateTime.now))) return yield* refused;
+      if (account === null || banned(account, DateTime.toDateUtc(yield* DateTime.now)))
+        return yield* refused;
       return account;
     });
 
-    const standingOf = (workspaceId: WorkspaceId) => access.Standing.get(workspaceId).pipe(Effect.orDie);
+    const standingOf = (workspaceId: WorkspaceId) =>
+      access.Standing.get(workspaceId).pipe(Effect.orDie);
 
     /**
      * The role `userId` holds in the workspace named, or WorkspaceNotFound
      * whether it does not exist or they are not in it; SecondStepRequired
      * when it requires two-step verification their account lacks.
      */
-    const memberOf = Effect.fn(function* (workspaceId: WorkspaceId, userId: string, secondFactor: boolean) {
+    const memberOf = Effect.fn(function* (
+      workspaceId: WorkspaceId,
+      userId: string,
+      secondFactor: boolean,
+    ) {
       const standing = yield* standingOf(workspaceId);
       const role = standing?.members[userId];
       if (standing === null || role === undefined) return yield* notFound;
@@ -175,11 +190,15 @@ export const AuthenticatorLive = Layer.effect(
     });
 
     /** A workspace's API key, acting for its maker within what the maker now holds. */
-    const byKey = Effect.fn("Peal.authenticate.key")(function* (token: string, named: string | undefined) {
+    const byKey = Effect.fn("Peal.authenticate.key")(function* (
+      token: string,
+      named: string | undefined,
+    ) {
       const bearer = yield* access.Bearer.get(yield* digestOf(token)).pipe(Effect.orDie);
       if (bearer === null || bearer._tag !== "Active") return yield* refused;
       const now = yield* DateTime.now;
-      if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now)) return yield* refused;
+      if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now))
+        return yield* refused;
       // A key acts in its own workspace only, and names no other.
       if (named !== undefined && named !== bearer.workspaceId) return yield* notFound;
       const role = (yield* standingOf(bearer.workspaceId))?.members[bearer.makerId];
@@ -187,7 +206,9 @@ export const AuthenticatorLive = Layer.effect(
       if (role === undefined || maker === null || banned(maker, DateTime.toDateUtc(now))) {
         // Its maker left the workspace or lost their account: the key goes
         // with them, from this request on.
-        yield* access.RetireKey({ keyId: bearer.keyId }, { consistency: "strong" }).pipe(Effect.ignore);
+        yield* access
+          .RetireKey({ keyId: bearer.keyId }, { consistency: "strong" })
+          .pipe(Effect.ignore);
         return yield* refused;
       }
       const held: ReadonlyArray<string> = roleTable[role];
@@ -195,7 +216,9 @@ export const AuthenticatorLive = Layer.effect(
         _tag: "Member",
         userId: bearer.makerId,
         workspaceId: bearer.workspaceId,
-        permissions: bearer.permissions.filter((p) => held.includes(p) && !personOnlyPermissions.has(p)),
+        permissions: bearer.permissions.filter(
+          (p) => held.includes(p) && !personOnlyPermissions.has(p),
+        ),
         via: { _tag: "ApiKey", keyId: bearer.keyId },
       };
       return actor;
@@ -211,19 +234,23 @@ export const AuthenticatorLive = Layer.effect(
       const bearer = yield* access.PartnerBearer.get(yield* digestOf(token)).pipe(Effect.orDie);
       if (bearer === null || bearer._tag !== "Active") return yield* refused;
       const now = yield* DateTime.now;
-      if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now)) return yield* refused;
+      if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now))
+        return yield* refused;
       const tenant = yield* access.Tenancy({ partnerId: bearer.partnerId }).pipe(Effect.orDie);
       if (tenant._tag !== "Open" || tenant.generation !== bearer.generation) return yield* refused;
       const role = (yield* standingOf(bearer.partnerId))?.members[bearer.makerId];
       const maker = yield* accountOf(bearer.makerId);
-      if (role === undefined || maker === null || banned(maker, DateTime.toDateUtc(now))) return yield* refused;
+      if (role === undefined || maker === null || banned(maker, DateTime.toDateUtc(now)))
+        return yield* refused;
       const held: ReadonlyArray<string> = roleTable[role];
       return {
         keyId: bearer.keyId,
         partnerId: bearer.partnerId,
         makerId: bearer.makerId,
         scopes: bearer.scopes,
-        permissions: bearer.permissions.filter((p) => held.includes(p) && !personOnlyPermissions.has(p)),
+        permissions: bearer.permissions.filter(
+          (p) => held.includes(p) && !personOnlyPermissions.has(p),
+        ),
         tenant,
       } satisfies PartnerCaller;
     });
@@ -231,7 +258,8 @@ export const AuthenticatorLive = Layer.effect(
     /** A partner key in one of the workspaces its partner owns: never its home, never another's (not found). */
     const asPartnerKey = Effect.fn(function* (token: string, named: string | undefined) {
       const caller = yield* byPartnerKey(token);
-      if (named === undefined || named === "" || !(named in caller.tenant.customers)) return yield* notFound;
+      if (named === undefined || named === "" || !(named in caller.tenant.customers))
+        return yield* notFound;
       const actor: Actor = {
         _tag: "Member",
         userId: caller.makerId,
@@ -254,11 +282,17 @@ export const AuthenticatorLive = Layer.effect(
       named: string | undefined,
       surface: string | undefined,
     ) {
-      const audience = surface === "mcp" ? [...mcpResourcesOf(auth.settings.publicUrl)] : apiResourceOf(auth.settings.publicUrl);
+      const effectContext = yield* Effect.context<never>();
+
+      const audience =
+        surface === "mcp"
+          ? [...mcpResourcesOf(auth.settings.publicUrl)]
+          : apiResourceOf(auth.settings.publicUrl);
       const payload = yield* Effect.tryPromise(() =>
         verifyJwsAccessToken(token, {
           jwksCacheKey,
-          jwksFetch: () => Effect.runPromise(inAuth(auth.api.getJwks({}).pipe(Effect.orDie))),
+          jwksFetch: () =>
+            auth.api.getJwks({}).pipe(Effect.orDie, inAuth, Effect.runPromiseWith(effectContext)),
           verifyOptions: { audience, issuer },
         }),
       ).pipe(Effect.catch(() => refused));
@@ -271,16 +305,27 @@ export const AuthenticatorLive = Layer.effect(
       const userId = UserId.make(sub);
       if (bound !== undefined && named !== undefined && named !== bound) return yield* notFound;
       const asked = bound ?? named;
-      if (asked === undefined || asked === "") return { _tag: "Person", userId, via } satisfies Actor;
+      if (asked === undefined || asked === "")
+        return { _tag: "Person", userId, via } satisfies Actor;
       const workspaceId = WorkspaceId.make(asked);
       const role = yield* memberOf(workspaceId, userId, account.twoFactorEnabled === true);
       const permissions = grantedPermissions(
-        { clientId: azp, scopes: (scope ?? "").split(" "), workspaceId: bound === undefined ? undefined : WorkspaceId.make(bound) },
+        {
+          clientId: azp,
+          scopes: (scope ?? "").split(" "),
+          workspaceId: bound === undefined ? undefined : WorkspaceId.make(bound),
+        },
         workspaceId,
         roleTable[role],
         personOnlyPermissions,
       );
-      return { _tag: "Member", userId, workspaceId, permissions: [...permissions], via } satisfies Actor;
+      return {
+        _tag: "Member",
+        userId,
+        workspaceId,
+        permissions: [...permissions],
+        via,
+      } satisfies Actor;
     });
 
     /**
@@ -291,7 +336,10 @@ export const AuthenticatorLive = Layer.effect(
      * names its page's): so a page elsewhere, a live read included, reads
      * nothing with the cookie the browser sends along.
      */
-    const byCookie = Effect.fn("Peal.authenticate.session")(function* (headers: Headers.Headers, write: boolean) {
+    const byCookie = Effect.fn("Peal.authenticate.session")(function* (
+      headers: Headers.Headers,
+      write: boolean,
+    ) {
       const origin = headers["origin"];
       const opensSocket = headers["upgrade"]?.toLowerCase() === "websocket";
       const trusted = origin !== undefined && origins.has(origin);
@@ -324,7 +372,9 @@ export const AuthenticatorLive = Layer.effect(
       }
       const workspaceId = WorkspaceId.make(named);
       const role = yield* memberOf(workspaceId, userId, secondFactor);
-      const permissions = roleTable[role].filter((p) => !impersonatedBy || !withheldWhileImpersonating.has(p));
+      const permissions = roleTable[role].filter(
+        (p) => !impersonatedBy || !withheldWhileImpersonating.has(p),
+      );
       return { _tag: "Member", userId, workspaceId, permissions, via } satisfies Actor;
     });
 
@@ -348,7 +398,9 @@ export const AuthenticatorLive = Layer.effect(
       },
       partnerKey: (headers) => {
         const presented = presentedBy(headers);
-        return presented._tag === "Bearer" && isPartnerKey(presented.token) ? byPartnerKey(presented.token) : refused;
+        return presented._tag === "Bearer" && isPartnerKey(presented.token)
+          ? byPartnerKey(presented.token)
+          : refused;
       },
     };
   }),

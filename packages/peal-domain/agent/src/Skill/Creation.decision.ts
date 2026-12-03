@@ -18,12 +18,14 @@ export class Creation extends Domain.Decision(CreateSkill, {
   decide: Effect.fn(function* ({ shelf, catalogue }, cmd) {
     const reader = yield* readerOf(cmd);
     if (cmd.scope === "workspace" && !reader.configures) {
-      return yield* new MissingPermission({ permission: configureAssistant });
+      return yield* MissingPermission.make({ permission: configureAssistant });
     }
-    if (visible(shelf.state, catalogue.state).some((skill) => skill.skillId === cmd.skillId)) return [];
-    if (nameTaken(shelf.state, catalogue.state, cmd.name, cmd.skillId)) return yield* new NameTaken();
-    if (full(shelf.state, catalogue.state)) return yield* new TooManySkills({ limit: maxSkills });
-    const added = new SkillAdded({
+    if (visible(shelf.state, catalogue.state).some((skill) => skill.skillId === cmd.skillId))
+      return [];
+    if (nameTaken(shelf.state, catalogue.state, cmd.name, cmd.skillId))
+      return yield* NameTaken.make();
+    if (full(shelf.state, catalogue.state)) return yield* TooManySkills.make({ limit: maxSkills });
+    const added = SkillAdded.make({
       skillId: cmd.skillId,
       name: cmd.name,
       instructions: cmd.instructions,

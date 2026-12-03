@@ -132,7 +132,10 @@ export const Settlement = Schema.Union([
     publishedAt: Schema.DateTimeUtc,
   }),
   Schema.TaggedStruct("Failed", { reason: FailureReason, code: Schema.NullOr(Schema.String) }),
-  Schema.TaggedStruct("Unconfirmed", { reason: UnconfirmedReason, attemptedAt: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("Unconfirmed", {
+    reason: UnconfirmedReason,
+    attemptedAt: Schema.DateTimeUtc,
+  }),
 ]);
 export type Settlement = typeof Settlement.Type;
 

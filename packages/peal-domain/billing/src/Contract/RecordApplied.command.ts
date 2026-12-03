@@ -25,5 +25,7 @@ export class RecordApplied extends Domain.Command(
     input: { requestId: ContractRequestId, refunded: Schema.NullOr(Money) },
     events: [RequestApplied],
   },
-  { description: "Records that the payment provider carried out a decided request. Never refused." },
+  {
+    description: "Records that the payment provider carried out a decided request. Never refused.",
+  },
 ) {}

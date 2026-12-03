@@ -20,7 +20,12 @@ export class ApprovalPresented extends Domain.Event("ApprovalPresented", {
 export class PresentApproval extends Domain.Command(
   "PresentApproval",
   {
-    input: { conversationId: ConversationId, approvalId: ApprovalId, summary: Schema.String, digest: Schema.String },
+    input: {
+      conversationId: ConversationId,
+      approvalId: ApprovalId,
+      summary: Schema.String,
+      digest: Schema.String,
+    },
     events: [ApprovalPresented],
   },
   { description: "Shows a person exactly what a change the agent asked for does." },

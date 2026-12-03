@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { leftKeptFor } from "../Retention.ts";
-import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { Claim } from "./Claim.aggregate.ts";
 import { ForgetSocialAccount } from "./ForgetSocialAccount.command.ts";
 import { LeaveClaim } from "./LeaveClaim.command.ts";
+import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { SocialAccountUntracked } from "./UntrackSocialAccount.command.ts";
 
 /**
@@ -16,7 +16,10 @@ import { SocialAccountUntracked } from "./UntrackSocialAccount.command.ts";
 export class Departure extends Domain.Policy(
   "Departure",
   { from: SocialAccount, on: [SocialAccountUntracked] },
-  { description: "Lets go of a social account's claim when it leaves, and arms the day it is forgotten." },
+  {
+    description:
+      "Lets go of a social account's claim when it leaves, and arms the day it is forgotten.",
+  },
 ) {}
 
 export const DepartureLive = Departure.toLayer(
@@ -26,9 +29,9 @@ export const DepartureLive = Departure.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const socialAccountId = source.id;
       const returnable = event.cause === "disconnected";
-      yield* claims.send(new LeaveClaim({ claim: event.claim, socialAccountId, returnable }));
+      yield* claims.send(LeaveClaim.make({ claim: event.claim, socialAccountId, returnable }));
       yield* socialAccounts.schedule(
-        new ForgetSocialAccount({ socialAccountId }),
+        ForgetSocialAccount.make({ socialAccountId }),
         returnable
           ? { after: leftKeptFor, commandId: `forget:${socialAccountId}` }
           : { after: "0 millis", commandId: `forget:${socialAccountId}` },

@@ -29,8 +29,8 @@ import { FollowUp } from "../FollowUps/FollowUp.aggregate.ts";
 import { socialAccountDayIdOf } from "../FollowUps/FollowUp.id.ts";
 import { FollowUpRule } from "../FollowUps/FollowUpRule.aggregate.ts";
 import { ForgetFollowUpCount } from "../FollowUps/ForgetFollowUpCount.rewrite.ts";
-import { SocialAccountDay } from "../FollowUps/SocialAccountDay.aggregate.ts";
 import { RuleCount } from "../FollowUps/RuleCount.aggregate.ts";
+import { SocialAccountDay } from "../FollowUps/SocialAccountDay.aggregate.ts";
 import { DropImport } from "../Import/DropImport.rewrite.ts";
 import { Import } from "../Import/Import.aggregate.ts";
 import { DropPost } from "../Post/DropPost.rewrite.ts";
@@ -64,8 +64,8 @@ import { DropPostTags } from "../Tag/DropPostTags.rewrite.ts";
 import { DropTag } from "../Tag/DropTag.rewrite.ts";
 import { PostTags } from "../Tag/PostTags.aggregate.ts";
 import { Tag } from "../Tag/Tag.aggregate.ts";
-import { Erasure } from "./Erasure.aggregate.ts";
 import { EndErasure } from "./EraseWorkspace.command.ts";
+import { Erasure } from "./Erasure.aggregate.ts";
 import { FollowUpDays } from "./FollowUpDays.view.ts";
 import { Holdings, HoldingsState, noHoldings } from "./Holdings.view.ts";
 import { PostTraces, PostTracesState } from "./PostTraces.view.ts";
@@ -77,7 +77,9 @@ export const inFlightWait = Duration.seconds(30);
 export const makingWait = Duration.minutes(5);
 
 /** How many times a claimed item is looked at: as long as a claim stands, `claimLifetime`. */
-export const makingRounds = Math.ceil(Duration.toMillis(claimLifetime) / Duration.toMillis(makingWait));
+export const makingRounds = Math.ceil(
+  Duration.toMillis(claimLifetime) / Duration.toMillis(makingWait),
+);
 
 /**
  * Erases a deleted workspace's publishing, each step named after what it
@@ -170,7 +172,10 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
       // Whether a claim made at `at` still stands at the erasure's `n`th look, `makingWait` apart.
       const standsAt = (at: DateTime.Utc, n: number) =>
         since === null ||
-        DateTime.isGreaterThan(DateTime.addDuration(at, claimLifetime), DateTime.addDuration(since, Duration.millis(Duration.toMillis(makingWait) * (n - 1))));
+        DateTime.isGreaterThan(
+          DateTime.addDuration(at, claimLifetime),
+          DateTime.addDuration(since, Duration.millis(Duration.toMillis(makingWait) * (n - 1))),
+        );
 
       // Twice: what the views had not folded yet when the first pass read them, the second finds.
       for (const pass of [1, 2]) {
@@ -186,7 +191,9 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
         for (const feedId of held.feeds) {
           yield* Activity.make({
             name: step(`drop/feed/${feedId}`),
-            execute: feeds.rewrite(feedId, new DropFeed()).pipe(Effect.flatMap(feeds.rewritten), Effect.orDie),
+            execute: feeds
+              .rewrite(feedId, DropFeed.make())
+              .pipe(Effect.flatMap(feeds.rewritten), Effect.orDie),
           });
           // A run that claimed an item before the feed went makes its post first, so the posts' list
           // holds it; a claim older than `claimLifetime` is never made, and is not waited on.
@@ -196,7 +203,10 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
               success: Schema.Boolean,
               execute: Effect.gen(function* () {
                 const listed = yield* itemKeys.get(feedId).pipe(Effect.orDie);
-                for (const itemKey of Option.match(listed, { onNone: () => [], onSome: (view) => view.items })) {
+                for (const itemKey of Option.match(listed, {
+                  onNone: () => [],
+                  onSome: (view) => view.items,
+                })) {
                   const item = yield* items.get(Item.ref(itemKey));
                   if (item._tag === "Claimed" && standsAt(item.at, n)) return true;
                 }
@@ -204,16 +214,25 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
               }),
             });
             if (!making) break;
-            yield* DurableClock.sleep({ name: step(`making/${feedId}/${n}`), duration: makingWait, inMemoryThreshold: Duration.zero });
+            yield* DurableClock.sleep({
+              name: step(`making/${feedId}/${n}`),
+              duration: makingWait,
+              inMemoryThreshold: Duration.zero,
+            });
           }
           yield* Activity.make({
             name: step(`drop/items/${feedId}`),
             execute: Effect.gen(function* () {
-              const listed = yield* itemKeys.get(feedId).pipe(Effect.orDie);
-              for (const itemKey of Option.match(listed, { onNone: () => [], onSome: (view) => view.items })) {
-                yield* items.rewrite(itemKey, new DropItem()).pipe(Effect.flatMap(items.rewritten), Effect.orDie);
+              const listed = yield* itemKeys.get(feedId);
+              for (const itemKey of Option.match(listed, {
+                onNone: () => [],
+                onSome: (view) => view.items,
+              })) {
+                yield* items
+                  .rewrite(itemKey, DropItem.make())
+                  .pipe(Effect.flatMap(items.rewritten));
               }
-            }),
+            }).pipe(Effect.orDie),
           });
         }
 
@@ -221,10 +240,14 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
           name: step("drop/recycling"),
           execute: Effect.gen(function* () {
             for (const rule of held.recyclingRules) {
-              yield* recyclingRules.rewrite(rule.ruleId, new DropRecyclingRule()).pipe(Effect.flatMap(recyclingRules.rewritten), Effect.orDie);
-              yield* repeated.rewrite(rule.sourcePostId, new DropRepeated()).pipe(Effect.flatMap(repeated.rewritten), Effect.orDie);
+              yield* recyclingRules
+                .rewrite(rule.ruleId, DropRecyclingRule.make())
+                .pipe(Effect.flatMap(recyclingRules.rewritten));
+              yield* repeated
+                .rewrite(rule.sourcePostId, DropRepeated.make())
+                .pipe(Effect.flatMap(repeated.rewritten));
             }
-          }),
+          }).pipe(Effect.orDie),
         });
 
         yield* Activity.make({
@@ -238,7 +261,7 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
                 const counted = yield* accountDays.get(SocialAccountDay.ref(dayId));
                 if (!counted.counted.includes(followUpId)) continue;
                 yield* accountDays
-                  .rewrite(dayId, new ForgetFollowUpCount({ followUpId }))
+                  .rewrite(dayId, ForgetFollowUpCount.make({ followUpId }))
                   .pipe(Effect.flatMap(accountDays.rewritten), Effect.orDie);
               }
             }
@@ -249,53 +272,81 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
           name: step("drop/follow-ups"),
           execute: Effect.gen(function* () {
             for (const rule of held.followUpRules) {
-              yield* followUpRules.rewrite(rule.ruleId, new DropFollowUpRule()).pipe(Effect.flatMap(followUpRules.rewritten), Effect.orDie);
-              yield* followed.rewrite(rule.scopeKey, new DropFollowed()).pipe(Effect.flatMap(followed.rewritten), Effect.orDie);
+              yield* followUpRules
+                .rewrite(rule.ruleId, DropFollowUpRule.make())
+                .pipe(Effect.flatMap(followUpRules.rewritten));
+              yield* followed
+                .rewrite(rule.scopeKey, DropFollowed.make())
+                .pipe(Effect.flatMap(followed.rewritten));
             }
             for (const followUpId of held.followUps) {
-              yield* followUps.rewrite(followUpId, new DropFollowUp()).pipe(Effect.flatMap(followUps.rewritten), Effect.orDie);
+              yield* followUps
+                .rewrite(followUpId, DropFollowUp.make())
+                .pipe(Effect.flatMap(followUps.rewritten));
             }
-          }),
+          }).pipe(Effect.orDie),
         });
 
         yield* Activity.make({
           name: step("drop/counts"),
           execute: Effect.gen(function* () {
-            yield* follows.rewrite(key, new DropFollows()).pipe(Effect.flatMap(follows.rewritten), Effect.orDie);
-            yield* ruleCounts.rewrite(key, new DropRuleCount()).pipe(Effect.flatMap(ruleCounts.rewritten), Effect.orDie);
-            yield* recyclingCounts.rewrite(key, new DropRecyclingRules()).pipe(Effect.flatMap(recyclingCounts.rewritten), Effect.orDie);
-          }),
+            yield* follows.rewrite(key, DropFollows.make()).pipe(Effect.flatMap(follows.rewritten));
+            yield* ruleCounts
+              .rewrite(key, DropRuleCount.make())
+              .pipe(Effect.flatMap(ruleCounts.rewritten));
+            yield* recyclingCounts
+              .rewrite(key, DropRecyclingRules.make())
+              .pipe(Effect.flatMap(recyclingCounts.rewritten));
+          }).pipe(Effect.orDie),
         });
 
         yield* Activity.make({
           name: step("drop/saved"),
           execute: Effect.gen(function* () {
             for (const queueId of held.queues) {
-              yield* queues.rewrite(queueId, new DropQueue()).pipe(Effect.flatMap(queues.rewritten), Effect.orDie);
+              yield* queues
+                .rewrite(queueId, DropQueue.make())
+                .pipe(Effect.flatMap(queues.rewritten), Effect.orDie);
             }
             for (const importId of held.imports) {
-              yield* imports.rewrite(importId, new DropImport()).pipe(Effect.flatMap(imports.rewritten), Effect.orDie);
+              yield* imports
+                .rewrite(importId, DropImport.make())
+                .pipe(Effect.flatMap(imports.rewritten), Effect.orDie);
             }
             // Default options are kept by social account: only those still the workspace's own go.
             for (const socialAccountId of held.defaults) {
               const kept = yield* defaults.get(Defaults.ref(socialAccountId));
               if (kept._tag !== "Kept" || kept.workspaceId !== key) continue;
-              yield* defaults.rewrite(socialAccountId, new DropDefaults()).pipe(Effect.flatMap(defaults.rewritten), Effect.orDie);
+              yield* defaults
+                .rewrite(socialAccountId, DropDefaults.make())
+                .pipe(Effect.flatMap(defaults.rewritten), Effect.orDie);
             }
             for (const tagId of held.tags) {
-              yield* tags.rewrite(tagId, new DropTag()).pipe(Effect.flatMap(tags.rewritten), Effect.orDie);
+              yield* tags
+                .rewrite(tagId, DropTag.make())
+                .pipe(Effect.flatMap(tags.rewritten), Effect.orDie);
             }
             for (const signatureId of held.signatures) {
-              yield* signatures.rewrite(signatureId, new DropSignature()).pipe(Effect.flatMap(signatures.rewritten), Effect.orDie);
+              yield* signatures
+                .rewrite(signatureId, DropSignature.make())
+                .pipe(Effect.flatMap(signatures.rewritten), Effect.orDie);
             }
             for (const setId of held.sets) {
-              yield* sets.rewrite(setId, new DropSocialAccountSet()).pipe(Effect.flatMap(sets.rewritten), Effect.orDie);
+              yield* sets
+                .rewrite(setId, DropSocialAccountSet.make())
+                .pipe(Effect.flatMap(sets.rewritten), Effect.orDie);
             }
             for (const nameKey of held.names) {
-              yield* names.rewrite(nameKey, new DropName()).pipe(Effect.flatMap(names.rewritten), Effect.orDie);
+              yield* names
+                .rewrite(nameKey, DropName.make())
+                .pipe(Effect.flatMap(names.rewritten), Effect.orDie);
             }
-            yield* saved.rewrite(key, new DropSaved()).pipe(Effect.flatMap(saved.rewritten), Effect.orDie);
-            yield* settings.rewrite(key, new DropSettings()).pipe(Effect.flatMap(settings.rewritten), Effect.orDie);
+            yield* saved
+              .rewrite(key, DropSaved.make())
+              .pipe(Effect.flatMap(saved.rewritten), Effect.orDie);
+            yield* settings
+              .rewrite(key, DropSettings.make())
+              .pipe(Effect.flatMap(settings.rewritten), Effect.orDie);
           }),
         });
 
@@ -310,7 +361,11 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
               for (const row of page.entries) found.push(row.postId);
               const last = page.entries.at(-1);
               if (page.entries.length < 500 || last === undefined) return found;
-              after = Option.some({ sort: "createdDesc", at: last.createdAt.epochMilliseconds, id: last.postId });
+              after = Option.some({
+                sort: "createdDesc",
+                at: last.createdAt.epochMilliseconds,
+                id: last.postId,
+              });
             }
           }),
         });
@@ -320,10 +375,17 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
             const quiet = yield* Activity.make({
               name: step(`quiet/${postId}/${n}`),
               success: Schema.Boolean,
-              execute: Effect.map(posts.get(postId), (s) => s._tag !== "Created" || !s.targets.some(hasCallInFlight)),
+              execute: Effect.map(
+                posts.get(postId),
+                (s) => s._tag !== "Created" || !s.targets.some(hasCallInFlight),
+              ),
             });
             if (quiet) break;
-            yield* DurableClock.sleep({ name: step(`in-flight/${postId}/${n}`), duration: inFlightWait, inMemoryThreshold: Duration.zero });
+            yield* DurableClock.sleep({
+              name: step(`in-flight/${postId}/${n}`),
+              duration: inFlightWait,
+              inMemoryThreshold: Duration.zero,
+            });
           }
           const ofPost = yield* Activity.make({
             name: step(`threads/${postId}`),
@@ -336,7 +398,7 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
             yield* Activity.make({
               name: step(`drop-thread/${threadId}`),
               execute: threads
-                .rewrite(threadId as never, new DropThread())
+                .rewrite(threadId as never, DropThread.make())
                 .pipe(Effect.flatMap(threads.rewritten), Effect.orDie),
             });
           }
@@ -351,27 +413,35 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
             name: step(`drop-traces/${postId}`),
             execute: Effect.gen(function* () {
               for (const linkId of traces.links) {
-                yield* links.rewrite(linkId, new DropLink()).pipe(Effect.flatMap(links.rewritten), Effect.orDie);
+                yield* links.rewrite(linkId, DropLink.make()).pipe(Effect.flatMap(links.rewritten));
               }
-              yield* postLinks.rewrite(postId, new DropPostLinks()).pipe(Effect.flatMap(postLinks.rewritten), Effect.orDie);
-              yield* postTags.rewrite(postId, new DropPostTags()).pipe(Effect.flatMap(postTags.rewritten), Effect.orDie);
+              yield* postLinks
+                .rewrite(postId, DropPostLinks.make())
+                .pipe(Effect.flatMap(postLinks.rewritten));
+              yield* postTags
+                .rewrite(postId, DropPostTags.make())
+                .pipe(Effect.flatMap(postTags.rewritten));
               for (const socialAccountId of traces.fingerprints) {
                 yield* fingerprints
-                  .rewrite(socialAccountId, new ForgetFingerprints({ postId }))
-                  .pipe(Effect.flatMap(fingerprints.rewritten), Effect.orDie);
+                  .rewrite(socialAccountId, ForgetFingerprints.make({ postId }))
+                  .pipe(Effect.flatMap(fingerprints.rewritten));
               }
-            }),
+            }).pipe(Effect.orDie),
           });
           yield* Activity.make({
             name: step(`drop/${postId}`),
-            execute: posts.rewrite(postId, new DropPost()).pipe(Effect.flatMap(posts.rewritten), Effect.orDie),
+            execute: posts
+              .rewrite(postId, DropPost.make())
+              .pipe(Effect.flatMap(posts.rewritten), Effect.orDie),
           });
         }
       }
 
       yield* Activity.make({
         name: "erased",
-        execute: erasures.send(new EndErasure({ workspaceId: key }), { commandId: `erased:${key}` }).pipe(Effect.orDie),
+        execute: erasures
+          .send(EndErasure.make({ workspaceId: key }), { commandId: `erased:${key}` })
+          .pipe(Effect.orDie),
       });
     });
   }),

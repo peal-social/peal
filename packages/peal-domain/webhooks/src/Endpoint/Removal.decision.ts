@@ -15,8 +15,8 @@ export class Removal extends Domain.Decision(DeleteEndpoint, {
     const current = registeredIn(endpoint.state, cmd.endpointId, cmd.workspaceId);
     if (current._tag !== "Registered") return yield* current;
     return [
-      endpoint.record(new EndpointDeleted({ workspaceId: cmd.workspaceId })),
-      roster.record(new EndpointUnlisted({ endpointId: cmd.endpointId })),
+      endpoint.record(EndpointDeleted.make({ workspaceId: cmd.workspaceId })),
+      roster.record(EndpointUnlisted.make({ endpointId: cmd.endpointId })),
     ];
   }),
 }) {}

@@ -36,7 +36,8 @@ const holds = (text: string, keyword: string): boolean => {
   while (from !== -1) {
     const before = text.charAt(from - 1);
     const after = text.charAt(from + keyword.length);
-    if ((from === 0 || !wordCharacter.test(before)) && (after === "" || !wordCharacter.test(after))) return true;
+    if ((from === 0 || !wordCharacter.test(before)) && (after === "" || !wordCharacter.test(after)))
+      return true;
     from = text.indexOf(keyword, from + 1);
   }
   return false;

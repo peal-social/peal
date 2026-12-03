@@ -11,12 +11,17 @@ import {
 } from "./ClaimAcknowledgement.command.ts";
 import { RecipientKey } from "./Sender.ts";
 
-const Claims = Schema.Array(Schema.Struct({ claim: Schema.NonEmptyString, at: Schema.DateTimeUtc }));
+const Claims = Schema.Array(
+  Schema.Struct({ claim: Schema.NonEmptyString, at: Schema.DateTimeUtc }),
+);
 type Claims = typeof Claims.Type;
 
 /** The claims made in the day before `now`. */
 const within = (claims: Claims, now: DateTime.Utc): Claims =>
-  claims.filter(({ at }) => DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < acknowledgementWindowMillis);
+  claims.filter(
+    ({ at }) =>
+      DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < acknowledgementWindowMillis,
+  );
 
 /**
  * One address the form's acknowledgements go to, by its keyed pseudonym:
@@ -35,16 +40,20 @@ export class Recipient extends Domain.Aggregate(
       ClaimAcknowledgement: Effect.fn(function* (s, cmd, { now }) {
         const recent = within(s.claims, now);
         if (recent.some(({ claim }) => claim === cmd.claim)) return [];
-        if (recent.length >= acknowledgementsPerDay) return yield* new AcknowledgementsWithheld();
-        return [new AcknowledgementClaimed({ claim: cmd.claim, at: now })];
+        if (recent.length >= acknowledgementsPerDay) return yield* AcknowledgementsWithheld.make();
+        return [AcknowledgementClaimed.make({ claim: cmd.claim, at: now })];
       }),
     },
     evolve: {
-      AcknowledgementClaimed: (s, e) => ({ claims: [...within(s.claims, e.at), { claim: e.claim, at: e.at }] }),
+      AcknowledgementClaimed: (s, e) => ({
+        claims: [...within(s.claims, e.at), { claim: e.claim, at: e.at }],
+      }),
     },
     invariants: {
       NeverMoreThanADay: (s) => s.claims.length <= acknowledgementsPerDay,
     },
   },
-  { description: "An address the form's acknowledgements go to, by pseudonym: at most five a day." },
+  {
+    description: "An address the form's acknowledgements go to, by pseudonym: at most five a day.",
+  },
 ) {}

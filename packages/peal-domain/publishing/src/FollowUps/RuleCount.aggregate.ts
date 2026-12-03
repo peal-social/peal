@@ -25,7 +25,8 @@ export class RuleCount extends Domain.Aggregate(
     commands: [UncountRule],
     keyOf: (command) => command.workspaceId,
     decide: {
-      UncountRule: (s, cmd) => (s.rules.includes(cmd.ruleId) ? [new RuleUncounted({ ruleId: cmd.ruleId })] : []),
+      UncountRule: (s, cmd) =>
+        s.rules.includes(cmd.ruleId) ? [RuleUncounted.make({ ruleId: cmd.ruleId })] : [],
     },
     evolve: {
       RuleCounted: (s, e) => (s.rules.includes(e.ruleId) ? s : { rules: [...s.rules, e.ruleId] }),

@@ -18,7 +18,7 @@ const elsewhere = WorkspaceId.make("ws-elsewhere");
 
 const post = (id: string, workspaceId: string, authorId: string | null): PostCopy => ({
   postId: PostId.make(id),
-  post: Schema.decodeUnknownSync(PostState)({
+  post: Schema.decodeSync(PostState)({
     _tag: "Created",
     workspaceId,
     authorId,
@@ -38,7 +38,7 @@ const posts = [
   post("by-teammate-shared", shared, teammate),
   post("by-key-shared", shared, null),
   post("not-my-workspace", elsewhere, person),
-  { postId: PostId.make("absent"), post: Schema.decodeUnknownSync(PostState)({ _tag: "Absent" }) },
+  { postId: PostId.make("absent"), post: Schema.decodeSync(PostState)({ _tag: "Absent" }) },
 ];
 
 const subject = {

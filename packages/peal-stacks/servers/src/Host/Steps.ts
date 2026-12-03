@@ -20,9 +20,23 @@ import {
   unattendedUpgrades,
 } from "./Baseline.ts";
 import { diskHealthScript, diskHealthService, diskHealthTimer } from "./DiskHealth.ts";
-import { absentStep, fileStep, maskedStep, packagesStep, quoted, type Step, unitStep } from "./Step.ts";
+import {
+  absentStep,
+  fileStep,
+  maskedStep,
+  packagesStep,
+  quoted,
+  type Step,
+  unitStep,
+} from "./Step.ts";
 
-const rootFile = (path: string, mode: string, content: string): HostFile => ({ path, mode, owner: "root", group: "root", content });
+const rootFile = (path: string, mode: string, content: string): HostFile => ({
+  path,
+  mode,
+  owner: "root",
+  group: "root",
+  content,
+});
 
 /** The packages every server runs, beside Docker's. */
 const basePackages = ["unattended-upgrades", "ca-certificates", "curl", "chrony"];
@@ -61,10 +75,18 @@ const sshdPenaltiesStep = (): Step => {
  * The engine's restart comes last and detached: the deploy's own SSH
  * session rides the SSH tunnel's connector, a container on that engine.
  */
-export const hostSteps = (host: HostSettings, keys: ReadonlyArray<string>, options: StepOptions = {}): ReadonlyArray<Step> => {
+export const hostSteps = (
+  host: HostSettings,
+  keys: ReadonlyArray<string>,
+  options: StepOptions = {},
+): ReadonlyArray<Step> => {
   const key = options.signingKey ?? dockerSigningKey;
   const home = `/home/${adminUser}`;
-  const packages = [...basePackages, ...(host.firewall === "deny-incoming" ? ["ufw"] : []), ...(host.diskHealth ? ["smartmontools"] : [])];
+  const packages = [
+    ...basePackages,
+    ...(host.firewall === "deny-incoming" ? ["ufw"] : []),
+    ...(host.diskHealth ? ["smartmontools"] : []),
+  ];
   const pinnedVersions = dockerPackageSpecs("$docker_suffix").map((spec) => {
     const [name, version] = spec.split("=");
     return `[ "$(dpkg-query -W -f='\${Version}' ${quoted(name ?? "")} 2>/dev/null)" = "${version ?? ""}" ]`;
@@ -170,22 +192,34 @@ export const hostSteps = (host: HostSettings, keys: ReadonlyArray<string>, optio
       ].join(" && "),
     },
     // Exclusive: a key removed from PEAL_ADMIN_SSH_PUBLIC_KEYS is revoked.
-    fileStep("admin-keys", { path: `${home}/.ssh/authorized_keys`, mode: "600", owner: adminUser, group: adminUser, content: `${keys.join("\n")}\n` }, {
-      validate: `chown ${adminUser}:${adminUser} ${quoted(`${home}/.ssh`)} && chmod 700 ${quoted(`${home}/.ssh`)} && grep -q . {}`,
-    }),
-    fileStep("admin-sudo", rootFile("/etc/sudoers.d/10-admin", "440", `${adminUser} ALL=(ALL) NOPASSWD:ALL\n`), { validate: "visudo -cqf {}" }),
-    ...host.imageUsers.map(
-      (user): Step => ({
-        name: `image-user-${user}`,
-        check: `! id ${quoted(user)} >/dev/null 2>&1 && ! grep -qs ${quoted(`^${user}[[:space:]]`)} /etc/sudoers.d/90-cloud-init-users`,
-        // Never the account this run signed in as.
-        apply: [
-          `[ "\${SUDO_USER:-}" != ${quoted(user)} ]`,
-          `{ ! id ${quoted(user)} >/dev/null 2>&1 || userdel --force --remove ${quoted(user)} 2>/dev/null || ! id ${quoted(user)} >/dev/null 2>&1; }`,
-          `{ [ ! -e /etc/sudoers.d/90-cloud-init-users ] || sed -i ${quoted(`/^${user}[[:space:]]/d`)} /etc/sudoers.d/90-cloud-init-users; }`,
-        ].join(" && "),
-      }),
+    fileStep(
+      "admin-keys",
+      {
+        path: `${home}/.ssh/authorized_keys`,
+        mode: "600",
+        owner: adminUser,
+        group: adminUser,
+        content: `${keys.join("\n")}\n`,
+      },
+      {
+        validate: `chown ${adminUser}:${adminUser} ${quoted(`${home}/.ssh`)} && chmod 700 ${quoted(`${home}/.ssh`)} && grep -q . {}`,
+      },
     ),
+    fileStep(
+      "admin-sudo",
+      rootFile("/etc/sudoers.d/10-admin", "440", `${adminUser} ALL=(ALL) NOPASSWD:ALL\n`),
+      { validate: "visudo -cqf {}" },
+    ),
+    ...host.imageUsers.map((user): Step => ({
+      name: `image-user-${user}`,
+      check: `! id ${quoted(user)} >/dev/null 2>&1 && ! grep -qs ${quoted(`^${user}[[:space:]]`)} /etc/sudoers.d/90-cloud-init-users`,
+      // Never the account this run signed in as.
+      apply: [
+        `[ "\${SUDO_USER:-}" != ${quoted(user)} ]`,
+        `{ ! id ${quoted(user)} >/dev/null 2>&1 || userdel --force --remove ${quoted(user)} 2>/dev/null || ! id ${quoted(user)} >/dev/null 2>&1; }`,
+        `{ [ ! -e /etc/sudoers.d/90-cloud-init-users ] || sed -i ${quoted(`/^${user}[[:space:]]/d`)} /etc/sudoers.d/90-cloud-init-users; }`,
+      ].join(" && "),
+    })),
     // Validated alone, then whole; a reload keeps the open sessions, this one included.
     fileStep("sshd", rootFile(sshdConfigPath, "644", sshdConfig), {
       validate: "install -d -m 755 /run/sshd && sshd -t -f {}",
@@ -223,9 +257,12 @@ export const hostSteps = (host: HostSettings, keys: ReadonlyArray<string>, optio
         "systemctl is-enabled --quiet docker.service",
         `[ "$(docker info --format '{{.LoggingDriver}} {{.LiveRestoreEnabled}}')" = 'local false' ]`,
       ].join(" && "),
-      apply: [daemon.apply, installDocker, "systemctl enable docker.service", "systemctl restart docker.service"].join(
-        " && ",
-      ),
+      apply: [
+        daemon.apply,
+        installDocker,
+        "systemctl enable docker.service",
+        "systemctl restart docker.service",
+      ].join(" && "),
       detached: true,
     },
   ];
@@ -242,7 +279,12 @@ export const hostSteps = (host: HostSettings, keys: ReadonlyArray<string>, optio
 const leftoverSteps: ReadonlyArray<Step> = [
   absentStep(
     "ansible-cloudflared",
-    ["/etc/systemd/system/cloudflared.service", "/etc/cloudflared", "/var/cache/cloudflared", "/usr/bin/cloudflared"],
+    [
+      "/etc/systemd/system/cloudflared.service",
+      "/etc/cloudflared",
+      "/var/cache/cloudflared",
+      "/usr/bin/cloudflared",
+    ],
     "systemctl disable --now cloudflared.service >/dev/null 2>&1 || true; apt-get purge -y -q cloudflared >/dev/null 2>&1 || true; userdel cloudflared >/dev/null 2>&1 || true",
   ),
   absentStep(
@@ -257,11 +299,12 @@ const leftoverSteps: ReadonlyArray<Step> = [
       "/usr/local/sbin/peal-backup",
       "/usr/local/sbin/peal-backup-copy",
     ],
-    "for unit in peal-backup-full.timer peal-backup-diff.timer peal-backup-copy.timer; do systemctl disable --now \"$unit\" >/dev/null 2>&1 || true; done; groupdel peal-backup-lock >/dev/null 2>&1 || true",
+    'for unit in peal-backup-full.timer peal-backup-diff.timer peal-backup-copy.timer; do systemctl disable --now "$unit" >/dev/null 2>&1 || true; done; groupdel peal-backup-lock >/dev/null 2>&1 || true',
   ),
   {
     name: "ansible-stack",
-    check: '[ -z "$(docker ps -aq --filter label=com.docker.compose.project=peal)" ] && [ ! -e /usr/local/bin/peal-compose ] && [ ! -e /srv/peal ]',
+    check:
+      '[ -z "$(docker ps -aq --filter label=com.docker.compose.project=peal)" ] && [ ! -e /usr/local/bin/peal-compose ] && [ ! -e /srv/peal ]',
     apply:
       "docker ps -aq --filter label=com.docker.compose.project=peal | xargs -r docker rm -f >/dev/null && rm -rf /usr/local/bin/peal-compose /srv/peal",
   },

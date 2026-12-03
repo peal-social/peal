@@ -8,17 +8,18 @@ import { type Answer as ReadAnswer, Reader } from "peal-domain-publishing/Feeds/
 import type { OutboundRefused } from "../../Outbound/OutboundRefused.ts";
 import { type OutboundTimedOut, PublicHttp } from "../../Outbound/PublicHttp.ts";
 import type { Answer, TransportFailed } from "../../Outbound/Transport.ts";
+import { publicUrlConfig } from "../../PublicUrl.ts";
 import { textOf } from "./BodyText.ts";
 import { feedReadTimeout, maxFeedBytes, maxRedirects, maxValidatorLength } from "./Limits.ts";
 import { readFeed } from "./ReadFeed.ts";
 import { retryAfterOf } from "./RetryAfter.ts";
 import { storableLine } from "./StorableText.ts";
-import { publicUrlConfig } from "../../PublicUrl.ts";
 
 const redirects: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
 // What a feed reader asks for, the formats Peal reads first.
-const accept = "application/rss+xml, application/atom+xml, application/feed+json, application/xml;q=0.9, text/xml;q=0.8";
+const accept =
+  "application/rss+xml, application/atom+xml, application/feed+json, application/xml;q=0.9, text/xml;q=0.8";
 
 type Failed = Extract<ReadAnswer, { readonly _tag: "Failed" }>;
 
@@ -34,7 +35,11 @@ const failed = (failure: ReadFailure, retryAfterMillis: number | null = null): F
 const failureOf = (failure: OutboundRefused | TransportFailed | OutboundTimedOut): Failed => {
   switch (failure._tag) {
     case "OutboundRefused":
-      return failed(failure.reason === "unknownHost" || failure.reason === "lookupFailed" ? "unreachable" : "refused");
+      return failed(
+        failure.reason === "unknownHost" || failure.reason === "lookupFailed"
+          ? "unreachable"
+          : "refused",
+      );
     case "OutboundTimedOut":
       return failed("timeout");
     case "TransportFailed":
@@ -45,7 +50,9 @@ const failureOf = (failure: OutboundRefused | TransportFailed | OutboundTimedOut
 // What a host's refusal means: wait as it asks, try later, or stop.
 const statusFailure = (answer: Answer, now: DateTime.Utc): Failed => {
   const wait = Option.getOrNull(
-    retryAfterOf(answer.headers, now).pipe(Option.map((duration) => Math.ceil(Duration.toMillis(duration)))),
+    retryAfterOf(answer.headers, now).pipe(
+      Option.map((duration) => Math.ceil(Duration.toMillis(duration))),
+    ),
   );
   if (answer.status === 429) return failed("rateLimited", wait);
   if (answer.status >= 500) return failed("serverError", wait);
@@ -61,9 +68,11 @@ const validatorOf = (answer: Answer, name: string): string | null =>
     ),
   );
 
-const digestOf = (identity: string): string => createHash("sha256").update(identity, "utf8").digest("hex");
+const digestOf = (identity: string): string =>
+  createHash("sha256").update(identity, "utf8").digest("hex");
 
-const hostOf = (address: string): string => (URL.canParse(address) ? new URL(address).host : "unparsable");
+const hostOf = (address: string): string =>
+  URL.canParse(address) ? new URL(address).host : "unparsable";
 
 /**
  * The publishing model's `Reader` over the guarded public HTTP client:
@@ -110,7 +119,11 @@ export const FeedReaderLive = Reader.toLayer(
         Effect.flatMap((answer) => {
           if (!redirects.has(answer.status)) return Effect.succeed({ answer, url });
           const location = answer.headers["location"];
-          if (followed === maxRedirects || location === undefined || !URL.canParse(location, url.href)) {
+          if (
+            followed === maxRedirects ||
+            location === undefined ||
+            !URL.canParse(location, url.href)
+          ) {
             return Effect.fail(failed("unreachable"));
           }
           return follow(new URL(location, url), etag, lastModified, followed + 1);
@@ -142,7 +155,10 @@ export const FeedReaderLive = Reader.toLayer(
         } as const;
       }).pipe(
         Effect.catch((failure: Failed) => Effect.succeed(failure)),
-        Effect.timeoutOrElse({ duration: feedReadTimeout, orElse: () => Effect.succeed(failed("timeout")) }),
+        Effect.timeoutOrElse({
+          duration: feedReadTimeout,
+          orElse: () => Effect.succeed(failed("timeout")),
+        }),
         Effect.withTracerEnabled(false),
         Effect.annotateLogs({ feedHost: hostOf(address) }),
       );

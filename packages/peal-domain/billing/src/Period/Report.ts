@@ -46,7 +46,12 @@ export const countAfter = (
   billedAs: string,
   customerId: WorkspaceId,
   month: CalendarMonth,
-): { readonly usedAfter: number; readonly billedAfter: number; readonly chargeAfter: number; readonly report: Report | null } => {
+): {
+  readonly usedAfter: number;
+  readonly billedAfter: number;
+  readonly chargeAfter: number;
+  readonly report: Report | null;
+} => {
   const billedAfter = bills ? billableOf(card, meter, usedAfter) : count.billed;
   const value = billedAfter - count.billed;
   return {
@@ -56,14 +61,24 @@ export const countAfter = (
     report:
       !bills || value === 0
         ? null
-        : { identifier: `${meter}:${customerId}:${month}:${count.reports + 1}`, providerCustomerId: billedAs, meter, value },
+        : {
+            identifier: `${meter}:${customerId}:${month}:${count.reports + 1}`,
+            providerCustomerId: billedAs,
+            meter,
+            value,
+          },
   };
 };
 
 /** The count an event leaves. */
 export const applied = (
   count: MeterCount,
-  e: { readonly usedAfter: number; readonly billedAfter: number; readonly chargeAfter: number; readonly report: Report | null },
+  e: {
+    readonly usedAfter: number;
+    readonly billedAfter: number;
+    readonly chargeAfter: number;
+    readonly report: Report | null;
+  },
 ): MeterCount => ({
   ...count,
   used: e.usedAfter,

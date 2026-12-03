@@ -24,7 +24,7 @@ export const FacetSchema = Schema.Struct({
         $type: Schema.Literal("app.bsky.richtext.facet#mention"),
         did: Schema.String,
       }),
-    ])
+    ]),
   ),
   index: Schema.Struct({ byteEnd: Schema.Int, byteStart: Schema.Int }),
 });
@@ -34,8 +34,7 @@ export type Facet = typeof FacetSchema.Type;
 const encoder = new TextEncoder();
 
 // The UTF-8 length of the text before `index` (a UTF-16 offset).
-const bytesBefore = (text: string, index: number) =>
-  encoder.encode(text.slice(0, index)).length;
+const bytesBefore = (text: string, index: number) => encoder.encode(text.slice(0, index)).length;
 
 const indexOf = (text: string, start: number, end: number) => ({
   byteEnd: bytesBefore(text, end),
@@ -47,8 +46,7 @@ const linkPattern = /\bhttps?:\/\/[^\s<>"]+/gu;
 
 const trailingPunctuation = /[!"',.:;?\]}]+$/u;
 
-const countOf = (text: string, character: string) =>
-  text.split(character).length - 1;
+const countOf = (text: string, character: string) => text.split(character).length - 1;
 
 // The link without the punctuation after it. A closing parenthesis is the
 // link's own when it opened one, as in Wikipedia's addresses, and the
@@ -91,10 +89,7 @@ const links = (text: string): readonly Facet[] =>
 
 const tags = (text: string): readonly Facet[] =>
   [...text.matchAll(tagPattern)].flatMap((match) => {
-    const tag = (match.groups?.["tag"] ?? "").replace(
-      trailingTagPunctuation,
-      ""
-    );
+    const tag = (match.groups?.["tag"] ?? "").replace(trailingTagPunctuation, "");
 
     if (tag === "" || /^\d+$/u.test(tag) || graphemeCount(tag) > maxTagLength) {
       return [];
@@ -113,11 +108,16 @@ const tags = (text: string): readonly Facet[] =>
 
 // A mention is `@` after whitespace or at the start, then a handle (a
 // domain name), not followed by more of one.
-const mentionPattern = /(?<=^|\s|\()@(?<handle>(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\b/gu;
+const mentionPattern =
+  /(?<=^|\s|\()@(?<handle>(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\b/gu;
 
 /** The handles a post's text mentions, lower-case, each once. */
 export const mentionsOf = (text: string): readonly string[] => [
-  ...new Set([...text.matchAll(mentionPattern)].map((match) => (match.groups?.["handle"] ?? "").toLowerCase())),
+  ...new Set(
+    [...text.matchAll(mentionPattern)].map((match) =>
+      (match.groups?.["handle"] ?? "").toLowerCase(),
+    ),
+  ),
 ];
 
 const mentions = (text: string, dids: ReadonlyMap<string, string>): readonly Facet[] =>
@@ -136,7 +136,10 @@ const mentions = (text: string, dids: ReadonlyMap<string, string>): readonly Fac
   });
 
 /** The links, hashtags and mentions (those `dids` resolved) of a post's text, in order. */
-export const facetsOf = (text: string, dids: ReadonlyMap<string, string> = new Map()): readonly Facet[] =>
+export const facetsOf = (
+  text: string,
+  dids: ReadonlyMap<string, string> = new Map(),
+): readonly Facet[] =>
   [...links(text), ...tags(text), ...mentions(text, dids)].toSorted(
-    (left, right) => left.index.byteStart - right.index.byteStart
+    (left, right) => left.index.byteStart - right.index.byteStart,
   );

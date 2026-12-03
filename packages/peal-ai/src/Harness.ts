@@ -18,10 +18,12 @@ import { Writer } from "./Models.ts";
  * The sessions therefore run in the server's own process, behind the same
  * Layer a cluster host would take.
  */
-export const SessionStorage = Layer.unwrap(
-  Effect.map(Config.option(Config.String("PEAL_AI_SESSIONS_FILE")), (file) =>
+export const SessionStorage = Config.String("PEAL_AI_SESSIONS_FILE").pipe(
+  Config.option,
+  Effect.map((file) =>
     Option.isSome(file) && file.value !== "" ? Pi.SqliteFile(file.value) : Pi.MemoryStorage,
   ),
+  Layer.unwrap,
 );
 
 /**
@@ -30,7 +32,11 @@ export const SessionStorage = Layer.unwrap(
  * another model. Requires the `Writer`'s Layer, which says which LLM
  * answers (the server's `Rounds`, which counts each round).
  */
-export const HarnessLive = Layer.mergeAll(Pi.HarnessLive, AI.DefaultModel(Writer)).pipe(Layer.provide(SessionStorage));
+export const HarnessLive = Layer.mergeAll(Pi.HarnessLive, AI.DefaultModel(Writer)).pipe(
+  Layer.provide(SessionStorage),
+);
 
 /** The same harness with its conversations in memory, whatever the settings: for tests. */
-export const MemoryHarness = Layer.mergeAll(Pi.HarnessLive, AI.DefaultModel(Writer)).pipe(Layer.provide(Pi.MemoryStorage));
+export const MemoryHarness = Layer.mergeAll(Pi.HarnessLive, AI.DefaultModel(Writer)).pipe(
+  Layer.provide(Pi.MemoryStorage),
+);

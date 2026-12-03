@@ -10,7 +10,11 @@ import { TimeZone } from "../src/Schedule/TimeZone.ts";
 
 const now = DateTime.makeUnsafe("2026-12-01T00:00:20Z");
 const paris = TimeZone.make("Europe/Paris");
-const at = (iso: string): When => ({ _tag: "Instant", at: DateTime.makeUnsafe(iso), timeZone: paris });
+const at = (iso: string): When => ({
+  _tag: "Instant",
+  at: DateTime.makeUnsafe(iso),
+  timeZone: paris,
+});
 
 describe("the month a post claims", () => {
   it("is the month of its time, a later one included", () => {
@@ -28,7 +32,9 @@ describe("the month a post claims", () => {
   });
 
   it("is the queue's next free time's, and none when the queue has no room", () => {
-    expect(monthClaimed({ _tag: "NextSlot" }, now, DateTime.makeUnsafe("2027-01-04T08:00:00Z"))).toBe("2027-01");
+    expect(
+      monthClaimed({ _tag: "NextSlot" }, now, DateTime.makeUnsafe("2027-01-04T08:00:00Z")),
+    ).toBe("2027-01");
     expect(monthClaimed({ _tag: "NextSlot" }, now, undefined)).toBeUndefined();
   });
 

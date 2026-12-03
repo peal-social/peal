@@ -29,13 +29,19 @@ export const WithdrawalLive = Withdrawal.toLayer(
       // A late or second delivery finds the withdrawal ended: Google may show a newer reply by now.
       const s = yield* reviews.get(source);
       if (s._tag !== "Known" || s.withdrawal?._tag !== "Pending") return;
-      const outcome = yield* gate.withdrawReviewReply({ socialAccountId: event.socialAccountId, reviewId: source.id }).pipe(
-        Effect.as<WithdrawalOutcome>({ _tag: "Done" }),
-        Effect.catchTag("ReplyRefused", (refused) => Effect.succeed<WithdrawalOutcome>({ _tag: "Failed", reason: refused.reason })),
-        Effect.catchDefect(() => Effect.succeed<WithdrawalOutcome>({ _tag: "Failed", reason: "platformUnavailable" })),
-      );
+      const outcome = yield* gate
+        .withdrawReviewReply({ socialAccountId: event.socialAccountId, reviewId: source.id })
+        .pipe(
+          Effect.as<WithdrawalOutcome>({ _tag: "Done" }),
+          Effect.catchTag("ReplyRefused", (refused) =>
+            Effect.succeed<WithdrawalOutcome>({ _tag: "Failed", reason: refused.reason }),
+          ),
+          Effect.catchDefect(() =>
+            Effect.succeed<WithdrawalOutcome>({ _tag: "Failed", reason: "platformUnavailable" }),
+          ),
+        );
       if (outcome._tag === "Done") yield* store.withdrawn(source.id);
-      yield* reviews.send(new EndWithdrawal({ reviewId: source.id, outcome }));
+      yield* reviews.send(EndWithdrawal.make({ reviewId: source.id, outcome }));
     });
   }),
 );

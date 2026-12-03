@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { PostMoved } from "./MovePost.command.ts";
 import { ledgerWait } from "../Schedule.ts";
+import { PostMoved } from "./MovePost.command.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostLedger } from "./PostLedger.projection.ts";
 import { PostRefreshed } from "./RecordRefresh.command.ts";
@@ -26,7 +26,9 @@ export const removedKeptFor = "31 days";
  * again within the week (`leftKeptFor`) finds it and tracks it again; a
  * month and a day for a removed one (`removedKeptFor`).
  */
-export const settleAfterOf = (reason: UntrackReason): "1 day" | "8 days" | typeof removedKeptFor => {
+export const settleAfterOf = (
+  reason: UntrackReason,
+): "1 day" | "8 days" | typeof removedKeptFor => {
   if (reason === "removed") return removedKeptFor;
   return reason === "disconnected" ? "8 days" : "1 day";
 };
@@ -61,24 +63,30 @@ export const PostDeadlinesLive = PostDeadlines.toLayer(
       const targetId = source.id;
       if (event._tag === "PostTracked") {
         yield* ledger
-          .caughtUp({ stream: envelope.stream, version: envelope.seq, events: [event] }, { timeout: ledgerWait })
+          .caughtUp(
+            { stream: envelope.stream, version: envelope.seq, events: [event] },
+            { timeout: ledgerWait },
+          )
           .pipe(
             Effect.catchTag("ConsistencyTimeout", () =>
-              Effect.logWarning("A post's first refresh is armed before its ledger row was written", { targetId }),
+              Effect.logWarning(
+                "A post's first refresh is armed before its ledger row was written",
+                { targetId },
+              ),
             ),
           );
       }
       if (event._tag === "PostUntracked" || event._tag === "PostRemoved") {
         // One deadline per untracking, named by its event: a post untracked again after it settled
         // (removed, or moved back then untracked) settles again, which a resent id would not.
-        yield* posts.schedule(new SettlePost({ targetId, since: envelope.seq }), {
+        yield* posts.schedule(SettlePost.make({ targetId, since: envelope.seq }), {
           after: event._tag === "PostRemoved" ? removedKeptFor : settleAfterOf(event.reason),
           commandId: `settle:${targetId}:${envelope.seq}`,
         });
         return;
       }
       if (event.next !== null) {
-        yield* posts.schedule(new RefreshPost({ targetId, due: event.next }), {
+        yield* posts.schedule(RefreshPost.make({ targetId, due: event.next }), {
           at: event.next,
           commandId: `refresh:${targetId}`,
         });

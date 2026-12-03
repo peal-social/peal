@@ -97,8 +97,16 @@ const spreadOf = (feedId: string): Duration.Duration => {
 export const nextReadAfter = (feedId: string, now: DateTime.Utc): DateTime.Utc =>
   DateTime.addDuration(DateTime.addDuration(now, readInterval), spreadOf(feedId));
 
-const clamp = (duration: Duration.Duration, minimum: Duration.Duration, maximum: Duration.Duration) =>
-  Duration.isLessThan(duration, minimum) ? minimum : Duration.isGreaterThan(duration, maximum) ? maximum : duration;
+const clamp = (
+  duration: Duration.Duration,
+  minimum: Duration.Duration,
+  maximum: Duration.Duration,
+) =>
+  Duration.isLessThan(duration, minimum)
+    ? minimum
+    : Duration.isGreaterThan(duration, maximum)
+      ? maximum
+      : duration;
 
 /**
  * After a failed read at `now`: stopped at once when the host says the
@@ -113,11 +121,16 @@ export const afterFailure = (
   failure: Failure,
   retryAfterMillis: number | null,
   now: DateTime.Utc,
-): { readonly _tag: "Stop"; readonly reason: StopReason } | { readonly _tag: "Wait"; readonly until: DateTime.Utc } => {
+):
+  | { readonly _tag: "Stop"; readonly reason: StopReason }
+  | { readonly _tag: "Wait"; readonly until: DateTime.Utc } => {
   if (failure === "gone") return { _tag: "Stop", reason: "gone" };
   const failedFor = DateTime.distance(failingSince, now);
   if (Duration.isGreaterThanOrEqualTo(failedFor, Duration.days(maxFailingDays))) {
-    return { _tag: "Stop", reason: failure === "notAFeed" || failure === "tooLarge" ? "notAFeed" : "unreachable" };
+    return {
+      _tag: "Stop",
+      reason: failure === "notAFeed" || failure === "tooLarge" ? "notAFeed" : "unreachable",
+    };
   }
   const wait =
     retryAfterMillis === null
@@ -126,7 +139,8 @@ export const afterFailure = (
   return { _tag: "Wait", until: DateTime.addDuration(now, wait) };
 };
 
-const millisOf = (item: Entry): number => (item.publishedAt === null ? 0 : DateTime.toEpochMillis(item.publishedAt));
+const millisOf = (item: Entry): number =>
+  item.publishedAt === null ? 0 : DateTime.toEpochMillis(item.publishedAt);
 
 // Oldest first: by date when every item has one, else the document's order
 // reversed, as feeds list their newest first.
@@ -163,9 +177,12 @@ export const newItems = (
 };
 
 /** The digests a read held, each once, in its order. */
-export const distinctDigests = (items: ReadonlyArray<Entry>): ReadonlyArray<string> => [...new Set(items.map((item) => item.digest))];
+export const distinctDigests = (items: ReadonlyArray<Entry>): ReadonlyArray<string> => [
+  ...new Set(items.map((item) => item.digest)),
+];
 
-const following = (s: FeedState, f: (feed: Following) => FeedState): FeedState => (s._tag === "Following" ? f(s) : s);
+const following = (s: FeedState, f: (feed: Following) => FeedState): FeedState =>
+  s._tag === "Following" ? f(s) : s;
 
 /** A read starts fresh: what the feed holds now is met, never made. */
 const restarted = (feed: Following, at: DateTime.Utc): Following => ({
@@ -204,19 +221,32 @@ export const fold = {
     today: { day: dayOf(at), made: 0 },
   }),
   FeedChanged: (s: FeedState, e: FeedChanged): FeedState =>
-    following(s, (feed) => ({ ...feed, mode: e.mode, socialAccounts: e.socialAccounts, template: e.template })),
+    following(s, (feed) => ({
+      ...feed,
+      mode: e.mode,
+      socialAccounts: e.socialAccounts,
+      template: e.template,
+    })),
   FeedMoved: (s: FeedState, e: FeedMoved, at: DateTime.Utc): FeedState =>
     following(s, (feed) => {
       const moved = { ...feed, address: e.address, title: null, etag: null, lastModified: null };
-      return feed.status._tag === "Active" ? restarted(moved, at) : { ...moved, failingSince: null, lastFailure: null };
+      return feed.status._tag === "Active"
+        ? restarted(moved, at)
+        : { ...moved, failingSince: null, lastFailure: null };
     }),
   FeedPaused: (s: FeedState, _: FeedPaused, at: DateTime.Utc): FeedState =>
-    following(s, (feed) => ({ ...feed, status: { _tag: "Paused", pausedAt: at }, nextReadAt: null, pendingRead: null })),
+    following(s, (feed) => ({
+      ...feed,
+      status: { _tag: "Paused", pausedAt: at },
+      nextReadAt: null,
+      pendingRead: null,
+    })),
   FeedResumed: (s: FeedState, e: FeedResumed, at: DateTime.Utc): FeedState =>
     following(s, (feed) => restarted({ ...feed, starter: e.starter ?? feed.starter }, at)),
   FeedRemoved: (s: FeedState, _: FeedRemoved): FeedState =>
     s._tag === "Following" ? { _tag: "Removed", workspaceId: s.workspaceId } : s,
-  ReadDue: (s: FeedState, e: ReadDue): FeedState => following(s, (feed) => ({ ...feed, pendingRead: e.read, reads: e.read })),
+  ReadDue: (s: FeedState, e: ReadDue): FeedState =>
+    following(s, (feed) => ({ ...feed, pendingRead: e.read, reads: e.read })),
   FeedRead: (s: FeedState, e: FeedRead): FeedState =>
     following(s, (feed) => ({
       ...feed,
@@ -251,7 +281,12 @@ export const fold = {
     following(s, (feed) =>
       feed.status._tag === "Stopped"
         ? feed
-        : { ...feed, status: { _tag: "Stopped", reason: e.reason, stoppedAt: at }, nextReadAt: null, pendingRead: null },
+        : {
+            ...feed,
+            status: { _tag: "Stopped", reason: e.reason, stoppedAt: at },
+            nextReadAt: null,
+            pendingRead: null,
+          },
     ),
 };
 

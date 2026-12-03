@@ -1,23 +1,28 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
+import { pageCursor } from "peal-domain-shared/PageCursor";
 
 /** Where a page of a list ends, newest first: the last row's time, then its id. */
 const PageEndSchema = Schema.Struct({ at: Schema.Number, id: Schema.String });
 export type PageEnd = typeof PageEndSchema.Type;
 
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEndSchema)));
+const PageCursor = pageCursor(PageEndSchema);
 
 /** The cursor after a row. */
 export const cursorOf = (row: { readonly at: DateTime.Utc; readonly id: string }): string =>
-  Schema.encodeSync(PageCursor)({ at: DateTime.toEpochMillis(row.at), id: row.id });
+  PageCursor.encode({ at: DateTime.toEpochMillis(row.at), id: row.id });
 
 /** Where the next page starts; none for a string that is no cursor of these lists. */
-export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Newest first, then by id, descending: the order every list of the inbox pages in. */
-export const newestFirst = (a: { readonly at: DateTime.Utc; readonly id: string }, b: { readonly at: DateTime.Utc; readonly id: string }) =>
-  DateTime.toEpochMillis(b.at) - DateTime.toEpochMillis(a.at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+export const newestFirst = (
+  a: { readonly at: DateTime.Utc; readonly id: string },
+  b: { readonly at: DateTime.Utc; readonly id: string },
+) =>
+  DateTime.toEpochMillis(b.at) - DateTime.toEpochMillis(a.at) ||
+  (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
 /** Whether a row comes after the page's end. */
 export const afterEnd =
@@ -35,5 +40,8 @@ export const maxPageSize = 100;
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description: "The cursor is not one this list gave. Start again from the first page.",
+  },
 ) {}

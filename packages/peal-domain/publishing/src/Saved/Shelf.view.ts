@@ -38,8 +38,10 @@ export const ShelfState = Schema.Struct({
 });
 export type ShelfState = typeof ShelfState.Type;
 
-const added = <A>(list: ReadonlyArray<A>, id: A): ReadonlyArray<A> => (list.includes(id) ? list : [...list, id]);
-const without = <A>(list: ReadonlyArray<A>, id: A): ReadonlyArray<A> => list.filter((each) => each !== id);
+const added = <A>(list: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
+  list.includes(id) ? list : [...list, id];
+const without = <A>(list: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
+  list.filter((each) => each !== id);
 
 /**
  * What a workspace keeps to write, file and make posts, by kind: the ids of
@@ -87,7 +89,9 @@ export class Shelf extends Domain.View(
         [e.kind]: without(s[e.kind], e.itemId),
         defaultQueue: e.kind === "queue" && s.defaultQueue === e.itemId ? null : s.defaultQueue,
         defaultSignatures:
-          e.kind === "signature" ? s.defaultSignatures.filter((each) => each.signatureId !== e.itemId) : s.defaultSignatures,
+          e.kind === "signature"
+            ? s.defaultSignatures.filter((each) => each.signatureId !== e.itemId)
+            : s.defaultSignatures,
       }),
       DefaultQueueChosen: (s, e) => ({ ...s, defaultQueue: e.queueId }),
       DefaultSignatureChosen: (s, e) => ({
@@ -123,8 +127,10 @@ export class Shelf extends Domain.View(
 ) {}
 
 /** Whether the signature is its scope's default, as the shelf says. */
-export const isDefaultSignature = (shelf: Pick<ShelfState, "defaultSignatures">, signatureId: string): boolean =>
-  shelf.defaultSignatures.some((each) => each.signatureId === signatureId);
+export const isDefaultSignature = (
+  shelf: Pick<ShelfState, "defaultSignatures">,
+  signatureId: string,
+): boolean => shelf.defaultSignatures.some((each) => each.signatureId === signatureId);
 
 /** A member of that workspace with post:read. */
 export const ShelfLive = Shelf.toLayer(

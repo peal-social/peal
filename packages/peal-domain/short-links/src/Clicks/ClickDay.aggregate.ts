@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { RecordClick, LinkClicked } from "./RecordClick.command.ts";
 import { ClickDayId, clickDayId } from "./ClickDay.id.ts";
+import { RecordClick, LinkClicked } from "./RecordClick.command.ts";
 
 /**
  * How many clicks one short link had on one UTC day: a book per
@@ -17,7 +17,7 @@ export class ClickDay extends Domain.Aggregate(
     commands: [RecordClick],
     keyOf: (command) => clickDayId(command.code, command.day),
     decide: {
-      RecordClick: (s) => [new LinkClicked({ dayClicks: s.clicks + 1 })],
+      RecordClick: (s) => [LinkClicked.make({ dayClicks: s.clicks + 1 })],
     },
     evolve: {
       LinkClicked: (_, e) => ({ clicks: e.dayClicks }),

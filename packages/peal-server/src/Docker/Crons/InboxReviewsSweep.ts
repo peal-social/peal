@@ -10,6 +10,10 @@ import { cronJob } from "../Peal.ts";
  * (`Crons.ts`).
  */
 export default ReviewsSweep.make(
-  { main: import.meta.url, cron: jobs.inboxReviews.cron, skipIfOlderThan: jobs.inboxReviews.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.inboxReviews.cron,
+    skipIfOlderThan: jobs.inboxReviews.skipIfOlderThan,
+  },
   cronJob("inboxReviews", jobs.inboxReviews).pipe(Effect.orDie),
 );

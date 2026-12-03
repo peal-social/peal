@@ -16,5 +16,7 @@ export class Plan extends Domain.ExternalSystem(
       success: Schema.Union([Schema.TaggedStruct("Within", {}), Schema.TaggedStruct("Over", {})]),
     },
   },
-  { description: "Billing's limits: whether a workspace is within its plan when an article is due." },
+  {
+    description: "Billing's limits: whether a workspace is within its plan when an article is due.",
+  },
 ) {}

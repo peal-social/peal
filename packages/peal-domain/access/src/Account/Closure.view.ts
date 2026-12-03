@@ -62,7 +62,7 @@ export const ClosureLive = Closure.toLayer(
   Effect.succeed(
     Effect.fn(function* (request) {
       const person = yield* signedIn();
-      if (person.userId !== request.key.id) return yield* new NotYourAccount();
+      if (person.userId !== request.key.id) return yield* NotYourAccount.make();
     }),
   ),
 );

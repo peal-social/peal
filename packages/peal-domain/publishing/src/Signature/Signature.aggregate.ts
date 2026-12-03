@@ -14,7 +14,12 @@ import { SignatureNotFound } from "./SignatureNotFound.rejection.ts";
 
 export const SignatureState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
-  Schema.TaggedStruct("Kept", { workspaceId: WorkspaceId, name: Schema.String, text: Schema.String, scope: Scope }),
+  Schema.TaggedStruct("Kept", {
+    workspaceId: WorkspaceId,
+    name: Schema.String,
+    text: Schema.String,
+    scope: Scope,
+  }),
   Schema.TaggedStruct("Removed", { workspaceId: WorkspaceId }),
 ]);
 export type SignatureState = typeof SignatureState.Type;
@@ -36,11 +41,16 @@ export const signatureFold = {
 };
 
 /** The signature, if the workspace has it. */
-export const signatureIn = (s: SignatureState, workspaceId: WorkspaceId): KeptSignature | undefined =>
+export const signatureIn = (
+  s: SignatureState,
+  workspaceId: WorkspaceId,
+): KeptSignature | undefined =>
   s._tag === "Kept" && s.workspaceId === workspaceId ? s : undefined;
 
 /** The signature's name, as a decision's reply says it. */
-export const nameOfSignature = (signature: SignatureState | ReadonlyArray<SignatureState>): string => {
+export const nameOfSignature = (
+  signature: SignatureState | ReadonlyArray<SignatureState>,
+): string => {
   const s = "_tag" in signature ? signature : signature[0];
   return s?._tag === "Kept" ? s.name : "";
 };
@@ -65,9 +75,12 @@ export class Signature extends Domain.Aggregate(
     keyOf: (command) => command.signatureId,
     decide: {
       RemoveSignature: Effect.fn(function* (s, cmd) {
-        if (s._tag !== "Kept") return yield* new SignatureNotFound({ signatureId: cmd.signatureId });
+        if (s._tag !== "Kept")
+          return yield* SignatureNotFound.make({ signatureId: cmd.signatureId });
         yield* memberWith(updatePosts, s.workspaceId);
-        return [new SignatureRemoved({ freedName: nameKeyOf(s.workspaceId, "signature", s.name) })];
+        return [
+          SignatureRemoved.make({ freedName: nameKeyOf(s.workspaceId, "signature", s.name) }),
+        ];
       }),
     },
     evolve: {

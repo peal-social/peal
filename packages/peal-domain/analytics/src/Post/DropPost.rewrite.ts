@@ -5,5 +5,8 @@ import { Post } from "./Post.aggregate.ts";
 export class DropPost extends Domain.Rewrite(
   "DropPost",
   { of: Post, delete: true },
-  { description: "Removes a tracked post's events; the policy that runs it says whether its metrics go too." },
+  {
+    description:
+      "Removes a tracked post's events; the policy that runs it says whether its metrics go too.",
+  },
 ) {}

@@ -17,7 +17,10 @@ const isStory = (target: Target): boolean =>
 export class Watchers extends Domain.Policy(
   "Watchers",
   { from: Post, on: [TargetSettled] },
-  { description: "Has the inbox follow and analytics count a post once it is live on a social account." },
+  {
+    description:
+      "Has the inbox follow and analytics count a post once it is live on a social account.",
+  },
 ) {}
 
 export const WatchersLive = Watchers.toLayer(

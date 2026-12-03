@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import type { ArticleId } from "./Article.id.ts";
 import { Article } from "./Article.aggregate.ts";
+import type { ArticleId } from "./Article.id.ts";
 import { ArticleDeleted } from "./DeleteArticle.command.ts";
 import { ArticleScheduled } from "./ScheduleArticle.command.ts";
 import { StartPublishing } from "./StartPublishing.command.ts";
@@ -19,7 +19,10 @@ export const deadlineOf = (articleId: ArticleId): string => `publish:${articleId
 export class Timing extends Domain.Policy(
   "Timing",
   { from: Article, on: [ArticleScheduled, ArticleUnscheduled, ArticleDeleted] },
-  { description: "Arms an article's deadline when it gets its time, and disarms it when it loses it." },
+  {
+    description:
+      "Arms an article's deadline when it gets its time, and disarms it when it loses it.",
+  },
 ) {}
 
 export const TimingLive = Timing.toLayer(
@@ -28,14 +31,23 @@ export const TimingLive = Timing.toLayer(
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "ArticleScheduled") {
         yield* articles.schedule(
-          new StartPublishing({ articleId: source.id, revision: event.revision, round: event.round }),
+          StartPublishing.make({
+            articleId: source.id,
+            revision: event.revision,
+            round: event.round,
+          }),
           { at: event.sendAt, commandId: deadlineOf(source.id) },
         );
         return;
       }
       yield* articles
         .unschedule(source.id, deadlineOf(source.id))
-        .pipe(Effect.catchTag(["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"], () => Effect.void));
+        .pipe(
+          Effect.catchTag(
+            ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+            () => Effect.void,
+          ),
+        );
     });
   }),
 );

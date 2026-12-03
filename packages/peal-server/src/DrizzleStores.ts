@@ -13,12 +13,17 @@ import { LegalDrizzleStores } from "./Legal/Stores.ts";
 import { DrizzleAssetIndex } from "./Media/DrizzleAssetIndex.ts";
 import { migrate } from "./Migrations.ts";
 import { DrizzleNoticeIndex } from "./Notifications/DrizzleNoticeIndex.ts";
-import { DrizzleClaimLedger, DrizzlePostIndex } from "./Publishing/DrizzleStores.ts";
-import { DrizzleLinkIndex } from "./ShortLinks/DrizzleLinkIndex.ts";
-import { DrizzleDataDeletions, DrizzleSignInStore, DrizzleSocialAccountIndex, DrizzleTokenRows } from "./SocialAccounts/DrizzleStores.ts";
-import { WebhooksDrizzleStores } from "./Webhooks/Stores.ts";
 import { DrizzleRateWindows } from "./Public/DrizzleRateWindows.ts";
 import { DrizzleWorkspaceLimits } from "./Public/DrizzleWorkspaceLimits.ts";
+import { DrizzleClaimLedger, DrizzlePostIndex } from "./Publishing/DrizzleStores.ts";
+import { DrizzleLinkIndex } from "./ShortLinks/DrizzleLinkIndex.ts";
+import {
+  DrizzleDataDeletions,
+  DrizzleSignInStore,
+  DrizzleSocialAccountIndex,
+  DrizzleTokenRows,
+} from "./SocialAccounts/DrizzleStores.ts";
+import { WebhooksDrizzleStores } from "./Webhooks/Stores.ts";
 
 /**
  * Where the indexes' Postgres is: `INDEX_DATABASE_URL` in the server's
@@ -58,4 +63,4 @@ export const DrizzleStores = Layer.mergeAll(
   DrizzleKeyRows(indexDatabaseUrl),
   DrizzleRateWindows(indexDatabaseUrl),
   DrizzleWorkspaceLimits(indexDatabaseUrl),
-).pipe(Layer.provideMerge(Layer.effectDiscard(migrate(indexDatabaseUrl).pipe(Effect.orDie))));
+).pipe(Layer.provideMerge(indexDatabaseUrl.pipe(migrate, Effect.orDie, Layer.effectDiscard)));

@@ -47,7 +47,8 @@ export const waitingOf = (s: ReviewState, locationReply: string | null): boolean
   const withdrawnAt = s.withdrawal?._tag === "Done" ? ms(s.withdrawal.at) : null;
   // A reply taken off since it was written answers nothing any more.
   return !s.replies.some(
-    (reply) => reply.status._tag !== "Failed" && (withdrawnAt === null || ms(reply.writtenAt) > withdrawnAt),
+    (reply) =>
+      reply.status._tag !== "Failed" && (withdrawnAt === null || ms(reply.writtenAt) > withdrawnAt),
   );
 };
 
@@ -60,7 +61,10 @@ export const waitingOf = (s: ReviewState, locationReply: string | null): boolean
 export class Reviews extends Domain.Query(
   "Reviews",
   {
-    input: { socialAccountId: Schema.optionalKey(SocialAccountId), reviewId: Schema.optionalKey(ReviewId) },
+    input: {
+      socialAccountId: Schema.optionalKey(SocialAccountId),
+      reviewId: Schema.optionalKey(ReviewId),
+    },
     success: ReviewRow,
     paged: true,
     middleware: [Session],
@@ -78,14 +82,17 @@ export const ReviewsLive = Reviews.toLayer(
     const reviews = yield* Review;
     return Effect.fn(function* (input, page) {
       const actor = yield* memberActing(readInbox);
-      if (actor._tag !== "Member") return yield* new MissingPermission({ permission: readInbox });
+      if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       const listed = yield* store.page(actor.workspaceId, input, { after, take: page.take });
       const entries: Array<ReviewRow> = [];
       for (const fact of listed.entries) {
         const s = yield* reviews.get(fact.reviewId);
-        const own = s._tag === "Known" && s.workspaceId === actor.workspaceId ? s : ({ _tag: "Absent" } as const);
+        const own =
+          s._tag === "Known" && s.workspaceId === actor.workspaceId
+            ? s
+            : ({ _tag: "Absent" } as const);
         entries.push({
           reviewId: fact.reviewId,
           socialAccountId: fact.socialAccountId,

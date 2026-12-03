@@ -65,7 +65,11 @@ export interface Context {
   readonly sinceDue: Duration.Duration;
 }
 
-const failed = (reason: FailureReason, code: string | null): Next => ({ _tag: "Failed", reason, code });
+const failed = (reason: FailureReason, code: string | null): Next => ({
+  _tag: "Failed",
+  reason,
+  code,
+});
 
 const badRequestReason = (code: string | null): FailureReason => {
   switch (code) {
@@ -110,7 +114,10 @@ export const notSentDelay = Duration.seconds(1);
 const afterUnavailable = (refused: Refused, context: Context): Next => {
   if (refused.code === ownRefusalCodes.notSent) return { _tag: "Retry", delay: notSentDelay };
   if (isOperatorRefusal(refused.code)) {
-    return Duration.isGreaterThan(Duration.sum(context.sinceDue, operatorRefusal.delay), operatorRefusal.deadline)
+    return Duration.isGreaterThan(
+      Duration.sum(context.sinceDue, operatorRefusal.delay),
+      operatorRefusal.deadline,
+    )
       ? failed("appBillingLimit", refused.code)
       : { _tag: "Retry", delay: operatorRefusal.delay };
   }
@@ -119,8 +126,14 @@ const afterUnavailable = (refused: Refused, context: Context): Next => {
 };
 
 const afterRateLimit = (refused: Refused, context: Context): Next => {
-  const asked = refused.retryAfterMillis === null ? rateLimit.fallbackDelay : Duration.millis(refused.retryAfterMillis);
-  const delay = Duration.clamp(asked, { minimum: rateLimit.minimumDelay, maximum: rateLimit.maximumDelay });
+  const asked =
+    refused.retryAfterMillis === null
+      ? rateLimit.fallbackDelay
+      : Duration.millis(refused.retryAfterMillis);
+  const delay = Duration.clamp(asked, {
+    minimum: rateLimit.minimumDelay,
+    maximum: rateLimit.maximumDelay,
+  });
   return context.rateLimited + 1 >= rateLimit.maxAttempts ||
     Duration.isGreaterThan(Duration.sum(context.sinceDue, delay), rateLimit.deadline)
     ? failed(isDailyLimit(refused.code) ? "quotaExceeded" : "rateLimited", refused.code)
@@ -143,7 +156,10 @@ export const nextAfter = (outcome: Outcome, context: Context): Next => {
         case "TokenExpired":
           return failed("tokenExpired", outcome.code);
         case "MediaRejected":
-          return failed(outcome.code === ownRefusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected", outcome.code);
+          return failed(
+            outcome.code === ownRefusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected",
+            outcome.code,
+          );
         case "BadRequest":
           return failed(badRequestReason(outcome.code), outcome.code);
       }

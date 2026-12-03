@@ -10,21 +10,34 @@ import {
   listPagePostInsights,
 } from "@distilled.cloud/meta-business/meta-business";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
-import { getMediaInsights, getUserThreadsInsights } from "@distilled.cloud/meta-threads/meta-threads";
+import {
+  getMediaInsights,
+  getUserThreadsInsights,
+} from "@distilled.cloud/meta-threads/meta-threads";
 import type { MetaThreadsOpContext } from "@distilled.cloud/meta-threads/Protocol";
-import { maxCount, type SocialAccountDay } from "peal-domain-analytics/Metrics";
-import { CalendarDay } from "peal-domain-shared/CalendarDay";
-import type { Platform } from "peal-domain-analytics/Platform";
-import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { maxCount, type SocialAccountDay } from "peal-domain-analytics/Metrics";
+import type { Platform } from "peal-domain-analytics/Platform";
+import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { type As, decoded, type Failed, graph, instantOf, type MetaApp, type MetaHosts, refusalOf, threads } from "./Graph.ts";
+import {
+  type As,
+  decoded,
+  type Failed,
+  graph,
+  instantOf,
+  type MetaApp,
+  type MetaHosts,
+  refusalOf,
+  threads,
+} from "./Graph.ts";
 import { metaSettings } from "./MetaSettings.ts";
 
 // The metrics of Facebook Pages, Instagram and Threads (old server's
@@ -44,17 +57,34 @@ const Insights = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
       name: Schema.String,
-      values: Schema.optional(Schema.Array(Schema.Struct({ value: Schema.optional(Schema.Unknown), end_time: Schema.optional(Schema.String) }))),
+      values: Schema.Struct({
+        value: Schema.optional(Schema.Unknown),
+        end_time: Schema.optional(Schema.String),
+      }).pipe(Schema.Array, Schema.optional),
       total_value: Schema.optional(Schema.Struct({ value: Schema.optional(Schema.Unknown) })),
     }),
   ),
 });
 type Insights = typeof Insights.Type;
 
-const Summary = Schema.optional(Schema.Struct({ summary: Schema.optional(Schema.Struct({ total_count: Schema.optional(Schema.Number) })) }));
-const FacebookPost = Schema.Struct({ reactions: Summary, comments: Summary, shares: Schema.optional(Schema.Struct({ count: Schema.optional(Schema.Number) })) });
-const FacebookPage = Schema.Struct({ followers_count: Schema.optional(Schema.Number), fan_count: Schema.optional(Schema.Number) });
-const InstagramMedia = Schema.Struct({ like_count: Schema.optional(Schema.Number), comments_count: Schema.optional(Schema.Number) });
+const Summary = Schema.optional(
+  Schema.Struct({
+    summary: Schema.optional(Schema.Struct({ total_count: Schema.optional(Schema.Number) })),
+  }),
+);
+const FacebookPost = Schema.Struct({
+  reactions: Summary,
+  comments: Summary,
+  shares: Schema.optional(Schema.Struct({ count: Schema.optional(Schema.Number) })),
+});
+const FacebookPage = Schema.Struct({
+  followers_count: Schema.optional(Schema.Number),
+  fan_count: Schema.optional(Schema.Number),
+});
+const InstagramMedia = Schema.Struct({
+  like_count: Schema.optional(Schema.Number),
+  comments_count: Schema.optional(Schema.Number),
+});
 const InstagramUser = Schema.Struct({
   followers_count: Schema.optional(Schema.Number),
   follows_count: Schema.optional(Schema.Number),
@@ -63,7 +93,9 @@ const InstagramUser = Schema.Struct({
 
 /** A count Meta gave, bounded; null where it gave none. */
 const countOf = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.min(Math.round(value), maxCount) : null;
+  typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.min(Math.round(value), maxCount)
+    : null;
 
 /** An insight's lifetime value, or its total. */
 const insight = (insights: Insights | null, name: string): number | null => {
@@ -73,7 +105,11 @@ const insight = (insights: Insights | null, name: string): number | null => {
 };
 
 /** The days an insight of period `day` dated, as UTC days. */
-const daysOf = (insights: Insights | null, views: string | null, reach: string | null): ReadonlyArray<SocialAccountDay> => {
+const daysOf = (
+  insights: Insights | null,
+  views: string | null,
+  reach: string | null,
+): ReadonlyArray<SocialAccountDay> => {
   const byDay = new Map<string, { views: number | null; reach: number | null }>();
   const add = (name: string | null, field: "views" | "reach") => {
     if (name === null) return;
@@ -97,14 +133,17 @@ const daysOf = (insights: Insights | null, views: string | null, reach: string |
 
 /** What a refused read means for analytics. */
 const refusedRead = (failed: Failed): TokenRefused | PutOff | Unreadable => {
-  if (failed._tag !== "Answered") return new PutOff();
+  if (failed._tag !== "Answered") return PutOff.make();
   const refusal = refusalOf(failed);
-  if (refusal._tag === "token") return refusal.permission ? new Unreadable({ reason: "paused" }) : new TokenRefused();
-  return new PutOff();
+  if (refusal._tag === "token")
+    return refusal.permission ? Unreadable.make({ reason: "paused" }) : TokenRefused.make();
+  return PutOff.make();
 };
 
 /** A post's read failure: gone is missing, a token or a limit as above, anything else this post's alone. */
-const postFailed = (failed: Failed): Effect.Effect<PostFound, TokenRefused | PutOff | Unreadable> => {
+const postFailed = (
+  failed: Failed,
+): Effect.Effect<PostFound, TokenRefused | PutOff | Unreadable> => {
   if (failed._tag === "Answered") {
     const refusal = refusalOf(failed);
     if (refusal._tag === "gone") return Effect.succeed({ _tag: "Missing" });
@@ -115,19 +154,32 @@ const postFailed = (failed: Failed): Effect.Effect<PostFound, TokenRefused | Put
 };
 
 const lastMonth = (now: DateTime.Utc) => ({
-  since: String(Math.floor(DateTime.toEpochMillis(DateTime.subtractDuration(now, Duration.days(30))) / 1000)),
+  since: String(
+    Math.floor(DateTime.toEpochMillis(DateTime.subtractDuration(now, Duration.days(30))) / 1000),
+  ),
   until: String(Math.floor(DateTime.toEpochMillis(now) / 1000)),
 });
 
 /** Facebook Pages', Instagram's and Threads' readers, as `as(secret)` reaches each. */
-export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly hosts: MetaHosts }) =>
+export const metaMetrics = (settings: {
+  readonly meta: MetaApp | null;
+  readonly hosts: MetaHosts;
+}) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
     const { hosts } = settings;
-    const onGraph = <A, E extends { readonly _tag: string }>(as: As, effect: Effect.Effect<A, E, MetaBusinessOpContext>) =>
-      graph(as)(effect).pipe(Effect.provideService(PlatformHttp, http));
-    const onThreads = <A, E extends { readonly _tag: string }>(secret: Secret, effect: Effect.Effect<A, E, MetaThreadsOpContext>) =>
-      threads(secret.accessToken, hosts.threadsGraph)(effect).pipe(Effect.provideService(PlatformHttp, http));
+    const onGraph = <A, E extends { readonly _tag: string }>(
+      as: As,
+      effect: Effect.Effect<A, E, MetaBusinessOpContext>,
+    ) => graph(as)(effect).pipe(Effect.provideService(PlatformHttp, http));
+    const onThreads = <A, E extends { readonly _tag: string }>(
+      secret: Secret,
+      effect: Effect.Effect<A, E, MetaThreadsOpContext>,
+    ) =>
+      threads(
+        secret.accessToken,
+        hosts.threadsGraph,
+      )(effect).pipe(Effect.provideService(PlatformHttp, http));
     const optional = <A>(effect: Effect.Effect<A, Failed>) =>
       effect.pipe(
         Effect.map((value): A | null => value),
@@ -138,7 +190,11 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
         }),
       );
 
-    const facebookAs = (secret: Secret): As => ({ token: secret.accessToken, origin: hosts.facebookGraph, proofOf: settings.meta });
+    const facebookAs = (secret: Secret): As => ({
+      token: secret.accessToken,
+      origin: hosts.facebookGraph,
+      proofOf: settings.meta,
+    });
     const instagramAs = (secret: Secret): As =>
       secret.account?.server === "instagramLogin"
         ? { token: secret.accessToken, origin: hosts.instagramGraph, proofOf: null }
@@ -150,12 +206,23 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
           const as = facebookAs(call.secret);
           const node = yield* onGraph(
             as,
-            getPagePost({ page_post_id: call.platformPostId, fields: ["reactions.summary(total_count).limit(0)", "comments.summary(total_count).limit(0)", "shares"] }),
+            getPagePost({
+              page_post_id: call.platformPostId,
+              fields: [
+                "reactions.summary(total_count).limit(0)",
+                "comments.summary(total_count).limit(0)",
+                "shares",
+              ],
+            }),
           ).pipe(Effect.flatMap(decoded(FacebookPost)));
           const insights = yield* optional(
-            onGraph(as, listPagePostInsights({ page_post_id: call.platformPostId, metric: ["post_impressions", "post_impressions_unique", "post_clicks"] })).pipe(
-              Effect.flatMap(decoded(Insights)),
-            ),
+            onGraph(
+              as,
+              listPagePostInsights({
+                page_post_id: call.platformPostId,
+                metric: ["post_impressions", "post_impressions_unique", "post_clicks"],
+              }),
+            ).pipe(Effect.flatMap(decoded(Insights))),
           );
           const found: PostFound = {
             _tag: "Counted",
@@ -171,13 +238,24 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
             },
           };
           return found;
-        }).pipe(Effect.catch((failed) => (failed._tag === "TokenRefused" ? Effect.fail(failed) : postFailed(failed)))),
+        }).pipe((self) =>
+          Effect.catchIf(
+            self,
+            (failed): failed is TokenRefused => failed._tag === "TokenRefused",
+            (refused) => Effect.fail(refused),
+            postFailed,
+          ),
+        ),
       socialAccount: (call: ReadCall) =>
         Effect.gen(function* () {
           const as = facebookAs(call.secret);
-          const page = yield* onGraph(as, getPage({ page_id: call.secret.account?.id ?? "me", fields: ["followers_count", "fan_count"] })).pipe(
-            Effect.flatMap(decoded(FacebookPage)),
-          );
+          const page = yield* onGraph(
+            as,
+            getPage({
+              page_id: call.secret.account?.id ?? "me",
+              fields: ["followers_count", "fan_count"],
+            }),
+          ).pipe(Effect.flatMap(decoded(FacebookPage)));
           const insights = yield* optional(
             onGraph(
               as,
@@ -190,23 +268,39 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
           return {
-            counters: { followers: countOf(page.followers_count ?? page.fan_count), following: null, posts: null },
+            counters: {
+              followers: countOf(page.followers_count ?? page.fan_count),
+              following: null,
+              posts: null,
+            },
             days: daysOf(insights, "page_impressions", "page_impressions_unique"),
           };
-        }).pipe(Effect.mapError((failed) => (failed._tag === "TokenRefused" ? failed : refusedRead(failed)))),
+        }).pipe(
+          Effect.mapError((failed) =>
+            failed._tag === "TokenRefused" ? failed : refusedRead(failed),
+          ),
+        ),
     };
 
     const instagram: MetricsAdapter = {
       post: (call) =>
         Effect.gen(function* () {
           const as = instagramAs(call.secret);
-          const media = yield* onGraph(as, getIGMedia({ ig_media_id: call.platformPostId, fields: ["like_count", "comments_count"] })).pipe(
-            Effect.flatMap(decoded(InstagramMedia)),
-          );
+          const media = yield* onGraph(
+            as,
+            getIGMedia({
+              ig_media_id: call.platformPostId,
+              fields: ["like_count", "comments_count"],
+            }),
+          ).pipe(Effect.flatMap(decoded(InstagramMedia)));
           const insights = yield* optional(
-            onGraph(as, listIGMediaInsights({ ig_media_id: call.platformPostId, metric: ["reach", "views", "saved", "shares"] })).pipe(
-              Effect.flatMap(decoded(Insights)),
-            ),
+            onGraph(
+              as,
+              listIGMediaInsights({
+                ig_media_id: call.platformPostId,
+                metric: ["reach", "views", "saved", "shares"],
+              }),
+            ).pipe(Effect.flatMap(decoded(Insights))),
           );
           const found: PostFound = {
             _tag: "Counted",
@@ -222,56 +316,92 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
             },
           };
           return found;
-        }).pipe(Effect.catch((failed) => (failed._tag === "TokenRefused" ? Effect.fail(failed) : postFailed(failed)))),
+        }).pipe((self) =>
+          Effect.catchIf(
+            self,
+            (failed): failed is TokenRefused => failed._tag === "TokenRefused",
+            (refused) => Effect.fail(refused),
+            postFailed,
+          ),
+        ),
       socialAccount: (call) =>
         Effect.gen(function* () {
           const as = instagramAs(call.secret);
           const accountId = call.secret.account?.id ?? "me";
-          const user = yield* onGraph(as, getIGUser({ ig_user_id: accountId, fields: ["followers_count", "follows_count", "media_count"] })).pipe(
-            Effect.flatMap(decoded(InstagramUser)),
-          );
+          const user = yield* onGraph(
+            as,
+            getIGUser({
+              ig_user_id: accountId,
+              fields: ["followers_count", "follows_count", "media_count"],
+            }),
+          ).pipe(Effect.flatMap(decoded(InstagramUser)));
           const asked = { metric: ["reach"], period: "day", ...lastMonth(yield* DateTime.now) };
           // Instagram Login's node is the Instagram-only user, on its own host; the same edge.
           const read =
             call.secret.account?.server === "instagramLogin"
               ? listIGUserForIGOnlyAPIInsights({ ig_user_for_ig_only_api_id: accountId, ...asked })
               : listIGUserInsights({ ig_user_id: accountId, ...asked });
-          const insights = yield* optional(onGraph(as, read).pipe(Effect.flatMap(decoded(Insights))));
+          const insights = yield* optional(
+            onGraph(as, read).pipe(Effect.flatMap(decoded(Insights))),
+          );
           return {
-            counters: { followers: countOf(user.followers_count), following: countOf(user.follows_count), posts: countOf(user.media_count) },
+            counters: {
+              followers: countOf(user.followers_count),
+              following: countOf(user.follows_count),
+              posts: countOf(user.media_count),
+            },
             days: daysOf(insights, null, "reach"),
           };
-        }).pipe(Effect.mapError((failed) => (failed._tag === "TokenRefused" ? failed : refusedRead(failed)))),
+        }).pipe(
+          Effect.mapError((failed) =>
+            failed._tag === "TokenRefused" ? failed : refusedRead(failed),
+          ),
+        ),
     };
 
     const threadsReader: MetricsAdapter = {
       post: (call) =>
-        onThreads(call.secret, getMediaInsights({ threads_media_id: call.platformPostId, metric: ["views", "likes", "replies", "reposts", "quotes", "shares"] })).pipe(
+        onThreads(
+          call.secret,
+          getMediaInsights({
+            threads_media_id: call.platformPostId,
+            metric: ["views", "likes", "replies", "reposts", "quotes", "shares"],
+          }),
+        ).pipe(
           Effect.flatMap(decoded(Insights)),
-          Effect.map(
-            (insights): PostFound => ({
-              _tag: "Counted",
-              metrics: {
-                likes: insight(insights, "likes") ?? 0,
-                comments: insight(insights, "replies") ?? 0,
-                shares: (insight(insights, "reposts") ?? 0) + (insight(insights, "shares") ?? 0),
-                quotes: insight(insights, "quotes"),
-                impressions: insight(insights, "views"),
-                clicks: null,
-                reach: null,
-                saves: null,
-              },
-            }),
-          ),
+          Effect.map((insights): PostFound => ({
+            _tag: "Counted",
+            metrics: {
+              likes: insight(insights, "likes") ?? 0,
+              comments: insight(insights, "replies") ?? 0,
+              shares: (insight(insights, "reposts") ?? 0) + (insight(insights, "shares") ?? 0),
+              quotes: insight(insights, "quotes"),
+              impressions: insight(insights, "views"),
+              clicks: null,
+              reach: null,
+              saves: null,
+            },
+          })),
           Effect.catch(postFailed),
         ),
       socialAccount: (call) =>
         Effect.gen(function* () {
           const insights = yield* onThreads(
             call.secret,
-            getUserThreadsInsights({ threads_user_id: call.secret.account?.id ?? "me", metric: ["views", "followers_count"], ...lastMonth(yield* DateTime.now) }),
+            getUserThreadsInsights({
+              threads_user_id: call.secret.account?.id ?? "me",
+              metric: ["views", "followers_count"],
+              ...lastMonth(yield* DateTime.now),
+            }),
           ).pipe(Effect.flatMap(decoded(Insights)));
-          return { counters: { followers: insight(insights, "followers_count"), following: null, posts: null }, days: daysOf(insights, "views", null) };
+          return {
+            counters: {
+              followers: insight(insights, "followers_count"),
+              following: null,
+              posts: null,
+            },
+            days: daysOf(insights, "views", null),
+          };
         }).pipe(Effect.mapError(refusedRead)),
     };
 

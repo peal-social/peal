@@ -24,5 +24,8 @@ export class Reach extends Domain.ExternalSystem(
   {
     of: { args: { platform: PlatformName }, success: Powers },
   },
-  { description: "What this server can do on a platform: send later parts, edit a live post, delete one." },
+  {
+    description:
+      "What this server can do on a platform: send later parts, edit a live post, delete one.",
+  },
 ) {}

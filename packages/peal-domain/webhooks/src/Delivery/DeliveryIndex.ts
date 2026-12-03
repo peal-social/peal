@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { pageCursor } from "peal-domain-shared/PageCursor";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EndpointId } from "../Endpoint/Endpoint.id.ts";
 import { EventType } from "../Event/Catalogue.ts";
@@ -40,7 +41,11 @@ export type Row = typeof Row.Type;
 /** What one event of a delivery changes in its row. */
 export type Change =
   | { readonly _tag: "Attempted"; readonly attempt: Attempt; readonly status: Status }
-  | { readonly _tag: "Abandoned"; readonly at: DateTime.Utc; readonly reason: "endpointDisabled" | "notConfigured" }
+  | {
+      readonly _tag: "Abandoned";
+      readonly at: DateTime.Utc;
+      readonly reason: "endpointDisabled" | "notConfigured";
+    }
   | { readonly _tag: "Resent"; readonly run: number };
 
 /** Which of a workspace's deliveries the log answers. */
@@ -54,13 +59,16 @@ export interface Filter {
 /** Where a page ends, newest first: the last delivery's creation, then its id. */
 const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
 type PageEnd = typeof PageEnd.Type;
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+const PageCursor = pageCursor(PageEnd);
 
 export const cursorOf = (row: Row): string =>
-  Schema.encodeSync(PageCursor)({ createdAt: DateTime.toEpochMillis(row.createdAt), id: row.deliveryId });
+  PageCursor.encode({
+    createdAt: DateTime.toEpochMillis(row.createdAt),
+    id: row.deliveryId,
+  });
 
 /** Where the next page starts; none for a string that is no cursor of this log. */
-export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Each change applied in order: a change at or before `seq` was applied already. */
 export const applyChange = (row: Row, change: Change): Row => {
@@ -70,7 +78,12 @@ export const applyChange = (row: Row, change: Change): Row => {
       return {
         ...row,
         attempts: [...row.attempts, change.attempt],
-        status: status._tag === "Pending" ? "pending" : status._tag === "Succeeded" ? "succeeded" : "failed",
+        status:
+          status._tag === "Pending"
+            ? "pending"
+            : status._tag === "Succeeded"
+              ? "succeeded"
+              : "failed",
         reason: status._tag === "Failed" ? status.reason : null,
         nextAttemptAt: status._tag === "Pending" ? status.nextAttemptAt : null,
       };
@@ -106,7 +119,9 @@ export class DeliveryIndex extends Context.Service<
     /** Every delivery of a workspace, with its event: what erasing it removes. */
     readonly ofWorkspace: (
       workspaceId: WorkspaceId,
-    ) => Effect.Effect<ReadonlyArray<{ readonly deliveryId: DeliveryId; readonly eventId: EventId }>>;
+    ) => Effect.Effect<
+      ReadonlyArray<{ readonly deliveryId: DeliveryId; readonly eventId: EventId }>
+    >;
   }
 >()("Peal/Webhooks/DeliveryIndex") {}
 
@@ -114,10 +129,12 @@ const newestFirst = (a: Row, b: Row): number =>
   DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
   (a.deliveryId < b.deliveryId ? 1 : a.deliveryId > b.deliveryId ? -1 : 0);
 
-const after = (end: PageEnd) => (row: Row): boolean => {
-  const at = DateTime.toEpochMillis(row.createdAt);
-  return at < end.createdAt || (at === end.createdAt && row.deliveryId < end.id);
-};
+const after =
+  (end: PageEnd) =>
+  (row: Row): boolean => {
+    const at = DateTime.toEpochMillis(row.createdAt);
+    return at < end.createdAt || (at === end.createdAt && row.deliveryId < end.id);
+  };
 
 const matches = <A>(wanted: Option.Option<A>, value: A): boolean =>
   Option.match(wanted, { onNone: () => true, onSome: (one) => one === value });
@@ -133,7 +150,8 @@ export const memoryDeliveryIndex = () => {
     apply: (deliveryId, seq, change) =>
       Effect.sync(() => {
         const kept = rows.get(deliveryId);
-        if (kept !== undefined && seq > kept.seq) rows.set(deliveryId, { row: applyChange(kept.row, change), seq });
+        if (kept !== undefined && seq > kept.seq)
+          rows.set(deliveryId, { row: applyChange(kept.row, change), seq });
       }),
     remove: (deliveryIds) =>
       Effect.sync(() => {
@@ -155,7 +173,10 @@ export const memoryDeliveryIndex = () => {
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
         const entries = found.slice(0, page.take);
         const last = entries.at(-1);
-        return { entries, cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null };
+        return {
+          entries,
+          cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
       }),
     ofWorkspace: (workspaceId) =>
       Effect.sync(() =>

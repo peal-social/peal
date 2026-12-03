@@ -1,11 +1,3 @@
-import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
-import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
-import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
-import { Currency } from "peal-domain-ads/Money";
-import { NetworkAccountId } from "peal-domain-ads/Network";
-import { TimeZone } from "peal-domain-ads/TimeZone";
-import { UserId } from "peal-domain-shared/User.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -15,6 +7,14 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
+import { Currency } from "peal-domain-ads/Money";
+import { NetworkAccountId } from "peal-domain-ads/Network";
+import { TimeZone } from "peal-domain-ads/TimeZone";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ConnectionTokens } from "./Ads/ConnectionTokens.ts";
 import { FakeSite } from "./Blogs/FakeSite.ts";
 import { FakeInbox, plantComments } from "./Inbox/FakeInbox.ts";
@@ -30,9 +30,14 @@ const PlantedComment = Schema.Struct({
   text: Schema.String,
 });
 
-const AdSignIn = Schema.Struct({ workspaceId: WorkspaceId, userId: UserId, account: Schema.String.check(Schema.isPattern(/^[0-9]+$/u)) });
+const AdSignIn = Schema.Struct({
+  workspaceId: WorkspaceId,
+  userId: UserId,
+  account: Schema.String.check(Schema.isPattern(/^[0-9]+$/u)),
+});
 
-const isJob = (name: string | undefined): name is JobName => name !== undefined && Object.hasOwn(jobs, name);
+const isJob = (name: string | undefined): name is JobName =>
+  name !== undefined && Object.hasOwn(jobs, name);
 
 /**
  * What a test, or the flow script against a local entry, does in place of
@@ -88,7 +93,11 @@ export const TestFakeRoutes = Layer.unwrap(
                 {
                   platformCommentId: planted.platformCommentId,
                   parentId: null,
-                  author: { platformId: "synthetic-reader", handle: "@reader@fake.invalid", displayName: null },
+                  author: {
+                    platformId: "synthetic-reader",
+                    handle: "@reader@fake.invalid",
+                    displayName: null,
+                  },
                   fromSocialAccount: false,
                   text: planted.text,
                   permalink: null,
@@ -97,7 +106,7 @@ export const TestFakeRoutes = Layer.unwrap(
               ]),
             );
             return HttpServerResponse.empty({ status: 204 });
-          }).pipe(Effect.catch(() => Effect.succeed(badRequest))),
+          }).pipe(Effect.orElseSucceed(() => badRequest)),
         ),
       ),
       HttpRouter.add(
@@ -107,9 +116,7 @@ export const TestFakeRoutes = Layer.unwrap(
           Effect.gen(function* () {
             const { sent, reads } = yield* (yield* FakeInbox).state;
             return yield* HttpServerResponse.json({ sent, reads });
-          }).pipe(
-            Effect.orDie,
-          ),
+          }).pipe(Effect.orDie),
         ),
       ),
       HttpRouter.add(
@@ -118,7 +125,10 @@ export const TestFakeRoutes = Layer.unwrap(
         guarded(
           Effect.gen(function* () {
             const fake = yield* FakeSite;
-            return yield* HttpServerResponse.json({ posts: yield* fake.posts, calls: yield* fake.calls });
+            return yield* HttpServerResponse.json({
+              posts: yield* fake.posts,
+              calls: yield* fake.calls,
+            });
           }).pipe(Effect.orDie),
         ),
       ),
@@ -129,12 +139,26 @@ export const TestFakeRoutes = Layer.unwrap(
           Effect.gen(function* () {
             const request = yield* HttpServerRequest;
             const signIn = yield* Schema.decodeUnknownEffect(AdSignIn)(yield* request.json);
-            const connectionId = ConnectionId.make(`connection-${signIn.workspaceId}-${signIn.account}`);
-            const adAccountId = adAccountIdOf(signIn.workspaceId, NetworkAccountId.make(`meta:${signIn.account}`));
+            const connectionId = ConnectionId.make(
+              `connection-${signIn.workspaceId}-${signIn.account}`,
+            );
+            const adAccountId = adAccountIdOf(
+              signIn.workspaceId,
+              NetworkAccountId.make(`meta:${signIn.account}`),
+            );
             const tokens = yield* ConnectionTokens;
-            yield* tokens.save(connectionId, "meta", Redacted.make(`synthetic-fake-ads-token-${signIn.account}`));
+            yield* tokens.save(
+              connectionId,
+              "meta",
+              Redacted.make(`synthetic-fake-ads-token-${signIn.account}`),
+            );
             const ads = yield* AdsInternalApi.Client;
-            yield* ads.RecordSignIn({ connectionId, workspaceId: signIn.workspaceId, network: "meta", userId: signIn.userId });
+            yield* ads.RecordSignIn({
+              connectionId,
+              workspaceId: signIn.workspaceId,
+              network: "meta",
+              userId: signIn.userId,
+            });
             yield* ads.ConnectAdAccount(
               {
                 adAccountId,
@@ -150,7 +174,9 @@ export const TestFakeRoutes = Layer.unwrap(
             return yield* HttpServerResponse.json({ adAccountId });
           }).pipe(
             Effect.catchTag(["SchemaError", "HttpServerError"], () => Effect.succeed(badRequest)),
-            Effect.catch((error) => HttpServerResponse.json(error, { status: 422 }).pipe(Effect.orDie)),
+            Effect.catch((error) =>
+              HttpServerResponse.json(error, { status: 422 }).pipe(Effect.orDie),
+            ),
           ),
         ),
       ),

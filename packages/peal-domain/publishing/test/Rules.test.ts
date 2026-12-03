@@ -1,49 +1,85 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import * as Schema from "effect/Schema";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { sha256 } from "../src/Post/Sha256.ts";
 import { isRetryable, resultOf, type Target } from "../src/Post/Target.ts";
 import { isTooLate, monthOf, scheduleOf } from "../src/Schedule/Schedule.ts";
 import { TimeZone } from "../src/Schedule/TimeZone.ts";
 import { fromWallClock } from "../src/Schedule/WallClock.ts";
 import { nextAfter } from "../src/Send/Retries.ts";
-import * as Schema from "effect/Schema";
 
 const iso = (instant: DateTime.Utc) => DateTime.formatIso(instant);
 const zone = (name: string) => TimeZone.make(name);
 
 describe("wall-clock times", () => {
   it("an ordinary time is the instant its zone's offset gives", () => {
-    expect(iso(fromWallClock({ year: 2026, month: 11, day: 30 }, { hour: 9, minute: 30 }, zone("Europe/Paris")))).toBe(
-      "2026-11-30T08:30:00.000Z",
-    );
+    expect(
+      iso(
+        fromWallClock(
+          { year: 2026, month: 11, day: 30 },
+          { hour: 9, minute: 30 },
+          zone("Europe/Paris"),
+        ),
+      ),
+    ).toBe("2026-11-30T08:30:00.000Z");
   });
 
   it("a skipped time moves to the moment the clocks jump, not by the gap's length", () => {
-    expect(iso(fromWallClock({ year: 2026, month: 3, day: 29 }, { hour: 2, minute: 30 }, zone("Europe/Paris")))).toBe(
-      "2026-03-29T01:00:00.000Z",
-    );
-    expect(iso(fromWallClock({ year: 2026, month: 3, day: 8 }, { hour: 2, minute: 15 }, zone("America/New_York")))).toBe(
-      "2026-03-08T07:00:00.000Z",
-    );
+    expect(
+      iso(
+        fromWallClock(
+          { year: 2026, month: 3, day: 29 },
+          { hour: 2, minute: 30 },
+          zone("Europe/Paris"),
+        ),
+      ),
+    ).toBe("2026-03-29T01:00:00.000Z");
+    expect(
+      iso(
+        fromWallClock(
+          { year: 2026, month: 3, day: 8 },
+          { hour: 2, minute: 15 },
+          zone("America/New_York"),
+        ),
+      ),
+    ).toBe("2026-03-08T07:00:00.000Z");
   });
 
   it("a repeated time is the first of the two", () => {
-    expect(iso(fromWallClock({ year: 2026, month: 10, day: 25 }, { hour: 2, minute: 30 }, zone("Europe/Paris")))).toBe(
-      "2026-10-25T00:30:00.000Z",
-    );
-    expect(iso(fromWallClock({ year: 2026, month: 11, day: 1 }, { hour: 1, minute: 30 }, zone("America/New_York")))).toBe(
-      "2026-11-01T05:30:00.000Z",
-    );
+    expect(
+      iso(
+        fromWallClock(
+          { year: 2026, month: 10, day: 25 },
+          { hour: 2, minute: 30 },
+          zone("Europe/Paris"),
+        ),
+      ),
+    ).toBe("2026-10-25T00:30:00.000Z");
+    expect(
+      iso(
+        fromWallClock(
+          { year: 2026, month: 11, day: 1 },
+          { hour: 1, minute: 30 },
+          zone("America/New_York"),
+        ),
+      ),
+    ).toBe("2026-11-01T05:30:00.000Z");
   });
 
   it("a zone whose clocks move by half an hour jumps where they do", () => {
     // Lord Howe Island moves from +10:30 to +11:00 at 02:00 on 4 October 2026.
-    expect(iso(fromWallClock({ year: 2026, month: 10, day: 4 }, { hour: 2, minute: 10 }, zone("Australia/Lord_Howe")))).toBe(
-      "2026-10-03T15:30:00.000Z",
-    );
+    expect(
+      iso(
+        fromWallClock(
+          { year: 2026, month: 10, day: 4 },
+          { hour: 2, minute: 10 },
+          zone("Australia/Lord_Howe"),
+        ),
+      ),
+    ).toBe("2026-10-03T15:30:00.000Z");
   });
 
   it("a zone is an IANA name as written: offsets and misspellings are refused", () => {
@@ -59,8 +95,18 @@ describe("judging a time", () => {
   const paris = zone("Europe/Paris");
 
   it("a time up to a minute ago is now; earlier is none", () => {
-    expect(scheduleOf({ _tag: "Instant", at: DateTime.makeUnsafe("2026-11-30T08:59:00Z"), timeZone: paris }, now)?.at).toEqual(now);
-    expect(scheduleOf({ _tag: "Instant", at: DateTime.makeUnsafe("2026-11-30T08:58:59Z"), timeZone: paris }, now)).toBeUndefined();
+    expect(
+      scheduleOf(
+        { _tag: "Instant", at: DateTime.makeUnsafe("2026-11-30T08:59:00Z"), timeZone: paris },
+        now,
+      )?.at,
+    ).toEqual(now);
+    expect(
+      scheduleOf(
+        { _tag: "Instant", at: DateTime.makeUnsafe("2026-11-30T08:58:59Z"), timeZone: paris },
+        now,
+      ),
+    ).toBeUndefined();
   });
 
   it("over an hour late is too late", () => {
@@ -76,8 +122,16 @@ describe("judging a time", () => {
 
 describe("what follows a call", () => {
   const fresh = { rateLimited: 0, unavailable: 0, sinceDue: Duration.zero };
-  const refused = (refusal: "PlatformUnavailable" | "RateLimited" | "TokenExpired" | "MediaRejected" | "BadRequest", code: string | null = null, retryAfterMillis: number | null = null) =>
-    ({ _tag: "Refused", refusal, code, retryAfterMillis }) as const;
+  const refused = (
+    refusal:
+      | "PlatformUnavailable"
+      | "RateLimited"
+      | "TokenExpired"
+      | "MediaRejected"
+      | "BadRequest",
+    code: string | null = null,
+    retryAfterMillis: number | null = null,
+  ) => ({ _tag: "Refused", refusal, code, retryAfterMillis }) as const;
 
   it("an outage is tried after 1, 5, 15, 60 and 60 minutes, then fails as unavailable", () => {
     const waits = [0, 1, 2, 3, 4].map((unavailable) => {
@@ -85,15 +139,26 @@ describe("what follows a call", () => {
       return next._tag === "Retry" ? Duration.toMinutes(next.delay) : next._tag;
     });
     expect(waits).toEqual([1, 5, 15, 60, 60]);
-    expect(nextAfter(refused("PlatformUnavailable"), { ...fresh, unavailable: 5 })).toEqual({ _tag: "Failed", reason: "unavailable", code: null });
+    expect(nextAfter(refused("PlatformUnavailable"), { ...fresh, unavailable: 5 })).toEqual({
+      _tag: "Failed",
+      reason: "unavailable",
+      code: null,
+    });
   });
 
   it("an app refused for its billing waits every 30 minutes until a day past its time", () => {
-    expect(nextAfter(refused("PlatformUnavailable", "creditsDepleted"), { ...fresh, unavailable: 9 })).toEqual({
+    expect(
+      nextAfter(refused("PlatformUnavailable", "creditsDepleted"), { ...fresh, unavailable: 9 }),
+    ).toEqual({
       _tag: "Retry",
       delay: Duration.minutes(30),
     });
-    expect(nextAfter(refused("PlatformUnavailable", "creditsDepleted"), { ...fresh, sinceDue: Duration.hours(23.6) })).toEqual({
+    expect(
+      nextAfter(refused("PlatformUnavailable", "creditsDepleted"), {
+        ...fresh,
+        sinceDue: Duration.hours(23.6),
+      }),
+    ).toEqual({
       _tag: "Failed",
       reason: "appBillingLimit",
       code: "creditsDepleted",
@@ -101,10 +166,22 @@ describe("what follows a call", () => {
   });
 
   it("a rate limit waits as asked, between a second and six hours, eight attempts at most", () => {
-    expect(nextAfter(refused("RateLimited", null, 10), fresh)).toEqual({ _tag: "Retry", delay: Duration.seconds(1) });
-    expect(nextAfter(refused("RateLimited", null, 86_400_000), fresh)).toEqual({ _tag: "Retry", delay: Duration.hours(6) });
-    expect(nextAfter(refused("RateLimited"), { ...fresh, rateLimited: 7 })).toEqual({ _tag: "Failed", reason: "rateLimited", code: null });
-    expect(nextAfter(refused("RateLimited", "quotaExceeded"), { ...fresh, rateLimited: 7 })).toEqual({
+    expect(nextAfter(refused("RateLimited", null, 10), fresh)).toEqual({
+      _tag: "Retry",
+      delay: Duration.seconds(1),
+    });
+    expect(nextAfter(refused("RateLimited", null, 86_400_000), fresh)).toEqual({
+      _tag: "Retry",
+      delay: Duration.hours(6),
+    });
+    expect(nextAfter(refused("RateLimited"), { ...fresh, rateLimited: 7 })).toEqual({
+      _tag: "Failed",
+      reason: "rateLimited",
+      code: null,
+    });
+    expect(
+      nextAfter(refused("RateLimited", "quotaExceeded"), { ...fresh, rateLimited: 7 }),
+    ).toEqual({
       _tag: "Failed",
       reason: "quotaExceeded",
       code: "quotaExceeded",
@@ -112,15 +189,38 @@ describe("what follows a call", () => {
   });
 
   it("refusals that no wait fixes fail at once, each with its reason", () => {
-    expect(nextAfter(refused("MediaRejected", "mediaUnavailable"), fresh)).toEqual({ _tag: "Failed", reason: "mediaRemoved", code: "mediaUnavailable" });
-    expect(nextAfter(refused("MediaRejected", "tooLarge"), fresh)).toEqual({ _tag: "Failed", reason: "mediaRejected", code: "tooLarge" });
-    expect(nextAfter(refused("BadRequest", "xThreadCut"), fresh)).toEqual({ _tag: "Failed", reason: "xThreadCut", code: "xThreadCut" });
-    expect(nextAfter(refused("BadRequest", "repliesNotAllowed"), fresh)).toEqual({ _tag: "Failed", reason: "repliesNotAllowed", code: "repliesNotAllowed" });
-    expect(nextAfter(refused("BadRequest", "anything"), fresh)).toEqual({ _tag: "Failed", reason: "contentRejected", code: "anything" });
+    expect(nextAfter(refused("MediaRejected", "mediaUnavailable"), fresh)).toEqual({
+      _tag: "Failed",
+      reason: "mediaRemoved",
+      code: "mediaUnavailable",
+    });
+    expect(nextAfter(refused("MediaRejected", "tooLarge"), fresh)).toEqual({
+      _tag: "Failed",
+      reason: "mediaRejected",
+      code: "tooLarge",
+    });
+    expect(nextAfter(refused("BadRequest", "xThreadCut"), fresh)).toEqual({
+      _tag: "Failed",
+      reason: "xThreadCut",
+      code: "xThreadCut",
+    });
+    expect(nextAfter(refused("BadRequest", "repliesNotAllowed"), fresh)).toEqual({
+      _tag: "Failed",
+      reason: "repliesNotAllowed",
+      code: "repliesNotAllowed",
+    });
+    expect(nextAfter(refused("BadRequest", "anything"), fresh)).toEqual({
+      _tag: "Failed",
+      reason: "contentRejected",
+      code: "anything",
+    });
   });
 
   it("an unknown outcome is never tried again", () => {
-    expect(nextAfter({ _tag: "Unknown", reason: "noResponse" }, fresh)).toEqual({ _tag: "Unconfirmed", reason: "noResponse" });
+    expect(nextAfter({ _tag: "Unknown", reason: "noResponse" }, fresh)).toEqual({
+      _tag: "Unconfirmed",
+      reason: "noResponse",
+    });
   });
 });
 
@@ -135,7 +235,14 @@ describe("targets", () => {
     dueAt: null,
     status,
   });
-  const published = target({ _tag: "Published", publishedAt: at, platformPostId: "p", permalink: null, keptPrivate: false, thumbnailNotSet: false });
+  const published = target({
+    _tag: "Published",
+    publishedAt: at,
+    platformPostId: "p",
+    permalink: null,
+    keptPrivate: false,
+    thumbnailNotSet: false,
+  });
   const failed = (reason: "contentRejected" | "partsNotSent" | "repliesNotAllowed") =>
     target({ _tag: "Failed", failedAt: at, reason, code: null });
   const unconfirmed = target({ _tag: "Unconfirmed", attemptedAt: at, reason: "noResponse" });
@@ -172,7 +279,9 @@ describe("SHA-256", () => {
     expect(sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")).toBe(
       "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
     );
-    expect(sha256("a".repeat(1000))).toBe("41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
+    expect(sha256("a".repeat(1000))).toBe(
+      "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3",
+    );
     // Hashed as UTF-8.
     expect(sha256("é")).toBe("4a99557e4033c3539de2eb65472017cad5f9557f7a0625a09f1c3f6e2ba69c4c");
   });

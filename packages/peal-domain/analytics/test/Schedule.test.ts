@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import { expiryOf, keptSince } from "../src/Retention.ts";
 import {
   socialAccountMinuteOf,
   firstPostRefresh,
@@ -8,10 +9,10 @@ import {
   postMinuteOf,
   slotAtOrAfter,
 } from "../src/Schedule.ts";
-import { expiryOf, keptSince } from "../src/Retention.ts";
 
 const time = (iso: string) => DateTime.makeUnsafe(iso);
-const iso = (instant: DateTime.Utc | null) => (instant === null ? null : DateTime.formatIso(instant));
+const iso = (instant: DateTime.Utc | null) =>
+  instant === null ? null : DateTime.formatIso(instant);
 
 describe("the refresh schedule", () => {
   it("a social account's posts and the social account itself never share a minute", () => {
@@ -24,7 +25,9 @@ describe("the refresh schedule", () => {
   });
 
   it("spreads social accounts over the half hour", () => {
-    const minutes = new Set(Array.from({ length: 300 }, (_, i) => postMinuteOf(`social-account-${i}`)));
+    const minutes = new Set(
+      Array.from({ length: 300 }, (_, i) => postMinuteOf(`social-account-${i}`)),
+    );
     expect(minutes.size).toBe(30);
   });
 
@@ -42,7 +45,8 @@ describe("the refresh schedule", () => {
     let hourly = 0;
     while (due !== null) {
       const next = nextPostRefresh(publishedAt, due, socialAccountId);
-      if (next !== null && DateTime.toEpochMillis(next) - DateTime.toEpochMillis(due) === 3_600_000) hourly++;
+      if (next !== null && DateTime.toEpochMillis(next) - DateTime.toEpochMillis(due) === 3_600_000)
+        hourly++;
       turns++;
       due = next;
     }

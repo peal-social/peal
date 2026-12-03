@@ -17,7 +17,11 @@ export const keptForDays = 730;
  * days its API serves), Google Business Profile 30 days (read nowhere
  * today; the cap waits for the day it is).
  */
-export const capDays: Partial<Record<Platform, number>> = { googleBusiness: 30, linkedin: 365, pinterest: 90 };
+export const capDays: Partial<Record<Platform, number>> = {
+  googleBusiness: 30,
+  linkedin: 365,
+  pinterest: 90,
+};
 
 /** How many days the metrics read on a platform are kept. */
 export const retentionDaysOf = (platform: Platform): number => capDays[platform] ?? keptForDays;

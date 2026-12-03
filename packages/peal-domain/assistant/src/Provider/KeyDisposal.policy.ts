@@ -20,7 +20,11 @@ export const KeyDisposalLive = KeyDisposal.toLayer(
   Effect.gen(function* () {
     const keys = yield* Keys;
     return Effect.fn(function* ({ source, event }) {
-      yield* keys.discard({ workspaceId: source.id, provider: event.provider, upTo: event.keyGeneration ?? null });
+      yield* keys.discard({
+        workspaceId: source.id,
+        provider: event.provider,
+        upTo: event.keyGeneration ?? null,
+      });
     });
   }),
 );

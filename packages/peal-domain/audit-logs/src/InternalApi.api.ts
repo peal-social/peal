@@ -8,6 +8,12 @@ import { AuditLogs } from "./AuditLogs.model.ts";
  */
 export class InternalApi extends Domain.Api(
   "audit-logs-internal",
-  { model: AuditLogs, commands: ["RecordEntry", "RecordStaffEntry"], views: [], streams: [], queries: [] },
+  {
+    model: AuditLogs,
+    commands: ["RecordEntry", "RecordStaffEntry"],
+    views: [],
+    streams: [],
+    queries: [],
+  },
   { description: "The audit logs as the server records them, in process." },
 ) {}

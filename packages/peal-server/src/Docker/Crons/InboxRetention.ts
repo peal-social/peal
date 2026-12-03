@@ -10,6 +10,10 @@ import { cronJob } from "../Peal.ts";
  * (`Crons.ts`).
  */
 export default InboxRetention.make(
-  { main: import.meta.url, cron: jobs.inboxRetention.cron, skipIfOlderThan: jobs.inboxRetention.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.inboxRetention.cron,
+    skipIfOlderThan: jobs.inboxRetention.skipIfOlderThan,
+  },
   cronJob("inboxRetention", jobs.inboxRetention).pipe(Effect.orDie),
 );

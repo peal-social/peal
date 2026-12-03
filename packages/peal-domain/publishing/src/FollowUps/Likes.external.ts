@@ -15,10 +15,14 @@ export class Likes extends Domain.ExternalSystem(
     count: {
       args: { socialAccountId: SocialAccountId, platformPostId: Schema.String },
       success: Schema.Union([
-        Schema.TaggedStruct("Counted", { likes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
+        Schema.TaggedStruct("Counted", {
+          likes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        }),
         Schema.TaggedStruct("NotCounted", {}),
       ]),
     },
   },
-  { description: "How many likes a post had on its social account, as analytics last counted them." },
+  {
+    description: "How many likes a post had on its social account, as analytics last counted them.",
+  },
 ) {}

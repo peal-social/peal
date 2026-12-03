@@ -2,13 +2,16 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { Session } from "peal-domain-shared/Session.middleware";
-import { StaffReason } from "peal-domain-shared/StaffReason";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
+import { StaffReason } from "peal-domain-shared/StaffReason";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { NotBillingWorkspace } from "./NotBillingWorkspace.rejection.ts";
 
 /** Staff took the free tier away: nothing is included without a payment method. */
-export class PaymentMethodRequired extends Domain.Event("PaymentMethodRequired", { by: Schema.String, reason: StaffReason }) {}
+export class PaymentMethodRequired extends Domain.Event("PaymentMethodRequired", {
+  by: Schema.String,
+  reason: StaffReason,
+}) {}
 
 /**
  * Take a customer's free tier away after abuse: without a payment method it

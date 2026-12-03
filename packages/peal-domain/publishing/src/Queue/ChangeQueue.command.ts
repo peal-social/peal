@@ -26,7 +26,12 @@ export class ChangeQueue extends Domain.Command(
   "ChangeQueue",
   {
     middleware: [Session, Audited],
-    input: { queueId: QueueId, workspaceId: WorkspaceId, isDefault: Schema.Boolean, ...QueueDetails },
+    input: {
+      queueId: QueueId,
+      workspaceId: WorkspaceId,
+      isDefault: Schema.Boolean,
+      ...QueueDetails,
+    },
     events: [QueueChanged, NameTaken, DefaultQueueChosen],
     rejects: [MissingPermission, QueueNotFound, NameInUse],
     reply: { name: Schema.String },

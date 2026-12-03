@@ -31,7 +31,15 @@ export const Outcome = Schema.Union([
 export type Outcome = typeof Outcome.Type;
 
 /** Where an approval stands. Persisted names. */
-export const Status = Schema.Literals(["requested", "asked", "approved", "settled", "rejected", "expired", "withdrawn"]);
+export const Status = Schema.Literals([
+  "requested",
+  "asked",
+  "approved",
+  "settled",
+  "rejected",
+  "expired",
+  "withdrawn",
+]);
 export type Status = typeof Status.Type;
 
 /**
@@ -52,4 +60,5 @@ export const Approval = Schema.Struct({
 export type Approval = typeof Approval.Type;
 
 /** An approval that still waits: asked for, shown or not yet. A new message expires these. */
-export const pending = (approval: Approval): boolean => approval.status === "requested" || approval.status === "asked";
+export const pending = (approval: Approval): boolean =>
+  approval.status === "requested" || approval.status === "asked";

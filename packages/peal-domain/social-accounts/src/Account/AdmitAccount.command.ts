@@ -28,5 +28,8 @@ export class AdmitAccount extends Domain.Command(
     input: { accountId: SocialAccountId },
     events: [AccountConnected],
   },
-  { description: "Counts a waiting account as connected once billing reserved its place in the plan." },
+  {
+    description:
+      "Counts a waiting account as connected once billing reserved its place in the plan.",
+  },
 ) {}

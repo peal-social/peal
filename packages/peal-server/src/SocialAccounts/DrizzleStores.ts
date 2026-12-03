@@ -2,21 +2,24 @@ import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import * as SQL from "@alchemy.run/sql/Postgres";
 import { and, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
-import { SignInStore } from "../Platforms/Connect/SignInStore.ts";
-import { AccountIndex as SocialAccountIndex, Held } from "peal-domain-social-accounts/Account/AccountIndex";
-import { Platform } from "peal-domain-social-accounts/Platform";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { TokenRows, type TokenSource } from "./TokenRows.ts";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import {
+  AccountIndex as SocialAccountIndex,
+  Held,
+} from "peal-domain-social-accounts/Account/AccountIndex";
+import { Platform } from "peal-domain-social-accounts/Platform";
+import { SignInStore } from "../Platforms/Connect/SignInStore.ts";
 import { MastodonApps } from "../Platforms/Mastodon/MastodonApps.ts";
-import { TokenCipher } from "./TokenCipher.ts";
 import { DataDeletions, MetaApp } from "./DataDeletions.ts";
 import { accounts, dataDeletions, mastodonApps, signIns, tokens } from "./schema.ts";
+import { TokenCipher } from "./TokenCipher.ts";
+import { TokenRows, type TokenSource } from "./TokenRows.ts";
 
 /** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
 const runner = Effect.gen(function* () {
@@ -25,7 +28,9 @@ const runner = Effect.gen(function* () {
 });
 
 /** The SocialAccountIndex on Postgres (`social_accounts.accounts`). */
-export const DrizzleSocialAccountIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+export const DrizzleSocialAccountIndex = <E, R>(
+  url: Effect.Effect<Redacted.Redacted<string>, E, R>,
+) =>
   Layer.effect(
     SocialAccountIndex,
     Effect.gen(function* () {
@@ -54,7 +59,8 @@ export const DrizzleSocialAccountIndex = <E, R>(url: Effect.Effect<Redacted.Reda
                 },
               }),
           ).pipe(Effect.asVoid),
-        remove: (accountId) => run(db.delete(accounts).where(eq(accounts.accountId, accountId))).pipe(Effect.asVoid),
+        remove: (accountId) =>
+          run(db.delete(accounts).where(eq(accounts.accountId, accountId))).pipe(Effect.asVoid),
         connected: (workspaces, except) =>
           workspaces.length === 0
             ? Effect.succeed(0)
@@ -99,18 +105,27 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           run(
             db
               .insert(signIns)
-              .values({ key: kept.key, sealed: kept.sealed, expiresAt: new Date(DateTime.toEpochMillis(kept.expiresAt)) })
+              .values({
+                key: kept.key,
+                sealed: kept.sealed,
+                expiresAt: new Date(DateTime.toEpochMillis(kept.expiresAt)),
+              })
               .onConflictDoUpdate({
                 target: signIns.key,
-                set: { sealed: kept.sealed, expiresAt: new Date(DateTime.toEpochMillis(kept.expiresAt)) },
+                set: {
+                  sealed: kept.sealed,
+                  expiresAt: new Date(DateTime.toEpochMillis(kept.expiresAt)),
+                },
               }),
           ).pipe(Effect.asVoid),
         take: (key) =>
           Effect.gen(function* () {
-            const now = new Date(DateTime.toEpochMillis(yield* DateTime.now));
+            const now = yield* DateTime.nowAsDate;
             const rows = yield* run(db.delete(signIns).where(eq(signIns.key, key)).returning());
             const row = rows[0];
-            return row === undefined || row.expiresAt <= now ? Option.none() : Option.some(row.sealed);
+            return row === undefined || row.expiresAt <= now
+              ? Option.none()
+              : Option.some(row.sealed);
           }),
         purge: (now) =>
           run(
@@ -123,7 +138,7 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     }),
   );
 
-const decodeApp = Schema.decodeUnknownSync(MetaApp);
+const decodeApp = (value: unknown) => Schema.decodeUnknownEffect(MetaApp)(value).pipe(Effect.orDie);
 
 /** The data deletion requests on Postgres (`social_accounts.data_deletions`). */
 export const DrizzleDataDeletions = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
@@ -148,14 +163,20 @@ export const DrizzleDataDeletions = <E, R>(url: Effect.Effect<Redacted.Redacted<
           ).pipe(Effect.asVoid),
         find: (code) =>
           run(db.select().from(dataDeletions).where(eq(dataDeletions.code, code))).pipe(
-            Effect.map((rows) =>
-              Option.map(Option.fromUndefinedOr(rows[0]), (row) => ({
-                code: row.code,
-                app: decodeApp(row.app),
-                accountsRemoved: row.accountsRemoved,
-                requestedAt: DateTime.makeUnsafe(row.requestedAt),
-                completedAt: DateTime.makeUnsafe(row.completedAt),
-              })),
+            Effect.flatMap((rows) =>
+              Effect.transposeOption(
+                Option.map(Option.fromUndefinedOr(rows[0]), (row) =>
+                  decodeApp(row.app).pipe(
+                    Effect.map((app) => ({
+                      code: row.code,
+                      app,
+                      accountsRemoved: row.accountsRemoved,
+                      requestedAt: DateTime.makeUnsafe(row.requestedAt),
+                      completedAt: DateTime.makeUnsafe(row.completedAt),
+                    })),
+                  ),
+                ),
+              ),
             ),
           ),
       });
@@ -170,7 +191,8 @@ export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<s
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
       const cipher = yield* TokenCipher;
-      const contextOf = (instance: string, redirectUri: string) => `mastodon-app:${instance}\n${redirectUri}`;
+      const contextOf = (instance: string, redirectUri: string) =>
+        `mastodon-app:${instance}\n${redirectUri}`;
       return MastodonApps.of({
         find: (instance, redirectUri) =>
           Effect.gen(function* () {
@@ -178,11 +200,18 @@ export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<s
               db
                 .select()
                 .from(mastodonApps)
-                .where(and(eq(mastodonApps.instance, instance), eq(mastodonApps.redirectUri, redirectUri))),
+                .where(
+                  and(
+                    eq(mastodonApps.instance, instance),
+                    eq(mastodonApps.redirectUri, redirectUri),
+                  ),
+                ),
             );
             const row = rows[0];
             if (row === undefined) return Option.none();
-            const secret = yield* cipher.open(row.sealedSecret, contextOf(instance, redirectUri)).pipe(Effect.option);
+            const secret = yield* cipher
+              .open(row.sealedSecret, contextOf(instance, redirectUri))
+              .pipe(Effect.option);
             return Option.map(secret, (clientSecret) => ({
               instance,
               redirectUri,
@@ -193,11 +222,20 @@ export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<s
           }),
         save: (app) =>
           Effect.gen(function* () {
-            const sealedSecret = yield* cipher.seal(app.clientSecret, contextOf(app.instance, app.redirectUri));
+            const sealedSecret = yield* cipher.seal(
+              app.clientSecret,
+              contextOf(app.instance, app.redirectUri),
+            );
             yield* run(
               db
                 .insert(mastodonApps)
-                .values({ instance: app.instance, redirectUri: app.redirectUri, clientId: app.clientId, sealedSecret, scopes: app.scopes })
+                .values({
+                  instance: app.instance,
+                  redirectUri: app.redirectUri,
+                  clientId: app.clientId,
+                  sealedSecret,
+                  scopes: app.scopes,
+                })
                 .onConflictDoUpdate({
                   target: [mastodonApps.instance, mastodonApps.redirectUri],
                   set: { clientId: app.clientId, sealedSecret, scopes: app.scopes },
@@ -208,7 +246,8 @@ export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     }),
   );
 
-const decodePlatform = Schema.decodeUnknownSync(Platform);
+const decodePlatform = (value: unknown) =>
+  Schema.decodeUnknownEffect(Platform)(value).pipe(Effect.orDie);
 const source = (value: string): TokenSource => (value === "renewal" ? "renewal" : "signIn");
 
 /** The sealed token sets on Postgres (`social_accounts.tokens`). */
@@ -221,15 +260,18 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
       const scope = yield* Effect.scope;
       // A small pool of its own for the renewals' locks, each held by a transaction for one renewal.
       const locks = yield* SQL.Postgres({ url, maxConnections: 4 });
-      const rowOf = (row: typeof tokens.$inferSelect) => ({
-        accountId: SocialAccountId.make(row.accountId),
-        generation: row.generation,
-        platform: decodePlatform(row.platform),
-        sealed: row.sealed,
-        keyId: row.keyId,
-        source: source(row.source),
-        savedAt: row.savedAt,
-      });
+      const rowOf = (row: typeof tokens.$inferSelect) =>
+        decodePlatform(row.platform).pipe(
+          Effect.map((platform) => ({
+            accountId: SocialAccountId.make(row.accountId),
+            generation: row.generation,
+            platform,
+            sealed: row.sealed,
+            keyId: row.keyId,
+            source: source(row.source),
+            savedAt: row.savedAt,
+          })),
+        );
       return {
         insert: (row) =>
           run(
@@ -249,12 +291,25 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           ).pipe(Effect.map((inserted) => inserted.length > 0)),
         latest: (accountId) =>
           run(
-            db.select().from(tokens).where(eq(tokens.accountId, accountId)).orderBy(desc(tokens.generation)).limit(1),
-          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), rowOf))),
-        all: (accountId) =>
-          run(db.select().from(tokens).where(eq(tokens.accountId, accountId)).orderBy(tokens.generation)).pipe(
-            Effect.map((rows) => rows.map(rowOf)),
+            db
+              .select()
+              .from(tokens)
+              .where(eq(tokens.accountId, accountId))
+              .orderBy(desc(tokens.generation))
+              .limit(1),
+          ).pipe(
+            Effect.flatMap((rows) =>
+              Effect.transposeOption(Option.map(Option.fromUndefinedOr(rows[0]), rowOf)),
+            ),
           ),
+        all: (accountId) =>
+          run(
+            db
+              .select()
+              .from(tokens)
+              .where(eq(tokens.accountId, accountId))
+              .orderBy(tokens.generation),
+          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, rowOf))),
         othersOn: (platform, except) =>
           run(
             db
@@ -262,12 +317,15 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .from(tokens)
               .where(and(eq(tokens.platform, platform), ne(tokens.accountId, except)))
               .orderBy(tokens.accountId, desc(tokens.generation)),
-          ).pipe(Effect.map((rows) => rows.map(rowOf))),
-        remove: (accountId) => run(db.delete(tokens).where(eq(tokens.accountId, accountId))).pipe(Effect.asVoid),
+          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, rowOf))),
+        remove: (accountId) =>
+          run(db.delete(tokens).where(eq(tokens.accountId, accountId))).pipe(Effect.asVoid),
         removeOne: (accountId, generation) =>
-          run(db.delete(tokens).where(and(eq(tokens.accountId, accountId), eq(tokens.generation, generation)))).pipe(
-            Effect.asVoid,
-          ),
+          run(
+            db
+              .delete(tokens)
+              .where(and(eq(tokens.accountId, accountId), eq(tokens.generation, generation))),
+          ).pipe(Effect.asVoid),
         // An advisory lock per account, held by a transaction around the effect and released at its end
         // (or when its connection drops): every runner on the database waits its turn.
         exclusive: <A, E>(accountId: SocialAccountId, effect: Effect.Effect<A, E>) =>
@@ -281,7 +339,11 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             .pipe(
               Scope.provide(scope),
               Effect.orDie,
-              Effect.flatMap((result) => (result._tag === "Success" ? Effect.succeed(result.success) : Effect.fail(result.failure))),
+              Effect.flatMap((result) =>
+                result._tag === "Success"
+                  ? Effect.succeed(result.success)
+                  : Effect.fail(result.failure),
+              ),
             ),
       };
     }),

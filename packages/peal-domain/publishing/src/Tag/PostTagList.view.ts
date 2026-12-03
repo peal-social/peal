@@ -24,14 +24,18 @@ export class PostTagList extends Domain.View(
       PostTagged: (_, e) => ({ workspaceId: e.workspaceId, tagIds: e.tagIds }),
     },
   },
-  { description: "A post's tags, by id. A tag removed since may be listed: show only those that exist. Needs post:read." },
+  {
+    description:
+      "A post's tags, by id. A tag removed since may be listed: show only those that exist. Needs post:read.",
+  },
 ) {}
 
 /** A member of the post's workspace with post:read; a post never tagged is not found. */
 export const PostTagListLive = PostTagList.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state.workspaceId === null) return yield* new PostNotFound({ postId: request.key.id });
+      if (state === null || state.workspaceId === null)
+        return yield* PostNotFound.make({ postId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

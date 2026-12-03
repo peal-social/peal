@@ -96,7 +96,10 @@ export const isOk = (answer: PlatformAnswer) =>
 const tokenRefusalCodes: ReadonlySet<string> = new Set(["access_token_invalid"]);
 
 /** The codes that say the token lacks a scope the call needs: only reconnecting grants it. */
-export const scopeRefusalCodes: ReadonlySet<string> = new Set(["scope_not_authorized", "scope_permission_missed"]);
+export const scopeRefusalCodes: ReadonlySet<string> = new Set([
+  "scope_not_authorized",
+  "scope_permission_missed",
+]);
 
 /** Whether an answer is TikTok refusing the token (its error name, or a 401 that names nothing). */
 export const refusesToken = (answer: PlatformAnswer) => {
@@ -117,7 +120,8 @@ const dailyCaps: ReadonlySet<string> = new Set([
 ]);
 
 /** A day's cap reached: try again in an hour. */
-export const capped = () => new RateLimited({ code: null, retryAfterMillis: Duration.toMillis(Duration.hours(1)) });
+export const capped = () =>
+  RateLimited.make({ code: null, retryAfterMillis: Duration.toMillis(Duration.hours(1)) });
 
 /** How TikTok refuses a call, nothing having gone live. */
 export type TikTokRefusal = TokenRefused | RateLimited | Unavailable | ContentRefused;
@@ -132,14 +136,17 @@ export type TikTokRefusal = TokenRefused | RateLimited | Unavailable | ContentRe
 export const refusalOf = (answer: PlatformAnswer, now: number): TikTokRefusal => {
   const code = codeOf(answer);
   const named = Option.getOrElse(code, () => "");
-  if (refusesToken(answer)) return new TokenRefused();
+  if (refusesToken(answer)) return TokenRefused.make();
   if (answer.status === 429 || named === "rate_limit_exceeded") {
-    return new RateLimited({ code: null, retryAfterMillis: retryAfterMillis(answer, now) });
+    return RateLimited.make({ code: null, retryAfterMillis: retryAfterMillis(answer, now) });
   }
-  if (answer.status >= 500) return new Unavailable({ code: `http${answer.status}` });
+  if (answer.status >= 500) return Unavailable.make({ code: `http${answer.status}` });
   if (dailyCaps.has(named)) return capped();
-  if (named === "unaudited_client_can_only_post_to_private_accounts") return new ContentRefused({ code: "appNotAudited" });
-  return new ContentRefused({ code: named === "" || named === "ok" ? `http${answer.status}` : named });
+  if (named === "unaudited_client_can_only_post_to_private_accounts")
+    return ContentRefused.make({ code: "appNotAudited" });
+  return ContentRefused.make({
+    code: named === "" || named === "ok" ? `http${answer.status}` : named,
+  });
 };
 
 // The media checks TikTok's processing fails on (`fail_reason`).
@@ -152,7 +159,11 @@ const mediaReasons: ReadonlySet<string> = new Set([
 
 // Failures TikTok says may pass if tried again: its own trouble, or a
 // download of the media that did not finish within its hour.
-const passingReasons: ReadonlySet<string> = new Set(["internal", "photo_pull_failed", "video_pull_failed"]);
+const passingReasons: ReadonlySet<string> = new Set([
+  "internal",
+  "photo_pull_failed",
+  "video_pull_failed",
+]);
 
 /**
  * Why a post TikTok processed failed, from its status's `fail_reason`
@@ -160,12 +171,12 @@ const passingReasons: ReadonlySet<string> = new Set(["internal", "photo_pull_fai
  */
 export const processingFailure = (reason: string | undefined) => {
   const named = reason !== undefined && identifier.test(reason) ? reason : "";
-  if (mediaReasons.has(named)) return new MediaRefused({ code: named });
-  if (passingReasons.has(named)) return new Unavailable({ code: named });
+  if (mediaReasons.has(named)) return MediaRefused.make({ code: named });
+  if (passingReasons.has(named)) return Unavailable.make({ code: named });
   // The creator removed Peal's access while TikTok processed the post.
-  if (named === "auth_removed") return new TokenRefused();
+  if (named === "auth_removed") return TokenRefused.make();
   if (named === "spam_risk_too_many_posts") return capped();
-  return new ContentRefused({ code: named === "" ? "publishFailed" : named });
+  return ContentRefused.make({ code: named === "" ? "publishFailed" : named });
 };
 
 /** A JSON POST to TikTok's API with the account's token. */

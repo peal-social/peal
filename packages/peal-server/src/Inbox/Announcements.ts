@@ -1,8 +1,8 @@
-import { Announcements, type Fact } from "peal-domain-inbox/Announcements";
-import { Kind } from "peal-domain-notifications/Notice/Kind";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { Announcements, type Fact } from "peal-domain-inbox/Announcements";
+import { Kind } from "peal-domain-notifications/Notice/Kind";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
 
@@ -27,7 +27,11 @@ export const AnnouncementsLive = Layer.effect(
     const context = yield* Effect.context<Publishing | Issuing>();
     const notice = (fact: Fact, name: string, kind: unknown) =>
       Effect.flatMap(decodeKind(kind).pipe(Effect.orDie), (decoded) =>
-        issueNotice({ noticeId: `inbox:${name}:${fact.eventId}`, workspaceId: fact.workspaceId, kind: decoded }),
+        issueNotice({
+          noticeId: `inbox:${name}:${fact.eventId}`,
+          workspaceId: fact.workspaceId,
+          kind: decoded,
+        }),
       );
     const announce = Effect.fn("Inbox.announce")(function* (fact: Fact) {
       switch (fact._tag) {
@@ -110,9 +114,16 @@ export const AnnouncementsLive = Layer.effect(
             },
           });
         case "MessagesTurnedOff":
-          return yield* notice(fact, "messagesOff", { _tag: "MessagesTurnedOff", socialAccountId: fact.socialAccountId });
+          return yield* notice(fact, "messagesOff", {
+            _tag: "MessagesTurnedOff",
+            socialAccountId: fact.socialAccountId,
+          });
         case "CommentRuleStopped":
-          return yield* notice(fact, "ruleStopped", { _tag: "CommentRuleStopped", ruleId: fact.ruleId, reason: fact.reason });
+          return yield* notice(fact, "ruleStopped", {
+            _tag: "CommentRuleStopped",
+            ruleId: fact.ruleId,
+            reason: fact.reason,
+          });
       }
     });
     return Announcements.of({ announce: (fact) => announce(fact).pipe(Effect.provide(context)) });

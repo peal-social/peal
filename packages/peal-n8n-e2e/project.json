@@ -6,7 +6,7 @@
   "implicitDependencies": ["peal-n8n", "peal-server"],
   "targets": {
     "typecheck": {
-      "command": "tsc --noEmit",
+      "command": "tsc --noEmit && tsc --noEmit -p src",
       "options": {
         "cwd": "{projectRoot}"
       }

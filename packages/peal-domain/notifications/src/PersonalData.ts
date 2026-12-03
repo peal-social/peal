@@ -26,6 +26,7 @@ export const memoryPersonalData = (sections: Readonly<Record<string, Section>>, 
   Layer.succeed(
     PersonalData,
     PersonalData.of({
-      of: (subject) => Effect.succeed(sections[subject.userId] ?? { notices: [], preferences: none }),
+      of: (subject) =>
+        Effect.succeed(sections[subject.userId] ?? { notices: [], preferences: none }),
     }),
   );

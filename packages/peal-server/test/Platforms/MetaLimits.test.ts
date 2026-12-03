@@ -30,7 +30,11 @@ const wrapped = (graph: ReturnType<typeof fakeFacebook>) => {
   const sent: Array<Record<string, unknown>> = [];
   const handler: Handler = (request) => {
     let incoming: Incoming = request;
-    if (request.method === "POST" && request.path.endsWith("/me/messages") && request.text.includes("messaging_type=MESSAGE_TAG")) {
+    if (
+      request.method === "POST" &&
+      request.path.endsWith("/me/messages") &&
+      request.text.includes("messaging_type=MESSAGE_TAG")
+    ) {
       // The tagged answer goes as a form: its JSON fields read as the Send API reads them.
       const form = new URLSearchParams(request.text);
       const json = {
@@ -46,7 +50,10 @@ const wrapped = (graph: ReturnType<typeof fakeFacebook>) => {
     }
     const reply: Reply = graph.graphHandler(incoming);
     const aged =
-      Duration.isZero(messagesAge) || !request.path.includes("/t_") || typeof reply.body !== "object" || reply.body === null
+      Duration.isZero(messagesAge) ||
+      !request.path.includes("/t_") ||
+      typeof reply.body !== "object" ||
+      reply.body === null
         ? reply
         : {
             ...reply,
@@ -62,7 +69,11 @@ const wrapped = (graph: ReturnType<typeof fakeFacebook>) => {
   return {
     handler,
     sent,
-    usageAt: (percent: number | null) => void (usage = percent === null ? null : JSON.stringify({ call_count: percent, total_time: 1, total_cputime: 1 })),
+    usageAt: (percent: number | null) =>
+      void (usage =
+        percent === null
+          ? null
+          : JSON.stringify({ call_count: percent, total_time: 1, total_cputime: 1 })),
     messagesAged: (age: Duration.Duration) => void (messagesAge = age),
   };
 };
@@ -80,9 +91,16 @@ const setUp = (humanAgent: boolean) =>
       polling: quick,
       subscribedFields: ["messages", "message_echoes"],
     }).pipe(Effect.provide(context));
-    const inbox = yield* facebookInbox({ app, hosts, messaging: { humanAgent } }).pipe(Effect.provide(context));
+    const inbox = yield* facebookInbox({ app, hosts, messaging: { humanAgent } }).pipe(
+      Effect.provide(context),
+    );
     if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("a page");
-    const [page] = yield* adapter.signIn.complete({ code: graph.approve(), redirectUri: "https://app.peal.test/cb", kept: "", server: null });
+    const [page] = yield* adapter.signIn.complete({
+      code: graph.approve(),
+      redirectUri: "https://app.peal.test/cb",
+      kept: "",
+      server: null,
+    });
     if (page === undefined) return yield* Effect.die("one Page");
     return { graph, wrapper, inbox, secret: page.secret };
   }).pipe(Effect.scoped);
@@ -92,27 +110,41 @@ describe("Meta's usage headers", () => {
     assert.deepStrictEqual(
       usageOf({
         "x-app-usage": JSON.stringify({ call_count: 12, total_time: 30, total_cputime: 5 }),
-        "x-business-use-case-usage": JSON.stringify({ "1001": [{ type: "pages", call_count: 64, estimated_time_to_regain_access: 3 }] }),
+        "x-business-use-case-usage": JSON.stringify({
+          "1001": [{ type: "pages", call_count: 64, estimated_time_to_regain_access: 3 }],
+        }),
       }),
       { percent: 64, waitMillis: 180_000 },
     );
-    assert.deepStrictEqual(usageOf({ "x-ad-account-usage": JSON.stringify({ acc_id_util_pct: 80, reset_time_duration: 40 }) }), {
-      percent: 80,
-      waitMillis: 40_000,
-    });
+    assert.deepStrictEqual(
+      usageOf({
+        "x-ad-account-usage": JSON.stringify({ acc_id_util_pct: 80, reset_time_duration: 40 }),
+      }),
+      {
+        percent: 80,
+        waitMillis: 40_000,
+      },
+    );
     assert.isNull(usageOf({}));
     assert.isNull(usageOf({ "x-app-usage": "not json" }));
   });
 });
 
 describe("Facebook Pages' inbox, at Meta's limits and rules", () => {
-  it.live("connecting a Page subscribes it to Messenger's events, and keeps the user who granted it", () =>
-    Effect.gen(function* () {
-      const { graph, secret } = yield* setUp(false);
-      const subscribed = graph.requests().find((each) => each.method === "POST" && each.path.endsWith(`/${graph.pageId}/subscribed_apps`));
-      assert.isDefined(subscribed);
-      assert.strictEqual(secret.grant, "synthetic-user-1");
-    }),
+  it.live(
+    "connecting a Page subscribes it to Messenger's events, and keeps the user who granted it",
+    () =>
+      Effect.gen(function* () {
+        const { graph, secret } = yield* setUp(false);
+        const subscribed = graph
+          .requests()
+          .find(
+            (each) =>
+              each.method === "POST" && each.path.endsWith(`/${graph.pageId}/subscribed_apps`),
+          );
+        assert.isDefined(subscribed);
+        assert.strictEqual(secret.grant, "synthetic-user-1");
+      }),
   );
 
   it.live("a messages read past half of Meta's limits stops, and is put off", () =>
@@ -120,12 +152,19 @@ describe("Facebook Pages' inbox, at Meta's limits and rules", () => {
       const { graph, wrapper, inbox, secret } = yield* setUp(false);
       graph.message("A synthetic hello");
       wrapper.usageAt(60);
-      const read = yield* inbox.messages?.read({ secret, revisions: new Map() }) ?? Effect.die("messages");
+      const read = yield* (
+        inbox.messages?.read({ secret, revisions: new Map() }) ?? Effect.die("messages")
+      );
       assert.strictEqual(read._tag, "PutOff");
-      if (read._tag === "PutOff") assert.isTrue(read.until !== null && DateTime.toEpochMillis(read.until) > Date.now() + 20 * 60_000);
+      if (read._tag === "PutOff")
+        assert.isTrue(
+          read.until !== null && DateTime.toEpochMillis(read.until) > Date.now() + 20 * 60_000,
+        );
       // Under the ceiling, the conversation is read.
       wrapper.usageAt(10);
-      const again = yield* inbox.messages?.read({ secret, revisions: new Map() }) ?? Effect.die("messages");
+      const again = yield* (
+        inbox.messages?.read({ secret, revisions: new Map() }) ?? Effect.die("messages")
+      );
       assert.strictEqual(again._tag === "Read" ? again.conversations.length : again._tag, 1);
     }),
   );
@@ -142,44 +181,71 @@ describe("Facebook Pages' inbox, at Meta's limits and rules", () => {
     }),
   );
 
-  it.live("a late answer goes tagged HUMAN_AGENT where the operator has the feature, and nothing goes past 7 days or without it", () =>
-    Effect.gen(function* () {
-      const { graph, wrapper, inbox, secret } = yield* setUp(true);
-      graph.message("A synthetic question");
-      const [conversation] = graph.conversations();
-      wrapper.messagesAged(Duration.days(2));
-      const call = { secret, platformConversationId: conversation?.id ?? "", text: "A synthetic answer", idempotencyKey: "k-1", startedAt: yield* DateTime.now, humanAgent: true };
-      // Let through inside the 24 hours for a key, not a person: delivered late, it is refused, never tagged.
-      const keyed = yield* (inbox.messages?.send({ ...call, idempotencyKey: "k-0", humanAgent: false }) ?? Effect.die("messages")).pipe(Effect.flip);
-      assert.strictEqual(keyed.reason, "windowClosed");
-      assert.deepStrictEqual(wrapper.sent, []);
-      const sent = yield* inbox.messages?.send(call) ?? Effect.die("messages");
-      assert.strictEqual(sent._tag, "Sent");
-      assert.deepStrictEqual(
-        wrapper.sent.map((each) => [each["messaging_type"], each["tag"]]),
-        [["MESSAGE_TAG", "HUMAN_AGENT"]],
-      );
-      wrapper.messagesAged(Duration.days(8));
-      const closed = yield* (inbox.messages?.send({ ...call, idempotencyKey: "k-2" }) ?? Effect.die("messages")).pipe(Effect.flip);
-      assert.strictEqual(closed.reason, "windowClosed");
-      assert.strictEqual(wrapper.sent.length, 1);
-    }),
+  it.live(
+    "a late answer goes tagged HUMAN_AGENT where the operator has the feature, and nothing goes past 7 days or without it",
+    () =>
+      Effect.gen(function* () {
+        const { graph, wrapper, inbox, secret } = yield* setUp(true);
+        graph.message("A synthetic question");
+        const [conversation] = graph.conversations();
+        wrapper.messagesAged(Duration.days(2));
+        const call = {
+          secret,
+          platformConversationId: conversation?.id ?? "",
+          text: "A synthetic answer",
+          idempotencyKey: "k-1",
+          startedAt: yield* DateTime.now,
+          humanAgent: true,
+        };
+        // Let through inside the 24 hours for a key, not a person: delivered late, it is refused, never tagged.
+        const keyed = yield* (
+          inbox.messages?.send({ ...call, idempotencyKey: "k-0", humanAgent: false }) ??
+          Effect.die("messages")
+        ).pipe(Effect.flip);
+        assert.strictEqual(keyed.reason, "windowClosed");
+        assert.deepStrictEqual(wrapper.sent, []);
+        const sent = yield* inbox.messages?.send(call) ?? Effect.die("messages");
+        assert.strictEqual(sent._tag, "Sent");
+        assert.deepStrictEqual(
+          wrapper.sent.map((each) => [each["messaging_type"], each["tag"]]),
+          [["MESSAGE_TAG", "HUMAN_AGENT"]],
+        );
+        wrapper.messagesAged(Duration.days(8));
+        const closed = yield* (
+          inbox.messages?.send({ ...call, idempotencyKey: "k-2" }) ?? Effect.die("messages")
+        ).pipe(Effect.flip);
+        assert.strictEqual(closed.reason, "windowClosed");
+        assert.strictEqual(wrapper.sent.length, 1);
+      }),
   );
 
-  it.live("without the feature, a late answer is refused before anything is sent; a timely one goes as a response", () =>
-    Effect.gen(function* () {
-      const { graph, wrapper, inbox, secret } = yield* setUp(false);
-      graph.message("A synthetic question");
-      const [conversation] = graph.conversations();
-      const call = { secret, platformConversationId: conversation?.id ?? "", text: "A synthetic answer", idempotencyKey: "k-1", startedAt: yield* DateTime.now };
-      wrapper.messagesAged(Duration.days(2));
-      const closed = yield* (inbox.messages?.send(call) ?? Effect.die("messages")).pipe(Effect.flip);
-      assert.strictEqual(closed.reason, "windowClosed");
-      assert.deepStrictEqual(wrapper.sent, []);
-      wrapper.messagesAged(Duration.zero);
-      assert.strictEqual((yield* inbox.messages?.send(call) ?? Effect.die("messages"))._tag, "Sent");
-      assert.strictEqual(wrapper.sent[0]?.["messaging_type"], "RESPONSE");
-    }),
+  it.live(
+    "without the feature, a late answer is refused before anything is sent; a timely one goes as a response",
+    () =>
+      Effect.gen(function* () {
+        const { graph, wrapper, inbox, secret } = yield* setUp(false);
+        graph.message("A synthetic question");
+        const [conversation] = graph.conversations();
+        const call = {
+          secret,
+          platformConversationId: conversation?.id ?? "",
+          text: "A synthetic answer",
+          idempotencyKey: "k-1",
+          startedAt: yield* DateTime.now,
+        };
+        wrapper.messagesAged(Duration.days(2));
+        const closed = yield* (inbox.messages?.send(call) ?? Effect.die("messages")).pipe(
+          Effect.flip,
+        );
+        assert.strictEqual(closed.reason, "windowClosed");
+        assert.deepStrictEqual(wrapper.sent, []);
+        wrapper.messagesAged(Duration.zero);
+        assert.strictEqual(
+          (yield* inbox.messages?.send(call) ?? Effect.die("messages"))._tag,
+          "Sent",
+        );
+        assert.strictEqual(wrapper.sent[0]?.["messaging_type"], "RESPONSE");
+      }),
   );
 });
 
@@ -193,15 +259,26 @@ const unifiedGraph = (options: { readonly scopes?: ReadonlyArray<string> } = {})
   return (request) => {
     const path = request.path.replace(/^\/v\d+\.\d+/u, "");
     if (path === "/oauth/access_token") {
-      return request.query.get("client_secret") === metaAppSecret && request.query.get("code") === "synthetic-unified-code"
+      return request.query.get("client_secret") === metaAppSecret &&
+        request.query.get("code") === "synthetic-unified-code"
         ? { status: 200, body: { access_token: systemToken, token_type: "bearer" } }
         : graphError(400, 100, 36_009);
     }
     const token = (request.headers["authorization"] ?? "").replace(/^Bearer /u, "");
     if (request.query.get("appsecret_proof") !== proofOf(token)) return graphError(400, 100);
     if (path === "/debug_token") {
-      return token === `${app.appId}|${metaAppSecret}` && request.query.get("input_token") === systemToken
-        ? { status: 200, body: { data: { app_id: app.appId, is_valid: true, scopes: options.scopes ?? ["instagram_basic", "instagram_content_publish"] } } }
+      return token === `${app.appId}|${metaAppSecret}` &&
+        request.query.get("input_token") === systemToken
+        ? {
+            status: 200,
+            body: {
+              data: {
+                app_id: app.appId,
+                is_valid: true,
+                scopes: options.scopes ?? ["instagram_basic", "instagram_content_publish"],
+              },
+            },
+          }
         : graphError(400, 190);
     }
     if (token !== systemToken) return graphError(400, 190);
@@ -221,7 +298,10 @@ const unifiedGraph = (options: { readonly scopes?: ReadonlyArray<string> } = {})
   };
 };
 
-const instagramWith = (handler: Handler, ways: { readonly instagramApp: boolean; readonly configId: string | null }) =>
+const instagramWith = (
+  handler: Handler,
+  ways: { readonly instagramApp: boolean; readonly configId: string | null },
+) =>
   Effect.gen(function* () {
     const http = fakeHttp({ [hosts.facebookGraph]: handler });
     const context = yield* Layer.build(Layer.mergeAll(http.layer, MetaFiles, MemoryCallNotes));
@@ -239,43 +319,104 @@ describe("Instagram's ways in", () => {
   it.effect("are offered as the server's settings allow, and taken from the member's choice", () =>
     Effect.gen(function* () {
       const all = yield* instagramWith(unifiedGraph(), { instagramApp: true, configId });
-      assert.deepStrictEqual(all.capabilities.logins, ["unifiedLogin", "instagramLogin", "facebookLogin"]);
-      const pageOnly = yield* instagramWith(unifiedGraph(), { instagramApp: false, configId: null });
+      assert.deepStrictEqual(all.capabilities.logins, [
+        "unifiedLogin",
+        "instagramLogin",
+        "facebookLogin",
+      ]);
+      const pageOnly = yield* instagramWith(unifiedGraph(), {
+        instagramApp: false,
+        configId: null,
+      });
       assert.deepStrictEqual(pageOnly.capabilities.logins, ["facebookLogin"]);
       if (all.signIn._tag !== "Redirect") return assert.fail("a redirect");
-      const unified = yield* all.signIn.start({ state: "s", redirectUri, server: null, login: "unifiedLogin" });
+      const unified = yield* all.signIn.start({
+        state: "s",
+        redirectUri,
+        server: null,
+        login: "unifiedLogin",
+      });
       const params = new URL(unified.url).searchParams;
       assert.deepStrictEqual([params.get("config_id"), params.get("scope")], [configId, null]);
-      const throughPage = yield* all.signIn.start({ state: "s", redirectUri, server: null, login: "facebookLogin" });
+      const throughPage = yield* all.signIn.start({
+        state: "s",
+        redirectUri,
+        server: null,
+        login: "facebookLogin",
+      });
       assert.isNotNull(new URL(throughPage.url).searchParams.get("scope"));
-      const preferred = yield* all.signIn.start({ state: "s", redirectUri, server: null, login: null });
+      const preferred = yield* all.signIn.start({
+        state: "s",
+        redirectUri,
+        server: null,
+        login: null,
+      });
       assert.strictEqual(new URL(preferred.url).searchParams.get("config_id"), configId);
-      const viaInstagram = yield* all.signIn.start({ state: "s", redirectUri, server: null, login: "instagramLogin" });
+      const viaInstagram = yield* all.signIn.start({
+        state: "s",
+        redirectUri,
+        server: null,
+        login: "instagramLogin",
+      });
       assert.strictEqual(new URL(viaInstagram.url).origin, hosts.instagramAuthorize);
     }),
   );
 
-  it.effect("unified login connects each account shared, with the system user's token and its user kept as the grant", () =>
-    Effect.gen(function* () {
-      const adapter = yield* instagramWith(unifiedGraph(), { instagramApp: false, configId });
-      if (adapter.signIn._tag !== "Redirect") return assert.fail("a redirect");
-      const reached = yield* adapter.signIn.complete({ code: "synthetic-unified-code", redirectUri, kept: "", server: null, login: "unifiedLogin" });
-      // The account without a username is left out.
-      assert.deepStrictEqual(
-        reached.map((each) => [each.platformAccountId, each.handle, each.secret.account, each.secret.grant, each.lifetime._tag]),
-        [["17841000000000001", "@syntheticone", { id: "17841000000000001", server: "unifiedLogin" }, "synthetic-system-user-1", "Lasting"]],
-      );
-    }),
+  it.effect(
+    "unified login connects each account shared, with the system user's token and its user kept as the grant",
+    () =>
+      Effect.gen(function* () {
+        const adapter = yield* instagramWith(unifiedGraph(), { instagramApp: false, configId });
+        if (adapter.signIn._tag !== "Redirect") return assert.fail("a redirect");
+        const reached = yield* adapter.signIn.complete({
+          code: "synthetic-unified-code",
+          redirectUri,
+          kept: "",
+          server: null,
+          login: "unifiedLogin",
+        });
+        // The account without a username is left out.
+        assert.deepStrictEqual(
+          reached.map((each) => [
+            each.platformAccountId,
+            each.handle,
+            each.secret.account,
+            each.secret.grant,
+            each.lifetime._tag,
+          ]),
+          [
+            [
+              "17841000000000001",
+              "@syntheticone",
+              { id: "17841000000000001", server: "unifiedLogin" },
+              "synthetic-system-user-1",
+              "Lasting",
+            ],
+          ],
+        );
+      }),
   );
 
   it.effect("a configuration that does not grant publishing is refused", () =>
     Effect.gen(function* () {
-      const adapter = yield* instagramWith(unifiedGraph({ scopes: ["instagram_basic"] }), { instagramApp: false, configId });
+      const adapter = yield* instagramWith(unifiedGraph({ scopes: ["instagram_basic"] }), {
+        instagramApp: false,
+        configId,
+      });
       if (adapter.signIn._tag !== "Redirect") return assert.fail("a redirect");
       const refused = yield* adapter.signIn
-        .complete({ code: "synthetic-unified-code", redirectUri, kept: "", server: null, login: "unifiedLogin" })
+        .complete({
+          code: "synthetic-unified-code",
+          redirectUri,
+          kept: "",
+          server: null,
+          login: "unifiedLogin",
+        })
         .pipe(Effect.flip);
-      assert.strictEqual(refused._tag === "SignInRefused" ? refused.reason : refused._tag, "denied");
+      assert.strictEqual(
+        refused._tag === "SignInRefused" ? refused.reason : refused._tag,
+        "denied",
+      );
     }),
   );
 });

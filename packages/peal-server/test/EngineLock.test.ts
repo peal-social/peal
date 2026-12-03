@@ -42,10 +42,19 @@ const waitFor = async (done: () => boolean) => {
   expect(done()).toBe(true);
 };
 
-const waiter = (folder: string, fakeKill: readonly string[], body: readonly string[], env: Readonly<Record<string, string>>) =>
-  runAsync("/bin/bash", ["-c", ["set -euo pipefail", ...fakeKill, ...lock.take, ...body, ...lock.give].join("\n")], {
-    env: { PATH: "/usr/bin:/bin", TMPDIR: folder, TARGET: "peal-test", ...env },
-  });
+const waiter = (
+  folder: string,
+  fakeKill: readonly string[],
+  body: readonly string[],
+  env: Readonly<Record<string, string>>,
+) =>
+  runAsync(
+    "/bin/bash",
+    ["-c", ["set -euo pipefail", ...fakeKill, ...lock.take, ...body, ...lock.give].join("\n")],
+    {
+      env: { PATH: "/usr/bin:/bin", TMPDIR: folder, TARGET: "peal-test", ...env },
+    },
+  );
 
 describe("a deploy waiting for a server's engine", () => {
   it("never removes the lock another deploy took while it was finding the last holder dead", async () => {
@@ -60,7 +69,11 @@ describe("a deploy waiting for a server's engine", () => {
     const handOver = [
       'kill() { if [ ! -e "$SWAPPED" ]; then touch "$SWAPPED"; rm -rf "$lock"; mkdir "$lock"; echo "$NEXT" > "$lock/pid"; return 1; fi; builtin kill "$@"; }',
     ];
-    const waiting = waiter(folder, handOver, ['echo "$$" > "$TAKEN"'], { SWAPPED: swapped, TAKEN: taken, NEXT: String(next.pid) });
+    const waiting = waiter(folder, handOver, ['echo "$$" > "$TAKEN"'], {
+      SWAPPED: swapped,
+      TAKEN: taken,
+      NEXT: String(next.pid),
+    });
 
     await waitFor(() => existsSync(swapped));
     await sleep(1500);
@@ -106,7 +119,12 @@ describe("a deploy waiting for a server's engine", () => {
       'command rm -f "$BUSY.$$"',
       'echo loaded >> "$LOG"',
     ];
-    const env = { ARRIVED: join(folder, "arrived"), BUSY: busy, HOLDS: join(folder, "holds"), LOG: log };
+    const env = {
+      ARRIVED: join(folder, "arrived"),
+      BUSY: busy,
+      HOLDS: join(folder, "holds"),
+      LOG: log,
+    };
     await Promise.all([waiter(folder, together, body, env), waiter(folder, together, body, env)]);
 
     expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["loaded", "loaded"]);

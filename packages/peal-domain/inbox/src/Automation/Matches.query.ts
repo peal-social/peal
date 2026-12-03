@@ -17,7 +17,9 @@ export class Matches extends Domain.Query(
   {
     input: {
       automationId: AutomationId,
-      limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxMatches }))),
+      limit: Schema.optionalKey(
+        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxMatches })),
+      ),
     },
     success: Schema.Array(MatchRow),
     waitsFor: [Matching],
@@ -38,7 +40,7 @@ export const MatchesLive = Matches.toLayer(
       const actor = yield* memberActing(readInbox);
       const s = yield* automations.get(automationId);
       if (s._tag === "Absent" || actor._tag !== "Member" || s.workspaceId !== actor.workspaceId) {
-        return yield* new AutomationNotFound({ automationId });
+        return yield* AutomationNotFound.make({ automationId });
       }
       return yield* index.latest(automationId, limit ?? 50);
     });

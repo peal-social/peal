@@ -3,7 +3,9 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InvitationId } from "./Invitation.id.ts";
 
 /** An invitation reached the end of its seven days unanswered: its link stops working. */
-export class InvitationExpired extends Domain.Event("InvitationExpired", { invitationId: InvitationId }) {}
+export class InvitationExpired extends Domain.Event("InvitationExpired", {
+  invitationId: InvitationId,
+}) {}
 
 /**
  * End an invitation at the end of its seven days, when it is still pending

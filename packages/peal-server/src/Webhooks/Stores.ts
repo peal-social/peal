@@ -1,7 +1,10 @@
 import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
-import { type DeliveryIndex, MemoryDeliveryIndex } from "peal-domain-webhooks/Delivery/DeliveryIndex";
+import {
+  type DeliveryIndex,
+  MemoryDeliveryIndex,
+} from "peal-domain-webhooks/Delivery/DeliveryIndex";
 import { DrizzleDeliveryIndex, DrizzleSecretRows, DrizzleSendCounts } from "./DrizzleStores.ts";
 import { MemorySecretRows, type SecretRows } from "./SecretRows.ts";
 import { MemorySendCounts, type SendCounts } from "./SendCounts.ts";
@@ -13,7 +16,11 @@ import { MemorySendCounts, type SendCounts } from "./SendCounts.ts";
 export type WebhooksStores = DeliveryIndex | SecretRows | SendCounts;
 
 /** Every webhooks store in memory, fresh each time it is built. */
-export const WebhooksMemoryStores: Layer.Layer<WebhooksStores> = Layer.mergeAll(MemoryDeliveryIndex, MemorySecretRows, MemorySendCounts);
+export const WebhooksMemoryStores: Layer.Layer<WebhooksStores> = Layer.mergeAll(
+  MemoryDeliveryIndex,
+  MemorySecretRows,
+  MemorySendCounts,
+);
 
 /**
  * Every webhooks store on Postgres, in the `webhooks` schema. Built after

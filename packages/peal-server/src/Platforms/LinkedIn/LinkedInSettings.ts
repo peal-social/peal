@@ -50,10 +50,17 @@ export const linkedinSettings = Effect.gen(function* () {
   const profiles = yield* oauthClientOf("LINKEDIN");
   const pages = yield* oauthClientOf("LINKEDIN_PAGES");
   if (profiles === null && pages === null) return null;
-  const version = yield* Config.schema(Version, "LINKEDIN_API_VERSION").pipe(Config.withDefault(defaultLinkedInVersion));
+  const version = yield* Config.schema(Version, "LINKEDIN_API_VERSION").pipe(
+    Config.withDefault(defaultLinkedInVersion),
+  );
   const inboxPlatforms = yield* Config.String("PEAL_INBOX_PLATFORMS").pipe(Config.withDefault(""));
-  const app = yield* Config.schema(wholeNumber, "LINKEDIN_DAILY_COMMENT_CALLS").pipe(Config.withDefault(200));
-  const perMember = yield* Config.schema(wholeNumber, "LINKEDIN_DAILY_COMMENT_CALLS_PER_MEMBER").pipe(Config.withDefault(40));
+  const app = yield* Config.schema(wholeNumber, "LINKEDIN_DAILY_COMMENT_CALLS").pipe(
+    Config.withDefault(200),
+  );
+  const perMember = yield* Config.schema(
+    wholeNumber,
+    "LINKEDIN_DAILY_COMMENT_CALLS_PER_MEMBER",
+  ).pipe(Config.withDefault(40));
   const settings: LinkedInSettings = {
     profiles,
     pages,

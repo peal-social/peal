@@ -1,14 +1,21 @@
 import type * as Domain from "@alchemy.run/domain";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { Week } from "peal-domain-notifications/Digest/Week";
+import type { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { Deferred } from "peal-domain-notifications/Systems/Deferred.rejection";
 import { Mailer as NotificationsMailer } from "peal-domain-notifications/Systems/Mailer.external";
-import type { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { PartlySent } from "peal-domain-notifications/Systems/PartlySent.rejection";
 import { Refused } from "peal-domain-notifications/Systems/Refused.rejection";
 import { WelcomeOff } from "peal-domain-notifications/Systems/WelcomeOff.rejection";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { UserId } from "peal-domain-shared/User.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import {
   type Letterhead,
   type NoticeChannel,
@@ -18,13 +25,6 @@ import {
   renderWelcomeEmail,
   type WeeklyDigestEmail,
 } from "peal-emails";
-import * as Config from "effect/Config";
-import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import type { MailDeliveryFailed } from "../Mail/MailDeliveryFailed.ts";
 import { Mailer } from "../Mail/Mailer.ts";
 import { AppLinks } from "./AppLinks.ts";
@@ -74,7 +74,8 @@ export const AccountNamesLive = Layer.effect(
           const found = new Map<string, NoticeChannel>();
           for (const id of new Set(ids)) {
             const access = yield* socialAccounts.Access.get(id, { atLeast: [] }).pipe(Effect.orDie);
-            if (access !== null && access._tag !== "Unknown") found.set(id, { platform: access.platform, handle: access.platform });
+            if (access !== null && access._tag !== "Unknown")
+              found.set(id, { platform: access.platform, handle: access.platform });
           }
           const nameOf: NameOf = (id) => Option.fromUndefinedOr(found.get(id));
           return nameOf;
@@ -91,7 +92,7 @@ const accountsOf = (kind: unknown): ReadonlyArray<SocialAccountId> =>
 
 /** A transport's failure, as the model's mailer answers it. */
 const answerOf = (failure: MailDeliveryFailed) =>
-  failure.retryable ? new Deferred() : new Refused({ refusedFor: null });
+  failure.retryable ? Deferred.make() : Refused.make({ refusedFor: null });
 
 /** The week `week` names, and the one after, in UTC. */
 export const rangeOf = (week: Week): Range => {
@@ -140,12 +141,20 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
     const render = (rendering: () => Promise<RenderedEmail>) => Effect.promise(rendering);
     const reader = (userId: UserId) =>
       Effect.flatMap(people.find(userId), (found) =>
-        Option.match(Option.filter(found, (person) => !person.banned), {
-          onNone: () => Effect.fail(new Refused({ refusedFor: "recipient" })),
-          onSome: (person) => Effect.succeed<Person>(person),
-        }),
+        Option.match(
+          Option.filter(found, (person) => !person.banned),
+          {
+            onNone: () => Effect.fail(Refused.make({ refusedFor: "recipient" })),
+            onSome: (person) => Effect.succeed<Person>(person),
+          },
+        ),
       );
-    const send = (to: string, rendered: RenderedEmail, idempotencyKey: string, headers?: Record<string, string>) =>
+    const send = (
+      to: string,
+      rendered: RenderedEmail,
+      idempotencyKey: string,
+      headers?: Record<string, string>,
+    ) =>
       mailer
         .send({ to, ...rendered, idempotencyKey, ...(headers === undefined ? {} : { headers }) })
         .pipe(Effect.mapError(answerOf));
@@ -160,75 +169,111 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
           for (const [place, told] of notices.entries()) {
             const event = eventOf(told.kind, nameOf);
             if (Option.isSome(event)) {
-              const workspaceName = Option.getOrElse(yield* workforce.name(told.workspaceId), () => "");
+              const workspaceName = Option.getOrElse(
+                yield* workforce.name(told.workspaceId),
+                () => "",
+              );
               const rendered = yield* render(() =>
                 renderNoticeEmail(
-                  { event: event.value, locale, url: links.page(pageOf(told.kind, told.workspaceId), locale), workspaceName },
+                  {
+                    event: event.value,
+                    locale,
+                    url: links.page(pageOf(told.kind, told.workspaceId), locale),
+                    workspaceName,
+                  },
                   letterheadIn(locale),
                 ),
               );
               yield* send(person.email, rendered, `${idempotencyKey}#${place}`).pipe(
-                Effect.mapError((answer) => (sent.length === 0 ? answer : new PartlySent({ sent: [...sent] }))),
+                Effect.mapError((answer) =>
+                  sent.length === 0 ? answer : PartlySent.make({ sent: [...sent] }),
+                ),
               );
             }
             sent.push(told.noticeId);
           }
           return {};
-        }).pipe(Effect.withSpan("NotificationsMailer.notices", { attributes: { "peal.notices": notices.length } })),
+        }).pipe(
+          Effect.withSpan("NotificationsMailer.notices", {
+            attributes: { "peal.notices": notices.length },
+          }),
+        ),
 
-      digest: ({ userId, locale, week, generation, idempotencyKey }) =>
-        Effect.gen(function* () {
-          const person = yield* reader(userId);
-          const range = rangeOf(week);
-          const workspaces = [];
-          for (const workspaceId of yield* sources.workspacesOf(userId)) {
-            const acting = yield* workforce.one(workspaceId, userId);
-            if (Option.isNone(acting) || !acting.value.permissions.includes("post:read")) continue;
-            const figures = yield* sources.weekOf(workspaceId, range);
-            const { counts } = figures;
-            if (counts.wentOut + counts.failed + counts.unconfirmed + counts.scheduled + counts.awaitingApproval === 0) continue;
-            const engagement = acting.value.permissions.includes("analytics:read")
-              ? yield* sources.engagementOf(workspaceId, range)
-              : Option.none();
-            workspaces.push({
-              workspaceId,
-              name: Option.getOrElse(yield* workforce.name(workspaceId), () => ""),
-              counts,
-              engagement,
-              wentOut: figures.wentOut,
-              planned: figures.planned,
-              calendarUrl: links.page(`/${workspaceId}/calendar`, locale),
-            });
-          }
-          const firstWithNews = workspaces[0];
-          if (firstWithNews === undefined) return "Empty" as const;
-          const email: WeeklyDigestEmail = {
-            calendarUrl: firstWithNews.calendarUrl,
-            preferencesUrl: links.page(`/${firstWithNews.workspaceId}/settings/notifications`, locale),
-            locale,
-            week: range,
-            workspaces,
-          };
-          const rendered = yield* render(() => renderWeeklyDigest(email, letterheadIn(locale)));
-          const token = yield* digestLinks.tokenOf(userId, generation);
-          yield* send(person.email, rendered, idempotencyKey, {
-            "List-Unsubscribe": `<${links.api(`${unsubscribePath}${token}`)}>`,
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      digest: Effect.fn("NotificationsMailer.digest")(function* ({
+        userId,
+        locale,
+        week,
+        generation,
+        idempotencyKey,
+      }) {
+        const person = yield* reader(userId);
+        const range = rangeOf(week);
+        const workspaces = [];
+        for (const workspaceId of yield* sources.workspacesOf(userId)) {
+          const acting = yield* workforce.one(workspaceId, userId);
+          if (Option.isNone(acting) || !acting.value.permissions.includes("post:read")) continue;
+          const figures = yield* sources.weekOf(workspaceId, range);
+          const { counts } = figures;
+          if (
+            counts.wentOut +
+              counts.failed +
+              counts.unconfirmed +
+              counts.scheduled +
+              counts.awaitingApproval ===
+            0
+          )
+            continue;
+          const engagement = acting.value.permissions.includes("analytics:read")
+            ? yield* sources.engagementOf(workspaceId, range)
+            : Option.none();
+          workspaces.push({
+            workspaceId,
+            name: Option.getOrElse(yield* workforce.name(workspaceId), () => ""),
+            counts,
+            engagement,
+            wentOut: figures.wentOut,
+            planned: figures.planned,
+            calendarUrl: links.page(`/${workspaceId}/calendar`, locale),
           });
-          return "Sent" as const;
-        }).pipe(Effect.withSpan("NotificationsMailer.digest")),
+        }
+        const firstWithNews = workspaces[0];
+        if (firstWithNews === undefined) return "Empty" as const;
+        const email: WeeklyDigestEmail = {
+          calendarUrl: firstWithNews.calendarUrl,
+          preferencesUrl: links.page(
+            `/${firstWithNews.workspaceId}/settings/notifications`,
+            locale,
+          ),
+          locale,
+          week: range,
+          workspaces,
+        };
+        const rendered = yield* render(() => renderWeeklyDigest(email, letterheadIn(locale)));
+        const token = yield* digestLinks.tokenOf(userId, generation);
+        yield* send(person.email, rendered, idempotencyKey, {
+          "List-Unsubscribe": `<${links.api(`${unsubscribePath}${token}`)}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        });
+        return "Sent" as const;
+      }),
 
-      welcome: ({ userId, locale, idempotencyKey }) =>
-        Effect.gen(function* () {
-          if (Option.isNone(settings.signer)) return yield* new WelcomeOff();
-          const signer = settings.signer.value;
-          const person = yield* reader(userId);
-          const rendered = yield* render(() =>
-            renderWelcomeEmail({ locale, signer, url: links.page("/", locale) }, letterheadIn(locale)),
-          );
-          yield* send(person.email, rendered, idempotencyKey);
-          return {};
-        }).pipe(Effect.withSpan("NotificationsMailer.welcome")),
+      welcome: Effect.fn("NotificationsMailer.welcome")(function* ({
+        userId,
+        locale,
+        idempotencyKey,
+      }) {
+        if (Option.isNone(settings.signer)) return yield* WelcomeOff.make();
+        const signer = settings.signer.value;
+        const person = yield* reader(userId);
+        const rendered = yield* render(() =>
+          renderWelcomeEmail(
+            { locale, signer, url: links.page("/", locale) },
+            letterheadIn(locale),
+          ),
+        );
+        yield* send(person.email, rendered, idempotencyKey);
+        return {};
+      }),
     };
   }),
 );

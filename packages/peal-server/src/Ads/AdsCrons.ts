@@ -25,7 +25,7 @@ const jobOf = <A, E, R>(run: (now: Date) => Effect.Effect<A, E, R>) =>
     const context = yield* Effect.context<R>();
     return Effect.gen(function* () {
       const scheduled = yield* ClusterCron.CurrentScheduledTime;
-      yield* run(new Date(DateTime.toEpochMillis(scheduled))).pipe(Effect.provide(context), Effect.asVoid);
+      yield* run(DateTime.toDateUtc(scheduled)).pipe(Effect.provide(context), Effect.asVoid);
     });
   });
 

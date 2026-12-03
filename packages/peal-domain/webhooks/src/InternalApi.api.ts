@@ -17,5 +17,8 @@ export class InternalApi extends Domain.Api(
     streams: [],
     queries: [],
   },
-  { description: "Webhooks as other models reach them, in process: publish an event, erase a workspace." },
+  {
+    description:
+      "Webhooks as other models reach them, in process: publish an event, erase a workspace.",
+  },
 ) {}

@@ -1,11 +1,16 @@
-import type { SitePlatform } from "peal-domain-blogs/Article/SiteRules";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { MediaFiles } from "../Platforms/MediaFiles.ts";
-import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
-import { devtoSettings, hashnodeSettings, wordpressComApi, wordpressComSettings } from "../Platforms/ChatAndSiteSettings.ts";
+import type { SitePlatform } from "peal-domain-blogs/Article/SiteRules";
+import {
+  devtoSettings,
+  hashnodeSettings,
+  wordpressComApi,
+  wordpressComSettings,
+} from "../Platforms/ChatAndSiteSettings.ts";
 import { devtoSite } from "../Platforms/DevTo/DevTo.ts";
 import { hashnodeSite } from "../Platforms/Hashnode/Hashnode.ts";
+import type { MediaFiles } from "../Platforms/MediaFiles.ts";
+import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
 import { wordpressSite } from "../Platforms/WordPress/WordPressSite.ts";
 import { type SiteAdapter, SiteAdapters } from "./SiteAdapters.ts";
 
@@ -25,7 +30,9 @@ export const RealSites: Layer.Layer<SiteAdapters, never, PlatformHttp | MediaFil
     const adapters: Partial<Record<SitePlatform, SiteAdapter>> = yield* Effect.all({
       // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
       wordpress: Effect.succeed(wordpress),
-      ...((yield* wordpressComSettings) === null ? {} : { wordpressCom: Effect.succeed(wordpress) }),
+      ...((yield* wordpressComSettings) === null
+        ? {}
+        : { wordpressCom: Effect.succeed(wordpress) }),
       devto: Effect.flatMap(devtoSettings, devtoSite),
       hashnode: Effect.flatMap(hashnodeSettings, hashnodeSite),
     });

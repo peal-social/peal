@@ -44,7 +44,11 @@ export type PostMetrics = typeof PostMetrics.Type;
  * (subscribers on YouTube), the social accounts it follows, the posts it has.
  * Null where the platform gives none or hides it.
  */
-export const SocialAccountCounters = Schema.Struct({ followers: Given, following: Given, posts: Given });
+export const SocialAccountCounters = Schema.Struct({
+  followers: Given,
+  following: Given,
+  posts: Given,
+});
 export type SocialAccountCounters = typeof SocialAccountCounters.Type;
 
 /**
@@ -64,4 +68,7 @@ export type SocialAccountMetrics = typeof SocialAccountMetrics.Type;
 
 /** Whether a social account's metrics tell anything at all: one that tells nothing keeps no empty day. */
 export const tellsSomething = ({ counters, days }: SocialAccountMetrics): boolean =>
-  counters.followers !== null || counters.following !== null || counters.posts !== null || days.length > 0;
+  counters.followers !== null ||
+  counters.following !== null ||
+  counters.posts !== null ||
+  days.length > 0;

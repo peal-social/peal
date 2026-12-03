@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { pageCursor } from "peal-domain-shared/PageCursor";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -13,11 +14,24 @@ import { QueueId } from "../Queue/Slot.id.ts";
 import { TagId } from "../Tag/Tag.id.ts";
 
 /** Where a post stands on the list: its status, by the names of `Status`. */
-export const Listed = Schema.Literals(["draft", "pendingApproval", "scheduled", "publishing", "finished", "cancelled"]);
+export const Listed = Schema.Literals([
+  "draft",
+  "pendingApproval",
+  "scheduled",
+  "publishing",
+  "finished",
+  "cancelled",
+]);
 export type Listed = typeof Listed.Type;
 
 /** How a finished post ended, as `Status` names it. */
-export const Result = Schema.Literals(["published", "partiallyPublished", "unconfirmed", "failed", "cancelled"]);
+export const Result = Schema.Literals([
+  "published",
+  "partiallyPublished",
+  "unconfirmed",
+  "failed",
+  "cancelled",
+]);
 export type Result = typeof Result.Type;
 
 /**
@@ -53,7 +67,9 @@ export interface IndexedTarget {
 }
 
 /** What a change of a post writes: the fields it moves; `targets` sets its social accounts. */
-export type PostChange = Partial<Pick<PostRow, "status" | "result" | "scheduledAt" | "tagIds" | "queueId">> & {
+export type PostChange = Partial<
+  Pick<PostRow, "status" | "result" | "scheduledAt" | "tagIds" | "queueId">
+> & {
   readonly targets?: ReadonlyArray<IndexedTarget>;
 };
 
@@ -81,7 +97,7 @@ export interface PostFilter {
  */
 const PageEnd = Schema.Struct({ sort: Sort, at: Schema.Number, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+const PageCursor = pageCursor(PageEnd);
 
 const isByTime = (sort: Sort): boolean => sort === "scheduledDesc" || sort === "scheduledAsc";
 const isAscending = (sort: Sort): boolean => sort === "createdAsc" || sort === "scheduledAsc";
@@ -91,10 +107,10 @@ export const instantOf = (row: PostRow, sort: Sort): number =>
   DateTime.toEpochMillis(isByTime(sort) ? (row.scheduledAt ?? row.createdAt) : row.createdAt);
 
 export const cursorOf = (row: PostRow, sort: Sort = "createdDesc"): string =>
-  Schema.encodeSync(PageCursor)({ sort, at: instantOf(row, sort), id: row.postId });
+  PageCursor.encode({ sort, at: instantOf(row, sort), id: row.postId });
 
 /** Where the next page starts; none for a string that is no cursor of this list. */
-export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /**
  * Every workspace's posts, outside the model: the `PostLedger` projection
@@ -140,7 +156,10 @@ export const waitsWithin =
       row.status === "scheduled" &&
       at !== null &&
       DateTime.isLessThan(at, range.to) &&
-      Option.match(range.from, { onNone: () => true, onSome: (from) => !DateTime.isLessThan(at, from) })
+      Option.match(range.from, {
+        onNone: () => true,
+        onSome: (from) => !DateTime.isLessThan(at, from),
+      })
     );
   };
 
@@ -148,37 +167,44 @@ const anyOf = <A>(wanted: ReadonlyArray<A> | undefined, has: ReadonlyArray<A>): 
   wanted === undefined || wanted.some((id) => has.includes(id));
 
 /** Whether the filter holds a row: what the memory index applies, as the store's query does. */
-export const holds = (filter: PostFilter) => (row: PostRow): boolean => {
-  const sort = filter.sort ?? "createdDesc";
-  const at = row.scheduledAt === null ? null : DateTime.toEpochMillis(row.scheduledAt);
-  const ranged = filter.from !== undefined || filter.before !== undefined || isByTime(sort);
-  return (
-    (filter.status === undefined || row.status === filter.status) &&
-    (filter.result === undefined || row.result === filter.result) &&
-    anyOf(filter.socialAccountIds, row.socialAccountIds) &&
-    anyOf(filter.tagIds, row.tagIds) &&
-    (filter.queueIds === undefined || (row.queueId !== null && filter.queueIds.includes(row.queueId))) &&
-    (!ranged || at !== null) &&
-    (filter.from === undefined || (at !== null && at >= DateTime.toEpochMillis(filter.from))) &&
-    (filter.before === undefined || (at !== null && at < DateTime.toEpochMillis(filter.before)))
-  );
-};
+export const holds =
+  (filter: PostFilter) =>
+  (row: PostRow): boolean => {
+    const sort = filter.sort ?? "createdDesc";
+    const at = row.scheduledAt === null ? null : DateTime.toEpochMillis(row.scheduledAt);
+    const ranged = filter.from !== undefined || filter.before !== undefined || isByTime(sort);
+    return (
+      (filter.status === undefined || row.status === filter.status) &&
+      (filter.result === undefined || row.result === filter.result) &&
+      anyOf(filter.socialAccountIds, row.socialAccountIds) &&
+      anyOf(filter.tagIds, row.tagIds) &&
+      (filter.queueIds === undefined ||
+        (row.queueId !== null && filter.queueIds.includes(row.queueId))) &&
+      (!ranged || at !== null) &&
+      (filter.from === undefined || (at !== null && at >= DateTime.toEpochMillis(filter.from))) &&
+      (filter.before === undefined || (at !== null && at < DateTime.toEpochMillis(filter.before)))
+    );
+  };
 
 /** The order of a sort, then by id the same way. */
-export const ordered = (sort: Sort) => (a: PostRow, b: PostRow): number => {
-  const sign = isAscending(sort) ? 1 : -1;
-  const byAt = instantOf(a, sort) - instantOf(b, sort);
-  return sign * (byAt !== 0 ? byAt : a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0);
-};
+export const ordered =
+  (sort: Sort) =>
+  (a: PostRow, b: PostRow): number => {
+    const sign = isAscending(sort) ? 1 : -1;
+    const byAt = instantOf(a, sort) - instantOf(b, sort);
+    return sign * (byAt !== 0 ? byAt : a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0);
+  };
 
 /** Whether a row comes after where a page ended, in that page's order. */
-export const comesAfter = (end: PageEnd) => (row: PostRow): boolean => {
-  const at = instantOf(row, end.sort);
-  const later = isAscending(end.sort)
-    ? at > end.at || (at === end.at && row.postId > end.id)
-    : at < end.at || (at === end.at && row.postId < end.id);
-  return later;
-};
+export const comesAfter =
+  (end: PageEnd) =>
+  (row: PostRow): boolean => {
+    const at = instantOf(row, end.sort);
+    const later = isAscending(end.sort)
+      ? at > end.at || (at === end.at && row.postId > end.id)
+      : at < end.at || (at === end.at && row.postId < end.id);
+    return later;
+  };
 
 /** An index in memory, for stories and tests. */
 export const memoryPostIndex = () => {
@@ -188,7 +214,10 @@ export const memoryPostIndex = () => {
     insert: (row, kept) =>
       Effect.sync(() => {
         if (rows.has(row.postId)) return;
-        rows.set(row.postId, { ...row, socialAccountIds: kept.map((target) => target.socialAccountId) });
+        rows.set(row.postId, {
+          ...row,
+          socialAccountIds: kept.map((target) => target.socialAccountId),
+        });
         targets.set(row.postId, kept);
       }),
     update: (postId, { targets: moved, ...change }) =>
@@ -198,7 +227,9 @@ export const memoryPostIndex = () => {
         rows.set(postId, {
           ...row,
           ...change,
-          ...(moved === undefined ? {} : { socialAccountIds: moved.map((target) => target.socialAccountId) }),
+          ...(moved === undefined
+            ? {}
+            : { socialAccountIds: moved.map((target) => target.socialAccountId) }),
         });
         if (moved !== undefined) targets.set(postId, moved);
       }),
@@ -208,7 +239,10 @@ export const memoryPostIndex = () => {
         if (row === undefined) return;
         const left = (targets.get(postId) ?? []).filter((target) => target.targetId !== targetId);
         targets.set(postId, left);
-        rows.set(postId, { ...row, socialAccountIds: left.map((target) => target.socialAccountId) });
+        rows.set(postId, {
+          ...row,
+          socialAccountIds: left.map((target) => target.socialAccountId),
+        });
       }),
     remove: (postId) =>
       Effect.sync(() => {
@@ -224,7 +258,10 @@ export const memoryPostIndex = () => {
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: comesAfter }));
         const entries = found.slice(0, page.take);
         const last = entries.at(-1);
-        return { entries, cursor: found.length > page.take && last !== undefined ? cursorOf(last, sort) : null };
+        return {
+          entries,
+          cursor: found.length > page.take && last !== undefined ? cursorOf(last, sort) : null,
+        };
       }),
     waiting: (range, take) =>
       Effect.sync(() => {
@@ -232,7 +269,8 @@ export const memoryPostIndex = () => {
           .filter(waitsWithin(range))
           .sort(
             (a, b) =>
-              DateTime.toEpochMillis(a.scheduledAt ?? a.createdAt) - DateTime.toEpochMillis(b.scheduledAt ?? b.createdAt) ||
+              DateTime.toEpochMillis(a.scheduledAt ?? a.createdAt) -
+                DateTime.toEpochMillis(b.scheduledAt ?? b.createdAt) ||
               (a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0),
           );
         return { total: found.length, entries: found.slice(0, take) };

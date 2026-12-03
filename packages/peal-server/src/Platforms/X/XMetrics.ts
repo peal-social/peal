@@ -1,8 +1,8 @@
-import { maxCount } from "peal-domain-analytics/Metrics";
-import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { maxCount } from "peal-domain-analytics/Metrics";
+import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
@@ -26,7 +26,9 @@ const postId = /^\d{1,20}$/u;
 
 /** A count X gave, as Peal keeps counts: whole, never negative, never above a column's. */
 const countOf = (value: number | undefined): number | null =>
-  value === undefined || !Number.isFinite(value) || value < 0 ? null : Math.min(Math.round(value), maxCount);
+  value === undefined || !Number.isFinite(value) || value < 0
+    ? null
+    : Math.min(Math.round(value), maxCount);
 
 export const xMetrics = (settings: XSettings) =>
   Effect.gen(function* () {
@@ -40,20 +42,26 @@ export const xMetrics = (settings: XSettings) =>
      */
     const read = (call: ReadCall, path: string, query: Readonly<Record<string, string>>) =>
       Effect.gen(function* () {
-        if (!readScopes.every((scope) => call.scopes.includes(scope))) return yield* new Unreadable({ reason: "paused" });
-        const answer = yield* getX(http, settings.api, call.secret.accessToken, path, query).pipe(Effect.mapError(() => new PutOff()));
-        if (answer.status === 401) return yield* isXProblem(answer) ? new TokenRefused() : new PutOff();
+        if (!readScopes.every((scope) => call.scopes.includes(scope)))
+          return yield* Unreadable.make({ reason: "paused" });
+        const answer = yield* getX(http, settings.api, call.secret.accessToken, path, query).pipe(
+          Effect.mapError(() => PutOff.make()),
+        );
+        if (answer.status === 401)
+          return yield* isXProblem(answer) ? TokenRefused.make() : PutOff.make();
         return answer;
       });
 
     const post = (call: ReadCall & { readonly platformPostId: string }) =>
       Effect.gen(function* () {
         if (!postId.test(call.platformPostId)) return { _tag: "Missing" } satisfies PostFound;
-        const answer = yield* read(call, `/2/tweets/${call.platformPostId}`, { "tweet.fields": "public_metrics" });
+        const answer = yield* read(call, `/2/tweets/${call.platformPostId}`, {
+          "tweet.fields": "public_metrics",
+        });
         if (answer.status === 404) return { _tag: "Missing" } satisfies PostFound;
         if (answer.status !== 200) {
           return answer.status >= 500 || [402, 403, 429].includes(answer.status)
-            ? yield* new PutOff()
+            ? yield* PutOff.make()
             : ({ _tag: "Failed" } satisfies PostFound);
         }
         const found = bodyAs(OnePost)(answer);
@@ -70,7 +78,8 @@ export const xMetrics = (settings: XSettings) =>
         const comments = countOf(metrics?.reply_count);
         const shares = countOf(metrics?.repost_count ?? metrics?.retweet_count);
         // A like, reply or repost count left out: not counted this time, rather than counted as zero.
-        if (likes === null || comments === null || shares === null) return { _tag: "Failed" } satisfies PostFound;
+        if (likes === null || comments === null || shares === null)
+          return { _tag: "Failed" } satisfies PostFound;
         const counted: PostFound = {
           _tag: "Counted",
           metrics: {
@@ -90,9 +99,9 @@ export const xMetrics = (settings: XSettings) =>
     const socialAccount = (call: ReadCall) =>
       Effect.gen(function* () {
         const answer = yield* read(call, "/2/users/me", { "user.fields": "public_metrics" });
-        if (answer.status !== 200) return yield* new PutOff();
+        if (answer.status !== 200) return yield* PutOff.make();
         const found = bodyAs(OneUser)(answer);
-        if (Option.isNone(found)) return yield* new PutOff();
+        if (Option.isNone(found)) return yield* PutOff.make();
         const counters = found.value.data.public_metrics;
         return {
           counters: {

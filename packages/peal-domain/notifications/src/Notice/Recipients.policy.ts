@@ -1,9 +1,14 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { Members } from "../Systems/Members.external.ts";
-import { AddressNotice } from "./AddressNotice.command.ts";
 import { Addressing } from "./Addressing.decision.ts";
-import { actorPermissionOf, awaitsReconnect, readerPermissionOf, reconnectPermission } from "./Audience.ts";
+import { AddressNotice } from "./AddressNotice.command.ts";
+import {
+  actorPermissionOf,
+  awaitsReconnect,
+  readerPermissionOf,
+  reconnectPermission,
+} from "./Audience.ts";
 import { NoticeIssued } from "./IssueNotice.command.ts";
 import { Notice } from "./Notice.aggregate.ts";
 
@@ -32,7 +37,7 @@ export const RecipientsLive = Recipients.toLayer(
         permissions: [...new Set([read, act, ...reconnect])],
       });
       yield* addressing.send(
-        new AddressNotice({
+        AddressNotice.make({
           noticeId: source.id,
           members: found
             .filter((member) => member.permissions.includes(read))

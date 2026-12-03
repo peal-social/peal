@@ -23,14 +23,18 @@ export class SetCard extends Domain.View(
       SocialAccountSetRemoved: (s, e) => setFold.SocialAccountSetRemoved(s, e),
     },
   },
-  { description: "A social account set: its name, its social accounts and the options posts take on some. Needs post:read." },
+  {
+    description:
+      "A social account set: its name, its social accounts and the options posts take on some. Needs post:read.",
+  },
 ) {}
 
 /** A member of the set's workspace with post:read; a set removed or never saved is not found. */
 export const SetCardLive = SetCard.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Kept") return yield* new SocialAccountSetNotFound({ setId: request.key.id });
+      if (state === null || state._tag !== "Kept")
+        return yield* SocialAccountSetNotFound.make({ setId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

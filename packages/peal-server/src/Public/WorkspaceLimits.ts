@@ -30,7 +30,12 @@ export class WorkspaceLimits extends Context.Service<
     /** Sets the workspace's limit, or takes it away (`perMinute` null). */
     readonly set: (
       workspaceId: string,
-      change: { readonly perMinute: number | null; readonly reason: string; readonly setBy: string; readonly setAt: Date },
+      change: {
+        readonly perMinute: number | null;
+        readonly reason: string;
+        readonly setBy: string;
+        readonly setAt: Date;
+      },
     ) => Effect.Effect<void>;
     /** Every workspace's own limit, the latest set first. */
     readonly list: Effect.Effect<ReadonlyArray<WorkspaceLimit>>;
@@ -47,6 +52,8 @@ export const MemoryWorkspaceLimits = Layer.sync(WorkspaceLimits, () => {
         if (perMinute === null) limits.delete(workspaceId);
         else limits.set(workspaceId, { workspaceId, perMinute, reason, setBy, setAt });
       }),
-    list: Effect.sync(() => [...limits.values()].toSorted((a, b) => b.setAt.getTime() - a.setAt.getTime())),
+    list: Effect.sync(() =>
+      [...limits.values()].toSorted((a, b) => b.setAt.getTime() - a.setAt.getTime()),
+    ),
   });
 });

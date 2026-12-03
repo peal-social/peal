@@ -17,8 +17,12 @@ export const subjectOf = (content: Content, targets: ReadonlyArray<Destination>)
         text: part.text,
         media: part.media,
         delaySeconds: part.delaySeconds,
-        ...(part.overrides === undefined || part.overrides.length === 0 ? {} : { overrides: part.overrides }),
-        ...(part.altTexts === undefined || part.altTexts.length === 0 ? {} : { altTexts: part.altTexts }),
+        ...(part.overrides === undefined || part.overrides.length === 0
+          ? {}
+          : { overrides: part.overrides }),
+        ...(part.altTexts === undefined || part.altTexts.length === 0
+          ? {}
+          : { altTexts: part.altTexts }),
       })),
       ...(content.poll === undefined ? {} : { poll: content.poll }),
       socialAccounts: targets.map((target) => target.socialAccountId).toSorted(),
@@ -26,8 +30,17 @@ export const subjectOf = (content: Content, targets: ReadonlyArray<Destination>)
         ? {
             options: targets
               .filter((target) => target.options !== undefined)
-              .map((target) => ({ socialAccountId: target.socialAccountId, options: target.options }))
-              .toSorted((a, b) => (a.socialAccountId < b.socialAccountId ? -1 : a.socialAccountId > b.socialAccountId ? 1 : 0)),
+              .map((target) => ({
+                socialAccountId: target.socialAccountId,
+                options: target.options,
+              }))
+              .toSorted((a, b) =>
+                a.socialAccountId < b.socialAccountId
+                  ? -1
+                  : a.socialAccountId > b.socialAccountId
+                    ? 1
+                    : 0,
+              ),
           }
         : {}),
     }),

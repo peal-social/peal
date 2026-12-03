@@ -22,13 +22,31 @@ export class VisitorCommenting extends Domain.Decision(AddVisitorComment, {
     windows: windowsOf(cmd.addressDigest, cmd.linkId, cmd.window),
   }),
   decide: Effect.fn(function* ({ link, post, thread, windows }, cmd, { now }) {
-    const { post: written, name } = yield* admitted(link.state, post.state, windows, cmd, now, "comment");
-    const event = yield* writing(thread.state, cmd.threadId, cmd.postId, written, cmd.anchor, cmd.text, {
-      _tag: "Visitor",
-      linkId: cmd.linkId,
-      name,
-    });
-    return [thread.record(event), ...windows.map((window: (typeof windows)[number]) => window.record(new WriteCounted()))];
+    const { post: written, name } = yield* admitted(
+      link.state,
+      post.state,
+      windows,
+      cmd,
+      now,
+      "comment",
+    );
+    const event = yield* writing(
+      thread.state,
+      cmd.threadId,
+      cmd.postId,
+      written,
+      cmd.anchor,
+      cmd.text,
+      {
+        _tag: "Visitor",
+        linkId: cmd.linkId,
+        name,
+      },
+    );
+    return [
+      thread.record(event),
+      ...windows.map((window: (typeof windows)[number]) => window.record(WriteCounted.make())),
+    ];
   }),
   reply: ({ thread }) => ({ comments: commentsIn(thread) }),
 }) {}

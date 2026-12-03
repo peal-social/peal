@@ -8,9 +8,12 @@ import { InvalidRequest, RateLimited } from "./Errors.ts";
  * the models judge what it may do: this declaration only puts the scheme in
  * the OpenAPI document, so clients generated from it send it.
  */
-export class Authentication extends HttpApiMiddleware.Service<Authentication>()("peal-contract/Authentication", {
-  security: { bearer: HttpApiSecurity.bearer },
-}) {}
+export class Authentication extends HttpApiMiddleware.Service<Authentication>()(
+  "peal-contract/Authentication",
+  {
+    security: { bearer: HttpApiSecurity.bearer },
+  },
+) {}
 
 /**
  * Turns a request the endpoint cannot read (a field missing or of another
@@ -28,4 +31,6 @@ export class RequestValidation extends HttpApiMiddleware.Service<RequestValidati
  * (429) with `Retry-After`; every answer says where the caller stands
  * (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`).
  */
-export class RateLimit extends HttpApiMiddleware.Service<RateLimit>()("peal-contract/RateLimit", { error: RateLimited }) {}
+export class RateLimit extends HttpApiMiddleware.Service<RateLimit>()("peal-contract/RateLimit", {
+  error: RateLimited,
+}) {}

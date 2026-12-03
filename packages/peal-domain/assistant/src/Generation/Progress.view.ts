@@ -7,8 +7,8 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { useAssistant } from "../Permissions.ts";
 import { Ending, Kind } from "./Brief.ts";
-import { Generation } from "./Generation.aggregate.ts";
 import { kindOf } from "./Brief.ts";
+import { Generation } from "./Generation.aggregate.ts";
 
 /** No generation has this id in a workspace the caller may read. */
 export class GenerationNotFound extends Domain.Rejection(
@@ -37,7 +37,12 @@ export class Progress extends Domain.View(
     }),
     initial: { workspaceId: null, kind: null, status: "absent", ending: null },
     evolve: {
-      GenerationRequested: (s, e) => ({ ...s, workspaceId: e.workspaceId, kind: kindOf(e.brief), status: "queued" as const }),
+      GenerationRequested: (s, e) => ({
+        ...s,
+        workspaceId: e.workspaceId,
+        kind: kindOf(e.brief),
+        status: "queued" as const,
+      }),
       GenerationStarted: (s) => (s.status === "queued" ? { ...s, status: "running" as const } : s),
       GenerationEnded: (s, e) => ({ ...s, status: "ended" as const, ending: e.ending }),
     },
@@ -51,7 +56,7 @@ export class Progress extends Domain.View(
 export const ProgressLive = Progress.toLayer(
   Effect.succeed(
     Effect.fn(function* (_request, state) {
-      if (state === null || state.workspaceId === null) return yield* new GenerationNotFound();
+      if (state === null || state.workspaceId === null) return yield* GenerationNotFound.make();
       yield* memberWith(useAssistant, state.workspaceId);
     }),
   ),

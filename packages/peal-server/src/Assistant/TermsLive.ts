@@ -4,10 +4,13 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { claimIdOf } from "peal-domain-assistant/Request/Allowance.external";
-import { CurrentTerms, type Terms as TermsValue } from "peal-domain-assistant/Request/CurrentTerms.context";
-import { Terms } from "peal-domain-assistant/Request/Terms.middleware";
 import { Use } from "peal-domain-assistant/Provider/Catalogue";
+import { claimIdOf } from "peal-domain-assistant/Request/Allowance.external";
+import {
+  CurrentTerms,
+  type Terms as TermsValue,
+} from "peal-domain-assistant/Request/CurrentTerms.context";
+import { Terms } from "peal-domain-assistant/Request/Terms.middleware";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { monthOf } from "peal-domain-billing/Period/Period.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -21,7 +24,8 @@ const Asked = Schema.Struct({
 const askedOf = Schema.decodeUnknownOption(Asked);
 
 /** The meter a use spends on billing's book: images apart, every other request one of text. */
-const meterOf = (use: Use) => (use === "image" ? ("assistantImages" as const) : ("assistantRequests" as const));
+const meterOf = (use: Use) =>
+  use === "image" ? ("assistantImages" as const) : ("assistantRequests" as const);
 
 /**
  * The assistant's `Terms` middleware, as the model documents it: which
@@ -54,11 +58,18 @@ export const TermsLive = Layer.effect(
     const termsOf = (requestId: string, workspaceId: WorkspaceId, use: Use) =>
       Effect.gen(function* () {
         if ((yield* choices.own(workspaceId)).includes(use)) {
-          return { terms: { _tag: "Own", poolId: workspaceId } satisfies TermsValue, claim: Option.none() };
+          return {
+            terms: { _tag: "Own", poolId: workspaceId } satisfies TermsValue,
+            claim: Option.none(),
+          };
         }
-        const served = use === "text" ? models.text : use === "image" ? models.image : Option.none();
+        const served =
+          use === "text" ? models.text : use === "image" ? models.image : Option.none();
         if (Option.isNone(served)) {
-          return { terms: { _tag: "Off", poolId: workspaceId } satisfies TermsValue, claim: Option.none() };
+          return {
+            terms: { _tag: "Off", poolId: workspaceId } satisfies TermsValue,
+            claim: Option.none(),
+          };
         }
         const limits = yield* billing.Limits({ workspaceId, socialAccounts: 0 }).pipe(Effect.orDie);
         if (limits.customerId === null && limits.plan === null) {
@@ -92,23 +103,31 @@ export const TermsLive = Layer.effect(
         const claimId = claimIdOf(requestId);
         const claim = yield* billing.ClaimUsage(book, { commandId: claimId }).pipe(
           Effect.as({ _tag: "Granted" as const, fresh: true }),
-          Effect.catchTag("LimitReached", ({ reason }) => Effect.succeed({ _tag: "Refused" as const, reason })),
+          Effect.catchTag("LimitReached", ({ reason }) =>
+            Effect.succeed({ _tag: "Refused" as const, reason }),
+          ),
           Effect.orDie,
         );
         const metered: TermsValue = { _tag: "Metered", poolId: customerId, claim };
-        return { terms: metered, claim: claim._tag === "Granted" ? Option.some({ book, claimId }) : Option.none() };
+        return {
+          terms: metered,
+          claim: claim._tag === "Granted" ? Option.some({ book, claimId }) : Option.none(),
+        };
       }).pipe(Effect.provide(context));
 
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const asked = askedOf(payload);
-        if (Option.isNone(asked)) return yield* Effect.die(new Error("Terms needs the request's id, workspace and use"));
+        if (Option.isNone(asked))
+          return yield* Effect.die(new Error("Terms needs the request's id, workspace and use"));
         const { requestId, workspaceId, use } = asked.value.input;
         const { terms, claim } = yield* termsOf(requestId, workspaceId, use);
         const exit = yield* Effect.exit(Effect.provideService(effect, CurrentTerms, terms));
         if (Exit.isFailure(exit) && Option.isSome(claim)) {
           const failure = Exit.findErrorOption(exit);
-          const opened = Option.isSome(failure) && (failure.value as { readonly _tag?: string })._tag === "RequestExists";
+          const opened =
+            Option.isSome(failure) &&
+            (failure.value as { readonly _tag?: string })._tag === "RequestExists";
           if (!opened) {
             yield* billing
               .ReturnUsage(claim.value.book, { commandId: `${claim.value.claimId}:return` })

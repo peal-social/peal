@@ -2,10 +2,18 @@ import * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { readMedia, uploadMedia } from "peal-domain-media/Grants";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { approvePosts, createPosts, deletePosts, publishPosts, readPosts, schedulePosts, updatePosts } from "peal-domain-publishing/Permissions";
+import {
+  approvePosts,
+  createPosts,
+  deletePosts,
+  publishPosts,
+  readPosts,
+  schedulePosts,
+  updatePosts,
+} from "peal-domain-publishing/Permissions";
 import type { Actor } from "peal-domain-shared/Actor";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import type { Permission } from "peal-domain-shared/Permission";
@@ -46,7 +54,11 @@ const answeringSession = (holds: ReadonlyArray<Permission>, reads: ReadonlyArray
           session(
             Effect.gen(function* () {
               const actor = yield* CurrentActor;
-              return yield* Effect.provideService(effect, CurrentActor, widened(holds, reads)(actor));
+              return yield* Effect.provideService(
+                effect,
+                CurrentActor,
+                widened(holds, reads)(actor),
+              );
             }),
             options,
           ),
@@ -54,19 +66,26 @@ const answeringSession = (holds: ReadonlyArray<Permission>, reads: ReadonlyArray
   );
 
 /** Publishing, as a post command's answer is read: `post:read`, for a caller who may change posts. */
-export class PostAnswers extends Context.Service<PostAnswers, Domain.Api.ClientOf<typeof PublishingApi>>()("Peal/Public/PostAnswers") {}
+export class PostAnswers extends Context.Service<
+  PostAnswers,
+  Domain.Api.ClientOf<typeof PublishingApi>
+>()("Peal/Public/PostAnswers") {}
 
 /** Media, as an upload's answer is read: `media:read`, for a caller who may upload. */
-export class MediaAnswers extends Context.Service<MediaAnswers, Domain.Api.ClientOf<typeof MediaApi>>()("Peal/Public/MediaAnswers") {}
+export class MediaAnswers extends Context.Service<
+  MediaAnswers,
+  Domain.Api.ClientOf<typeof MediaApi>
+>()("Peal/Public/MediaAnswers") {}
 
 /**
  * The social accounts, as a command's answer is read, or a lookup's
  * account: `social-accounts:read`, for a caller who may connect accounts or
  * write posts.
  */
-export class SocialAccountAnswers extends Context.Service<SocialAccountAnswers, Domain.Api.ClientOf<typeof SocialAccountsApi>>()(
-  "Peal/Public/SocialAccountAnswers",
-) {}
+export class SocialAccountAnswers extends Context.Service<
+  SocialAccountAnswers,
+  Domain.Api.ClientOf<typeof SocialAccountsApi>
+>()("Peal/Public/SocialAccountAnswers") {}
 
 /**
  * Each answering client over its model's host, served in process by that
@@ -79,7 +98,10 @@ export const postAnswers = <P, E, R>(publishing: Layer.Layer<P, E, R>) =>
     Layer.provide(
       Layer.merge(
         publishing,
-        answeringSession([createPosts, schedulePosts, updatePosts, deletePosts, publishPosts, approvePosts], [readPosts]).pipe(Layer.provide(publishing)),
+        answeringSession(
+          [createPosts, schedulePosts, updatePosts, deletePosts, publishPosts, approvePosts],
+          [readPosts],
+        ).pipe(Layer.provide(publishing)),
       ),
     ),
   );
@@ -87,13 +109,20 @@ export const postAnswers = <P, E, R>(publishing: Layer.Layer<P, E, R>) =>
 export const mediaAnswers = <P, E, R>(media: Layer.Layer<P, E, R>) =>
   Layer.effect(MediaAnswers, MediaApi.client).pipe(
     Layer.provide(Domain.protocolInProcess(MediaApi)),
-    Layer.provide(Layer.merge(media, answeringSession([uploadMedia], [readMedia]).pipe(Layer.provide(media)))),
+    Layer.provide(
+      Layer.merge(media, answeringSession([uploadMedia], [readMedia]).pipe(Layer.provide(media))),
+    ),
   );
 
 export const socialAccountAnswers = <P, E, R>(socialAccounts: Layer.Layer<P, E, R>) =>
   Layer.effect(SocialAccountAnswers, SocialAccountsApi.client).pipe(
     Layer.provide(Domain.protocolInProcess(SocialAccountsApi)),
     Layer.provide(
-      Layer.merge(socialAccounts, answeringSession([connectSocialAccounts, createPosts], [readSocialAccounts]).pipe(Layer.provide(socialAccounts))),
+      Layer.merge(
+        socialAccounts,
+        answeringSession([connectSocialAccounts, createPosts], [readSocialAccounts]).pipe(
+          Layer.provide(socialAccounts),
+        ),
+      ),
     ),
   );

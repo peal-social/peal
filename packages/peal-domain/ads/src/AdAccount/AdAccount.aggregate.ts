@@ -10,7 +10,12 @@ import { networkOf } from "../Network.ts";
 import { TimeZone } from "../TimeZone.ts";
 import { AccountStatus } from "./AccountStatus.ts";
 import { AdAccountId, networkAccountOf, workspaceOf } from "./AdAccount.id.ts";
-import { AdAccountConnected, AccountName, AdsUnavailable, ConnectAdAccount } from "./ConnectAdAccount.command.ts";
+import {
+  AdAccountConnected,
+  AccountName,
+  AdsUnavailable,
+  ConnectAdAccount,
+} from "./ConnectAdAccount.command.ts";
 import { ConnectionId } from "./Connection.id.ts";
 import { AdAccountDisconnected } from "./DisconnectAdAccount.command.ts";
 import { AccountFactsRecorded, RecordAccountFacts } from "./RecordAccountFacts.command.ts";
@@ -53,10 +58,10 @@ export class AdAccount extends Domain.Aggregate(
     decide: {
       ConnectAdAccount: Effect.fn(function* (s, cmd) {
         const network = networkOf(networkAccountOf(cmd.adAccountId));
-        if (!reads(yield* CurrentModes, network)) return yield* new AdsUnavailable({ network });
+        if (!reads(yield* CurrentModes, network)) return yield* AdsUnavailable.make({ network });
         if (s._tag === "Connected" && s.connectionId === cmd.connectionId) return [];
         return [
-          new AdAccountConnected({
+          AdAccountConnected.make({
             workspaceId: workspaceOf(cmd.adAccountId),
             connectionId: cmd.connectionId,
             connectedBy: cmd.connectedBy,
@@ -69,7 +74,7 @@ export class AdAccount extends Domain.Aggregate(
       }),
       RecordAccountFacts: (s, cmd) =>
         s._tag === "Connected" && (s.name !== cmd.name || s.status !== cmd.status)
-          ? [new AccountFactsRecorded({ name: cmd.name, status: cmd.status })]
+          ? [AccountFactsRecorded.make({ name: cmd.name, status: cmd.status })]
           : [],
     },
     evolve: {
@@ -83,10 +88,13 @@ export class AdAccount extends Domain.Aggregate(
         timeZone: e.timeZone,
         status: e.status,
       }),
-      AccountFactsRecorded: (s, e) => (s._tag === "Connected" ? { ...s, name: e.name, status: e.status } : s),
-      AdAccountDisconnected: (_, e) => ({ _tag: "Disconnected" as const, workspaceId: e.workspaceId }),
+      AccountFactsRecorded: (s, e) =>
+        s._tag === "Connected" ? { ...s, name: e.name, status: e.status } : s,
+      AdAccountDisconnected: (_, e) => ({
+        _tag: "Disconnected" as const,
+        workspaceId: e.workspaceId,
+      }),
     },
   },
   { description: "An ad account connected to one workspace, as its network last described it." },
 ) {}
-

@@ -12,7 +12,8 @@ const codeOf = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String })
 const reasonOf = (error: unknown): Dns.DnsErrorReason => {
   const code = Option.match(codeOf(error), { onNone: () => "", onSome: (failure) => failure.code });
   if (code === "ENOTFOUND" || code === "ENODATA" || code === "EAI_NONAME") return "NotFound";
-  if (code === "ETIMEOUT" || code === "EAI_AGAIN") return code === "EAI_AGAIN" ? "Temporary" : "Timeout";
+  if (code === "ETIMEOUT" || code === "EAI_AGAIN")
+    return code === "EAI_AGAIN" ? "Temporary" : "Timeout";
   if (code === "EBADNAME") return "BadName";
   if (code === "ECONNREFUSED" || code === "EREFUSED") return "Refused";
   if (code === "ESERVFAIL") return "ServerFailure";
@@ -35,10 +36,13 @@ export const SystemDns = Layer.succeed(
             verbatim: true,
             family: family === "IPv4" ? 4 : family === "IPv6" ? 6 : 0,
           }),
-        catch: (cause) => new Dns.DnsError({ reason: reasonOf(cause), method: "lookup", hostname: host, cause }),
+        catch: (cause) =>
+          new Dns.DnsError({ reason: reasonOf(cause), method: "lookup", hostname: host, cause }),
       }).pipe(
         Effect.map((answers) =>
-          answers.flatMap(({ address }) => Option.toArray(Result.getSuccess(NetAddress.ipFromString(address)))),
+          answers.flatMap(({ address }) =>
+            NetAddress.ipFromString(address).pipe(Result.getSuccess, Option.toArray),
+          ),
         ),
       ),
   }),

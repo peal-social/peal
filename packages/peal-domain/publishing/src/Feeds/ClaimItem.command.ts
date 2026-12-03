@@ -12,6 +12,13 @@ import { ItemKey } from "./Item.id.ts";
  */
 export class ClaimItem extends Domain.Command(
   "ClaimItem",
-  { input: { feedId: FeedId, itemKey: ItemKey }, events: [ItemClaimed, ItemAbandoned], reply: { go: Schema.Boolean } },
-  { description: "Claims a feed's item before its post is made, or answers that it is not to be made." },
+  {
+    input: { feedId: FeedId, itemKey: ItemKey },
+    events: [ItemClaimed, ItemAbandoned],
+    reply: { go: Schema.Boolean },
+  },
+  {
+    description:
+      "Claims a feed's item before its post is made, or answers that it is not to be made.",
+  },
 ) {}

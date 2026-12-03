@@ -1,13 +1,13 @@
+import * as Layer from "effect/Layer";
 import { Blogs, BlogsHandlers } from "peal-domain-blogs/Blogs.model";
 import { grants } from "peal-domain-blogs/Grants";
 import { InternalApi as BlogsInternalApi } from "peal-domain-blogs/InternalApi.api";
 import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
-import * as Layer from "effect/Layer";
+import { PlatformCallsLive } from "../Platforms/Calls.ts";
 import { ArticleReaderSlot, fillArticles } from "./ArticleReader.ts";
 import { ClearanceLive } from "./ClearanceLive.ts";
 import { ArticleHoldsLive, MediaLive } from "./MediaLive.ts";
 import { PlanLive, PlanStandingLive } from "./PlanLive.ts";
-import { PlatformCallsLive } from "../Platforms/Calls.ts";
 import { SiteGateLive, SiteLive } from "./SiteLive.ts";
 import { SitesLive } from "./SitesLive.ts";
 import { WorkspaceApprovalsLive } from "./WorkspaceApprovals.ts";
@@ -77,8 +77,9 @@ export const hostBlogs = <P, EP, RP, S, ES, RS, M, EM, RM, Pub, EPub, RPub>(part
       Layer.provide(ArticleReaderSlot),
     ),
   );
-  const clients = Layer.mergeAll(BlogsInternalApi.layerClientInProcess, BlogsApi.layerClientInProcess).pipe(
-    Layer.provide(blogs),
-  );
+  const clients = Layer.mergeAll(
+    BlogsInternalApi.layerClientInProcess,
+    BlogsApi.layerClientInProcess,
+  ).pipe(Layer.provide(blogs));
   return { blogs, clients, apis: blogsApis, grants };
 };

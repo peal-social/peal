@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { pageCursor } from "peal-domain-shared/PageCursor";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AdAccountId } from "../AdAccount/AdAccount.id.ts";
@@ -40,13 +41,16 @@ export interface BoostChange {
 /** Where a page ends, newest first: the last boost's request time, then its id. */
 const PageEnd = Schema.Struct({ requestedAt: Schema.Number, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
-const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+const PageCursor = pageCursor(PageEnd);
 
 export const cursorOf = (row: BoostRow): string =>
-  Schema.encodeSync(PageCursor)({ requestedAt: DateTime.toEpochMillis(row.requestedAt), id: row.boostId });
+  PageCursor.encode({
+    requestedAt: DateTime.toEpochMillis(row.requestedAt),
+    id: row.boostId,
+  });
 
 /** Where the next page starts; none for a string that is no cursor of this list. */
-export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /**
  * The boosts outside the model: the `BoostLedger` projection writes it, the
@@ -79,7 +83,10 @@ const newestFirst = (a: BoostRow, b: BoostRow): number =>
 export const MemoryBoostIndex = Layer.sync(BoostIndex, () => {
   const rows = new Map<string, BoostRow>();
   return BoostIndex.of({
-    insert: (row) => Effect.sync(() => void (rows.has(row.boostId) ? undefined : rows.set(row.boostId, row))),
+    insert: (row) =>
+      Effect.sync(() => {
+        if (!rows.has(row.boostId)) rows.set(row.boostId, row);
+      }),
     update: (boostId, change) =>
       Effect.sync(() => {
         const row = rows.get(boostId);
@@ -108,7 +115,10 @@ export const MemoryBoostIndex = Layer.sync(BoostIndex, () => {
           .sort(newestFirst);
         const entries = all.slice(0, page.take);
         const last = entries.at(-1);
-        return { entries, cursor: all.length > page.take && last !== undefined ? cursorOf(last) : null };
+        return {
+          entries,
+          cursor: all.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
       }),
   });
 });

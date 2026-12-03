@@ -30,5 +30,8 @@ export type Holdings = typeof Holdings.Type;
 export class ReadHoldings extends Domain.Command(
   "ReadHoldings",
   { input: { endpointId: EndpointId }, events: [], reply: Holdings.fields },
-  { description: "Reads the handles of what an endpoint holds of the vault, at its current version." },
+  {
+    description:
+      "Reads the handles of what an endpoint holds of the vault, at its current version.",
+  },
 ) {}

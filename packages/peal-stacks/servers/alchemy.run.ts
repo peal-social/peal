@@ -29,7 +29,9 @@ export default Servers.make(
     const { stage } = yield* Alchemy.Stack;
     if (!isServerStage(stage)) {
       return yield* Effect.die(
-        new Error(`The Servers stack has the stages ${serverStages.join(" and ")}, not "${stage}": pass --stage.`),
+        new Error(
+          `The Servers stack has the stages ${serverStages.join(" and ")}, not "${stage}": pass --stage.`,
+        ),
       );
     }
     return yield* servers(serverSettings[stage]);

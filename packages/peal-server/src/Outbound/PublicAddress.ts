@@ -1,7 +1,7 @@
-import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as IpNetwork from "effect/net/IpNetwork";
 import * as NetAddress from "effect/net/NetAddress";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 
 // Special-purpose ranges that are not public unicast, beyond what
 // NetAddress classifies itself (loopback, link-local, RFC 1918, multicast,

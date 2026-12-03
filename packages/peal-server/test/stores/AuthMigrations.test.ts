@@ -31,32 +31,45 @@ const authTables = [
   "auth.verification",
 ];
 
-describe.skipIf(databaseUrl === "")(`Better Auth's tables${databaseUrl === "" ? ` (${databaseMissing})` : ""}`, () => {
-  it.effect("the server's migration chain makes them, once, in the auth schema, whoever starts first; a later start changes nothing", () =>
-    Effect.gen(function* () {
-      const database = `peal_auth_migrations_${unique()}`;
-      const admin = yield* SQL.Postgres({ url: Effect.succeed(Redacted.make(databaseUrl)) });
-      yield* admin.unsafe(`CREATE DATABASE "${database}"`);
-      const url = Effect.succeed(urlOf(database));
-      // Each call opens a pool of its own, as each process would.
-      yield* Effect.all([1, 2, 3].map(() => migrate(url)), { concurrency: "unbounded" });
-      const fresh = yield* SQL.Postgres({ url });
-      const tablesOf = fresh<{ readonly name: string }>`
+describe.skipIf(databaseUrl === "")(
+  `Better Auth's tables${databaseUrl === "" ? ` (${databaseMissing})` : ""}`,
+  () => {
+    it.effect(
+      "the server's migration chain makes them, once, in the auth schema, whoever starts first; a later start changes nothing",
+      () =>
+        Effect.gen(function* () {
+          const database = `peal_auth_migrations_${unique()}`;
+          const admin = yield* SQL.Postgres({ url: Effect.succeed(Redacted.make(databaseUrl)) });
+          yield* admin.unsafe(`CREATE DATABASE "${database}"`);
+          const url = Effect.succeed(urlOf(database));
+          // Each call opens a pool of its own, as each process would.
+          yield* Effect.forEach([1, 2, 3], () => migrate(url), { concurrency: "unbounded" });
+          const fresh = yield* SQL.Postgres({ url });
+          const tablesOf = fresh<{ readonly name: string }>`
         SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
         WHERE table_schema = 'auth' ORDER BY 1`;
-      const tables = (yield* tablesOf).map((row) => row.name);
-      assert.deepStrictEqual(tables, authTables);
-      yield* migrate(url);
-      assert.deepStrictEqual((yield* tablesOf).map((row) => row.name), tables);
-    }).pipe(
-      Effect.ensuring(
-        Effect.gen(function* () {
-          const admin = yield* SQL.Postgres({ url: Effect.succeed(Redacted.make(databaseUrl)) });
-          const rows = yield* admin<{ readonly datname: string }>`SELECT datname FROM pg_database WHERE datname LIKE 'peal_auth_migrations_%'`;
-          for (const row of rows) yield* admin.unsafe(`DROP DATABASE "${row.datname}" WITH (FORCE)`);
-        }).pipe(Effect.scoped, Effect.orDie),
-      ),
-      Effect.scoped,
-    ),
-  );
-});
+          const tables = (yield* tablesOf).map((row) => row.name);
+          assert.deepStrictEqual(tables, authTables);
+          yield* migrate(url);
+          assert.deepStrictEqual(
+            (yield* tablesOf).map((row) => row.name),
+            tables,
+          );
+        }).pipe(
+          Effect.ensuring(
+            Effect.gen(function* () {
+              const admin = yield* SQL.Postgres({
+                url: Effect.succeed(Redacted.make(databaseUrl)),
+              });
+              const rows = yield* admin<{
+                readonly datname: string;
+              }>`SELECT datname FROM pg_database WHERE datname LIKE 'peal_auth_migrations_%'`;
+              for (const row of rows)
+                yield* admin.unsafe(`DROP DATABASE "${row.datname}" WITH (FORCE)`);
+            }).pipe(Effect.scoped, Effect.orDie),
+          ),
+          Effect.scoped,
+        ),
+    );
+  },
+);

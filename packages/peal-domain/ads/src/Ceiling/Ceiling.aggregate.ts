@@ -52,5 +52,8 @@ export class Ceiling extends Domain.Aggregate(
       CommitmentsOnlyGoDown: commitmentsOnlyGoDown,
     },
   },
-  { description: "An ad account's monthly ceiling at its network, and what each boost commits against it." },
+  {
+    description:
+      "An ad account's monthly ceiling at its network, and what each boost commits against it.",
+  },
 ) {}

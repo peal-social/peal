@@ -29,12 +29,13 @@ export class Connection extends Domain.Decision(ConnectAccount, {
     if (claim.state._tag === "Held") {
       return claim.state.accountId === cmd.accountId
         ? []
-        : yield* new AlreadyConnected({ accountId: claim.state.accountId });
+        : yield* AlreadyConnected.make({ accountId: claim.state.accountId });
     }
-    if (account.state._tag !== "Absent") return yield* new AccountIdTaken({ accountId: cmd.accountId });
+    if (account.state._tag !== "Absent")
+      return yield* AccountIdTaken.make({ accountId: cmd.accountId });
     return [
       account.record(
-        new AccountRequested({
+        AccountRequested.make({
           workspaceId: cmd.workspaceId,
           platform: cmd.platform,
           login: cmd.login,
@@ -42,9 +43,21 @@ export class Connection extends Domain.Decision(ConnectAccount, {
           platformAccountId: cmd.platformAccountId,
         }),
       ),
-      account.record(new ProfileReceived({ handle: cmd.handle, displayName: cmd.displayName, avatarUrl: cmd.avatarUrl })),
-      account.record(new TokenIssued({ generation: cmd.generation, lifetime: cmd.lifetime, scopes: cmd.scopes })),
-      claim.record(new ClaimTaken({ accountId: account.id })),
+      account.record(
+        ProfileReceived.make({
+          handle: cmd.handle,
+          displayName: cmd.displayName,
+          avatarUrl: cmd.avatarUrl,
+        }),
+      ),
+      account.record(
+        TokenIssued.make({
+          generation: cmd.generation,
+          lifetime: cmd.lifetime,
+          scopes: cmd.scopes,
+        }),
+      ),
+      claim.record(ClaimTaken.make({ accountId: account.id })),
     ];
   }),
   // A connection that commits leaves the claim held; free is never answered.
@@ -52,6 +65,7 @@ export class Connection extends Domain.Decision(ConnectAccount, {
   transitions: {
     /** A claim held by one account is never handed to another by a connection. */
     AClaimStaysWithItsAccount: ({ before, after }) =>
-      before.claim._tag !== "Held" || (after.claim._tag === "Held" && after.claim.accountId === before.claim.accountId),
+      before.claim._tag !== "Held" ||
+      (after.claim._tag === "Held" && after.claim.accountId === before.claim.accountId),
   },
 }) {}

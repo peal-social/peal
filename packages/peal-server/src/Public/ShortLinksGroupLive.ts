@@ -1,25 +1,27 @@
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { InvalidCursor, InvalidDateRange, ShortLinkNotFound } from "peal-contract/Errors";
+import { PublicApi } from "peal-contract/PublicApi";
+import { defaultShortLinkPageSize, type ShortLinkView } from "peal-contract/ShortLinksGroup";
 import { type CalendarDay, calendarDayOf, instantOf } from "peal-domain-shared/CalendarDay";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { type ClickRange, clickRangeOf, daysIn } from "peal-domain-short-links/Clicks/ClickRange";
 import type { ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
 import { codeLength, ShortCode } from "peal-domain-short-links/Link/Link.id";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { ShortLinkBase, shortUrlOf } from "../ShortLinks/ShortLinkBase.ts";
-import * as Layer from "effect/Layer";
 import { answer, atSurface, workspaceOf } from "./Domain.ts";
 import { PublicMiddlewareLive } from "./Middleware.ts";
-import { InvalidCursor, InvalidDateRange, ShortLinkNotFound } from "peal-contract/Errors";
-import { PublicApi } from "peal-contract/PublicApi";
-import { defaultShortLinkPageSize, type ShortLinkView } from "peal-contract/ShortLinksGroup";
 
 const invalidRange = ({ maxDays }: { readonly maxDays: number }) =>
-  new InvalidDateRange({ message: `The range of days ends before it starts, or spans more than ${maxDays} days.` });
+  InvalidDateRange.make({
+    message: `The range of days ends before it starts, or spans more than ${maxDays} days.`,
+  });
 
 const rangeAsked = (query: { readonly from?: CalendarDay; readonly to?: CalendarDay }) =>
   DateTime.now.pipe(
@@ -37,7 +39,10 @@ const rangeAsked = (query: { readonly from?: CalendarDay; readonly to?: Calendar
     Effect.mapError(invalidRange),
   );
 
-const periodOf = (range: ClickRange) => ({ from: calendarDayOf(range.from), to: calendarDayOf(range.to) });
+const periodOf = (range: ClickRange) => ({
+  from: calendarDayOf(range.from),
+  to: calendarDayOf(range.to),
+});
 
 /**
  * The links group: each handler calls the short-links Api in process with the
@@ -55,7 +60,8 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
       byDefault,
       shortLength: Option.getOrNull(Option.map(base, (url) => url.href.length + codeLength)),
     });
-    const shortUrl = (code: string) => Option.getOrNull(Option.map(base, (url) => shortUrlOf(url, code)));
+    const shortUrl = (code: string) =>
+      Option.getOrNull(Option.map(base, (url) => shortUrlOf(url, code)));
     const linkView = (row: Omit<ListedLink, "clicks">, clicks: number): ShortLinkView => ({
       socialAccountId: row.socialAccountId,
       clicks,
@@ -74,7 +80,9 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
         "status",
         Effect.fn(function* ({ headers, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const state = yield* links.Default.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(answer({}));
+          const state = yield* links.Default.get(workspaceId, {
+            headers: atSurface("api", request.headers),
+          }).pipe(answer({}));
           return statusOf(state?.byDefault ?? false);
         }),
       )
@@ -100,7 +108,9 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
           const page = yield* links
             .List(
               {
-                ...(query.socialAccountId === undefined ? {} : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
+                ...(query.socialAccountId === undefined
+                  ? {}
+                  : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
                 ...(query.postId === undefined ? {} : { postId: PostId.make(query.postId) }),
                 ...(query.from === undefined ? {} : { from: query.from }),
                 ...(query.to === undefined ? {} : { to: query.to }),
@@ -122,13 +132,13 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
       .handle(
         "get",
         Effect.fn(function* ({ params, query, request }) {
-          const code = yield* Schema.decodeUnknownEffect(ShortCode)(params.code).pipe(
-            Effect.mapError(() => new ShortLinkNotFound({ code: "short_link_not_found" })),
+          const code = yield* Schema.decodeEffect(ShortCode)(params.code).pipe(
+            Effect.mapError(() => ShortLinkNotFound.make({ code: "short_link_not_found" })),
           );
           const range = yield* rangeAsked(query);
-          const link = yield* links.Clicks.get(code, { headers: atSurface("api", request.headers) }).pipe(
-            answer({ LinkNotFound: ShortLinkNotFound }),
-          );
+          const link = yield* links.Clicks.get(code, {
+            headers: atSurface("api", request.headers),
+          }).pipe(answer({ LinkNotFound: ShortLinkNotFound }));
           if (
             link === null ||
             link.workspaceId === null ||
@@ -139,7 +149,7 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
             link.destination === null ||
             link.createdAt === null
           ) {
-            return yield* new ShortLinkNotFound({ code: "short_link_not_found" });
+            return yield* ShortLinkNotFound.make({ code: "short_link_not_found" });
           }
           const days = Array.from({ length: daysIn(range) }, (_, index) => {
             const day = calendarDayOf(DateTime.add(range.from, { days: index }));

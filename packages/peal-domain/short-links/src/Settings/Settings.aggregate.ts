@@ -19,7 +19,7 @@ export class Settings extends Domain.Aggregate(
         yield* memberWith("organization:update", cmd.workspaceId);
         return s.byDefault === cmd.byDefault
           ? []
-          : [new DefaultChosen({ byDefault: cmd.byDefault })];
+          : [DefaultChosen.make({ byDefault: cmd.byDefault })];
       }),
     },
     evolve: {

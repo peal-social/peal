@@ -14,7 +14,10 @@ export class HoldTaken extends Domain.Event("HoldTaken", { holdId: Schema.String
 export class RemovalUnderWay extends Domain.Rejection(
   "RemovalUnderWay",
   {},
-  { httpApiStatus: 409, description: "The post is being deleted from a platform: it cannot be held." },
+  {
+    httpApiStatus: 409,
+    description: "The post is being deleted from a platform: it cannot be held.",
+  },
 ) {}
 
 /**
@@ -25,7 +28,10 @@ export class RemovalUnderWay extends Domain.Rejection(
 export class EditUnderWay extends Domain.Rejection(
   "EditUnderWay",
   {},
-  { httpApiStatus: 409, description: "The post is being edited on a platform: it cannot be held until the edit ends." },
+  {
+    httpApiStatus: 409,
+    description: "The post is being edited on a platform: it cannot be held until the edit ends.",
+  },
 ) {}
 
 /**

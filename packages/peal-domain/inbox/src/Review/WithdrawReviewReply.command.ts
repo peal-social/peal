@@ -5,8 +5,12 @@ import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import {
+  ReviewNotFound,
+  ReviewReplyPending,
+  ReviewReplyUnavailable,
+} from "./ReplyToReview.command.ts";
 import { ReviewId } from "./Review.id.ts";
-import { ReviewNotFound, ReviewReplyPending, ReviewReplyUnavailable } from "./ReplyToReview.command.ts";
 import { ReviewLookup } from "./ReviewLookup.middleware.ts";
 
 /**
@@ -31,7 +35,13 @@ export class WithdrawReviewReply extends Domain.Command(
     middleware: [Session, Audited, ReviewLookup],
     input: { reviewId: ReviewId },
     events: [WithdrawalRequested],
-    rejects: [MissingPermission, PersonRequired, ReviewNotFound, ReviewReplyUnavailable, ReviewReplyPending],
+    rejects: [
+      MissingPermission,
+      PersonRequired,
+      ReviewNotFound,
+      ReviewReplyUnavailable,
+      ReviewReplyPending,
+    ],
   },
   {
     description:

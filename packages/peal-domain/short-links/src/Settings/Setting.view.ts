@@ -19,5 +19,8 @@ export class Setting extends Domain.View(
       DefaultChosen: (_, e) => ({ byDefault: e.byDefault }),
     },
   },
-  { description: "Whether a workspace's new posts shorten their links unless they say, read in process." },
+  {
+    description:
+      "Whether a workspace's new posts shorten their links unless they say, read in process.",
+  },
 ) {}

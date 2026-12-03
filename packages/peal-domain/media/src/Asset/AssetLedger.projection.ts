@@ -15,7 +15,15 @@ export class AssetLedger extends Domain.Projection(
   {
     from: [Asset],
     key: Asset,
-    on: [UploadCreated, AiGeneratedMarked, UploadStored, AssetReady, UploadRejected, UploadExpired, AssetDeleted],
+    on: [
+      UploadCreated,
+      AiGeneratedMarked,
+      UploadStored,
+      AssetReady,
+      UploadRejected,
+      UploadExpired,
+      AssetDeleted,
+    ],
   },
   { description: "Every workspace's files and where each stands, for the list." },
 ) {}

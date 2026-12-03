@@ -15,7 +15,10 @@ import { MessageWritten } from "./SendMessage.command.ts";
 export class MessageDispatch extends Domain.Policy(
   "MessageDispatch",
   { from: Conversation, on: [MessageWritten] },
-  { description: "Starts sending each message written, and arms the hour after which an unstarted one fails." },
+  {
+    description:
+      "Starts sending each message written, and arms the hour after which an unstarted one fails.",
+  },
 ) {}
 
 export const MessageDispatchLive = MessageDispatch.toLayer(
@@ -23,11 +26,17 @@ export const MessageDispatchLive = MessageDispatch.toLayer(
     const conversations = yield* Conversation;
     const deliveries = yield* MessageDelivery;
     return Effect.fn(function* ({ source, event }) {
-      yield* deliveries.start(event.messageId, { conversationId: source.id, messageId: event.messageId });
-      yield* conversations.schedule(new HandOverMessage({ conversationId: source.id, messageId: event.messageId }), {
-        after: strandedAfter,
-        commandId: `handover:${event.messageId}`,
+      yield* deliveries.start(event.messageId, {
+        conversationId: source.id,
+        messageId: event.messageId,
       });
+      yield* conversations.schedule(
+        HandOverMessage.make({ conversationId: source.id, messageId: event.messageId }),
+        {
+          after: strandedAfter,
+          commandId: `handover:${event.messageId}`,
+        },
+      );
     });
   }),
 );

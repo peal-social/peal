@@ -1,8 +1,8 @@
 import type * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ImportKey } from "./Import.id.ts";
 import type { ImportAccepted } from "./ImportPosts.command.ts";
 import { RowRejection, type RowRefused, type RowSent } from "./RecordRow.command.ts";
@@ -53,7 +53,8 @@ export const progressFold = {
     outcomes: [],
     done: e.rows === 0,
   }),
-  RowSent: (s: Progress, e: RowSent): Progress => recorded(s, { _tag: "Sent", row: e.row, postId: e.postId }),
+  RowSent: (s: Progress, e: RowSent): Progress =>
+    recorded(s, { _tag: "Sent", row: e.row, postId: e.postId }),
   RowRefused: (s: Progress, e: RowRefused): Progress =>
     recorded(s, { _tag: "Refused", row: e.row, postId: e.postId, rejection: e.rejection }),
 };

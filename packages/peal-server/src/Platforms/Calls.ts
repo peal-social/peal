@@ -1,13 +1,14 @@
-import type { AccessState } from "peal-domain-social-accounts/Account/Access.view";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { type Lost, Gate, type NotTaken } from "peal-domain-social-accounts/Gate";
-import { Generation } from "peal-domain-social-accounts/Token/Generation";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { AccessState } from "peal-domain-social-accounts/Account/Access.view";
+import { type Lost, Gate, type NotTaken } from "peal-domain-social-accounts/Gate";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { type OpenSet, TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { type AnyAdapter, type Grant, makesPosts, type PlatformAdapter } from "./Adapter.ts";
 import { TokenRefused } from "./Refusal/TokenRefused.ts";
@@ -71,7 +72,7 @@ export class PlatformCalls extends Context.Service<
   }
 >()("Peal/Platforms/PlatformCalls") {}
 
-const isTokenRefused = (error: unknown): boolean => error instanceof TokenRefused;
+const isTokenRefused = (error: unknown): boolean => Schema.is(TokenRefused)(error);
 
 export const PlatformCallsLive = Layer.effect(
   PlatformCalls,
@@ -91,22 +92,41 @@ export const PlatformCallsLive = Layer.effect(
         })
         .pipe(Effect.asVoid, Effect.orDie);
 
-    const reject = (socialAccountId: SocialAccountId, generation: number, cause: "tokenRefused" | "renewalRefused") =>
+    const reject = (
+      socialAccountId: SocialAccountId,
+      generation: number,
+      cause: "tokenRefused" | "renewalRefused",
+    ) =>
       socialAccounts
-        .RejectToken({ accountId: socialAccountId, generation: Generation.make(generation), cause, issuedAt: null })
-        .pipe(Effect.asVoid, Effect.orDie, Effect.andThen(Effect.fail(new Unusable({ reason: "reconnectNeeded" }))));
+        .RejectToken({
+          accountId: socialAccountId,
+          generation: Generation.make(generation),
+          cause,
+          issuedAt: null,
+        })
+        .pipe(
+          Effect.asVoid,
+          Effect.orDie,
+          Effect.andThen(Effect.fail(Unusable.make({ reason: "reconnectNeeded" }))),
+        );
 
     /** Renews `set`, saves it and records it; a refusal rejects the set. */
-    const renewed = (adapter: Pick<AnyAdapter, "renew">, socialAccountId: SocialAccountId, set: OpenSet) =>
+    const renewed = (
+      adapter: Pick<AnyAdapter, "renew">,
+      socialAccountId: SocialAccountId,
+      set: OpenSet,
+    ) =>
       renewAndSave(adapter, socialAccountId, set).pipe(
         Effect.provideService(TokenVault, vault),
         Effect.tap((saved) => recordRenewal(socialAccountId, saved)),
-        Effect.catchTag("TokenRefused", () => reject(socialAccountId, set.generation, "renewalRefused")),
-        // A member signed in meanwhile: their set is the one to use, and their sign-in records it.
-        Effect.catchTag("NewerSignIn", () => Effect.void),
+        Effect.catchTags({
+          TokenRefused: () => reject(socialAccountId, set.generation, "renewalRefused"),
+          // A member signed in meanwhile: their set is the one to use, and their sign-in records it.
+          NewerSignIn: () => Effect.void,
+        }),
         Effect.flatMap(() => vault.current(socialAccountId)),
         Effect.flatMap((next) =>
-          Option.isSome(next) ? Effect.succeed(next.value) : Effect.fail(new Unusable({ reason: "noToken" })),
+          Effect.fromOption(next, () => Unusable.make({ reason: "noToken" })),
         ),
       );
 
@@ -126,15 +146,18 @@ export const PlatformCallsLive = Layer.effect(
       gate.serial(
         socialAccountId,
         Effect.gen(function* () {
-          const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(Effect.orDie);
-          if (access?._tag === "Pending") return yield* new Unusable({ reason: "pending" });
-          if (access === null || access._tag !== "Connected") return yield* new Unusable({ reason: "disconnected" });
-          if (access.disabled) return yield* new Unusable({ reason: "disabled" });
-          if (access.reconnectNeeded) return yield* new Unusable({ reason: "reconnectNeeded" });
+          const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
+            Effect.orDie,
+          );
+          if (access?._tag === "Pending") return yield* Unusable.make({ reason: "pending" });
+          if (access === null || access._tag !== "Connected")
+            return yield* Unusable.make({ reason: "disconnected" });
+          if (access.disabled) return yield* Unusable.make({ reason: "disabled" });
+          if (access.reconnectNeeded) return yield* Unusable.make({ reason: "reconnectNeeded" });
           const adapter = adapters.of(access.platform);
           const use = yield* call(adapter, access);
           const current = yield* vault.current(socialAccountId);
-          if (Option.isNone(current)) return yield* new Unusable({ reason: "noToken" });
+          if (Option.isNone(current)) return yield* Unusable.make({ reason: "noToken" });
           let set = current.value;
           if (adapter?.renew !== undefined && isRunningOut(set, yield* DateTime.now)) {
             set = yield* renewed(adapter, socialAccountId, set);
@@ -144,7 +167,8 @@ export const PlatformCallsLive = Layer.effect(
           if (first._tag === "Success") return first.success;
           if (!refused(first.failure)) return yield* Effect.fail(first.failure);
           // Refused once: renew, and try once more with the new set.
-          if (adapter?.renew === undefined) return yield* reject(socialAccountId, set.generation, "tokenRefused");
+          if (adapter?.renew === undefined)
+            return yield* reject(socialAccountId, set.generation, "tokenRefused");
           const again = yield* renewed(adapter, socialAccountId, set);
           const second = yield* use(grantOf(again)).pipe(Effect.result);
           if (second._tag === "Success") return second.success;
@@ -162,7 +186,7 @@ export const PlatformCallsLive = Layer.effect(
           socialAccountId,
           (adapter) =>
             adapter === undefined || !makesPosts(adapter)
-              ? Effect.fail(new Unusable({ reason: "noAdapter" }))
+              ? Effect.fail(Unusable.make({ reason: "noAdapter" }))
               : Effect.succeed((grant: Grant) => use(adapter, grant)),
           isTokenRefused,
         ),
@@ -170,7 +194,12 @@ export const PlatformCallsLive = Layer.effect(
         socialAccountId: SocialAccountId,
         use: (grant: Grant, access: Connected) => Effect.Effect<A, E>,
         refused: (error: E) => boolean,
-      ) => turn<A, E>(socialAccountId, (_, access) => Effect.succeed((grant: Grant) => use(grant, access)), refused),
+      ) =>
+        turn<A, E>(
+          socialAccountId,
+          (_, access) => Effect.succeed((grant: Grant) => use(grant, access)),
+          refused,
+        ),
     });
   }),
 );

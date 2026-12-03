@@ -7,7 +7,16 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import type { CallRefusal, File, Grant, Outcome, PlatformAdapter, PublishCall, Reached, Renewed } from "../Adapter.ts";
+import type {
+  CallRefusal,
+  File,
+  Grant,
+  Outcome,
+  PlatformAdapter,
+  PublishCall,
+  Reached,
+  Renewed,
+} from "../Adapter.ts";
 import { CallNotes, notesDown } from "../CallNotes.ts";
 import { bodyAs, form, json, outage, unanswered, unknownOutcome } from "../Exchange.ts";
 import { chunksOf, MediaFiles } from "../MediaFiles.ts";
@@ -57,7 +66,8 @@ const block = 16;
 export const encryptedSizeOf = (byteSize: number) => byteSize - (byteSize % block) + block;
 
 /** How many parts a file goes in, cut every `partSize` bytes of its encryption. */
-export const partCountOf = (byteSize: number, partSize: number) => Math.ceil(encryptedSizeOf(byteSize) / partSize);
+export const partCountOf = (byteSize: number, partSize: number) =>
+  Math.ceil(encryptedSizeOf(byteSize) / partSize);
 
 // The one file a Spotlight takes: "Video should be in .mp4 format".
 const videoType = "video/mp4";
@@ -86,16 +96,12 @@ const Profile = Schema.Struct({
   public_profile: Schema.optionalKey(
     Schema.Struct({
       id: Schema.String,
-      display_name: Schema.optionalKey(Schema.NullOr(Schema.String)),
-      snap_user_name: Schema.optionalKey(Schema.NullOr(Schema.String)),
-      logo_urls: Schema.optionalKey(
-        Schema.NullOr(
-          Schema.Struct({
-            manage_profile_logo_url: Schema.optionalKey(Schema.NullOr(Schema.String)),
-            original_logo_url: Schema.optionalKey(Schema.NullOr(Schema.String)),
-          }),
-        ),
-      ),
+      display_name: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+      snap_user_name: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+      logo_urls: Schema.Struct({
+        manage_profile_logo_url: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+        original_logo_url: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+      }).pipe(Schema.NullOr, Schema.optionalKey),
     }),
   ),
 });
@@ -105,7 +111,10 @@ const CreatedMedia = Schema.Struct({
   add_path: Schema.NonEmptyString,
   finalize_path: Schema.NonEmptyString,
 });
-const Spotlight = Schema.Struct({ request_status: Schema.String, spotlight_id: Schema.optionalKey(Schema.String) });
+const Spotlight = Schema.Struct({
+  request_status: Schema.String,
+  spotlight_id: Schema.optionalKey(Schema.String),
+});
 
 // The Spotlight's step, noted before it goes (stored: never rename).
 const spotlightNote = "spotlight";
@@ -118,15 +127,25 @@ const nonBlank = (text: string | null | undefined) => {
 };
 
 const oauthErrorOf = (answer: PlatformAnswer) =>
-  Option.flatMap(bodyAs(OAuthError)(answer), ({ error }) => (error === "" ? Option.none() : Option.some(error)));
+  Option.flatMap(bodyAs(OAuthError)(answer), ({ error }) =>
+    error === "" ? Option.none() : Option.some(error),
+  );
 
 const encoder = new TextEncoder();
 
 /** A multipart form with its fields and, if any, one file. */
-const multipart = (fields: ReadonlyArray<readonly [string, string]>, file: { readonly name: string; readonly bytes: Uint8Array } | null) => {
+const multipart = (
+  fields: ReadonlyArray<readonly [string, string]>,
+  file: { readonly name: string; readonly bytes: Uint8Array } | null,
+) => {
   const boundary = `peal-${randomBytes(12).toString("hex")}`;
   const head = encoder.encode(
-    fields.map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join("") +
+    fields
+      .map(
+        ([name, value]) =>
+          `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+      )
+      .join("") +
       (file === null
         ? ""
         : `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\nContent-Type: application/octet-stream\r\n\r\n`),
@@ -137,7 +156,13 @@ const multipart = (fields: ReadonlyArray<readonly [string, string]>, file: { rea
   body.set(head, 0);
   body.set(fileBytes, head.byteLength);
   body.set(tail, head.byteLength + fileBytes.byteLength);
-  return { body, headers: { "content-type": `multipart/form-data; boundary=${boundary}`, accept: "application/json" } };
+  return {
+    body,
+    headers: {
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+      accept: "application/json",
+    },
+  };
 };
 
 export const snapchatAdapter = (settings: SnapchatSettings) =>
@@ -147,13 +172,18 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
     const notes = yield* CallNotes;
     const partSize = settings.partSize ?? snapchatPartSize;
     const tokenUrl = new URL(tokenPath, settings.accounts);
-    const clientFields = () => ({ client_id: settings.clientId, client_secret: Redacted.value(settings.clientSecret) });
+    const clientFields = () => ({
+      client_id: settings.clientId,
+      client_secret: Redacted.value(settings.clientSecret),
+    });
 
     const lifetimeOf = (token: Token, at: DateTime.Utc) => ({
       _tag: "Renewable" as const,
       expiresAt: DateTime.addDuration(
         at,
-        token.expires_in !== undefined && token.expires_in > 0 ? Duration.seconds(token.expires_in) : Duration.hours(1),
+        token.expires_in !== undefined && token.expires_in > 0
+          ? Duration.seconds(token.expires_in)
+          : Duration.hours(1),
       ),
       renewAt: DateTime.addDuration(at, keepAlive),
     });
@@ -164,7 +194,13 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
 
     // --- Signing in -------------------------------------------------------
 
-    const start = ({ state, redirectUri }: { readonly state: string; readonly redirectUri: string }) =>
+    const start = ({
+      state,
+      redirectUri,
+    }: {
+      readonly state: string;
+      readonly redirectUri: string;
+    }) =>
       Effect.sync(() => {
         const url = new URL(authorizePath, settings.accounts);
         url.search = new URLSearchParams({
@@ -179,7 +215,9 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
       });
 
     const downOr = (answer: PlatformAnswer) =>
-      outage(answer, Date.now()) === null ? new SignInRefused({ reason: "failed" }) : new Unavailable({ code: `http${answer.status}` });
+      outage(answer, Date.now()) === null
+        ? SignInRefused.make({ reason: "failed" })
+        : Unavailable.make({ code: `http${answer.status}` });
 
     /**
      * The profile of the account that signed in (`my_profile`), its own:
@@ -196,27 +234,34 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
             body: null,
           })
           .pipe(Effect.mapError(unanswered));
-        if (answer.status >= 500 || answer.status === 429) return yield* new Unavailable({ code: `http${answer.status}` });
-        if (answer.status === 401) return yield* new SignInRefused({ reason: "failed" });
+        if (answer.status >= 500 || answer.status === 429)
+          return yield* Unavailable.make({ code: `http${answer.status}` });
+        if (answer.status === 401) return yield* SignInRefused.make({ reason: "failed" });
         if (answer.status === 403) {
-          yield* Effect.logError("Snap refused Peal's client for the Public Profile API: is SNAPCHAT_CLIENT_ID allowlisted?");
-          return yield* new SignInRefused({ reason: "failed" });
+          yield* Effect.logError(
+            "Snap refused Peal's client for the Public Profile API: is SNAPCHAT_CLIENT_ID allowlisted?",
+          );
+          return yield* SignInRefused.make({ reason: "failed" });
         }
         const envelope = envelopeOf(answer);
-        if (answer.status === 404 || (Option.isSome(envelope) && !succeeded(envelope.value))) return [];
-        if (Option.isNone(envelope) || answer.status < 200 || answer.status >= 300) return yield* new SignInRefused({ reason: "failed" });
+        if (answer.status === 404 || (Option.isSome(envelope) && !succeeded(envelope.value)))
+          return [];
+        if (Option.isNone(envelope) || answer.status < 200 || answer.status >= 300)
+          return yield* SignInRefused.make({ reason: "failed" });
         const read = bodyAs(Profile)(answer);
-        if (Option.isNone(read)) return yield* new SignInRefused({ reason: "failed" });
+        if (Option.isNone(read)) return yield* SignInRefused.make({ reason: "failed" });
         const profile = read.value.public_profile;
         if (profile === undefined) return [];
-        if (!isProfileId(profile.id)) return yield* new SignInRefused({ reason: "failed" });
+        if (!isProfileId(profile.id)) return yield* SignInRefused.make({ reason: "failed" });
         const displayName = nonBlank(profile.display_name);
         const username = nonBlank(profile.snap_user_name);
         const reached: Reached = {
           platformAccountId: profile.id,
           handle: username !== null ? `@${username}` : (displayName ?? "Snapchat profile"),
           displayName,
-          avatarUrl: nonBlank(profile.logo_urls?.manage_profile_logo_url) ?? nonBlank(profile.logo_urls?.original_logo_url),
+          avatarUrl:
+            nonBlank(profile.logo_urls?.manage_profile_logo_url) ??
+            nonBlank(profile.logo_urls?.original_logo_url),
           secret: { ...secret, account: { id: profile.id, server: null } },
           lifetime: lifetimeOf(token, at),
           scopes: scopesOf(token),
@@ -224,19 +269,44 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
         return [reached];
       });
 
-    const complete = ({ code, redirectUri }: { readonly code: string; readonly redirectUri: string }) =>
+    const complete = ({
+      code,
+      redirectUri,
+    }: {
+      readonly code: string;
+      readonly redirectUri: string;
+    }) =>
       Effect.gen(function* () {
         const at = yield* DateTime.now;
         const answer = yield* http
-          .send({ url: tokenUrl, method: "POST", ...form({ ...clientFields(), code, grant_type: "authorization_code", redirect_uri: redirectUri }) })
+          .send({
+            url: tokenUrl,
+            method: "POST",
+            ...form({
+              ...clientFields(),
+              code,
+              grant_type: "authorization_code",
+              redirect_uri: redirectUri,
+            }),
+          })
           .pipe(Effect.mapError(unanswered));
         if (answer.status >= 500 || answer.status === 429) return yield* downOr(answer);
         const error = oauthErrorOf(answer);
-        if (Option.isSome(error)) return yield* new SignInRefused({ reason: clientErrors.has(error.value) ? "failed" : "denied" });
-        if (answer.status !== 200) return yield* new SignInRefused({ reason: "failed" });
+        if (Option.isSome(error))
+          return yield* SignInRefused.make({
+            reason: clientErrors.has(error.value) ? "failed" : "denied",
+          });
+        if (answer.status !== 200) return yield* SignInRefused.make({ reason: "failed" });
         const token = bodyAs(Token)(answer);
-        if (Option.isNone(token)) return yield* new SignInRefused({ reason: "failed" });
-        return yield* profileOf({ accessToken: token.value.access_token, refreshToken: token.value.refresh_token ?? null }, token.value, at);
+        if (Option.isNone(token)) return yield* SignInRefused.make({ reason: "failed" });
+        return yield* profileOf(
+          {
+            accessToken: token.value.access_token,
+            refreshToken: token.value.refresh_token ?? null,
+          },
+          token.value,
+          at,
+        );
       });
 
     /**
@@ -248,21 +318,34 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
     const renew = (grant: Grant): Effect.Effect<Renewed, TokenRefused | Unavailable> =>
       Effect.gen(function* () {
         const refreshToken = grant.secret.refreshToken;
-        if (refreshToken === null) return yield* new TokenRefused();
+        if (refreshToken === null) return yield* TokenRefused.make();
         const at = yield* DateTime.now;
         const answer = yield* http
-          .send({ url: tokenUrl, method: "POST", ...form({ ...clientFields(), grant_type: "refresh_token", refresh_token: refreshToken }) })
+          .send({
+            url: tokenUrl,
+            method: "POST",
+            ...form({
+              ...clientFields(),
+              grant_type: "refresh_token",
+              refresh_token: refreshToken,
+            }),
+          })
           .pipe(Effect.mapError(unanswered));
-        if (answer.status >= 500 || answer.status === 429) return yield* new Unavailable({ code: `http${answer.status}` });
+        if (answer.status >= 500 || answer.status === 429)
+          return yield* Unavailable.make({ code: `http${answer.status}` });
         const error = oauthErrorOf(answer);
         if (Option.exists(error, (name) => clientErrors.has(name))) {
-          yield* Effect.logError("Snap refused Peal's client: check SNAPCHAT_CLIENT_ID and SNAPCHAT_CLIENT_SECRET");
-          return yield* new Unavailable({ code: "clientRefused" });
+          yield* Effect.logError(
+            "Snap refused Peal's client: check SNAPCHAT_CLIENT_ID and SNAPCHAT_CLIENT_SECRET",
+          );
+          return yield* Unavailable.make({ code: "clientRefused" });
         }
-        if ((answer.status === 400 || answer.status === 401) && Option.isSome(error)) return yield* new TokenRefused();
-        if (answer.status < 200 || answer.status >= 300 || Option.isSome(error)) return yield* new Unavailable({ code: `http${answer.status}` });
+        if ((answer.status === 400 || answer.status === 401) && Option.isSome(error))
+          return yield* TokenRefused.make();
+        if (answer.status < 200 || answer.status >= 300 || Option.isSome(error))
+          return yield* Unavailable.make({ code: `http${answer.status}` });
         const token = bodyAs(Token)(answer);
-        if (Option.isNone(token)) return yield* new Unavailable({ code: "unreadableAnswer" });
+        if (Option.isNone(token)) return yield* Unavailable.make({ code: "unreadableAnswer" });
         return {
           secret: {
             accessToken: token.value.access_token,
@@ -283,14 +366,26 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
       sent: { readonly body: Uint8Array; readonly headers: Readonly<Record<string, string>> },
       timeout: Duration.Input,
     ) =>
-      http.send({ url, method: "POST", headers: { ...sent.headers, authorization: `Bearer ${secret.accessToken}` }, body: sent.body, timeout });
+      http.send({
+        url,
+        method: "POST",
+        headers: { ...sent.headers, authorization: `Bearer ${secret.accessToken}` },
+        body: sent.body,
+        timeout,
+      });
 
     /** A call before the Spotlight: a success only as a 2xx whose body says SUCCESS. */
-    const acknowledged = (answer: PlatformAnswer, call: SnapchatCall): Effect.Effect<void, CallRefusal> => {
+    const acknowledged = (
+      answer: PlatformAnswer,
+      call: SnapchatCall,
+    ): Effect.Effect<void, CallRefusal> => {
       const ok = answer.status >= 200 && answer.status < 300;
       const envelope = envelopeOf(answer);
-      if (ok && Option.isNone(envelope)) return Effect.fail(new Unavailable({ code: "unreadableAnswer" }));
-      return ok && Option.exists(envelope, succeeded) ? Effect.void : Effect.fail(refusalOf(answer, call, Date.now()));
+      if (ok && Option.isNone(envelope))
+        return Effect.fail(Unavailable.make({ code: "unreadableAnswer" }));
+      return ok && Option.exists(envelope, succeeded)
+        ? Effect.void
+        : Effect.fail(refusalOf(answer, call, Date.now()));
     };
 
     // The address a path Snap answered resolves to, only on the API's
@@ -299,7 +394,9 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
       const url = URL.parse(path, settings.api.href);
       return url !== null &&
         url.origin === settings.api.origin &&
-        url.pathname.toLowerCase().endsWith(`/public_profiles/${profileId}/media/${mediaId}/multipart-upload`.toLowerCase())
+        url.pathname
+          .toLowerCase()
+          .endsWith(`/public_profiles/${profileId}/media/${mediaId}/multipart-upload`.toLowerCase())
         ? url
         : null;
     };
@@ -308,13 +405,17 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
     const videoOf = (call: PublishCall) =>
       Effect.gen(function* () {
         const [attached, ...others] = call.media;
-        if (attached === undefined) return yield* new MediaRefused({ code: "mediaRequired" });
-        if (others.length > 0) return yield* new MediaRefused({ code: "unsupportedType" });
-        const file = yield* files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId });
+        if (attached === undefined) return yield* MediaRefused.make({ code: "mediaRequired" });
+        if (others.length > 0) return yield* MediaRefused.make({ code: "unsupportedType" });
+        const file = yield* files.deliver({
+          workspaceId: call.workspaceId,
+          assetId: attached.assetId,
+        });
         if (file.kind !== "video" || file.contentType !== videoType || file.byteSize <= 0) {
-          return yield* new MediaRefused({ code: "unsupportedType" });
+          return yield* MediaRefused.make({ code: "unsupportedType" });
         }
-        if (partCountOf(file.byteSize, partSize) > maxParts) return yield* new MediaRefused({ code: "tooLarge" });
+        if (partCountOf(file.byteSize, partSize) > maxParts)
+          return yield* MediaRefused.make({ code: "tooLarge" });
         return file;
       });
 
@@ -328,7 +429,13 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
      * for a file of a whole number of parts). One of the process's upload
      * slots is held for the whole file.
      */
-    const uploadParts = (secret: Secret, file: File, key: Uint8Array, iv: Uint8Array, addUrl: URL) =>
+    const uploadParts = (
+      secret: Secret,
+      file: File,
+      key: Uint8Array,
+      iv: Uint8Array,
+      addUrl: URL,
+    ) =>
       Effect.scoped(
         Effect.gen(function* () {
           yield* files.hold(file);
@@ -340,25 +447,46 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
             const start = index * partSize;
             const end = Math.min(start + partSize, file.byteSize);
             const length = last ? sealedSize - start : partSize;
-            const plain = chunksOf(files, file, { start, end }).pipe(Stream.map((bytes) => new Uint8Array(cipher.update(bytes))));
-            const chunks = last ? plain.pipe(Stream.concat(Stream.fromEffect(Effect.sync(() => new Uint8Array(cipher.final()))))) : plain;
+            const plain = chunksOf(files, file, { start, end }).pipe(
+              Stream.map((bytes) => new Uint8Array(cipher.update(bytes))),
+            );
+            const chunks = last
+              ? plain.pipe(
+                  Stream.concat(
+                    Stream.fromEffect(Effect.sync(() => new Uint8Array(cipher.final()))),
+                  ),
+                )
+              : plain;
             const sent = streamedMultipart(
               [
                 { name: "action", value: "ADD" },
                 { name: "part_number", value: String(index + 1) },
               ],
-              { name: "file", fileName: `part-${index + 1}`, contentType: "application/octet-stream", upload: { length, chunks } },
+              {
+                name: "file",
+                fileName: `part-${index + 1}`,
+                contentType: "application/octet-stream",
+                upload: { length, chunks },
+              },
             );
             const answer = yield* http
               .send({
                 url: addUrl,
                 method: "POST",
-                headers: { "content-type": sent.contentType, accept: "application/json", authorization: `Bearer ${secret.accessToken}` },
+                headers: {
+                  "content-type": sent.contentType,
+                  accept: "application/json",
+                  authorization: `Bearer ${secret.accessToken}`,
+                },
                 body: null,
                 stream: sent.upload,
                 timeout: Duration.minutes(10),
               })
-              .pipe(Effect.mapError((failed) => (failed._tag === "NoAnswer" ? unanswered(failed) : failed)));
+              .pipe(
+                Effect.mapError((failed) =>
+                  failed._tag === "NoAnswer" ? unanswered(failed) : failed,
+                ),
+              );
             yield* acknowledged(answer, "upload");
           }
         }),
@@ -368,15 +496,25 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
     const spotlightAnswer = (answer: PlatformAnswer): Effect.Effect<Outcome, CallRefusal> => {
       if (answer.status >= 500) return Effect.succeed({ _tag: "Unknown", reason: "noResponse" });
       const envelope = envelopeOf(answer);
-      if (Option.exists(envelope, (each) => Option.contains(plainCodeOf(each), postingInProgress))) {
+      if (
+        Option.exists(envelope, (each) => Option.contains(plainCodeOf(each), postingInProgress))
+      ) {
         return Effect.succeed({ _tag: "Unknown", reason: "noResponse" });
       }
       if (answer.status >= 200 && answer.status < 300) {
-        if (Option.isSome(envelope) && !succeeded(envelope.value)) return Effect.fail(refusalOf(answer, "spotlight", Date.now()));
+        if (Option.isSome(envelope) && !succeeded(envelope.value))
+          return Effect.fail(refusalOf(answer, "spotlight", Date.now()));
         const read = bodyAs(Spotlight)(answer);
-        const id = Option.isSome(read) && succeeded(read.value) ? (read.value.spotlight_id ?? "").trim() : "";
+        const id =
+          Option.isSome(read) && succeeded(read.value)
+            ? (read.value.spotlight_id ?? "").trim()
+            : "";
         // Published at once while Snap reviews it, without an address: no read gives a Spotlight's.
-        return Effect.succeed(id === "" ? { _tag: "Unknown", reason: "unreadableResponse" } : { _tag: "Live", platformPostId: id, permalink: null });
+        return Effect.succeed(
+          id === ""
+            ? { _tag: "Unknown", reason: "unreadableResponse" }
+            : { _tag: "Live", platformPostId: id, permalink: null },
+        );
       }
       // A bare answer of a server on the way (a 408, a 409, a 502) says nothing of Snap refusing.
       if (Option.isNone(envelope) && ![401, 403, 429].includes(answer.status)) {
@@ -394,13 +532,15 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
      */
     const publish = (call: PublishCall): Effect.Effect<Outcome, CallRefusal> =>
       Effect.gen(function* () {
-        if (call.replyTo !== null) return yield* new ContentRefused({ code: "partsNotSupported" });
+        if (call.replyTo !== null) return yield* ContentRefused.make({ code: "partsNotSupported" });
         const profileId = call.grant.secret.account?.id ?? "";
-        if (!isProfileId(profileId)) return yield* new ContentRefused({ code: "snapchat:invalidProfileId" });
+        if (!isProfileId(profileId))
+          return yield* ContentRefused.make({ code: "snapchat:invalidProfileId" });
         const file = yield* videoOf(call);
         const key = new Uint8Array(randomBytes(32));
         const iv = new Uint8Array(randomBytes(16));
-        const profileUrl = (rest: string) => new URL(`/v1/public_profiles/${profileId}${rest}`, settings.api);
+        const profileUrl = (rest: string) =>
+          new URL(`/v1/public_profiles/${profileId}${rest}`, settings.api);
         const created = yield* send(
           call.grant.secret,
           profileUrl("/media"),
@@ -415,22 +555,39 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
         ).pipe(Effect.mapError(unanswered));
         yield* acknowledged(created, "createMedia");
         const object = bodyAs(CreatedMedia)(created);
-        if (Option.isNone(object)) return yield* new Unavailable({ code: "unreadableAnswer" });
+        if (Option.isNone(object)) return yield* Unavailable.make({ code: "unreadableAnswer" });
         const addUrl = uploadUrlOf(object.value.add_path, profileId, object.value.media_id);
-        const finalizeUrl = uploadUrlOf(object.value.finalize_path, profileId, object.value.media_id);
-        if (addUrl === null || finalizeUrl === null) return yield* new Unavailable({ code: "unexpectedPath" });
-        yield* uploadParts(call.grant.secret, file, key, iv, addUrl);
-        const finished = yield* send(call.grant.secret, finalizeUrl, multipart([["action", "FINALIZE"]], null), Duration.minutes(10)).pipe(
-          Effect.mapError(unanswered),
+        const finalizeUrl = uploadUrlOf(
+          object.value.finalize_path,
+          profileId,
+          object.value.media_id,
         );
+        if (addUrl === null || finalizeUrl === null)
+          return yield* Unavailable.make({ code: "unexpectedPath" });
+        yield* uploadParts(call.grant.secret, file, key, iv, addUrl);
+        const finished = yield* send(
+          call.grant.secret,
+          finalizeUrl,
+          multipart([["action", "FINALIZE"]], null),
+          Duration.minutes(10),
+        ).pipe(Effect.mapError(unanswered));
         yield* acknowledged(finished, "upload");
         // The step that makes the post visible: noted first, so a resume knows it may have gone.
-        yield* notes.note(call.idempotencyKey, spotlightNote).pipe(Effect.mapError(() => notesDown));
-        const locale = call.options !== null && call.options.platform === "snapchat" ? (call.options.locale ?? defaultLocale) : defaultLocale;
+        yield* notes
+          .note(call.idempotencyKey, spotlightNote)
+          .pipe(Effect.mapError(() => notesDown));
+        const locale =
+          call.options !== null && call.options.platform === "snapchat"
+            ? (call.options.locale ?? defaultLocale)
+            : defaultLocale;
         const answer = yield* send(
           call.grant.secret,
           profileUrl("/spotlights"),
-          json({ media_id: object.value.media_id, locale, ...(call.text.trim() === "" ? {} : { description: call.text }) }),
+          json({
+            media_id: object.value.media_id,
+            locale,
+            ...(call.text.trim() === "" ? {} : { description: call.text }),
+          }),
           // A slow answer here is unknown, which a member checks by hand: waited for longer.
           Duration.minutes(2),
         ).pipe(Effect.catchTag("NoAnswer", (noAnswer: NoAnswer) => Effect.succeed(noAnswer)));

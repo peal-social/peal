@@ -49,18 +49,23 @@ const lateAfter = Duration.minutes(5);
 const heartbeatSeconds = 35;
 
 /** What the staff's health page reads of the cluster. Never fails: a read that fails answers what it could not read as empty. */
-export class ClusterHealth extends Context.Service<ClusterHealth, { readonly read: Effect.Effect<ClusterFacts> }>()(
-  "Peal/ClusterHealth",
-) {}
+export class ClusterHealth extends Context.Service<
+  ClusterHealth,
+  { readonly read: Effect.Effect<ClusterFacts> }
+>()("Peal/ClusterHealth") {}
 
 /** No cluster: a server whose models run in memory. */
 export const MemoryClusterHealth = Layer.succeed(
   ClusterHealth,
-  ClusterHealth.of({ read: Effect.succeed({ clustered: false, runners: { healthy: 0, registered: 0 }, work: [] }) }),
+  ClusterHealth.of({
+    read: Effect.succeed({ clustered: false, runners: { healthy: 0, registered: 0 }, work: [] }),
+  }),
 );
 
 const Runners = Schema.Struct({
-  rows: Schema.Tuple([Schema.Struct({ healthy: Schema.NumberFromString, registered: Schema.NumberFromString })]),
+  rows: Schema.Tuple([
+    Schema.Struct({ healthy: Schema.NumberFromString, registered: Schema.NumberFromString }),
+  ]),
 });
 const Work = Schema.Struct({
   rows: Schema.Array(
@@ -87,7 +92,7 @@ export const PostgresClusterHealth = <E, R>(url: Effect.Effect<Redacted.Redacted
       const run = <A>(query: ReturnType<typeof sql>, schema: Schema.Decoder<A>) =>
         db.execute(query).pipe(
           Scope.provide(scope),
-          Effect.flatMap((result) => Schema.decodeUnknownEffect(schema)(result)),
+          Effect.flatMap((result) => Schema.decodeEffect(schema)(result)),
           Effect.option,
         );
       return ClusterHealth.of({
@@ -124,11 +129,20 @@ export const PostgresClusterHealth = <E, R>(url: Effect.Effect<Redacted.Redacted
                   waiting: row.waiting,
                   late: row.late,
                   // A message with no delivery time was due when it was sent; its time is not kept, so none is said.
-                  oldestDueAt: row.oldest_due === null || row.oldest_due === 0 ? null : new Date(row.oldest_due).toISOString(),
+                  oldestDueAt:
+                    row.oldest_due === null || row.oldest_due === 0
+                      ? null
+                      : new Date(row.oldest_due).toISOString(),
                 })),
             }),
           };
-        }).pipe(Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.succeed({ clustered: true, runners: { healthy: 0, registered: 0 }, work: [] }) })),
+        }).pipe(
+          Effect.timeoutOrElse({
+            duration: "3 seconds",
+            orElse: () =>
+              Effect.succeed({ clustered: true, runners: { healthy: 0, registered: 0 }, work: [] }),
+          }),
+        ),
       });
     }),
   );

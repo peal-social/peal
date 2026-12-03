@@ -7,10 +7,7 @@ import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
 import { ProfileStoreLive } from "alchemy/Auth/Profile";
 import * as Interaction from "alchemy/Interaction";
 import * as Plan from "alchemy/Plan";
-import type {
-  ProviderCollectionService,
-  ProviderService,
-} from "alchemy/Provider";
+import type { ProviderCollectionService, ProviderService } from "alchemy/Provider";
 import type { ResourceLike } from "alchemy/Resource";
 import { make as makeStack } from "alchemy/Stack";
 import { Stage } from "alchemy/Stage";
@@ -19,8 +16,8 @@ import type { ResourceState } from "alchemy/State/ResourceState";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Redacted from "effect/Redacted";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 
 /**
  * A resource the program declared, as the engine persisted it once
@@ -42,8 +39,10 @@ export interface RecordingOptions {
 
 /** What a recorded resource answers with: its props and the outputs the program reads. */
 const attributesOf = (options: RecordingOptions, type: string, id: string, props: Props): Props => {
-  if (type === "Axiom.Dataset") return { ...props, id: String(props["name"]), edgeDeploymentUrl: options.edgeUrl };
-  if (type === "Axiom.ApiToken") return { ...props, id: `${id}-id`, token: Redacted.make(`synthetic-${id}-token`) };
+  if (type === "Axiom.Dataset")
+    return { ...props, id: String(props["name"]), edgeDeploymentUrl: options.edgeUrl };
+  if (type === "Axiom.ApiToken")
+    return { ...props, id: `${id}-id`, token: Redacted.make(`synthetic-${id}-token`) };
   return { ...props, id: `${id}-id` };
 };
 
@@ -78,12 +77,9 @@ const toRecorded = (row: ResourceState): Recorded => ({
  */
 export const recordStack = <A, E>(
   program: Effect.Effect<A, E, Axiom.Providers | Stage>,
-  options: { readonly stack: string; readonly stage: string; readonly edgeUrl: string }
+  options: { readonly stack: string; readonly stage: string; readonly edgeUrl: string },
 ) => {
-  const rows: Record<
-    string,
-    Record<string, Record<string, ResourceState>>
-  > = {};
+  const rows: Record<string, Record<string, Record<string, ResourceState>>> = {};
   const providers = Layer.succeed(Axiom.Providers, recordingCollection(options));
 
   return Effect.gen(function* () {
@@ -94,11 +90,9 @@ export const recordStack = <A, E>(
     })(program);
     const output = yield* Plan.make(compiled).pipe(
       Effect.flatMap((plan) => Apply.apply(plan)),
-      Effect.provide(compiled.services)
+      Effect.provide(compiled.services),
     );
-    const recorded = Object.values(
-      rows[options.stack]?.[options.stage] ?? {}
-    ).map(toRecorded);
+    const recorded = Object.values(rows[options.stack]?.[options.stage] ?? {}).map(toRecorded);
 
     return { output, recorded };
   }).pipe(
@@ -117,9 +111,9 @@ export const recordStack = <A, E>(
         PlatformServices,
         FetchHttpClient.layer,
         Layer.provide(ProfileStoreLive, PlatformServices),
-        Layer.provide(CredentialsStoreLive, PlatformServices)
-      )
+        Layer.provide(CredentialsStoreLive, PlatformServices),
+      ),
     ),
-    Effect.scoped
+    Effect.scoped,
   );
 };

@@ -1,5 +1,13 @@
 import * as Schema from "effect/Schema";
-import { type BilledMeter, Cents, type Meter, type SpendGroup, Units, isBilled, metersOf } from "./Meter.ts";
+import {
+  type BilledMeter,
+  Cents,
+  type Meter,
+  type SpendGroup,
+  Units,
+  isBilled,
+  metersOf,
+} from "./Meter.ts";
 
 // The model takes its prices and limits as data. Peal Cloud's figures are
 // the rate card in `peal-contract/rate-card` and `billing-plans`; the server
@@ -12,7 +20,10 @@ export const MeterTerms = Schema.Struct({
   /** Units included each period without one: past them, the meter pauses. */
   includedWithout: Units,
   /** `cents` for every `per` units past what is included. */
-  price: Schema.Struct({ cents: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), per: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) }),
+  price: Schema.Struct({
+    cents: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    per: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  }),
   /** The spend cap of its group unless the customer sets one, in cents; null where there is none. */
   spendCap: Schema.NullOr(Cents),
   /** Whether the owner confirmed its price. One not confirmed bills nothing past what is included. */
@@ -59,7 +70,12 @@ export const RateCard = Schema.Struct({
   /** The writing assistant's daily requests with a payment method, until its meter replaces them. */
   payingAssistantRequests: Units,
   /** What each legacy plan allows. */
-  legacyPlans: Schema.Struct({ starter: PlanLimits, pro: PlanLimits, business: PlanLimits, agency: PlanLimits }),
+  legacyPlans: Schema.Struct({
+    starter: PlanLimits,
+    pro: PlanLimits,
+    business: PlanLimits,
+    agency: PlanLimits,
+  }),
 });
 export type RateCard = typeof RateCard.Type;
 
@@ -84,7 +100,9 @@ export const chargeOf = (terms: MeterTerms, billed: number): number =>
 
 /** The most units whose price, unrounded, stays within `cents`. */
 export const unitsWithin = (terms: MeterTerms, cents: number): number =>
-  cents <= 0 || terms.price.cents === 0 ? 0 : Math.floor((cents * terms.price.per) / terms.price.cents);
+  cents <= 0 || terms.price.cents === 0
+    ? 0
+    : Math.floor((cents * terms.price.per) / terms.price.cents);
 
 /** A group's spend cap unless the customer set one: its first meter's, else nothing. */
 export const defaultSpendCap = (card: RateCard, group: SpendGroup): number => {
@@ -97,7 +115,14 @@ export const capOffered = (card: RateCard, group: SpendGroup): boolean =>
   metersOf[group].every((meter: BilledMeter) => card.meters[meter].confirmed);
 
 /** A meter counted and never priced: nothing included, nothing billed. */
-const countedOnly: MeterTerms = { included: 0, includedWithout: 0, price: { cents: 0, per: 1 }, spendCap: null, confirmed: false };
+const countedOnly: MeterTerms = {
+  included: 0,
+  includedWithout: 0,
+  price: { cents: 0, per: 1 },
+  spendCap: null,
+  confirmed: false,
+};
 
 /** A meter's terms on the card; `posts`, which is never priced, has the terms of a meter counted only. */
-export const termsOf = (card: RateCard, meter: Meter): MeterTerms => (isBilled(meter) ? card.meters[meter] : countedOnly);
+export const termsOf = (card: RateCard, meter: Meter): MeterTerms =>
+  isBilled(meter) ? card.meters[meter] : countedOnly;

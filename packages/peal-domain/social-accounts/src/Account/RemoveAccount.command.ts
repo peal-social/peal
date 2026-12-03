@@ -14,7 +14,10 @@ import { AccountDisconnected } from "./DisconnectAccount.command.ts";
 export class RemoveAccount extends Domain.Command(
   "RemoveAccount",
   {
-    input: { accountId: SocialAccountId, cause: Schema.Literals(["dataDeletion", "workspaceErased"]) },
+    input: {
+      accountId: SocialAccountId,
+      cause: Schema.Literals(["dataDeletion", "workspaceErased"]),
+    },
     events: [AccountDisconnected],
   },
   {

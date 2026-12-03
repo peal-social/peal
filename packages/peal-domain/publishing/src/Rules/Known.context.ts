@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaType } from "./MediaType.ts";
 import { Login, PlatformName } from "./PlatformName.ts";
 
@@ -11,7 +11,7 @@ export const KnownSocialAccount = Schema.Struct({
   platform: PlatformName,
   login: Schema.NullOr(Login),
   // The name it shows under (the workspace's, its display name, its handle), when known: for a review page.
-  name: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  name: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 });
 export type KnownSocialAccount = typeof KnownSocialAccount.Type;
 

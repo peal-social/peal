@@ -1,13 +1,12 @@
 import * as Dedibox from "@distilled.cloud/scaleway/dedibox_v1";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
-import type { Providers } from "./Providers.ts";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
-import { ServerNotCreated } from "./ServerNotCreated.ts";
-
 import type { Architecture } from "../Stack.ts";
+import type { Providers } from "./Providers.ts";
+import { ServerNotCreated } from "./ServerNotCreated.ts";
 
 export type { Architecture };
 
@@ -58,7 +57,14 @@ export interface ServerLookup {
  *
  * @resource
  */
-export interface Server extends Resource<"Peal.Dedibox.Server", ServerLookup, ServerAttributes, never, Providers, ServerLookup> {}
+export interface Server extends Resource<
+  "Peal.Dedibox.Server",
+  ServerLookup,
+  ServerAttributes,
+  never,
+  Providers,
+  ServerLookup
+> {}
 
 export const Server = Resource<Server>("Peal.Dedibox.Server");
 
@@ -73,9 +79,13 @@ const publicIpv4Of = (server: Dedibox.Server) =>
     .find((ip) => ip.version === "ipv4");
 
 /** A server's attributes, from the hosting company's answer. */
-export const attributesOf = (server: Dedibox.Server, zone: string): ServerAttributes | undefined => {
+export const attributesOf = (
+  server: Dedibox.Server,
+  zone: string,
+): ServerAttributes | undefined => {
   const ip = publicIpv4Of(server);
-  if (server.id === undefined || ip?.address === undefined || ip.ip_id === undefined) return undefined;
+  if (server.id === undefined || ip?.address === undefined || ip.ip_id === undefined)
+    return undefined;
   return {
     serverId: server.id,
     hostname: server.hostname ?? "",

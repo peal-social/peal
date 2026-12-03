@@ -1,7 +1,7 @@
-import { Contracts } from "peal-domain-billing/Contract/Contracts.external";
-import type { ContractFacts } from "peal-domain-billing/Contract/Request";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { Contracts } from "peal-domain-billing/Contract/Contracts.external";
+import type { ContractFacts } from "peal-domain-billing/Contract/Request";
 
 /** A call the memory provider took: its operation and its key. */
 export interface ContractCall {
@@ -43,16 +43,25 @@ export const memoryContracts = (
   const describe = options.describe ?? ((_: string, now: DateTime.Utc) => activeThisMonth(now));
   return Contracts.toLayer(
     Effect.succeed({
-      describe: ({ subscriptionId }) => Effect.map(DateTime.now, (now) => describe(subscriptionId, now)),
-      cancelAt: ({ idempotencyKey }) => Effect.sync(() => void calls.push({ operation: "cancelAt", key: idempotencyKey })).pipe(Effect.as({})),
+      describe: ({ subscriptionId }) =>
+        Effect.map(DateTime.now, (now) => describe(subscriptionId, now)),
+      cancelAt: ({ idempotencyKey }) =>
+        Effect.sync(() => void calls.push({ operation: "cancelAt", key: idempotencyKey })).pipe(
+          Effect.as({}),
+        ),
       credit: ({ idempotencyKey, amount }) =>
         Effect.sync(() => {
-          const made = calls.find(({ operation, key }) => operation === "credit" && key === idempotencyKey);
+          const made = calls.find(
+            ({ operation, key }) => operation === "credit" && key === idempotencyKey,
+          );
           if (made !== undefined) return { credited: made.amount ?? 0 };
           calls.push({ operation: "credit", key: idempotencyKey, amount });
           return { credited: amount };
         }),
-      end: ({ idempotencyKey }) => Effect.sync(() => void calls.push({ operation: "end", key: idempotencyKey })).pipe(Effect.as({})),
+      end: ({ idempotencyKey }) =>
+        Effect.sync(() => void calls.push({ operation: "end", key: idempotencyKey })).pipe(
+          Effect.as({}),
+        ),
     }),
   );
 };

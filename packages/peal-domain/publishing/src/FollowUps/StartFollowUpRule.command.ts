@@ -36,14 +36,20 @@ export class FollowUpRuleExists extends Domain.Rejection(
 export class AlreadyFollowedUp extends Domain.Rejection(
   "AlreadyFollowedUp",
   { ruleId: FollowUpRuleId },
-  { httpApiStatus: 409, description: "Another follow-up rule follows this post or account: stop it first." },
+  {
+    httpApiStatus: 409,
+    description: "Another follow-up rule follows this post or account: stop it first.",
+  },
 ) {}
 
 /** The workspace keeps 100 rules active or paused. */
 export class TooManyRules extends Domain.Rejection(
   "TooManyRules",
   { maximum: Schema.Int },
-  { httpApiStatus: 409, description: "The workspace keeps as many follow-up rules as it may: stop one first." },
+  {
+    httpApiStatus: 409,
+    description: "The workspace keeps as many follow-up rules as it may: stop one first.",
+  },
 ) {}
 
 /** The rule asks for neither a comment nor a repost. */
@@ -63,9 +69,21 @@ export class StartFollowUpRule extends Domain.Command(
   "StartFollowUpRule",
   {
     middleware: [Session, Audited],
-    input: { ruleId: FollowUpRuleId, workspaceId: WorkspaceId, scope: Scope, ...Sends, trigger: Trigger },
+    input: {
+      ruleId: FollowUpRuleId,
+      workspaceId: WorkspaceId,
+      scope: Scope,
+      ...Sends,
+      trigger: Trigger,
+    },
     events: [FollowUpRuleStarted, ScopeTaken, RuleCounted],
-    rejects: [MissingPermission, FollowUpRuleExists, AlreadyFollowedUp, TooManyRules, NothingToFollowUp],
+    rejects: [
+      MissingPermission,
+      FollowUpRuleExists,
+      AlreadyFollowedUp,
+      TooManyRules,
+      NothingToFollowUp,
+    ],
     reply: { status: RuleStatus, approval: RuleApproval },
   },
   {

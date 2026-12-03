@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
-import { PaidPlan } from "../Plan.ts";
 import { SubscriptionStatus } from "../Customer/Subscription.ts";
+import { PaidPlan } from "../Plan.ts";
 
 /**
  * What a customer asks of their contract: to cancel it (Code de la
@@ -39,7 +39,12 @@ export type Refusal = typeof Refusal.Type;
  * (`providerRefused`), or its address was sent as many acknowledgements as
  * a day allows, so its link could not go (`withheld`).
  */
-export const StaffReasonForRequest = Schema.Literals(["unmatched", "unconfirmed", "providerRefused", "withheld"]);
+export const StaffReasonForRequest = Schema.Literals([
+  "unmatched",
+  "unconfirmed",
+  "providerRefused",
+  "withheld",
+]);
 export type StaffReasonForRequest = typeof StaffReasonForRequest.Type;
 
 /**

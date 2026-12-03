@@ -19,7 +19,7 @@ export const EndingLive = Ending.toLayer(
   Effect.gen(function* () {
     const boosts = yield* Boost;
     return Effect.fn(function* ({ source, event }) {
-      yield* boosts.schedule(new CompleteBoost({ boostId: source.id }), {
+      yield* boosts.schedule(CompleteBoost.make({ boostId: source.id }), {
         at: event.order.endsAt,
         commandId: `complete:${source.id}`,
       });

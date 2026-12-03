@@ -5,10 +5,15 @@ import { CommentId } from "./Comment.id.ts";
 import { FailureReason } from "./Reply.ts";
 
 /** The platform did what the member asked: the comment is hidden, shown again, or deleted. */
-export class CommentModerated extends Domain.Event("CommentModerated", { action: ModerationAction }) {}
+export class CommentModerated extends Domain.Event("CommentModerated", {
+  action: ModerationAction,
+}) {}
 
 /** The platform refused, or could not be reached: the comment is as it was. */
-export class ModerationFailed extends Domain.Event("ModerationFailed", { action: ModerationAction, reason: FailureReason }) {}
+export class ModerationFailed extends Domain.Event("ModerationFailed", {
+  action: ModerationAction,
+  reason: FailureReason,
+}) {}
 
 /** How asking the platform ended. */
 export const ModerationOutcome = Schema.Union([
@@ -24,5 +29,8 @@ export class EndModeration extends Domain.Command(
     input: { commentId: CommentId, action: ModerationAction, outcome: ModerationOutcome },
     events: [CommentModerated, ModerationFailed],
   },
-  { description: "Records how the platform answered a request to hide, show again or delete a comment." },
+  {
+    description:
+      "Records how the platform answered a request to hide, show again or delete a comment.",
+  },
 ) {}

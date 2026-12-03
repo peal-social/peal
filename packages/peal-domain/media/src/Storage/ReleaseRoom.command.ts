@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 
 /** A workspace's storage gave back a file's room. `usedAfter` is what it counts without it. */
 export class RoomReleased extends Domain.Event("RoomReleased", {
@@ -22,5 +22,8 @@ export class ReleaseRoom extends Domain.Command(
     input: { workspaceId: WorkspaceId, assetId: MediaAssetId, bytes: Schema.Int },
     events: [RoomReleased],
   },
-  { description: "Gives back the room a refused, expired or deleted file took in its workspace's storage." },
+  {
+    description:
+      "Gives back the room a refused, expired or deleted file took in its workspace's storage.",
+  },
 ) {}

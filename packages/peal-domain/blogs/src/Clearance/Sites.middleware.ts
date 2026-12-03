@@ -12,4 +12,6 @@ import { SiteSocialAccount } from "./SiteSocialAccount.context.ts";
  * otherwise. The decision checks the workspace; the platform is kept with
  * the article, since a social account's platform never changes.
  */
-export class Sites extends RpcMiddleware.Service<Sites, { provides: SiteSocialAccount }>()("Peal/Blogs/Sites") {}
+export class Sites extends RpcMiddleware.Service<Sites, { provides: SiteSocialAccount }>()(
+  "Peal/Blogs/Sites",
+) {}

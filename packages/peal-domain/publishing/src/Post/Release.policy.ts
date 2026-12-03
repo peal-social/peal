@@ -11,10 +11,10 @@ import { FreeSlot } from "../Queue/FreeSlot.command.ts";
 import { Queue } from "../Queue/Queue.aggregate.ts";
 import { PostCancelled } from "./CancelPost.command.ts";
 import { TargetDropped } from "./DropTarget.command.ts";
-import { Post } from "./Post.aggregate.ts";
-import { isDropped } from "./Target.ts";
 import { PostEdited } from "./EditPost.command.ts";
+import { Post } from "./Post.aggregate.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
+import { isDropped } from "./Target.ts";
 import { PostUnscheduled } from "./UnschedulePost.command.ts";
 
 /**
@@ -29,9 +29,21 @@ export class Release extends Domain.Policy(
   "Release",
   {
     from: Post,
-    on: [PostScheduled, ApprovalRequested, PostApproved, PostRejected, PostUnscheduled, PostCancelled, TargetDropped, PostEdited],
+    on: [
+      PostScheduled,
+      ApprovalRequested,
+      PostApproved,
+      PostRejected,
+      PostUnscheduled,
+      PostCancelled,
+      TargetDropped,
+      PostEdited,
+    ],
   },
-  { description: "Gives back the slot and the month a post let go of, and keeps its fingerprints in step." },
+  {
+    description:
+      "Gives back the slot and the month a post let go of, and keeps its fingerprints in step.",
+  },
 ) {}
 
 export const ReleaseLive = Release.toLayer(
@@ -46,7 +58,7 @@ export const ReleaseLive = Release.toLayer(
       if (event._tag === "PostEdited") {
         // A post with a time changed in place no longer goes to these: their fingerprints of it go.
         for (const socialAccountId of event.leftSocialAccounts ?? []) {
-          yield* fingerprints.send(new DropFingerprint({ socialAccountId, postId: source.id }));
+          yield* fingerprints.send(DropFingerprint.make({ socialAccountId, postId: source.id }));
         }
         return;
       }
@@ -54,12 +66,15 @@ export const ReleaseLive = Release.toLayer(
         // A social account taken off the post holds no fingerprint of it.
         const dropped = post.targets.find((target) => target.targetId === event.targetId);
         if (dropped !== undefined) {
-          yield* fingerprints.send(new DropFingerprint({ socialAccountId: dropped.socialAccountId, postId: source.id }));
+          yield* fingerprints.send(
+            DropFingerprint.make({ socialAccountId: dropped.socialAccountId, postId: source.id }),
+          );
         }
         return;
       }
       const { freed } = event;
-      if (freed.slot !== null) yield* queues.send(new FreeSlot({ slotId: freed.slot, postId: source.id }));
+      if (freed.slot !== null)
+        yield* queues.send(FreeSlot.make({ slotId: freed.slot, postId: source.id }));
       if (freed.month !== null) {
         yield* allowance.release({
           claimId: claimIdOf(source.id, freed.month),
@@ -75,10 +90,17 @@ export const ReleaseLive = Release.toLayer(
         if (isDropped(target)) continue;
         if (status._tag !== "Draft" && status._tag !== "Cancelled") {
           yield* fingerprints.send(
-            new KeepFingerprint({ socialAccountId: target.socialAccountId, postId: source.id, digest, at: status.schedule.at }),
+            KeepFingerprint.make({
+              socialAccountId: target.socialAccountId,
+              postId: source.id,
+              digest,
+              at: status.schedule.at,
+            }),
           );
         } else if (status._tag === "Draft" || status._tag === "Cancelled") {
-          yield* fingerprints.send(new DropFingerprint({ socialAccountId: target.socialAccountId, postId: source.id }));
+          yield* fingerprints.send(
+            DropFingerprint.make({ socialAccountId: target.socialAccountId, postId: source.id }),
+          );
         }
       }
     });

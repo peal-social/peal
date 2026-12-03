@@ -16,7 +16,11 @@ export const claimIdOf = (postId: PostId, month: Month): string => `${postId}@${
  * gone), or the queue's next free time when it has none (`next`, as
  * `nextSlotOf` gives it).
  */
-export const monthClaimed = (when: When, now: DateTime.Utc, next: DateTime.Utc | undefined): Month | undefined => {
+export const monthClaimed = (
+  when: When,
+  now: DateTime.Utc,
+  next: DateTime.Utc | undefined,
+): Month | undefined => {
   if (when._tag === "NextSlot") return next === undefined ? undefined : monthOf(next);
   const schedule = scheduleOf(when, now);
   return schedule === undefined ? undefined : monthOf(schedule.at);
@@ -53,10 +57,16 @@ export class Allowance extends Domain.ExternalSystem(
       args: ClaimArgs,
       success: Schema.Union([
         Schema.TaggedStruct("Granted", { month: Month, fresh: Schema.Boolean }),
-        Schema.TaggedStruct("Refused", { month: Month, reason: Schema.Literals(["monthFull", "overPlan"]) }),
+        Schema.TaggedStruct("Refused", {
+          month: Month,
+          reason: Schema.Literals(["monthFull", "overPlan"]),
+        }),
       ]),
     },
     release: { args: ClaimArgs },
   },
-  { description: "Billing's monthly allowance of posts: claimed when a post gets its time, given back when it stops going out." },
+  {
+    description:
+      "Billing's monthly allowance of posts: claimed when a post gets its time, given back when it stops going out.",
+  },
 ) {}

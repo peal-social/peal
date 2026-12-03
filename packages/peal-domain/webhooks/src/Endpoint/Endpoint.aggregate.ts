@@ -10,9 +10,14 @@ import { EndpointId } from "./Endpoint.id.ts";
 import { EndpointNotFound } from "./EndpointNotFound.rejection.ts";
 import { Headers } from "./Headers.ts";
 import { Listing } from "./Listing.ts";
-import { DeliveriesFailing, EndpointDisabled, EndpointFailing, EndpointRecovered } from "./ReportAttempt.command.ts";
-import { RotateSecret, SecretRotated } from "./RotateSecret.command.ts";
 import { type Holdings, ReadHoldings } from "./ReadHoldings.command.ts";
+import {
+  DeliveriesFailing,
+  EndpointDisabled,
+  EndpointFailing,
+  EndpointRecovered,
+} from "./ReportAttempt.command.ts";
+import { RotateSecret, SecretRotated } from "./RotateSecret.command.ts";
 import { heldSecrets, rotated, Secret } from "./Secret.ts";
 import { EndpointUpdated } from "./UpdateEndpoint.command.ts";
 import { originOf } from "./Url.ts";
@@ -42,7 +47,9 @@ export const registeredIn = (
   endpointId: EndpointId,
   workspaceId: WorkspaceId,
 ): Registered | EndpointNotFound =>
-  s._tag === "Registered" && s.workspaceId === workspaceId ? s : new EndpointNotFound({ endpointId });
+  s._tag === "Registered" && s.workspaceId === workspaceId
+    ? s
+    : EndpointNotFound.make({ endpointId });
 
 /**
  * What a decision's reply answers of the endpoint it read: its listing as
@@ -64,9 +71,15 @@ export const holdingsOf = (s: EndpointState): Holdings =>
         setId: s.headers?.setId ?? null,
         origin: originOf(s.listing.url),
       }
-    : { state: s._tag, workspaceId: s._tag === "Deleted" ? s.workspaceId : null, secretIds: [], setId: null, origin: null };
+    : {
+        state: s._tag,
+        workspaceId: s._tag === "Deleted" ? s.workspaceId : null,
+        secretIds: [],
+        setId: null,
+        origin: null,
+      };
 
-const whileRegistered =(s: EndpointState, f: (r: Registered) => Registered): EndpointState =>
+const whileRegistered = (s: EndpointState, f: (r: Registered) => Registered): EndpointState =>
   s._tag === "Registered" ? f(s) : s;
 
 /**
@@ -81,7 +94,15 @@ export class Endpoint extends Domain.Aggregate(
     id: EndpointId,
     state: EndpointState,
     initial: { _tag: "Absent" },
-    events: [EndpointCreated, EndpointUpdated, EndpointDeleted, EndpointFailing, EndpointRecovered, EndpointDisabled, DeliveriesFailing],
+    events: [
+      EndpointCreated,
+      EndpointUpdated,
+      EndpointDeleted,
+      EndpointFailing,
+      EndpointRecovered,
+      EndpointDisabled,
+      DeliveriesFailing,
+    ],
     commands: [RotateSecret, ReadHoldings],
     keyOf: (command) => command.endpointId,
     decide: {
@@ -91,7 +112,7 @@ export class Endpoint extends Domain.Aggregate(
         const endpoint = registeredIn(s, cmd.endpointId, cmd.workspaceId);
         if (endpoint._tag !== "Registered") return yield* endpoint;
         if (endpoint.secret.current === cmd.secretId) return [];
-        return [new SecretRotated({ secret: rotated(endpoint.secret, cmd.secretId, now) })];
+        return [SecretRotated.make({ secret: rotated(endpoint.secret, cmd.secretId, now) })];
       }),
     },
     evolve: {
@@ -105,23 +126,37 @@ export class Endpoint extends Domain.Aggregate(
         noticeDay: null,
       }),
       EndpointUpdated: (s, e) =>
-        whileRegistered(s, (r) => ({ ...r, listing: e.listing, headers: e.headers, failingSince: e.failingSince })),
+        whileRegistered(s, (r) => ({
+          ...r,
+          listing: e.listing,
+          headers: e.headers,
+          failingSince: e.failingSince,
+        })),
       SecretRotated: (s, e) => whileRegistered(s, (r) => ({ ...r, secret: e.secret })),
       EndpointFailing: (s, e) => whileRegistered(s, (r) => ({ ...r, failingSince: e.since })),
       EndpointRecovered: (s) => whileRegistered(s, (r) => ({ ...r, failingSince: null })),
       EndpointDisabled: (s, e) =>
         whileRegistered(s, (r) => ({
           ...r,
-          listing: { ...r.listing, status: { _tag: "Disabled" as const, reason: e.reason, at: e.at }, updatedAt: e.at },
+          listing: {
+            ...r.listing,
+            status: { _tag: "Disabled" as const, reason: e.reason, at: e.at },
+            updatedAt: e.at,
+          },
         })),
       DeliveriesFailing: (s, e) => whileRegistered(s, (r) => ({ ...r, noticeDay: e.day })),
       EndpointDeleted: (_, e) => ({ _tag: "Deleted" as const, workspaceId: e.workspaceId }),
     },
     reply: {
       RotateSecret: (s) =>
-        s._tag === "Registered" ? { endpoint: s.listing, secretIds: heldSecrets(s.secret) } : { endpoint: null, secretIds: [] },
+        s._tag === "Registered"
+          ? { endpoint: s.listing, secretIds: heldSecrets(s.secret) }
+          : { endpoint: null, secretIds: [] },
       ReadHoldings: (s) => holdingsOf(s),
     },
   },
-  { description: "One endpoint: its address, what it hears, its secret's handles and how its attempts have gone." },
+  {
+    description:
+      "One endpoint: its address, what it hears, its secret's handles and how its attempts have gone.",
+  },
 ) {}

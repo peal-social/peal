@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import { NoticeId } from "../Notice/Notice.id.ts";
 import { EmailId } from "./Email.id.ts";
 

@@ -8,17 +8,22 @@ import * as Exit from "effect/Exit";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
 import * as TestConsole from "effect/testing/TestConsole";
+import { peal, rpcPaths } from "peal-cli/Peal";
 import { rpcPaths as servedPaths, servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { Ports } from "../src/Ports.ts";
-import { peal, rpcPaths } from "peal-cli/Peal";
 import { openWorkspace, secretOf } from "./accounts.ts";
 
 // Synthetic ids only. The command line signs in with an API key, as a script does.
 const keys = Effect.gen(function* () {
   const person = yield* openWorkspace("ws-1");
   return {
-    owner: yield* secretOf(person, "ws-1", ["post:read", "organization:update", "analytics:read", "audit-logs:read"]),
+    owner: yield* secretOf(person, "ws-1", [
+      "post:read",
+      "organization:update",
+      "analytics:read",
+      "audit-logs:read",
+    ]),
     viewer: yield* secretOf(person, "ws-1", ["post:read"]),
   };
 });
@@ -38,7 +43,11 @@ const peal$ = (args: ReadonlyArray<string>, key: string) =>
     const server = yield* HttpServer.HttpServer;
     const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
     const exit = yield* Command.runWith(peal, { version: "0.0.0" })(args).pipe(
-      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ PEAL_URL: `http://127.0.0.1:${port}`, PEAL_API_KEY: key }))),
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromUnknown({ PEAL_URL: `http://127.0.0.1:${port}`, PEAL_API_KEY: key }),
+        ),
+      ),
       Effect.exit,
     );
     const out = (yield* TestConsole.logLines).map(String).join("\n");
@@ -50,7 +59,10 @@ describe("peal", () => {
   it.live("peal short-links and peal audit-logs call each domain's Api on the server", () =>
     Effect.gen(function* () {
       const { owner } = yield* keys;
-      const chose = yield* peal$(["short-links", "choose-default", "--workspace-id", "ws-1", "--by-default", "true"], owner);
+      const chose = yield* peal$(
+        ["short-links", "choose-default", "--workspace-id", "ws-1", "--by-default", "true"],
+        owner,
+      );
       assert.isTrue(Exit.isSuccess(chose.exit), chose.err);
       assert.include(chose.out, '"stream": "Settings/ws-1"');
       // The receipt carries the default now in force.
@@ -65,7 +77,11 @@ describe("peal", () => {
 
       // The CLI's own command is in the audit logs, as having come through the Domain protocol.
       let log = yield* peal$(["audit-logs", "list"], owner);
-      for (let tries = 0; tries < 50 && JSON.parse(log.out || "{}").entries?.length !== 1; tries++) {
+      for (
+        let tries = 0;
+        tries < 50 && JSON.parse(log.out || "{}").entries?.length !== 1;
+        tries++
+      ) {
         yield* Effect.sleep("20 millis");
         log = yield* peal$(["audit-logs", "list"], owner);
       }
@@ -82,9 +98,15 @@ describe("peal", () => {
   it.live("a rejection fails the run, with the rejection's JSON on stderr", () =>
     Effect.gen(function* () {
       const { viewer } = yield* keys;
-      const refused = yield* peal$(["short-links", "choose-default", "--workspace-id", "ws-1", "--by-default", "false"], viewer);
+      const refused = yield* peal$(
+        ["short-links", "choose-default", "--workspace-id", "ws-1", "--by-default", "false"],
+        viewer,
+      );
       assert.isTrue(Exit.isFailure(refused.exit));
-      assert.deepStrictEqual(JSON.parse(refused.err), { _tag: "MissingPermission", permission: "organization:update" });
+      assert.deepStrictEqual(JSON.parse(refused.err), {
+        _tag: "MissingPermission",
+        permission: "organization:update",
+      });
       const notOwner = yield* peal$(["audit-logs", "list"], viewer);
       assert.include(notOwner.err, "audit-logs:read");
     }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
@@ -93,7 +115,12 @@ describe("peal", () => {
   it.live("peal publishing, media and social-accounts call their models' Apis on the server", () =>
     Effect.gen(function* () {
       const person = yield* openWorkspace("ws-1");
-      const key = yield* secretOf(person, "ws-1", ["post:read", "post:create", "media:read", "social-accounts:read"]);
+      const key = yield* secretOf(person, "ws-1", [
+        "post:read",
+        "post:create",
+        "media:read",
+        "social-accounts:read",
+      ]);
       const created = yield* peal$(
         [
           "publishing",
@@ -111,11 +138,18 @@ describe("peal", () => {
       );
       assert.isTrue(Exit.isSuccess(created.exit), created.err);
       let listed = yield* peal$(["publishing", "list"], key);
-      for (let tries = 0; tries < 50 && JSON.parse(listed.out || "{}").entries?.length !== 1; tries++) {
+      for (
+        let tries = 0;
+        tries < 50 && JSON.parse(listed.out || "{}").entries?.length !== 1;
+        tries++
+      ) {
         yield* Effect.sleep("20 millis");
         listed = yield* peal$(["publishing", "list"], key);
       }
-      assert.deepInclude(JSON.parse(listed.out).entries[0], { postId: "post-cli", status: "draft" });
+      assert.deepInclude(JSON.parse(listed.out).entries[0], {
+        postId: "post-cli",
+        status: "draft",
+      });
       const files = yield* peal$(["media", "list"], key);
       assert.deepStrictEqual(JSON.parse(files.out), { entries: [], cursor: null });
       const roster = yield* peal$(["social-accounts", "roster", "get", "--key", "ws-1"], key);

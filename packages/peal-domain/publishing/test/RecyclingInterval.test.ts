@@ -28,7 +28,9 @@ describe("due times count from the source's time in its zone", () => {
   it("a time missed is skipped: the next is the first due time after now", () => {
     const anchor = at("2026-11-02T09:00:00Z");
     const weekly = { count: 1, unit: "weeks" } as const;
-    expect(iso(nextDueAfter(weekly, anchor, paris, at("2026-11-25T12:00:00Z")))).toBe("2026-11-30T09:00:00.000Z");
+    expect(iso(nextDueAfter(weekly, anchor, paris, at("2026-11-25T12:00:00Z")))).toBe(
+      "2026-11-30T09:00:00.000Z",
+    );
     expect(iso(nextDueAfter(weekly, anchor, paris, anchor))).toBe("2026-11-09T09:00:00.000Z");
   });
 
@@ -36,8 +38,12 @@ describe("due times count from the source's time in its zone", () => {
     const monday = at("2026-11-30T09:00:00Z");
     expect(isWithinEnding({ count: 3, until: null }, paris, 3, monday)).toBe(true);
     expect(isWithinEnding({ count: 3, until: null }, paris, 4, monday)).toBe(false);
-    expect(isWithinEnding({ count: null, until: { year: 2026, month: 11, day: 30 } }, paris, 9, monday)).toBe(true);
-    expect(isWithinEnding({ count: null, until: { year: 2026, month: 11, day: 29 } }, paris, 9, monday)).toBe(false);
+    expect(
+      isWithinEnding({ count: null, until: { year: 2026, month: 11, day: 30 } }, paris, 9, monday),
+    ).toBe(true);
+    expect(
+      isWithinEnding({ count: null, until: { year: 2026, month: 11, day: 29 } }, paris, 9, monday),
+    ).toBe(false);
     expect(isWithinEnding({ count: null, until: null }, paris, 101, monday)).toBe(false);
   });
 });
@@ -59,13 +65,20 @@ describe("variants take turns with the source's text", () => {
     const mastodon = SocialAccountId.make("social-account-mastodon");
     const content = {
       parts: [
-        { text: "Source", media: [], delaySeconds: 0, overrides: [{ socialAccountId: mastodon, text: "Own", media: [] }] },
+        {
+          text: "Source",
+          media: [],
+          delaySeconds: 0,
+          overrides: [{ socialAccountId: mastodon, text: "Own", media: [] }],
+        },
         { text: "Reply", media: [], delaySeconds: 60 },
       ],
     };
     const said = saying(content as never, { text: "Variant", overrides: [] });
     expect(said.parts[0]?.text).toBe("Variant");
-    expect(said.parts[0]?.overrides).toEqual([{ socialAccountId: mastodon, text: "Variant", media: [] }]);
+    expect(said.parts[0]?.overrides).toEqual([
+      { socialAccountId: mastodon, text: "Variant", media: [] },
+    ]);
     expect(said.parts[1]?.text).toBe("Reply");
   });
 });

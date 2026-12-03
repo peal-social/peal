@@ -25,22 +25,32 @@ export const oauthClientOf = (prefix: string, id = "CLIENT_ID", secret = "CLIENT
   Effect.gen(function* () {
     const idName = `${prefix}_${id}`;
     const secretName = `${prefix}_${secret}`;
-    const clientId = Option.filter(yield* Config.option(Config.String(idName)), (value) => value.trim() !== "");
+    const clientId = Option.filter(
+      yield* Config.option(Config.String(idName)),
+      (value) => value.trim() !== "",
+    );
     const clientSecret = Option.filter(
       yield* Config.option(Config.Redacted(secretName)),
       (value) => Redacted.value(value).trim() !== "",
     );
     if (Option.isSome(clientId) && Option.isSome(clientSecret)) {
-      const client: OAuthClient = { clientId: clientId.value.trim(), clientSecret: clientSecret.value };
+      const client: OAuthClient = {
+        clientId: clientId.value.trim(),
+        clientSecret: clientSecret.value,
+      };
       return client;
     }
     if (Option.isNone(clientId) && Option.isNone(clientSecret)) return null;
-    return yield* Effect.die(new Error(`${Option.isNone(clientId) ? idName : secretName} is missing: set both ${idName} and ${secretName}, or neither`));
+    return yield* Effect.die(
+      new Error(
+        `${Option.isNone(clientId) ? idName : secretName} is missing: set both ${idName} and ${secretName}, or neither`,
+      ),
+    );
   });
 
 /** The `Authorization` header of a confidential client at a token endpoint. */
 export const basicOf = (client: OAuthClient): string =>
-  `Basic ${Buffer.from(`${encodeURIComponent(client.clientId)}:${encodeURIComponent(Redacted.value(client.clientSecret))}`).toString("base64")}`;
+  `Basic ${Buffer.from(`${encodeURIComponent(client.clientId)}:${client.clientSecret.pipe(Redacted.value, encodeURIComponent)}`).toString("base64")}`;
 
 /** A token endpoint's answer (RFC 6749, 5.1). */
 export const TokenAnswer = Schema.Struct({
@@ -59,7 +69,10 @@ export const TokenError = Schema.Struct({ error: Schema.String });
 export const clientErrors: ReadonlySet<string> = new Set(["invalid_client", "unauthorized_client"]);
 
 /** The scopes a token answer granted, split on spaces or commas; what was asked when it lists none. */
-export const scopesOf = (answer: TokenAnswer, asked: ReadonlyArray<string>): ReadonlyArray<string> => {
+export const scopesOf = (
+  answer: TokenAnswer,
+  asked: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
   const listed = (answer.scope ?? "").split(/[\s,]+/u).filter((scope) => scope !== "");
   return listed.length === 0 ? asked : listed;
 };

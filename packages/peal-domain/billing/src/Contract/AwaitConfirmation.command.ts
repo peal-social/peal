@@ -8,7 +8,9 @@ import { ContractRequestId } from "./ContractRequest.id.ts";
  * to the address applies it, until `until`. A stranger who knows the
  * address ends nothing.
  */
-export class ConfirmationAwaited extends Domain.Event("ConfirmationAwaited", { until: Schema.DateTimeUtc }) {}
+export class ConfirmationAwaited extends Domain.Event("ConfirmationAwaited", {
+  until: Schema.DateTimeUtc,
+}) {}
 
 /** Wait for the form's sender to follow the link emailed to them. Sent by the matching; never refused. */
 export class AwaitConfirmation extends Domain.Command(

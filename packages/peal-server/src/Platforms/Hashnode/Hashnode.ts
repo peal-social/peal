@@ -3,8 +3,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { hashnodeSlugOf } from "peal-domain-blogs/Article/SiteRules";
 import type { Content } from "peal-domain-blogs/Article/Content";
+import { hashnodeSlugOf } from "peal-domain-blogs/Article/SiteRules";
 import { BadRequest } from "peal-domain-blogs/Send/BadRequest.rejection";
 import type { Live, Unknown } from "peal-domain-blogs/Send/Call";
 import { MediaRejected } from "peal-domain-blogs/Send/MediaRejected.rejection";
@@ -14,8 +14,24 @@ import { refusalCodes } from "peal-domain-blogs/Send/Retries";
 import { TokenExpired } from "peal-domain-blogs/Send/TokenExpired.rejection";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { articleMarkdown } from "../../Blogs/ArticleMarkdown.ts";
-import type { Granted, Refusal, SiteAdapter, SiteCall, SiteChange } from "../../Blogs/SiteAdapters.ts";
-import { asFind, inWindow, type Search, searched, settledBy, siteFilesOf, unreached, urlsOf, webAddress } from "../../Blogs/SiteExchange.ts";
+import type {
+  Granted,
+  Refusal,
+  SiteAdapter,
+  SiteCall,
+  SiteChange,
+} from "../../Blogs/SiteAdapters.ts";
+import {
+  asFind,
+  inWindow,
+  type Search,
+  searched,
+  settledBy,
+  siteFilesOf,
+  unreached,
+  urlsOf,
+  webAddress,
+} from "../../Blogs/SiteExchange.ts";
 import type { SiteFile } from "../../Blogs/SiteFiles.ts";
 import type { Reached, SiteAccountAdapter } from "../Adapter.ts";
 import { bodyAs, json, unanswered } from "../Exchange.ts";
@@ -61,7 +77,12 @@ const draftPrefix = "draft:";
 const publishingRoles: ReadonlySet<string> = new Set(["OWNER", "EDITOR"]);
 const maxMemberPages = 20;
 // The codes Hashnode refuses an operation with, documented: any other on the commit may follow a post made.
-const commitRefusals: ReadonlySet<string> = new Set(["bad_user_input", "forbidden", "not_found", refusalCodes.sitePlanRequired]);
+const commitRefusals: ReadonlySet<string> = new Set([
+  "bad_user_input",
+  "forbidden",
+  "not_found",
+  refusalCodes.sitePlanRequired,
+]);
 
 interface Operation {
   readonly name: string;
@@ -69,14 +90,38 @@ interface Operation {
 }
 
 const op = (name: string, query: string): Operation => ({ name, query });
-const imageUpload = op("PealImageUpload", "mutation PealImageUpload($input: CreateImageUploadInput!) { createImageUploadURL(input: $input) { presignedPut { url cdnUrl key } } }");
-const confirmImage = op("PealConfirmImage", "mutation PealConfirmImage($input: ConfirmImageUploadInput!) { confirmImageUpload(input: $input) { ok cdnUrl } }");
-const publishPost = op("PealPublishPost", "mutation PealPublishPost($input: PublishPostInput!) { publishPost(input: $input) { post { id url } } }");
-const createDraft = op("PealCreateDraft", "mutation PealCreateDraft($input: CreateDraftInput!) { createDraft(input: $input) { draft { id } } }");
-const updatePost = op("PealUpdatePost", "mutation PealUpdatePost($input: UpdatePostInput!) { updatePost(input: $input) { post { id } } }");
-const updateDraft = op("PealUpdateDraft", "mutation PealUpdateDraft($input: UpdateDraftInput!) { updateDraft(input: $input) { draft { id } } }");
-const removePost = op("PealRemovePost", "mutation PealRemovePost($input: RemovePostInput!) { removePost(input: $input) { post { id } } }");
-const deleteDraft = op("PealDeleteDraft", "mutation PealDeleteDraft($input: DeleteDraftInput!) { deleteDraft(input: $input) { draft { id } } }");
+const imageUpload = op(
+  "PealImageUpload",
+  "mutation PealImageUpload($input: CreateImageUploadInput!) { createImageUploadURL(input: $input) { presignedPut { url cdnUrl key } } }",
+);
+const confirmImage = op(
+  "PealConfirmImage",
+  "mutation PealConfirmImage($input: ConfirmImageUploadInput!) { confirmImageUpload(input: $input) { ok cdnUrl } }",
+);
+const publishPost = op(
+  "PealPublishPost",
+  "mutation PealPublishPost($input: PublishPostInput!) { publishPost(input: $input) { post { id url } } }",
+);
+const createDraft = op(
+  "PealCreateDraft",
+  "mutation PealCreateDraft($input: CreateDraftInput!) { createDraft(input: $input) { draft { id } } }",
+);
+const updatePost = op(
+  "PealUpdatePost",
+  "mutation PealUpdatePost($input: UpdatePostInput!) { updatePost(input: $input) { post { id } } }",
+);
+const updateDraft = op(
+  "PealUpdateDraft",
+  "mutation PealUpdateDraft($input: UpdateDraftInput!) { updateDraft(input: $input) { draft { id } } }",
+);
+const removePost = op(
+  "PealRemovePost",
+  "mutation PealRemovePost($input: RemovePostInput!) { removePost(input: $input) { post { id } } }",
+);
+const deleteDraft = op(
+  "PealDeleteDraft",
+  "mutation PealDeleteDraft($input: DeleteDraftInput!) { deleteDraft(input: $input) { draft { id } } }",
+);
 const recentPosts = op(
   "PealRecentPosts",
   `query PealRecentPosts($id: ObjectId!) { publication(id: $id) { posts(first: ${searchPosts}) { edges { node { id title url publishedAt content { markdown } } } } } }`,
@@ -94,29 +139,48 @@ const publicationAt = op(
   "query PealPublication($host: String!, $after: String) { publication(host: $host) { id title url author { id } members(first: 100, after: $after) { edges { node { role user { id } } } pageInfo { hasNextPage endCursor } } } }",
 );
 
-const Upload = Schema.Struct({ createImageUploadURL: Schema.Struct({ presignedPut: Schema.Struct({ url: Schema.String, cdnUrl: Schema.String, key: Schema.String }) }) });
-const Confirmed = Schema.Struct({ confirmImageUpload: Schema.Struct({ ok: Schema.Boolean, cdnUrl: Schema.optionalKey(Schema.NullOr(Schema.String)) }) });
-const Published = Schema.Struct({ publishPost: Schema.Struct({ post: Schema.Struct({ id: Schema.String, url: Schema.optionalKey(Schema.String) }) }) });
-const Drafted = Schema.Struct({ createDraft: Schema.Struct({ draft: Schema.Struct({ id: Schema.String }) }) });
+const Upload = Schema.Struct({
+  createImageUploadURL: Schema.Struct({
+    presignedPut: Schema.Struct({ url: Schema.String, cdnUrl: Schema.String, key: Schema.String }),
+  }),
+});
+const Confirmed = Schema.Struct({
+  confirmImageUpload: Schema.Struct({
+    ok: Schema.Boolean,
+    cdnUrl: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  }),
+});
+const Published = Schema.Struct({
+  publishPost: Schema.Struct({
+    post: Schema.Struct({ id: Schema.String, url: Schema.optionalKey(Schema.String) }),
+  }),
+});
+const Drafted = Schema.Struct({
+  createDraft: Schema.Struct({ draft: Schema.Struct({ id: Schema.String }) }),
+});
 const FoundPost = Schema.Struct({
   id: Schema.String,
-  title: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  url: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  publishedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  updatedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  content: Schema.optionalKey(Schema.NullOr(Schema.Struct({ markdown: Schema.String }))),
+  title: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  url: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  publishedAt: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  updatedAt: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  content: Schema.Struct({ markdown: Schema.String }).pipe(Schema.NullOr, Schema.optionalKey),
 });
 type FoundPost = typeof FoundPost.Type;
 const Edges = Schema.Struct({ edges: Schema.Array(Schema.Struct({ node: FoundPost })) });
 const Posts = Schema.Struct({ publication: Schema.NullOr(Schema.Struct({ posts: Edges })) });
 const Drafts = Schema.Struct({ publication: Schema.NullOr(Schema.Struct({ drafts: Edges })) });
-const Publication = Schema.Struct({ id: Schema.String, title: Schema.String, url: Schema.optionalKey(Schema.NullOr(Schema.String)) });
+const Publication = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  url: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+});
 const Member = Schema.Struct({
   me: Schema.Struct({
     id: Schema.String,
     username: Schema.String,
-    name: Schema.optionalKey(Schema.NullOr(Schema.String)),
-    profilePicture: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    name: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+    profilePicture: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     publications: Schema.Struct({ edges: Schema.Array(Schema.Struct({ node: Publication })) }),
   }),
 });
@@ -125,32 +189,49 @@ const FoundPublication = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       title: Schema.String,
-      url: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      url: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
       author: Schema.Struct({ id: Schema.String }),
       members: Schema.Struct({
-        edges: Schema.Array(Schema.Struct({ node: Schema.Struct({ role: Schema.String, user: Schema.Struct({ id: Schema.String }) }) })),
-        pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean, endCursor: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
+        edges: Schema.Array(
+          Schema.Struct({
+            node: Schema.Struct({
+              role: Schema.String,
+              user: Schema.Struct({ id: Schema.String }),
+            }),
+          }),
+        ),
+        pageInfo: Schema.Struct({
+          hasNextPage: Schema.Boolean,
+          endCursor: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+        }),
       }),
     }),
   ),
 });
 const Envelope = Schema.Struct({
-  data: Schema.optionalKey(Schema.NullOr(Schema.Unknown)),
-  errors: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ message: Schema.optionalKey(Schema.String), extensions: Schema.optionalKey(Schema.Struct({ code: Schema.optionalKey(Schema.String) })) })),
-  ),
+  data: Schema.Unknown.pipe(Schema.NullOr, Schema.optionalKey),
+  errors: Schema.Struct({
+    message: Schema.optionalKey(Schema.String),
+    extensions: Schema.optionalKey(Schema.Struct({ code: Schema.optionalKey(Schema.String) })),
+  }).pipe(Schema.Array, Schema.optionalKey),
 });
 
 /** How an operation went: its data, Hashnode's refusal by its codes, or no answer Peal can read. */
 type Answered<A> =
   | { readonly _tag: "Data"; readonly data: A }
-  | { readonly _tag: "Refused"; readonly codes: ReadonlyArray<string>; readonly planRequired: boolean }
+  | {
+      readonly _tag: "Refused";
+      readonly codes: ReadonlyArray<string>;
+      readonly planRequired: boolean;
+    }
   | { readonly _tag: "RateLimited" }
   | { readonly _tag: "Unreadable"; readonly status: number };
 
 // Whether Hashnode refused for want of its Pro plan: its FORBIDDEN, whose message names the plan. Read, never kept.
-const isPlanRefusal = (error: { readonly message?: string; readonly extensions?: { readonly code?: string } }) =>
-  error.extensions?.code === "FORBIDDEN" && /\bpro\b/iu.test(error.message ?? "");
+const isPlanRefusal = (error: {
+  readonly message?: string;
+  readonly extensions?: { readonly code?: string };
+}) => error.extensions?.code === "FORBIDDEN" && /\bpro\b/iu.test(error.message ?? "");
 
 const hostOf = (written: string) => {
   const trimmed = written.trim();
@@ -161,7 +242,12 @@ const hostOf = (written: string) => {
 /** One named operation with the member's token, at `api`. */
 const operate =
   (http: PlatformHttp["Service"], api: string) =>
-  <A>(token: string, sent: Operation, variables: Record<string, unknown>, schema: Schema.Codec<A, unknown>): Effect.Effect<Answered<A>, NoAnswer> =>
+  <A>(
+    token: string,
+    sent: Operation,
+    variables: Record<string, unknown>,
+    schema: Schema.Codec<A, unknown>,
+  ): Effect.Effect<Answered<A>, NoAnswer> =>
     http
       .send({
         url: new URL(api),
@@ -176,7 +262,11 @@ const operate =
           if (Option.isNone(envelope)) return { _tag: "Unreadable", status: answer.status };
           const errors = envelope.value.errors ?? [];
           if (errors.length > 0) {
-            return { _tag: "Refused", codes: errors.map((error) => error.extensions?.code ?? ""), planRequired: errors.some(isPlanRefusal) };
+            return {
+              _tag: "Refused",
+              codes: errors.map((error) => error.extensions?.code ?? ""),
+              planRequired: errors.some(isPlanRefusal),
+            };
           }
           return Option.match(Schema.decodeUnknownOption(schema)(envelope.value.data), {
             onNone: (): Answered<A> => ({ _tag: "Unreadable", status: answer.status }),
@@ -199,17 +289,17 @@ export const hashnodeAccount = (settings: HashnodeSettings) =>
         case "Refused":
           return Effect.fail(
             answered.codes.includes("UNAUTHENTICATED")
-              ? new SignInRefused({ reason: "credentialsRefused" })
+              ? SignInRefused.make({ reason: "credentialsRefused" })
               : answered.planRequired
-                ? new SignInRefused({ reason: "planRequired" })
+                ? SignInRefused.make({ reason: "planRequired" })
                 : answered.codes.includes("NOT_FOUND")
-                  ? new SignInRefused({ reason: "publicationNotFound" })
-                  : new Unavailable({ code: "refused" }),
+                  ? SignInRefused.make({ reason: "publicationNotFound" })
+                  : Unavailable.make({ code: "refused" }),
           );
         case "RateLimited":
-          return Effect.fail(new Unavailable({ code: "http429" }));
+          return Effect.fail(Unavailable.make({ code: "http429" }));
         case "Unreadable":
-          return Effect.fail(new Unavailable({ code: `http${answered.status}` }));
+          return Effect.fail(Unavailable.make({ code: `http${answered.status}` }));
       }
     };
 
@@ -218,42 +308,61 @@ export const hashnodeAccount = (settings: HashnodeSettings) =>
       Effect.gen(function* () {
         let after: string | null = null;
         for (let page = 1; page <= maxMemberPages; page += 1) {
-          const found: typeof FoundPublication.Type = yield* ask(token, publicationAt, { after, host }, FoundPublication).pipe(
-            Effect.mapError(unanswered),
-            Effect.flatMap(asked),
-          );
+          const found: typeof FoundPublication.Type = yield* ask(
+            token,
+            publicationAt,
+            { after, host },
+            FoundPublication,
+          ).pipe(Effect.mapError(unanswered), Effect.flatMap(asked));
           const publication: (typeof FoundPublication.Type)["publication"] = found.publication;
-          if (publication === null) return yield* new SignInRefused({ reason: "publicationNotFound" });
+          if (publication === null)
+            return yield* SignInRefused.make({ reason: "publicationNotFound" });
           if (publication.author.id === me) return publication;
           const listed = publication.members.edges.find(({ node }) => node.user.id === me);
           if (listed !== undefined) {
-            return publishingRoles.has(listed.node.role.toUpperCase()) ? publication : yield* new SignInRefused({ reason: "cannotPublish" });
+            return publishingRoles.has(listed.node.role.toUpperCase())
+              ? publication
+              : yield* SignInRefused.make({ reason: "cannotPublish" });
           }
           // A member the visible list leaves out (Hashnode hides private members) is not refused: the first article says.
           const { hasNextPage, endCursor } = publication.members.pageInfo;
           if (!hasNextPage || endCursor === null || endCursor === undefined) return publication;
           after = endCursor;
         }
-        return yield* new Unavailable({ code: "tooManyMembers" });
+        return yield* Unavailable.make({ code: "tooManyMembers" });
       });
 
-    const connect = ({ identifier, secret }: { readonly identifier: string; readonly secret: string }) =>
+    const connect = ({
+      identifier,
+      secret,
+    }: {
+      readonly identifier: string;
+      readonly secret: string;
+    }) =>
       Effect.gen(function* () {
         const token = secret.trim();
-        if (token === "") return yield* new SignInRefused({ reason: "credentialsRefused" });
-        const { me } = yield* ask(token, member, {}, Member).pipe(Effect.mapError(unanswered), Effect.flatMap(asked));
+        if (token === "") return yield* SignInRefused.make({ reason: "credentialsRefused" });
+        const { me } = yield* ask(token, member, {}, Member).pipe(
+          Effect.mapError(unanswered),
+          Effect.flatMap(asked),
+        );
         const own = me.publications.edges.map(({ node }) => node);
         const host = hostOf(identifier);
-        let publication: { readonly id: string; readonly title: string; readonly url?: string | null | undefined };
+        let publication: {
+          readonly id: string;
+          readonly title: string;
+          readonly url?: string | null | undefined;
+        };
         if (identifier.trim() === "") {
           const [only, ...more] = own;
-          if (only === undefined) return yield* new SignInRefused({ reason: "publicationNotFound" });
-          if (more.length > 0) return yield* new SignInRefused({ reason: "publicationRequired" });
+          if (only === undefined)
+            return yield* SignInRefused.make({ reason: "publicationNotFound" });
+          if (more.length > 0) return yield* SignInRefused.make({ reason: "publicationRequired" });
           publication = only;
         } else {
           const mine = own.find((known) => hostOf(known.url ?? "") === host);
           if (mine !== undefined) publication = mine;
-          else if (host === "") return yield* new SignInRefused({ reason: "publicationNotFound" });
+          else if (host === "") return yield* SignInRefused.make({ reason: "publicationNotFound" });
           else publication = yield* publicationFor(token, host, me.id);
         }
         const title = publication.title.trim();
@@ -263,7 +372,11 @@ export const hashnodeAccount = (settings: HashnodeSettings) =>
           handle: hostOf(publication.url ?? "") || me.username,
           displayName: title === "" ? null : title,
           avatarUrl: picture.startsWith("https://") ? picture : null,
-          secret: { accessToken: token, refreshToken: null, account: { id: publication.id, server: null } },
+          secret: {
+            accessToken: token,
+            refreshToken: null,
+            account: { id: publication.id, server: null },
+          },
           lifetime: { _tag: "Lasting" },
           scopes: [],
         };
@@ -289,51 +402,87 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
     const publicationOf = (granted: Granted) => granted.secret.account?.id ?? "";
 
     /** Hashnode's refusal: its UNAUTHENTICATED the token's; FORBIDDEN for want of Pro the plan's; an internal error Hashnode down; else what was sent. */
-    const refusalOf = (answered: Exclude<Answered<unknown>, { readonly _tag: "Data" }>, upload: boolean): Refusal => {
+    const refusalOf = (
+      answered: Exclude<Answered<unknown>, { readonly _tag: "Data" }>,
+      upload: boolean,
+    ): Refusal => {
       switch (answered._tag) {
         case "RateLimited":
-          return new RateLimited({ code: null, retryAfterMillis: null });
+          return RateLimited.make({ code: null, retryAfterMillis: null });
         case "Unreadable":
-          return new PlatformUnavailable({ code: `http${answered.status}` });
+          return PlatformUnavailable.make({ code: `http${answered.status}` });
         case "Refused": {
-          if (answered.codes.includes("UNAUTHENTICATED")) return new TokenExpired();
-          if (answered.planRequired) return new BadRequest({ code: refusalCodes.sitePlanRequired });
+          if (answered.codes.includes("UNAUTHENTICATED")) return TokenExpired.make();
+          if (answered.planRequired)
+            return BadRequest.make({ code: refusalCodes.sitePlanRequired });
           const [first] = answered.codes;
-          if (first === undefined || first === "INTERNAL_SERVER_ERROR") return new PlatformUnavailable({ code: "internalError" });
+          if (first === undefined || first === "INTERNAL_SERVER_ERROR")
+            return PlatformUnavailable.make({ code: "internalError" });
           const code = first === "" ? "refused" : first.toLowerCase();
-          return upload ? new MediaRejected({ code }) : new BadRequest({ code });
+          return upload ? MediaRejected.make({ code }) : BadRequest.make({ code });
         }
       }
     };
 
     /** One operation's data, or its refusal; no answer is Hashnode down. */
-    const call = <A>(granted: Granted, sent: Operation, variables: Record<string, unknown>, schema: Schema.Codec<A, unknown>, upload = false) =>
+    const call = <A>(
+      granted: Granted,
+      sent: Operation,
+      variables: Record<string, unknown>,
+      schema: Schema.Codec<A, unknown>,
+      upload = false,
+    ) =>
       ask(granted.secret.accessToken, sent, variables, schema).pipe(
         Effect.mapError(unreached),
-        Effect.flatMap((answered) => (answered._tag === "Data" ? Effect.succeed(answered.data) : Effect.fail(refusalOf(answered, upload)))),
+        Effect.flatMap((answered) =>
+          answered._tag === "Data"
+            ? Effect.succeed(answered.data)
+            : Effect.fail(refusalOf(answered, upload)),
+        ),
       );
 
     /** One file: the address Hashnode's CDN serves it at. */
-    const upload = (granted: Granted) => (file: Parameters<typeof media.bytes>[0], bytes: Uint8Array) =>
-      Effect.gen(function* () {
-        // No SVG either: the media model delivers none.
-        if (file.byteSize > maxImageBytes || !file.contentType.startsWith("image/")) {
-          return yield* new MediaRejected({ code: "image_not_taken" });
-        }
-        const { presignedPut } = (yield* call(granted, imageUpload, { input: { contentType: file.contentType } }, Upload, true)).createImageUploadURL;
-        const address = URL.parse(presignedPut.url);
-        if (address === null) return yield* new PlatformUnavailable({ code: "uploadAddress" });
-        const put = yield* http
-          .send({ url: address, method: "PUT", headers: { "content-type": file.contentType }, body: bytes, timeout: "10 minutes" })
-          .pipe(Effect.mapError(unreached));
-        if (put.status >= 500) return yield* new PlatformUnavailable({ code: `http${put.status}` });
-        if (put.status < 200 || put.status >= 300) return yield* new MediaRejected({ code: `upload_${put.status}` });
-        const confirmed = (yield* call(granted, confirmImage, { input: { key: presignedPut.key } }, Confirmed, true)).confirmImageUpload;
-        if (!confirmed.ok) return yield* new MediaRejected({ code: "upload_not_confirmed" });
-        const url = confirmed.cdnUrl ?? presignedPut.cdnUrl;
-        const taken: SiteFile = { siteMediaId: url, url };
-        return taken;
-      });
+    const upload =
+      (granted: Granted) => (file: Parameters<typeof media.bytes>[0], bytes: Uint8Array) =>
+        Effect.gen(function* () {
+          // No SVG either: the media model delivers none.
+          if (file.byteSize > maxImageBytes || !file.contentType.startsWith("image/")) {
+            return yield* MediaRejected.make({ code: "image_not_taken" });
+          }
+          const { presignedPut } = (yield* call(
+            granted,
+            imageUpload,
+            { input: { contentType: file.contentType } },
+            Upload,
+            true,
+          )).createImageUploadURL;
+          const address = URL.parse(presignedPut.url);
+          if (address === null) return yield* PlatformUnavailable.make({ code: "uploadAddress" });
+          const put = yield* http
+            .send({
+              url: address,
+              method: "PUT",
+              headers: { "content-type": file.contentType },
+              body: bytes,
+              timeout: "10 minutes",
+            })
+            .pipe(Effect.mapError(unreached));
+          if (put.status >= 500)
+            return yield* PlatformUnavailable.make({ code: `http${put.status}` });
+          if (put.status < 200 || put.status >= 300)
+            return yield* MediaRejected.make({ code: `upload_${put.status}` });
+          const confirmed = (yield* call(
+            granted,
+            confirmImage,
+            { input: { key: presignedPut.key } },
+            Confirmed,
+            true,
+          )).confirmImageUpload;
+          if (!confirmed.ok) return yield* MediaRejected.make({ code: "upload_not_confirmed" });
+          const url = confirmed.cdnUrl ?? presignedPut.cdnUrl;
+          const taken: SiteFile = { siteMediaId: url, url };
+          return taken;
+        });
 
     const contentOf = (content: Content, addresses: ReadonlyMap<MediaAssetId, SiteFile>) => {
       const cover = content.coverId === null ? undefined : addresses.get(content.coverId);
@@ -364,34 +513,63 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
     /** The post, or the draft, a call made: of the article's title and Markdown, within the call's window. */
     const lookUp = (call: SiteCall, startedAt: DateTime.Utc): Effect.Effect<Search, Refusal> =>
       Effect.gen(function* () {
-        const { addresses, complete } = yield* siteFilesOf(call, call.content, media, upload(call), false);
+        const { addresses, complete } = yield* siteFilesOf(
+          call,
+          call.content,
+          media,
+          upload(call),
+          false,
+        );
         const expected = contentOf(call.content, addresses);
         const draft = call.content.siteStatus === "draft";
         const listed: ReadonlyArray<FoundPost> = draft
-          ? ((yield* call_(call, recentDrafts, Drafts)).publication?.drafts.edges ?? []).map(({ node }) => node)
-          : ((yield* call_(call, recentPosts, Posts)).publication?.posts.edges ?? []).map(({ node }) => node);
+          ? ((yield* call_(call, recentDrafts, Drafts)).publication?.drafts.edges ?? []).map(
+              ({ node }) => node,
+            )
+          : ((yield* call_(call, recentPosts, Posts)).publication?.posts.edges ?? []).map(
+              ({ node }) => node,
+            );
         const matching = listed.filter(
           (post) =>
             (post.title ?? "").trim() === expected.title &&
-            (!complete || (post.content?.markdown ?? "").trim() === expected.contentMarkdown.trim()) &&
+            (!complete ||
+              (post.content?.markdown ?? "").trim() === expected.contentMarkdown.trim()) &&
             inWindow(startedAt, draft ? post.updatedAt : post.publishedAt),
         );
-        return searched(matching.map((post) => ({ platformPostId: draft ? `${draftPrefix}${post.id}` : post.id, permalink: draft ? null : webAddress(post.url) })));
+        return searched(
+          matching.map((post) => ({
+            platformPostId: draft ? `${draftPrefix}${post.id}` : post.id,
+            permalink: draft ? null : webAddress(post.url),
+          })),
+        );
       });
 
-    const call_ = <A>(granted: Granted, sent: Operation, schema: Schema.Codec<A, unknown>) => call(granted, sent, { id: publicationOf(granted) }, schema);
+    const call_ = <A>(granted: Granted, sent: Operation, schema: Schema.Codec<A, unknown>) =>
+      call(granted, sent, { id: publicationOf(granted) }, schema);
 
     const publish = (siteCall: SiteCall) =>
       Effect.gen(function* () {
-        const { addresses } = yield* siteFilesOf(siteCall, siteCall.content, media, upload(siteCall), true);
+        const { addresses } = yield* siteFilesOf(
+          siteCall,
+          siteCall.content,
+          media,
+          upload(siteCall),
+          true,
+        );
         const fields = contentOf(siteCall.content, addresses);
         const draft = siteCall.content.siteStatus === "draft";
-        const input = { ...(draft ? draftInput(fields) : postInput(fields)), publicationId: publicationOf(siteCall) };
+        const input = {
+          ...(draft ? draftInput(fields) : postInput(fields)),
+          publicationId: publicationOf(siteCall),
+        };
         // The step that makes the post: once it may have reached Hashnode, it is looked for, never sent again.
         const made = Schema.Union([Drafted, Published]);
-        const answered = yield* ask(siteCall.secret.accessToken, draft ? createDraft : publishPost, { input }, made).pipe(
-          Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)),
-        );
+        const answered = yield* ask(
+          siteCall.secret.accessToken,
+          draft ? createDraft : publishPost,
+          { input },
+          made,
+        ).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)));
         if (answered._tag === "NoAnswer") {
           if (answered.sent === "unsent") return yield* unreached(answered);
           return yield* settledBy(lookUp(siteCall, siteCall.startedAt), "noResponse");
@@ -400,41 +578,81 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
           const data = answered.data;
           const live: Live =
             "createDraft" in data
-              ? { _tag: "Live", platformPostId: `${draftPrefix}${data.createDraft.draft.id}`, permalink: null, found: false }
-              : { _tag: "Live", platformPostId: data.publishPost.post.id, permalink: webAddress(data.publishPost.post.url), found: false };
+              ? {
+                  _tag: "Live",
+                  platformPostId: `${draftPrefix}${data.createDraft.draft.id}`,
+                  permalink: null,
+                  found: false,
+                }
+              : {
+                  _tag: "Live",
+                  platformPostId: data.publishPost.post.id,
+                  permalink: webAddress(data.publishPost.post.url),
+                  found: false,
+                };
           return live;
         }
         const refusal = refusalOf(answered, false);
         // A code Hashnode does not document as a refusal, no answer it can read, or its own error, say nothing of whether the post was made.
-        if (refusal._tag === "BadRequest" && commitRefusals.has(refusal.code)) return yield* refusal;
-        if (refusal._tag === "TokenExpired" || refusal._tag === "RateLimited") return yield* refusal;
+        if (refusal._tag === "BadRequest" && commitRefusals.has(refusal.code))
+          return yield* refusal;
+        if (refusal._tag === "TokenExpired" || refusal._tag === "RateLimited")
+          return yield* refusal;
         return yield* settledBy(lookUp(siteCall, siteCall.startedAt), "noResponse");
       });
 
-    const resume = (siteCall: SiteCall): Effect.Effect<Live | Unknown, Refusal> => settledBy(lookUp(siteCall, siteCall.startedAt), "interrupted");
+    const resume = (siteCall: SiteCall): Effect.Effect<Live | Unknown, Refusal> =>
+      settledBy(lookUp(siteCall, siteCall.startedAt), "interrupted");
 
     /** Never while Hashnode's cached reads may still hide a post the earlier call made: the search waits, as Hashnode unavailable. */
     const find = (siteCall: SiteCall) =>
       Effect.gen(function* () {
         const now = yield* DateTime.now;
-        if (DateTime.isLessThan(now, DateTime.addDuration(siteCall.startedAt, cacheLife))) return yield* new PlatformUnavailable({ code: "readCache" });
+        if (DateTime.isLessThan(now, DateTime.addDuration(siteCall.startedAt, cacheLife)))
+          return yield* PlatformUnavailable.make({ code: "readCache" });
         return asFind(yield* lookUp(siteCall, siteCall.since));
       });
 
     const update = (change: SiteChange) =>
       Effect.gen(function* () {
-        if (change.content === null) return yield* new BadRequest({ code: "noPendingUpdate" });
-        const { addresses } = yield* siteFilesOf(change, change.content, media, upload(change), true);
+        if (change.content === null) return yield* BadRequest.make({ code: "noPendingUpdate" });
+        const { addresses } = yield* siteFilesOf(
+          change,
+          change.content,
+          media,
+          upload(change),
+          true,
+        );
         const fields = contentOf(change.content, addresses);
         yield* change.platformPostId.startsWith(draftPrefix)
-          ? call(change, updateDraft, { input: { ...draftInput(fields), draftId: change.platformPostId.slice(draftPrefix.length) } }, Schema.Unknown)
-          : call(change, updatePost, { input: { ...postInput(fields), id: change.platformPostId } }, Schema.Unknown);
+          ? call(
+              change,
+              updateDraft,
+              {
+                input: {
+                  ...draftInput(fields),
+                  draftId: change.platformPostId.slice(draftPrefix.length),
+                },
+              },
+              Schema.Unknown,
+            )
+          : call(
+              change,
+              updatePost,
+              { input: { ...postInput(fields), id: change.platformPostId } },
+              Schema.Unknown,
+            );
       });
 
     /** Removed from the publication; one gone already is done. */
     const unpublish = (change: SiteChange) =>
       (change.platformPostId.startsWith(draftPrefix)
-        ? call(change, deleteDraft, { input: { draftId: change.platformPostId.slice(draftPrefix.length) } }, Schema.Unknown)
+        ? call(
+            change,
+            deleteDraft,
+            { input: { draftId: change.platformPostId.slice(draftPrefix.length) } },
+            Schema.Unknown,
+          )
         : call(change, removePost, { input: { id: change.platformPostId } }, Schema.Unknown)
       ).pipe(
         Effect.asVoid,

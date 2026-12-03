@@ -1,10 +1,22 @@
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-import { type Content, overriddenSocialAccounts, partsOn, type Sent, shownMedia } from "../Post/Content.ts";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import {
+  type Content,
+  overriddenSocialAccounts,
+  partsOn,
+  type Sent,
+  shownMedia,
+} from "../Post/Content.ts";
 import type { Destination } from "../Post/Target.ts";
 import type { Facts, KnownSocialAccount, KnownFile } from "./Known.context.ts";
 import { kindOf } from "./MediaType.ts";
-import { filesNamedBy, instagramReelFields, type OptionProblem, optionProblems, pageProblems } from "./OptionProblems.ts";
+import {
+  filesNamedBy,
+  instagramReelFields,
+  type OptionProblem,
+  optionProblems,
+  pageProblems,
+} from "./OptionProblems.ts";
 import type { Login, PlatformName } from "./PlatformName.ts";
 import {
   countHashtags,
@@ -39,10 +51,16 @@ const at = (on: On, part: number): On => (part === 0 ? on : { ...on, part });
 export const namedBy = (
   content: Content,
   targets: ReadonlyArray<Destination>,
-): { readonly socialAccountIds: ReadonlyArray<SocialAccountId>; readonly assetIds: ReadonlyArray<MediaAssetId> } => ({
+): {
+  readonly socialAccountIds: ReadonlyArray<SocialAccountId>;
+  readonly assetIds: ReadonlyArray<MediaAssetId>;
+} => ({
   socialAccountIds: targets.map((target) => target.socialAccountId),
   assetIds: [
-    ...new Set([...shownMedia(content), ...targets.flatMap((target) => filesNamedBy(target.options).map((file) => file.assetId))]),
+    ...new Set([
+      ...shownMedia(content),
+      ...targets.flatMap((target) => filesNamedBy(target.options).map((file) => file.assetId)),
+    ]),
   ],
 });
 
@@ -50,7 +68,9 @@ export const namedBy = (
 export const unknownIn = (content: Content, targets: ReadonlyArray<Destination>, facts: Facts) => {
   const named = namedBy(content, targets);
   return {
-    socialAccountIds: named.socialAccountIds.filter((id) => !facts.socialAccounts.some((socialAccount) => socialAccount.socialAccountId === id)),
+    socialAccountIds: named.socialAccountIds.filter(
+      (id) => !facts.socialAccounts.some((socialAccount) => socialAccount.socialAccountId === id),
+    ),
     assetIds: named.assetIds.filter((id) => !facts.files.some((file) => file.assetId === id)),
   };
 };
@@ -60,9 +80,14 @@ export const unknownIn = (content: Content, targets: ReadonlyArray<Destination>,
  * rules wait until it gets its time, so a draft can be longer than they
  * take, or lack options they need, while someone works on it.
  */
-export const draftViolations = (content: Content, targets: ReadonlyArray<Destination>): ReadonlyArray<Violation> =>
+export const draftViolations = (
+  content: Content,
+  targets: ReadonlyArray<Destination>,
+): ReadonlyArray<Violation> =>
   overriddenSocialAccounts(content)
-    .filter((socialAccountId) => !targets.some((target) => target.socialAccountId === socialAccountId))
+    .filter(
+      (socialAccountId) => !targets.some((target) => target.socialAccountId === socialAccountId),
+    )
     .map((socialAccountId) => ({ _tag: "overrideWithoutSocialAccount" as const, socialAccountId }));
 
 const atMost = (
@@ -70,7 +95,8 @@ const atMost = (
   on: On,
   count: number,
   maximum: number | undefined,
-): ReadonlyArray<Violation> => (maximum !== undefined && count > maximum ? [{ _tag: tag, ...on, count, maximum }] : []);
+): ReadonlyArray<Violation> =>
+  maximum !== undefined && count > maximum ? [{ _tag: tag, ...on, count, maximum }] : [];
 
 /**
  * What the platform refuses in one part's text and count of files, by the
@@ -86,13 +112,17 @@ const textViolations = (
   if (part.text.trim() === "" && media === 0) return [{ _tag: "empty", ...on }];
   const text = rules.sendsText === false ? "" : part.text;
   const counted = countedText(text, options);
-  const forbidden = (rules.forbiddenCharacters ?? []).filter((character) => text.includes(character));
+  const forbidden = (rules.forbiddenCharacters ?? []).filter((character) =>
+    text.includes(character),
+  );
   return [
     ...textLimitsOf(rules, media > 0).flatMap(({ maximum, unit }): ReadonlyArray<Violation> => {
       const length = measureText(counted, unit);
       return length > maximum ? [{ _tag: "textTooLong", ...on, length, maximum, unit }] : [];
     }),
-    ...(forbidden.length > 0 ? [{ _tag: "forbiddenCharacters" as const, ...on, characters: forbidden }] : []),
+    ...(forbidden.length > 0
+      ? [{ _tag: "forbiddenCharacters" as const, ...on, characters: forbidden }]
+      : []),
     ...atMost("tooManyMedia", on, media, rules.maxMedia),
     ...(rules.mediaRequired && media === 0 ? [{ _tag: "mediaRequired" as const, ...on }] : []),
     ...atMost("tooManyHashtags", on, countHashtags(text), rules.maxHashtags),
@@ -101,7 +131,10 @@ const textViolations = (
   ];
 };
 
-const filesOf = (media: ReadonlyArray<MediaAssetId>, files: ReadonlyArray<KnownFile>): ReadonlyArray<KnownFile> =>
+const filesOf = (
+  media: ReadonlyArray<MediaAssetId>,
+  files: ReadonlyArray<KnownFile>,
+): ReadonlyArray<KnownFile> =>
   media.flatMap((assetId) => files.filter((file) => file.assetId === assetId));
 
 // What the platform refuses about one file, with the alt text it has.
@@ -113,30 +146,53 @@ const fileViolations = (
 ): ReadonlyArray<Violation> => {
   const onFile = { ...on, assetId: file.assetId };
   const limits: FormatLimits | undefined = rules.formats[file.type];
-  if (limits === undefined) return [{ _tag: "mediaTypeUnsupported", ...onFile, contentType: file.type }];
+  if (limits === undefined)
+    return [{ _tag: "mediaTypeUnsupported", ...onFile, contentType: file.type }];
   const altLength = measureText(altText, "codePoints");
   const { width, height, durationMs } = file;
   const sized = width !== null && height !== null ? { width, height } : undefined;
   const ratio = sized === undefined ? 0 : sized.width / sized.height;
   return [
     ...(limits.maxByteSize !== undefined && file.byteSize > limits.maxByteSize
-      ? [{ _tag: "mediaTooLarge" as const, ...onFile, byteSize: file.byteSize, maximum: limits.maxByteSize }]
+      ? [
+          {
+            _tag: "mediaTooLarge" as const,
+            ...onFile,
+            byteSize: file.byteSize,
+            maximum: limits.maxByteSize,
+          },
+        ]
       : []),
     ...(limits.minByteSize !== undefined && file.byteSize < limits.minByteSize
-      ? [{ _tag: "mediaTooSmall" as const, ...onFile, byteSize: file.byteSize, minimum: limits.minByteSize }]
+      ? [
+          {
+            _tag: "mediaTooSmall" as const,
+            ...onFile,
+            byteSize: file.byteSize,
+            minimum: limits.minByteSize,
+          },
+        ]
       : []),
-    ...(durationMs !== null && limits.maxDurationMs !== undefined && durationMs > limits.maxDurationMs
+    ...(durationMs !== null &&
+    limits.maxDurationMs !== undefined &&
+    durationMs > limits.maxDurationMs
       ? [{ _tag: "videoTooLong" as const, ...onFile, durationMs, maximumMs: limits.maxDurationMs }]
       : []),
-    ...(durationMs !== null && limits.minDurationMs !== undefined && durationMs < limits.minDurationMs
+    ...(durationMs !== null &&
+    limits.minDurationMs !== undefined &&
+    durationMs < limits.minDurationMs
       ? [{ _tag: "videoTooShort" as const, ...onFile, durationMs, minimumMs: limits.minDurationMs }]
       : []),
-    ...(sized !== undefined && limits.maxSideSum !== undefined && sized.width + sized.height > limits.maxSideSum
+    ...(sized !== undefined &&
+    limits.maxSideSum !== undefined &&
+    sized.width + sized.height > limits.maxSideSum
       ? [{ _tag: "sideSumTooLarge" as const, ...onFile, ...sized, maximum: limits.maxSideSum }]
       : []),
     ...(sized !== undefined &&
     limits.sideRange !== undefined &&
-    [sized.width, sized.height].some((side) => side < (limits.sideRange?.minimum ?? 0) || side > (limits.sideRange?.maximum ?? 0))
+    [sized.width, sized.height].some(
+      (side) => side < (limits.sideRange?.minimum ?? 0) || side > (limits.sideRange?.maximum ?? 0),
+    )
       ? [
           {
             _tag: "sideOutOfRange" as const,
@@ -147,7 +203,9 @@ const fileViolations = (
           },
         ]
       : []),
-    ...(sized !== undefined && limits.maxPixels !== undefined && sized.width * sized.height > limits.maxPixels
+    ...(sized !== undefined &&
+    limits.maxPixels !== undefined &&
+    sized.width * sized.height > limits.maxPixels
       ? [{ _tag: "tooManyPixels" as const, ...onFile, ...sized, maximum: limits.maxPixels }]
       : []),
     ...(sized !== undefined &&
@@ -164,7 +222,14 @@ const fileViolations = (
         ]
       : []),
     ...(rules.maxAltTextLength !== undefined && altLength > rules.maxAltTextLength
-      ? [{ _tag: "altTextTooLong" as const, ...onFile, length: altLength, maximum: rules.maxAltTextLength }]
+      ? [
+          {
+            _tag: "altTextTooLong" as const,
+            ...onFile,
+            length: altLength,
+            maximum: rules.maxAltTextLength,
+          },
+        ]
       : []),
   ];
 };
@@ -189,22 +254,40 @@ const mediaViolations = (
   if (rules === undefined) {
     return shown
       .filter((file) => kindOf(file.type) === "document")
-      .map((file) => ({ _tag: "mediaTypeUnsupported" as const, ...on, assetId: file.assetId, contentType: file.type }));
+      .map((file) => ({
+        _tag: "mediaTypeUnsupported" as const,
+        ...on,
+        assetId: file.assetId,
+        contentType: file.type,
+      }));
   }
   const videos = shown.filter((file) => kindOf(file.type) === "video").length;
-  const fewest = Math.min(...shown.map((file) => rules.formats[file.type]?.maxMediaWith ?? Number.POSITIVE_INFINITY));
-  const tooMany = shown.length > fewest && (inForce.maxMedia === undefined || part.media.length <= inForce.maxMedia);
+  const fewest = Math.min(
+    ...shown.map((file) => rules.formats[file.type]?.maxMediaWith ?? Number.POSITIVE_INFINITY),
+  );
+  const tooMany =
+    shown.length > fewest &&
+    (inForce.maxMedia === undefined || part.media.length <= inForce.maxMedia);
   const total = shown.reduce((sum, file) => sum + file.byteSize, 0);
   return [
     ...shown.flatMap((file) =>
-      fileViolations(rules, on, file, part.altTexts.find((alt) => alt.assetId === file.assetId)?.text ?? ""),
+      fileViolations(
+        rules,
+        on,
+        file,
+        part.altTexts.find((alt) => alt.assetId === file.assetId)?.text ?? "",
+      ),
     ),
-    ...(tooMany ? [{ _tag: "tooManyMedia" as const, ...on, count: shown.length, maximum: fewest }] : []),
+    ...(tooMany
+      ? [{ _tag: "tooManyMedia" as const, ...on, count: shown.length, maximum: fewest }]
+      : []),
     ...(rules.maxTotalByteSize !== undefined && total > rules.maxTotalByteSize
       ? [{ _tag: "mediaTotalTooLarge" as const, ...on, maximum: rules.maxTotalByteSize, total }]
       : []),
     ...atMost("tooManyVideos", on, videos, rules.maxVideos),
-    ...(!rules.mixesKinds && videos > 0 && videos < shown.length ? [{ _tag: "mixedMedia" as const, ...on }] : []),
+    ...(!rules.mixesKinds && videos > 0 && videos < shown.length
+      ? [{ _tag: "mixedMedia" as const, ...on }]
+      : []),
   ];
 };
 
@@ -229,21 +312,40 @@ const pollViolations = (
   const { choiceLimit, duration } = rules;
   return [
     ...(count < rules.minChoices || count > rules.maxChoices
-      ? [{ _tag: "pollChoiceCount" as const, ...on, count, maximum: rules.maxChoices, minimum: rules.minChoices }]
+      ? [
+          {
+            _tag: "pollChoiceCount" as const,
+            ...on,
+            count,
+            maximum: rules.maxChoices,
+            minimum: rules.minChoices,
+          },
+        ]
       : []),
     ...poll.choices.flatMap((choice, index): ReadonlyArray<Violation> => {
       const length = measureText(choice.trim(), choiceLimit.unit);
       return length === 0 || length > choiceLimit.maximum
-        ? [{ _tag: "pollChoiceLength", ...on, choice: index + 1, length, maximum: choiceLimit.maximum, unit: choiceLimit.unit }]
+        ? [
+            {
+              _tag: "pollChoiceLength",
+              ...on,
+              choice: index + 1,
+              length,
+              maximum: choiceLimit.maximum,
+              unit: choiceLimit.unit,
+            },
+          ]
         : [];
     }),
     ...poll.choices.flatMap((choice, index): ReadonlyArray<Violation> =>
-      choice.trim() !== "" && poll.choices.slice(0, index).some((before) => before.trim() === choice.trim())
+      choice.trim() !== "" &&
+      poll.choices.slice(0, index).some((before) => before.trim() === choice.trim())
         ? [{ _tag: "pollChoiceRepeated", ...on, choice: index + 1 }]
         : [],
     ),
     ...(duration._tag === "range" &&
-    (poll.durationMinutes < duration.minimumMinutes || poll.durationMinutes > duration.maximumMinutes)
+    (poll.durationMinutes < duration.minimumMinutes ||
+      poll.durationMinutes > duration.maximumMinutes)
       ? [
           {
             _tag: "pollDurationOutOfRange" as const,
@@ -254,7 +356,9 @@ const pollViolations = (
           },
         ]
       : []),
-    ...(poll.multipleChoice && !rules.multipleChoice ? [{ _tag: "pollMultipleChoice" as const, ...on }] : []),
+    ...(poll.multipleChoice && !rules.multipleChoice
+      ? [{ _tag: "pollMultipleChoice" as const, ...on }]
+      : []),
     ...(first.media.length > 0 ? [{ _tag: "pollWithMedia" as const, ...on }] : []),
   ];
 };
@@ -268,7 +372,9 @@ export const followUpsThrough = (
   login: Login | null,
   options: TargetOptions | undefined,
 ): FollowUpRules | undefined =>
-  platform === "linkedin" && login !== "linkedinPage" ? undefined : rulesFor(platform, options).followUps;
+  platform === "linkedin" && login !== "linkedinPage"
+    ? undefined
+    : rulesFor(platform, options).followUps;
 
 /**
  * What the platform refuses in the parts after the first: more than it
@@ -286,16 +392,23 @@ const partViolations = (
   const after = parts.slice(1);
   if (after.length === 0) return [];
   const taken = followUps?.maximum ?? 0;
-  if (after.length > taken) return [{ _tag: "tooManyParts", ...on, count: parts.length, maximum: taken + 1 }];
+  if (after.length > taken)
+    return [{ _tag: "tooManyParts", ...on, count: parts.length, maximum: taken + 1 }];
   // YouTube turns comments off on a video made for kids: its first comment
   // would fail once the video is live.
-  if (followUps?.kind === "comment" && options?.platform === "youtube" && options.madeForKids === true) {
+  if (
+    followUps?.kind === "comment" &&
+    options?.platform === "youtube" &&
+    options.madeForKids === true
+  ) {
     return [{ _tag: "commentsTurnedOff", ...on, field: "madeForKids", part: 1 }];
   }
   const rules = partRulesFor(socialAccount.platform, options);
   return after.flatMap((part) => [
     ...textViolations(part, at(on, part.index), options, rules),
-    ...(followUps?.kind === "comment" ? [] : mediaViolations(part, at(on, part.index), socialAccount.platform, options, files)),
+    ...(followUps?.kind === "comment"
+      ? []
+      : mediaViolations(part, at(on, part.index), socialAccount.platform, options, files)),
   ]);
 };
 
@@ -306,7 +419,13 @@ const optionViolation = (on: On, problem: OptionProblem): Violation => {
     case "invalid":
       return { _tag: "optionInvalid", ...on, field: problem.field };
     case "tooLong":
-      return { _tag: "optionTooLong", ...on, field: problem.field, length: problem.length, maximum: problem.maximum };
+      return {
+        _tag: "optionTooLong",
+        ...on,
+        field: problem.field,
+        length: problem.length,
+        maximum: problem.maximum,
+      };
   }
 };
 
@@ -335,7 +454,9 @@ const mediaOptionViolations = (
   const refused = (): ReadonlyArray<string> => {
     switch (options.platform) {
       case "threads":
-        return options.linkAttachment !== undefined && first.media.length > 0 ? ["linkAttachment"] : [];
+        return options.linkAttachment !== undefined && first.media.length > 0
+          ? ["linkAttachment"]
+          : [];
       case "tiktok": {
         const [head] = shown;
         if (head === undefined) return [];
@@ -348,14 +469,17 @@ const mediaOptionViolations = (
           ];
         }
         return [
-          ...(options.photoCoverIndex !== undefined && options.photoCoverIndex >= shown.length ? ["photoCoverIndex"] : []),
+          ...(options.photoCoverIndex !== undefined && options.photoCoverIndex >= shown.length
+            ? ["photoCoverIndex"]
+            : []),
           ...setAmong(options, ["videoCoverTimestampMs"]),
         ];
       }
       case "instagram": {
         if (options.format === "story") return [];
         const [only] = shown;
-        const reel = first.media.length === 1 && only !== undefined && kindOf(only.type) === "video";
+        const reel =
+          first.media.length === 1 && only !== undefined && kindOf(only.type) === "video";
         if (!reel) return setAmong(options, instagramReelFields);
         return withinVideo(options.thumbOffsetMs, only) ? [] : ["thumbOffsetMs"];
       }
@@ -371,9 +495,14 @@ const mediaOptionViolations = (
   };
   const named = filesNamedBy(options).flatMap((wanted) => {
     const file = files.find((each) => each.assetId === wanted.assetId);
-    return file === undefined || (wanted.types.includes(file.type) && file.byteSize <= wanted.maxByteSize) ? [] : [wanted.field];
+    return file === undefined ||
+      (wanted.types.includes(file.type) && file.byteSize <= wanted.maxByteSize)
+      ? []
+      : [wanted.field];
   });
-  return [...new Set([...refused(), ...named])].toSorted().map((field) => ({ _tag: "optionInvalid" as const, ...on, field }));
+  return [...new Set([...refused(), ...named])]
+    .toSorted()
+    .map((field) => ({ _tag: "optionInvalid" as const, ...on, field }));
 };
 
 /**
@@ -384,10 +513,16 @@ const mediaOptionViolations = (
  * out, those a company page refuses). Empty when every platform takes it.
  * A social account `facts` does not know is `unknownIn`'s to refuse.
  */
-export const violationsOf = (content: Content, targets: ReadonlyArray<Destination>, facts: Facts): ReadonlyArray<Violation> => [
+export const violationsOf = (
+  content: Content,
+  targets: ReadonlyArray<Destination>,
+  facts: Facts,
+): ReadonlyArray<Violation> => [
   ...draftViolations(content, targets),
   ...targets.flatMap((target) => {
-    const socialAccount = facts.socialAccounts.find((each) => each.socialAccountId === target.socialAccountId);
+    const socialAccount = facts.socialAccounts.find(
+      (each) => each.socialAccountId === target.socialAccountId,
+    );
     if (socialAccount === undefined) return [];
     const on: On = { socialAccountId: target.socialAccountId, platform: socialAccount.platform };
     const options = target.options;
@@ -405,9 +540,15 @@ export const violationsOf = (content: Content, targets: ReadonlyArray<Destinatio
       ...mediaViolations(first, on, socialAccount.platform, own, facts.files),
       ...pollViolations(content, first, on, socialAccount.platform, own),
       ...partViolations(parts, on, socialAccount, own, facts.files),
-      ...(mismatched.length > 0 ? mismatched : optionProblems(socialAccount.platform, own).map((problem) => optionViolation(on, problem))),
+      ...(mismatched.length > 0
+        ? mismatched
+        : optionProblems(socialAccount.platform, own).map((problem) =>
+            optionViolation(on, problem),
+          )),
       ...mediaOptionViolations(first, on, own, facts.files),
-      ...(socialAccount.login === "linkedinPage" ? pageProblems(own).map((problem) => optionViolation(on, problem)) : []),
+      ...(socialAccount.login === "linkedinPage"
+        ? pageProblems(own).map((problem) => optionViolation(on, problem))
+        : []),
     ];
   }),
 ];

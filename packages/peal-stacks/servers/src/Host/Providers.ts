@@ -10,4 +10,6 @@ export class Providers extends Provider.ProviderCollection<Providers>()("Peal.Ho
  * `ssh` signs in with the operator's keys.
  */
 export const providers = () =>
-  Layer.effect(Providers, Provider.collection([Configuration])).pipe(Layer.provide(ConfigurationProvider()));
+  Layer.effect(Providers, Provider.collection([Configuration])).pipe(
+    Layer.provide(ConfigurationProvider()),
+  );

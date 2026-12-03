@@ -14,7 +14,8 @@ const database = (marker: ReturnType<typeof memoryMarkerStore>, onCluster = clus
   const layer = OwnershipLive.pipe(Layer.provideMerge(Layer.mergeAll(record.layer, marker.layer)));
   return {
     record,
-    run: <A, E>(effect: Effect.Effect<A, E, Ownership | FolderRecord | MarkerStore>) => Effect.provide(effect, layer),
+    run: <A, E>(effect: Effect.Effect<A, E, Ownership | FolderRecord | MarkerStore>) =>
+      Effect.provide(effect, layer),
   };
 };
 
@@ -23,19 +24,24 @@ const hold = Effect.flatMap(Ownership, (ownership) => ownership.hold);
 const self = Effect.flatMap(FolderRecord, (record) => record.self);
 
 describe("the media folder's owner marker", () => {
-  it.effect("is written by the first database that deletes from an unmarked folder, which then owns it", () =>
-    Effect.gen(function* () {
-      const marker = memoryMarkerStore();
-      const one = database(marker);
-      const verdict = yield* one.run(check);
-      assert.strictEqual(verdict._tag, "Owned");
-      const me = yield* one.run(self);
-      assert.deepStrictEqual(yield* marker.peek, Option.some({ id: me.id, epoch: 1, ...cluster }));
-      assert.isTrue(me.claimed);
-      // Checked again, it stays where it is: a delete never moves the epoch.
-      assert.strictEqual((yield* one.run(check))._tag, "Owned");
-      assert.strictEqual((yield* one.run(self)).epoch, 1);
-    }),
+  it.effect(
+    "is written by the first database that deletes from an unmarked folder, which then owns it",
+    () =>
+      Effect.gen(function* () {
+        const marker = memoryMarkerStore();
+        const one = database(marker);
+        const verdict = yield* one.run(check);
+        assert.strictEqual(verdict._tag, "Owned");
+        const me = yield* one.run(self);
+        assert.deepStrictEqual(
+          yield* marker.peek,
+          Option.some({ id: me.id, epoch: 1, ...cluster }),
+        );
+        assert.isTrue(me.claimed);
+        // Checked again, it stays where it is: a delete never moves the epoch.
+        assert.strictEqual((yield* one.run(check))._tag, "Owned");
+        assert.strictEqual((yield* one.run(self)).epoch, 1);
+      }),
   );
 
   it.effect("refuses another database, which never replaces it", () =>
@@ -51,16 +57,18 @@ describe("the media folder's owner marker", () => {
     }),
   );
 
-  it.effect("refuses this database on another cluster or timeline: restored, failed over, upgraded", () =>
-    Effect.gen(function* () {
-      const marker = memoryMarkerStore();
-      const one = database(marker);
-      yield* one.run(check);
-      yield* one.record.rewrite({ cluster: { ...cluster, timeline: 2 } });
-      assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "restored" });
-      yield* one.record.rewrite({ cluster: { system: "7300000000000000002", timeline: 1 } });
-      assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "restored" });
-    }),
+  it.effect(
+    "refuses this database on another cluster or timeline: restored, failed over, upgraded",
+    () =>
+      Effect.gen(function* () {
+        const marker = memoryMarkerStore();
+        const one = database(marker);
+        yield* one.run(check);
+        yield* one.record.rewrite({ cluster: { ...cluster, timeline: 2 } });
+        assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "restored" });
+        yield* one.record.rewrite({ cluster: { system: "7300000000000000002", timeline: 1 } });
+        assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "restored" });
+      }),
   );
 
   it.effect("refuses a database rewound behind the marker's epoch", () =>
@@ -76,34 +84,44 @@ describe("the media folder's owner marker", () => {
     }),
   );
 
-  it.effect("refuses a folder whose marker went once this database held it, and one it cannot read", () =>
-    Effect.gen(function* () {
-      const marker = memoryMarkerStore();
-      const one = database(marker);
-      yield* one.run(check);
-      yield* marker.remove;
-      assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "unmarked" });
-      assert.isTrue(Option.isNone(yield* marker.peek));
-      yield* marker.put("not a marker");
-      assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "foreign" });
-    }),
+  it.effect(
+    "refuses a folder whose marker went once this database held it, and one it cannot read",
+    () =>
+      Effect.gen(function* () {
+        const marker = memoryMarkerStore();
+        const one = database(marker);
+        yield* one.run(check);
+        yield* marker.remove;
+        assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "unmarked" });
+        assert.isTrue(Option.isNone(yield* marker.peek));
+        yield* marker.put("not a marker");
+        assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "foreign" });
+      }),
   );
 
-  it.effect("is held by a sweep's run, its epoch moved on in the database then in the marker, until another moves it", () =>
-    Effect.gen(function* () {
-      const marker = memoryMarkerStore();
-      const one = database(marker);
-      const first = yield* one.run(hold);
-      assert.strictEqual(first._tag, "Owned");
-      if (first._tag !== "Owned") return;
-      assert.strictEqual(first.marker.epoch, 1);
-      const held = yield* one.run(Effect.flatMap(Ownership, (ownership) => ownership.stillHeld(first.marker)));
-      assert.isTrue(held);
-      const second = yield* one.run(hold);
-      assert.strictEqual(second._tag === "Owned" ? second.marker.epoch : 0, 2);
-      assert.strictEqual((yield* one.run(self)).epoch, 2);
-      assert.isFalse(yield* one.run(Effect.flatMap(Ownership, (ownership) => ownership.stillHeld(first.marker))));
-    }),
+  it.effect(
+    "is held by a sweep's run, its epoch moved on in the database then in the marker, until another moves it",
+    () =>
+      Effect.gen(function* () {
+        const marker = memoryMarkerStore();
+        const one = database(marker);
+        const first = yield* one.run(hold);
+        assert.strictEqual(first._tag, "Owned");
+        if (first._tag !== "Owned") return;
+        assert.strictEqual(first.marker.epoch, 1);
+        const held = yield* one.run(
+          Effect.flatMap(Ownership, (ownership) => ownership.stillHeld(first.marker)),
+        );
+        assert.isTrue(held);
+        const second = yield* one.run(hold);
+        assert.strictEqual(second._tag === "Owned" ? second.marker.epoch : 0, 2);
+        assert.strictEqual((yield* one.run(self)).epoch, 2);
+        assert.isFalse(
+          yield* one.run(
+            Effect.flatMap(Ownership, (ownership) => ownership.stillHeld(first.marker)),
+          ),
+        );
+      }),
   );
 
   it.effect("is contended when another writer replaced it between the read and the write", () =>
@@ -114,7 +132,9 @@ describe("the media folder's owner marker", () => {
       const racing = Layer.succeed(
         MarkerStore,
         MarkerStore.of({
-          read: Effect.flatMap(MarkerStore, (store) => store.read).pipe(Effect.provide(marker.layer)),
+          read: Effect.flatMap(MarkerStore, (store) => store.read).pipe(
+            Effect.provide(marker.layer),
+          ),
           create: () => Effect.succeed(false),
           replace: () => Effect.succeed(false),
         }),
@@ -157,10 +177,13 @@ describe("a stage's claim of the folder (PEAL_MEDIA_FOLDER_CLAIM)", () => {
   /** A database given the stage's claim word. */
   const claiming = (marker: ReturnType<typeof memoryMarkerStore>, word: string) => {
     const record = memoryFolderRecord(cluster);
-    const layer = ownershipWith(Option.some(word)).pipe(Layer.provideMerge(Layer.mergeAll(record.layer, marker.layer)));
+    const layer = ownershipWith(Option.some(word)).pipe(
+      Layer.provideMerge(Layer.mergeAll(record.layer, marker.layer)),
+    );
     return {
       record,
-      run: <A, E>(effect: Effect.Effect<A, E, Ownership | FolderRecord | MarkerStore>) => Effect.provide(effect, layer),
+      run: <A, E>(effect: Effect.Effect<A, E, Ownership | FolderRecord | MarkerStore>) =>
+        Effect.provide(effect, layer),
     };
   };
 
@@ -172,10 +195,16 @@ describe("a stage's claim of the folder (PEAL_MEDIA_FOLDER_CLAIM)", () => {
       const recreated = claiming(marker, "2026-12-01");
       assert.strictEqual((yield* recreated.run(check))._tag, "Owned");
       const me = yield* recreated.run(self);
-      assert.deepStrictEqual(yield* marker.peek, Option.some({ id: me.id, epoch: 1, ...cluster, claim: "2026-12-01" }));
+      assert.deepStrictEqual(
+        yield* marker.peek,
+        Option.some({ id: me.id, epoch: 1, ...cluster, claim: "2026-12-01" }),
+      );
       assert.strictEqual((yield* recreated.run(hold))._tag, "Owned");
       // Another database given the same word finds it used already: refused.
-      assert.deepStrictEqual(yield* claiming(marker, "2026-12-01").run(check), { _tag: "Refused", reason: "foreign" });
+      assert.deepStrictEqual(yield* claiming(marker, "2026-12-01").run(check), {
+        _tag: "Refused",
+        reason: "foreign",
+      });
     }),
   );
 
@@ -183,7 +212,10 @@ describe("a stage's claim of the folder (PEAL_MEDIA_FOLDER_CLAIM)", () => {
     Effect.gen(function* () {
       const marker = memoryMarkerStore();
       yield* database(marker).run(check);
-      assert.deepStrictEqual(yield* database(marker).run(hold), { _tag: "Refused", reason: "foreign" });
+      assert.deepStrictEqual(yield* database(marker).run(hold), {
+        _tag: "Refused",
+        reason: "foreign",
+      });
       assert.strictEqual((yield* claiming(marker, "next").run(hold))._tag, "Owned");
     }),
   );

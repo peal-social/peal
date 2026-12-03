@@ -31,12 +31,23 @@ export const liveSettings: Option.Option<S3Settings> = (() => {
 /** What the bucket holds under the run's prefix: its keys, and the multipart uploads still open. */
 export const underPrefix = (settings: S3Settings) =>
   Effect.gen(function* () {
-    const listed = yield* S3.listObjectsV2({ Bucket: settings.bucket, Prefix: settings.prefix, MaxKeys: 1000 });
-    const uploads = yield* S3.listMultipartUploads({ Bucket: settings.bucket, Prefix: settings.prefix });
+    const listed = yield* S3.listObjectsV2({
+      Bucket: settings.bucket,
+      Prefix: settings.prefix,
+      MaxKeys: 1000,
+    });
+    const uploads = yield* S3.listMultipartUploads({
+      Bucket: settings.bucket,
+      Prefix: settings.prefix,
+    });
     return {
-      keys: (listed.Contents ?? []).flatMap((object) => (object.Key === undefined ? [] : [object.Key])),
+      keys: (listed.Contents ?? []).flatMap((object) =>
+        object.Key === undefined ? [] : [object.Key],
+      ),
       uploads: (uploads.Uploads ?? []).flatMap((upload) =>
-        upload.Key === undefined || upload.UploadId === undefined ? [] : [{ key: upload.Key, uploadId: upload.UploadId }],
+        upload.Key === undefined || upload.UploadId === undefined
+          ? []
+          : [{ key: upload.Key, uploadId: upload.UploadId }],
       ),
     };
   }).pipe(Effect.provide(clientOf(settings)), Effect.orDie);
@@ -55,11 +66,18 @@ export const emptyPrefix = (settings: S3Settings) =>
       const found = yield* underPrefix(settings);
       if (found.keys.length === 0 && found.uploads.length === 0) break;
       for (const upload of found.uploads.filter((open) => open.key.startsWith(settings.prefix))) {
-        yield* S3.abortMultipartUpload({ Bucket: settings.bucket, Key: upload.key, UploadId: upload.uploadId }).pipe(Effect.ignore);
+        yield* S3.abortMultipartUpload({
+          Bucket: settings.bucket,
+          Key: upload.key,
+          UploadId: upload.uploadId,
+        }).pipe(Effect.ignore);
       }
       const keys = found.keys.filter((key) => key.startsWith(settings.prefix));
       if (keys.length > 0) {
-        yield* S3.deleteObjects({ Bucket: settings.bucket, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } });
+        yield* S3.deleteObjects({
+          Bucket: settings.bucket,
+          Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+        });
       }
     }
     return yield* underPrefix(settings);

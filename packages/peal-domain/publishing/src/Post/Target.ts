@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Change } from "../Change/Change.ts";
 import { TargetOptionsSchema } from "../Rules/TargetOptions.ts";
 
@@ -165,7 +165,10 @@ export const Status = Schema.Union([
   Schema.TaggedStruct("Pending", {}),
   // Sending. A cancel asked meanwhile lets the call in flight end and
   // starts no other.
-  Schema.TaggedStruct("Publishing", { startedAt: Schema.DateTimeUtc, cancelRequested: Schema.Boolean }),
+  Schema.TaggedStruct("Publishing", {
+    startedAt: Schema.DateTimeUtc,
+    cancelRequested: Schema.Boolean,
+  }),
   Schema.TaggedStruct("Published", {
     publishedAt: Schema.DateTimeUtc,
     // Null when a member confirmed it by hand without one.
@@ -182,9 +185,15 @@ export const Status = Schema.Union([
     code: Schema.NullOr(Schema.String),
   }),
   // It may be live: a member checks the platform, then confirms or retries.
-  Schema.TaggedStruct("Unconfirmed", { attemptedAt: Schema.DateTimeUtc, reason: UnconfirmedReason }),
+  Schema.TaggedStruct("Unconfirmed", {
+    attemptedAt: Schema.DateTimeUtc,
+    reason: UnconfirmedReason,
+  }),
   // `dropped`: a member took the social account off the post before it went out.
-  Schema.TaggedStruct("Cancelled", { cancelledAt: Schema.DateTimeUtc, dropped: Schema.optionalKey(Schema.Boolean) }),
+  Schema.TaggedStruct("Cancelled", {
+    cancelledAt: Schema.DateTimeUtc,
+    dropped: Schema.optionalKey(Schema.Boolean),
+  }),
 ]);
 export type Status = typeof Status.Type;
 
@@ -235,28 +244,46 @@ export const Settlement = Schema.Union([
     partsLeftOut: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.TaggedStruct("Failed", { reason: FailureReason, code: Schema.NullOr(Schema.String) }),
-  Schema.TaggedStruct("Unconfirmed", { reason: UnconfirmedReason, attemptedAt: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("Unconfirmed", {
+    reason: UnconfirmedReason,
+    attemptedAt: Schema.DateTimeUtc,
+  }),
   Schema.TaggedStruct("Cancelled", {}),
 ]);
 export type Settlement = typeof Settlement.Type;
 
 /** How a post ended across its social accounts. */
-export const Result = Schema.Literals(["published", "partiallyPublished", "unconfirmed", "failed", "cancelled"]);
+export const Result = Schema.Literals([
+  "published",
+  "partiallyPublished",
+  "unconfirmed",
+  "failed",
+  "cancelled",
+]);
 export type Result = typeof Result.Type;
 
 /** Whether a member took the social account off the post before it went out. */
-export const isDropped = (target: Target): boolean => target.status._tag === "Cancelled" && target.status.dropped === true;
+export const isDropped = (target: Target): boolean =>
+  target.status._tag === "Cancelled" && target.status.dropped === true;
 
 /** Whether a target's round is over, one way or another. */
 export const isSettled = (target: Target): boolean =>
   target.status._tag !== "Pending" && target.status._tag !== "Publishing";
 
 /** The call of this round, part and attempt, if one was started. */
-export const callOf = (target: Target, round: number, part: number, attempt: number): Call | undefined =>
-  target.calls.find((call) => call.round === round && call.part === part && call.attempt === attempt);
+export const callOf = (
+  target: Target,
+  round: number,
+  part: number,
+  attempt: number,
+): Call | undefined =>
+  target.calls.find(
+    (call) => call.round === round && call.part === part && call.attempt === attempt,
+  );
 
 /** Whether a call to the platform was started and has not ended. */
-export const hasCallInFlight = (target: Target): boolean => target.calls.some((call) => call.outcome === null);
+export const hasCallInFlight = (target: Target): boolean =>
+  target.calls.some((call) => call.outcome === null);
 
 /**
  * How a post ended, from its settled targets: unconfirmed as soon as one

@@ -1,13 +1,8 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-
 import { writeBuildContext } from "./BuildContext.ts";
-import {
-  type CliImageSettings,
-  imageName,
-  imagePlatforms,
-} from "./Settings.ts";
+import { type CliImageSettings, imageName, imagePlatforms } from "./Settings.ts";
 
 /**
  * The stack's program: the command line's image for one release, built

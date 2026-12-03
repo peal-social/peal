@@ -9,7 +9,9 @@ export const ChangeOutcome = Schema.Union([Schema.TaggedStruct("Done", {}), Refu
 export type ChangeOutcome = typeof ChangeOutcome.Type;
 
 /** The article's post is off its site; Peal keeps the article. */
-export class ArticleUnpublished extends Domain.Event("ArticleUnpublished", { change: Schema.Int }) {}
+export class ArticleUnpublished extends Domain.Event("ArticleUnpublished", {
+  change: Schema.Int,
+}) {}
 
 /** The site's post says what the update asked: the article says it too. */
 export class ArticleUpdated extends Domain.Event("ArticleUpdated", {

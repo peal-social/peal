@@ -5,5 +5,8 @@ import * as Schema from "effect/Schema";
 export class RequestNotFound extends Domain.Rejection(
   "RequestNotFound",
   { requestId: Schema.String },
-  { httpApiStatus: 404, description: "No request to cancel or withdraw was received under this id." },
+  {
+    httpApiStatus: 404,
+    description: "No request to cancel or withdraw was received under this id.",
+  },
 ) {}

@@ -121,8 +121,8 @@ ported; this guide is how to port the others onto the same pattern.
 - Where `@distilled.cloud` publishes an SDK for the platform, the adapter
   calls it, and writes no request of its own. Bluesky is the example
   (`Bluesky/Xrpc.ts`, `Bluesky/BlueskyAdapter.ts`). The SDK goes in
-  `package.json` pinned to the commit the other distilled packages are on;
-  `scripts/upstream-builds.ts` then moves it with them.
+  `package.json` pinned to the npm release the other distilled packages
+  are on; Dependabot's `alchemy-effect` group then moves it with them.
 - One way to call an SDK: `withSdk` from `SdkHttp.ts`, piped onto every
   SDK call. It gives the SDK the guarded client (`SdkHttp`), its
   `Credentials` with the value you pass, its `Retry` set to none, core's
@@ -421,7 +421,7 @@ context's `AGENTS.md`. Lines are the old code's, to size the work.
 | Snapchat | none | Not on `main`: the app is being made (sandbox first); design from the platform's documentation | M |
 
 The SDKs distilled publishes for them (`@distilled.cloud/<name>`, at the
-pinned commit or pull request build): X `x` (posts, chunked media,
+pinned release or pull request build): X `x` (posts, chunked media,
 messages; no OAuth token calls); Bluesky `bluesky` (the repository, feed,
 actor and identity calls, and the video service's `uploadVideo` and
 `getJobStatus`; the OAuth sign-in and DPoP are Peal's); Facebook Pages,
@@ -444,9 +444,14 @@ replies, insights, long-lived token exchange and refresh); Pinterest
 empty 204 typed as a Pin, and a Pin's analytics sending its metrics as
 repeated parameters, so those three stay written by hand); LinkedIn
 `linkedin` (`LinkedIn/LinkedInApi.ts`, its token calls included; the
-comment lists, which it cannot page, a `ugcPost`'s statistics, which it
-cannot ask for, and a new comment, whose path it leaves with unescaped
-parentheses, stay written by hand). None for TikTok, Snapchat or the
+comment lists, which it cannot page (no `start` or `count`: LinkedIn's
+first ten only; distilled's issue #2145), a `ugcPost`'s statistics, which
+it cannot ask for (no `ugcPosts` beside `shares`; distilled's issue
+#2146), and a new comment, whose path it leaves with unescaped
+parentheses, stay written by hand; the first two move to the SDK once
+distilled ships those issues, and the fake answers as LinkedIn does, ten
+comments a page without `count` and a ugcPost's statistics only when
+named in `ugcPosts`, so a move that drops either fails the tests). None for TikTok, Snapchat or the
 sites: those stay hand-written over `PlatformHttp`.
 
 The websites (WordPress, DEV, Hashnode, WordPress.com) are the blogs

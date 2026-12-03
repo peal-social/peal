@@ -20,7 +20,10 @@ export class SpendCapSet extends Domain.Event("SpendCapSet", {
 export class SpendCapNotOffered extends Domain.Rejection(
   "SpendCapNotOffered",
   { group: SpendGroup },
-  { httpApiStatus: 409, description: "This group's prices are not confirmed yet, so it takes no spend cap." },
+  {
+    httpApiStatus: 409,
+    description: "This group's prices are not confirmed yet, so it takes no spend cap.",
+  },
 ) {}
 
 /**
@@ -41,7 +44,13 @@ export class SetSpendCap extends Domain.Command(
       cents: Cents.check(Schema.isGreaterThanOrEqualTo(0)),
     },
     events: [SpendCapSet],
-    rejects: [MissingPermission, PersonRequired, NotBillingWorkspace, SpendCapNotOffered, BillingOff],
+    rejects: [
+      MissingPermission,
+      PersonRequired,
+      NotBillingWorkspace,
+      SpendCapNotOffered,
+      BillingOff,
+    ],
     // The spend caps now in force; null keeps the rate card's.
     reply: { assistant: Schema.NullOr(Cents), x: Schema.NullOr(Cents) },
   },

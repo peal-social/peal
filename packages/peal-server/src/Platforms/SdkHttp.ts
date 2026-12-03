@@ -1,5 +1,5 @@
-import type * as Retries from "@distilled.cloud/core/retry";
 import * as ResponseValidation from "@distilled.cloud/core/response-validation";
+import type * as Retries from "@distilled.cloud/core/retry";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -40,7 +40,11 @@ export interface Limits {
 
 /** The limits of the calls below; 20 seconds and a megabyte of answer by default, as `PlatformHttp`. */
 export const SdkLimits = Context.Reference<Limits>("Peal/Platforms/SdkLimits", {
-  defaultValue: () => ({ maxBytes: 1024 * 1024, timeout: Duration.seconds(20), maxRequestBytes: 64 * 1024 * 1024 }),
+  defaultValue: () => ({
+    maxBytes: 1024 * 1024,
+    timeout: Duration.seconds(20),
+    maxRequestBytes: 64 * 1024 * 1024,
+  }),
 });
 
 /**
@@ -57,7 +61,11 @@ export const answerAs =
   <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<T, E | AnswerParseError, R> =>
     call.pipe(
       Effect.provide(ResponseValidation.lenient),
-      Effect.flatMap((answer) => Schema.decodeUnknownEffect(schema)(answer).pipe(Effect.mapError(() => new AnswerParseError()))),
+      Effect.flatMap((answer) =>
+        Schema.decodeUnknownEffect(schema)(answer).pipe(
+          Effect.mapError(() => AnswerParseError.make()),
+        ),
+      ),
     );
 
 /** Runs `call` with these limits in place of the ones in force (an upload: a longer time, a bigger answer). */
@@ -71,7 +79,13 @@ const isMethod = (method: string): method is Method => methods.has(method);
 
 // Trace context never leaves for a platform: an address may hold a secret,
 // and Peal sends no trace of its own. Whatever an SDK or the client added.
-const traceHeaders: ReadonlySet<string> = new Set(["traceparent", "tracestate", "b3", "baggage", "x-amzn-trace-id"]);
+const traceHeaders: ReadonlySet<string> = new Set([
+  "traceparent",
+  "tracestate",
+  "b3",
+  "baggage",
+  "x-amzn-trace-id",
+]);
 const isTraceHeader = (name: string) => {
   const lower = name.toLowerCase();
   return traceHeaders.has(lower) || lower.startsWith("x-b3-");
@@ -90,7 +104,9 @@ interface Encoded {
 }
 
 const notEncoded = (request: HttpClientRequest.HttpClientRequest, description: string) =>
-  new HttpClientError.HttpClientError({ reason: new HttpClientError.EncodeError({ request, description }) });
+  new HttpClientError.HttpClientError({
+    reason: new HttpClientError.EncodeError({ request, description }),
+  });
 
 /** A streamed body, collected up to `cap` bytes; above it, nothing is sent. */
 const collected = (
@@ -109,7 +125,9 @@ const collected = (
         return Effect.void;
       }),
       Effect.mapError((error) =>
-        error instanceof HttpClientError.HttpClientError ? error : notEncoded(request, "body unreadable"),
+        error instanceof HttpClientError.HttpClientError
+          ? error
+          : notEncoded(request, "body unreadable"),
       ),
       Effect.map(() => {
         const bytes = new Uint8Array(size);
@@ -136,14 +154,22 @@ const encode = (
       return Effect.succeed({ bytes: body.body, contentType: body.contentType });
     case "Raw": {
       const raw: unknown = body.body;
-      if (raw instanceof Uint8Array) return Effect.succeed({ bytes: raw, contentType: body.contentType });
-      if (typeof raw === "string") return Effect.succeed({ bytes: encoder.encode(raw), contentType: body.contentType });
-      if (raw instanceof ArrayBuffer) return Effect.succeed({ bytes: new Uint8Array(raw), contentType: body.contentType });
+      if (raw instanceof Uint8Array)
+        return Effect.succeed({ bytes: raw, contentType: body.contentType });
+      if (typeof raw === "string")
+        return Effect.succeed({ bytes: encoder.encode(raw), contentType: body.contentType });
+      if (raw instanceof ArrayBuffer)
+        return Effect.succeed({ bytes: new Uint8Array(raw), contentType: body.contentType });
       if (raw instanceof Blob) {
         return Effect.tryPromise({
           try: () => raw.arrayBuffer(),
           catch: () => notEncoded(request, "body unreadable"),
-        }).pipe(Effect.map((buffer) => ({ bytes: new Uint8Array(buffer), contentType: body.contentType ?? (raw.type || undefined) })));
+        }).pipe(
+          Effect.map((buffer) => ({
+            bytes: new Uint8Array(buffer),
+            contentType: body.contentType ?? (raw.type || undefined),
+          })),
+        );
       }
       return Effect.fail(notEncoded(request, "body not sent to a platform"));
     }
@@ -168,26 +194,34 @@ const encode = (
             contentType: body.contentType,
             stream: {
               length: body.contentLength,
-              chunks: body.stream.pipe(Stream.mapError(() => notEncoded(request, "body unreadable"))),
+              chunks: body.stream.pipe(
+                Stream.mapError(() => notEncoded(request, "body unreadable")),
+              ),
             },
           })
-        : collected(request, body.stream, cap).pipe(Effect.map((bytes) => ({ bytes, contentType: body.contentType })));
+        : collected(request, body.stream, cap).pipe(
+            Effect.map((bytes) => ({ bytes, contentType: body.contentType })),
+          );
   }
 };
 
 /** A resumable upload's "resume incomplete": a 308 without a `location` (names are lower case), so not a redirect. */
-const isResumeIncomplete = (answer: { readonly status: number; readonly headers: Readonly<Record<string, string>> }): boolean =>
-  answer.status === 308 && !("location" in answer.headers);
+const isResumeIncomplete = (answer: {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+}): boolean => answer.status === 308 && !("location" in answer.headers);
 
 /** The client an SDK is given: over `PlatformHttp`, with the limits in force (`SdkLimits`). */
 const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
   HttpClient.make((request, url) =>
     Effect.gen(function* () {
-      if (!isMethod(request.method)) return yield* notEncoded(request, "method not sent to a platform");
+      if (!isMethod(request.method))
+        return yield* notEncoded(request, "method not sent to a platform");
       const limits = yield* SdkLimits;
       const { bytes, contentType, stream } = yield* encode(request, limits.maxRequestBytes);
       const headers: Record<string, string> = {};
-      if (contentType !== undefined && (bytes !== null || stream !== undefined)) headers["content-type"] = contentType;
+      if (contentType !== undefined && (bytes !== null || stream !== undefined))
+        headers["content-type"] = contentType;
       for (const [name, value] of Object.entries(request.headers)) {
         if (!isTraceHeader(name)) headers[name] = value;
       }
@@ -213,9 +247,17 @@ const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
       // A redirect is never followed, and the SDK would read a 3xx it does not follow as a success: the call fails.
       // A 308 that names no address is no redirect but a resumable upload's "resume incomplete"
       // (Google's), whose `Range` the SDK reads to send the next part.
-      if (answer.status >= 300 && answer.status < 400 && answer.status !== 304 && !isResumeIncomplete(answer)) {
+      if (
+        answer.status >= 300 &&
+        answer.status < 400 &&
+        answer.status !== 304 &&
+        !isResumeIncomplete(answer)
+      ) {
         return yield* new HttpClientError.HttpClientError({
-          reason: new HttpClientError.TransportError({ request, cause: new Redirected({ status: answer.status }) }),
+          reason: new HttpClientError.TransportError({
+            request,
+            cause: Redirected.make({ status: answer.status }),
+          }),
         });
       }
       return HttpClientResponse.fromWeb(
@@ -230,18 +272,24 @@ const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
 );
 
 /** Effect's `HttpClient` over `PlatformHttp`: what every platform SDK is given, never a plain fetch client. */
-export const SdkHttp: Layer.Layer<HttpClient.HttpClient, never, PlatformHttp> = Layer.effect(HttpClient.HttpClient, sdkClient);
+export const SdkHttp: Layer.Layer<HttpClient.HttpClient, never, PlatformHttp> = Layer.effect(
+  HttpClient.HttpClient,
+  sdkClient,
+);
 
-const NoAnswerSchema = Schema.Struct({
-  _tag: Schema.Literal("NoAnswer"),
+const NoAnswerSchema = Schema.TaggedStruct("NoAnswer", {
   sent: Schema.Literals(["unsent", "lost"]),
-  reason: Schema.NullOr(Schema.Literals(["notHttps", "notPublic", "ownServer", "unknownHost", "lookupFailed"])),
+  reason: Schema.NullOr(
+    Schema.Literals(["notHttps", "notPublic", "ownServer", "unknownHost", "lookupFailed"]),
+  ),
 });
 const noAnswerIn = Schema.decodeUnknownOption(NoAnswerSchema);
 
 /** The redirect an SDK call failed on, if that is how it failed. */
 export const redirectOf = (error: unknown): Redirected | undefined =>
-  error instanceof HttpClientError.HttpClientError && error.reason._tag === "TransportError" && error.reason.cause instanceof Redirected
+  error instanceof HttpClientError.HttpClientError &&
+  error.reason._tag === "TransportError" &&
+  Schema.is(Redirected)(error.reason.cause)
     ? error.reason.cause
     : undefined;
 
@@ -251,7 +299,8 @@ export const redirectOf = (error: unknown): Redirected | undefined =>
  * (an answer the SDK refused, a request it could not make).
  */
 export const noAnswerOf = (error: unknown): NoAnswer | undefined => {
-  if (!(error instanceof HttpClientError.HttpClientError) || error.reason._tag !== "TransportError") return undefined;
+  if (!(error instanceof HttpClientError.HttpClientError) || error.reason._tag !== "TransportError")
+    return undefined;
   return Option.getOrUndefined(noAnswerIn(error.reason.cause));
 };
 

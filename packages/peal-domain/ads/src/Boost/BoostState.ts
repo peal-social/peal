@@ -5,8 +5,8 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AdAccountId } from "../AdAccount/AdAccount.id.ts";
 import { Month } from "../Ceiling/Month.ts";
 import { Amount, Currency } from "../Money.ts";
-import { Budget } from "./Budget.ts";
 import { TimeZone } from "../TimeZone.ts";
+import { Budget } from "./Budget.ts";
 import { Targeting } from "./Targeting.ts";
 
 /**
@@ -54,12 +54,24 @@ export const Status = Schema.Union([
   Schema.TaggedStruct("Unconfirmed", { since: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Completed", { at: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Stopped", { at: Schema.DateTimeUtc }),
-  Schema.TaggedStruct("Failed", { at: Schema.DateTimeUtc, reason: FailureReason, code: Schema.NullOr(Schema.String) }),
+  Schema.TaggedStruct("Failed", {
+    at: Schema.DateTimeUtc,
+    reason: FailureReason,
+    code: Schema.NullOr(Schema.String),
+  }),
 ]);
 export type Status = typeof Status.Type;
 
 /** A status by its name alone, as replies give it. */
-export const StatusName = Schema.Literals(["Requested", "Active", "Paused", "Unconfirmed", "Completed", "Stopped", "Failed"]);
+export const StatusName = Schema.Literals([
+  "Requested",
+  "Active",
+  "Paused",
+  "Unconfirmed",
+  "Completed",
+  "Stopped",
+  "Failed",
+]);
 export type StatusName = typeof StatusName.Type;
 
 /**
@@ -124,7 +136,10 @@ export type Objects = typeof Objects.Type;
 export const noObjects: Objects = { campaignId: null, adSetId: null, adId: null };
 
 /** What the network said of the account just before the boost ran: its own cap, and what it spent against it. */
-export const Cap = Schema.Struct({ spendCap: Schema.NullOr(Amount), amountSpent: Schema.NullOr(Amount) });
+export const Cap = Schema.Struct({
+  spendCap: Schema.NullOr(Amount),
+  amountSpent: Schema.NullOr(Amount),
+});
 export type Cap = typeof Cap.Type;
 
 /** The boost as it was asked, and what it commits. */
@@ -171,10 +186,12 @@ export type BoostState = typeof BoostState.Type;
 export type Asked = Extract<BoostState, { readonly _tag: "Asked" }>;
 
 /** The last call of a step, if any. */
-export const lastCallOf = (s: Asked, step: Step): Call | undefined => s.calls.findLast((call) => call.step === step);
+export const lastCallOf = (s: Asked, step: Step): Call | undefined =>
+  s.calls.findLast((call) => call.step === step);
 
 /** The call under way, if one is: recorded, not ended. */
-export const callInFlight = (s: Asked): Call | undefined => s.calls.find((call) => call.outcome === null);
+export const callInFlight = (s: Asked): Call | undefined =>
+  s.calls.find((call) => call.outcome === null);
 
 /** Whether the boost is over for good. */
 export const isOver = (status: Status): boolean =>

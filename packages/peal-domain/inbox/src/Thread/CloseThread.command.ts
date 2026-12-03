@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { ThreadEnded } from "./ThreadEnded.event.ts";
 import { ThreadId } from "./Thread.id.ts";
+import { ThreadEnded } from "./ThreadEnded.event.ts";
 
 /**
  * The thread's window passed: it is read no more. Scheduled by `Deadlines`

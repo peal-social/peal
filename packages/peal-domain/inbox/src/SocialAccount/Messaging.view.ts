@@ -12,7 +12,11 @@ import { SocialAccountNotFound } from "./SocialAccountNotFound.rejection.ts";
 
 export const MessagingState = Schema.Union([
   Schema.TaggedStruct("Off", { workspaceId: Schema.NullOr(WorkspaceId) }),
-  Schema.TaggedStruct("On", { workspaceId: WorkspaceId, turnedOnBy: UserId, nextReadAt: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("On", {
+    workspaceId: WorkspaceId,
+    turnedOnBy: UserId,
+    nextReadAt: Schema.DateTimeUtc,
+  }),
 ]);
 export type MessagingState = typeof MessagingState.Type;
 
@@ -30,8 +34,14 @@ export class Messaging extends Domain.View(
     state: MessagingState,
     initial: { _tag: "Off", workspaceId: null },
     evolve: {
-      ThreadAdded: (s, e) => (s._tag === "Off" ? { _tag: "Off" as const, workspaceId: e.workspaceId } : s),
-      MessagesTurnedOn: (_, e, { at }) => ({ _tag: "On" as const, workspaceId: e.workspaceId, turnedOnBy: e.by, nextReadAt: at }),
+      ThreadAdded: (s, e) =>
+        s._tag === "Off" ? { _tag: "Off" as const, workspaceId: e.workspaceId } : s,
+      MessagesTurnedOn: (_, e, { at }) => ({
+        _tag: "On" as const,
+        workspaceId: e.workspaceId,
+        turnedOnBy: e.by,
+        nextReadAt: at,
+      }),
       MessagesTurnedOff: (s) => ({ _tag: "Off" as const, workspaceId: s.workspaceId }),
       SocialAccountGone: () => ({ _tag: "Off" as const, workspaceId: null }),
       MessagesRead: (s, e) => (s._tag === "On" ? { ...s, nextReadAt: e.nextReadAt } : s),
@@ -51,7 +61,7 @@ export const MessagingLive = Messaging.toLayer(
     Effect.fn(function* (request, state) {
       if (state === null || state.workspaceId === null) {
         yield* memberActing(readMessages);
-        return yield* new SocialAccountNotFound({ socialAccountId: request.key.id });
+        return yield* SocialAccountNotFound.make({ socialAccountId: request.key.id });
       }
       yield* memberActing(readMessages, state.workspaceId);
     }),

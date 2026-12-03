@@ -83,7 +83,8 @@ export type Kept = typeof Kept.Type;
 export const RuleState = Schema.Union([Schema.TaggedStruct("Absent", {}), Kept]);
 export type RuleState = typeof RuleState.Type;
 
-const kept = (s: RuleState, f: (rule: Kept) => RuleState): RuleState => (s._tag === "Kept" ? f(s) : s);
+const kept = (s: RuleState, f: (rule: Kept) => RuleState): RuleState =>
+  s._tag === "Kept" ? f(s) : s;
 
 // Folding a rule's events. The aggregate and its view share these.
 export const ruleFold = {
@@ -121,7 +122,18 @@ export const ruleFold = {
   OccurrenceDue: (s: RuleState, e: OccurrenceDue): RuleState =>
     kept(s, (rule) => ({ ...rule, due: { occurrence: e.occurrence, dueAt: e.dueAt } })),
   OccurrenceMade: (s: RuleState, e: OccurrenceMade): RuleState =>
-    kept(s, (rule) => ({ ...rule, made: e.occurrence, lastDueAt: e.at, nextDueAt: e.nextDueAt, due: null })),
+    kept(s, (rule) => ({
+      ...rule,
+      made: e.occurrence,
+      lastDueAt: e.at,
+      nextDueAt: e.nextDueAt,
+      due: null,
+    })),
   RecyclingEnded: (s: RuleState, e: RecyclingEnded, at: DateTime.Utc): RuleState =>
-    kept(s, (rule) => ({ ...rule, nextDueAt: null, due: null, status: { _tag: "Ended", endedAt: at, reason: e.reason } })),
+    kept(s, (rule) => ({
+      ...rule,
+      nextDueAt: null,
+      due: null,
+      status: { _tag: "Ended", endedAt: at, reason: e.reason },
+    })),
 };

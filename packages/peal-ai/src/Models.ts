@@ -1,7 +1,7 @@
 import * as AI from "@alchemy.run/ai";
 import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic";
-import * as OpenAiImages from "@effect/ai-openai/Generated";
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat";
+import * as OpenAiImages from "@effect/ai-openai/Generated";
 import type { LanguageModel } from "effect/ai";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -66,12 +66,16 @@ export const languageModelOf = (endpoint: Endpoint): Layer.Layer<LanguageModel.L
         Layer.provide(FetchHttpClient.layer),
       )
     : OpenAiLanguageModel.layer({ model: endpoint.model }).pipe(
-        Layer.provide(OpenAiClient.layer({ apiKey: endpoint.key, apiUrl: chatAddressOf(endpoint) })),
+        Layer.provide(
+          OpenAiClient.layer({ apiKey: endpoint.key, apiUrl: chatAddressOf(endpoint) }),
+        ),
         Layer.provide(FetchHttpClient.layer),
       );
 
 /** The server's setting named a provider the assistant does not know, or one that writes no text. */
-export class UnknownProvider extends Data.TaggedError("UnknownProvider")<{ readonly setting: string }> {}
+export class UnknownProvider extends Data.TaggedError("UnknownProvider")<{
+  readonly setting: string;
+}> {}
 
 /**
  * The server's own model for a use, from its settings: `PEAL_AI_PROVIDER`,
@@ -124,7 +128,10 @@ export class DrawingFailed extends Data.TaggedError("DrawingFailed")<{
 export class Illustrator extends Context.Service<
   Illustrator,
   {
-    readonly draw: (prompt: string, options: { readonly size: string }) => Effect.Effect<Drawing, DrawingFailed>;
+    readonly draw: (
+      prompt: string,
+      options: { readonly size: string },
+    ) => Effect.Effect<Drawing, DrawingFailed>;
   }
 >()("Peal/AI/Illustrator") {}
 
@@ -145,13 +152,19 @@ export const illustratorOf = (endpoint: Endpoint): Layer.Layer<Illustrator> =>
       return {
         draw: (prompt, { size }) =>
           images
-            .createImage({ payload: { prompt, model: endpoint.model, size, n: 1 }, config: undefined })
+            .createImage({
+              payload: { prompt, model: endpoint.model, size, n: 1 },
+              config: undefined,
+            })
             .pipe(
-              Effect.catchTag(["HttpClientError", "SchemaError"], () => Effect.fail(new DrawingFailed({ reason: "unreachable" }))),
-              Effect.catch(() => Effect.fail(new DrawingFailed({ reason: "refused" }))),
+              Effect.catchTag(["HttpClientError", "SchemaError"], () =>
+                Effect.fail(new DrawingFailed({ reason: "unreachable" })),
+              ),
+              Effect.mapError(() => new DrawingFailed({ reason: "refused" })),
               Effect.flatMap((answer) => {
                 const encoded = answer.data?.[0]?.b64_json;
-                if (encoded === undefined) return Effect.fail(new DrawingFailed({ reason: "unusableAnswer" }));
+                if (encoded === undefined)
+                  return Effect.fail(new DrawingFailed({ reason: "unusableAnswer" }));
                 return Effect.mapError(
                   Effect.fromResult(Base64.decode(encoded)),
                   () => new DrawingFailed({ reason: "unusableAnswer" }),

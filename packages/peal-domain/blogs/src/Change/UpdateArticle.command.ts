@@ -36,7 +36,14 @@ export class UpdateArticle extends Domain.Command(
     middleware: [Session, Audited, Clearance],
     input: { articleId: ArticleId, content: Content },
     events: [UpdateRequested],
-    rejects: [MissingPermission, ArticleNotFound, InvalidTransition, ArticleRejected, UnknownMedia, PlanLimitReached],
+    rejects: [
+      MissingPermission,
+      ArticleNotFound,
+      InvalidTransition,
+      ArticleRejected,
+      UnknownMedia,
+      PlanLimitReached,
+    ],
     reply: Standing,
   },
   {

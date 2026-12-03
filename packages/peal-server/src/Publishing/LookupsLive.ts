@@ -1,14 +1,14 @@
+import * as Effect from "effect/Effect";
 import type { Answer, Ask, Restriction } from "peal-domain-publishing/Lookup/Ask";
 import { LookupFailed, Lookups } from "peal-domain-publishing/Lookup/Lookups.external";
 import type { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import * as Effect from "effect/Effect";
 import type { AnyAdapter, Grant, ReadRefusal } from "../Platforms/Adapter.ts";
 import { type GateFailure, PlatformCalls } from "../Platforms/Calls.ts";
 import type { ContentRefused } from "../Platforms/Refusal/ContentRefused.ts";
 import { PlatformAdapters } from "../Platforms/Registry.ts";
-import type { TikTokPosting } from "../Platforms/TikTok/TikTokCreator.ts";
 import { isTikTok } from "../Platforms/TikTok/TikTokAdapter.ts";
+import type { TikTokPosting } from "../Platforms/TikTok/TikTokCreator.ts";
 
 /**
  * What a platform's adapter adds to answer the composer's lookups (the
@@ -26,7 +26,10 @@ import { isTikTok } from "../Platforms/TikTok/TikTokAdapter.ts";
  * `creator`, which its adapter has already.
  */
 export interface Looks {
-  readonly lookup: (grant: Grant, ask: Ask) => Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused>;
+  readonly lookup: (
+    grant: Grant,
+    ask: Ask,
+  ) => Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused>;
 }
 
 /** Whether a registered adapter answers lookups. */
@@ -36,20 +39,32 @@ export const looks = (adapter: AnyAdapter | undefined): adapter is AnyAdapter & 
 /** TikTok's creator read, as the model's answer. */
 const creatorAnswer = (posting: TikTokPosting, takesPhotos: boolean): Answer => ({
   _tag: "TikTokCreator",
-  posting: posting._tag === "ready" ? { _tag: "Ready", creator: posting.creator } : { _tag: "Blocked", reason: posting.reason },
+  posting:
+    posting._tag === "ready"
+      ? { _tag: "Ready", creator: posting.creator }
+      : { _tag: "Blocked", reason: posting.reason },
   takesPhotos,
 });
 
 /** What a TikTok creator's settings restrict on their account: the audiences offered, the interactions off, the longest video. */
 export const tiktokRestrictions = (posting: TikTokPosting): Answer => {
-  if (posting._tag === "blocked") return { _tag: "Restrictions", restrictions: [], blocked: posting.reason };
+  if (posting._tag === "blocked")
+    return { _tag: "Restrictions", restrictions: [], blocked: posting.reason };
   const { creator } = posting;
   const restrictions: Array<Restriction> = [
     { _tag: "OptionValues", field: "privacyLevel", values: [...creator.privacyLevels] },
-    ...(creator.commentDisabled ? [{ _tag: "OptionFixed" as const, field: "disableComment", value: true }] : []),
-    ...(creator.duetDisabled ? [{ _tag: "OptionFixed" as const, field: "disableDuet", value: true }] : []),
-    ...(creator.stitchDisabled ? [{ _tag: "OptionFixed" as const, field: "disableStitch", value: true }] : []),
-    ...(creator.maxVideoDurationMs === null ? [] : [{ _tag: "VideoDuration" as const, maximumMs: creator.maxVideoDurationMs }]),
+    ...(creator.commentDisabled
+      ? [{ _tag: "OptionFixed" as const, field: "disableComment", value: true }]
+      : []),
+    ...(creator.duetDisabled
+      ? [{ _tag: "OptionFixed" as const, field: "disableDuet", value: true }]
+      : []),
+    ...(creator.stitchDisabled
+      ? [{ _tag: "OptionFixed" as const, field: "disableStitch", value: true }]
+      : []),
+    ...(creator.maxVideoDurationMs === null
+      ? []
+      : [{ _tag: "VideoDuration" as const, maximumMs: creator.maxVideoDurationMs }]),
   ];
   return { _tag: "Restrictions", restrictions, blocked: null };
 };
@@ -65,17 +80,22 @@ const failedOf = (failure: Failure): LookupFailed => {
     case "LookupFailed":
       return failure;
     case "RateLimited":
-      return new LookupFailed({ reason: "rateLimited" });
+      return LookupFailed.make({ reason: "rateLimited" });
     case "ContentRefused":
-      return new LookupFailed({ reason: "notFound" });
+      return LookupFailed.make({ reason: "notFound" });
     case "TokenRefused":
-      return new LookupFailed({ reason: "reconnectNeeded" });
+      return LookupFailed.make({ reason: "reconnectNeeded" });
     case "Unusable":
-      return new LookupFailed({
-        reason: failure.reason === "noAdapter" ? "notSupported" : failure.reason === "disconnected" ? "notFound" : "reconnectNeeded",
+      return LookupFailed.make({
+        reason:
+          failure.reason === "noAdapter"
+            ? "notSupported"
+            : failure.reason === "disconnected"
+              ? "notFound"
+              : "reconnectNeeded",
       });
     default:
-      return new LookupFailed({ reason: "unavailable" });
+      return LookupFailed.make({ reason: "unavailable" });
   }
 };
 
@@ -92,15 +112,29 @@ export const LookupsLive = Lookups.toLayer(
     const calls = yield* PlatformCalls;
     const adapters = yield* PlatformAdapters;
     const isTokenRefused = (failure: { readonly _tag: string }) => failure._tag === "TokenRefused";
-    const through = <A, E extends { readonly _tag: string }>(socialAccountId: SocialAccountId, use: (grant: Grant) => Effect.Effect<A, E>) =>
-      calls.withToken(socialAccountId, use, isTokenRefused);
+    const through = <A, E extends { readonly _tag: string }>(
+      socialAccountId: SocialAccountId,
+      use: (grant: Grant) => Effect.Effect<A, E>,
+    ) => calls.withToken(socialAccountId, use, isTokenRefused);
     return {
-      look: ({ socialAccountId, platform, ask }: { readonly socialAccountId: SocialAccountId; readonly platform: PlatformName; readonly ask: Ask }) => {
+      look: ({
+        socialAccountId,
+        platform,
+        ask,
+      }: {
+        readonly socialAccountId: SocialAccountId;
+        readonly platform: PlatformName;
+        readonly ask: Ask;
+      }) => {
         const adapter = adapters.of(platform);
         const asked: Effect.Effect<Answer, Failure> = (() => {
           if (isTikTok(adapter) && (ask._tag === "TikTokCreator" || ask._tag === "Restrictions")) {
             return through(socialAccountId, (grant) => adapter.creator(grant)).pipe(
-              Effect.map((posting) => (ask._tag === "TikTokCreator" ? creatorAnswer(posting, adapter.takesPhotos) : tiktokRestrictions(posting))),
+              Effect.map((posting) =>
+                ask._tag === "TikTokCreator"
+                  ? creatorAnswer(posting, adapter.takesPhotos)
+                  : tiktokRestrictions(posting),
+              ),
             );
           }
           if (looks(adapter)) {
@@ -110,11 +144,13 @@ export const LookupsLive = Lookups.toLayer(
                   ? Effect.succeed(answer)
                   : ask._tag === "Restrictions"
                     ? Effect.succeed(unrestricted)
-                    : Effect.fail(new LookupFailed({ reason: "notSupported" })),
+                    : Effect.fail(LookupFailed.make({ reason: "notSupported" })),
               ),
             );
           }
-          return ask._tag === "Restrictions" ? Effect.succeed(unrestricted) : Effect.fail(new LookupFailed({ reason: "notSupported" }));
+          return ask._tag === "Restrictions"
+            ? Effect.succeed(unrestricted)
+            : Effect.fail(LookupFailed.make({ reason: "notSupported" }));
         })();
         return asked.pipe(Effect.mapError(failedOf));
       },

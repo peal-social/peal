@@ -84,7 +84,10 @@ export interface Weighed {
   /** The post as it stands, when it exists. */
   readonly post: PostState;
   readonly queue: QueueState | undefined;
-  readonly fingerprints: ReadonlyArray<{ readonly socialAccountId: SocialAccountId; readonly state: FingerprintsState }>;
+  readonly fingerprints: ReadonlyArray<{
+    readonly socialAccountId: SocialAccountId;
+    readonly state: FingerprintsState;
+  }>;
   readonly facts: Facts;
   readonly awaitsApproval: boolean;
   readonly now: DateTime.Utc;
@@ -95,8 +98,10 @@ export interface Weighed {
 const queueOf = (w: Weighed) => {
   if (w.queueId === null || w.when === null) return { _tag: "None" as const };
   const queue = w.queue === undefined ? undefined : keptIn(w.queue, w.workspaceId);
-  if (queue === undefined) return { _tag: "Refused" as const, verdict: { _tag: "NotFound" as const } };
-  if (w.when._tag === "Now") return { _tag: "Refused" as const, verdict: { _tag: "NeedsTime" as const } };
+  if (queue === undefined)
+    return { _tag: "Refused" as const, verdict: { _tag: "NotFound" as const } };
+  if (w.when._tag === "Now")
+    return { _tag: "Refused" as const, verdict: { _tag: "NeedsTime" as const } };
   if (w.when._tag !== "NextSlot") return { _tag: "At" as const, queue, queueId: w.queueId };
   const next = nextSlotOf(queue, w.postId, w.now);
   return next._tag === "None"
@@ -106,23 +111,33 @@ const queueOf = (w: Weighed) => {
 
 /** Every problem saving the post would meet, at once. */
 export const verdictOf = (w: Weighed): Verdict => {
-  const existing = w.post._tag === "Created" && w.post.workspaceId === w.workspaceId ? w.post : undefined;
+  const existing =
+    w.post._tag === "Created" && w.post.workspaceId === w.workspaceId ? w.post : undefined;
   const status =
     existing !== undefined &&
-    !(existing.status._tag === "Draft" || existing.status._tag === "Scheduled" || existing.status._tag === "PendingApproval")
+    !(
+      existing.status._tag === "Draft" ||
+      existing.status._tag === "Scheduled" ||
+      existing.status._tag === "PendingApproval"
+    )
       ? existing.status._tag
       : null;
   const timed = w.when !== null;
   const emptyParts = timed
     ? w.content.parts.flatMap((part, index) => (isEmpty(part) ? [index + 1] : []))
     : [];
-  const unknown = timed ? unknownIn(w.content, w.targets, w.facts) : { socialAccountIds: [], assetIds: [] };
+  const unknown = timed
+    ? unknownIn(w.content, w.targets, w.facts)
+    : { socialAccountIds: [], assetIds: [] };
   const violations = [
     ...draftViolations(w.content, w.targets),
     ...(timed ? violationsOf(w.content, w.targets, w.facts) : []),
   ];
   const queued = queueOf(w);
-  const schedule = w.when === null ? undefined : scheduleOf(w.when, w.now, queued._tag === "Next" ? queued.next : undefined);
+  const schedule =
+    w.when === null
+      ? undefined
+      : scheduleOf(w.when, w.now, queued._tag === "Next" ? queued.next : undefined);
   const queue: QueueVerdict | null = (() => {
     switch (queued._tag) {
       case "None":

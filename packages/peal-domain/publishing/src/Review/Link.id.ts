@@ -7,7 +7,9 @@ import { sha256 } from "../Post/Sha256.ts";
  * fragment) never enters the model: a visitor's request names the link by
  * the digest of the token it presents, which only a holder can know.
  */
-export const LinkId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).pipe(Schema.brand("LinkId"));
+export const LinkId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).pipe(
+  Schema.brand("LinkId"),
+);
 export type LinkId = typeof LinkId.Type;
 
 /** The link a token opens. */

@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -34,7 +35,9 @@ export class ListingPace extends Context.Service<
       connectionId: ConnectionId,
       network: Network,
       now: Date,
-    ) => Effect.Effect<{ readonly _tag: "Taken" } | { readonly _tag: "Limited"; readonly until: Date }>;
+    ) => Effect.Effect<
+      { readonly _tag: "Taken" } | { readonly _tag: "Limited"; readonly until: Date }
+    >;
   }
 >()("Peal/Ads/ListingPace") {}
 
@@ -43,24 +46,39 @@ const day = 24 * hour;
 
 /** The pace in one process's memory: for stories and the local entry. */
 export const MemoryListingPace = Layer.sync(ListingPace, () => {
-  const taken: Array<{ readonly workspaceId: string; readonly connectionId: string; readonly network: Network; readonly at: number }> = [];
+  const taken: Array<{
+    readonly workspaceId: string;
+    readonly connectionId: string;
+    readonly network: Network;
+    readonly at: number;
+  }> = [];
   return ListingPace.of({
     take: (workspaceId, connectionId, network, now) =>
       Effect.sync(() => {
         const at = now.getTime();
         const inHour = taken.filter((each) => at - each.at < hour);
         const inDay = taken.filter((each) => each.network === "google" && at - each.at < day);
-        const limits: ReadonlyArray<readonly [boolean, ReadonlyArray<{ readonly at: number }>, number]> = [
+        const limits: ReadonlyArray<
+          readonly [boolean, ReadonlyArray<{ readonly at: number }>, number]
+        > = [
           [true, inHour.filter((each) => each.connectionId === connectionId), hour],
           [true, inHour.filter((each) => each.workspaceId === workspaceId), hour],
           [network === "google", inDay, day],
           [network === "google", inDay.filter((each) => each.workspaceId === workspaceId), day],
         ];
-        const caps = [listingsPerConnectionHour, listingsPerWorkspaceHour, operationsPerDay, operationsPerWorkspaceDay];
+        const caps = [
+          listingsPerConnectionHour,
+          listingsPerWorkspaceHour,
+          operationsPerDay,
+          operationsPerWorkspaceDay,
+        ];
         for (const [index, [applies, counted, window]] of limits.entries()) {
           const first = counted[0];
           if (applies && first !== undefined && counted.length >= (caps[index] ?? 0)) {
-            return { _tag: "Limited" as const, until: new Date(first.at + window) };
+            return {
+              _tag: "Limited" as const,
+              until: DateTime.toDate(DateTime.makeUnsafe(first.at + window)),
+            };
           }
         }
         taken.push({ workspaceId, connectionId, network, at });

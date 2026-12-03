@@ -2,16 +2,16 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Customer } from "../Customer/Customer.aggregate.ts";
 import { initialCustomer } from "../Customer/CustomerState.ts";
 import { Standing, entitlementOf } from "../Customer/Entitlements.ts";
-import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Units } from "../Meter.ts";
 import { Plan } from "../Plan.ts";
 import { Pricing } from "../Pricing.middleware.ts";
 import { PlanLimits } from "../RateCard.ts";
-import { limitsOf, unlimited } from "./LimitsOf.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
+import { limitsOf, unlimited } from "./LimitsOf.ts";
 
 /**
  * What a workspace's customer may hold, pooled across the workspaces it
@@ -53,14 +53,23 @@ export const LimitsLive = Limits.toLayer(
     return Effect.fn(function* ({ workspaceId, socialAccounts }) {
       const terms = yield* CurrentTerms;
       if (terms._tag === "Unmetered") {
-        return { customerId: null, plan: null, standing: null, limits: unlimited, connectable: null };
+        return {
+          customerId: null,
+          plan: null,
+          standing: null,
+          limits: unlimited,
+          connectable: null,
+        };
       }
       const { customerId } = yield* workspaces.get(Workspace.ref(workspaceId));
-      const customer = customerId === null ? initialCustomer : yield* customers.get(Customer.ref(customerId));
+      const customer =
+        customerId === null ? initialCustomer : yield* customers.get(Customer.ref(customerId));
       const { plan, standing } = entitlementOf(customer);
       const limits = limitsOf(terms.card, plan, customer.freeTier, socialAccounts);
       const connectable =
-        limits.socialAccounts === null && plan === "payAsYouGo" && !customer.paid ? terms.card.socialAccountsUntilPaid : limits.socialAccounts;
+        limits.socialAccounts === null && plan === "payAsYouGo" && !customer.paid
+          ? terms.card.socialAccountsUntilPaid
+          : limits.socialAccounts;
       return { customerId, plan, standing, limits, connectable };
     });
   }),

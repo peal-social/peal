@@ -9,10 +9,14 @@ export class ReviewOutgoing extends Domain.View(
   {
     from: [Review],
     key: Review,
-    state: Schema.Struct({ replies: Schema.Array(Schema.Struct({ replyId: ReplyId, text: Schema.String })) }),
+    state: Schema.Struct({
+      replies: Schema.Array(Schema.Struct({ replyId: ReplyId, text: Schema.String })),
+    }),
     initial: { replies: [] },
     evolve: {
-      ReviewReplyWritten: (v, e) => ({ replies: [...v.replies, { replyId: e.replyId, text: e.text }] }),
+      ReviewReplyWritten: (v, e) => ({
+        replies: [...v.replies, { replyId: e.replyId, text: e.text }],
+      }),
     },
   },
   { description: "A review's replies, for the platforms' gate to send, in process only." },

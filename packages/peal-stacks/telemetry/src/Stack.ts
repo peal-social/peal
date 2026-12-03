@@ -1,6 +1,5 @@
 import * as Alchemy from "alchemy";
 import type * as Redacted from "effect/Redacted";
-
 import type { Signal, TelemetryStage } from "./Settings.ts";
 
 /**
@@ -16,4 +15,6 @@ export interface TelemetryOutputs {
 }
 
 /** The typed handle of the Telemetry stack (`yield* Telemetry.stage.sandbox`). */
-export class Telemetry extends Alchemy.Stack<Telemetry, TelemetryOutputs, TelemetryStage>()("Telemetry") {}
+export class Telemetry extends Alchemy.Stack<Telemetry, TelemetryOutputs, TelemetryStage>()(
+  "Telemetry",
+) {}

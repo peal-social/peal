@@ -3,7 +3,9 @@ import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** A social account left: its place is free again. */
-export class PlaceReleased extends Domain.Event("PlaceReleased", { reservation: Schema.NonEmptyString }) {}
+export class PlaceReleased extends Domain.Event("PlaceReleased", {
+  reservation: Schema.NonEmptyString,
+}) {}
 
 /** A social account became another, in another workspace the customer pays for: it keeps its place. */
 export class PlaceTransferred extends Domain.Event("PlaceTransferred", {

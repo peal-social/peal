@@ -4,7 +4,13 @@ import * as Effect from "effect/Effect";
 import { notHeld } from "peal-domain-shared/Grants";
 import { memberInPerson } from "peal-domain-shared/Permission";
 import { managePartner } from "../Grants.ts";
-import { DigestClaimed, InvalidExpiry, KeyTaken, maxKeyDays, PermissionNotGrantable } from "../Key/CreateKey.command.ts";
+import {
+  DigestClaimed,
+  InvalidExpiry,
+  KeyTaken,
+  maxKeyDays,
+  PermissionNotGrantable,
+} from "../Key/CreateKey.command.ts";
 import { Digest } from "../Key/Digest.aggregate.ts";
 import { KeyId } from "../Key/Key.id.ts";
 import { CreatePartnerKey, PartnerKeyCreated } from "./CreatePartnerKey.command.ts";
@@ -28,23 +34,26 @@ export class PartnerKeyIssuance extends Domain.Decision(CreatePartnerKey, {
   decide: Effect.fn(function* ({ key, digest, partner }, cmd, { now }) {
     const maker = yield* memberInPerson(managePartner, cmd.workspaceId);
     const p = partner.state;
-    if (p._tag !== "Open") return yield* new PartnerNotFound();
+    if (p._tag !== "Open") return yield* PartnerNotFound.make();
     const refused = [
       ...notHeld(cmd.permissions, maker.permissions),
-      ...cmd.permissions.filter((permission: string) => !partnerKeyPermissions.includes(permission)),
+      ...cmd.permissions.filter(
+        (permission: string) => !partnerKeyPermissions.includes(permission),
+      ),
     ];
-    if (refused.length > 0) return yield* new PermissionNotGrantable({ permissions: [...new Set(refused)] });
+    if (refused.length > 0)
+      return yield* PermissionNotGrantable.make({ permissions: [...new Set(refused)] });
     if (
       cmd.expiresAt !== null &&
       (!DateTime.isGreaterThan(cmd.expiresAt, now) ||
         DateTime.isGreaterThan(cmd.expiresAt, DateTime.add(now, { days: maxKeyDays })))
     ) {
-      return yield* new InvalidExpiry({ maxDays: maxKeyDays });
+      return yield* InvalidExpiry.make({ maxDays: maxKeyDays });
     }
-    if (key.state._tag !== "Absent" || digest.state._tag !== "Free") return yield* new KeyTaken();
+    if (key.state._tag !== "Absent" || digest.state._tag !== "Free") return yield* KeyTaken.make();
     return [
       key.record(
-        new PartnerKeyCreated({
+        PartnerKeyCreated.make({
           workspaceId: cmd.workspaceId,
           generation: p.generation,
           name: cmd.name,
@@ -56,7 +65,7 @@ export class PartnerKeyIssuance extends Domain.Decision(CreatePartnerKey, {
           expiresAt: cmd.expiresAt,
         }),
       ),
-      digest.record(new DigestClaimed({ keyId: key.id })),
+      digest.record(DigestClaimed.make({ keyId: key.id })),
     ];
   }),
   reply: (states) => {

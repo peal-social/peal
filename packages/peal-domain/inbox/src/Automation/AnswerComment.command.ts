@@ -1,12 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { SocialAccountReplied } from "../SocialAccount/SocialAccountReplied.event.ts";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { ReplyId } from "../Comment/Reply.id.ts";
 import { ReplyWritten } from "../Comment/ReplyWritten.event.ts";
+import { SocialAccountReplied } from "../SocialAccount/SocialAccountReplied.event.ts";
 import { ThreadId } from "../Thread/Thread.id.ts";
 import { AutomationId } from "./Automation.id.ts";
 
@@ -29,7 +29,12 @@ export class AutomationTriggered extends Domain.Event("AutomationTriggered", {
  * (`samePerson`), or its day (`dailyLimit`) or the social account's
  * (`socialAccountLimit`) was full. Persisted: add, never rename.
  */
-export const SkipReason = Schema.Literals(["answered", "samePerson", "dailyLimit", "socialAccountLimit"]);
+export const SkipReason = Schema.Literals([
+  "answered",
+  "samePerson",
+  "dailyLimit",
+  "socialAccountLimit",
+]);
 
 /** An automation looked at a comment that matched, and left it. */
 export class AutomationSkipped extends Domain.Event("AutomationSkipped", {

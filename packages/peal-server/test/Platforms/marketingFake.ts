@@ -1,5 +1,14 @@
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
-import { app, graphError, metaAppSecret, paramsOf, proofOf, tokenOf, tokenRefused } from "./metaFake.ts";
+import { textOf } from "./fakeText.ts";
+import {
+  app,
+  graphError,
+  metaAppSecret,
+  paramsOf,
+  proofOf,
+  tokenOf,
+  tokenRefused,
+} from "./metaFake.ts";
 
 // Meta's Marketing API as its reference documents it ("Ad Account",
 // "Campaign", "Ad Set", "Ad", "Insights", "Facebook Login"), behind
@@ -36,10 +45,15 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
   let revoked = false;
   let usagePercent: number | null = null;
   let statusReadsFail = false;
-  const failures: Array<{ readonly match: (request: Incoming) => boolean; readonly reply: Reply }> = [];
-  const granted = ["ads_read", "ads_management", "pages_show_list", "pages_read_engagement", "pages_manage_ads"].filter(
-    (each) => !(options.declined ?? []).includes(each),
-  );
+  const failures: Array<{ readonly match: (request: Incoming) => boolean; readonly reply: Reply }> =
+    [];
+  const granted = [
+    "ads_read",
+    "ads_management",
+    "pages_show_list",
+    "pages_read_engagement",
+    "pages_manage_ads",
+  ].filter((each) => !(options.declined ?? []).includes(each));
   const insights: Array<Record<string, unknown>> = [];
 
   const withUsage = (reply: Reply): Reply =>
@@ -50,7 +64,15 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
           headers: {
             ...reply.headers,
             "x-business-use-case-usage": JSON.stringify({
-              [accountId]: [{ type: "ads_insights", call_count: usagePercent, total_cputime: 1, total_time: 1, estimated_time_to_regain_access: 0 }],
+              [accountId]: [
+                {
+                  type: "ads_insights",
+                  call_count: usagePercent,
+                  total_cputime: 1,
+                  total_time: 1,
+                  estimated_time_to_regain_access: 0,
+                },
+              ],
             }),
           },
         };
@@ -77,14 +99,28 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
     requests.push(request);
     const path = request.path.replace(/^\/v\d+\.\d+/u, "");
     if (path === "/oauth/access_token") {
-      if (request.query.get("client_secret") !== metaAppSecret || request.query.get("client_id") !== app.appId) return graphError(400, 101);
+      if (
+        request.query.get("client_secret") !== metaAppSecret ||
+        request.query.get("client_id") !== app.appId
+      )
+        return graphError(400, 101);
       const code = request.query.get("code");
       if (code !== null) {
         if (!codes.delete(code)) return graphError(400, 100, 36_009);
-        return { status: 200, body: { access_token: "synthetic-ads-short-token", token_type: "bearer", expires_in: 3600 } };
+        return {
+          status: 200,
+          body: {
+            access_token: "synthetic-ads-short-token",
+            token_type: "bearer",
+            expires_in: 3600,
+          },
+        };
       }
       return request.query.get("fb_exchange_token") === "synthetic-ads-short-token"
-        ? { status: 200, body: { access_token: userToken, token_type: "bearer", expires_in: 5_184_000 } }
+        ? {
+            status: 200,
+            body: { access_token: userToken, token_type: "bearer", expires_in: 5_184_000 },
+          }
         : graphError(400, 190);
     }
     const token = tokenOf(request);
@@ -97,13 +133,33 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
     }
     const params = paramsOf(request);
     const [, node = "", edge] = path.split("/");
-    if (node === "me" && edge === undefined) return { status: 200, body: { id: "synthetic-ads-user-1" } };
-    if (node === "me" && edge === "permissions") return { status: 200, body: { data: granted.map((permission) => ({ permission, status: "granted" })) } };
+    if (node === "me" && edge === undefined)
+      return { status: 200, body: { id: "synthetic-ads-user-1" } };
+    if (node === "me" && edge === "permissions")
+      return {
+        status: 200,
+        body: { data: granted.map((permission) => ({ permission, status: "granted" })) },
+      };
     if (node === "me" && edge === "adaccounts") {
       return paged(request, [
-        { id: `act_${accountId}`, account_id: accountId, name: "Synthetic  ads", currency: "EUR", timezone_name: "Europe/Paris", account_status: 1, spend_cap: "0", amount_spent: "1250" },
+        {
+          id: `act_${accountId}`,
+          account_id: accountId,
+          name: "Synthetic  ads",
+          currency: "EUR",
+          timezone_name: "Europe/Paris",
+          account_status: 1,
+          spend_cap: "0",
+          amount_spent: "1250",
+        },
         { id: "act_2001", account_id: "2001", name: "No zone", currency: "USD", account_status: 2 },
-        { id: "act_2002", account_id: "2002", name: "Bad currency", currency: "euros", account_status: 1 },
+        {
+          id: "act_2002",
+          account_id: "2002",
+          name: "Bad currency",
+          currency: "euros",
+          account_status: 1,
+        },
       ]);
     }
     if (node === "me" && edge === "accounts") {
@@ -112,37 +168,65 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
     if (node === `act_${accountId}` && edge === undefined) {
       return withUsage({
         status: 200,
-        body: { id: `act_${accountId}`, account_id: accountId, name: "Synthetic ads", currency: "EUR", timezone_name: "Europe/Paris", account_status: 1, spend_cap: "500000", amount_spent: "1250" },
+        body: {
+          id: `act_${accountId}`,
+          account_id: accountId,
+          name: "Synthetic ads",
+          currency: "EUR",
+          timezone_name: "Europe/Paris",
+          account_status: 1,
+          spend_cap: "500000",
+          amount_spent: "1250",
+        },
       });
     }
     if (node === `act_${accountId}` && edge !== undefined && edge in kindOfEdge) {
       const kind = kindOfEdge[edge as keyof typeof kindOfEdge];
       if (request.method === "POST") {
-        const name = String(params["name"] ?? "");
+        const name = textOf(params["name"]);
         if (params["status"] !== "PAUSED") return graphError(400, 100);
-        if (kind === "campaign" && params["special_ad_categories"] === undefined) return graphError(400, 100);
-        const parent = kind === "adSet" ? params["campaign_id"] : kind === "ad" ? params["adset_id"] : null;
-        if (parent !== null && !objects.some((each) => each.id === String(parent))) return graphError(400, 100, 1_487_390);
+        if (kind === "campaign" && params["special_ad_categories"] === undefined)
+          return graphError(400, 100);
+        const parent =
+          kind === "adSet" ? params["campaign_id"] : kind === "ad" ? params["adset_id"] : null;
+        if (parent !== null && !objects.some((each) => each.id === textOf(parent)))
+          return graphError(400, 100, 1_487_390);
         counter += 1n;
         const id = String(counter);
         objects.push({ id, kind, account: accountId, name, status: "PAUSED", params });
         return { status: 200, body: { id } };
       }
-      return withUsage(paged(request, objects.filter((each) => each.kind === kind).map((each) => ({ id: each.id, name: each.name }))));
+      return withUsage(
+        paged(
+          request,
+          objects
+            .filter((each) => each.kind === kind)
+            .map((each) => ({ id: each.id, name: each.name })),
+        ),
+      );
     }
     if (node === `act_${accountId}` && edge === "insights") {
       const level = request.query.get("level");
-      return withUsage(paged(request, insights.filter((row) => (level === "ad" ? "ad_id" in row : "campaign_id" in row))));
+      return withUsage(
+        paged(
+          request,
+          insights.filter((row) => (level === "ad" ? "ad_id" in row : "campaign_id" in row)),
+        ),
+      );
     }
     const object = objects.find((each) => each.id === node);
     if (object !== undefined && edge === undefined) {
       if (request.method === "POST") {
-        const status = String(params["status"] ?? "");
+        const status = textOf(params["status"]);
         if (status !== "ACTIVE" && status !== "PAUSED") return graphError(400, 100);
         object.status = status;
         return { status: 200, body: { success: true } };
       }
-      if (statusReadsFail) return { status: 500, body: { error: { message: "synthetic", code: 2, is_transient: true } } };
+      if (statusReadsFail)
+        return {
+          status: 500,
+          body: { error: { message: "synthetic", code: 2, is_transient: true } },
+        };
       return { status: 200, body: { id: object.id, status: object.status } };
     }
     return graphError(400, 100, 33);
@@ -167,8 +251,10 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
     usageAt: (percent: number | null) => void (usagePercent = percent),
     statusReadsFail: (failing: boolean) => void (statusReadsFail = failing),
     /** The next request `match` accepts is answered `reply`, without acting. */
-    failNext: (match: (request: Incoming) => boolean, reply: Reply) => void failures.push({ match, reply }),
+    failNext: (match: (request: Incoming) => boolean, reply: Reply) =>
+      void failures.push({ match, reply }),
     /** The status updates (`POST /{id}` with `status`) sent to an object. */
-    statusCalls: (id: string) => requests.filter((each) => each.method === "POST" && each.path.endsWith(`/${id}`)).length,
+    statusCalls: (id: string) =>
+      requests.filter((each) => each.method === "POST" && each.path.endsWith(`/${id}`)).length,
   };
 };

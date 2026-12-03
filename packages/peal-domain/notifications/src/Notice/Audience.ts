@@ -1,5 +1,5 @@
-import { UserId } from "peal-domain-shared/User.id";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import type { Kind, KindTag } from "./Kind.ts";
 
 /**
@@ -24,7 +24,12 @@ export const Audience = Schema.Struct({
 export type Audience = typeof Audience.Type;
 
 /** An audience with nobody named: the kind alone says who hears. */
-export const nobodyNamed: Audience = { author: null, followers: [], except: null, everyoneWhoMayAct: false };
+export const nobodyNamed: Audience = {
+  author: null,
+  followers: [],
+  except: null,
+  everyoneWhoMayAct: false,
+};
 
 // The permissions of other models, as their packages name them. A model
 // renaming one renames it here.
@@ -107,7 +112,9 @@ export const isAboutPost = (kind: Kind): boolean => aboutPosts.includes(kind._ta
  * and messages; to act, for the rest.
  */
 export const readerPermissionOf = (kind: Kind): string =>
-  kind._tag === "CommentsReceived" || kind._tag === "MessagesReceived" || kind._tag === "CommentRuleStopped"
+  kind._tag === "CommentsReceived" ||
+  kind._tag === "MessagesReceived" ||
+  kind._tag === "CommentRuleStopped"
     ? readInbox
     : isAboutPost(kind)
       ? readPosts
@@ -118,7 +125,8 @@ export const readerPermissionOf = (kind: Kind): string =>
  * social account's own `SocialAccountReconnectRequired`, once per break, tells whoever
  * may reconnect it.
  */
-export const awaitsReconnect = (kind: Kind): boolean => kind._tag === "PostFailed" && kind.reason === "tokenExpired";
+export const awaitsReconnect = (kind: Kind): boolean =>
+  kind._tag === "PostFailed" && kind.reason === "tokenExpired";
 
 /** The permission that names who gets a social account's reconnect emails. */
 export const reconnectPermission = connectSocialAccounts;
@@ -159,7 +167,8 @@ export const recipientsOf = (
     if (c.userId === audience.except) return false;
     if (askedFor.includes(kind._tag)) return c.mayAct && c.userId === author;
     if (!isAboutPost(kind)) return c.mayAct;
-    if (audience.everyoneWhoMayAct || kind._tag === "PostApprovalRequested") return c.mayAct || follows(c);
+    if (audience.everyoneWhoMayAct || kind._tag === "PostApprovalRequested")
+      return c.mayAct || follows(c);
     if (author === null && audience.followers.length === 0) return c.mayAct;
     return follows(c) || (c.mayAct && c.followsEveryPost);
   };

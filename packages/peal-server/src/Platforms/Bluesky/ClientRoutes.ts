@@ -14,14 +14,24 @@ import { blueskyPaths, clientMetadataOf, jwksOf } from "./OAuth.ts";
  * addresses are the old server's: the client id names the metadata's, and
  * a session renews under the client id it was issued to.
  */
-export const BlueskyClientRoutes = Layer.unwrap(
-  Effect.map(Effect.orDie(blueskySettings), (settings) => {
+export const BlueskyClientRoutes = blueskySettings.pipe(
+  Effect.orDie,
+  Effect.map((settings) => {
     const oauth = settings.oauth;
     if (oauth?.mode._tag !== "confidential") return Layer.empty;
     const cached = { headers: { "cache-control": "public, max-age=600" } };
     return HttpRouter.addAll([
-      HttpRouter.route("GET", blueskyPaths.metadata, Effect.succeed(HttpServerResponse.jsonUnsafe(clientMetadataOf(oauth), cached))),
-      HttpRouter.route("GET", blueskyPaths.jwks, Effect.succeed(HttpServerResponse.jsonUnsafe(jwksOf(oauth.mode), cached))),
+      HttpRouter.route(
+        "GET",
+        blueskyPaths.metadata,
+        Effect.succeed(HttpServerResponse.jsonUnsafe(clientMetadataOf(oauth), cached)),
+      ),
+      HttpRouter.route(
+        "GET",
+        blueskyPaths.jwks,
+        Effect.succeed(HttpServerResponse.jsonUnsafe(jwksOf(oauth.mode), cached)),
+      ),
     ]);
   }),
+  Layer.unwrap,
 );

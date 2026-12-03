@@ -132,7 +132,9 @@ const mib = (value: number): number => Math.floor(value);
 export const budgetOf = (settings: AppSettings, serverMiB: number): Budget => {
   const parts: ReadonlyArray<{ name: keyof typeof memoryShares; count: number }> = [
     { name: "reserve", count: 1 },
-    ...budgeted.filter((name) => runs(settings, name)).map((name) => ({ name, count: countOf(name) })),
+    ...budgeted
+      .filter((name) => runs(settings, name))
+      .map((name) => ({ name, count: countOf(name) })),
   ];
   const floors = parts.reduce((sum, part) => sum + memoryFloors[part.name] * part.count, 0);
   if (floors > serverMiB) {
@@ -140,7 +142,8 @@ export const budgetOf = (settings: AppSettings, serverMiB: number): Budget => {
       `The ${settings.kind} stage's server has ${serverMiB} MiB of memory; what the stage runs needs at least ${floors} MiB (the floors in peal-server/Docker/Memory.ts, the reserve's included).`,
     );
   }
-  const shareOf = (name: keyof typeof memoryShares): number => (memoryShares[name] / 100) * serverMiB;
+  const shareOf = (name: keyof typeof memoryShares): number =>
+    (memoryShares[name] / 100) * serverMiB;
   // Those held at their floor; the others share what is left, by weight,
   // scaled down only when the floors took more than the unused shares.
   const atFloor = new Set<keyof typeof memoryShares>();
@@ -159,14 +162,19 @@ export const budgetOf = (settings: AppSettings, serverMiB: number): Budget => {
   const running = new Map(
     parts.map((part) => [
       part.name,
-      atFloor.has(part.name) ? memoryFloors[part.name] : Math.max(memoryFloors[part.name], mib(shareOf(part.name) * scale)),
+      atFloor.has(part.name)
+        ? memoryFloors[part.name]
+        : Math.max(memoryFloors[part.name], mib(shareOf(part.name) * scale)),
     ]),
   );
   // A process the stage does not run keeps its share, for a caller that
   // asks; it counts in nothing.
   const sizeOf = (name: keyof typeof memoryShares): number =>
     running.get(name) ?? Math.max(memoryFloors[name], mib(shareOf(name)));
-  const processes = Object.fromEntries(budgeted.map((name) => [name, sizeOf(name)])) as Record<Budgeted, number>;
+  const processes = Object.fromEntries(budgeted.map((name) => [name, sizeOf(name)])) as Record<
+    Budgeted,
+    number
+  >;
   const stack = parts
     .filter((part) => part.name !== "reserve")
     .reduce((sum, part) => sum + sizeOf(part.name) * part.count, 0);
@@ -186,14 +194,19 @@ export const MemoryBudget = Effect.gen(function* () {
   const settings = yield* Settings;
   const serverMiB = yield* ServerMemory;
   if (serverMiB === undefined) {
-    return yield* Effect.die(new Error("The App stack reads the server's memory (ServerMemory) before it plans."));
+    return yield* Effect.die(
+      new Error("The App stack reads the server's memory (ServerMemory) before it plans."),
+    );
   }
   // A server too small for the floors stops the plan here, with what it lacks.
   return yield* Effect.sync(() => budgetOf(settings, serverMiB));
 });
 
 /** A Go program's soft limit, a tenth under its budget for what Go keeps outside its heap. */
-export const goMemoryLimit = (budget: Budget, service: Budgeted): Readonly<Record<string, string>> => ({
+export const goMemoryLimit = (
+  budget: Budget,
+  service: Budgeted,
+): Readonly<Record<string, string>> => ({
   GOMEMLIMIT: `${mib(budget.processes[service] * 0.9)}MiB`,
 });
 
@@ -201,14 +214,16 @@ export const goMemoryLimit = (budget: Budget, service: Budgeted): Readonly<Recor
 export type NodeProcess = "api" | "runner" | "web" | "docsServer" | "blog";
 
 /** Node's heap, about two thirds of its budget: the rest is its code, buffers and native modules (sharp). */
-export const nodeHeapMiB = (budget: Budget, service: NodeProcess): number => mib((budget.processes[service] * 2) / 3);
+export const nodeHeapMiB = (budget: Budget, service: NodeProcess): number =>
+  mib((budget.processes[service] * 2) / 3);
 
 /** Node's options for a process, as `NODE_OPTIONS` takes them. */
 export const nodeMemoryOptions = (budget: Budget, service: NodeProcess): string =>
   `--max-old-space-size=${nodeHeapMiB(budget, service)}`;
 
 /** Docker's byte-suffix form of a budget, for a plain container's `memory`. */
-export const dockerMemory = (budget: Budget, service: Budgeted): string => `${budget.processes[service]}m`;
+export const dockerMemory = (budget: Budget, service: Budgeted): string =>
+  `${budget.processes[service]}m`;
 
 /** Postgres's `max_connections`, its default, which Peal keeps: what `work_mem` is divided by. */
 export const postgresConnections = 100;
@@ -236,4 +251,7 @@ export const postgresMemorySettings = (budget: Budget): Readonly<Record<string, 
 
 /** Those settings as Postgres's command takes them, `-c name=value`, each word free of spaces. */
 export const postgresMemoryArguments = (budget: Budget): ReadonlyArray<string> =>
-  Object.entries(postgresMemorySettings(budget)).flatMap(([name, value]) => ["-c", `${name}=${value}`]);
+  Object.entries(postgresMemorySettings(budget)).flatMap(([name, value]) => [
+    "-c",
+    `${name}=${value}`,
+  ]);

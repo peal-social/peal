@@ -21,9 +21,14 @@ export class Scheduling extends Domain.Decision(SchedulePost, {
   keyOf: (cmd) => ({ post: cmd.postId, settings: cmd.workspaceId, queue: queueAsked(cmd.queueId) }),
   decide: Effect.fn(function* ({ post, settings, queue }, cmd, { now }) {
     const s = post.state;
-    if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId) return yield* new PostNotFound({ postId: cmd.postId });
-    if (s.status._tag !== "Draft" && s.status._tag !== "Scheduled" && s.status._tag !== "PendingApproval") {
-      return yield* new InvalidTransition({ status: s.status._tag, action: "schedule" });
+    if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId)
+      return yield* PostNotFound.make({ postId: cmd.postId });
+    if (
+      s.status._tag !== "Draft" &&
+      s.status._tag !== "Scheduled" &&
+      s.status._tag !== "PendingApproval"
+    ) {
+      return yield* InvalidTransition.make({ status: s.status._tag, action: "schedule" });
     }
     const asked = queue[0];
     const placed = yield* place({
@@ -43,13 +48,17 @@ export class Scheduling extends Domain.Decision(SchedulePost, {
     });
     return [
       post.record(placed.postEvent),
-      ...(asked !== undefined && placed.slotEvent !== undefined ? [asked.record(placed.slotEvent)] : []),
+      ...(asked !== undefined && placed.slotEvent !== undefined
+        ? [asked.record(placed.slotEvent)]
+        : []),
     ];
   }),
   reply: ({ post }) => standingOf(post),
   transitions: {
     /** A post that gets its time, or waits for one, takes a revision no earlier deadline was armed for. */
     ARevisionNeverRepeats: ({ before, after }) =>
-      before.post._tag !== "Created" || after.post._tag !== "Created" || after.post.revision >= before.post.revision,
+      before.post._tag !== "Created" ||
+      after.post._tag !== "Created" ||
+      after.post.revision >= before.post.revision,
   },
 }) {}

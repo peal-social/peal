@@ -58,16 +58,13 @@ const foremEscapes = new Map([
 const wordJoiner = "\u2060";
 
 /** Text as the dialect's Markdown shows it, and nothing else. */
-export const escapeMarkdown = (
-  text: string,
-  dialect: MarkdownDialect = "commonmark"
-): string => {
+export const escapeMarkdown = (text: string, dialect: MarkdownDialect = "commonmark"): string => {
   const flat = text.replaceAll(/\r\n?|\n/gu, " ");
 
   if (dialect === "commonmark") {
     return flat.replaceAll(
       /[&<>{}]|[!#$()*+\-.=[\\\]^_`|~]/gu,
-      (character) => commonmarkEscapes.get(character) ?? `\\${character}`
+      (character) => commonmarkEscapes.get(character) ?? `\\${character}`,
     );
   }
 
@@ -84,7 +81,7 @@ export const escapeMarkdown = (
       return before === undefined || before === ""
         ? `@${wordJoiner}`
         : `${escapeMarkdown(before, "forem")}&#64;`;
-    }
+    },
   );
 };
 
@@ -102,31 +99,18 @@ const destination = (address: string) =>
     .replaceAll("\\", "%5C");
 
 const longestRun = (text: string, character: string) =>
-  Math.max(
-    0,
-    ...[...text.matchAll(new RegExp(`${character}+`, "gu"))].map(
-      ([run]) => run.length
-    )
-  );
+  Math.max(0, ...[...text.matchAll(new RegExp(`${character}+`, "gu"))].map(([run]) => run.length));
 
 const codeSpan = (text: string) => {
   const fence = "`".repeat(longestRun(text, "`") + 1);
 
   const padded =
-    text.startsWith("`") || text.endsWith("`") || fence.length > 1
-      ? ` ${text} `
-      : text;
+    text.startsWith("`") || text.endsWith("`") || fence.length > 1 ? ` ${text} ` : text;
 
   return `${fence}${padded}${fence}`;
 };
 
-const markOrder: ReadonlyArray<Mark["type"]> = [
-  "link",
-  "bold",
-  "italic",
-  "strike",
-  "code",
-];
+const markOrder: ReadonlyArray<Mark["type"]> = ["link", "bold", "italic", "strike", "code"];
 
 type DelimitedMark = Exclude<Mark["type"], "code" | "link">;
 
@@ -155,12 +139,11 @@ const delimitersFail = (
   dialect: MarkdownDialect,
   core: string,
   before: string | undefined,
-  after: string | undefined
+  after: string | undefined,
 ) =>
   dialect === "forem"
     ? isWord(before) || isWord(after)
-    : (isPunctuation(core[0]) && isWord(before)) ||
-      (isPunctuation(core.at(-1)) && isWord(after));
+    : (isPunctuation(core[0]) && isWord(before)) || (isPunctuation(core.at(-1)) && isWord(after));
 
 const marked = (mark: Mark, inner: string, asHtml: boolean): string =>
   Match.value(mark).pipe(
@@ -170,7 +153,7 @@ const marked = (mark: Mark, inner: string, asHtml: boolean): string =>
       italic: () => around("italic", inner, asHtml),
       link: ({ attrs }) => `[${inner}](${destination(attrs.href)})`,
       strike: () => around("strike", inner, asHtml),
-    })
+    }),
   );
 
 const around = (mark: DelimitedMark, inner: string, asHtml: boolean) =>
@@ -182,11 +165,7 @@ const around = (mark: DelimitedMark, inner: string, asHtml: boolean) =>
 // itself as a code span.
 type TextNode = Extract<Inline, { readonly type: "text" }>;
 
-const leafOf = (
-  node: TextNode,
-  marks: ReadonlyArray<Mark>,
-  dialect: MarkdownDialect
-): string =>
+const leafOf = (node: TextNode, marks: ReadonlyArray<Mark>, dialect: MarkdownDialect): string =>
   marks.some((mark) => mark.type === "code")
     ? codeSpan(node.text.replaceAll(/\r\n?|\n/gu, " "))
     : escapeMarkdown(node.text, dialect);
@@ -194,15 +173,13 @@ const leafOf = (
 const sortedMarks = (node: Inline) =>
   node.type === "text"
     ? (node.marks ?? []).toSorted(
-        (left, right) =>
-          markOrder.indexOf(left.type) - markOrder.indexOf(right.type)
+        (left, right) => markOrder.indexOf(left.type) - markOrder.indexOf(right.type),
       )
     : [];
 
 const sameMark = (left: Mark, right: Mark) =>
   left.type === right.type &&
-  (left.type !== "link" ||
-    (right.type === "link" && left.attrs.href === right.attrs.href));
+  (left.type !== "link" || (right.type === "link" && left.attrs.href === right.attrs.href));
 
 // What a run writes, before marks are told how to close: text, or a mark
 // around its core with the spaces at its edges.
@@ -216,10 +193,7 @@ type Piece =
       readonly trailing: string;
     };
 
-const pieceEdge = (
-  piece: Piece | undefined,
-  edge: "first" | "last"
-): string | undefined => {
+const pieceEdge = (piece: Piece | undefined, edge: "first" | "last"): string | undefined => {
   if (piece === undefined) {
     return piece;
   }
@@ -240,7 +214,7 @@ const inlineRun = (
   nodes: ReadonlyArray<Inline>,
   depth: number,
   lineBreak: string,
-  dialect: MarkdownDialect
+  dialect: MarkdownDialect,
 ): string => {
   const pieces: Array<Piece> = [];
   let at = 0;
@@ -286,21 +260,14 @@ const inlineRun = (
       end += 1;
     }
 
-    const inner = inlineRun(
-      nodes.slice(at, end),
-      depth + 1,
-      lineBreak,
-      dialect
-    );
+    const inner = inlineRun(nodes.slice(at, end), depth + 1, lineBreak, dialect);
 
     const leading = /^\s*/u.exec(inner)?.[0] ?? "";
     const trailing = /\s*$/u.exec(inner)?.[0] ?? "";
     const core = inner.slice(leading.length, inner.length - trailing.length);
 
     pieces.push(
-      core === ""
-        ? { _tag: "text", text: inner }
-        : { _tag: "mark", core, leading, mark, trailing }
+      core === "" ? { _tag: "text", text: inner } : { _tag: "mark", core, leading, mark, trailing },
     );
     at = end;
   }
@@ -311,15 +278,9 @@ const inlineRun = (
         return piece.text;
       }
 
-      const before =
-        piece.leading === ""
-          ? pieceEdge(pieces[index - 1], "last")
-          : piece.leading;
+      const before = piece.leading === "" ? pieceEdge(pieces[index - 1], "last") : piece.leading;
 
-      const after =
-        piece.trailing === ""
-          ? pieceEdge(pieces[index + 1], "first")
-          : piece.trailing;
+      const after = piece.trailing === "" ? pieceEdge(pieces[index + 1], "first") : piece.trailing;
 
       const asHtml = delimitersFail(dialect, piece.core, before, after);
 
@@ -331,7 +292,7 @@ const inlineRun = (
 const inlines = (
   content: ReadonlyArray<Inline> | undefined,
   lineBreak: string,
-  dialect: MarkdownDialect
+  dialect: MarkdownDialect,
 ) =>
   // Leading spaces would make the block code.
   inlineRun(content ?? [], 0, lineBreak, dialect).trimStart();
@@ -342,15 +303,14 @@ const indented = (text: string, by: string) =>
     .map((line, index) => (index === 0 || line === "" ? line : `${by}${line}`))
     .join("\n");
 
-const isList = (block: Block) =>
-  block.type === "bulletList" || block.type === "orderedList";
+const isList = (block: Block) => block.type === "bulletList" || block.type === "orderedList";
 
 // Blocks a blank line apart; two lists of a kind in a row, which Markdown
 // would join, an HTML comment apart.
 const joined = (
   blocks: ReadonlyArray<Block>,
   images: ImageAddresses,
-  dialect: MarkdownDialect
+  dialect: MarkdownDialect,
 ): string => {
   const written: Array<string> = [];
   let previous: Block | undefined;
@@ -373,20 +333,12 @@ const joined = (
   return written.join("\n\n");
 };
 
-const blockMarkdown = (
-  block: Block,
-  images: ImageAddresses,
-  dialect: MarkdownDialect
-): string => {
-  const children = (blocks: ReadonlyArray<Block>) =>
-    joined(blocks, images, dialect);
+const blockMarkdown = (block: Block, images: ImageAddresses, dialect: MarkdownDialect): string => {
+  const children = (blocks: ReadonlyArray<Block>) => joined(blocks, images, dialect);
 
   const lineBreak = dialect === "forem" ? "  \n" : "\\\n";
 
-  const items = (
-    list: ReadonlyArray<ListItem>,
-    marker: (index: number) => string
-  ) =>
+  const items = (list: ReadonlyArray<ListItem>, marker: (index: number) => string) =>
     list
       .map((item, index) => {
         const prefix = marker(index);
@@ -427,7 +379,7 @@ const blockMarkdown = (
         return items(content, (index) => `${start + index}. `);
       },
       paragraph: ({ content }) => inlines(content, lineBreak, dialect),
-    })
+    }),
   );
 };
 
@@ -438,5 +390,5 @@ const blockMarkdown = (
 export const articleMarkdown = (
   body: Body,
   images: ImageAddresses,
-  dialect: MarkdownDialect = "commonmark"
+  dialect: MarkdownDialect = "commonmark",
 ): string => joined(body.content, images, dialect);

@@ -2,11 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { readArticles } from "peal-domain-blogs/Permissions";
 import type { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.command";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { member } from "peal-domain-shared/Actor";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { readArticles } from "peal-domain-blogs/Permissions";
 import { Session, workspaceHeader } from "peal-domain-shared/Session.middleware";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
@@ -28,7 +28,11 @@ export class WorkspaceApprovals extends Context.Service<
  * route.
  */
 const SystemReader = Layer.succeed(Session, (effect, { headers }) =>
-  Effect.provideService(effect, CurrentActor, member(headers[workspaceHeader] ?? "", [readArticles], "system-blogs")),
+  Effect.provideService(
+    effect,
+    CurrentActor,
+    member(headers[workspaceHeader] ?? "", [readArticles], "system-blogs"),
+  ),
 );
 
 /**
@@ -43,13 +47,19 @@ export const WorkspaceApprovalsLive = <P, E, R>(publishing: Layer.Layer<P, E, R>
     Effect.map(PublishingApi.client, (client) =>
       WorkspaceApprovals.of({
         of: (workspaceId) =>
-          client.Approvals.get(workspaceId, { headers: { [workspaceHeader]: workspaceId }, atLeast: [] }).pipe(
+          client.Approvals.get(workspaceId, {
+            headers: { [workspaceHeader]: workspaceId },
+            atLeast: [],
+          }).pipe(
             Effect.map((state): Approvals => state?.approvals ?? "never"),
             Effect.orDie,
           ),
       }),
     ),
-  ).pipe(Layer.provide(Domain.protocolInProcess(PublishingApi)), Layer.provide(Layer.merge(publishing, SystemReader)));
+  ).pipe(
+    Layer.provide(Domain.protocolInProcess(PublishingApi)),
+    Layer.provide(Layer.merge(publishing, SystemReader)),
+  );
 
 /** The same choice for every workspace: for tests and a server with no publishing model. */
 export const fixedApprovals = (approvals: Approvals) =>

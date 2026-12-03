@@ -1,6 +1,7 @@
 import * as Command from "effect/cli/Command";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -67,8 +68,12 @@ const directoryMode = 0o700;
 const credentialsPath = Effect.gen(function* () {
   const path = yield* Path.Path;
   const directory = yield* Config.String("PEAL_CONFIG_DIR").pipe(
-    Config.orElse(() => Config.map(Config.String("XDG_CONFIG_HOME"), (home) => path.join(home, "peal"))),
-    Config.orElse(() => Config.map(Config.String("HOME"), (home) => path.join(home, ".config", "peal"))),
+    Config.orElse(() =>
+      Config.map(Config.String("XDG_CONFIG_HOME"), (home) => path.join(home, "peal")),
+    ),
+    Config.orElse(() =>
+      Config.map(Config.String("HOME"), (home) => path.join(home, ".config", "peal")),
+    ),
   );
   return { directory, file: path.join(directory, "credentials.json") };
 });
@@ -81,6 +86,12 @@ const readFile = Effect.gen(function* () {
 });
 
 /**
+ * Effect's secure randomness over `globalThis.crypto`, the source
+ * `crypto.randomUUID` drew from, without asking callers for a service.
+ */
+const randomUuid = SecureRandom.make(SecureRandom.randomBytesUnsafe).uuidV4();
+
+/**
  * Writes the whole file: to a copy beside it, then renamed over it, so a
  * command reading it meanwhile reads the old file or the new one, never
  * half of one.
@@ -90,8 +101,10 @@ const writeFile = (contents: CredentialsFile) =>
     const fs = yield* FileSystem.FileSystem;
     const { directory, file } = yield* credentialsPath;
     yield* fs.makeDirectory(directory, { recursive: true, mode: directoryMode });
-    const copy = `${file}.${crypto.randomUUID()}`;
-    yield* fs.writeFileString(copy, yield* Schema.encodeEffect(CredentialsFile)(contents), { mode: fileMode });
+    const copy = `${file}.${yield* randomUuid}`;
+    yield* fs.writeFileString(copy, yield* Schema.encodeEffect(CredentialsFile)(contents), {
+      mode: fileMode,
+    });
     // A umask may have narrowed the mode, never widened it: set it again.
     yield* fs.chmod(copy, fileMode);
     yield* fs.rename(copy, file);
@@ -115,7 +128,9 @@ const withFileLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     const breakIfStale = Effect.gen(function* () {
       const info = yield* fs.stat(lock);
       const now = yield* DateTime.now;
-      const age = Option.map(info.mtime, (mtime) => DateTime.distance(DateTime.fromDateUnsafe(mtime), now));
+      const age = Option.map(info.mtime, (mtime) =>
+        DateTime.distance(DateTime.fromDateUnsafe(mtime), now),
+      );
       if (Option.isSome(age) && Duration.isGreaterThan(age.value, staleLock)) {
         yield* fs.remove(lock, { recursive: true });
       }
@@ -136,7 +151,9 @@ const withFileLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
  * Changes the file under its lock, from what it holds now: `change` gives
  * the file to write, or undefined to leave it, and what to return.
  */
-const changeFile = <A>(change: (file: CredentialsFile) => readonly [CredentialsFile | undefined, A]) =>
+const changeFile = <A>(
+  change: (file: CredentialsFile) => readonly [CredentialsFile | undefined, A],
+) =>
   withFileLock(
     Effect.gen(function* () {
       const [next, result] = change(yield* readFile.pipe(Effect.orElseSucceed(() => empty)));
@@ -168,29 +185,35 @@ const ResourceAnswer = Schema.Struct({ resource: Schema.String });
 /** A form posted to the server, its answer's status and JSON. */
 const post = (url: string, form: Record<string, string>) =>
   HttpClient.execute(HttpClientRequest.post(url).pipe(HttpClientRequest.bodyUrlParams(form))).pipe(
-    Effect.flatMap((response) => Effect.map(response.json, (body) => ({ status: response.status, body }))),
+    Effect.flatMap((response) =>
+      Effect.map(response.json, (body) => ({ status: response.status, body })),
+    ),
   );
 
 const savedFrom = (answer: typeof TokenAnswer.Type, resource: string, previous?: Saved) =>
-  Effect.map(DateTime.now, (now) => ({
-    accessToken: answer.access_token,
-    ...(answer.refresh_token !== undefined
-      ? { refreshToken: answer.refresh_token }
-      : previous?.refreshToken !== undefined
-        ? { refreshToken: previous.refreshToken }
-        : {}),
-    expiresAt: DateTime.add(now, { seconds: answer.expires_in }),
-    scope: answer.scope ?? previous?.scope ?? scope,
-    resource,
-    ...(previous === undefined
-      ? { signIn: crypto.randomUUID() }
-      : previous.signIn === undefined
-        ? {}
-        : { signIn: previous.signIn }),
-  }));
+  Effect.all([DateTime.now, randomUuid]).pipe(
+    Effect.map(([now, signIn]) => ({
+      accessToken: answer.access_token,
+      ...(answer.refresh_token !== undefined
+        ? { refreshToken: answer.refresh_token }
+        : previous?.refreshToken !== undefined
+          ? { refreshToken: previous.refreshToken }
+          : {}),
+      expiresAt: DateTime.add(now, { seconds: answer.expires_in }),
+      scope: answer.scope ?? previous?.scope ?? scope,
+      resource,
+      ...(previous === undefined
+        ? { signIn }
+        : previous.signIn === undefined
+          ? {}
+          : { signIn: previous.signIn }),
+    })),
+  );
 
 /** Signed in at a terminal and refused or abandoned. */
-export class SignInFailed extends Schema.TaggedError<SignInFailed>()("SignInFailed", { reason: Schema.String }) {}
+export class SignInFailed extends Schema.TaggedError<SignInFailed>()("SignInFailed", {
+  reason: Schema.String,
+}) {}
 
 /**
  * `peal login`: signs this terminal in with the device authorization
@@ -207,15 +230,26 @@ export const login = Command.make("login", {}, () =>
       Effect.flatMap(Schema.decodeUnknownEffect(ResourceAnswer)),
     );
     const resource = metadata.resource;
-    const started = yield* post(`${base}/api/auth/device/code`, { client_id: cliClientId, scope, resource });
+    const started = yield* post(`${base}/api/auth/device/code`, {
+      client_id: cliClientId,
+      scope,
+      resource,
+    });
     const device = yield* Schema.decodeUnknownEffect(DeviceAnswer)(started.body).pipe(
-      Effect.mapError(() => new SignInFailed({ reason: `the server refused to start a sign-in (${started.status})` })),
+      Effect.mapError(() =>
+        SignInFailed.make({ reason: `the server refused to start a sign-in (${started.status})` }),
+      ),
     );
     yield* Console.log(
       `Open ${device.verification_uri_complete ?? device.verification_uri} and enter the code ${device.user_code}.`,
     );
     const interval = Math.max(device.interval ?? 5, 1);
-    const asked = { grant_type: deviceGrant, device_code: device.device_code, client_id: cliClientId, resource };
+    const asked = {
+      grant_type: deviceGrant,
+      device_code: device.device_code,
+      client_id: cliClientId,
+      resource,
+    };
     const answer = yield* post(`${base}/api/auth/oauth2/token`, asked).pipe(
       Effect.flatMap(({ body }) => {
         const tokens = Schema.decodeUnknownOption(TokenAnswer)(body);
@@ -224,19 +258,28 @@ export const login = Command.make("login", {}, () =>
           Option.map(Schema.decodeUnknownOption(ErrorAnswer)(body), (e) => e.error),
           () => "unknown",
         );
-        return Effect.fail(new SignInFailed({ reason: error }));
+        return Effect.fail(SignInFailed.make({ reason: error }));
       }),
       Effect.retry({
-        while: (e) => e._tag === "SignInFailed" && (e.reason === "authorization_pending" || e.reason === "slow_down"),
+        while: (e) =>
+          e._tag === "SignInFailed" &&
+          (e.reason === "authorization_pending" || e.reason === "slow_down"),
         schedule: Schedule.spaced(`${interval} seconds`),
         times: Math.ceil(device.expires_in / interval),
       }),
     );
     const saved = yield* savedFrom(answer, resource);
-    yield* changeFile((file) => [{ ...file, servers: { ...file.servers, [base]: saved } }, undefined]);
+    yield* changeFile((file) => [
+      { ...file, servers: { ...file.servers, [base]: saved } },
+      undefined,
+    ]);
     yield* Console.log(`Signed in to ${base}.`);
   }).pipe(Effect.provide(FetchHttpClient.layer)),
-).pipe(Command.withDescription("Signs this terminal in to the server PEAL_URL names: it shows a code to enter in the web app."));
+).pipe(
+  Command.withDescription(
+    "Signs this terminal in to the server PEAL_URL names: it shows a code to enter in the web app.",
+  ),
+);
 
 /** Asks the server to revoke a refresh token; a refusal or no answer changes nothing here. */
 const revoke = (base: string, refreshToken: string) =>

@@ -22,5 +22,8 @@ export class RemoveTag extends Domain.Command(
     events: [TagRemoved],
     rejects: [MissingPermission, TagNotFound],
   },
-  { description: "Removes a tag. Posts no longer show it, and none can be given it again. Needs post:update." },
+  {
+    description:
+      "Removes a tag. Posts no longer show it, and none can be given it again. Needs post:update.",
+  },
 ) {}

@@ -3,9 +3,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Post } from "../Post/Post.aggregate.ts";
 import type { PostState } from "../Post/PostState.ts";
 import { After, callOf, type Call, Outcome, type Target } from "../Post/Target.ts";
@@ -33,7 +33,7 @@ const Called = Schema.Union([
 type Called = typeof Called.Type;
 
 /** How a call that never took its turn ends: refused before anything left. */
-const notSent: typeof Outcome.Type = {
+const notSent: Outcome = {
   _tag: "Refused",
   refusal: "PlatformUnavailable",
   code: ownRefusalCodes.notSent,
@@ -45,7 +45,12 @@ const targetOf = (s: PostState, targetId: PostTargetId): Target | undefined =>
 
 const planOf = (s: PostState, targetId: PostTargetId, round: number): typeof Plan.Type => {
   const target = targetOf(s, targetId);
-  if (s._tag !== "Created" || target === undefined || target.round !== round || target.status._tag !== "Publishing") {
+  if (
+    s._tag !== "Created" ||
+    target === undefined ||
+    target.round !== round ||
+    target.status._tag !== "Publishing"
+  ) {
     return { socialAccountId: null, parts: [] };
   }
   return {
@@ -84,7 +89,10 @@ export class SendTarget extends Domain.Saga(
     key: RoundId,
     input: { postId: PostId, targetId: PostTargetId, round: Schema.Int },
   },
-  { description: "Sends one round of a post's target on its social account, part by part, each call once." },
+  {
+    description:
+      "Sends one round of a post's target on its social account, part by part, each call once.",
+  },
 ) {}
 
 export const SendTargetLive = SendTarget.toLayer(
@@ -101,8 +109,23 @@ export const SendTargetLive = SendTarget.toLayer(
       const socialAccountId = plan.socialAccountId;
       if (socialAccountId === null) return;
 
-      const ask = (part: number, attempt: number, call: Pick<Call, "startedAt">, key: string, resume: boolean) => {
-        const args = { socialAccountId, postId, targetId, round, attempt, part, idempotencyKey: key, startedAt: call.startedAt };
+      const ask = (
+        part: number,
+        attempt: number,
+        call: Pick<Call, "startedAt">,
+        key: string,
+        resume: boolean,
+      ) => {
+        const args = {
+          socialAccountId,
+          postId,
+          targetId,
+          round,
+          attempt,
+          part,
+          idempotencyKey: key,
+          startedAt: call.startedAt,
+        };
         return (resume ? platform.resume(args) : platform.publish(args)).pipe(
           Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
           Effect.catch((refusal) =>
@@ -118,7 +141,10 @@ export const SendTargetLive = SendTarget.toLayer(
           ),
           // The adapter broke during the call: the request may have left.
           Effect.catchDefect(() =>
-            Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Unknown", reason: "adapterFailure" } }),
+            Effect.succeed<Called>({
+              _tag: "Called",
+              outcome: { _tag: "Unknown", reason: "adapterFailure" },
+            }),
           ),
         );
       };
@@ -133,8 +159,17 @@ export const SendTargetLive = SendTarget.toLayer(
             ? Effect.succeed<Called>({ _tag: "Called", outcome: notSent })
             : target.status._tag === "Publishing" && target.status.cancelRequested
               ? // A resume may send the post: once cancelled, what went counts, nothing more.
-                Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Unknown", reason: "interrupted" } })
-              : ask(part, attempt, existing, idempotencyKeyOf(targetId, round, part, attempt), true);
+                Effect.succeed<Called>({
+                  _tag: "Called",
+                  outcome: { _tag: "Unknown", reason: "interrupted" },
+                })
+              : ask(
+                  part,
+                  attempt,
+                  existing,
+                  idempotencyKeyOf(targetId, round, part, attempt),
+                  true,
+                );
 
       const call = (part: number, attempt: number) =>
         Effect.gen(function* () {
@@ -142,7 +177,9 @@ export const SendTargetLive = SendTarget.toLayer(
           if (before === undefined) return { _tag: "Stopped" } as Called;
           const existing = callOf(before, round, part, attempt);
           if (existing !== undefined) return yield* found(before, existing, part, attempt);
-          const { reply } = yield* posts.send(new StartCall({ postId, targetId, round, part, attempt }));
+          const { reply } = yield* posts.send(
+            StartCall.make({ postId, targetId, round, part, attempt }),
+          );
           if (reply.call._tag === "Go") {
             return yield* ask(part, attempt, reply.call, reply.call.idempotencyKey, false);
           }
@@ -178,7 +215,14 @@ export const SendTargetLive = SendTarget.toLayer(
                   success: After,
                   execute: posts
                     .send(
-                      new EndCall({ postId, targetId, round, part: part.index, attempt, outcome: called.outcome }),
+                      EndCall.make({
+                        postId,
+                        targetId,
+                        round,
+                        part: part.index,
+                        attempt,
+                        outcome: called.outcome,
+                      }),
                     )
                     .pipe(Effect.map(({ reply }) => reply.after)),
                 });

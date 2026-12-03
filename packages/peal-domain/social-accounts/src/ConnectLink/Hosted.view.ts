@@ -61,9 +61,12 @@ export class Hosted extends Domain.View(
         browser: null,
         startedPlatform: null,
       }),
-      LinkStarted: (v, e) => (v._tag === "Open" ? { ...v, browser: e.browser, startedPlatform: e.platform } : v),
+      LinkStarted: (v, e) =>
+        v._tag === "Open" ? { ...v, browser: e.browser, startedPlatform: e.platform } : v,
       LinkProgressed: (v, e) =>
-        v._tag === "Open" ? { ...v, waiting: v.waiting.filter((platform) => platform !== e.platform) } : v,
+        v._tag === "Open"
+          ? { ...v, waiting: v.waiting.filter((platform) => platform !== e.platform) }
+          : v,
       LinkCompleted: (v) => close(v, "completed"),
       LinkRevoked: (v) => close(v, "revoked"),
       LinkExpired: (v) => close(v, "expired"),

@@ -17,7 +17,10 @@ export class LimitReached extends Domain.Rejection(
 export class PaymentRequired extends Domain.Rejection(
   "PaymentRequired",
   {},
-  { httpApiStatus: 402, description: "This platform's accounts need a plan that pays for their use." },
+  {
+    httpApiStatus: 402,
+    description: "This platform's accounts need a plan that pays for their use.",
+  },
 ) {}
 
 /**
@@ -53,7 +56,10 @@ export class Allowance extends Domain.ExternalSystem(
       success: {},
     },
   },
-  { description: "Billing's places for accounts: reserved before an account is added, released when it leaves." },
+  {
+    description:
+      "Billing's places for accounts: reserved before an account is added, released when it leaves.",
+  },
 ) {}
 
 /** The name of an account's place in its plan. */

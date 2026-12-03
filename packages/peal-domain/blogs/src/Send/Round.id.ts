@@ -5,4 +5,5 @@ import type { ArticleId } from "../Article/Article.id.ts";
 export const RoundId = Schema.String.pipe(Schema.brand("RoundId"));
 export type RoundId = typeof RoundId.Type;
 
-export const roundIdOf = (articleId: ArticleId, round: number): RoundId => RoundId.make(`${articleId}#${round}`);
+export const roundIdOf = (articleId: ArticleId, round: number): RoundId =>
+  RoundId.make(`${articleId}#${round}`);

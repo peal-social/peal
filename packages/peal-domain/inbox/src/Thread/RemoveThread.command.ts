@@ -21,5 +21,8 @@ export class ThreadRemoved extends Domain.Event("ThreadRemoved", {
 export class RemoveThread extends Domain.Command(
   "RemoveThread",
   { input: { threadId: ThreadId }, events: [ThreadRemoved] },
-  { description: "Removes a thread, its comments and their replies 30 days after its reading ended." },
+  {
+    description:
+      "Removes a thread, its comments and their replies 30 days after its reading ended.",
+  },
 ) {}

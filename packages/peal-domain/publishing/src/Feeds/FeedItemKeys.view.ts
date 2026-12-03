@@ -5,7 +5,8 @@ import { Item } from "./Item.aggregate.ts";
 import { ItemKey } from "./Item.id.ts";
 
 // An item's key is `<feedId>/<digest>`.
-const feedOf = (itemKey: string): FeedId => FeedId.make(itemKey.slice(0, Math.max(0, itemKey.lastIndexOf("/"))));
+const feedOf = (itemKey: string): FeedId =>
+  FeedId.make(itemKey.slice(0, Math.max(0, itemKey.lastIndexOf("/"))));
 
 const added = (keys: ReadonlyArray<ItemKey>, key: string): ReadonlyArray<ItemKey> =>
   keys.includes(ItemKey.make(key)) ? keys : [...keys, ItemKey.make(key)];

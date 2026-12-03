@@ -10,6 +10,7 @@ export class WrongInvitee extends Domain.Rejection(
   {},
   {
     httpApiStatus: 422,
-    description: "The address must come as plain text, to be sealed under the invitation's own key (invitation.<invitationId>).",
+    description:
+      "The address must come as plain text, to be sealed under the invitation's own key (invitation.<invitationId>).",
   },
 ) {}

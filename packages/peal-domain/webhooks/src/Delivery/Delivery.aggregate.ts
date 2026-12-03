@@ -28,7 +28,8 @@ export type Open = typeof Open.Type;
 export const DeliveryState = Schema.Union([Schema.TaggedStruct("Absent", {}), Open]);
 export type DeliveryState = typeof DeliveryState.Type;
 
-const whileOpen = (s: DeliveryState, f: (open: Open) => Open): DeliveryState => (s._tag === "Open" ? f(s) : s);
+const whileOpen = (s: DeliveryState, f: (open: Open) => Open): DeliveryState =>
+  s._tag === "Open" ? f(s) : s;
 
 const waiting: Status = { _tag: "Pending", nextAttemptAt: null, retryInMillis: 0 };
 
@@ -52,7 +53,7 @@ export class Delivery extends Domain.Aggregate(
         s._tag !== "Absent"
           ? []
           : [
-              new DeliveryCreated({
+              DeliveryCreated.make({
                 workspaceId: cmd.workspaceId,
                 endpointId: cmd.endpointId,
                 eventId: cmd.eventId,
@@ -62,17 +63,28 @@ export class Delivery extends Domain.Aggregate(
             ],
       RecordAttempt: (s, cmd, { now }) => {
         if (s._tag !== "Open" || s.run !== cmd.run || s.status._tag !== "Pending") return [];
-        if (s.attempts.some((attempt) => attempt.run === cmd.run && attempt.number === cmd.number)) return [];
+        if (s.attempts.some((attempt) => attempt.run === cmd.run && attempt.number === cmd.number))
+          return [];
         const made = cmd.made;
-        if (made._tag === "NotSent") return [new DeliveryAbandoned({ run: cmd.run, reason: made.reason, at: now })];
+        if (made._tag === "NotSent")
+          return [DeliveryAbandoned.make({ run: cmd.run, reason: made.reason, at: now })];
         return [
-          new AttemptRecorded({
-            attempt: { run: cmd.run, number: cmd.number, at: made.at, durationMs: made.durationMs, outcome: made.outcome },
+          AttemptRecorded.make({
+            attempt: {
+              run: cmd.run,
+              number: cmd.number,
+              at: made.at,
+              durationMs: made.durationMs,
+              outcome: made.outcome,
+            },
             status: statusAfter(cmd.number, made.at, made.outcome),
           }),
         ];
       },
-      ExpireDelivery: (s) => (s._tag === "Open" && !s.expired && s.status._tag !== "Pending" ? [new DeliveryExpired()] : []),
+      ExpireDelivery: (s) =>
+        s._tag === "Open" && !s.expired && s.status._tag !== "Pending"
+          ? [DeliveryExpired.make()]
+          : [],
     },
     evolve: {
       DeliveryCreated: (_, e, { at }) => ({
@@ -89,9 +101,16 @@ export class Delivery extends Domain.Aggregate(
         expired: false,
       }),
       AttemptRecorded: (s, e) =>
-        whileOpen(s, (open) => ({ ...open, attempts: [...open.attempts, e.attempt], status: e.status })),
+        whileOpen(s, (open) => ({
+          ...open,
+          attempts: [...open.attempts, e.attempt],
+          status: e.status,
+        })),
       DeliveryAbandoned: (s, e) =>
-        whileOpen(s, (open) => ({ ...open, status: { _tag: "Failed" as const, at: e.at, reason: e.reason } })),
+        whileOpen(s, (open) => ({
+          ...open,
+          status: { _tag: "Failed" as const, at: e.at, reason: e.reason },
+        })),
       DeliveryResent: (s, e) => whileOpen(s, (open) => ({ ...open, run: e.run, status: waiting })),
       DeliveryExpired: (s) => whileOpen(s, (open) => ({ ...open, expired: true })),
     },
@@ -102,5 +121,8 @@ export class Delivery extends Domain.Aggregate(
           : { next: { _tag: "Stop" as const } },
     },
   },
-  { description: "One event on its way to one endpoint: its attempts, run by run, and where it stands." },
+  {
+    description:
+      "One event on its way to one endpoint: its attempts, run by run, and where it stands.",
+  },
 ) {}

@@ -26,5 +26,8 @@ export class ConfirmRequest extends Domain.Command(
     events: [RequestTied],
     rejects: [RequestNotOpen, ConfirmationExpired],
   },
-  { description: "Ties a form's request to the contract its sender chose through the emailed link. In process only." },
+  {
+    description:
+      "Ties a form's request to the contract its sender chose through the emailed link. In process only.",
+  },
 ) {}

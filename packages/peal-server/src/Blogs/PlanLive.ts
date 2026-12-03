@@ -1,11 +1,11 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Plan } from "peal-domain-blogs/Send/Plan.external";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import { AccountIndex as SocialAccountIndex } from "peal-domain-social-accounts/Account/AccountIndex";
+import { Plan } from "peal-domain-blogs/Send/Plan.external";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { AccountIndex as SocialAccountIndex } from "peal-domain-social-accounts/Account/AccountIndex";
 import { type PayerClients, poolOf } from "../Billing/Payers.ts";
 
 /**
@@ -33,10 +33,14 @@ export const PlanStandingLive = Layer.effect(
         Effect.gen(function* () {
           const { workspaces } = yield* poolOf(workspaceId);
           const connected = yield* socialAccounts.connected(workspaces, null);
-          const { limits } = yield* billing.Limits({ workspaceId, socialAccounts: connected }).pipe(Effect.orDie);
+          const { limits } = yield* billing
+            .Limits({ workspaceId, socialAccounts: connected })
+            .pipe(Effect.orDie);
           if (limits.socialAccounts !== null && connected > limits.socialAccounts) return true;
           if (limits.members === null) return false;
-          const standing = yield* access.Standing.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
+          const standing = yield* access.Standing.get(workspaceId, { atLeast: [] }).pipe(
+            Effect.orDie,
+          );
           return Object.keys(standing?.members ?? {}).length > limits.members;
         }).pipe(Effect.provide(context)),
     });
@@ -49,7 +53,9 @@ export const PlanLive = Plan.toLayer(
     const plan = yield* PlanStanding;
     return {
       standing: ({ workspaceId }) =>
-        Effect.map(plan.over(workspaceId), (over) => (over ? { _tag: "Over" as const } : { _tag: "Within" as const })),
+        Effect.map(plan.over(workspaceId), (over) =>
+          over ? { _tag: "Over" as const } : { _tag: "Within" as const },
+        ),
     };
   }),
 );

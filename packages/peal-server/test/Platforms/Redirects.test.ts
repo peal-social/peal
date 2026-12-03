@@ -34,7 +34,8 @@ const redirecting = (origin: string, status: number) => {
 };
 
 /** The status a failure was read with, or null when it was not read as an answer. */
-const statusOf = (failed: { readonly _tag: string; readonly status?: number }) => (failed._tag === "Answered" ? (failed.status ?? null) : null);
+const statusOf = (failed: { readonly _tag: string; readonly status?: number }) =>
+  failed._tag === "Answered" ? (failed.status ?? null) : null;
 
 describe("a redirect, as each adapter reads it", () => {
   for (const status of [302, 307]) {
@@ -55,7 +56,11 @@ describe("a redirect, as each adapter reads it", () => {
       Effect.gen(function* () {
         const { http, reached } = redirecting("https://graph.facebook.test", status);
         const failed = yield* getUser({ user_id: "me", fields: ["id"] }).pipe(
-          graph({ token: "synthetic-meta-token", origin: "https://graph.facebook.test", proofOf: null }),
+          graph({
+            token: "synthetic-meta-token",
+            origin: "https://graph.facebook.test",
+            proofOf: null,
+          }),
           Effect.flip,
           Effect.provide(http.layer),
         );
@@ -67,11 +72,10 @@ describe("a redirect, as each adapter reads it", () => {
     it.effect(`Google: a ${status} is answered with its status`, () =>
       Effect.gen(function* () {
         const { http, reached } = redirecting(googleOrigins.youtube, status);
-        const failed = yield* listCommentThreads({ part: ["snippet"], videoId: "synthetic-video" }).pipe(
-          google("synthetic-google-token"),
-          Effect.flip,
-          Effect.provide(http.layer),
-        );
+        const failed = yield* listCommentThreads({
+          part: ["snippet"],
+          videoId: "synthetic-video",
+        }).pipe(google("synthetic-google-token"), Effect.flip, Effect.provide(http.layer));
         assert.strictEqual(statusOf(failed), status);
         assert.deepStrictEqual(reached, []);
       }),
@@ -84,7 +88,11 @@ describe("a redirect, as each adapter reads it", () => {
           repo: "did:plc:synthetic",
           collection: "app.bsky.feed.post",
           record: { text: "synthetic post", createdAt: new Date(0).toISOString() },
-        }).pipe(xrpc(sessionOf("https://pds.bsky.test", "synthetic-bluesky-token")), Effect.flip, Effect.provide(http.layer));
+        }).pipe(
+          xrpc(sessionOf("https://pds.bsky.test", "synthetic-bluesky-token")),
+          Effect.flip,
+          Effect.provide(http.layer),
+        );
         assert.strictEqual(statusOf(failed), status);
         assert.deepStrictEqual(reached, []);
       }),

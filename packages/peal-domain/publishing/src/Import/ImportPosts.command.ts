@@ -15,7 +15,10 @@ import { ImportId, ImportKey } from "./Import.id.ts";
 export const maxImportLength = 1_000_000;
 
 /** A file's text, as a client read it: whole, unparsed. */
-export const ImportFile = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxImportLength));
+export const ImportFile = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxImportLength),
+);
 
 /** Why a file cannot be read as posts at all, and about which column (`ImportFault`). */
 export const Fault = Schema.Struct({
@@ -51,28 +54,41 @@ export const RepeatedRow = Schema.Struct({
 export class ImportUnreadable extends Domain.Rejection(
   "ImportUnreadable",
   { fault: Fault },
-  { httpApiStatus: 400, description: "The file cannot be read as posts: see the fault's problem and column." },
+  {
+    httpApiStatus: 400,
+    description: "The file cannot be read as posts: see the fault's problem and column.",
+  },
 ) {}
 
 /** Some rows cannot be read: every one is listed, and nothing is imported. */
 export class RowsUnreadable extends Domain.Rejection(
   "RowsUnreadable",
   { rows: Schema.Array(UnreadableRow) },
-  { httpApiStatus: 400, description: "Some rows cannot be read; each is listed, and nothing is imported." },
+  {
+    httpApiStatus: 400,
+    description: "Some rows cannot be read; each is listed, and nothing is imported.",
+  },
 ) {}
 
 /** Some rows send what an earlier row sends, to the same social accounts, near its time. */
 export class RowsRepeat extends Domain.Rejection(
   "RowsRepeat",
   { rows: Schema.Array(RepeatedRow) },
-  { httpApiStatus: 409, description: "Some rows repeat an earlier row of the file; each is listed, and nothing is imported." },
+  {
+    httpApiStatus: 409,
+    description:
+      "Some rows repeat an earlier row of the file; each is listed, and nothing is imported.",
+  },
 ) {}
 
 /** The key already named an import of another file. */
 export class ImportKeyReused extends Domain.Rejection(
   "ImportKeyReused",
   { importId: ImportId },
-  { httpApiStatus: 409, description: "This key already imported another file: send this one under a new key." },
+  {
+    httpApiStatus: 409,
+    description: "This key already imported another file: send this one under a new key.",
+  },
 ) {}
 
 /**

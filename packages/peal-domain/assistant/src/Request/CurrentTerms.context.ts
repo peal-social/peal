@@ -46,4 +46,7 @@ export const Terms = Schema.Union([
 export type Terms = typeof Terms.Type;
 
 /** The terms of the current request. The `Terms` middleware provides them; opening a request reads them. */
-export class CurrentTerms extends Domain.RequestContext<CurrentTerms>()("Peal/Assistant/CurrentTerms", Terms) {}
+export class CurrentTerms extends Domain.RequestContext<CurrentTerms>()(
+  "Peal/Assistant/CurrentTerms",
+  Terms,
+) {}

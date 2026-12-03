@@ -18,12 +18,22 @@ export const PartnerName = Schema.Trim.check(
 );
 
 /** The partner's own id for one of its customers' workspaces: 1 to 255 characters. */
-export const ExternalId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxExternalIdLength));
+export const ExternalId = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxExternalIdLength),
+);
 
 /** Which value was refused, and why. */
 export const Problem = Schema.Struct({
   field: Schema.Literals(["logoUrl", "accentColor", "returnOrigins"]),
-  reason: Schema.Literals(["malformed", "notHttps", "lowContrast", "credentials", "notAnOrigin", "tooMany"]),
+  reason: Schema.Literals([
+    "malformed",
+    "notHttps",
+    "lowContrast",
+    "credentials",
+    "notAnOrigin",
+    "tooMany",
+  ]),
 });
 export type Problem = typeof Problem.Type;
 
@@ -48,7 +58,9 @@ const luminanceOf = (colour: string): number => {
 
 /** WCAG 2's contrast ratio of two `#RRGGBB` colours, from 1 to 21. */
 export const contrastRatio = (first: string, second: string): number => {
-  const [lighter = 0, darker = 0] = [luminanceOf(first), luminanceOf(second)].toSorted((a, b) => b - a);
+  const [lighter = 0, darker = 0] = [luminanceOf(first), luminanceOf(second)].toSorted(
+    (a, b) => b - a,
+  );
   return (lighter + 0.05) / (darker + 0.05);
 };
 
@@ -66,13 +78,15 @@ export const accentOf = (input: string): Result.Result<string, Problem> => {
 const loopback: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const urlOf = (input: string, field: Problem["field"]): Result.Result<URL, Problem> => {
-  if (input.length > maxLogoUrlLength || !URL.canParse(input)) return Result.fail({ field, reason: "malformed" });
+  if (input.length > maxLogoUrlLength || !URL.canParse(input))
+    return Result.fail({ field, reason: "malformed" });
   const url = new URL(input);
   if (url.hostname.includes("*")) return Result.fail({ field, reason: "malformed" });
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback.has(url.hostname))) {
     return Result.fail({ field, reason: "notHttps" });
   }
-  if (url.username !== "" || url.password !== "") return Result.fail({ field, reason: "credentials" });
+  if (url.username !== "" || url.password !== "")
+    return Result.fail({ field, reason: "credentials" });
   return Result.succeed(url);
 };
 
@@ -86,7 +100,9 @@ export const logoOf = (input: string): Result.Result<string, Problem> =>
  * most, without repeats. A return address is taken only when its origin
  * is one of these, exactly.
  */
-export const originsOf = (inputs: ReadonlyArray<string>): Result.Result<ReadonlyArray<string>, Problem> => {
+export const originsOf = (
+  inputs: ReadonlyArray<string>,
+): Result.Result<ReadonlyArray<string>, Problem> => {
   const kept: Array<string> = [];
   for (const input of inputs) {
     const parsed = urlOf(input.trim(), "returnOrigins");

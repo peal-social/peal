@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
-
 import { httpsZoneSettings } from "./Https.ts";
 import type { AccountSecrets, AccountSettings } from "./Settings.ts";
 
@@ -97,9 +96,7 @@ export const mainZone = (settings: AccountSettings, secrets: AccountSecrets) =>
     // What outside services read on the domain to check that Peal owns it.
     // A record's logical id is who asked, so a new text for the same
     // service updates its record in place.
-    for (const [service, text] of Object.entries(
-      settings.domainVerifications
-    )) {
+    for (const [service, text] of Object.entries(settings.domainVerifications)) {
       yield* Cloudflare.DNS.Record(`DomainVerification-${service}`, {
         ...recordDefaults,
         zoneId,
@@ -166,9 +163,7 @@ export const mainZone = (settings: AccountSettings, secrets: AccountSecrets) =>
             edgeTtl: {
               default: settings.blogImageEdgeTtl,
               mode: "override_origin",
-              statusCodeTtl: [
-                { statusCodeRange: { from: 300, to: 599 }, value: -1 },
-              ],
+              statusCodeTtl: [{ statusCodeRange: { from: 300, to: 599 }, value: -1 }],
             },
           },
           description: "The blog's resized images, by their whole query",

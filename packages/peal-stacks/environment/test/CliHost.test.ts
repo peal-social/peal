@@ -1,12 +1,7 @@
 // The command line's install host (src/CliHost.ts): the Worker's module,
 // loaded here as it is uploaded, answers each request it is meant to.
 import { describe, expect, it } from "vitest";
-
-import {
-  cliDocs,
-  cliReleaseDownloads,
-  cliWorkerSource,
-} from "../src/CliHost.ts";
+import { cliDocs, cliReleaseDownloads, cliWorkerSource } from "../src/CliHost.ts";
 
 interface WorkerModule {
   readonly default: { readonly fetch: (request: Request) => Response };
@@ -16,9 +11,7 @@ const isWorkerModule = (value: unknown): value is WorkerModule =>
   typeof value === "object" && value !== null && "default" in value;
 
 const loaded: unknown = await import(
-  `data:text/javascript,${encodeURIComponent(
-    cliWorkerSource(cliReleaseDownloads, cliDocs)
-  )}`
+  `data:text/javascript,${encodeURIComponent(cliWorkerSource(cliReleaseDownloads, cliDocs))}`
 );
 if (!isWorkerModule(loaded)) {
   throw new Error("The Worker's module has no default export");
@@ -27,31 +20,25 @@ const worker = loaded.default;
 
 const answer = (
   path: string,
-  init: { readonly method?: string; readonly userAgent?: string } = {}
+  init: { readonly method?: string; readonly userAgent?: string } = {},
 ) =>
   worker.fetch(
     new Request(`https://cli.peal.social${path}`, {
       method: init.method ?? "GET",
-      headers:
-        init.userAgent === undefined ? {} : { "user-agent": init.userAgent },
-    })
+      headers: init.userAgent === undefined ? {} : { "user-agent": init.userAgent },
+    }),
   );
 
 describe("the install host's Worker", () => {
-  it.each(["install.sh", "install.ps1"])(
-    "redirects /%s to the latest release's copy",
-    (script) => {
-      const response = answer(`/${script}`);
+  it.each(["install.sh", "install.ps1"])("redirects /%s to the latest release's copy", (script) => {
+    const response = answer(`/${script}`);
 
-      expect(response.status).toBe(302);
-      expect(response.headers.get("location")).toBe(
-        `https://github.com/peal-social/peal/releases/latest/download/${script}`
-      );
-      expect(response.headers.get("cache-control")).toBe(
-        "public, max-age=300"
-      );
-    }
-  );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      `https://github.com/peal-social/peal/releases/latest/download/${script}`,
+    );
+    expect(response.headers.get("cache-control")).toBe("public, max-age=300");
+  });
 
   it.each([
     ["curl/8.7.1", "install.sh"],
@@ -66,20 +53,17 @@ describe("the install host's Worker", () => {
     ],
   ])("redirects / from %s to %s", (userAgent, script) => {
     expect(answer("/", { userAgent }).headers.get("location")).toBe(
-      `${cliReleaseDownloads}/${script}`
+      `${cliReleaseDownloads}/${script}`,
     );
   });
 
   it("sends a browser at / to the install page", () => {
     const response = answer("/", {
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
     });
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe(
-      "https://docs.peal.social/developers/cli"
-    );
+    expect(response.headers.get("location")).toBe("https://docs.peal.social/developers/cli");
   });
 
   it("answers HEAD as GET", () => {
@@ -90,7 +74,7 @@ describe("the install host's Worker", () => {
     "answers 404 to %s",
     (path) => {
       expect(answer(path).status).toBe(404);
-    }
+    },
   );
 
   it("refuses any other method", () => {

@@ -7,7 +7,13 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { memberActing } from "../Acting.ts";
 import { type Standing as StandingType, Standing } from "../Comment/Facts.context.ts";
 import { readInbox } from "../Permissions.ts";
-import { automationAllowed, messagesAllowed, moderationAllowed, Platform, privateRepliesAllowed } from "../Platform.ts";
+import {
+  automationAllowed,
+  messagesAllowed,
+  moderationAllowed,
+  Platform,
+  privateRepliesAllowed,
+} from "../Platform.ts";
 import { AccountFacts } from "./AccountFacts.context.ts";
 import { AccountLookup } from "./AccountLookup.middleware.ts";
 import { SocialAccountNotFound } from "./SocialAccountNotFound.rejection.ts";
@@ -32,7 +38,8 @@ export const AbilitiesRow = Schema.Struct({
 });
 export type AbilitiesRow = typeof AbilitiesRow.Type;
 
-const when = (allowed: boolean, standing: StandingType): StandingType => (allowed ? standing : "unsupported");
+const when = (allowed: boolean, standing: StandingType): StandingType =>
+  allowed ? standing : "unsupported";
 
 /**
  * What the inbox can do for one of the caller's workspace's social
@@ -58,8 +65,9 @@ export const AbilitiesLive = Abilities.toLayer(
     Effect.fn(function* ({ socialAccountId }) {
       const facts = yield* AccountFacts;
       const actor = yield* memberActing(readInbox);
-      if (actor._tag !== "Member") return yield* new MissingPermission({ permission: readInbox });
-      if (facts._tag !== "Known" || facts.workspaceId !== actor.workspaceId) return yield* new SocialAccountNotFound({ socialAccountId });
+      if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
+      if (facts._tag !== "Known" || facts.workspaceId !== actor.workspaceId)
+        return yield* SocialAccountNotFound.make({ socialAccountId });
       const { platform, replying, moderating, messaging } = facts;
       return {
         socialAccountId,

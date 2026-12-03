@@ -5,5 +5,8 @@ import { JournalDay } from "./JournalDay.aggregate.ts";
 export class DropJournalDay extends Domain.Rewrite(
   "DropJournalDay",
   { of: JournalDay, delete: true },
-  { description: "Removes a day of the connection journal, with its connections, once its year is over." },
+  {
+    description:
+      "Removes a day of the connection journal, with its connections, once its year is over.",
+  },
 ) {}

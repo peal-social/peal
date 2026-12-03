@@ -43,9 +43,17 @@ export type Fact =
       readonly permalink: string | null;
     })
   | (Told & { readonly _tag: "ReviewReplied"; readonly reviewId: string; readonly replyId: string })
-  | (Told & { readonly _tag: "MessageSent"; readonly conversationId: string; readonly messageId: string })
+  | (Told & {
+      readonly _tag: "MessageSent";
+      readonly conversationId: string;
+      readonly messageId: string;
+    })
   | (Told & { readonly _tag: "MessagesTurnedOff" })
-  | (Omit<Told, "socialAccountId"> & { readonly _tag: "CommentRuleStopped"; readonly ruleId: string; readonly reason: string });
+  | (Omit<Told, "socialAccountId"> & {
+      readonly _tag: "CommentRuleStopped";
+      readonly ruleId: string;
+      readonly reason: string;
+    });
 
 /**
  * The models that hear of the inbox's facts: the workspace's webhook

@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { Asset } from "./Asset.aggregate.ts";
 import { AssetNotFound } from "./AssetNotFound.rejection.ts";
 import { ContentType, Kind, kindOf } from "./Format.ts";
@@ -83,13 +83,20 @@ export class Details extends Domain.View(
       ProbeRequested: (v) => ({ ...v, probe: "pending" as const }),
       ProbeFailed: (v, e) => ({ ...v, probe: e.reason, probeFinal: e.final }),
       AssetReady: (v, e) => ({ ...v, status: "ready" as const, probe: null, metadata: e.metadata }),
-      UploadRejected: (v, e) => ({ ...v, status: "rejected" as const, probe: null, rejection: e.reason }),
+      UploadRejected: (v, e) => ({
+        ...v,
+        status: "rejected" as const,
+        probe: null,
+        rejection: e.reason,
+      }),
       AssetDescribed: (v, e) => ({ ...v, altText: e.altText }),
       AiGeneratedMarked: (v, e) => ({ ...v, aiGenerated: e.aiGenerated }),
       AssetHeld: (v, e) => ({ ...v, holders: [...v.holders, e.holder] }),
       AssetReleased: (v, e) => ({
         ...v,
-        holders: v.holders.filter((holder) => holder.type !== e.holder.type || holder.id !== e.holder.id),
+        holders: v.holders.filter(
+          (holder) => holder.type !== e.holder.type || holder.id !== e.holder.id,
+        ),
       }),
       AssetDeleted: (v) => ({ ...v, status: null }),
       UploadExpired: (v) => ({ ...v, status: null }),
@@ -106,8 +113,12 @@ export const DetailsLive = Details.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, details) {
       const actor = yield* memberWith("media:read");
-      if (details === null || details.status === null || details.workspaceId !== actor.workspaceId) {
-        return yield* new AssetNotFound({ assetId: request.key.id });
+      if (
+        details === null ||
+        details.status === null ||
+        details.workspaceId !== actor.workspaceId
+      ) {
+        return yield* AssetNotFound.make({ assetId: request.key.id });
       }
     }),
   ),

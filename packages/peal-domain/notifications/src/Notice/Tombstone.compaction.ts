@@ -20,14 +20,19 @@ export class Tombstone extends Domain.Compaction("Tombstone", {
       case "Absent":
         return [];
       case "Settled":
-        return [new NoticeResolved({ resolvedAt: s.resolvedAt })];
+        return [NoticeResolved.make({ resolvedAt: s.resolvedAt })];
       case "Expired":
-        return [new NoticeExpired({ expiredAt: s.expiredAt })];
+        return [NoticeExpired.make({ expiredAt: s.expiredAt })];
       case "Issued":
         return [
-          new NoticeIssued({ workspaceId: s.workspaceId, kind: s.kind, audience: s.audience, issuedAt: s.issuedAt }),
-          ...(s.readers === null ? [] : [new NoticeAddressed({ readers: s.readers })]),
-          ...(s.resolvedAt === null ? [] : [new NoticeResolved({ resolvedAt: s.resolvedAt })]),
+          NoticeIssued.make({
+            workspaceId: s.workspaceId,
+            kind: s.kind,
+            audience: s.audience,
+            issuedAt: s.issuedAt,
+          }),
+          ...(s.readers === null ? [] : [NoticeAddressed.make({ readers: s.readers })]),
+          ...(s.resolvedAt === null ? [] : [NoticeResolved.make({ resolvedAt: s.resolvedAt })]),
         ];
     }
   },

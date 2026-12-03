@@ -13,7 +13,10 @@ export const maxAddressLength = 2048;
  * it is the workspace's own: shown to its members only, never logged but
  * by its host (`hostOf`).
  */
-export const FeedAddress = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxAddressLength));
+export const FeedAddress = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(maxAddressLength),
+);
 export type FeedAddress = typeof FeedAddress.Type;
 
 /** Why an address is not read, as the old server said it. */

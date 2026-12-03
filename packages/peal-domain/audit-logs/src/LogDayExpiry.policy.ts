@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { ExpireLogDay } from "./ExpireLogDay.command.ts";
 import { LogDay } from "./LogDay.aggregate.ts";
 import { logDayOf } from "./LogDay.id.ts";
-import { expiryOf } from "./Retention.ts";
-import { ExpireLogDay } from "./ExpireLogDay.command.ts";
 import { EntryRecorded } from "./RecordEntry.command.ts";
+import { expiryOf } from "./Retention.ts";
 
 /**
  * Whenever a day's book gets its first audit log, arm its deadline: no
@@ -23,7 +23,7 @@ export const LogDayExpiryLive = LogDayExpiry.toLayer(
     return Effect.fn(function* ({ source, event }) {
       if (event.logsAfter !== 1) return;
       const { workspaceId, day } = logDayOf(source.id);
-      yield* days.schedule(new ExpireLogDay({ workspaceId, day }), {
+      yield* days.schedule(ExpireLogDay.make({ workspaceId, day }), {
         at: expiryOf(day),
         commandId: `expire:${source.id}`,
       });

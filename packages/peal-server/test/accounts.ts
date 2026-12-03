@@ -1,16 +1,16 @@
-import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import type { Role } from "peal-domain-shared/Role";
-import { workspaceHeader } from "peal-domain-shared/Session.middleware";
-import { UserId } from "peal-domain-shared/User.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import * as Effect from "effect/Effect";
 import * as Cookies from "effect/http/Cookies";
 import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import type { Role } from "peal-domain-shared/Role";
+import { workspaceHeader } from "peal-domain-shared/Session.middleware";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { issueKey } from "../src/Auth/IssueKey.ts";
 
 /** The origin the served app's pages come from, as the server trusts it by default (`PUBLIC_URL`). */
@@ -40,9 +40,15 @@ export const signUp = (name: string) =>
       ),
     );
     const body = yield* response.json;
-    if (response.status !== 200) return yield* Effect.die(new Error(`sign-up answered ${response.status}: ${JSON.stringify(body)}`));
+    if (response.status !== 200)
+      return yield* Effect.die(
+        new Error(`sign-up answered ${response.status}: ${JSON.stringify(body)}`),
+      );
     const { user } = yield* Schema.decodeUnknownEffect(SignedUp)(body);
-    return { userId: UserId.make(user.id), cookie: Cookies.toCookieHeader(response.cookies) } satisfies Person;
+    return {
+      userId: UserId.make(user.id),
+      cookie: Cookies.toCookieHeader(response.cookies),
+    } satisfies Person;
   }).pipe(Effect.orDie);
 
 /** What a browser sends with its session: the cookie, the page's origin, and the workspace it acts in. */
@@ -70,7 +76,11 @@ export const openWorkspace = (workspaceId: string, ownerName = `owner-${workspac
     const owner = yield* signUp(ownerName);
     const access = yield* AccessApi.Client;
     yield* access.CreateWorkspace(
-      { workspaceId: WorkspaceId.make(workspaceId), name: `Workspace ${workspaceId}`, slug: slugOf(workspaceId) },
+      {
+        workspaceId: WorkspaceId.make(workspaceId),
+        name: `Workspace ${workspaceId}`,
+        slug: slugOf(workspaceId),
+      },
       { headers: browser(owner), consistency: "strong" },
     );
     return owner;

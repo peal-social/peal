@@ -10,7 +10,15 @@ import type { NoAnswer, PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts"
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { keyFrom, newKey, randomToken, sendWithProof, sha256, type SigningKey, signedJwt } from "./Dpop.ts";
+import {
+  keyFrom,
+  newKey,
+  randomToken,
+  sendWithProof,
+  sha256,
+  type SigningKey,
+  signedJwt,
+} from "./Dpop.ts";
 
 // Bluesky's sign-in, the AT Protocol's OAuth profile (atproto.com/specs/oauth):
 // the member's handle resolved to a DID, the DID's document to its PDS, the
@@ -56,7 +64,10 @@ export const blueskyScope = [
  * `http://localhost`, its way back on `127.0.0.1`.
  */
 export type ClientMode =
-  | { readonly _tag: "confidential"; readonly keys: ReadonlyArray<{ readonly kid: string; readonly key: SigningKey }> }
+  | {
+      readonly _tag: "confidential";
+      readonly keys: ReadonlyArray<{ readonly kid: string; readonly key: SigningKey }>;
+    }
   | { readonly _tag: "loopback" };
 
 export interface OAuthSettings {
@@ -112,8 +123,11 @@ export const jwksOf = (mode: ClientMode) => ({
 
 const DidDocument = Schema.Struct({
   id: Schema.String,
-  alsoKnownAs: Schema.optionalKey(Schema.Array(Schema.String)),
-  service: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, serviceEndpoint: Schema.Unknown }))),
+  alsoKnownAs: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  service: Schema.Struct({ id: Schema.String, serviceEndpoint: Schema.Unknown }).pipe(
+    Schema.Array,
+    Schema.optionalKey,
+  ),
 });
 const ProtectedResource = Schema.Struct({ authorization_servers: Schema.Array(Schema.String) });
 const ServerMetadata = Schema.Struct({
@@ -121,7 +135,7 @@ const ServerMetadata = Schema.Struct({
   authorization_endpoint: Schema.String,
   token_endpoint: Schema.String,
   pushed_authorization_request_endpoint: Schema.String,
-  dpop_signing_alg_values_supported: Schema.optionalKey(Schema.Array(Schema.String)),
+  dpop_signing_alg_values_supported: Schema.String.pipe(Schema.Array, Schema.optionalKey),
 });
 const Pushed = Schema.Struct({ request_uri: Schema.NonEmptyString });
 const TokenAnswer = Schema.Struct({
@@ -160,13 +174,15 @@ export interface Issued {
   readonly handle: string | null;
 }
 
-const handlePattern = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/u;
+const handlePattern =
+  /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/u;
 const didPattern = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.%-]+)$/u;
 
 /** A handle or a DID as a member typed it: trimmed, without its `@`, lower-case. */
 export const identifierOf = (typed: string): Option.Option<string> => {
   const trimmed = typed.trim().replace(/^@/u, "");
-  if (trimmed.startsWith("did:")) return didPattern.test(trimmed) ? Option.some(trimmed) : Option.none();
+  if (trimmed.startsWith("did:"))
+    return didPattern.test(trimmed) ? Option.some(trimmed) : Option.none();
   const handle = trimmed.toLowerCase();
   return handlePattern.test(handle) ? Option.some(handle) : Option.none();
 };
@@ -176,49 +192,57 @@ const dnsDidsOf = (handle: string): Effect.Effect<ReadonlyArray<string>> =>
   Effect.tryPromise(() => resolveTxt(`_atproto.${handle}`)).pipe(
     Effect.timeout(Duration.seconds(5)),
     Effect.map((records) =>
-      records.map((chunks) => chunks.join("")).flatMap((record) => (record.startsWith("did=") ? [record.slice(4)] : [])),
+      records
+        .map((chunks) => chunks.join(""))
+        .flatMap((record) => (record.startsWith("did=") ? [record.slice(4)] : [])),
     ),
     Effect.orElseSucceed(() => []),
   );
 
 const decoder = new TextDecoder();
 
-export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service"], nonces: Map<string, string>) => {
+export const oauthClient = (
+  settings: OAuthSettings,
+  http: PlatformHttp["Service"],
+  nonces: Map<string, string>,
+) => {
   const clientId = clientIdOf(settings);
-  const get = (url: URL) => http.send({ url, method: "GET", headers: { accept: "application/json" }, body: null });
+  const get = (url: URL) =>
+    http.send({ url, method: "GET", headers: { accept: "application/json" }, body: null });
 
   /** No answer while signing in: a server Peal may not call is the member's to fix; anything else is down. */
   const unreachable = (noAnswer: NoAnswer) =>
     noAnswer.reason === "unknownHost"
-      ? new SignInRefused({ reason: "invalidServer" })
+      ? SignInRefused.make({ reason: "invalidServer" })
       : noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed"
-        ? new SignInRefused({ reason: "serverNotAllowed" })
-        : new Unavailable({ code: noAnswer.reason ?? "noAnswer" });
+        ? SignInRefused.make({ reason: "serverNotAllowed" })
+        : Unavailable.make({ code: noAnswer.reason ?? "noAnswer" });
 
   /** An answer that is not the one wanted: down when the server failed or slowed us, else unusable. */
   const downOr = (answer: PlatformAnswer) =>
     answer.status === 429 || answer.status >= 500
-      ? new Unavailable({ code: `http${answer.status}` })
-      : new SignInRefused({ reason: "failed" });
+      ? Unavailable.make({ code: `http${answer.status}` })
+      : SignInRefused.make({ reason: "failed" });
 
   const readJson = <A>(schema: Schema.Codec<A, unknown>, answer: PlatformAnswer) =>
     answer.status === 200
-      ? Option.match(bodyAs(schema)(answer), {
-          onNone: () => Effect.fail(new SignInRefused({ reason: "failed" })),
-          onSome: Effect.succeed,
-        })
+      ? Effect.fromOption(bodyAs(schema)(answer), () => SignInRefused.make({ reason: "failed" }))
       : Effect.fail(downOr(answer));
 
   /** A handle's DID: from `https://<handle>/.well-known/atproto-did`, else its DNS record. */
   const didOfHandle = (handle: string) =>
     Effect.gen(function* () {
-      const answer = yield* get(new URL(`https://${handle}/.well-known/atproto-did`)).pipe(Effect.option);
+      const answer = yield* get(new URL(`https://${handle}/.well-known/atproto-did`)).pipe(
+        Effect.option,
+      );
       if (Option.isSome(answer) && answer.value.status === 200) {
         const did = decoder.decode(answer.value.body).trim();
         if (didPattern.test(did)) return Option.some(did);
       }
       const dids = [...new Set(yield* dnsDidsOf(handle))];
-      return dids.length === 1 && dids[0] !== undefined && didPattern.test(dids[0]) ? Option.some(dids[0]) : Option.none<string>();
+      return dids.length === 1 && dids[0] !== undefined && didPattern.test(dids[0])
+        ? Option.some(dids[0])
+        : Option.none<string>();
     });
 
   /** A DID's document, from the PLC directory or the `did:web` host. */
@@ -226,14 +250,23 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
     Effect.gen(function* () {
       const url = did.startsWith("did:plc:")
         ? new URL(`/${did}`, settings.plcDirectory)
-        : new URL("/.well-known/did.json", `https://${decodeURIComponent(did.slice("did:web:".length))}`);
+        : new URL(
+            "/.well-known/did.json",
+            `https://${decodeURIComponent(did.slice("did:web:".length))}`,
+          );
       const answer = yield* get(url).pipe(Effect.mapError(unreachable));
       const document = yield* readJson(DidDocument, answer);
-      if (document.id !== did) return yield* new SignInRefused({ reason: "failed" });
-      const pds = document.service?.find((service) => service.id === "#atproto_pds" || service.id === `${did}#atproto_pds`);
-      const endpoint = typeof pds?.serviceEndpoint === "string" ? URL.parse(pds.serviceEndpoint) : null;
-      if (endpoint === null || endpoint.protocol !== "https:") return yield* new SignInRefused({ reason: "failed" });
-      const named = document.alsoKnownAs?.find((alias) => alias.startsWith("at://"))?.slice("at://".length) ?? null;
+      if (document.id !== did) return yield* SignInRefused.make({ reason: "failed" });
+      const pds = document.service?.find(
+        (service) => service.id === "#atproto_pds" || service.id === `${did}#atproto_pds`,
+      );
+      const endpoint =
+        typeof pds?.serviceEndpoint === "string" ? URL.parse(pds.serviceEndpoint) : null;
+      if (endpoint === null || endpoint.protocol !== "https:")
+        return yield* SignInRefused.make({ reason: "failed" });
+      const named =
+        document.alsoKnownAs?.find((alias) => alias.startsWith("at://"))?.slice("at://".length) ??
+        null;
       return { did, pds: endpoint.origin, named };
     });
 
@@ -254,7 +287,9 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
   /** The authorization server a PDS (or the entryway) names, and its metadata. */
   const serverOf = (service: string) =>
     Effect.gen(function* () {
-      const resource = yield* get(new URL("/.well-known/oauth-protected-resource", service)).pipe(Effect.mapError(unreachable));
+      const resource = yield* get(new URL("/.well-known/oauth-protected-resource", service)).pipe(
+        Effect.mapError(unreachable),
+      );
       const issuer =
         resource.status === 200
           ? Option.flatMap(bodyAs(ProtectedResource)(resource), ({ authorization_servers }) =>
@@ -263,7 +298,9 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
           : Option.none<string>();
       // A service that is its own authorization server (an entryway) names none.
       const at = Option.getOrElse(issuer, () => new URL(service).origin);
-      const answer = yield* get(new URL("/.well-known/oauth-authorization-server", at)).pipe(Effect.mapError(unreachable));
+      const answer = yield* get(new URL("/.well-known/oauth-authorization-server", at)).pipe(
+        Effect.mapError(unreachable),
+      );
       const metadata = yield* readJson(ServerMetadata, answer);
       const sameOrigin = (address: string) => URL.parse(address)?.protocol === "https:";
       if (
@@ -271,9 +308,10 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
         !sameOrigin(metadata.token_endpoint) ||
         !sameOrigin(metadata.pushed_authorization_request_endpoint) ||
         !sameOrigin(metadata.authorization_endpoint) ||
-        (metadata.dpop_signing_alg_values_supported !== undefined && !metadata.dpop_signing_alg_values_supported.includes("ES256"))
+        (metadata.dpop_signing_alg_values_supported !== undefined &&
+          !metadata.dpop_signing_alg_values_supported.includes("ES256"))
       ) {
-        return yield* new SignInRefused({ reason: "failed" });
+        return yield* SignInRefused.make({ reason: "failed" });
       }
       return metadata;
     });
@@ -288,7 +326,8 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
   const signingKey = (kid: string | undefined) =>
     settings.mode._tag === "loopback"
       ? undefined
-      : (settings.mode.keys.find((each) => kid !== undefined && each.kid === kid) ?? settings.mode.keys[0]);
+      : (settings.mode.keys.find((each) => kid !== undefined && each.kid === kid) ??
+        settings.mode.keys[0]);
 
   /** The client's authentication at a server: a signed assertion for a confidential client, its id alone otherwise. */
   const clientAuth = (issuer: string, kid?: string): Record<string, string> => {
@@ -301,13 +340,25 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
       client_assertion: signedJwt(
         first.key,
         { kid: first.kid, typ: "JWT" },
-        { iss: clientId, sub: clientId, aud: issuer, jti: randomToken(16), iat: now, exp: now + 60 },
+        {
+          iss: clientId,
+          sub: clientId,
+          aud: issuer,
+          jti: randomToken(16),
+          iat: now,
+          exp: now + 60,
+        },
       ),
     };
   };
 
   /** A form posted to the authorization server with a proof under the session's key. */
-  const post = (url: string, key: SigningKey, fields: Record<string, string>, timeout?: Duration.Input) =>
+  const post = (
+    url: string,
+    key: SigningKey,
+    fields: Record<string, string>,
+    timeout?: Duration.Input,
+  ) =>
     sendWithProof(http, nonces, key, {
       url: new URL(url),
       method: "POST",
@@ -316,7 +367,13 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
     });
 
   /** The token answer as a token set bound to `key`, for the DID it names. */
-  const issuedOf = (token: typeof TokenAnswer.Type, key: SigningKey, server: typeof ServerMetadata.Type, identity: Identity, at: DateTime.Utc): Issued => ({
+  const issuedOf = (
+    token: typeof TokenAnswer.Type,
+    key: SigningKey,
+    server: typeof ServerMetadata.Type,
+    identity: Identity,
+    at: DateTime.Utc,
+  ): Issued => ({
     secret: {
       accessToken: token.access_token,
       refreshToken: token.refresh_token ?? null,
@@ -327,7 +384,10 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
         tokenEndpoint: server.token_endpoint,
         clientId,
         // The client key the session began with, which its renewals sign with.
-        ...Option.match(Option.fromUndefinedOr(signingKey(undefined)), { onNone: () => ({}), onSome: ({ kid }) => ({ kid }) }),
+        ...Option.match(Option.fromUndefinedOr(signingKey(undefined)), {
+          onNone: () => ({}),
+          onSome: ({ kid }) => ({ kid }),
+        }),
       },
     },
     expiresAt: DateTime.addDuration(at, Duration.seconds(token.expires_in ?? 3600)),
@@ -335,16 +395,28 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
     handle: identity.handle,
   });
 
-  const start = ({ state, redirectUri, server }: { readonly state: string; readonly redirectUri: string; readonly server: string | null }) =>
+  const start = ({
+    state,
+    redirectUri,
+    server,
+  }: {
+    readonly state: string;
+    readonly redirectUri: string;
+    readonly server: string | null;
+  }) =>
     Effect.gen(function* () {
-      const typed = server === null || server.trim() === "" ? Option.none<string>() : Option.some(server);
+      const typed =
+        server === null || server.trim() === "" ? Option.none<string>() : Option.some(server);
       let did: string | null = null;
       let service = settings.defaultService.origin;
       if (Option.isSome(typed)) {
         const identifier = identifierOf(typed.value);
-        if (Option.isNone(identifier)) return yield* new SignInRefused({ reason: "invalidServer" });
-        const resolved = identifier.value.startsWith("did:") ? Option.some(identifier.value) : yield* didOfHandle(identifier.value);
-        if (Option.isNone(resolved)) return yield* new SignInRefused({ reason: "invalidServer" });
+        if (Option.isNone(identifier))
+          return yield* SignInRefused.make({ reason: "invalidServer" });
+        const resolved = identifier.value.startsWith("did:")
+          ? Option.some(identifier.value)
+          : yield* didOfHandle(identifier.value);
+        if (Option.isNone(resolved)) return yield* SignInRefused.make({ reason: "invalidServer" });
         did = resolved.value;
         service = (yield* documentOf(did)).pds;
       }
@@ -365,8 +437,17 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
       if (answer.status !== 200 && answer.status !== 201) return yield* downOr(answer);
       const pushed = yield* readJson(Pushed, { ...answer, status: 200 });
       const url = new URL(metadata.authorization_endpoint);
-      url.search = new URLSearchParams({ client_id: clientId, request_uri: pushed.request_uri }).toString();
-      const kept = Schema.encodeSync(Kept)({ verifier, key: key.sealed, issuer: metadata.issuer, tokenEndpoint: metadata.token_endpoint, did });
+      url.search = new URLSearchParams({
+        client_id: clientId,
+        request_uri: pushed.request_uri,
+      }).toString();
+      const kept = yield* Schema.encodeEffect(Kept)({
+        verifier,
+        key: key.sealed,
+        issuer: metadata.issuer,
+        tokenEndpoint: metadata.token_endpoint,
+        did,
+      }).pipe(Effect.orDie);
       return { url: url.href, kept, server: null };
     });
 
@@ -382,13 +463,13 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
     readonly issuer?: string | null;
   }) =>
     Effect.gen(function* () {
-      const pending = Schema.decodeUnknownOption(Kept)(kept);
-      if (Option.isNone(pending)) return yield* new SignInRefused({ reason: "failed" });
+      const pending = Schema.decodeOption(Kept)(kept);
+      if (Option.isNone(pending)) return yield* SignInRefused.make({ reason: "failed" });
       // The way back names the server that issued the code (RFC 9207, which the AT Protocol requires):
       // a code another server sent the browser back with is never handed to this one.
-      if (issuer !== pending.value.issuer) return yield* new SignInRefused({ reason: "failed" });
+      if (issuer !== pending.value.issuer) return yield* SignInRefused.make({ reason: "failed" });
       const key = keyFrom(pending.value.key);
-      if (Option.isNone(key)) return yield* new SignInRefused({ reason: "failed" });
+      if (Option.isNone(key)) return yield* SignInRefused.make({ reason: "failed" });
       const redirect = settings.mode._tag === "loopback" ? redirectOf(settings) : redirectUri;
       const answer = yield* post(pending.value.tokenEndpoint, key.value, {
         ...clientAuth(pending.value.issuer),
@@ -397,15 +478,20 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
         redirect_uri: redirect,
         code_verifier: pending.value.verifier,
       }).pipe(Effect.mapError(unreachable));
-      if (answer.status === 400 || answer.status === 401) return yield* new SignInRefused({ reason: "denied" });
+      if (answer.status === 400 || answer.status === 401)
+        return yield* SignInRefused.make({ reason: "denied" });
       const token = yield* readJson(TokenAnswer, answer);
-      if (token.token_type.toLowerCase() !== "dpop" || !didPattern.test(token.sub)) return yield* new SignInRefused({ reason: "failed" });
-      if (pending.value.did !== null && pending.value.did !== token.sub) return yield* new SignInRefused({ reason: "failed" });
+      if (token.token_type.toLowerCase() !== "dpop" || !didPattern.test(token.sub))
+        return yield* SignInRefused.make({ reason: "failed" });
+      if (pending.value.did !== null && pending.value.did !== token.sub)
+        return yield* SignInRefused.make({ reason: "failed" });
       // The token is only as good as its issuer: the account it names must live on a PDS this server answers for.
       const identity = yield* identityOf(token.sub);
       const metadata = yield* serverOf(identity.pds);
-      if (metadata.issuer !== pending.value.issuer) return yield* new SignInRefused({ reason: "failed" });
-      if (!(token.scope ?? "").split(" ").includes("atproto")) return yield* new SignInRefused({ reason: "denied" });
+      if (metadata.issuer !== pending.value.issuer)
+        return yield* SignInRefused.make({ reason: "failed" });
+      if (!(token.scope ?? "").split(" ").includes("atproto"))
+        return yield* SignInRefused.make({ reason: "denied" });
       return issuedOf(token, key.value, metadata, identity, yield* DateTime.now);
     });
 
@@ -419,30 +505,44 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
     Effect.gen(function* () {
       const bound = secret.dpop;
       const key = bound === undefined ? Option.none<SigningKey>() : keyFrom(bound.key);
-      if (bound === undefined || Option.isNone(key) || secret.refreshToken === null || secret.account === undefined) {
-        return yield* new TokenRefused();
+      if (
+        bound === undefined ||
+        Option.isNone(key) ||
+        secret.refreshToken === null ||
+        secret.account === undefined
+      ) {
+        return yield* TokenRefused.make();
       }
       // A set issued to another client (the server changed modes) cannot be renewed by this one.
-      if (bound.clientId !== clientId) return yield* new TokenRefused();
+      if (bound.clientId !== clientId) return yield* TokenRefused.make();
       const answer = yield* post(bound.tokenEndpoint, key.value, {
         ...clientAuth(bound.issuer, bound.kid),
         grant_type: "refresh_token",
         refresh_token: secret.refreshToken,
-      }).pipe(Effect.mapError((noAnswer) => new Unavailable({ code: noAnswer.reason ?? "noAnswer" })));
-      if (answer.status === 429 || answer.status >= 500) return yield* new Unavailable({ code: `http${answer.status}` });
+      }).pipe(
+        Effect.mapError((noAnswer) => Unavailable.make({ code: noAnswer.reason ?? "noAnswer" })),
+      );
+      if (answer.status === 429 || answer.status >= 500)
+        return yield* Unavailable.make({ code: `http${answer.status}` });
       if (answer.status !== 200) {
-        return yield* Option.exists(bodyAs(TokenError)(answer), ({ error }) => error === "invalid_grant")
-          ? new TokenRefused()
-          : new Unavailable({ code: `http${answer.status}` });
+        return yield* Option.exists(
+          bodyAs(TokenError)(answer),
+          ({ error }) => error === "invalid_grant",
+        )
+          ? TokenRefused.make()
+          : Unavailable.make({ code: `http${answer.status}` });
       }
-      const token = yield* Option.match(bodyAs(TokenAnswer)(answer), {
-        onNone: () => Effect.fail(new Unavailable({ code: "unreadableAnswer" })),
-        onSome: Effect.succeed,
-      });
-      if (token.sub !== secret.account.id) return yield* new TokenRefused();
+      const token = yield* Effect.fromOption(bodyAs(TokenAnswer)(answer), () =>
+        Unavailable.make({ code: "unreadableAnswer" }),
+      );
+      if (token.sub !== secret.account.id) return yield* TokenRefused.make();
       const at = yield* DateTime.now;
       const renewed: Issued = {
-        secret: { ...secret, accessToken: token.access_token, refreshToken: token.refresh_token ?? secret.refreshToken },
+        secret: {
+          ...secret,
+          accessToken: token.access_token,
+          refreshToken: token.refresh_token ?? secret.refreshToken,
+        },
         expiresAt: DateTime.addDuration(at, Duration.seconds(token.expires_in ?? 3600)),
         scopes: (token.scope ?? "").split(" ").filter((scope) => scope !== ""),
         handle: null,

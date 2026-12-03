@@ -15,5 +15,8 @@ export class ExpireChoice extends Domain.Command(
     input: { choiceId: ChoiceId },
     events: [ChoiceExpired],
   },
-  { description: "Ends a choice nobody made in time, or one a platform's data deletion request names." },
+  {
+    description:
+      "Ends a choice nobody made in time, or one a platform's data deletion request names.",
+  },
 ) {}

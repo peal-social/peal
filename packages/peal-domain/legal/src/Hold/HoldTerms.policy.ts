@@ -24,8 +24,11 @@ export const HoldTermsLive = HoldTerms.toLayer(
     const holds = yield* Hold;
     return Effect.fn(function* ({ source, event }) {
       const userId = UserId.make(source.id);
-      yield* holds.schedule(new TrimHold({ userId }), { at: accountTermOf(event.closedAt), commandId: `trim:${userId}` });
-      yield* holds.schedule(new ExpireHold({ userId }), {
+      yield* holds.schedule(TrimHold.make({ userId }), {
+        at: accountTermOf(event.closedAt),
+        commandId: `trim:${userId}`,
+      });
+      yield* holds.schedule(ExpireHold.make({ userId }), {
         at: identityTermOf(event.closedAt),
         commandId: `expire:${userId}`,
       });

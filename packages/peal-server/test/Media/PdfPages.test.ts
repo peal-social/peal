@@ -1,12 +1,7 @@
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-
-import {
-  countPdfPages,
-  isPdf,
-  maxInflatedStream,
-} from "../../src/Media/PdfPages.ts";
+import { countPdfPages, isPdf, maxInflatedStream } from "../../src/Media/PdfPages.ts";
 import {
   compressedPdf,
   incrementallyUpdatedPdf,
@@ -46,56 +41,38 @@ const timed = async (bytes: Uint8Array) => {
 describe("a PDF's pages", () => {
   it.effect("are counted from its page objects", () =>
     Effect.gen(function* plain() {
-      assert.deepStrictEqual(
-        yield* countPdfPages(syntheticPdf(1)),
-        Option.some(1)
-      );
-      assert.deepStrictEqual(
-        yield* countPdfPages(syntheticPdf(12)),
-        Option.some(12)
-      );
-    })
+      assert.deepStrictEqual(yield* countPdfPages(syntheticPdf(1)), Option.some(1));
+      assert.deepStrictEqual(yield* countPdfPages(syntheticPdf(12)), Option.some(12));
+    }),
   );
 
   it.effect("are counted inside compressed object streams", () =>
     Effect.gen(function* compressed() {
-      assert.deepStrictEqual(
-        yield* countPdfPages(compressedPdf(7)),
-        Option.some(7)
-      );
-    })
+      assert.deepStrictEqual(yield* countPdfPages(compressedPdf(7)), Option.some(7));
+    }),
   );
 
-  it.effect(
-    "are not known when an object stream cannot be read, as in an encrypted file",
-    () =>
-      Effect.gen(function* unreadable() {
-        const scrambled = compressedPdf(7, (plain) =>
-          plain.map((byte) => byte + 1)
-        );
+  it.effect("are not known when an object stream cannot be read, as in an encrypted file", () =>
+    Effect.gen(function* unreadable() {
+      const scrambled = compressedPdf(7, (plain) => plain.map((byte) => byte + 1));
 
-        assert.deepStrictEqual(yield* countPdfPages(scrambled), Option.none());
-      })
+      assert.deepStrictEqual(yield* countPdfPages(scrambled), Option.none());
+    }),
   );
 
   it.effect("are not known for a file that names none", () =>
     Effect.gen(function* none() {
       assert.deepStrictEqual(
         yield* countPdfPages(new TextEncoder().encode("%PDF-1.4\n%%EOF\n")),
-        Option.none()
+        Option.none(),
       );
-    })
+    }),
   );
 
-  it.effect(
-    "are those its page tree says, not every mention of a page in its text",
-    () =>
-      Effect.gen(function* inText() {
-        assert.deepStrictEqual(
-          yield* countPdfPages(pdfNamingPagesInText()),
-          Option.some(1)
-        );
-      })
+  it.effect("are those its page tree says, not every mention of a page in its text", () =>
+    Effect.gen(function* inText() {
+      assert.deepStrictEqual(yield* countPdfPages(pdfNamingPagesInText()), Option.some(1));
+    }),
   );
 
   it.effect("are those of its last revision, when it was saved again", () =>
@@ -103,52 +80,37 @@ describe("a PDF's pages", () => {
       // 200 pages, then 250: 450 page objects in the file, 250 pages.
       assert.deepStrictEqual(
         yield* countPdfPages(incrementallyUpdatedPdf(200, 250)),
-        Option.some(250)
+        Option.some(250),
       );
-    })
+    }),
   );
 
   it.effect("are counted in a linearised file, by its tree's root", () =>
     Effect.gen(function* linearised() {
+      assert.deepStrictEqual(yield* countPdfPages(linearisedPdf(40)), Option.some(40));
+    }),
+  );
+
+  it.effect("are counted when the whole page tree is inside object streams", () =>
+    Effect.gen(function* packed() {
+      assert.deepStrictEqual(yield* countPdfPages(objectStreamPdf(250)), Option.some(250));
+      assert.deepStrictEqual(yield* countPdfPages(objectStreamPdf(12, 5)), Option.some(12));
+    }),
+  );
+
+  it.effect("are not known when an object stream inflates to more than is read", () =>
+    Effect.gen(function* bomb() {
       assert.deepStrictEqual(
-        yield* countPdfPages(linearisedPdf(40)),
-        Option.some(40)
+        yield* countPdfPages(inflatingPdf(maxInflatedStream / mib + 1)),
+        Option.none(),
       );
-    })
-  );
-
-  it.effect(
-    "are counted when the whole page tree is inside object streams",
-    () =>
-      Effect.gen(function* packed() {
-        assert.deepStrictEqual(
-          yield* countPdfPages(objectStreamPdf(250)),
-          Option.some(250)
-        );
-        assert.deepStrictEqual(
-          yield* countPdfPages(objectStreamPdf(12, 5)),
-          Option.some(12)
-        );
-      })
-  );
-
-  it.effect(
-    "are not known when an object stream inflates to more than is read",
-    () =>
-      Effect.gen(function* bomb() {
-        assert.deepStrictEqual(
-          yield* countPdfPages(inflatingPdf(maxInflatedStream / mib + 1)),
-          Option.none()
-        );
-      })
+    }),
   );
 
   it("belong to a file that starts as a PDF does", () => {
     assert.isTrue(isPdf(syntheticPdf(1)));
     // A few bytes may come before the header.
-    assert.isTrue(
-      isPdf(new TextEncoder().encode("\n\n%PDF-1.7\n1 0 obj\nendobj\n"))
-    );
+    assert.isTrue(isPdf(new TextEncoder().encode("\n\n%PDF-1.7\n1 0 obj\nendobj\n")));
     assert.isFalse(isPdf(new TextEncoder().encode("<svg></svg>")));
     assert.isFalse(isPdf(new Uint8Array([0x89, 0x50, 0x4e, 0x47])));
   });
@@ -170,7 +132,7 @@ describe("a PDF's pages", () => {
       expect(took).toBeLessThan(5000);
       expect(longest).toBeLessThan(500);
     },
-    30_000
+    30_000,
   );
 
   it("stop being counted when whoever waits stops waiting", async () => {
@@ -184,8 +146,8 @@ describe("a PDF's pages", () => {
         Effect.timeoutOrElse({
           duration: "20 millis",
           orElse: () => Effect.succeed("timedOut" as const),
-        })
-      )
+        }),
+      ),
     );
 
     expect(outcome).toBe("timedOut");

@@ -45,5 +45,8 @@ export class DecideRequest extends Domain.Command(
     input: { requestId: ContractRequestId, contract: Schema.NullOr(Contract) },
     events: [RequestDecided, RequestRefused],
   },
-  { description: "Decides a request on its contract as the payment provider describes it. Never refused." },
+  {
+    description:
+      "Decides a request on its contract as the payment provider describes it. Never refused.",
+  },
 ) {}

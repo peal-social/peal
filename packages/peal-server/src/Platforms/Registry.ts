@@ -1,6 +1,6 @@
-import type { Platform } from "peal-domain-social-accounts/Platform";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
+import type { Platform } from "peal-domain-social-accounts/Platform";
 import type { AnyAdapter } from "./Adapter.ts";
 
 /**

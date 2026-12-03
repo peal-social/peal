@@ -1,16 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { Part } from "../Link/Part.ts";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Link } from "../Link/Link.aggregate.ts";
 import { LinkNotFound } from "../Link/LinkNotFound.rejection.ts";
+import { Part } from "../Link/Part.ts";
 import { ClickDay } from "./ClickDay.aggregate.ts";
 import { splitClickDayId } from "./ClickDay.id.ts";
 
@@ -80,7 +80,7 @@ export const ClicksLive = Clicks.toLayer(
     Effect.fn(function* (request, clicks) {
       const actor = yield* memberWith("analytics:read");
       if (clicks === null || clicks.workspaceId !== actor.workspaceId) {
-        return yield* new LinkNotFound({ code: request.key.id });
+        return yield* LinkNotFound.make({ code: request.key.id });
       }
     }),
   ),

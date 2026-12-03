@@ -15,7 +15,9 @@ export const ReviewRetentionLive = ReviewRetention.toLayer(
   Effect.gen(function* () {
     const reviews = yield* Review;
     return Effect.fn(function* ({ source }) {
-      yield* reviews.rewrite(source, new DropReview(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* reviews
+        .rewrite(source, DropReview.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

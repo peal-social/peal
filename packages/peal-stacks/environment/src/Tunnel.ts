@@ -3,7 +3,6 @@ import type { Input } from "alchemy/Input";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
-
 import { type Audiences, ingressRules, sshIngressRules } from "./Routes.ts";
 import { type EnvironmentSettings, hostnameKeys, hostOf } from "./Settings.ts";
 
@@ -36,35 +35,26 @@ const sshTunnel = (settings: EnvironmentSettings, audiences: Audiences) =>
 
 /**
  * The environment's tunnel, the host names that point to it, and its
- * routes. The tunnel is declared remotely managed, its target; while
- * `tunnelIngress` is `local`, its routes stay in the connector's own file,
- * and this stack writes none (Settings.ts). Where `sshTunnel` is not
+ * routes, at Cloudflare: the connector runs from the token alone (the App
+ * stack's `Tunnel` service). Where `sshTunnel` is not
  * `none`, SSH's own tunnel too, and once it is `serving`, the SSH name
  * points at it.
  */
-export const tunnel = (
-  settings: EnvironmentSettings,
-  zones: AccountZones,
-  audiences: Audiences
-) =>
+export const tunnel = (settings: EnvironmentSettings, zones: AccountZones, audiences: Audiences) =>
   Effect.gen(function* () {
     const tunnel = yield* Cloudflare.Tunnel.Tunnel("Tunnel", {
       name: `peal-${settings.environment}`,
       configSrc: "cloudflare",
     }).pipe(RemovalPolicy.protect());
-    const ssh =
-      settings.sshTunnel === "none"
-        ? undefined
-        : yield* sshTunnel(settings, audiences);
+    const ssh = settings.sshTunnel === "none" ? undefined : yield* sshTunnel(settings, audiences);
 
-    const targetOf = (tunnelId: Input<string>) =>
-      Output.interpolate`${tunnelId}.cfargotunnel.com`;
+    const targetOf = (tunnelId: Input<string>) => Output.interpolate`${tunnelId}.cfargotunnel.com`;
     const target = targetOf(tunnel.tunnelId);
     const toTunnel = (
       id: string,
       name: string,
       zoneId: Input<string>,
-      content: Input<string> = target
+      content: Input<string> = target,
     ) =>
       Cloudflare.DNS.Record(id, {
         zoneId,
@@ -84,7 +74,7 @@ export const tunnel = (
         zones.zoneId,
         key === "ssh" && ssh !== undefined && settings.sshTunnel === "serving"
           ? targetOf(ssh.tunnelId)
-          : target
+          : target,
       );
     }
     // Retired host names, unprotected for the one deploy before the next
@@ -102,19 +92,13 @@ export const tunnel = (
     }
     // Short links are on a zone of their own, whose rules rewrite /<code>
     // to the server's /api/l/<code> on the way.
-    yield* toTunnel(
-      "Hostname-short-links",
-      settings.shortLinkHost,
-      zones.linkZoneId
-    );
+    yield* toTunnel("Hostname-short-links", settings.shortLinkHost, zones.linkZoneId);
 
-    if (settings.tunnelIngress === "remote") {
-      yield* Cloudflare.Tunnel.Configuration("TunnelRoutes", {
-        tunnelId: tunnel.tunnelId,
-        ingress: ingressRules(settings, audiences),
-        catchAllService: "http_status:404",
-      });
-    }
+    yield* Cloudflare.Tunnel.Configuration("TunnelRoutes", {
+      tunnelId: tunnel.tunnelId,
+      ingress: ingressRules(settings, audiences),
+      catchAllService: "http_status:404",
+    });
 
     return {
       tunnelId: tunnel.tunnelId,

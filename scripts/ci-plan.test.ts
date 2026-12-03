@@ -51,10 +51,10 @@ const roots = [
   "packages/peal-stacks/account",
   "packages/peal-stacks/app",
   "packages/peal-stacks/cli-image",
+  "packages/peal-stacks/dev",
   "packages/peal-stacks/environment",
   "packages/peal-stacks/github",
   "packages/peal-stacks/providers",
-  "packages/peal-stacks/pulumi",
   "packages/peal-stacks/servers",
   "packages/peal-stacks/telemetry",
   "packages/peal-stacks/uptime",
@@ -177,11 +177,11 @@ describe("the CI plan", () => {
     ).toEqual(none);
   });
 
-  it("runs the blog's smoke test when the compose file changes", () => {
+  it("runs the blog's smoke test when the development stack changes", () => {
     expect(
       plan({
-        affected: ["peal-docker"],
-        files: ["packages/peal-docker/compose.yaml"],
+        affected: ["peal-stacks-dev"],
+        files: ["packages/peal-stacks/dev/src/Services.ts"],
         roots,
       })
     ).toEqual({ ...none, blog: true });

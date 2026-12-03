@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -28,17 +29,22 @@ const recording = (env: Record<string, string>) => {
 };
 
 describe("the settings the runtime image sets", () => {
-  it("are set by the server's runtime image, plainly", () => {
-    const dockerfile = runtimeDockerfileText();
-    for (const [name, value] of Object.entries(imageSettings)) {
-      assert.match(dockerfile, new RegExp(`^ENV .*\\b${name}=${value}\\b`, "mu"));
-    }
-    assert.strictEqual(imageSettings.NODE_ENV, "production");
-  });
+  it.effect("are set by the server's runtime image, plainly", () =>
+    Effect.gen(function* () {
+      const dockerfile = yield* runtimeDockerfileText;
+      for (const [name, value] of Object.entries(imageSettings)) {
+        assert.match(dockerfile, new RegExp(`^ENV .*\\b${name}=${value}\\b`, "mu"));
+      }
+      assert.strictEqual(imageSettings.NODE_ENV, "production");
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it.effect("are never read from the deploying machine, so a deploy binds none of them", () =>
     Effect.gen(function* () {
-      const { asked, provider } = recording({ NODE_ENV: "development", SHORT_LINK_BASE: "https://sandbox.peal.test/" });
+      const { asked, provider } = recording({
+        NODE_ENV: "development",
+        SHORT_LINK_BASE: "https://sandbox.peal.test/",
+      });
       const read = yield* Effect.all([
         Config.String("NODE_ENV").pipe(Config.withDefault("unset")),
         Config.String("SHORT_LINK_BASE"),

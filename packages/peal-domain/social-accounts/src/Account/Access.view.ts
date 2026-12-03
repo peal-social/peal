@@ -58,8 +58,10 @@ export class Access extends Domain.View(
         disabled: false,
         reconnectNeeded: false,
       }),
-      TokenIssued: (v, e) => whileLive(v, (l) => ({ ...l, generation: e.generation, scopes: e.scopes })),
-      TokenRenewed: (v, e) => whileLive(v, (l) => ({ ...l, generation: e.generation, scopes: e.scopes })),
+      TokenIssued: (v, e) =>
+        whileLive(v, (l) => ({ ...l, generation: e.generation, scopes: e.scopes })),
+      TokenRenewed: (v, e) =>
+        whileLive(v, (l) => ({ ...l, generation: e.generation, scopes: e.scopes })),
       AccountMovedIn: (_, e) => ({
         _tag: "Connected" as const,
         workspaceId: e.workspaceId,
@@ -72,7 +74,8 @@ export class Access extends Domain.View(
         reconnectNeeded: e.reconnectNeeded,
       }),
       AccountConnected: (v) => (v._tag === "Pending" ? { ...v, _tag: "Connected" as const } : v),
-      AccountReconnected: (v, e) => whileLive(v, (l) => ({ ...l, login: e.login, reconnectNeeded: false })),
+      AccountReconnected: (v, e) =>
+        whileLive(v, (l) => ({ ...l, login: e.login, reconnectNeeded: false })),
       AccountDisabled: (v) => whileLive(v, (l) => ({ ...l, disabled: true })),
       AccountEnabled: (v) => whileLive(v, (l) => ({ ...l, disabled: false })),
       TokenRejected: (v) => whileLive(v, (l) => ({ ...l, reconnectNeeded: true })),

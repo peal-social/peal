@@ -1,8 +1,8 @@
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { originOf } from "peal-domain-webhooks/Endpoint/Url";
 import { signingAt } from "peal-domain-webhooks/Endpoint/Secret";
+import { originOf } from "peal-domain-webhooks/Endpoint/Url";
 import { requestTimeout } from "peal-domain-webhooks/Limits";
 import { type Outcome, Receivers } from "peal-domain-webhooks/Receivers.external";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
@@ -36,8 +36,15 @@ export const ReceiversLive = Receivers.toLayer(
         Effect.gen(function* () {
           const at = yield* DateTime.now;
           const timestamp = Math.floor(DateTime.toEpochMillis(at) / 1000);
-          const macs = yield* vault.macs(endpointId, signingAt(secret, at), signedContent(eventId, timestamp, body));
-          const own = headerSetId === null ? [] : yield* vault.openHeaders(endpointId, headerSetId, originOf(url));
+          const macs = yield* vault.macs(
+            endpointId,
+            signingAt(secret, at),
+            signedContent(eventId, timestamp, body),
+          );
+          const own =
+            headerSetId === null
+              ? []
+              : yield* vault.openHeaders(endpointId, headerSetId, originOf(url));
           const started = yield* Clock.currentTimeMillis;
           const outcome = yield* http
             .send({
@@ -54,13 +61,14 @@ export const ReceiversLive = Receivers.toLayer(
               timeout: requestTimeout,
             })
             .pipe(
-              Effect.map(
-                (answer): Outcome => ({
-                  _tag: "Answered",
-                  status: answer.status,
-                  excerpt: answer.status >= 200 && answer.status < 300 ? null : excerptOf(decoder.decode(answer.body)),
-                }),
-              ),
+              Effect.map((answer): Outcome => ({
+                _tag: "Answered",
+                status: answer.status,
+                excerpt:
+                  answer.status >= 200 && answer.status < 300
+                    ? null
+                    : excerptOf(decoder.decode(answer.body)),
+              })),
               Effect.catchTags({
                 OutboundRefused: (refused) =>
                   Effect.succeed<Outcome>({
@@ -68,8 +76,10 @@ export const ReceiversLive = Receivers.toLayer(
                     // A lookup failing for now is not a refusal: the next attempt looks again.
                     reason: refused.reason === "lookupFailed" ? "connection" : "refused",
                   }),
-                TransportFailed: () => Effect.succeed<Outcome>({ _tag: "Unanswered", reason: "connection" }),
-                OutboundTimedOut: () => Effect.succeed<Outcome>({ _tag: "Unanswered", reason: "timeout" }),
+                TransportFailed: () =>
+                  Effect.succeed<Outcome>({ _tag: "Unanswered", reason: "connection" }),
+                OutboundTimedOut: () =>
+                  Effect.succeed<Outcome>({ _tag: "Unanswered", reason: "timeout" }),
               }),
             );
           const ended = yield* Clock.currentTimeMillis;

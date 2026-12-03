@@ -22,7 +22,10 @@ const Age = Schema.Int.check(Schema.isBetween({ minimum: minAge, maximum: maxAge
  * boost posts, and Meta's own word.
  */
 export const Targeting = Schema.Struct({
-  countries: Schema.Array(CountryCode).check(Schema.isMinLength(1), Schema.isMaxLength(maxCountries)),
+  countries: Schema.Array(CountryCode).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maxCountries),
+  ),
   ageMin: Age,
   ageMax: Age,
 });
@@ -34,8 +37,40 @@ export type Targeting = typeof Targeting.Type;
  * than narrower: outermost regions with a code of their own are listed too.
  */
 export const euCountries: ReadonlyArray<string> = [
-  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
-  "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "GF", "GP", "MQ", "YT", "RE", "MF", "AX",
+  "AT",
+  "BE",
+  "BG",
+  "HR",
+  "CY",
+  "CZ",
+  "DK",
+  "EE",
+  "FI",
+  "FR",
+  "DE",
+  "GR",
+  "HU",
+  "IE",
+  "IT",
+  "LV",
+  "LT",
+  "LU",
+  "MT",
+  "NL",
+  "PL",
+  "PT",
+  "RO",
+  "SK",
+  "SI",
+  "ES",
+  "SE",
+  "GF",
+  "GP",
+  "MQ",
+  "YT",
+  "RE",
+  "MF",
+  "AX",
 ];
 
 /** Whether the targeting reaches people in the European Union. */

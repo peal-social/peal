@@ -18,6 +18,9 @@ import { VisitorRefused } from "./VisitorRefused.rejection.ts";
  * The counts themselves are the model's (`VisitorWindow`), so they hold
  * across processes and restarts.
  */
-export class VisitorCheck extends RpcMiddleware.Service<VisitorCheck, { provides: Visitor }>()("Peal/Publishing/VisitorCheck", {
-  error: VisitorRefused,
-}) {}
+export class VisitorCheck extends RpcMiddleware.Service<VisitorCheck, { provides: Visitor }>()(
+  "Peal/Publishing/VisitorCheck",
+  {
+    error: VisitorRefused,
+  },
+) {}

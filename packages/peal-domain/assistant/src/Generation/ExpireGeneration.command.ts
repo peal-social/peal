@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { GenerationEnded } from "./GenerationEnded.event.ts";
 import { GenerationId } from "./Generation.id.ts";
+import { GenerationEnded } from "./GenerationEnded.event.ts";
 
 /**
  * The deadline of a generation still on its way, past its provider's own

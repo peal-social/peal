@@ -37,14 +37,23 @@ export const MemoryCallNotes = Layer.sync(CallNotes, () => {
   const notes = new Map<string, { readonly note: string; readonly expiresAt: DateTime.Utc }>();
   return CallNotes.of({
     note: (idempotencyKey, note) =>
-      Effect.map(DateTime.now, (now) => void notes.set(idempotencyKey, { note, expiresAt: DateTime.addDuration(now, noteLifetime) })),
+      Effect.map(
+        DateTime.now,
+        (now) =>
+          void notes.set(idempotencyKey, {
+            note,
+            expiresAt: DateTime.addDuration(now, noteLifetime),
+          }),
+      ),
     read: (idempotencyKey) =>
       Effect.map(DateTime.now, (now) => {
         const found = notes.get(idempotencyKey);
-        return found === undefined || DateTime.isLessThanOrEqualTo(found.expiresAt, now) ? Option.none() : Option.some(found.note);
+        return found === undefined || DateTime.isLessThanOrEqualTo(found.expiresAt, now)
+          ? Option.none()
+          : Option.some(found.note);
       }),
   });
 });
 
 /** A store that does not answer: what a note's failure is, nothing having been sent. */
-export const notesDown = new Unavailable({ code: "callNotes" });
+export const notesDown = Unavailable.make({ code: "callNotes" });

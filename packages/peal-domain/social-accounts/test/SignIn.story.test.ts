@@ -3,6 +3,7 @@ import { describe, it } from "@effect/vitest";
 import { member } from "peal-domain-shared/Actor";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { UserId } from "peal-domain-shared/User.id";
 import { Attempt } from "../src/Attempt/Attempt.aggregate.ts";
 import { AttemptId } from "../src/Attempt/Attempt.id.ts";
 import { CompleteAttempt } from "../src/Attempt/CompleteAttempt.command.ts";
@@ -15,7 +16,6 @@ import { MakeChoice, NotOffered } from "../src/Choice/MakeChoice.command.ts";
 import { Offer } from "../src/Choice/Offer.view.ts";
 import { ChoiceOffered, OfferChoice } from "../src/Choice/OfferChoice.command.ts";
 import type { Option } from "../src/Choice/Option.ts";
-import { UserId } from "peal-domain-shared/User.id";
 import { a1, as, at, claim1, claim2, connector, otherWs, story, time, ws } from "./fixtures.ts";
 
 const attemptId = AttemptId.make("a".repeat(64));
@@ -28,10 +28,17 @@ const starter = UserId.make("user-of-ws-1");
 const asColleague = Story.provide(CurrentActor, member("ws-1", [...connector], "user-colleague"));
 
 const start = (accountId: typeof a1 | null = null) =>
-  new StartAttempt({ attemptId, workspaceId: ws, platform: "mastodon", login: null, instance: "mastodon.example", accountId });
+  StartAttempt.make({
+    attemptId,
+    workspaceId: ws,
+    platform: "mastodon",
+    login: null,
+    instance: "mastodon.example",
+    accountId,
+  });
 
 const started = (accountId: typeof a1 | null = null) =>
-  new AttemptStarted({
+  AttemptStarted.make({
     workspaceId: ws,
     platform: "mastodon",
     login: null,
@@ -48,11 +55,21 @@ const page = (id: string, claim: typeof claim1, handle: string): Option => ({
   displayName: null,
   avatarUrl: null,
 });
-const pages = [page("page-1", claim1, "Peal Example"), page("page-2", claim2, "Peal Example Shop")] as const;
+const pages = [
+  page("page-1", claim1, "Peal Example"),
+  page("page-2", claim2, "Peal Example Shop"),
+] as const;
 
-const offer = () => new OfferChoice({ choiceId, workspaceId: ws, platform: "facebook", login: null, options: pages });
+const offer = () =>
+  OfferChoice.make({
+    choiceId,
+    workspaceId: ws,
+    platform: "facebook",
+    login: null,
+    options: pages,
+  });
 const offered = () =>
-  new ChoiceOffered({
+  ChoiceOffered.make({
     workspaceId: ws,
     platform: "facebook",
     login: null,
@@ -70,12 +87,18 @@ describe("a sign-in", () => {
       Story.then(attempt, started(a1)),
       Story.replied({ expiresAt: time("2026-11-20T10:15:00Z") }),
       Story.clock("2026-11-20T10:05:00Z"),
-      Story.when(new CompleteAttempt({ attemptId, platform: "mastodon" })),
-      Story.replied({ workspaceId: ws, platform: "mastodon" as const, login: null, instance: "mastodon.example", accountId: a1 }),
+      Story.when(CompleteAttempt.make({ attemptId, platform: "mastodon" })),
+      Story.replied({
+        workspaceId: ws,
+        platform: "mastodon" as const,
+        login: null,
+        instance: "mastodon.example",
+        accountId: a1,
+      }),
       Story.then(attempt),
       Story.state(attempt, { _tag: "Absent" }),
-      Story.when(new CompleteAttempt({ attemptId, platform: "mastodon" })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(CompleteAttempt.make({ attemptId, platform: "mastodon" })),
+      Story.rejected(InvalidConnectState.make()),
       // Its expiry fires, and finds nothing.
       Story.clock("2026-11-20T10:15:00Z"),
       Story.then(attempt),
@@ -89,14 +112,14 @@ describe("a sign-in", () => {
       Story.when(start()),
       Story.then(attempt, started()),
       asColleague,
-      Story.when(new CompleteAttempt({ attemptId, platform: "mastodon" })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(CompleteAttempt.make({ attemptId, platform: "mastodon" })),
+      Story.rejected(InvalidConnectState.make()),
       Story.provide(CurrentActor, member("ws-2", [...connector], "user-of-ws-1")),
-      Story.when(new CompleteAttempt({ attemptId, platform: "mastodon" })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(CompleteAttempt.make({ attemptId, platform: "mastodon" })),
+      Story.rejected(InvalidConnectState.make()),
       as(ws, connector),
-      Story.when(new CompleteAttempt({ attemptId, platform: "bluesky" })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(CompleteAttempt.make({ attemptId, platform: "bluesky" })),
+      Story.rejected(InvalidConnectState.make()),
       Story.then(attempt),
     ),
   );
@@ -112,26 +135,28 @@ describe("a sign-in", () => {
       Story.clock("2026-11-20T10:15:00Z"),
       Story.then(attempt),
       Story.state(attempt, { _tag: "Absent" }),
-      Story.when(new CompleteAttempt({ attemptId, platform: "mastodon" })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(CompleteAttempt.make({ attemptId, platform: "mastodon" })),
+      Story.rejected(InvalidConnectState.make()),
     ),
   );
 
-  it.effect("a member without social-accounts:connect cannot start one; a state used twice is refused", () =>
-    story(
-      Story.clock(at),
-      as(ws, ["social-accounts:read"]),
-      Story.when(start()),
-      Story.rejected(new MissingPermission({ permission: "social-accounts:connect" })),
-      as(otherWs, connector),
-      Story.when(start()),
-      Story.rejected(new MissingPermission({ permission: "social-accounts:connect" })),
-      as(ws, connector),
-      Story.when(start()),
-      Story.then(attempt, started()),
-      Story.when(start()),
-      Story.rejected(new InvalidConnectState()),
-    ),
+  it.effect(
+    "a member without social-accounts:connect cannot start one; a state used twice is refused",
+    () =>
+      story(
+        Story.clock(at),
+        as(ws, ["social-accounts:read"]),
+        Story.when(start()),
+        Story.rejected(MissingPermission.make({ permission: "social-accounts:connect" })),
+        as(otherWs, connector),
+        Story.when(start()),
+        Story.rejected(MissingPermission.make({ permission: "social-accounts:connect" })),
+        as(ws, connector),
+        Story.when(start()),
+        Story.then(attempt, started()),
+        Story.when(start()),
+        Story.rejected(InvalidConnectState.make()),
+      ),
   );
 });
 
@@ -144,12 +169,12 @@ describe("a choice of accounts", () => {
       Story.then(choice, offered()),
       Story.replied({ expiresAt: time("2026-11-20T10:15:00Z") }),
       Story.view(Offer, choice, { _tag: "Open", platform: "facebook" }),
-      Story.when(new MakeChoice({ choiceId, platform: "facebook", picked: ["page-2"] })),
+      Story.when(MakeChoice.make({ choiceId, platform: "facebook", picked: ["page-2"] })),
       Story.replied({ picked: [pages[1]] }),
       Story.then(choice),
       Story.view(Offer, choice, Story.none),
-      Story.when(new MakeChoice({ choiceId, platform: "facebook", picked: ["page-1"] })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(MakeChoice.make({ choiceId, platform: "facebook", picked: ["page-1"] })),
+      Story.rejected(InvalidConnectState.make()),
     ),
   );
 
@@ -159,8 +184,8 @@ describe("a choice of accounts", () => {
       as(ws, connector),
       Story.when(offer()),
       Story.then(choice, offered()),
-      Story.when(new MakeChoice({ choiceId, platform: "facebook", picked: ["page-1", "page-9"] })),
-      Story.rejected(new NotOffered({ platformAccountId: "page-9" })),
+      Story.when(MakeChoice.make({ choiceId, platform: "facebook", picked: ["page-1", "page-9"] })),
+      Story.rejected(NotOffered.make({ platformAccountId: "page-9" })),
       Story.then(choice),
       Story.state(choice, { _tag: "Offered" }),
     ),
@@ -173,16 +198,16 @@ describe("a choice of accounts", () => {
       Story.when(offer()),
       Story.then(choice, offered()),
       asColleague,
-      Story.when(new MakeChoice({ choiceId, platform: "facebook", picked: ["page-1"] })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(MakeChoice.make({ choiceId, platform: "facebook", picked: ["page-1"] })),
+      Story.rejected(InvalidConnectState.make()),
       as(ws, connector),
-      Story.when(new MakeChoice({ choiceId, platform: "instagram", picked: ["page-1"] })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(MakeChoice.make({ choiceId, platform: "instagram", picked: ["page-1"] })),
+      Story.rejected(InvalidConnectState.make()),
       Story.clock("2026-11-20T10:15:00Z"),
       Story.then(choice),
       Story.state(choice, { _tag: "Absent" }),
-      Story.when(new MakeChoice({ choiceId, platform: "facebook", picked: ["page-1"] })),
-      Story.rejected(new InvalidConnectState()),
+      Story.when(MakeChoice.make({ choiceId, platform: "facebook", picked: ["page-1"] })),
+      Story.rejected(InvalidConnectState.make()),
     ),
   );
 
@@ -192,7 +217,7 @@ describe("a choice of accounts", () => {
       as(ws, connector),
       Story.when(offer()),
       Story.then(choice, offered()),
-      Story.when(new ExpireChoice({ choiceId })),
+      Story.when(ExpireChoice.make({ choiceId })),
       Story.then(choice),
       Story.state(choice, { _tag: "Absent" }),
     ),
@@ -202,7 +227,7 @@ describe("a choice of accounts", () => {
     story(
       as(ws, ["social-accounts:read"]),
       Story.when(offer()),
-      Story.rejected(new MissingPermission({ permission: "social-accounts:connect" })),
+      Story.rejected(MissingPermission.make({ permission: "social-accounts:connect" })),
       Story.then(choice),
     ),
   );

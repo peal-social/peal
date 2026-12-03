@@ -38,10 +38,14 @@ export const PersonalDataLive = Layer.effect(
         const rows: Array<EntryRow> = [];
         let after: string | null = null;
         do {
-          const page: Domain.Query.Page<EntryRow> = yield* index.page(workspace.workspaceId, filter, {
-            after: after === null ? Option.none() : parseCursor(after),
-            take: pageSize,
-          });
+          const page: Domain.Query.Page<EntryRow> = yield* index.page(
+            workspace.workspaceId,
+            filter,
+            {
+              after: after === null ? Option.none() : parseCursor(after),
+              take: pageSize,
+            },
+          );
           rows.push(...page.entries);
           after = page.cursor;
         } while (after !== null);

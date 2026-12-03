@@ -44,7 +44,9 @@ export const hostWebhooks = <M, EM, RM, H, EH, RH, O, EO, RO>(
 ) =>
   Layer.mergeAll(member, ReachableLive, SendBudgetLive).pipe(
     Layer.provideMerge(webhooksModel),
-    Layer.provideMerge(Layer.mergeAll(ReceiversLive, SecretsLive).pipe(Layer.provideMerge(WebhookVaultLive))),
+    Layer.provideMerge(
+      Layer.mergeAll(ReceiversLive, SecretsLive).pipe(Layer.provideMerge(WebhookVaultLive)),
+    ),
     Layer.provide(outbound),
     Layer.provide(shared),
   );

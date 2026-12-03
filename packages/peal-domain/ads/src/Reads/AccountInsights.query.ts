@@ -23,7 +23,11 @@ export class AccountInsights extends Domain.Query(
   "AccountInsights",
   {
     input: { adAccountId: AdAccountId, since: Day, until: Day },
-    success: Schema.Struct({ currency: Currency, days: Schema.Array(DayTotals), totals: InsightTotals }),
+    success: Schema.Struct({
+      currency: Currency,
+      days: Schema.Array(DayTotals),
+      totals: InsightTotals,
+    }),
     middleware: [Session],
     rejects: [MissingPermission, AdAccountNotFound, InvalidRange],
   },
@@ -40,7 +44,7 @@ export const AccountInsightsLive = AccountInsights.toLayer(
     const accounts = yield* AdAccount;
     return Effect.fn(function* ({ adAccountId, since, until }) {
       const account = yield* accounts.get(adAccountId);
-      if (account._tag !== "Connected") return yield* new AdAccountNotFound({ adAccountId });
+      if (account._tag !== "Connected") return yield* AdAccountNotFound.make({ adAccountId });
       yield* memberWith(readAds, account.workspaceId);
       const invalid = checkRange({ since, until });
       if (invalid !== undefined) return yield* invalid;

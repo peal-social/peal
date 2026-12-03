@@ -6,7 +6,9 @@ import { EndpointId } from "./Endpoint.id.ts";
 import { EndpointListed } from "./EndpointListed.event.ts";
 
 /** Every attempt to the endpoint has failed since `since`. */
-export class EndpointFailing extends Domain.Event("EndpointFailing", { since: Schema.DateTimeUtc }) {}
+export class EndpointFailing extends Domain.Event("EndpointFailing", {
+  since: Schema.DateTimeUtc,
+}) {}
 
 /** An attempt went through again: the failures are forgotten. */
 export class EndpointRecovered extends Domain.Event("EndpointRecovered", {}) {}
@@ -59,7 +61,13 @@ export class ReportAttempt extends Domain.Command(
       verdict: Verdict,
       final: Schema.Boolean,
     },
-    events: [EndpointFailing, EndpointRecovered, EndpointDisabled, DeliveriesFailing, EndpointListed],
+    events: [
+      EndpointFailing,
+      EndpointRecovered,
+      EndpointDisabled,
+      DeliveriesFailing,
+      EndpointListed,
+    ],
   },
   { description: "Records what an attempt says of its endpoint: working, failing, or to disable." },
 ) {}

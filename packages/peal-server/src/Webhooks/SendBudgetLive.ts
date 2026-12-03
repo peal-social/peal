@@ -10,7 +10,10 @@ import { SendBudget, TooManySends } from "peal-domain-webhooks/SendBudget.middle
 import { type SendKind, SendCounts } from "./SendCounts.ts";
 
 const Payload = Schema.Struct({
-  input: Schema.Struct({ workspaceId: Schema.String, deliveryIds: Schema.optionalKey(Schema.Array(Schema.Unknown)) }),
+  input: Schema.Struct({
+    workspaceId: Schema.String,
+    deliveryIds: Schema.Unknown.pipe(Schema.Array, Schema.optionalKey),
+  }),
 });
 const decodePayload = Schema.decodeUnknownOption(Payload);
 
@@ -46,7 +49,9 @@ export const SendBudgetLive = Layer.effect(
             const hour = DateTime.toDateUtc(hourStart);
             const retryAfterSeconds = Math.max(
               1,
-              Math.ceil(Duration.toSeconds(DateTime.distance(now, DateTime.add(hourStart, { hours: 1 })))),
+              Math.ceil(
+                Duration.toSeconds(DateTime.distance(now, DateTime.add(hourStart, { hours: 1 }))),
+              ),
             );
             const taken = yield* counts
               .take({
@@ -55,21 +60,29 @@ export const SendBudgetLive = Layer.effect(
                 hour,
                 count,
                 allowed,
-                forgetBefore: DateTime.toDateUtc(DateTime.subtractDuration(hourStart, countsKeptFor)),
+                forgetBefore: DateTime.toDateUtc(
+                  DateTime.subtractDuration(hourStart, countsKeptFor),
+                ),
               })
               .pipe(
                 Effect.catchTag("CountUnavailable", () =>
-                  Effect.logWarning("Webhooks: manual sends could not be counted; the send is refused").pipe(
-                    Effect.andThen(Effect.fail(new TooManySends({ retryAfterSeconds: unavailableRetry }))),
+                  Effect.logWarning(
+                    "Webhooks: manual sends could not be counted; the send is refused",
+                  ).pipe(
+                    Effect.andThen(
+                      Effect.fail(TooManySends.make({ retryAfterSeconds: unavailableRetry })),
+                    ),
                   ),
                 ),
               );
-            if (!taken) return yield* new TooManySends({ retryAfterSeconds });
+            if (!taken) return yield* TooManySends.make({ retryAfterSeconds });
             return yield* effect.pipe(
               Effect.onExit((exit) =>
                 Exit.isSuccess(exit)
                   ? Effect.void
-                  : counts.giveBack({ workspaceId: input.workspaceId, kind, hour, count }).pipe(Effect.ignore),
+                  : counts
+                      .giveBack({ workspaceId: input.workspaceId, kind, hour, count })
+                      .pipe(Effect.ignore),
               ),
             );
           }),

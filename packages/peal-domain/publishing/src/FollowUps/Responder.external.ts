@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Live, Unknown } from "../Post/Target.ts";
 import { BadRequest } from "../Send/BadRequest.rejection.ts";
 import { MediaRejected } from "../Send/MediaRejected.rejection.ts";
@@ -60,5 +60,8 @@ export class Responder extends Domain.ExternalSystem(
       error: [PlatformUnavailable, RateLimited, TokenExpired, MediaRejected, BadRequest],
     },
   },
-  { description: "The platforms, through the connected social accounts' gate: a follow-up's comment or repost, or what became of one." },
+  {
+    description:
+      "The platforms, through the connected social accounts' gate: a follow-up's comment or repost, or what became of one.",
+  },
 ) {}

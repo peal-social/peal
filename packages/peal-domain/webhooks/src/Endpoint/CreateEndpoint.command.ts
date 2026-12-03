@@ -18,7 +18,10 @@ import { Secret, SecretId } from "./Secret.ts";
 export class TooManyEndpoints extends Domain.Rejection(
   "TooManyEndpoints",
   { allowed: Schema.Int },
-  { httpApiStatus: 409, description: `A workspace has ${maxEndpoints} endpoints at most. Delete one first.` },
+  {
+    httpApiStatus: 409,
+    description: `A workspace has ${maxEndpoints} endpoints at most. Delete one first.`,
+  },
 ) {}
 
 /** Another endpoint has, or had, this id: draw another. `deleted` when that endpoint was deleted since. */
@@ -58,7 +61,9 @@ export class CreateEndpoint extends Domain.Command(
       socialAccountIds: SocialAccountFilter,
       enabled: Schema.Boolean,
       secretId: SecretId,
-      headers: Schema.NullOr(Schema.Struct({ setId: HeaderSetId, names: Schema.Array(Schema.String) })),
+      headers: Schema.NullOr(
+        Schema.Struct({ setId: HeaderSetId, names: Schema.Array(Schema.String) }),
+      ),
     },
     events: [EndpointCreated, EndpointListed],
     rejects: [MissingPermission, InvalidUrl, HeadersRefused, TooManyEndpoints, EndpointTaken],

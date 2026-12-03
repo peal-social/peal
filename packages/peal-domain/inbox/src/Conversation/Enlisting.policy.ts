@@ -21,7 +21,12 @@ export const EnlistingLive = Enlisting.toLayer(
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccount;
     return Effect.fn(function* ({ source, event }) {
-      yield* socialAccounts.send(new ListConversation({ socialAccountId: event.socialAccountId, conversationId: source.id }));
+      yield* socialAccounts.send(
+        ListConversation.make({
+          socialAccountId: event.socialAccountId,
+          conversationId: source.id,
+        }),
+      );
     });
   }),
 );

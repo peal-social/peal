@@ -25,7 +25,8 @@ export class SitePost extends Domain.Aggregate(
     initial: { _tag: "Free" },
     events: [SitePostClaimed],
     evolve: {
-      SitePostClaimed: (s, e) => (s._tag === "Free" ? { _tag: "Claimed" as const, articleId: e.articleId } : s),
+      SitePostClaimed: (s, e) =>
+        s._tag === "Free" ? { _tag: "Claimed" as const, articleId: e.articleId } : s,
     },
   },
   { description: "A post on a website, and the one article that is it." },

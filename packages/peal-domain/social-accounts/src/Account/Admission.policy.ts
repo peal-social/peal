@@ -18,7 +18,10 @@ import { RefuseAccount } from "./RefuseAccount.command.ts";
 export class Admission extends Domain.Policy(
   "Admission",
   { from: Account, on: [AccountRequested] },
-  { description: "Asks billing for a new account's place in the plan, then lets it in or turns it away." },
+  {
+    description:
+      "Asks billing for a new account's place in the plan, then lets it in or turns it away.",
+  },
 ) {}
 
 export const AdmissionLive = Admission.toLayer(
@@ -28,12 +31,22 @@ export const AdmissionLive = Admission.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const accountId = source.id;
       const reservation = reservationOf(accountId);
-      yield* allowance.reserve({ reservation, workspaceId: event.workspaceId, platform: event.platform }).pipe(
-        Effect.andThen(accounts.send(new AdmitAccount({ accountId }))),
-        Effect.flatMap((admitted) => (admitted.events.length === 0 ? allowance.release({ reservation, workspaceId: event.workspaceId }) : Effect.void)),
-        Effect.catchTag("LimitReached", () => accounts.send(new RefuseAccount({ accountId, reason: "planLimit" }))),
-        Effect.catchTag("PaymentRequired", () => accounts.send(new RefuseAccount({ accountId, reason: "paymentRequired" }))),
-      );
+      yield* allowance
+        .reserve({ reservation, workspaceId: event.workspaceId, platform: event.platform })
+        .pipe(
+          Effect.andThen(accounts.send(AdmitAccount.make({ accountId }))),
+          Effect.flatMap((admitted) =>
+            admitted.events.length === 0
+              ? allowance.release({ reservation, workspaceId: event.workspaceId })
+              : Effect.void,
+          ),
+          Effect.catchTags({
+            LimitReached: () =>
+              accounts.send(RefuseAccount.make({ accountId, reason: "planLimit" })),
+            PaymentRequired: () =>
+              accounts.send(RefuseAccount.make({ accountId, reason: "paymentRequired" })),
+          }),
+        );
     });
   }),
 );

@@ -12,7 +12,10 @@ import { Slug, WorkspaceName } from "./Slug.id.ts";
 export class WorkspaceExists extends Domain.Rejection(
   "WorkspaceExists",
   {},
-  { httpApiStatus: 409, description: "A workspace with this id exists already, or did once. Choose another id." },
+  {
+    httpApiStatus: 409,
+    description: "A workspace with this id exists already, or did once. Choose another id.",
+  },
 ) {}
 
 /** Another workspace holds this slug. */

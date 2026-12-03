@@ -1,17 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
-import { InternalApi } from "peal-domain-billing/InternalApi.api";
-import { MemberApi } from "peal-domain-billing/MemberApi.api";
-import type { Terms } from "peal-domain-billing/RateCard";
-import type { Actor } from "peal-domain-shared/Actor";
-import { Audited } from "peal-domain-shared/Audit.middleware";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import { catalogueLookupKeysOf } from "peal-contract/rate-card";
+import { InternalApi } from "peal-domain-billing/InternalApi.api";
+import { MemberApi } from "peal-domain-billing/MemberApi.api";
+import type { Terms } from "peal-domain-billing/RateCard";
+import type { Actor } from "peal-domain-shared/Actor";
+import { Audited } from "peal-domain-shared/Audit.middleware";
 import { hostBilling } from "../../src/Billing/BillingLive.ts";
 import { contractsInMemory } from "../../src/Billing/ContractPorts.ts";
 import { NoPartners } from "../../src/Billing/Partners.ts";
@@ -42,15 +42,32 @@ export const settingsAt = (apiUrl: string): StripeSettings => ({
  * commands passing `Audited` as recorded (the audit logs' own tests prove
  * it), with its internal client, and no workspace a partner's customer.
  */
-export const billingWorld = <P>(payments: Layer.Layer<P>, terms: Terms = metered, contracts = contractsInMemory) => {
+export const billingWorld = <P>(
+  payments: Layer.Layer<P>,
+  terms: Terms = metered,
+  contracts = contractsInMemory,
+) => {
   const shared = Layer.mergeAll(Domain.InMemory, payments);
-  const host = hostBilling(Layer.succeed(Audited, (effect) => effect), shared, pricingWith(terms), undefined, contracts);
-  return Layer.mergeAll(host, InternalApi.layerClientInProcess.pipe(Layer.provide(host)), NoPartners);
+  const host = hostBilling(
+    Layer.succeed(Audited, (effect) => effect),
+    shared,
+    pricingWith(terms),
+    undefined,
+    contracts,
+  );
+  return Layer.mergeAll(
+    host,
+    InternalApi.layerClientInProcess.pipe(Layer.provide(host)),
+    NoPartners,
+  );
 };
 
 /** The member Api's client acting as `actor`, over the model the world hosts, as the session would make it. */
 export const memberClient = (actor: Actor) =>
-  Effect.flatMap(Layer.build(Domain.protocolInProcess(MemberApi)), (protocol) => Effect.provide(MemberApi.client, protocol)).pipe(
+  MemberApi.pipe(
+    Domain.protocolInProcess,
+    Layer.build,
+    Effect.flatMap((protocol) => Effect.provide(MemberApi.client, protocol)),
     Effect.provide(actingAs(actor)),
   );
 
@@ -67,7 +84,11 @@ export const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) =
 
 /** One Docker command, given two minutes at most: an engine that stopped answering fails it rather than hanging the run. */
 const docker = (args: ReadonlyArray<string>, timeout = 120_000) =>
-  execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout }).trim();
+  execFileSync("docker", args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout,
+  }).trim();
 
 /**
  * The payment mock for a test file: `PEAL_TEST_STRIPE_URL` when set (CI's
@@ -85,7 +106,16 @@ export const startStripeMock = (): { readonly url: string; readonly stop: () => 
     return { url: "", stop: () => undefined };
   }
   const name = `peal-stripe-mock-test-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
-  docker(["run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::12111", "stripe/stripe-mock:v0.206.0"]);
+  docker([
+    "run",
+    "-d",
+    "--rm",
+    "--name",
+    name,
+    "-p",
+    "127.0.0.1::12111",
+    "stripe/stripe-mock:v0.206.0",
+  ]);
   const stop = () => {
     try {
       docker(["rm", "-f", name]);
@@ -101,7 +131,9 @@ export const startStripeMock = (): { readonly url: string; readonly stop: () => 
 export const ready = async (url: string) => {
   for (let tries = 0; tries < 200; tries++) {
     try {
-      await fetch(`${url}/v1/customers`, { headers: { authorization: "Bearer sk_test_syntheticbilling" } });
+      await fetch(`${url}/v1/customers`, {
+        headers: { authorization: "Bearer sk_test_syntheticbilling" },
+      });
       return;
     } catch {
       await new Promise((resolve) => setTimeout(resolve, 100));

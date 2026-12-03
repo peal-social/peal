@@ -5,14 +5,17 @@ import * as Ref from "effect/Ref";
 import { Notices } from "peal-domain-assistant/Generation/Notices.external";
 
 /** The notices the assistant told, by key, once each: what a test reads where notifications are not hosted. */
-export class ToldNotices extends Context.Service<ToldNotices, Ref.Ref<ReadonlyArray<string>>>()("Peal/Assistant/ToldNotices") {}
+export class ToldNotices extends Context.Service<ToldNotices, Ref.Ref<ReadonlyArray<string>>>()(
+  "Peal/Assistant/ToldNotices",
+) {}
 
 /** The assistant's `Notices` kept in memory, until the notifications model is hosted beside it (`NoticesLive`). */
 const overRef = Notices.toLayer(
   Effect.gen(function* () {
     const told = yield* ToldNotices;
     return {
-      tell: ({ key }) => Ref.update(told, (all) => (all.includes(key) ? all : [...all, key])).pipe(Effect.as({})),
+      tell: ({ key }) =>
+        Ref.update(told, (all) => (all.includes(key) ? all : [...all, key])).pipe(Effect.as({})),
     };
   }),
 );

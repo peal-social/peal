@@ -38,26 +38,32 @@ export const registryEntry = {
 } as const satisfies Record<keyof typeof retention, string>;
 
 /** When the first stage of a hold ends: its sign-in identifiers and payment references go. */
-export const accountTermOf = (closedAt: DateTime.Utc): DateTime.Utc => DateTime.add(closedAt, retention.account);
+export const accountTermOf = (closedAt: DateTime.Utc): DateTime.Utc =>
+  DateTime.add(closedAt, retention.account);
 
 /** When a hold ends whole: its name and email address go with the rest. */
-export const identityTermOf = (closedAt: DateTime.Utc): DateTime.Utc => DateTime.add(closedAt, retention.identity);
+export const identityTermOf = (closedAt: DateTime.Utc): DateTime.Utc =>
+  DateTime.add(closedAt, retention.identity);
 
 /** When the record of an answer to a request goes. */
-export const requestTermOf = (answeredAt: DateTime.Utc): DateTime.Utc => DateTime.add(answeredAt, retention.requests);
+export const requestTermOf = (answeredAt: DateTime.Utc): DateTime.Utc =>
+  DateTime.add(answeredAt, retention.requests);
 
 /** The oldest instant a connection kept at `now` may have been made at: anything before it is past its year. */
-export const oldestConnectionAt = (now: DateTime.Utc): DateTime.Utc => DateTime.subtract(now, retention.connections);
+export const oldestConnectionAt = (now: DateTime.Utc): DateTime.Utc =>
+  DateTime.subtract(now, retention.connections);
 
 /** The first instant after a journal's day: its connections were all made before it. */
-export const endOfDay = (day: CalendarDay): DateTime.Utc => DateTime.add(instantOf(day), { days: 1 });
+export const endOfDay = (day: CalendarDay): DateTime.Utc =>
+  DateTime.add(instantOf(day), { days: 1 });
 
 /**
  * When a journal's day goes: a year after the day ends, once its last
  * connection is a year old (the connections of 2026-01-01 go at
  * 2027-01-02 00:00). Reads hide each connection from its own year's end.
  */
-export const journalDayTermOf = (day: CalendarDay): DateTime.Utc => DateTime.add(endOfDay(day), retention.connections);
+export const journalDayTermOf = (day: CalendarDay): DateTime.Utc =>
+  DateTime.add(endOfDay(day), retention.connections);
 
 /**
  * How long the officer who answered a request may read what it hands over:
@@ -68,7 +74,8 @@ export const journalDayTermOf = (day: CalendarDay): DateTime.Utc => DateTime.add
 export const answerWindow = { hours: 24 } as const;
 
 /** Until when the officer who answered at `answeredAt` may read the answer. */
-export const readableUntilOf = (answeredAt: DateTime.Utc): DateTime.Utc => DateTime.add(answeredAt, answerWindow);
+export const readableUntilOf = (answeredAt: DateTime.Utc): DateTime.Utc =>
+  DateTime.add(answeredAt, answerWindow);
 
 /** The texts that oblige Peal to keep it, as a person's copy of their data says. */
 export const basis =

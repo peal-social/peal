@@ -38,13 +38,13 @@ export class Key extends Domain.Aggregate(
     keyOf: (command) => command.keyId,
     decide: {
       RevokeKey: Effect.fn(function* (s, cmd) {
-        if (s._tag === "Absent") return yield* new KeyNotFound({ keyId: cmd.keyId });
+        if (s._tag === "Absent") return yield* KeyNotFound.make({ keyId: cmd.keyId });
         yield* memberWith(deleteKeys, s.workspaceId);
-        return s.revoked ? [] : [new KeyRevoked({ workspaceId: s.workspaceId, digest: s.digest })];
+        return s.revoked ? [] : [KeyRevoked.make({ workspaceId: s.workspaceId, digest: s.digest })];
       }),
       RetireKey: Effect.fn(function* (s, cmd) {
-        if (s._tag === "Absent") return yield* new KeyNotFound({ keyId: cmd.keyId });
-        return s.revoked ? [] : [new KeyRevoked({ workspaceId: s.workspaceId, digest: s.digest })];
+        if (s._tag === "Absent") return yield* KeyNotFound.make({ keyId: cmd.keyId });
+        return s.revoked ? [] : [KeyRevoked.make({ workspaceId: s.workspaceId, digest: s.digest })];
       }),
     },
     evolve: {

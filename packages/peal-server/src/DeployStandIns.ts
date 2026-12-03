@@ -17,9 +17,12 @@ import * as Redacted from "effect/Redacted";
  * checks that refuse a public address without their secret read it,
  * through {@link secretOrStandIn}.
  */
-export const DeployStandIns = Context.Reference<ReadonlyMap<string, string>>("peal/DeployStandIns", {
-  defaultValue: () => new Map(),
-});
+export const DeployStandIns = Context.Reference<ReadonlyMap<string, string>>(
+  "peal/DeployStandIns",
+  {
+    defaultValue: () => new Map(),
+  },
+);
 
 /** A secret setting as `Config` gives it, else its deploy's stand-in, else none. */
 export const secretOrStandIn = (name: string) =>
@@ -27,5 +30,7 @@ export const secretOrStandIn = (name: string) =>
     const value = yield* Config.option(Config.Redacted(name));
     if (Option.isSome(value)) return value;
     const standIn = (yield* DeployStandIns).get(name);
-    return standIn === undefined ? Option.none<Redacted.Redacted<string>>() : Option.some(Redacted.make(standIn));
+    return standIn === undefined
+      ? Option.none<Redacted.Redacted<string>>()
+      : Option.some(Redacted.make(standIn));
   });

@@ -5,4 +5,5 @@ import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 export const RoundId = Schema.String.pipe(Schema.brand("RoundId"));
 export type RoundId = typeof RoundId.Type;
 
-export const roundIdOf = (targetId: PostTargetId, round: number): RoundId => RoundId.make(`${targetId}#${round}`);
+export const roundIdOf = (targetId: PostTargetId, round: number): RoundId =>
+  RoundId.make(`${targetId}#${round}`);

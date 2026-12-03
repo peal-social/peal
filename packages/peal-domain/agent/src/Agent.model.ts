@@ -11,21 +11,21 @@ import { History, HistoryLive } from "./Conversation/History.view.ts";
 import { Messaging } from "./Conversation/Messaging.decision.ts";
 import { Removal, RemovalLive } from "./Conversation/Removal.policy.ts";
 import { Retention, RetentionLive } from "./Conversation/Retention.policy.ts";
+import { Desks } from "./Desks.view.ts";
 import { Catalogue } from "./Skill/Catalogue.aggregate.ts";
+import { Clearing, ClearingLive } from "./Skill/Clearing.policy.ts";
 import { Creation } from "./Skill/Creation.decision.ts";
 import { Deletion } from "./Skill/Deletion.decision.ts";
+import { DropAuthor } from "./Skill/DropAuthor.rewrite.ts";
+import { DropCatalogue } from "./Skill/DropCatalogue.rewrite.ts";
+import { DropShelf } from "./Skill/DropShelf.rewrite.ts";
 import { Editing } from "./Skill/Editing.decision.ts";
+import { Emptying, EmptyingLive } from "./Skill/Emptying.policy.ts";
 import { PersonalSkills, PersonalSkillsLive } from "./Skill/PersonalSkills.view.ts";
 import { Sharing } from "./Skill/Sharing.decision.ts";
 import { Shelf } from "./Skill/Shelf.aggregate.ts";
 import { Unsharing } from "./Skill/Unsharing.decision.ts";
 import { WorkspaceSkills, WorkspaceSkillsLive } from "./Skill/WorkspaceSkills.view.ts";
-import { Clearing, ClearingLive } from "./Skill/Clearing.policy.ts";
-import { DropAuthor } from "./Skill/DropAuthor.rewrite.ts";
-import { DropCatalogue } from "./Skill/DropCatalogue.rewrite.ts";
-import { DropShelf } from "./Skill/DropShelf.rewrite.ts";
-import { Emptying, EmptyingLive } from "./Skill/Emptying.policy.ts";
-import { Desks } from "./Desks.view.ts";
 
 /**
  * The web app's agent, as state Peal decides and keeps: each person's
@@ -46,7 +46,8 @@ export class Agent extends Domain.Model(
     rewrites: [DropConversation, DropShelf, DropCatalogue, DropAuthor],
   },
   {
-    description: "Each person's conversations with the agent, their skills, and the changes the agent asks them to approve.",
+    description:
+      "Each person's conversations with the agent, their skills, and the changes the agent asks them to approve.",
   },
 ) {}
 

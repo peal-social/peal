@@ -10,7 +10,14 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
  * refreshed again a day later; `putOff`, an hour later; `unsupported`
  * (Peal reads nothing on it), a week later, as a later release may.
  */
-export const SocialAccountResult = Schema.Literals(["counted", "empty", "paused", "unpaid", "putOff", "unsupported"]);
+export const SocialAccountResult = Schema.Literals([
+  "counted",
+  "empty",
+  "paused",
+  "unpaid",
+  "putOff",
+  "unsupported",
+]);
 export type SocialAccountResult = typeof SocialAccountResult.Type;
 
 /** A social account's turn due at `due` ended as `result`; refreshed next at `next`. */
@@ -28,7 +35,11 @@ export class SocialAccountRefreshed extends Domain.Event("SocialAccountRefreshed
 export class RecordSocialAccountRefresh extends Domain.Command(
   "RecordSocialAccountRefresh",
   {
-    input: { socialAccountId: SocialAccountId, due: Schema.DateTimeUtc, result: SocialAccountResult },
+    input: {
+      socialAccountId: SocialAccountId,
+      due: Schema.DateTimeUtc,
+      result: SocialAccountResult,
+    },
     events: [SocialAccountRefreshed],
     reply: { refreshedAt: Schema.NullOr(Schema.DateTimeUtc), tracked: Schema.Boolean },
   },

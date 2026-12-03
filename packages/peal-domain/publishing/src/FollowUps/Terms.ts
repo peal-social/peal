@@ -1,9 +1,9 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Approvals } from "../Approval/ChooseApprovals.command.ts";
 import { schedulePosts } from "../Permissions.ts";
 import type { PlatformName } from "../Rules/PlatformName.ts";
@@ -52,8 +52,12 @@ export type Kind = typeof Kind.Type;
  * went live on the social account.
  */
 export const Trigger = Schema.Union([
-  Schema.TaggedStruct("Likes", { likes: Schema.Int.check(Schema.isBetween({ minimum: minLikes, maximum: maxLikes })) }),
-  Schema.TaggedStruct("Delay", { minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxDelayMinutes })) }),
+  Schema.TaggedStruct("Likes", {
+    likes: Schema.Int.check(Schema.isBetween({ minimum: minLikes, maximum: maxLikes })),
+  }),
+  Schema.TaggedStruct("Delay", {
+    minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxDelayMinutes })),
+  }),
 ]);
 export type Trigger = typeof Trigger.Type;
 
@@ -74,7 +78,9 @@ export type Scope = typeof Scope.Type;
  * forbid both; the other platforms have no way, or it is not built.
  */
 export const carries = (platform: PlatformName, kind: Kind): boolean =>
-  kind === "comment" ? platform === "bluesky" || platform === "mastodon" || platform === "x" : platform === "bluesky" || platform === "mastodon";
+  kind === "comment"
+    ? platform === "bluesky" || platform === "mastodon" || platform === "x"
+    : platform === "bluesky" || platform === "mastodon";
 
 /** How long a follow-up put off for the `n`-th time waits: 10 minutes doubled each time, 6 hours at most. */
 export const putOffAfter = (n: number): Duration.Duration =>
@@ -91,7 +97,11 @@ export const nextDay = (at: DateTime.Utc): DateTime.Utc =>
  * Whether the workspace holds the starter's posts for an approval, as they
  * are now: what a rule they started sends then waits for one too.
  */
-export const isHeld = (approvals: Approvals, permissions: ReadonlyArray<string>, via: Credential | undefined): boolean =>
+export const isHeld = (
+  approvals: Approvals,
+  permissions: ReadonlyArray<string>,
+  via: Credential | undefined,
+): boolean =>
   approvals === "always" ||
   (approvals === "contributorsAndApplications" &&
     !(permissions.includes(schedulePosts) && (via === undefined || via._tag === "Session")));

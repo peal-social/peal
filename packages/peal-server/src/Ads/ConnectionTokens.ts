@@ -1,11 +1,11 @@
-import type { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
-import type { Network } from "peal-domain-ads/Network";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import type { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import type { Network } from "peal-domain-ads/Network";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { TokenVault } from "../SocialAccounts/TokenVault.ts";
 
 /**
@@ -45,7 +45,9 @@ export class ConnectionTokens extends Context.Service<
       grant?: string,
     ) => Effect.Effect<void>;
     /** The token in force; none when there is none, or none this keyring opens. */
-    readonly current: (connectionId: ConnectionId) => Effect.Effect<Option.Option<Redacted.Redacted<string>>>;
+    readonly current: (
+      connectionId: ConnectionId,
+    ) => Effect.Effect<Option.Option<Redacted.Redacted<string>>>;
     readonly discard: (connectionId: ConnectionId) => Effect.Effect<void>;
   }
 >()("Peal/Ads/ConnectionTokens") {}
@@ -60,12 +62,19 @@ export const ConnectionTokensLive = Layer.effect(
           .save(
             vaultKeyOf(connectionId),
             platformOf(network),
-            { accessToken: Redacted.value(token), refreshToken: null, ...(grant === undefined ? {} : { grant }) },
+            {
+              accessToken: Redacted.value(token),
+              refreshToken: null,
+              ...(grant === undefined ? {} : { grant }),
+            },
             "signIn",
           )
           .pipe(Effect.asVoid),
       current: (connectionId) =>
-        Effect.map(vault.current(vaultKeyOf(connectionId)), Option.map((set) => Redacted.make(set.secret.accessToken))),
+        Effect.map(
+          vault.current(vaultKeyOf(connectionId)),
+          Option.map((set) => Redacted.make(set.secret.accessToken)),
+        ),
       discard: (connectionId) => vault.discard(vaultKeyOf(connectionId)),
     });
   }),

@@ -12,8 +12,8 @@ export class Ending extends Domain.Decision(EndAutomation, {
   decide: ({ automation, workspace }, cmd) =>
     automation.state._tag === "Live" && automation.state.workspaceId === cmd.workspaceId
       ? [
-          automation.record(new AutomationEnded({ reason: cmd.reason })),
-          workspace.record(new AutomationUnlisted({ automationId: cmd.automationId })),
+          automation.record(AutomationEnded.make({ reason: cmd.reason })),
+          workspace.record(AutomationUnlisted.make({ automationId: cmd.automationId })),
         ]
       : [],
 }) {}

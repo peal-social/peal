@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Standing } from "../Comment/Facts.context.ts";
@@ -89,4 +89,3 @@ export class ReplyToReview extends Domain.Command(
       "Answers a review as its location, in person only. Google keeps one reply a review: a new one replaces the last, and waits for a withdrawal on its way. Needs inbox:reply.",
   },
 ) {}
-

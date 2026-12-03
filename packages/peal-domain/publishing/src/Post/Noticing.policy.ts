@@ -11,7 +11,10 @@ import { TargetSettled } from "./TargetSettled.event.ts";
 export class Noticing extends Domain.Policy(
   "Noticing",
   { from: Post, on: [TargetSettled] },
-  { description: "Tells a post's author and the members who may act that it did not go out on a social account." },
+  {
+    description:
+      "Tells a post's author and the members who may act that it did not go out on a social account.",
+  },
 ) {}
 
 export const NoticingLive = Noticing.toLayer(

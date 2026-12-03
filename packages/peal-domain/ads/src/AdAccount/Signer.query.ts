@@ -40,7 +40,7 @@ export const SignerLive = Signer.toLayer(
     const settings = yield* Settings;
     return Effect.fn(function* ({ network }) {
       const actor = yield* memberInPerson(manageAds);
-      if (!reads(yield* settings.modes, network)) return yield* new AdsUnavailable({ network });
+      if (!reads(yield* settings.modes, network)) return yield* AdsUnavailable.make({ network });
       return { workspaceId: actor.workspaceId, userId: actor.userId };
     });
   }),

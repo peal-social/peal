@@ -23,11 +23,18 @@ export class ChangeAutomation extends Domain.Command(
     middleware: [Session, Audited],
     input: {
       automationId: AutomationId,
-      keywords: Schema.optionalKey(Schema.Array(Schema.String)),
+      keywords: Schema.String.pipe(Schema.Array, Schema.optionalKey),
       reply: Schema.optionalKey(Schema.String),
     },
     events: [AutomationChanged],
-    rejects: [MissingPermission, AutomationNotFound, AutomationOver, InvalidKeywords, ReplyEmpty, ReplyTooLong],
+    rejects: [
+      MissingPermission,
+      AutomationNotFound,
+      AutomationOver,
+      InvalidKeywords,
+      ReplyEmpty,
+      ReplyTooLong,
+    ],
   },
   { description: "Changes an automation's keywords or reply. Needs inbox:reply." },
 ) {}

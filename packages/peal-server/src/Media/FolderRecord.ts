@@ -75,7 +75,10 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
         sql`SELECT id, epoch::text AS epoch, claimed_at IS NOT NULL AS claimed FROM media.folder WHERE singleton`,
         decodeRows,
       );
-      const peek = rows.pipe(Effect.map((found) => Option.fromUndefinedOr(found[0])), Effect.orDie);
+      const peek = rows.pipe(
+        Effect.map((found) => Option.fromUndefinedOr(found[0])),
+        Effect.orDie,
+      );
       const self = Effect.gen(function* () {
         yield* sql`INSERT INTO media.folder (singleton, id, epoch, created_at) VALUES (true, ${randomUUID()}, 0, now()) ON CONFLICT (singleton) DO NOTHING`;
         const found = (yield* rows)[0];
@@ -84,35 +87,43 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
       return FolderRecord.of({
         self,
         peek,
-        cluster: sql`SELECT (SELECT system_identifier::text FROM pg_control_system()) AS system, ('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8))::bit(32)::int AS timeline`.pipe(
-          Effect.flatMap(decodeCluster),
-          Effect.flatMap((found) => Effect.fromOption(Option.fromUndefinedOr(found[0]))),
-          Effect.orDie,
-        ),
+        cluster:
+          sql`SELECT (SELECT system_identifier::text FROM pg_control_system()) AS system, ('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8))::bit(32)::int AS timeline`.pipe(
+            Effect.flatMap(decodeCluster),
+            Effect.flatMap((found) => Effect.fromOption(Option.fromUndefinedOr(found[0]))),
+            Effect.orDie,
+          ),
         advance: Effect.gen(function* () {
           yield* self;
-          const moved = yield* sql`UPDATE media.folder SET epoch = epoch + 1 WHERE singleton RETURNING id, epoch::text AS epoch, claimed_at IS NOT NULL AS claimed`.pipe(
-            Effect.flatMap(decodeRows),
-          );
+          const moved =
+            yield* sql`UPDATE media.folder SET epoch = epoch + 1 WHERE singleton RETURNING id, epoch::text AS epoch, claimed_at IS NOT NULL AS claimed`.pipe(
+              Effect.flatMap(decodeRows),
+            );
           return moved[0]?.epoch ?? (yield* Effect.die(new Error("media.folder has no row")));
         }).pipe(Effect.orDie),
-        markClaimed: sql`UPDATE media.folder SET claimed_at = now() WHERE singleton AND claimed_at IS NULL`.pipe(
-          Effect.asVoid,
-          Effect.orDie,
-        ),
+        markClaimed:
+          sql`UPDATE media.folder SET claimed_at = now() WHERE singleton AND claimed_at IS NULL`.pipe(
+            Effect.asVoid,
+            Effect.orDie,
+          ),
         orphanCursor: sql`SELECT orphan_cursor AS cursor FROM media.folder WHERE singleton`.pipe(
           Effect.flatMap(decodeCursor),
           Effect.map((found) => Option.fromNullishOr(found[0]?.cursor)),
           Effect.orDie,
         ),
         saveOrphanCursor: (after) =>
-          sql`UPDATE media.folder SET orphan_cursor = ${Option.getOrNull(after)} WHERE singleton`.pipe(Effect.asVoid, Effect.orDie),
+          sql`UPDATE media.folder SET orphan_cursor = ${Option.getOrNull(after)} WHERE singleton`.pipe(
+            Effect.asVoid,
+            Effect.orDie,
+          ),
       });
     }),
   );
 
 /** A record in memory, as a database that lives as long as the process: for the tests, and a server with no database. */
-export const memoryFolderRecord = (cluster: Cluster = { system: `memory-${randomUUID()}`, timeline: 1 }) => {
+export const memoryFolderRecord = (
+  cluster: Cluster = { system: `memory-${randomUUID()}`, timeline: 1 },
+) => {
   let row: FolderSelf | undefined;
   let cursor = Option.none<string>();
   let current = cluster;
@@ -127,14 +138,20 @@ export const memoryFolderRecord = (cluster: Cluster = { system: `memory-${random
         return row.epoch;
       }),
     ),
-    markClaimed: Effect.flatMap(self, (found) => Effect.sync(() => void (row = { ...found, claimed: true }))),
+    markClaimed: Effect.flatMap(self, (found) =>
+      Effect.sync(() => void (row = { ...found, claimed: true })),
+    ),
     orphanCursor: Effect.sync(() => cursor),
     saveOrphanCursor: (after) => Effect.sync(() => void (cursor = after)),
   });
   return {
     layer: Layer.succeed(FolderRecord, record),
     /** For the tests: the database as a restore or a rewind leaves it. */
-    rewrite: (change: { readonly cluster?: Cluster; readonly epoch?: number; readonly id?: string }) =>
+    rewrite: (change: {
+      readonly cluster?: Cluster;
+      readonly epoch?: number;
+      readonly id?: string;
+    }) =>
       Effect.flatMap(self, (found) =>
         Effect.sync(() => {
           current = change.cluster ?? current;

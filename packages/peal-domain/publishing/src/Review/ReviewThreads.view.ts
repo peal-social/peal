@@ -24,20 +24,31 @@ export class ReviewThreads extends Domain.View(
     keyOf: { ThreadStarted: ({ event }) => event.postId },
     middleware: [Session],
     rejects: [MissingPermission],
-    state: Schema.Struct({ workspaceId: Schema.NullOr(WorkspaceId), threads: Schema.Array(ThreadId) }),
+    state: Schema.Struct({
+      workspaceId: Schema.NullOr(WorkspaceId),
+      threads: Schema.Array(ThreadId),
+    }),
     initial: { workspaceId: null, threads: [] },
     evolve: {
-      ThreadStarted: (v, e: ThreadStarted, { source }) => ({ workspaceId: e.workspaceId, threads: [...v.threads, source.id] }),
+      ThreadStarted: (v, e: ThreadStarted, { source }) => ({
+        workspaceId: e.workspaceId,
+        threads: [...v.threads, source.id],
+      }),
     },
   },
-  { description: "A post's review threads, oldest first, by id; each thread's comments are its Discussion. Needs post:read." },
+  {
+    description:
+      "A post's review threads, oldest first, by id; each thread's comments are its Discussion. Needs post:read.",
+  },
 ) {}
 
 /** A member with post:read, of the post's workspace once it has a thread. */
 export const ReviewThreadsLive = ReviewThreads.toLayer(
   Effect.succeed(
     Effect.fn(function* (_request, state) {
-      yield* state === null || state.workspaceId === null ? memberWith(readPosts) : memberWith(readPosts, state.workspaceId);
+      yield* state === null || state.workspaceId === null
+        ? memberWith(readPosts)
+        : memberWith(readPosts, state.workspaceId);
     }),
   ),
 );

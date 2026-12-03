@@ -4,7 +4,11 @@ import * as Redacted from "effect/Redacted";
 
 /** How email leaves Peal: Resend's API, or an SMTP server. */
 export type MailTransport =
-  | { readonly _tag: "Resend"; readonly apiKey: Redacted.Redacted<string>; readonly apiBaseUrl: Option.Option<string> }
+  | {
+      readonly _tag: "Resend";
+      readonly apiKey: Redacted.Redacted<string>;
+      readonly apiBaseUrl: Option.Option<string>;
+    }
   | { readonly _tag: "Smtp"; readonly url: Redacted.Redacted<string> };
 
 /** Mailpit of the development stack. */
@@ -20,7 +24,11 @@ const production = Config.String("NODE_ENV").pipe(
 
 /** Required in production, `fallback` elsewhere: without it nobody could confirm an address. */
 const requiredInProduction = <A>(config: Config.Config<A>, fallback: A) =>
-  production.pipe(Config.flatMap((isProduction) => (isProduction ? config : config.pipe(Config.withDefault(fallback)))));
+  production.pipe(
+    Config.flatMap((isProduction) =>
+      isProduction ? config : config.pipe(Config.withDefault(fallback)),
+    ),
+  );
 
 const optional = (name: string) =>
   Config.option(Config.String(name)).pipe(
@@ -37,7 +45,11 @@ const transport: Config.Config<MailTransport> = optional("RESEND_API_KEY").pipe(
         ),
       onSome: (apiKey) =>
         optional("RESEND_API_BASE_URL").pipe(
-          Config.map((apiBaseUrl): MailTransport => ({ _tag: "Resend", apiKey: Redacted.make(apiKey), apiBaseUrl })),
+          Config.map((apiBaseUrl): MailTransport => ({
+            _tag: "Resend",
+            apiKey: Redacted.make(apiKey),
+            apiBaseUrl,
+          })),
         ),
     }),
   ),

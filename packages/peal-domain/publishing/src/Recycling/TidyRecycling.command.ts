@@ -18,5 +18,8 @@ export class TidyRecycling extends Domain.Command(
     input: { ruleId: RecyclingRuleId, workspaceId: WorkspaceId, postId: PostId },
     events: [SourceFreed, RecyclingRuleUncounted],
   },
-  { description: "Lets an ended recycling rule's source go and stops counting it, unless the rule was resumed since." },
+  {
+    description:
+      "Lets an ended recycling rule's source go and stops counting it, unless the rule was resumed since.",
+  },
 ) {}

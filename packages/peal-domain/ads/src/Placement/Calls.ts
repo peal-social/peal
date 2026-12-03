@@ -5,10 +5,15 @@ import type { BoostId } from "../Boost/Boost.id.ts";
 import { type Asked, type Call, callInFlight, type Outcome } from "../Boost/BoostState.ts";
 import type { NetworkAccountId } from "../Network.ts";
 import { EndCall } from "./EndCall.command.ts";
-import { type QuietStep, StartCall } from "./StartCall.command.ts";
 import type { Gate } from "./Gate.ts";
 import type { Network, ObjectKind } from "./Network.external.ts";
-import type { NetworkRefused, NetworkUnavailable, OutcomeUnknown, TokenRejected } from "./NetworkErrors.ts";
+import type {
+  NetworkRefused,
+  NetworkUnavailable,
+  OutcomeUnknown,
+  TokenRejected,
+} from "./NetworkErrors.ts";
+import { type QuietStep, StartCall } from "./StartCall.command.ts";
 
 /** The steps that make an object, and the object each makes. */
 export const creates = [
@@ -65,11 +70,15 @@ export const callsOf = (
   const ids = commandIdsOf(boostId, run);
 
   const end = (seq: number, outcome: Outcome) =>
-    boosts.send(new EndCall({ boostId, seq, outcome }), { commandId: ids.end(seq) }).pipe(Effect.map(({ reply }) => reply.next));
+    boosts
+      .send(EndCall.make({ boostId, seq, outcome }), { commandId: ids.end(seq) })
+      .pipe(Effect.map(({ reply }) => reply.next));
 
   // Record a request that spends nothing, before it leaves.
   const start = (s: Asked, step: QuietStep) =>
-    boosts.send(new StartCall({ boostId, step }), { commandId: ids.start(s) }).pipe(Effect.map(({ reply }) => reply.call));
+    boosts
+      .send(StartCall.make({ boostId, step }), { commandId: ids.start(s) })
+      .pipe(Effect.map(({ reply }) => reply.call));
 
   // A network write, its refusals in the model's words. A defect of the
   // adapter is a lost answer: the request may have left.
@@ -82,8 +91,11 @@ export const callsOf = (
             ? ({ _tag: "Lost" } as const)
             : error._tag === "NotTaken"
               ? // Never sent: refused for now, tried again later.
-                ({ _tag: "Refused" as const, outcome: { _tag: "Refused" as const, kind: "unavailable", code: null } })
-              : ({ _tag: "Refused" as const, outcome: refusedOf(error) }),
+                {
+                  _tag: "Refused" as const,
+                  outcome: { _tag: "Refused" as const, kind: "unavailable", code: null },
+                }
+              : { _tag: "Refused" as const, outcome: refusedOf(error) },
         ),
       ),
       Effect.catchDefect(() => Effect.succeed({ _tag: "Lost" } as const)),
@@ -95,27 +107,52 @@ export const callsOf = (
     const account = networkAccountOf(s.order.adAccountId);
     const made = creates.find((each) => each.step === call.step);
     if (made !== undefined) {
-      return gate.serial(account, network.find({ networkAccountId: account, adAccountId: s.order.adAccountId, boostId, object: made.object })).pipe(
-        Effect.map((looked): Outcome => (looked._tag === "Found" ? { _tag: "Found", objectId: looked.objectId } : looked)),
+      return gate
+        .serial(
+          account,
+          network.find({
+            networkAccountId: account,
+            adAccountId: s.order.adAccountId,
+            boostId,
+            object: made.object,
+          }),
+        )
+        .pipe(
+          Effect.map((looked): Outcome =>
+            looked._tag === "Found" ? { _tag: "Found", objectId: looked.objectId } : looked,
+          ),
+          Effect.orElseSucceed((): Outcome => ({ _tag: "Unknown" })),
+          Effect.catchDefect(() => Effect.succeed<Outcome>({ _tag: "Unknown" })),
+        );
+    }
+    const objectId =
+      call.step === "activateAd"
+        ? s.objects.adId
+        : call.step === "activateAdSet"
+          ? s.objects.adSetId
+          : s.objects.campaignId;
+    if (objectId === null) return Effect.succeed<Outcome>({ _tag: "Unknown" });
+    const wanted = call.step !== "pause";
+    return gate
+      .serial(
+        account,
+        network.isRunning({
+          networkAccountId: account,
+          adAccountId: s.order.adAccountId,
+          objectId,
+        }),
+      )
+      .pipe(
+        Effect.map((looked): Outcome =>
+          looked._tag === "Unknown"
+            ? { _tag: "Unknown" }
+            : looked.running === wanted
+              ? { _tag: "Found", objectId }
+              : { _tag: "Absent" },
+        ),
         Effect.orElseSucceed((): Outcome => ({ _tag: "Unknown" })),
         Effect.catchDefect(() => Effect.succeed<Outcome>({ _tag: "Unknown" })),
       );
-    }
-    const objectId =
-      call.step === "activateAd" ? s.objects.adId : call.step === "activateAdSet" ? s.objects.adSetId : s.objects.campaignId;
-    if (objectId === null) return Effect.succeed<Outcome>({ _tag: "Unknown" });
-    const wanted = call.step !== "pause";
-    return gate.serial(account, network.isRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId })).pipe(
-      Effect.map((looked): Outcome =>
-        looked._tag === "Unknown"
-          ? { _tag: "Unknown" }
-          : looked.running === wanted
-            ? { _tag: "Found", objectId }
-            : { _tag: "Absent" },
-      ),
-      Effect.orElseSucceed((): Outcome => ({ _tag: "Unknown" })),
-      Effect.catchDefect(() => Effect.succeed<Outcome>({ _tag: "Unknown" })),
-    );
   };
 
   // A call recorded and never ended: looked up, and its end recorded.
@@ -128,10 +165,17 @@ export const callsOf = (
     });
 
   // Send a write recorded as call `seq`, and record how it ended.
-  const sent = <A, R>(s: Asked, seq: number, step: Call["step"], call: Effect.Effect<A, WriteError, R>, objectOf: (value: A) => string | null) =>
+  const sent = <A, R>(
+    s: Asked,
+    seq: number,
+    step: Call["step"],
+    call: Effect.Effect<A, WriteError, R>,
+    objectOf: (value: A) => string | null,
+  ) =>
     Effect.gen(function* () {
       const result = yield* write(networkAccountOf(s.order.adAccountId), call);
-      if (result._tag === "Done") return yield* end(seq, { _tag: "Done", objectId: objectOf(result.value) });
+      if (result._tag === "Done")
+        return yield* end(seq, { _tag: "Done", objectId: objectOf(result.value) });
       if (result._tag === "Refused") return yield* end(seq, result.outcome);
       return yield* end(seq, yield* lookUp(s, { step }));
     });

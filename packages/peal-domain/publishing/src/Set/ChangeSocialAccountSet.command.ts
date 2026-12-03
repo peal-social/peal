@@ -7,9 +7,9 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { NameInUse, NameTaken } from "../Saved/Name.aggregate.ts";
 import { NameKey } from "../Saved/Name.id.ts";
+import { OptionsWithoutSocialAccount, SetDetails } from "./CreateSocialAccountSet.command.ts";
 import { SocialAccountSetId } from "./SocialAccountSet.id.ts";
 import { SocialAccountSetNotFound } from "./SocialAccountSetNotFound.rejection.ts";
-import { OptionsWithoutSocialAccount, SetDetails } from "./CreateSocialAccountSet.command.ts";
 
 /**
  * A member changed a social account set; posts started from it keep what they
@@ -27,7 +27,13 @@ export class ChangeSocialAccountSet extends Domain.Command(
     middleware: [Session, Audited],
     input: { setId: SocialAccountSetId, workspaceId: WorkspaceId, ...SetDetails },
     events: [SocialAccountSetChanged, NameTaken],
-    rejects: [MissingPermission, SocialAccountSetNotFound, NameInUse, OptionsWithoutSocialAccount, ContentRejected],
+    rejects: [
+      MissingPermission,
+      SocialAccountSetNotFound,
+      NameInUse,
+      OptionsWithoutSocialAccount,
+      ContentRejected,
+    ],
     reply: { name: Schema.String },
   },
   {

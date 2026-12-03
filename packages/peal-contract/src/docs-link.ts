@@ -8,10 +8,7 @@ export const docsSite = "https://docs.peal.social";
  * `externalDocs`: `page` is its address on the docs site
  * (`/developers/posting/queues`), which peal-docs' tests check exists.
  */
-export const docsLink = (
-  page: string,
-  description: string
-): OpenApi.OpenAPISpecExternalDocs => ({
+export const docsLink = (page: string, description: string): OpenApi.OpenAPISpecExternalDocs => ({
   description,
   url: `${docsSite}${page}`,
 });

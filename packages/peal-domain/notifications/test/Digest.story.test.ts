@@ -8,7 +8,11 @@ import { DigestFailed, DigestSent, DigestSkipped } from "../src/Digest/RecordDig
 import { SendDigest } from "../src/Digest/SendDigest.saga.ts";
 import { StopDigest } from "../src/Digest/StopDigest.command.ts";
 import { digestAt, spreadOf, Week, weekOf } from "../src/Digest/Week.ts";
-import { ChoosePreferences, DigestTurnedOn, PreferencesChosen } from "../src/Preferences/ChoosePreferences.command.ts";
+import {
+  ChoosePreferences,
+  DigestTurnedOn,
+  PreferencesChosen,
+} from "../src/Preferences/ChoosePreferences.command.ts";
 import { defaultEmail } from "../src/Preferences/Email.ts";
 import { Preferences } from "../src/Preferences/Preferences.aggregate.ts";
 import { Deferred } from "../src/Systems/Deferred.rejection.ts";
@@ -30,8 +34,12 @@ const thisWeek = Week.make("2026-11-30");
 const turnOn = [
   Story.clock(thursday),
   as(author),
-  Story.when(new ChoosePreferences({ userId: author, email: { weeklyDigest: true } })),
-  Story.then(preferences, new PreferencesChosen({ email: withDigest, everyPost: false }), new DigestTurnedOn({ generation: 1 })),
+  Story.when(ChoosePreferences.make({ userId: author, email: { weeklyDigest: true } })),
+  Story.then(
+    preferences,
+    PreferencesChosen.make({ email: withDigest, everyPost: false }),
+    DigestTurnedOn.make({ generation: 1 }),
+  ),
   Story.replied({ email: withDigest, everyPost: false }),
 ] as const;
 
@@ -50,9 +58,15 @@ describe("the week a digest tells", () => {
   it("goes on Monday between 06:00 and 11:59 UTC, at a minute of the person's own", () => {
     const due = digestAt(author, at(thursday));
     assert.strictEqual(DateTime.formatIsoDateUtc(due), "2026-11-30");
-    assert.strictEqual(DateTime.toEpochMillis(due) - Date.parse("2026-11-30T06:00:00Z"), spreadOf(author) * 60_000);
+    assert.strictEqual(
+      DateTime.toEpochMillis(due) - Date.parse("2026-11-30T06:00:00Z"),
+      spreadOf(author) * 60_000,
+    );
     assert.isTrue(spreadOf(author) >= 0 && spreadOf(author) < 360);
-    assert.strictEqual(DateTime.toEpochMillis(digestAt(author, due)), DateTime.toEpochMillis(due) + 7 * 86_400_000);
+    assert.strictEqual(
+      DateTime.toEpochMillis(digestAt(author, due)),
+      DateTime.toEpochMillis(due) + 7 * 86_400_000,
+    );
   });
 });
 
@@ -63,7 +77,7 @@ describe("the weekly digest", () => {
       Story.clock(DateTime.subtract(firstDigest, { seconds: 1 })),
       Story.then(preferences),
       Story.clock(firstDigest),
-      Story.then(preferences, new DigestOpened({ week: lastWeek })),
+      Story.then(preferences, DigestOpened.make({ week: lastWeek })),
       ...found,
       Story.call(Mailer.digest, {
         userId: author,
@@ -73,22 +87,29 @@ describe("the weekly digest", () => {
         idempotencyKey: `weekly-digest:${author}:${lastWeek}`,
       }),
       Story.succeed(Mailer.digest, "Sent"),
-      Story.then(preferences, new DigestSent({ week: lastWeek })),
-      Story.saga(SendDigest, digestIdOf(author, lastWeek), { _tag: "Completed", result: undefined }),
+      Story.then(preferences, DigestSent.make({ week: lastWeek })),
+      Story.saga(SendDigest, digestIdOf(author, lastWeek), {
+        _tag: "Completed",
+        result: undefined,
+      }),
       Story.clock(secondDigest),
-      Story.then(preferences, new DigestOpened({ week: thisWeek })),
+      Story.then(preferences, DigestOpened.make({ week: thisWeek })),
       ...found,
       Story.call(Mailer.digest, { week: thisWeek }),
       Story.succeed(Mailer.digest, "Empty"),
-      Story.then(preferences, new DigestSkipped({ week: thisWeek, reason: "nothingToTell" })),
+      Story.then(preferences, DigestSkipped.make({ week: thisWeek, reason: "nothingToTell" })),
     ),
   );
 
   it.effect("turned off, its next one is called off", () =>
     story(
       ...turnOn,
-      Story.when(new ChoosePreferences({ userId: author, email: { weeklyDigest: false } })),
-      Story.then(preferences, new PreferencesChosen({ email: defaultEmail, everyPost: false }), new DigestTurnedOff()),
+      Story.when(ChoosePreferences.make({ userId: author, email: { weeklyDigest: false } })),
+      Story.then(
+        preferences,
+        PreferencesChosen.make({ email: defaultEmail, everyPost: false }),
+        DigestTurnedOff.make(),
+      ),
       Story.replied({ email: defaultEmail, everyPost: false }),
       Story.clock(secondDigest),
       Story.then(preferences),
@@ -98,16 +119,24 @@ describe("the weekly digest", () => {
   it.effect("its unsubscribe link stops it, but not one made before it was last turned on", () =>
     story(
       ...turnOn,
-      Story.when(new ChoosePreferences({ userId: author, email: { weeklyDigest: false } })),
-      Story.then(preferences, new PreferencesChosen({ email: defaultEmail, everyPost: false }), new DigestTurnedOff()),
+      Story.when(ChoosePreferences.make({ userId: author, email: { weeklyDigest: false } })),
+      Story.then(
+        preferences,
+        PreferencesChosen.make({ email: defaultEmail, everyPost: false }),
+        DigestTurnedOff.make(),
+      ),
       Story.replied({ email: defaultEmail, everyPost: false }),
-      Story.when(new ChoosePreferences({ userId: author, email: { weeklyDigest: true } })),
-      Story.then(preferences, new PreferencesChosen({ email: withDigest, everyPost: false }), new DigestTurnedOn({ generation: 2 })),
+      Story.when(ChoosePreferences.make({ userId: author, email: { weeklyDigest: true } })),
+      Story.then(
+        preferences,
+        PreferencesChosen.make({ email: withDigest, everyPost: false }),
+        DigestTurnedOn.make({ generation: 2 }),
+      ),
       Story.replied({ email: withDigest, everyPost: false }),
-      Story.when(new StopDigest({ userId: author, generation: 1 })),
+      Story.when(StopDigest.make({ userId: author, generation: 1 })),
       Story.then(preferences),
-      Story.when(new StopDigest({ userId: author, generation: 2 })),
-      Story.then(preferences, new DigestTurnedOff()),
+      Story.when(StopDigest.make({ userId: author, generation: 2 })),
+      Story.then(preferences, DigestTurnedOff.make()),
       Story.clock(secondDigest),
       Story.then(preferences),
     ),
@@ -117,15 +146,15 @@ describe("the weekly digest", () => {
     story(
       ...turnOn,
       Story.clock(firstDigest),
-      Story.then(preferences, new DigestOpened({ week: lastWeek })),
+      Story.then(preferences, DigestOpened.make({ week: lastWeek })),
       ...found,
       Story.call(Mailer.digest, { week: lastWeek }),
-      Story.fail(Mailer.digest, new Deferred()),
+      Story.fail(Mailer.digest, Deferred.make()),
       Story.advance("5 minutes"),
       ...found,
       Story.call(Mailer.digest, { week: lastWeek }),
       Story.succeed(Mailer.digest, "Sent"),
-      Story.then(preferences, new DigestSent({ week: lastWeek })),
+      Story.then(preferences, DigestSent.make({ week: lastWeek })),
     ),
   );
 
@@ -133,17 +162,17 @@ describe("the weekly digest", () => {
     story(
       ...turnOn,
       Story.clock(firstDigest),
-      Story.then(preferences, new DigestOpened({ week: lastWeek })),
+      Story.then(preferences, DigestOpened.make({ week: lastWeek })),
       ...found,
       Story.call(Mailer.digest, { week: lastWeek }),
-      Story.fail(Mailer.digest, new Refused({ refusedFor: null })),
-      Story.then(preferences, new DigestFailed({ week: lastWeek, reason: "refused" })),
+      Story.fail(Mailer.digest, Refused.make({ refusedFor: null })),
+      Story.then(preferences, DigestFailed.make({ week: lastWeek, reason: "refused" })),
       Story.clock(secondDigest),
-      Story.then(preferences, new DigestOpened({ week: thisWeek })),
+      Story.then(preferences, DigestOpened.make({ week: thisWeek })),
       ...found,
       Story.call(Mailer.digest, { week: thisWeek }),
       Story.succeed(Mailer.digest, "Sent"),
-      Story.then(preferences, new DigestSent({ week: thisWeek })),
+      Story.then(preferences, DigestSent.make({ week: thisWeek })),
     ),
   );
 
@@ -151,10 +180,10 @@ describe("the weekly digest", () => {
     story(
       ...turnOn,
       Story.clock(firstDigest),
-      Story.then(preferences, new DigestOpened({ week: lastWeek })),
+      Story.then(preferences, DigestOpened.make({ week: lastWeek })),
       Story.call(Readers.find, { userId: author }),
       Story.succeed(Readers.find, { _tag: "Gone" }),
-      Story.then(preferences, new DigestSkipped({ week: lastWeek, reason: "readerGone" })),
+      Story.then(preferences, DigestSkipped.make({ week: lastWeek, reason: "readerGone" })),
     ),
   );
 });

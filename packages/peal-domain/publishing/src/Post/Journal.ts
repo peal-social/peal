@@ -33,7 +33,18 @@ export const mayCall = (target: Target, key: CallKey): boolean =>
 /** The target with a call started at `at`, not ended. */
 export const started = (target: Target, e: CallStarted, at: DateTime.Utc): Target => ({
   ...target,
-  calls: [...target.calls, { round: e.round, part: e.part, attempt: e.attempt, startedAt: at, dispatched: false, outcome: null, after: null }],
+  calls: [
+    ...target.calls,
+    {
+      round: e.round,
+      part: e.part,
+      attempt: e.attempt,
+      startedAt: at,
+      dispatched: false,
+      outcome: null,
+      after: null,
+    },
+  ],
 });
 
 /**
@@ -54,7 +65,10 @@ export const dispatched = (calls: ReadonlyArray<Call>, key: CallKey): ReadonlyAr
 /** Whether a call dispatched stays dispatched while the target stays in the same round. */
 export const dispatchStays = (before: Target, after: Target): boolean =>
   after.round !== before.round ||
-  before.calls.every((call) => !call.dispatched || after.calls.some((kept) => sameCall(kept, call) && kept.dispatched));
+  before.calls.every(
+    (call) =>
+      !call.dispatched || after.calls.some((kept) => sameCall(kept, call) && kept.dispatched),
+  );
 
 /** The target's calls with the one that ended given its outcome and what follows. */
 export const ended = (calls: ReadonlyArray<Call>, e: CallEnded): ReadonlyArray<Call> =>
@@ -73,7 +87,11 @@ export const retried = (target: Target, e: TargetRetried, at: DateTime.Utc): Tar
 export const startsOnce = (calls: ReadonlyArray<Call>): boolean =>
   calls.every((call, i) =>
     calls.every(
-      (other, j) => i === j || call.round !== other.round || call.part !== other.part || call.attempt !== other.attempt,
+      (other, j) =>
+        i === j ||
+        call.round !== other.round ||
+        call.part !== other.part ||
+        call.attempt !== other.attempt,
     ),
   );
 
@@ -81,9 +99,13 @@ export const startsOnce = (calls: ReadonlyArray<Call>): boolean =>
 export const staysOn = (before: Target, after: Target): boolean =>
   after.round !== before.round ||
   before.calls.every((call) =>
-    after.calls.some((kept) => sameCall(kept, call) && DateTime.Equivalence(kept.startedAt, call.startedAt)),
+    after.calls.some(
+      (kept) => sameCall(kept, call) && DateTime.Equivalence(kept.startedAt, call.startedAt),
+    ),
   );
 
 /** Whether a target that was unconfirmed starts no call: only a member's retry sends it again. */
 export const quietWhileUnconfirmed = (before: Target, after: Target): boolean =>
-  before.status._tag !== "Unconfirmed" || after.round !== before.round || after.calls.length <= before.calls.length;
+  before.status._tag !== "Unconfirmed" ||
+  after.round !== before.round ||
+  after.calls.length <= before.calls.length;

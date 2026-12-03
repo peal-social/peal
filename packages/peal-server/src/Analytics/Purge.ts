@@ -1,8 +1,8 @@
 import * as Cluster from "@alchemy.run/effect-cluster";
-import { Snapshots } from "peal-domain-analytics/Snapshots";
-import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { Snapshots } from "peal-domain-analytics/Snapshots";
+import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { ReadClaims } from "./ReadClaims.ts";
 
 /** How long the billed reads' claims are kept: past the month they were billed in, as the old server kept them. */
@@ -23,7 +23,9 @@ export const purgeAt = Effect.fn("Analytics.purge")(function* (now: DateTime.Utc
   const reads = yield* claims.purgeBefore(
     calendarDayOf(DateTime.makeUnsafe(DateTime.toEpochMillis(now) - readsKeptForDays * dayMillis)),
   );
-  yield* Effect.logInfo("analytics purged").pipe(Effect.annotateLogs({ posts: purged.posts, days: purged.days, reads }));
+  yield* Effect.logInfo("analytics purged").pipe(
+    Effect.annotateLogs({ posts: purged.posts, days: purged.days, reads }),
+  );
   return { ...purged, reads };
 });
 

@@ -30,15 +30,11 @@ export const XProblem = Schema.Struct({
   parameter: Schema.optional(Schema.String),
   field: Schema.optional(Schema.String),
   resource_type: Schema.optional(Schema.String),
-  errors: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        type: Schema.optional(Schema.String),
-        message: Schema.optional(Schema.String),
-        parameters: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-      }),
-    ),
-  ),
+  errors: Schema.Struct({
+    type: Schema.optional(Schema.String),
+    message: Schema.optional(Schema.String),
+    parameters: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  }).pipe(Schema.Array, Schema.optional),
 });
 export type XProblem = typeof XProblem.Type;
 
@@ -79,28 +75,42 @@ const Fields = Schema.Struct({
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 
-const problemIn = (body: unknown): XProblem => Option.getOrElse(Schema.decodeUnknownOption(XProblem)(body), () => ({}));
+const problemIn = (body: unknown): XProblem =>
+  Option.getOrElse(Schema.decodeUnknownOption(XProblem)(body), () => ({}));
 
 /** Reads what an SDK call failed with. */
 export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error instanceof HttpClientError.HttpClientError) {
     // A redirect, never followed (`SdkHttp`): answered with its status.
     const redirect = redirectOf(error);
-    if (redirect !== undefined) return { _tag: "Answered", status: redirect.status, problem: {}, headers: {} };
+    if (redirect !== undefined)
+      return { _tag: "Answered", status: redirect.status, problem: {}, headers: {} };
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
-    const noAnswer: NoAnswer = noAnswerOf(error) ?? { _tag: "NoAnswer", sent: "unsent", reason: null };
+    const noAnswer: NoAnswer = noAnswerOf(error) ?? {
+      _tag: "NoAnswer",
+      sent: "unsent",
+      reason: null,
+    };
     return { _tag: "NoAnswer", noAnswer };
   }
   if (error._tag === "XParseError") return { _tag: "Unreadable" };
-  const fields = Option.getOrElse(Schema.decodeUnknownOption(Fields)(error), (): typeof Fields.Type => ({}));
-  const status = statusOfClass[error._tag] ?? (error._tag === "UnknownXError" ? fields.status : undefined);
+  const fields = Option.getOrElse(
+    Schema.decodeUnknownOption(Fields)(error),
+    (): typeof Fields.Type => ({}),
+  );
+  const status =
+    statusOfClass[error._tag] ?? (error._tag === "UnknownXError" ? fields.status : undefined);
   if (status === undefined) {
     // The SDK could not make the request (its input, its configuration): nothing left.
     return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
   }
   const headers = { ...fields.headers };
   // Core reads `Retry-After` into `retryAfter`: kept as the header it came from.
-  if (Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter) && headers["retry-after"] === undefined) {
+  if (
+    Predicate.hasProperty(error, "retryAfter") &&
+    Duration.isDuration(error.retryAfter) &&
+    headers["retry-after"] === undefined
+  ) {
     headers["retry-after"] = String(Math.ceil(Duration.toMillis(error.retryAfter) / 1000));
   }
   return { _tag: "Answered", status, problem: problemIn(fields.body), headers };
@@ -114,8 +124,8 @@ export const kindOf = (problem: XProblem): string | null => {
 
 /** Whether X's own words say this (lower case): read to decide, never kept. */
 export const says = (problem: XProblem, words: string): boolean =>
-  [problem.detail, problem.title, ...(problem.errors ?? []).map(({ message }) => message)].some((text) =>
-    (text ?? "").toLowerCase().includes(words),
+  [problem.detail, problem.title, ...(problem.errors ?? []).map(({ message }) => message)].some(
+    (text) => (text ?? "").toLowerCase().includes(words),
   );
 
 // X's rate limit windows: the endpoint's 15 minutes, and the 24-hour caps
@@ -128,10 +138,15 @@ const windows = ["x-user-limit-24hour", "x-app-limit-24hour", "x-rate-limit"] as
  * the windows it says are spent, then the endpoint's own reset, then
  * `Retry-After`.
  */
-export const xRetryAfter = (headers: Readonly<Record<string, string>>, now: number): number | null => {
+export const xRetryAfter = (
+  headers: Readonly<Record<string, string>>,
+  now: number,
+): number | null => {
   const resetOf = (window: string) => {
     const value = headers[`${window}-reset`]?.trim();
-    return value === undefined || !/^\d+$/u.test(value) ? null : Math.max(0, Number(value) * 1000 - now);
+    return value === undefined || !/^\d+$/u.test(value)
+      ? null
+      : Math.max(0, Number(value) * 1000 - now);
   };
   const spent = windows
     .filter((window) => headers[`${window}-remaining`]?.trim() === "0")
@@ -149,7 +164,10 @@ export const onX =
   (baseUrl: string, accessToken: string, limits: Partial<Limits> = {}) =>
   <A, E extends { readonly _tag: string }, R>(call: Effect.Effect<A, E, R>) =>
     call.pipe(
-      withSdk({ credentials: Credentials, retry: Retry }, { bearerToken: Redacted.make(accessToken), baseUrl }),
+      withSdk(
+        { credentials: Credentials, retry: Retry },
+        { bearerToken: Redacted.make(accessToken), baseUrl },
+      ),
       withLimits(limits),
       Effect.mapError(failedOf),
     );

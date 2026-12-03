@@ -7,4 +7,7 @@ import { Listing } from "./Listing.ts";
  * with every change of what it hears or of its status, so the next event
  * published in the workspace is filtered by it.
  */
-export class EndpointListed extends Domain.Event("EndpointListed", { endpointId: EndpointId, listing: Listing }) {}
+export class EndpointListed extends Domain.Event("EndpointListed", {
+  endpointId: EndpointId,
+  listing: Listing,
+}) {}

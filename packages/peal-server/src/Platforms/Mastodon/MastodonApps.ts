@@ -23,7 +23,10 @@ export interface MastodonApp {
 export class MastodonApps extends Context.Service<
   MastodonApps,
   {
-    readonly find: (instance: string, redirectUri: string) => Effect.Effect<Option.Option<MastodonApp>>;
+    readonly find: (
+      instance: string,
+      redirectUri: string,
+    ) => Effect.Effect<Option.Option<MastodonApp>>;
     /** Keeps an app, replacing one registered before for the same instance and address. */
     readonly save: (app: MastodonApp) => Effect.Effect<void>;
   }
@@ -33,7 +36,8 @@ export const MemoryMastodonApps = Layer.sync(MastodonApps, () => {
   const apps = new Map<string, MastodonApp>();
   const keyOf = (instance: string, redirectUri: string) => `${instance}\n${redirectUri}`;
   return MastodonApps.of({
-    find: (instance, redirectUri) => Effect.sync(() => Option.fromUndefinedOr(apps.get(keyOf(instance, redirectUri)))),
+    find: (instance, redirectUri) =>
+      Effect.sync(() => Option.fromUndefinedOr(apps.get(keyOf(instance, redirectUri)))),
     save: (app) => Effect.sync(() => void apps.set(keyOf(app.instance, app.redirectUri), app)),
   });
 });

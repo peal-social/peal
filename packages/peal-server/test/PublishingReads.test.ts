@@ -1,24 +1,9 @@
 import { createHmac } from "node:crypto";
-import * as Domain from "@alchemy.run/domain";
-import { RuntimeContext } from "alchemy";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { Slug } from "peal-domain-access/Workspace/Slug.id";
-import type { Ask } from "peal-domain-publishing/Lookup/Ask";
-import { LookupFailed, Lookups } from "peal-domain-publishing/Lookup/Lookups.external";
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
-import { linkIdOf } from "peal-domain-publishing/Review/Link.id";
-import { windowOf } from "peal-domain-publishing/Review/VisitorWindow.aggregate";
-import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
-import { VisitorApi } from "peal-domain-publishing/VisitorApi.api";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { PostId } from "peal-domain-shared/Post.id";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { RuntimeContext } from "alchemy";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -27,16 +12,31 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import type { AnyAdapter, Grant } from "../src/Platforms/Adapter.ts";
-import { PlatformCalls } from "../src/Platforms/Calls.ts";
-import { adaptersOf } from "../src/Platforms/Registry.ts";
-import { Unavailable } from "../src/Platforms/Refusal/Unavailable.ts";
-import { Unusable } from "../src/Platforms/Refusal/Unusable.ts";
-import type { TikTokPosting } from "../src/Platforms/TikTok/TikTokCreator.ts";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
+import type { Ask } from "peal-domain-publishing/Lookup/Ask";
+import { LookupFailed, Lookups } from "peal-domain-publishing/Lookup/Lookups.external";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { linkIdOf } from "peal-domain-publishing/Review/Link.id";
+import { windowOf } from "peal-domain-publishing/Review/VisitorWindow.aggregate";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { VisitorApi } from "peal-domain-publishing/VisitorApi.api";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
+import type { AnyAdapter, Grant } from "../src/Platforms/Adapter.ts";
+import { PlatformCalls } from "../src/Platforms/Calls.ts";
+import { Unavailable } from "../src/Platforms/Refusal/Unavailable.ts";
+import { Unusable } from "../src/Platforms/Refusal/Unusable.ts";
+import { adaptersOf } from "../src/Platforms/Registry.ts";
+import type { TikTokPosting } from "../src/Platforms/TikTok/TikTokCreator.ts";
 import { LookupsLive } from "../src/Publishing/LookupsLive.ts";
 import { browser, origin, secretOf, signUp } from "./accounts.ts";
 import { ports } from "./support.ts";
@@ -59,11 +59,20 @@ const settings = ConfigProvider.layer(
 );
 
 const served = () => {
-  const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outsideInMemory());
+  const host = hostPeal(
+    Domain.InMemory,
+    MemoryStores,
+    AuthLive(Memory(), { secret: inMemorySecret }),
+    outsideInMemory(),
+  );
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(
-      Layer.mergeAll(host.clients, VisitorApi.layerClientInProcess.pipe(Layer.provide(host.publishing)), ports([])),
+      Layer.mergeAll(
+        host.clients,
+        VisitorApi.layerClientInProcess.pipe(Layer.provide(host.publishing)),
+        ports([]),
+      ),
     ),
     Layer.provide(settings),
   );
@@ -71,14 +80,18 @@ const served = () => {
 
 const post = (path: string, headers: Record<string, string>, body: unknown) =>
   HttpClient.execute(
-    HttpClientRequest.post(path).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyJsonUnsafe(body)),
+    HttpClientRequest.post(path).pipe(
+      HttpClientRequest.setHeaders(headers),
+      HttpClientRequest.bodyJsonUnsafe(body),
+    ),
   ).pipe(Effect.orDie);
 
 const get = (path: string, headers: Record<string, string>) =>
   Effect.gen(function* () {
-    const response = yield* HttpClient.execute(HttpClientRequest.get(path).pipe(HttpClientRequest.setHeaders(headers)));
+    const response = yield* HttpClient.execute(
+      HttpClientRequest.get(path).pipe(HttpClientRequest.setHeaders(headers)),
+    );
     const text = yield* response.text;
-    // oxlint-disable-next-line typescript/no-explicit-any -- the test reads answers loosely, as a client's JSON
     const body: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body };
   }).pipe(Effect.orDie);
@@ -123,9 +136,14 @@ describe("the composer's and the review page's reads, through the server", () =>
           platformAccountId: "fake-reads",
           handle: "@reads@fake.invalid",
         });
-        const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* connected.json).pipe(Effect.orDie);
+        const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
+          yield* connected.json,
+        ).pipe(Effect.orDie);
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
-        yield* waitFor(socialAccounts.Access.get(socialAccountId), (state) => state?._tag === "Connected");
+        yield* waitFor(
+          socialAccounts.Access.get(socialAccountId),
+          (state) => state?._tag === "Connected",
+        );
 
         const publishing = yield* PublishingApi.Client;
         const postId = PostId.make("post-reads");
@@ -138,7 +156,12 @@ describe("the composer's and the review page's reads, through the server", () =>
           {
             postId,
             workspaceId,
-            content: { parts: [{ text: "x".repeat(501), media: [], delaySeconds: 0 }, { text: " ", media: [], delaySeconds: 0 }] },
+            content: {
+              parts: [
+                { text: "x".repeat(501), media: [], delaySeconds: 0 },
+                { text: " ", media: [], delaySeconds: 0 },
+              ],
+            },
             targets,
             when: { _tag: "Instant", at: inAnHour, timeZone: utc },
             queueId: null,
@@ -149,7 +172,12 @@ describe("the composer's and the review page's reads, through the server", () =>
         assert.isFalse(verdict.sendable);
         assert.deepStrictEqual(verdict.emptyParts, [2]);
         assert.isTrue(verdict.violations.some((violation) => violation._tag === "textTooLong"));
-        assert.strictEqual(yield* publishing.Details.get(postId, { headers }).pipe(Effect.catchTag("PostNotFound", () => Effect.succeed(null))), null);
+        assert.strictEqual(
+          yield* publishing.Details.get(postId, { headers }).pipe(
+            Effect.catchTag("PostNotFound", () => Effect.succeed(null)),
+          ),
+          null,
+        );
 
         // Scheduled, then changed in one step: still scheduled, under a new revision.
         yield* publishing.SendPost(
@@ -179,10 +207,19 @@ describe("the composer's and the review page's reads, through the server", () =>
 
         // Copied: a draft of what it says now.
         const copyId = PostId.make("post-reads-copy");
-        yield* publishing.CopyPost({ postId: copyId, fromPostId: postId, workspaceId }, { headers, consistency: "strong" });
-        const copy = yield* waitFor(publishing.Details.get(copyId, { headers }), (state) => state?._tag === "Created");
+        yield* publishing.CopyPost(
+          { postId: copyId, fromPostId: postId, workspaceId },
+          { headers, consistency: "strong" },
+        );
+        const copy = yield* waitFor(
+          publishing.Details.get(copyId, { headers }),
+          (state) => state?._tag === "Created",
+        );
         assert.strictEqual(copy?._tag === "Created" && copy.status._tag, "Draft");
-        assert.strictEqual(copy?._tag === "Created" && copy.content.parts[0]?.text, "A synthetic post, revised");
+        assert.strictEqual(
+          copy?._tag === "Created" && copy.content.parts[0]?.text,
+          "A synthetic post, revised",
+        );
 
         // A review link, listed for the post, and opened by a visitor by its token's digest.
         const token = "token-synthetic-reads";
@@ -190,23 +227,46 @@ describe("the composer's and the review page's reads, through the server", () =>
         // Only the server draws a link (its route, in process): a member's own client has no `MakeLink`.
         assert.isFalse("MakeLink" in publishing);
         const internal = yield* PublishingInternalApi.Client;
-        yield* internal.MakeLink({ linkId, postId, access: "comment", lifetimeHours: null }, { headers, consistency: "strong" });
-        const listed = yield* waitFor(publishing.PostLinkList.get(postId, { headers }), (state) => (state?.links.length ?? 0) === 1);
+        yield* internal.MakeLink(
+          { linkId, postId, access: "comment", lifetimeHours: null },
+          { headers, consistency: "strong" },
+        );
+        const listed = yield* waitFor(
+          publishing.PostLinkList.get(postId, { headers }),
+          (state) => (state?.links.length ?? 0) === 1,
+        );
         assert.strictEqual(listed?.links[0]?.linkId, linkId);
         const visitors = yield* VisitorApi.Client;
-        const visited = yield* visitors.Visit({ linkId }, { headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } });
+        const visited = yield* visitors.Visit(
+          { linkId },
+          { headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } },
+        );
         assert.strictEqual(visited.postId, postId);
         assert.strictEqual(visited.status, "Scheduled");
         assert.strictEqual(visited.content.parts[0]?.text, "A synthetic post, revised");
-        assert.strictEqual(visited.addressDigest, createHmac("sha256", salt).update("203.0.113.7").digest("hex"));
+        assert.strictEqual(
+          visited.addressDigest,
+          createHmac("sha256", salt).update("203.0.113.7").digest("hex"),
+        );
         assert.strictEqual(visited.window, windowOf(yield* DateTime.now));
-        const unknown = yield* visitors.Visit({ linkId: linkIdOf("token-synthetic-never-made") }, {}).pipe(Effect.flip);
+        const unknown = yield* visitors
+          .Visit({ linkId: linkIdOf("token-synthetic-never-made") }, {})
+          .pipe(Effect.flip);
         assert.strictEqual(unknown._tag, "LinkNotFound");
 
         // The platform asked: Mastodon restricts nothing, and has no Pinterest boards.
-        const restrictions = yield* publishing.Lookup({ socialAccountId, ask: { _tag: "Restrictions" } }, { headers });
-        assert.deepStrictEqual(restrictions, { _tag: "Restrictions", restrictions: [], blocked: null });
-        const boards = yield* publishing.Lookup({ socialAccountId, ask: { _tag: "PinterestBoards", cursor: null } }, { headers }).pipe(Effect.flip);
+        const restrictions = yield* publishing.Lookup(
+          { socialAccountId, ask: { _tag: "Restrictions" } },
+          { headers },
+        );
+        assert.deepStrictEqual(restrictions, {
+          _tag: "Restrictions",
+          restrictions: [],
+          blocked: null,
+        });
+        const boards = yield* publishing
+          .Lookup({ socialAccountId, ask: { _tag: "PinterestBoards", cursor: null } }, { headers })
+          .pipe(Effect.flip);
         assert.strictEqual(boards._tag, "LookupFailed");
       }).pipe(Effect.provide(served())),
     120_000,
@@ -229,12 +289,22 @@ describe("the platforms' lookups, through the account's gate", () => {
     },
   };
   const tiktok = (posting: TikTokPosting) =>
-    ({ platform: "tiktok", takesPhotos: false, creator: () => Effect.succeed(posting) }) as unknown as AnyAdapter;
+    ({
+      platform: "tiktok",
+      takesPhotos: false,
+      creator: () => Effect.succeed(posting),
+    }) as unknown as AnyAdapter;
   const pinterest = {
     platform: "pinterest",
     lookup: (_: Grant, ask: { readonly _tag: string }) =>
       Effect.succeed(
-        ask._tag === "PinterestBoards" ? { _tag: "PinterestBoards" as const, boards: [{ id: "1", name: "Board", privacy: null }], cursor: null } : undefined,
+        ask._tag === "PinterestBoards"
+          ? {
+              _tag: "PinterestBoards" as const,
+              boards: [{ id: "1", name: "Board", privacy: null }],
+              cursor: null,
+            }
+          : undefined,
       ),
   } as unknown as AnyAdapter;
   /** A gate that hands every call a synthetic grant, or refuses as told. */
@@ -245,17 +315,37 @@ describe("the platforms' lookups, through the account's gate", () => {
         through: () => Effect.die("not used"),
         withToken: (socialAccountId, use) =>
           refusal === undefined
-            ? use({ socialAccountId, secret: { accessToken: "synthetic-token", refreshToken: null } } as Grant, {} as never)
+            ? use(
+                {
+                  socialAccountId,
+                  secret: { accessToken: "synthetic-token", refreshToken: null },
+                } as Grant,
+                {} as never,
+              )
             : Effect.fail(refusal),
       }),
     );
-  const look = (platform: "tiktok" | "pinterest" | "mastodon", ask: Ask, refusal?: Unusable | Unavailable) =>
+  const look = (
+    platform: "tiktok" | "pinterest" | "mastodon",
+    ask: Ask,
+    refusal?: Unusable | Unavailable,
+  ) =>
     Effect.gen(function* () {
       const lookups = yield* Lookups;
-      return yield* lookups.look({ workspaceId: WorkspaceId.make("ws-synthetic"), socialAccountId: account, platform, ask });
+      return yield* lookups.look({
+        workspaceId: WorkspaceId.make("ws-synthetic"),
+        socialAccountId: account,
+        platform,
+        ask,
+      });
     }).pipe(
       Effect.provide(
-        Layer.mergeAll(LookupsLive.pipe(Layer.provide(Layer.mergeAll(gate(refusal), adaptersOf([tiktok(ready), pinterest])))), RuntimeContext.phantom),
+        Layer.mergeAll(
+          LookupsLive.pipe(
+            Layer.provide(Layer.mergeAll(gate(refusal), adaptersOf([tiktok(ready), pinterest]))),
+          ),
+          RuntimeContext.phantom,
+        ),
       ),
     );
 
@@ -267,7 +357,11 @@ describe("the platforms' lookups, through the account's gate", () => {
       assert.deepStrictEqual(restricted, {
         _tag: "Restrictions",
         restrictions: [
-          { _tag: "OptionValues", field: "privacyLevel", values: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"] },
+          {
+            _tag: "OptionValues",
+            field: "privacyLevel",
+            values: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"],
+          },
           { _tag: "OptionFixed", field: "disableComment", value: true },
           { _tag: "VideoDuration", maximumMs: 600_000 },
         ],
@@ -276,22 +370,40 @@ describe("the platforms' lookups, through the account's gate", () => {
     }),
   );
 
-  it.effect("a platform's own lookup answers its asks; what it lacks is not supported, restrictions none", () =>
-    Effect.gen(function* () {
-      const boards = yield* look("pinterest", { _tag: "PinterestBoards", cursor: null });
-      assert.strictEqual(boards._tag === "PinterestBoards" && boards.boards[0]?.name, "Board");
-      const sections = yield* look("pinterest", { _tag: "PinterestBoardSections", boardId: "1", cursor: null }).pipe(Effect.flip);
-      assert.deepStrictEqual(sections, new LookupFailed({ reason: "notSupported" }));
-      assert.deepStrictEqual(yield* look("mastodon", { _tag: "Restrictions" }), { _tag: "Restrictions", restrictions: [], blocked: null });
-    }),
+  it.effect(
+    "a platform's own lookup answers its asks; what it lacks is not supported, restrictions none",
+    () =>
+      Effect.gen(function* () {
+        const boards = yield* look("pinterest", { _tag: "PinterestBoards", cursor: null });
+        assert.strictEqual(boards._tag === "PinterestBoards" && boards.boards[0]?.name, "Board");
+        const sections = yield* look("pinterest", {
+          _tag: "PinterestBoardSections",
+          boardId: "1",
+          cursor: null,
+        }).pipe(Effect.flip);
+        assert.deepStrictEqual(sections, LookupFailed.make({ reason: "notSupported" }));
+        assert.deepStrictEqual(yield* look("mastodon", { _tag: "Restrictions" }), {
+          _tag: "Restrictions",
+          restrictions: [],
+          blocked: null,
+        });
+      }),
   );
 
   it.effect("the gate's refusals are the model's: a reconnect, no answer", () =>
     Effect.gen(function* () {
-      const reconnect = yield* look("tiktok", { _tag: "TikTokCreator" }, new Unusable({ reason: "reconnectNeeded" })).pipe(Effect.flip);
-      assert.deepStrictEqual(reconnect, new LookupFailed({ reason: "reconnectNeeded" }));
-      const silent = yield* look("pinterest", { _tag: "PinterestBoards", cursor: null }, new Unavailable({ code: "synthetic" })).pipe(Effect.flip);
-      assert.deepStrictEqual(silent, new LookupFailed({ reason: "unavailable" }));
+      const reconnect = yield* look(
+        "tiktok",
+        { _tag: "TikTokCreator" },
+        Unusable.make({ reason: "reconnectNeeded" }),
+      ).pipe(Effect.flip);
+      assert.deepStrictEqual(reconnect, LookupFailed.make({ reason: "reconnectNeeded" }));
+      const silent = yield* look(
+        "pinterest",
+        { _tag: "PinterestBoards", cursor: null },
+        Unavailable.make({ code: "synthetic" }),
+      ).pipe(Effect.flip);
+      assert.deepStrictEqual(silent, LookupFailed.make({ reason: "unavailable" }));
     }),
   );
 });
@@ -310,13 +422,28 @@ describe("the public API's lookups", () => {
             { headers: browser(owner), consistency: "strong" },
           )
           .pipe(Effect.orDie);
-        const key = yield* secretOf(owner, workspaceId, ["social-accounts:read", "social-accounts:connect", "post:read", "post:create"]);
+        const key = yield* secretOf(owner, workspaceId, [
+          "social-accounts:read",
+          "social-accounts:connect",
+          "post:read",
+          "post:create",
+        ]);
         const headers = { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin };
         const connect = (platform: string, id: string) =>
           Effect.gen(function* () {
-            const connected = yield* post("/test/connect", headers, { workspaceId, platform, platformAccountId: id, handle: `@${id}` });
-            const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* connected.json).pipe(Effect.orDie);
-            yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(socialAccountId), (state) => state?._tag === "Connected");
+            const connected = yield* post("/test/connect", headers, {
+              workspaceId,
+              platform,
+              platformAccountId: id,
+              handle: `@${id}`,
+            });
+            const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
+              yield* connected.json,
+            ).pipe(Effect.orDie);
+            yield* waitFor(
+              (yield* SocialAccountsInternalApi.Client).Access.get(socialAccountId),
+              (state) => state?._tag === "Connected",
+            );
             return socialAccountId;
           });
         const pinterest = yield* connect("pinterest", "fake-lookups-pinterest");
@@ -324,7 +451,10 @@ describe("the public API's lookups", () => {
         const at = (id: string, rest: string) => `/api/v1/social-accounts/${id}/${rest}`;
 
         // Listed by the account's platform: Pinterest's two, none for Mastodon.
-        const listed = yield* waitFor(get(at(pinterest, "lookups"), headers), (answer) => answer.status === 200);
+        const listed = yield* waitFor(
+          get(at(pinterest, "lookups"), headers),
+          (answer) => answer.status === 200,
+        );
         assert.deepStrictEqual(
           listed.body.items.map((lookup: { name: string }) => lookup.name),
           ["pinterestBoards", "pinterestBoardSections"],
@@ -335,19 +465,34 @@ describe("the public API's lookups", () => {
         const otherName = yield* get(at(pinterest, "lookups/youtubePlaylists"), headers);
         assert.strictEqual(otherName.status, 404);
         assert.strictEqual(otherName.body._tag, "LookupNotFound");
-        const extra = yield* get(at(pinterest, "lookups/pinterestBoards?vanityName=synthetic"), headers);
+        const extra = yield* get(
+          at(pinterest, "lookups/pinterestBoards?vanityName=synthetic"),
+          headers,
+        );
         assert.strictEqual(extra.status, 422);
-        assert.deepStrictEqual([extra.body._tag, extra.body.field], ["LookupInputInvalid", "vanityName"]);
+        assert.deepStrictEqual(
+          [extra.body._tag, extra.body.field],
+          ["LookupInputInvalid", "vanityName"],
+        );
         const missing = yield* get(at(pinterest, "lookups/pinterestBoardSections"), headers);
         assert.deepStrictEqual([missing.status, missing.body.field], [422, "boardId"]);
-        const badBoard = yield* get(at(pinterest, "lookups/pinterestBoardSections?boardId=not-digits"), headers);
+        const badBoard = yield* get(
+          at(pinterest, "lookups/pinterestBoardSections?boardId=not-digits"),
+          headers,
+        );
         assert.strictEqual(badBoard.status, 400);
 
         // The TikTok creator of an account that is not TikTok's, and an account the workspace has not.
         const notTikTok = yield* get(at(mastodon, "tiktok-creator"), headers);
-        assert.deepStrictEqual([notTikTok.status, notTikTok.body._tag], [404, "SocialAccountNotFound"]);
+        assert.deepStrictEqual(
+          [notTikTok.status, notTikTok.body._tag],
+          [404, "SocialAccountNotFound"],
+        );
         const stranger = yield* get(at("social-account-stranger", "lookups"), headers);
-        assert.deepStrictEqual([stranger.status, stranger.body._tag], [404, "SocialAccountNotFound"]);
+        assert.deepStrictEqual(
+          [stranger.status, stranger.body._tag],
+          [404, "SocialAccountNotFound"],
+        );
       }).pipe(Effect.provide(served())),
     120_000,
   );

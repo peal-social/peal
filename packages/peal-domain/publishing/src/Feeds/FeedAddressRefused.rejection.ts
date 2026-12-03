@@ -12,6 +12,7 @@ export class FeedAddressRefused extends Domain.Rejection(
   { reason: Schema.Literals(["credentials", "malformed", "notHttps", "notPublic"]) },
   {
     httpApiStatus: 422,
-    description: "Peal does not read this address: give an HTTPS address of a public host, without credentials.",
+    description:
+      "Peal does not read this address: give an HTTPS address of a public host, without credentials.",
   },
 ) {}

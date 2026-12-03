@@ -11,7 +11,10 @@ import { RuleReply } from "./RuleReply.ts";
 import { Variants } from "./Variant.ts";
 
 /** A member changed a rule's ending or its variants. */
-export class RecyclingChanged extends Domain.Event("RecyclingChanged", { ending: Ending, variants: Variants }) {}
+export class RecyclingChanged extends Domain.Event("RecyclingChanged", {
+  ending: Ending,
+  variants: Variants,
+}) {}
 
 /** Change a rule's ending or its variants. An ended rule changes no more, but by resuming it. */
 export class ChangeRecycling extends Domain.Command(

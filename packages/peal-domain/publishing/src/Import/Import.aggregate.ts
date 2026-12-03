@@ -4,8 +4,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { memberWith } from "peal-domain-shared/Permission";
 import { starterOf } from "../Feeds/Reading.ts";
-import { sha256 } from "../Post/Sha256.ts";
 import { createPosts } from "../Permissions.ts";
+import { sha256 } from "../Post/Sha256.ts";
 import { planOf, type PlannedRow, repeatsWithin } from "./Batch.ts";
 import { ImportId, importIdOf } from "./Import.id.ts";
 import {
@@ -19,7 +19,10 @@ import {
 import { Progress, progressFold } from "./ImportState.ts";
 import { RecordRow, RowRefused, RowSent } from "./RecordRow.command.ts";
 
-export const ImportRecord = Schema.Struct({ progress: Progress, digest: Schema.NullOr(Schema.String) });
+export const ImportRecord = Schema.Struct({
+  progress: Progress,
+  digest: Schema.NullOr(Schema.String),
+});
 export type ImportRecord = typeof ImportRecord.Type;
 
 type Read = Extract<PlannedRow, { readonly _tag: "Read" }>;
@@ -33,12 +36,17 @@ export const admitted = (
   planned: ReturnType<typeof planOf>,
   now: Parameters<typeof repeatsWithin>[1],
 ): Result.Result<ReadonlyArray<Read>, ImportUnreadable | RowsUnreadable | RowsRepeat> => {
-  if (Result.isFailure(planned)) return Result.fail(new ImportUnreadable({ fault: planned.failure }));
+  if (Result.isFailure(planned))
+    return Result.fail(ImportUnreadable.make({ fault: planned.failure }));
   const unreadable = planned.success.filter((row): row is Unreadable => row._tag === "Unreadable");
   if (unreadable.length > 0) {
     return Result.fail(
-      new RowsUnreadable({
-        rows: unreadable.map(({ row, problems, cellCount }) => ({ row, problems: [...problems], cellCount })),
+      RowsUnreadable.make({
+        rows: unreadable.map(({ row, problems, cellCount }) => ({
+          row,
+          problems: [...problems],
+          cellCount,
+        })),
       }),
     );
   }
@@ -49,7 +57,7 @@ export const admitted = (
   );
   if (repeated.length > 0) {
     return Result.fail(
-      new RowsRepeat({
+      RowsRepeat.make({
         rows: repeated.map(({ index, earlier, socialAccountIds }) => ({
           row: read[index]?.row ?? index + 1,
           earlier: read[earlier]?.row ?? earlier + 1,
@@ -73,19 +81,22 @@ export class Import extends Domain.Aggregate(
     state: ImportRecord,
     initial: { progress: { _tag: "Absent" }, digest: null },
     commands: [ImportPosts, RecordRow],
-    keyOf: (command) => (command._tag === "RecordRow" ? command.importId : importIdOf(command.workspaceId, command.importKey)),
+    keyOf: (command) =>
+      command._tag === "RecordRow"
+        ? command.importId
+        : importIdOf(command.workspaceId, command.importKey),
     decide: {
       ImportPosts: Effect.fn(function* (s, cmd, { now }) {
         const actor = yield* memberWith(createPosts, cmd.workspaceId);
         const importId = importIdOf(cmd.workspaceId, cmd.importKey);
         const digest = sha256(cmd.csv);
         if (s.progress._tag === "Accepted") {
-          return s.digest === digest ? [] : yield* new ImportKeyReused({ importId });
+          return s.digest === digest ? [] : yield* ImportKeyReused.make({ importId });
         }
         const rows = admitted(planOf(cmd.workspaceId, cmd.importKey, cmd.csv), now);
         if (Result.isFailure(rows)) return yield* rows.failure;
         return [
-          new ImportAccepted({
+          ImportAccepted.make({
             workspaceId: cmd.workspaceId,
             importKey: cmd.importKey,
             csv: cmd.csv,
@@ -96,25 +107,38 @@ export class Import extends Domain.Aggregate(
         ];
       }),
       RecordRow: (s, cmd) => {
-        if (s.progress._tag !== "Accepted" || s.progress.outcomes.some((each) => each.row === cmd.row)) return [];
+        if (
+          s.progress._tag !== "Accepted" ||
+          s.progress.outcomes.some((each) => each.row === cmd.row)
+        )
+          return [];
         return [
           cmd.rejection === null
-            ? new RowSent({ row: cmd.row, postId: cmd.postId })
-            : new RowRefused({ row: cmd.row, postId: cmd.postId, rejection: cmd.rejection }),
+            ? RowSent.make({ row: cmd.row, postId: cmd.postId })
+            : RowRefused.make({ row: cmd.row, postId: cmd.postId, rejection: cmd.rejection }),
         ];
       },
     },
     evolve: {
-      ImportAccepted: (_, e, { at }) => ({ progress: progressFold.ImportAccepted({ _tag: "Absent" }, e, at), digest: e.digest }),
+      ImportAccepted: (_, e, { at }) => ({
+        progress: progressFold.ImportAccepted({ _tag: "Absent" }, e, at),
+        digest: e.digest,
+      }),
       RowSent: (s, e) => ({ ...s, progress: progressFold.RowSent(s.progress, e) }),
       RowRefused: (s, e) => ({ ...s, progress: progressFold.RowRefused(s.progress, e) }),
     },
     reply: {
       ImportPosts: (s) =>
         s.progress._tag === "Accepted"
-          ? { importId: importIdOf(s.progress.workspaceId, s.progress.importKey), rows: s.progress.rows }
+          ? {
+              importId: importIdOf(s.progress.workspaceId, s.progress.importKey),
+              rows: s.progress.rows,
+            }
           : { importId: ImportId.make(`import-${"0".repeat(32)}`), rows: 0 },
     },
   },
-  { description: "One CSV import of a workspace, by its key: the file taken once, and what became of each row." },
+  {
+    description:
+      "One CSV import of a workspace, by its key: the file taken once, and what became of each row.",
+  },
 ) {}

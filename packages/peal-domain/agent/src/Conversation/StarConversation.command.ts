@@ -9,7 +9,9 @@ import { ConversationNotFound } from "./ConversationNotFound.rejection.ts";
 import { Summary } from "./Summary.ts";
 
 /** A conversation was starred, or not any more. */
-export class ConversationStarred extends Domain.Event("ConversationStarred", { starred: Schema.Boolean }) {}
+export class ConversationStarred extends Domain.Event("ConversationStarred", {
+  starred: Schema.Boolean,
+}) {}
 
 /** Star a conversation, or take its star off. The person alone, in their own session. */
 export class StarConversation extends Domain.Command(
@@ -21,5 +23,8 @@ export class StarConversation extends Domain.Command(
     rejects: [MissingPermission, PersonRequired, ConversationNotFound],
     reply: Summary,
   },
-  { description: "Stars one of your conversations, or takes its star off. Needs assistant:use, in your own session." },
+  {
+    description:
+      "Stars one of your conversations, or takes its star off. Needs assistant:use, in your own session.",
+  },
 ) {}

@@ -6,4 +6,6 @@ import * as Schema from "effect/Schema";
  * a write redirected elsewhere is never read as made, and nothing is sent
  * to the address it names.
  */
-export class Redirected extends Schema.TaggedError<Redirected>()("Redirected", { status: Schema.Number }) {}
+export class Redirected extends Schema.TaggedError<Redirected>()("Redirected", {
+  status: Schema.Number,
+}) {}

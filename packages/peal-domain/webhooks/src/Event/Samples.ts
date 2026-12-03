@@ -1,8 +1,8 @@
 import type * as DateTime from "effect/DateTime";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Payload, SubscribableType } from "./Catalogue.ts";
 
 // Made-up events, one per type a member can test an endpoint with. Their
@@ -15,10 +15,27 @@ const targetId = PostTargetId.make("00000000-0000-4000-8000-000000000003");
 const target = { socialAccountId, platform: "mastodon", targetId };
 const onSocialAccount = { postId, ...target, parts: { count: 1, live: 1 }, round: 1 };
 const socialAccount = { socialAccountId, platform: "mastodon" };
-const comment = { postId, socialAccountId, commentId: "00000000-0000-4000-8000-000000000004", threadId: "00000000-0000-4000-8000-000000000005" };
-const review = { socialAccountId, reviewId: "00000000-0000-4000-8000-000000000006", threadId: "00000000-0000-4000-8000-000000000005" };
-const conversation = { socialAccountId, conversationId: "00000000-0000-4000-8000-000000000007", messageId: "00000000-0000-4000-8000-000000000008" };
-const article = { articleId: "00000000-0000-4000-8000-000000000009", socialAccountId, platform: "wordpress" };
+const comment = {
+  postId,
+  socialAccountId,
+  commentId: "00000000-0000-4000-8000-000000000004",
+  threadId: "00000000-0000-4000-8000-000000000005",
+};
+const review = {
+  socialAccountId,
+  reviewId: "00000000-0000-4000-8000-000000000006",
+  threadId: "00000000-0000-4000-8000-000000000005",
+};
+const conversation = {
+  socialAccountId,
+  conversationId: "00000000-0000-4000-8000-000000000007",
+  messageId: "00000000-0000-4000-8000-000000000008",
+};
+const article = {
+  articleId: "00000000-0000-4000-8000-000000000009",
+  socialAccountId,
+  platform: "wordpress",
+};
 const mediaId = MediaAssetId.make("00000000-0000-4000-8000-00000000000a");
 
 type Of<T extends SubscribableType> = Extract<Payload, { readonly type: T }>;
@@ -42,15 +59,27 @@ const boost =
     }) as Of<T>;
 
 const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> } = {
-  "post.scheduled": (at) => ({ type: "post.scheduled", data: { postId, scheduledAt: at, timeZone: "Europe/Paris", targets: [target] } }),
+  "post.scheduled": (at) => ({
+    type: "post.scheduled",
+    data: { postId, scheduledAt: at, timeZone: "Europe/Paris", targets: [target] },
+  }),
   "post.unscheduled": () => ({ type: "post.unscheduled", data: { postId } }),
   "post.published": (at) => ({
     type: "post.published",
     data: { ...onSocialAccount, permalink: "https://social.example/@peal/1", publishedAt: at },
   }),
-  "post.failed": (at) => ({ type: "post.failed", data: { ...onSocialAccount, failedAt: at, reason: "mediaRejected" } }),
-  "post.unconfirmed": (at) => ({ type: "post.unconfirmed", data: { ...onSocialAccount, attemptedAt: at, reason: "noResponse" } }),
-  "post.cancelled": (at) => ({ type: "post.cancelled", data: { postId, cancelledAt: at, scope: "post", targets: [target] } }),
+  "post.failed": (at) => ({
+    type: "post.failed",
+    data: { ...onSocialAccount, failedAt: at, reason: "mediaRejected" },
+  }),
+  "post.unconfirmed": (at) => ({
+    type: "post.unconfirmed",
+    data: { ...onSocialAccount, attemptedAt: at, reason: "noResponse" },
+  }),
+  "post.cancelled": (at) => ({
+    type: "post.cancelled",
+    data: { postId, cancelledAt: at, scope: "post", targets: [target] },
+  }),
   "post.finished": (at) => ({
     type: "post.finished",
     data: {
@@ -58,35 +87,80 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
       finishedAt: at,
       outcome: "published",
       round: 1,
-      targets: [{ ...target, status: "published", failureReason: null, permalink: "https://social.example/@peal/1" }],
+      targets: [
+        {
+          ...target,
+          status: "published",
+          failureReason: null,
+          permalink: "https://social.example/@peal/1",
+        },
+      ],
     },
   }),
-  "post.unpublished": (at) => ({ type: "post.unpublished", data: { postId, ...target, alreadyGone: false, removedAt: at } }),
-  "post.unpublish_failed": (at) => ({ type: "post.unpublish_failed", data: { postId, ...target, code: "unavailable", failedAt: at } }),
-  "post.edited": (at) => ({ type: "post.edited", data: { postId, ...target, editedAt: at, part: 0 } }),
-  "post.edit_failed": (at) => ({ type: "post.edit_failed", data: { postId, ...target, code: "postGone", failedAt: at, part: 0 } }),
-  "post.approval_requested": (at) => ({ type: "post.approval_requested", data: { postId, scheduledAt: at } }),
+  "post.unpublished": (at) => ({
+    type: "post.unpublished",
+    data: { postId, ...target, alreadyGone: false, removedAt: at },
+  }),
+  "post.unpublish_failed": (at) => ({
+    type: "post.unpublish_failed",
+    data: { postId, ...target, code: "unavailable", failedAt: at },
+  }),
+  "post.edited": (at) => ({
+    type: "post.edited",
+    data: { postId, ...target, editedAt: at, part: 0 },
+  }),
+  "post.edit_failed": (at) => ({
+    type: "post.edit_failed",
+    data: { postId, ...target, code: "postGone", failedAt: at, part: 0 },
+  }),
+  "post.approval_requested": (at) => ({
+    type: "post.approval_requested",
+    data: { postId, scheduledAt: at },
+  }),
   "post.approved": () => ({ type: "post.approved", data: { postId, by: "member", late: false } }),
-  "post.changes_requested": () => ({ type: "post.changes_requested", data: { postId, by: "member" } }),
-  "social_account.connected": () => ({ type: "social_account.connected", data: { ...socialAccount, reconnected: false } }),
-  "social_account.disconnected": () => ({ type: "social_account.disconnected", data: socialAccount }),
-  "social_account.reconnect_needed": () => ({ type: "social_account.reconnect_needed", data: socialAccount }),
+  "post.changes_requested": () => ({
+    type: "post.changes_requested",
+    data: { postId, by: "member" },
+  }),
+  "social_account.connected": () => ({
+    type: "social_account.connected",
+    data: { ...socialAccount, reconnected: false },
+  }),
+  "social_account.disconnected": () => ({
+    type: "social_account.disconnected",
+    data: socialAccount,
+  }),
+  "social_account.reconnect_needed": () => ({
+    type: "social_account.reconnect_needed",
+    data: socialAccount,
+  }),
   "social_account.disabled": () => ({ type: "social_account.disabled", data: socialAccount }),
   "social_account.enabled": () => ({ type: "social_account.enabled", data: socialAccount }),
-  "social_account.expiring": (at) => ({ type: "social_account.expiring", data: { ...socialAccount, expiresAt: at } }),
+  "social_account.expiring": (at) => ({
+    type: "social_account.expiring",
+    data: { ...socialAccount, expiresAt: at },
+  }),
   "media.ready": () => ({ type: "media.ready", data: { mediaId, contentType: "image/png" } }),
   "media.failed": () => ({ type: "media.failed", data: { mediaId, reason: "unreadable" } }),
   "comment.received": (at) => ({ type: "comment.received", data: { ...comment, receivedAt: at } }),
   "comment.replied": (at) => ({
     type: "comment.replied",
-    data: { ...comment, replyId: "00000000-0000-4000-8000-00000000000c", permalink: null, repliedAt: at },
+    data: {
+      ...comment,
+      replyId: "00000000-0000-4000-8000-00000000000c",
+      permalink: null,
+      repliedAt: at,
+    },
   }),
   "review.received": (at) => ({ type: "review.received", data: { ...review, receivedAt: at } }),
   "review.replied": (at) => ({
     type: "review.replied",
     data: { ...review, replyId: "00000000-0000-4000-8000-00000000000c", repliedAt: at },
   }),
-  "message.received": (at) => ({ type: "message.received", data: { ...conversation, receivedAt: at } }),
+  "message.received": (at) => ({
+    type: "message.received",
+    data: { ...conversation, receivedAt: at },
+  }),
   "message.sent": (at) => ({ type: "message.sent", data: { ...conversation, sentAt: at } }),
   "boost.started": boost("boost.started", "active"),
   "boost.paused": boost("boost.paused", "paused"),

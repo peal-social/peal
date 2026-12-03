@@ -2,14 +2,14 @@ import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Dns from "effect/net/Dns";
+import * as NetAddress from "effect/net/NetAddress";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import * as Dns from "effect/net/Dns";
-import * as NetAddress from "effect/net/NetAddress";
+import { publicUrlConfig } from "../PublicUrl.ts";
 import { OutboundRefused } from "./OutboundRefused.ts";
 import { isPublicAddress, literalOf } from "./PublicAddress.ts";
-import { publicUrlConfig } from "../PublicUrl.ts";
 
 /**
  * Where a checked request goes: the address it was checked against, which
@@ -33,12 +33,17 @@ export interface GuardSettings {
 
 // A host name or an address as URL writes it, lowercase: no scheme, port,
 // path or wildcard.
-const hostPattern = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$|^\[[0-9a-f:.]+\]$/u;
+const hostPattern =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$|^\[[0-9a-f:.]+\]$/u;
 
 const AllowedHosts = Schema.String.pipe(
   Schema.decodeTo(
     Schema.Array(
-      Schema.String.check(Schema.isPattern(hostPattern, { expected: "a host name, without a scheme, a port or a wildcard" })),
+      Schema.String.check(
+        Schema.isPattern(hostPattern, {
+          expected: "a host name, without a scheme, a port or a wildcard",
+        }),
+      ),
     ),
     SchemaTransformation.transform({
       decode: (value: string): ReadonlyArray<string> =>
@@ -67,7 +72,8 @@ export const guardSettings = Config.all({
 });
 
 // A host as DNS and TLS read it, with its port: `peal.example.` names `peal.example`.
-const bareHost = (url: URL): string => `${url.hostname.replace(/\.+$/u, "").toLowerCase()}:${url.port}`;
+const bareHost = (url: URL): string =>
+  `${url.hostname.replace(/\.+$/u, "").toLowerCase()}:${url.port}`;
 
 /**
  * Checks an address someone chose (a webhook's receiver, a feed) before
@@ -90,7 +96,8 @@ export class OutboundGuard extends Context.Service<
   }
 >()("Peal/Outbound/OutboundGuard") {}
 
-const familyOf = (address: NetAddress.IpAddress): 4 | 6 => (NetAddress.isIpv6Address(address) ? 6 : 4);
+const familyOf = (address: NetAddress.IpAddress): 4 | 6 =>
+  NetAddress.isIpv6Address(address) ? 6 : 4;
 
 /** The guard with the settings given, resolving names with `Dns`. */
 export const outboundGuard = (settings: GuardSettings) =>
@@ -99,9 +106,12 @@ export const outboundGuard = (settings: GuardSettings) =>
     Effect.gen(function* () {
       const dns = yield* Dns.Dns;
       const own = bareHost(settings.ownOrigin);
-      const refused = (url: URL, reason: OutboundRefused["reason"]) => new OutboundRefused({ host: url.host, reason });
+      const refused = (url: URL, reason: OutboundRefused["reason"]) =>
+        new OutboundRefused({ host: url.host, reason });
 
-      const addressesOf = (url: URL): Effect.Effect<ReadonlyArray<NetAddress.IpAddress>, OutboundRefused> =>
+      const addressesOf = (
+        url: URL,
+      ): Effect.Effect<ReadonlyArray<NetAddress.IpAddress>, OutboundRefused> =>
         Option.match(literalOf(url.hostname), {
           onSome: (address) => Effect.succeed([address]),
           onNone: () =>
@@ -109,7 +119,12 @@ export const outboundGuard = (settings: GuardSettings) =>
               .lookup(url.hostname.replace(/\.+$/u, ""))
               .pipe(
                 Effect.mapError((failure) =>
-                  refused(url, failure.reason === "NotFound" || failure.reason === "BadName" ? "unknownHost" : "lookupFailed"),
+                  refused(
+                    url,
+                    failure.reason === "NotFound" || failure.reason === "BadName"
+                      ? "unknownHost"
+                      : "lookupFailed",
+                  ),
                 ),
               ),
         });
@@ -119,8 +134,11 @@ export const outboundGuard = (settings: GuardSettings) =>
           if (url.protocol !== "https:" || url.port !== "") return yield* refused(url, "notHttps");
           if (bareHost(url) === own) return yield* refused(url, "ownServer");
           const addresses = yield* addressesOf(url);
-          const allowed = settings.allowedHosts.has(url.hostname.replace(/\.+$/u, "").toLowerCase());
-          if (!allowed && !addresses.every(isPublicAddress)) return yield* refused(url, "notPublic");
+          const allowed = settings.allowedHosts.has(
+            url.hostname.replace(/\.+$/u, "").toLowerCase(),
+          );
+          if (!allowed && !addresses.every(isPublicAddress))
+            return yield* refused(url, "notPublic");
           const [first] = addresses;
           if (first === undefined) return yield* refused(url, "unknownHost");
           return { url, address: NetAddress.formatIp(first), family: familyOf(first) };

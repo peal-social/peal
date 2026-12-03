@@ -3,7 +3,6 @@ import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-
 import { monitorsOf } from "./Monitors.ts";
 import { signals, type Signal, type TelemetrySettings } from "./Settings.ts";
 
@@ -81,11 +80,16 @@ export const telegramWebhook = (chat: TelegramChat) => ({
 const customWebhookOf = (chat: TelegramChat) => {
   const webhook = telegramWebhook(chat);
   // SAFETY: see above; the request is sent with the unwrapped strings.
-  return webhook as unknown as { readonly url: string; readonly headers: Record<string, string>; readonly body: string };
+  return webhook as unknown as {
+    readonly url: string;
+    readonly headers: Record<string, string>;
+    readonly body: string;
+  };
 };
 
 /** A monitor's name at Axiom: its title and its stage, as the console lists both stages' together. */
-export const monitorName = (settings: TelemetrySettings, title: string) => `${title} (${settings.stage})`;
+export const monitorName = (settings: TelemetrySettings, title: string) =>
+  `${title} (${settings.stage})`;
 
 /**
  * One stage of the Telemetry stack, from its settings:
@@ -149,7 +153,9 @@ export const telemetry = (settings: TelemetrySettings, destinations: AlertDestin
     if (Option.isSome(destinations.slackWebhook)) {
       const slack = yield* Axiom.Notifier("Slack", {
         name: `peal-${stage}-slack`,
-        properties: { slack: { slackUrl: destinations.slackWebhook.value, messageTemplate: slackMessage } },
+        properties: {
+          slack: { slackUrl: destinations.slackWebhook.value, messageTemplate: slackMessage },
+        },
       });
       notifierIds.push(slack.id);
     }
@@ -196,7 +202,11 @@ export const telemetry = (settings: TelemetrySettings, destinations: AlertDestin
 
     return {
       edgeUrl: settings.edgeUrl,
-      datasets: { traces: datasets.traces.name, logs: datasets.logs.name, metrics: datasets.metrics.name },
+      datasets: {
+        traces: datasets.traces.name,
+        logs: datasets.logs.name,
+        metrics: datasets.metrics.name,
+      },
       ingestToken: ingest.token,
     };
   });

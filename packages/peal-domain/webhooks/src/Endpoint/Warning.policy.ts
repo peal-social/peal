@@ -13,7 +13,10 @@ import { hostOf } from "./Url.ts";
 export class Warning extends Domain.Policy(
   "Warning",
   { from: Endpoint, on: [EndpointDisabled, DeliveriesFailing] },
-  { description: "Tells the members who manage webhooks that an endpoint was turned off or keeps failing." },
+  {
+    description:
+      "Tells the members who manage webhooks that an endpoint was turned off or keeps failing.",
+  },
 ) {}
 
 export const WarningLive = Warning.toLayer(

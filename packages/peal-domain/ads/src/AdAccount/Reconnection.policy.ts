@@ -14,7 +14,10 @@ import { RejectToken } from "./RejectToken.command.ts";
 export class Reconnection extends Domain.Policy(
   "Reconnection",
   { from: Boost, on: [BoostFailed] },
-  { description: "Marks a connection for its person to sign in again when a boost found its token refused." },
+  {
+    description:
+      "Marks a connection for its person to sign in again when a boost found its token refused.",
+  },
 ) {}
 
 export const ReconnectionLive = Reconnection.toLayer(
@@ -28,7 +31,7 @@ export const ReconnectionLive = Reconnection.toLayer(
       if (boost._tag !== "Asked") return;
       const account = yield* accounts.get(boost.order.adAccountId);
       if (account._tag !== "Connected") return;
-      yield* connections.send(new RejectToken({ connectionId: account.connectionId }));
+      yield* connections.send(RejectToken.make({ connectionId: account.connectionId }));
     });
   }),
 );

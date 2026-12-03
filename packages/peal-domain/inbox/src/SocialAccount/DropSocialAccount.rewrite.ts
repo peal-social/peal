@@ -5,5 +5,8 @@ import { SocialAccount } from "./SocialAccount.aggregate.ts";
 export class DropSocialAccount extends Domain.Rewrite(
   "DropSocialAccount",
   { of: SocialAccount, delete: true },
-  { description: "Removes what the inbox kept of a social account: its threads' ids, its automations' ids and its day's count." },
+  {
+    description:
+      "Removes what the inbox kept of a social account: its threads' ids, its automations' ids and its day's count.",
+  },
 ) {}

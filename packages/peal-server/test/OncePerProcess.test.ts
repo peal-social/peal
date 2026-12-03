@@ -13,33 +13,40 @@ import { oncePerProcess } from "../src/Docker/OncePerProcess.ts";
 // the first registration wins, so a second build's classes were never served
 // ("holds no class for …").
 
-class Built extends Context.Service<Built, { readonly id: number }>()("test/OncePerProcess/Built") {}
+class Built extends Context.Service<Built, { readonly id: number }>()(
+  "test/OncePerProcess/Built",
+) {}
 
 describe("oncePerProcess", () => {
-  it.effect("builds the Layer once for every entrypoint that asks for it, and releases it after the last", () =>
-    Effect.gen(function* () {
-      let builds = 0;
-      let releases = 0;
-      const models = Layer.effect(
-        Built,
-        Effect.acquireRelease(
-          Effect.sync(() => Built.of({ id: ++builds })),
-          () => Effect.sync(() => void releases++),
-        ),
-      );
-      const shared = oncePerProcess(models);
-      // Two entrypoints, each built on its own, as the runner's bootstrap builds them.
-      const first = yield* Scope.make();
-      const second = yield* Scope.make();
-      const a = yield* Layer.buildWithScope(Layer.fresh(shared), first);
-      const b = yield* Layer.buildWithScope(Layer.fresh(shared), second);
-      assert.strictEqual(builds, 1);
-      assert.strictEqual(Context.get(a, Built).id, Context.get(b, Built).id);
-      yield* Scope.close(first, Exit.void);
-      assert.strictEqual(releases, 0);
-      yield* Scope.close(second, Exit.void);
-      assert.strictEqual(releases, 1);
-    }),
+  it.effect(
+    "builds the Layer once for every entrypoint that asks for it, and releases it after the last",
+    () =>
+      Effect.gen(function* () {
+        let builds = 0;
+        let releases = 0;
+        const models = Layer.effect(
+          Built,
+          Effect.acquireRelease(
+            Effect.sync(() => Built.of({ id: ++builds })),
+            () =>
+              Effect.sync(() => {
+                releases++;
+              }),
+          ),
+        );
+        const shared = oncePerProcess(models);
+        // Two entrypoints, each built on its own, as the runner's bootstrap builds them.
+        const first = yield* Scope.make();
+        const second = yield* Scope.make();
+        const a = yield* Layer.buildWithScope(Layer.fresh(shared), first);
+        const b = yield* Layer.buildWithScope(Layer.fresh(shared), second);
+        assert.strictEqual(builds, 1);
+        assert.strictEqual(Context.get(a, Built).id, Context.get(b, Built).id);
+        yield* Scope.close(first, Exit.void);
+        assert.strictEqual(releases, 0);
+        yield* Scope.close(second, Exit.void);
+        assert.strictEqual(releases, 1);
+      }),
   );
 });
 

@@ -18,5 +18,8 @@ export class InternalApi extends Domain.Api(
     streams: [],
     queries: ["WorkspacesOf", "Tenancy", "CustomerOf"],
   },
-  { description: "Access as the server's session, sign-in and invitation route reach it, in process." },
+  {
+    description:
+      "Access as the server's session, sign-in and invitation route reach it, in process.",
+  },
 ) {}

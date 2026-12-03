@@ -1,4 +1,4 @@
-import * as BunRuntime from "@effect/platform-bun/BunRuntime";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -36,15 +36,31 @@ export const folderClaim = Effect.gen(function* () {
  */
 const main = Effect.gen(function* () {
   const settings = yield* s3Settings;
-  if (Option.isNone(settings)) return yield* Console.error("PEAL_S3_ENDPOINT is not set: there is no bucket to claim.");
-  const layer = OwnershipLive.pipe(Layer.provideMerge(Layer.mergeAll(s3MarkerStore(settings.value), FolderRecordFromConfig)));
+  if (Option.isNone(settings))
+    return yield* Console.error("PEAL_S3_ENDPOINT is not set: there is no bucket to claim.");
+  const layer = OwnershipLive.pipe(
+    Layer.provideMerge(Layer.mergeAll(s3MarkerStore(settings.value), FolderRecordFromConfig)),
+  );
   yield* Effect.gen(function* () {
     const before = yield* folderClaim;
-    yield* Console.log(JSON.stringify({ marker: Option.getOrNull(before.current), database: Option.getOrNull(before.self), cluster: before.cluster }, null, 2));
-    if (!process.argv.includes("--yes")) return yield* Console.log("Read only. Run again with --yes to write a marker naming this database.");
+    yield* Console.log(
+      JSON.stringify(
+        {
+          marker: Option.getOrNull(before.current),
+          database: Option.getOrNull(before.self),
+          cluster: before.cluster,
+        },
+        null,
+        2,
+      ),
+    );
+    if (!process.argv.includes("--yes"))
+      return yield* Console.log(
+        "Read only. Run again with --yes to write a marker naming this database.",
+      );
     const written = yield* (yield* Ownership).claim;
     yield* Console.log(`The marker now names this database: ${JSON.stringify(written)}`);
   }).pipe(Effect.provide(layer));
 });
 
-if (import.meta.main) BunRuntime.runMain(main);
+if (import.meta.main) NodeRuntime.runMain(main);

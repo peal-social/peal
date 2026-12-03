@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
+import { UserId } from "peal-domain-shared/User.id";
 import { NoticeId } from "../Notice/Notice.id.ts";
 import { EmailId } from "./Email.id.ts";
 
@@ -30,5 +30,8 @@ export class NoticeQueued extends Domain.Event("NoticeQueued", {
 export class QueueNotice extends Domain.Command(
   "QueueNotice",
   { input: { userId: UserId, noticeId: NoticeId }, events: [NoticeQueued] },
-  { description: "Puts a notice in the person's next email, which gathers what comes within a few minutes." },
+  {
+    description:
+      "Puts a notice in the person's next email, which gathers what comes within a few minutes.",
+  },
 ) {}

@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { Roster } from "../Endpoint/Roster.aggregate.ts";
 import { wants } from "../Endpoint/Listing.ts";
+import { Roster } from "../Endpoint/Roster.aggregate.ts";
 import { Event } from "./Event.aggregate.ts";
 import { EventPublished, PublishEvent } from "./PublishEvent.command.ts";
 
@@ -21,7 +21,7 @@ export class Publication extends Domain.Decision(PublishEvent, {
     if (endpointIds.length === 0) return [];
     return [
       event.record(
-        new EventPublished({
+        EventPublished.make({
           workspaceId: cmd.workspaceId,
           occurredAt: cmd.occurredAt,
           resourceId: cmd.resourceId,

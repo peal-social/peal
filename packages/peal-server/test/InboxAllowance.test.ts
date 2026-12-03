@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { InternalApi } from "peal-domain-billing/InternalApi.api";
 import { monthOf } from "peal-domain-billing/Period/Period.id";
 import { Allowance } from "peal-domain-inbox/Comment/Allowance.external";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { MemoryPayments } from "../src/Billing/MemoryPayments.ts";
 import { InboxAllowanceLive } from "../src/Inbox/AllowanceLive.ts";
 import { billingWorld } from "./Billing/support.ts";
@@ -17,7 +17,11 @@ import { billingWorld } from "./Billing/support.ts";
 
 const world = () => {
   const billing = billingWorld(MemoryPayments);
-  return Layer.mergeAll(billing, RuntimeContext.phantom, InboxAllowanceLive.pipe(Layer.provide(billing)));
+  return Layer.mergeAll(
+    billing,
+    RuntimeContext.phantom,
+    InboxAllowanceLive.pipe(Layer.provide(billing)),
+  );
 };
 
 let runs = 0;

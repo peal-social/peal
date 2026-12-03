@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
+import { UserId } from "peal-domain-shared/User.id";
 import { Preferences } from "../Preferences/Preferences.aggregate.ts";
 import { Mailer } from "../Systems/Mailer.external.ts";
 import { Readers, Standing } from "../Systems/Readers.external.ts";
@@ -26,7 +26,8 @@ export const retries: ReadonlyArray<Duration.Duration> = [
 const Attempt = Schema.Literals(["sent", "empty", "deferred", "refused"]);
 
 /** The key the transport keeps for a digest, the same on every try. */
-export const digestKeyOf = (userId: UserId, week: Week): string => `weekly-digest:${userId}:${week}`;
+export const digestKeyOf = (userId: UserId, week: Week): string =>
+  `weekly-digest:${userId}:${week}`;
 
 /**
  * Sends one person's digest of one week:
@@ -62,7 +63,9 @@ export const SendDigestLive = SendDigest.toLayer(
       const record = (outcome: DigestOutcome) =>
         Activity.make({
           name: "record",
-          execute: preferences.send(new RecordDigest({ userId, week, outcome })).pipe(Effect.asVoid),
+          execute: preferences
+            .send(RecordDigest.make({ userId, week, outcome }))
+            .pipe(Effect.asVoid),
         });
 
       for (let attempt = 1; ; attempt++) {
@@ -71,7 +74,8 @@ export const SendDigestLive = SendDigest.toLayer(
           success: Standing,
           execute: readers.find({ userId }),
         });
-        if (standing._tag === "Gone") return yield* record({ _tag: "Skipped", reason: "readerGone" });
+        if (standing._tag === "Gone")
+          return yield* record({ _tag: "Skipped", reason: "readerGone" });
         const choice = yield* Activity.make({
           name: `choice/${attempt}`,
           success: Choice,
@@ -90,18 +94,25 @@ export const SendDigestLive = SendDigest.toLayer(
               week,
               generation: choice.generation,
               idempotencyKey: digestKeyOf(userId, week),
-            }).pipe(
-            Effect.map((answer) => (answer === "Sent" ? ("sent" as const) : ("empty" as const))),
-            Effect.catchTag("Deferred", () => Effect.succeed("deferred" as const)),
-            Effect.catchTag("Refused", () => Effect.succeed("refused" as const)),
-          ),
+            })
+            .pipe(
+              Effect.map((answer) => (answer === "Sent" ? ("sent" as const) : ("empty" as const))),
+              Effect.catchTags({
+                Deferred: () => Effect.succeed("deferred" as const),
+                Refused: () => Effect.succeed("refused" as const),
+              }),
+            ),
         });
         if (tried === "sent") return yield* record({ _tag: "Sent" });
         if (tried === "empty") return yield* record({ _tag: "Skipped", reason: "nothingToTell" });
         if (tried === "refused") return yield* record({ _tag: "Failed", reason: "refused" });
         const wait = retries[attempt - 1];
         if (wait === undefined) return yield* record({ _tag: "Failed", reason: "gaveUp" });
-        yield* DurableClock.sleep({ name: `retry/${attempt}`, duration: wait, inMemoryThreshold: Duration.zero });
+        yield* DurableClock.sleep({
+          name: `retry/${attempt}`,
+          duration: wait,
+          inMemoryThreshold: Duration.zero,
+        });
       }
     });
   }),

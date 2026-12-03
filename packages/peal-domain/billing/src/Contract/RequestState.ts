@@ -1,7 +1,15 @@
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PaidPlan } from "../Plan.ts";
-import { Credit, Ending, Money, Refusal, RequestChannel, RequestKind, StaffReasonForRequest } from "./Request.ts";
+import {
+  Credit,
+  Ending,
+  Money,
+  Refusal,
+  RequestChannel,
+  RequestKind,
+  StaffReasonForRequest,
+} from "./Request.ts";
 import { Sender } from "./Sender.ts";
 
 /**
@@ -90,7 +98,10 @@ export const initialRequest: RequestState = {
 
 /** Whether staff may still apply or close it: it waits, and nothing is being carried out. */
 export const waitsForStaff = (s: RequestState): boolean =>
-  s.phase === "awaitingConfirmation" || s.phase === "leftToStaff" || (s.phase === "received" && s.channel === "form");
+  s.phase === "awaitingConfirmation" ||
+  s.phase === "leftToStaff" ||
+  (s.phase === "received" && s.channel === "form");
 
 /** Whether it waits for its decision: a member's, received; or a form's, tied to its contract. */
-export const decidable = (s: RequestState): boolean => s.customerId !== null && (s.phase === "received" || s.phase === "tied");
+export const decidable = (s: RequestState): boolean =>
+  s.customerId !== null && (s.phase === "received" || s.phase === "tied");

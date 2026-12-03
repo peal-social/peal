@@ -11,8 +11,8 @@ import { Event } from "../Event/Event.aggregate.ts";
 import { Secrets } from "../Secrets.external.ts";
 import { DropEndpoint } from "./DropEndpoint.rewrite.ts";
 import { DropRoster } from "./DropRoster.rewrite.ts";
-import { EndpointId } from "./Endpoint.id.ts";
 import { Endpoint } from "./Endpoint.aggregate.ts";
+import { EndpointId } from "./Endpoint.id.ts";
 import { Roster } from "./Roster.aggregate.ts";
 
 /**
@@ -48,7 +48,7 @@ export const EraseLive = Erase.toLayer(
         yield* Activity.make({
           name: `endpoint/${endpointId}`,
           execute: Effect.gen(function* () {
-            yield* endpoints.rewritten(yield* endpoints.rewrite(endpointId, new DropEndpoint()));
+            yield* endpoints.rewritten(yield* endpoints.rewrite(endpointId, DropEndpoint.make()));
             yield* secrets.discard({ endpointId });
           }).pipe(Effect.orDie),
         });
@@ -58,17 +58,17 @@ export const EraseLive = Erase.toLayer(
         execute: Effect.gen(function* () {
           const all = yield* index.ofWorkspace(key);
           for (const eventId of new Set(all.map((one) => one.eventId))) {
-            yield* events.rewritten(yield* events.rewrite(eventId, new DropEvent()));
+            yield* events.rewritten(yield* events.rewrite(eventId, DropEvent.make()));
           }
           for (const { deliveryId } of all) {
-            yield* deliveries.rewritten(yield* deliveries.rewrite(deliveryId, new DropDelivery()));
+            yield* deliveries.rewritten(yield* deliveries.rewrite(deliveryId, DropDelivery.make()));
           }
         }).pipe(Effect.orDie),
       });
       yield* Activity.make({
         name: "roster",
         execute: Effect.gen(function* () {
-          yield* rosters.rewritten(yield* rosters.rewrite(key, new DropRoster()));
+          yield* rosters.rewritten(yield* rosters.rewrite(key, DropRoster.make()));
         }).pipe(Effect.orDie),
       });
     });

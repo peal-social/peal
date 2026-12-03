@@ -38,7 +38,8 @@ export class MakingRefused extends Data.TaggedError("MakingRefused")<{
   readonly refusal: { readonly _tag: string } & Readonly<Record<string, unknown>>;
 }> {}
 
-const refuse = (status: number, refusal: MakingRefused["refusal"]) => new MakingRefused({ status, refusal });
+const refuse = (status: number, refusal: MakingRefused["refusal"]) =>
+  new MakingRefused({ status, refusal });
 
 /** The status a rejection of `OpenRequest` is answered with. */
 const openStatus: Readonly<Record<string, number>> = {
@@ -84,7 +85,11 @@ export class Making extends Context.Service<
     ) => Effect.Effect<{ readonly assetId: MediaAssetId }, MakingRefused>;
     readonly transcript: (
       actor: Actor,
-      ask: { readonly requestId: string; readonly assetId: MediaAssetId; readonly saveAsDescription: boolean },
+      ask: {
+        readonly requestId: string;
+        readonly assetId: MediaAssetId;
+        readonly saveAsDescription: boolean;
+      },
     ) => Effect.Effect<TranscriptAnswer, MakingRefused>;
   }
 >()("Peal/Assistant/Making") {}
@@ -95,21 +100,36 @@ type Ended<A> =
   | { readonly _tag: "Refused"; readonly outcome: Outcome; readonly refused: MakingRefused };
 
 const made = <A>(value: A): Ended<A> => ({ _tag: "Made", value });
-const stopped = <A>(outcome: Outcome, refused: MakingRefused): Ended<A> => ({ _tag: "Refused", outcome, refused });
+const stopped = <A>(outcome: Outcome, refused: MakingRefused): Ended<A> => ({
+  _tag: "Refused",
+  outcome,
+  refused,
+});
 
 /** How a provider's failure closes its request: given back when it never ran the request, counted otherwise. */
 const outcomeOf = (reason: MakeFailed["reason"]): Outcome =>
-  reason === "unreachable" || reason === "addressRefused" || reason === "notOffered" ? "unreachable" : "failed";
+  reason === "unreachable" || reason === "addressRefused" || reason === "notOffered"
+    ? "unreachable"
+    : "failed";
 
 /** How a file the library would not keep closes its request: given back when the library refused room, counted otherwise. */
-const fileOutcomeOf = (failure: FileFailure): Outcome => (failure === "unusableAnswer" ? "failed" : "unreachable");
+const fileOutcomeOf = (failure: FileFailure): Outcome =>
+  failure === "unusableAnswer" ? "failed" : "unreachable";
 
-const fileStatus = (failure: FileFailure) => (failure === "storageFull" ? 413 : failure === "mediaUnavailable" ? 404 : 502);
+const fileStatus = (failure: FileFailure) =>
+  failure === "storageFull" ? 413 : failure === "mediaUnavailable" ? 404 : 502;
 
 const providerFailed = <A>(failure: MakeFailed): Ended<A> =>
-  stopped(outcomeOf(failure.reason), refuse(failure.reason === "notOffered" ? 409 : 502, { _tag: "MakingFailed", reason: failure.reason }));
+  stopped(
+    outcomeOf(failure.reason),
+    refuse(failure.reason === "notOffered" ? 409 : 502, {
+      _tag: "MakingFailed",
+      reason: failure.reason,
+    }),
+  );
 
-const notOffered = <A>(): Ended<A> => stopped("unreachable", refuse(409, { _tag: "MakingFailed", reason: "notOffered" }));
+const notOffered = <A>(): Ended<A> =>
+  stopped("unreachable", refuse(409, { _tag: "MakingFailed", reason: "notOffered" }));
 
 /** The service over the assistant's internal client (called in process, its actor named per call). */
 const MakingOverClient = Layer.effect(
@@ -134,7 +154,7 @@ const MakingOverClient = Layer.effect(
     ) =>
       Effect.gen(function* () {
         const id = RequestId.make(requestId);
-        const headers = actingAs(actor);
+        const headers = yield* actingAs(actor);
         const ask = (poolId: WorkspaceId, day: CalendarDay) =>
           assistant.OpenRequest(
             { requestId: id, workspaceId, poolId, day, use },
@@ -161,8 +181,18 @@ const MakingOverClient = Layer.effect(
               ? models.image
               : Option.none()
             : Option.map(
-                yield* keys.open(workspaceId, source.provider, source.address, source.keyGeneration),
-                (key): Endpoint => ({ provider: source.provider, address: source.address, model: source.model, key }),
+                yield* keys.open(
+                  workspaceId,
+                  source.provider,
+                  source.address,
+                  source.keyGeneration,
+                ),
+                (key): Endpoint => ({
+                  provider: source.provider,
+                  address: source.address,
+                  model: source.model,
+                  key,
+                }),
               );
         if (Option.isNone(endpoint)) {
           yield* close("unreachable");
@@ -194,14 +224,16 @@ const MakingOverClient = Layer.effect(
       making.pipe(
         Effect.mapError((failure) => providerFailed<{ readonly assetId: MediaAssetId }>(failure)),
         Effect.flatMap((file) =>
-          files.keep(actor, file, fileName).pipe(
-            Effect.mapError((failure) =>
-              stopped<{ readonly assetId: MediaAssetId }>(
-                fileOutcomeOf(failure),
-                refuse(fileStatus(failure), { _tag: "MakingFailed", reason: failure }),
+          files
+            .keep(actor, file, fileName)
+            .pipe(
+              Effect.mapError((failure) =>
+                stopped<{ readonly assetId: MediaAssetId }>(
+                  fileOutcomeOf(failure),
+                  refuse(fileStatus(failure), { _tag: "MakingFailed", reason: failure }),
+                ),
               ),
             ),
-          ),
         ),
         Effect.match({ onSuccess: (assetId) => made({ assetId }), onFailure: (ended) => ended }),
       );
@@ -210,12 +242,17 @@ const MakingOverClient = Layer.effect(
       image: (actor, { requestId, prompt, aspect }) =>
         Effect.gen(function* () {
           const problem = problemOfImage(prompt);
-          if (problem !== undefined) return yield* refuse(422, { _tag: "AskRejected", reason: problem });
+          if (problem !== undefined)
+            return yield* refuse(422, { _tag: "AskRejected", reason: problem });
           const workspaceId = yield* memberIn(actor, "media:upload");
           return yield* counted(actor, workspaceId, requestId, "image", (endpoint, source) =>
             kept(
               actor,
-              makers.draw(endpoint, { prompt: prompt.trim(), aspect }, { direct: source._tag === "Server" }),
+              makers.draw(
+                endpoint,
+                { prompt: prompt.trim(), aspect },
+                { direct: source._tag === "Server" },
+              ),
               "image",
             ),
           );
@@ -223,14 +260,19 @@ const MakingOverClient = Layer.effect(
       voiceOver: (actor, { requestId, text, voice }) =>
         Effect.gen(function* () {
           const problem = problemOfVoiceOver(text, null, "openai");
-          if (problem !== undefined) return yield* refuse(422, { _tag: "AskRejected", reason: problem });
+          if (problem !== undefined)
+            return yield* refuse(422, { _tag: "AskRejected", reason: problem });
           const workspaceId = yield* memberIn(actor, "media:upload");
           return yield* counted(actor, workspaceId, requestId, "speech", (endpoint) => {
-            if (!speechAdapters.has(endpoint.provider)) return Effect.succeed(notOffered<{ readonly assetId: MediaAssetId }>());
+            if (!speechAdapters.has(endpoint.provider))
+              return Effect.succeed(notOffered<{ readonly assetId: MediaAssetId }>());
             const voiced = problemOfVoiceOver(text, voice, endpoint.provider);
             if (voiced !== undefined) {
               return Effect.succeed(
-                stopped<{ readonly assetId: MediaAssetId }>("unreachable", refuse(422, { _tag: "AskRejected", reason: voiced })),
+                stopped<{ readonly assetId: MediaAssetId }>(
+                  "unreachable",
+                  refuse(422, { _tag: "AskRejected", reason: voiced }),
+                ),
               );
             }
             return kept(actor, makers.speak(endpoint, { text: text.trim(), voice }), "voice-over");
@@ -242,23 +284,52 @@ const MakingOverClient = Layer.effect(
           if (saveAsDescription) yield* memberIn(actor, "media:upload");
           const file = yield* files
             .ready(actor, assetId)
-            .pipe(Effect.mapError((failure) => refuse(fileStatus(failure), { _tag: "MediaNotFound", assetId })));
-          if ((file.kind !== "audio" && file.kind !== "video") || file.byteSize > maxTranscriptionBytes) {
+            .pipe(
+              Effect.mapError((failure) =>
+                refuse(fileStatus(failure), { _tag: "MediaNotFound", assetId }),
+              ),
+            );
+          if (
+            (file.kind !== "audio" && file.kind !== "video") ||
+            file.byteSize > maxTranscriptionBytes
+          ) {
             return yield* refuse(422, { _tag: "NotTranscribable", assetId });
           }
-          const transcript = yield* counted<Transcript>(actor, workspaceId, requestId, "transcription", (endpoint) =>
-            Effect.gen(function* () {
-              if (!transcriptionAdapters.has(endpoint.provider)) return notOffered<Transcript>();
-              const bytes = yield* files.read(actor, file, maxTranscriptionBytes).pipe(Effect.option);
-              if (Option.isNone(bytes)) return stopped<Transcript>("unreachable", refuse(404, { _tag: "MediaNotFound", assetId }));
-              return yield* makers
-                .transcribe(endpoint, { bytes: bytes.value, contentType: file.contentType })
-                .pipe(Effect.match({ onSuccess: (value) => made(value), onFailure: (failure) => providerFailed<Transcript>(failure) }));
-            }),
+          const transcript = yield* counted<Transcript>(
+            actor,
+            workspaceId,
+            requestId,
+            "transcription",
+            (endpoint) =>
+              Effect.gen(function* () {
+                if (!transcriptionAdapters.has(endpoint.provider)) return notOffered<Transcript>();
+                const bytes = yield* files
+                  .read(actor, file, maxTranscriptionBytes)
+                  .pipe(Effect.option);
+                if (Option.isNone(bytes))
+                  return stopped<Transcript>(
+                    "unreachable",
+                    refuse(404, { _tag: "MediaNotFound", assetId }),
+                  );
+                return yield* makers
+                  .transcribe(endpoint, { bytes: bytes.value, contentType: file.contentType })
+                  .pipe(
+                    Effect.match({
+                      onSuccess: (value) => made(value),
+                      onFailure: (failure) => providerFailed<Transcript>(failure),
+                    }),
+                  );
+              }),
           );
           const save = keptAsDescription(saveAsDescription, transcript.text);
-          const descriptionSaved = save ? yield* files.describe(actor, assetId, transcript.text.trim()) : false;
-          return { text: transcript.text, language: transcript.language, descriptionSaved } satisfies TranscriptAnswer;
+          const descriptionSaved = save
+            ? yield* files.describe(actor, assetId, transcript.text.trim())
+            : false;
+          return {
+            text: transcript.text,
+            language: transcript.language,
+            descriptionSaved,
+          } satisfies TranscriptAnswer;
         }),
     });
   }),

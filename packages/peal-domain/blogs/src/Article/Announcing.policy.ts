@@ -12,7 +12,10 @@ import { Article } from "./Article.aggregate.ts";
 export class Announcing extends Domain.Policy(
   "Announcing",
   { from: Article, on: [ArticleSettled] },
-  { description: "Tells the workspace's webhook endpoints that an article went out on its website, or failed." },
+  {
+    description:
+      "Tells the workspace's webhook endpoints that an article went out on its website, or failed.",
+  },
 ) {}
 
 export const AnnouncingLive = Announcing.toLayer(

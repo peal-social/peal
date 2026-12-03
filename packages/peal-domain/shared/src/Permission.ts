@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
+import { isInPerson } from "./Credential.ts";
 import { CurrentActor } from "./CurrentActor.context.ts";
 import { MissingPermission } from "./MissingPermission.rejection.ts";
-import { isInPerson } from "./Credential.ts";
 import { NotSignedIn } from "./NotSignedIn.rejection.ts";
 import { PersonRequired } from "./PersonRequired.rejection.ts";
 import { StaffOnly } from "./StaffOnly.rejection.ts";
@@ -25,7 +25,7 @@ export const memberWith = Effect.fn(function* (permission: Permission, workspace
     (workspaceId !== undefined && actor.workspaceId !== workspaceId) ||
     !actor.permissions.includes(permission)
   ) {
-    return yield* new MissingPermission({ permission });
+    return yield* MissingPermission.make({ permission });
   }
   return actor;
 });
@@ -35,9 +35,12 @@ export const memberWith = Effect.fn(function* (permission: Permission, workspace
  * their own session (`isInPerson`): PersonRequired for an API key, an
  * application or staff acting as them.
  */
-export const memberInPerson = Effect.fn(function* (permission: Permission, workspaceId?: WorkspaceId) {
+export const memberInPerson = Effect.fn(function* (
+  permission: Permission,
+  workspaceId?: WorkspaceId,
+) {
   const actor = yield* memberWith(permission, workspaceId);
-  if (actor._tag !== "Member" || !isInPerson(actor.via)) return yield* new PersonRequired();
+  if (actor._tag !== "Member" || !isInPerson(actor.via)) return yield* PersonRequired.make();
   return actor;
 });
 
@@ -48,13 +51,14 @@ export const memberInPerson = Effect.fn(function* (permission: Permission, works
  */
 export const signedIn = Effect.fn(function* () {
   const actor = yield* CurrentActor;
-  if (actor._tag === "Member" || actor._tag === "Person") return { userId: actor.userId, via: actor.via };
-  return yield* new NotSignedIn();
+  if (actor._tag === "Member" || actor._tag === "Person")
+    return { userId: actor.userId, via: actor.via };
+  return yield* NotSignedIn.make();
 });
 
 /** The current actor, when it is one of the server's staff; StaffOnly otherwise. */
 export const staffOnly = Effect.fn(function* () {
   const actor = yield* CurrentActor;
-  if (actor._tag !== "Staff") return yield* new StaffOnly();
+  if (actor._tag !== "Staff") return yield* StaffOnly.make();
   return actor;
 });

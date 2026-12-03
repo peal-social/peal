@@ -32,9 +32,13 @@ export const messagesPutOffFor = Duration.minutes(30);
 export const conversationsKeptForDays = 30;
 
 /** How often a social account's messages are read: every 20 minutes while one came in the last day, hourly otherwise. */
-export const mailboxIntervalOf = (lastMessageAt: DateTime.Utc | null, now: DateTime.Utc): Duration.Duration =>
+export const mailboxIntervalOf = (
+  lastMessageAt: DateTime.Utc | null,
+  now: DateTime.Utc,
+): Duration.Duration =>
   lastMessageAt !== null &&
-  DateTime.toEpochMillis(now) - DateTime.toEpochMillis(lastMessageAt) < Duration.toMillis(Duration.days(1))
+  DateTime.toEpochMillis(now) - DateTime.toEpochMillis(lastMessageAt) <
+    Duration.toMillis(Duration.days(1))
     ? Duration.minutes(20)
     : Duration.hours(1);
 

@@ -35,7 +35,10 @@ export class Lost extends Schema.TaggedError<Lost>()("Lost", {}) {}
 export class Gate extends Context.Service<
   Gate,
   {
-    readonly serial: <A, E, R>(account: NetworkAccountId, call: Effect.Effect<A, E, R>) => Effect.Effect<A, E | NotTaken | Lost, R>;
+    readonly serial: <A, E, R>(
+      account: NetworkAccountId,
+      call: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E | NotTaken | Lost, R>;
   }
 >()("Peal/Ads/Gate") {}
 

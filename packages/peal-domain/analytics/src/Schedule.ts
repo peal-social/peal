@@ -52,7 +52,8 @@ export const postMinuteOf = (socialAccountId: string): number => {
 };
 
 /** The minute past each hour a social account is refreshed on: half an hour off its posts'. */
-export const socialAccountMinuteOf = (socialAccountId: string): number => postMinuteOf(socialAccountId) + 30;
+export const socialAccountMinuteOf = (socialAccountId: string): number =>
+  postMinuteOf(socialAccountId) + 30;
 
 /** The first instant at or after `instant` that falls on `minuteOfHour`, to the second. */
 export const slotAtOrAfter = (instant: DateTime.Utc, minuteOfHour: number): DateTime.Utc => {
@@ -65,11 +66,14 @@ const plus = (instant: DateTime.Utc, millis: number): DateTime.Utc =>
   DateTime.makeUnsafe(DateTime.toEpochMillis(instant) + millis);
 
 /** The end of a post's window: no refresh is due after it. */
-export const windowEnd = (publishedAt: DateTime.Utc): DateTime.Utc => plus(publishedAt, refreshedFor);
+export const windowEnd = (publishedAt: DateTime.Utc): DateTime.Utc =>
+  plus(publishedAt, refreshedFor);
 
 /** A post's first refresh: its social account's first slot once it went live, which gives the metrics it started from. */
-export const firstPostRefresh = (publishedAt: DateTime.Utc, socialAccountId: string): DateTime.Utc =>
-  slotAtOrAfter(publishedAt, postMinuteOf(socialAccountId));
+export const firstPostRefresh = (
+  publishedAt: DateTime.Utc,
+  socialAccountId: string,
+): DateTime.Utc => slotAtOrAfter(publishedAt, postMinuteOf(socialAccountId));
 
 /**
  * When a post is refreshed next, after the refresh due at `due` took its
@@ -83,11 +87,14 @@ export const nextPostRefresh = (
   due: DateTime.Utc,
   socialAccountId: string,
 ): DateTime.Utc | null => {
-  const end = DateTime.toEpochMillis(windowEnd(publishedAt));
+  const end = publishedAt.pipe(windowEnd, DateTime.toEpochMillis);
   const at = DateTime.toEpochMillis(due);
   if (at >= end) return null;
   const step = at - DateTime.toEpochMillis(publishedAt) < hourlyFor ? hour : day;
-  return slotAtOrAfter(DateTime.makeUnsafe(Math.min(at + step, end)), postMinuteOf(socialAccountId));
+  return slotAtOrAfter(
+    DateTime.makeUnsafe(Math.min(at + step, end)),
+    postMinuteOf(socialAccountId),
+  );
 };
 
 /** A put-off refresh's next try: the social account's next slot. */
@@ -95,11 +102,13 @@ export const putOff = (due: DateTime.Utc): DateTime.Utc => plus(due, putOffFor);
 
 /** Whether a post's refresh due at `due` comes so late past its window that the post is no longer tried. */
 export const isOverdue = (publishedAt: DateTime.Utc, due: DateTime.Utc): boolean =>
-  DateTime.toEpochMillis(due) >= DateTime.toEpochMillis(windowEnd(publishedAt)) + overdueAfter;
+  DateTime.toEpochMillis(due) >= publishedAt.pipe(windowEnd, DateTime.toEpochMillis) + overdueAfter;
 
 /** A social account's first refresh: its first slot once it is tracked. */
-export const firstSocialAccountRefresh = (trackedAt: DateTime.Utc, socialAccountId: string): DateTime.Utc =>
-  slotAtOrAfter(trackedAt, socialAccountMinuteOf(socialAccountId));
+export const firstSocialAccountRefresh = (
+  trackedAt: DateTime.Utc,
+  socialAccountId: string,
+): DateTime.Utc => slotAtOrAfter(trackedAt, socialAccountMinuteOf(socialAccountId));
 
 /** When a social account is refreshed next, after its turn due at `due` ended as `result` says. */
 export const nextSocialAccountRefresh = (

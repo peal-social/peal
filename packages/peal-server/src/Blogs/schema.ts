@@ -24,7 +24,11 @@ export const articles = blogsSchema.table(
   },
   (table) => [
     // A workspace's articles, newest first, paged by (created_at, article_id).
-    index("articles_workspace_newest").on(table.workspaceId, table.createdAt.desc(), table.articleId.desc()),
+    index("articles_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.articleId.desc(),
+    ),
   ],
 );
 
@@ -35,7 +39,10 @@ export const articleFiles = blogsSchema.table(
     articleId: text("article_id").notNull(),
     assetId: text("asset_id").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.articleId, table.assetId] }), index("article_files_asset").on(table.assetId)],
+  (table) => [
+    primaryKey({ columns: [table.articleId, table.assetId] }),
+    index("article_files_asset").on(table.assetId),
+  ],
 );
 
 /** The files each website took, by social account: the site's id for each, and its address there. */

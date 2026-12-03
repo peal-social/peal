@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PlatformName } from "../Rules/PlatformName.ts";
 import { NameInUse, NameTaken } from "../Saved/Name.aggregate.ts";
@@ -38,10 +38,18 @@ export type Scope = typeof Scope.Type;
 
 /** What a scope is compared by: a scope has one default signature at most. */
 export const scopeKeyOf = (scope: Scope): string =>
-  scope._tag === "platform" ? `platform:${scope.platform}` : scope._tag === "socialAccount" ? `social-account:${scope.socialAccountId}` : "workspace";
+  scope._tag === "platform"
+    ? `platform:${scope.platform}`
+    : scope._tag === "socialAccount"
+      ? `social-account:${scope.socialAccountId}`
+      : "workspace";
 
 /** What a member writes of a signature. */
-export const SignatureDetails = { name: nameOf(maxSignatureNameLength), text: SignatureText, scope: Scope };
+export const SignatureDetails = {
+  name: nameOf(maxSignatureNameLength),
+  text: SignatureText,
+  scope: Scope,
+};
 
 /** Another signature already has this id. */
 export class SignatureExists extends Domain.Rejection(
@@ -51,7 +59,10 @@ export class SignatureExists extends Domain.Rejection(
 ) {}
 
 /** A member saved a signature: a block of text to end posts with (a sign-off, a disclosure, hashtags). */
-export class SignatureCreated extends Domain.Event("SignatureCreated", { workspaceId: WorkspaceId, ...SignatureDetails }) {}
+export class SignatureCreated extends Domain.Event("SignatureCreated", {
+  workspaceId: WorkspaceId,
+  ...SignatureDetails,
+}) {}
 
 /**
  * Save a signature, under a name no other signature of the workspace has.
@@ -62,7 +73,12 @@ export class CreateSignature extends Domain.Command(
   "CreateSignature",
   {
     middleware: [Session, Audited],
-    input: { signatureId: SignatureId, workspaceId: WorkspaceId, isDefault: Schema.Boolean, ...SignatureDetails },
+    input: {
+      signatureId: SignatureId,
+      workspaceId: WorkspaceId,
+      isDefault: Schema.Boolean,
+      ...SignatureDetails,
+    },
     events: [SignatureCreated, NameTaken, Shelved, DefaultSignatureChosen],
     rejects: [MissingPermission, NameInUse, LimitReached, SignatureExists],
     reply: { name: Schema.String },

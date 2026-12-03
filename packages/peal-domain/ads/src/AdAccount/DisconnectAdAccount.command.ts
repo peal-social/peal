@@ -13,7 +13,9 @@ import { AdAccountNotFound } from "./AdAccountNotFound.rejection.ts";
  * committed stay, counted by the network's account: connecting it again
  * resets nothing.
  */
-export class AdAccountDisconnected extends Domain.Event("AdAccountDisconnected", { workspaceId: WorkspaceId }) {}
+export class AdAccountDisconnected extends Domain.Event("AdAccountDisconnected", {
+  workspaceId: WorkspaceId,
+}) {}
 
 /**
  * Disconnect an ad account from the workspace. Refused while a boost of the

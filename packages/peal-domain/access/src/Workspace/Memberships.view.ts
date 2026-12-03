@@ -29,11 +29,15 @@ export class Memberships extends Domain.View(
     state: Schema.Struct({ workspaces: Schema.Record(Schema.String, Role) }),
     initial: { workspaces: {} },
     evolve: {
-      WorkspaceCreated: (v, _, { source }) => ({ workspaces: { ...v.workspaces, [source.id]: "owner" as const } }),
+      WorkspaceCreated: (v, _, { source }) => ({
+        workspaces: { ...v.workspaces, [source.id]: "owner" as const },
+      }),
       MemberAdded: (v, e, { source }) => ({ workspaces: { ...v.workspaces, [source.id]: e.role } }),
       RoleChanged: (v, e, { source }) => ({ workspaces: { ...v.workspaces, [source.id]: e.role } }),
       MemberRemoved: (v, _, { source }) => ({ workspaces: without(v.workspaces, source.id) }),
-      InvitationAccepted: (v, e, { source }) => ({ workspaces: { ...v.workspaces, [source.id]: e.role } }),
+      InvitationAccepted: (v, e, { source }) => ({
+        workspaces: { ...v.workspaces, [source.id]: e.role },
+      }),
     },
   },
   { description: "One person's workspaces, each with their role." },

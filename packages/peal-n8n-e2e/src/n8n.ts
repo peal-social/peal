@@ -435,9 +435,9 @@ const installPackage = (): void => {
 
   say(`Packed ${packed}`);
 
-  // The container runs as n8n's own user, whose uid is not the runner's
-  // on Linux: mkdtemp's folder (0700) would keep the tarball from it. It
-  // holds the public package only.
+  // The container extracts it as n8n's own user, not this one: mkdtemp's
+  // folder is 0700, which Linux keeps across the mount (Docker Desktop
+  // hides it), so the folder and the tarball are made readable to all.
   chmodSync(scratch, 0o755);
   chmodSync(path.join(scratch, packed), 0o644);
 

@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId } from "peal-domain-shared/User.id";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
+import { UserId } from "peal-domain-shared/User.id";
 import { fnv1a } from "../Hash.ts";
 import { readerPermissionOf } from "../Notice/Audience.ts";
 import { Notice } from "../Notice/Notice.aggregate.ts";
@@ -73,7 +73,10 @@ export const idempotencyKeyOf = (emailId: EmailId, noticeIds: ReadonlyArray<stri
 export class SendEmail extends Domain.Saga(
   "SendEmail",
   { key: EmailId, input: { userId: UserId, noticeIds: Schema.Array(NoticeId) } },
-  { description: "Sends one email of notices to one person, rechecking each notice and choice at every try." },
+  {
+    description:
+      "Sends one email of notices to one person, rechecking each notice and choice at every try.",
+  },
 ) {}
 
 export const SendEmailLive = SendEmail.toLayer(
@@ -120,14 +123,20 @@ export const SendEmailLive = SendEmail.toLayer(
       const record = (outcome: EmailOutcome) =>
         Activity.make({
           name: "record",
-          execute: outboxes.send(new RecordEmail({ userId, emailId: key, outcome })).pipe(Effect.asVoid),
+          execute: outboxes
+            .send(RecordEmail.make({ userId, emailId: key, outcome }))
+            .pipe(Effect.asVoid),
         });
 
       // What earlier tries had the transport take, from their journaled answers: never told again.
       const told: Array<NoticeId> = [];
       const notTold = (noticeId: NoticeId) => !told.includes(noticeId);
       for (let attempt = 1; ; attempt++) {
-        const plan = yield* Activity.make({ name: `check/${attempt}`, success: Plan, execute: check(userId, noticeIds) });
+        const plan = yield* Activity.make({
+          name: `check/${attempt}`,
+          success: Plan,
+          execute: check(userId, noticeIds),
+        });
         const rest = plan.wanted.filter((wanted) => notTold(wanted.noticeId));
         const skipped = plan.skipped.filter(notTold);
         if (rest.length === 0) {
@@ -143,7 +152,11 @@ export const SendEmailLive = SendEmail.toLayer(
           execute: readers.find({ userId }),
         });
         if (standing._tag === "Gone") {
-          return yield* record({ _tag: "Skipped", reason: "readerGone", skipped: noticeIds.filter(notTold) });
+          return yield* record({
+            _tag: "Skipped",
+            reason: "readerGone",
+            skipped: noticeIds.filter(notTold),
+          });
         }
         const tried = yield* Activity.make({
           name: `send/${attempt}`,
@@ -161,19 +174,30 @@ export const SendEmailLive = SendEmail.toLayer(
             })
             .pipe(
               Effect.as<Attempt>("sent"),
-              Effect.catchTag("Deferred", () => Effect.succeed<Attempt>("deferred")),
-              Effect.catchTag("Refused", () => Effect.succeed<Attempt>("refused")),
-              Effect.catchTag("PartlySent", (partly) => Effect.succeed<Attempt>({ _tag: "Partly", sent: partly.sent })),
+              Effect.catchTags({
+                Deferred: () => Effect.succeed<Attempt>("deferred"),
+                Refused: () => Effect.succeed<Attempt>("refused"),
+                PartlySent: (partly) =>
+                  Effect.succeed<Attempt>({ _tag: "Partly", sent: partly.sent }),
+              }),
             ),
         });
         const tellsNow = rest.map((wanted) => wanted.noticeId);
-        if (tried === "sent") return yield* record({ _tag: "Sent", sent: [...told, ...tellsNow], skipped });
-        if (tried !== "deferred" && tried !== "refused") told.push(...tellsNow.filter((noticeId) => tried.sent.includes(noticeId)));
+        if (tried === "sent")
+          return yield* record({ _tag: "Sent", sent: [...told, ...tellsNow], skipped });
+        if (tried !== "deferred" && tried !== "refused")
+          told.push(...tellsNow.filter((noticeId) => tried.sent.includes(noticeId)));
         const unsent = tellsNow.filter(notTold);
-        if (tried === "refused") return yield* record({ _tag: "Failed", reason: "refused", noticeIds: unsent });
+        if (tried === "refused")
+          return yield* record({ _tag: "Failed", reason: "refused", noticeIds: unsent });
         const wait = retries[attempt - 1];
-        if (wait === undefined) return yield* record({ _tag: "Failed", reason: "gaveUp", noticeIds: unsent });
-        yield* DurableClock.sleep({ name: `retry/${attempt}`, duration: wait, inMemoryThreshold: Duration.zero });
+        if (wait === undefined)
+          return yield* record({ _tag: "Failed", reason: "gaveUp", noticeIds: unsent });
+        yield* DurableClock.sleep({
+          name: `retry/${attempt}`,
+          duration: wait,
+          inMemoryThreshold: Duration.zero,
+        });
       }
     });
   }),

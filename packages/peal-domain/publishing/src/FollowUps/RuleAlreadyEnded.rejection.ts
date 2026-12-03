@@ -6,5 +6,8 @@ import { EndReason } from "./RuleState.ts";
 export class RuleAlreadyEnded extends Domain.Rejection(
   "RuleAlreadyEnded",
   { ruleId: FollowUpRuleId, reason: EndReason },
-  { httpApiStatus: 409, description: "The follow-up rule ended and changes no more: start another." },
+  {
+    httpApiStatus: 409,
+    description: "The follow-up rule ended and changes no more: start another.",
+  },
 ) {}

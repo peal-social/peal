@@ -3,12 +3,15 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { nextSocialAccountRefresh, same } from "../Schedule.ts";
 import { SocialAccountForgotten, ForgetSocialAccount } from "./ForgetSocialAccount.command.ts";
 import { SocialAccountHandedOver, HandOverSocialAccount } from "./HandOverSocialAccount.command.ts";
-import { SocialAccountRefreshed, RecordSocialAccountRefresh } from "./RecordSocialAccountRefresh.command.ts";
+import {
+  SocialAccountRefreshed,
+  RecordSocialAccountRefresh,
+} from "./RecordSocialAccountRefresh.command.ts";
 import { SocialAccountRefreshDue, RefreshSocialAccount } from "./RefreshSocialAccount.command.ts";
-import { SocialAccountTracked } from "./TrackSocialAccount.command.ts";
-import { SocialAccountUntracked, UntrackSocialAccount } from "./UntrackSocialAccount.command.ts";
 import { SocialAccountBroughtForward } from "./SocialAccountBroughtForward.event.ts";
 import { SocialAccountState } from "./SocialAccountState.ts";
+import { SocialAccountTracked } from "./TrackSocialAccount.command.ts";
+import { SocialAccountUntracked, UntrackSocialAccount } from "./UntrackSocialAccount.command.ts";
 
 /**
  * One connected social account Peal tracks, keyed by the social accounts model's id for
@@ -22,21 +25,42 @@ export class SocialAccount extends Domain.Aggregate(
     state: SocialAccountState,
     initial: { _tag: "Absent" },
     events: [SocialAccountTracked, SocialAccountBroughtForward],
-    commands: [RefreshSocialAccount, RecordSocialAccountRefresh, UntrackSocialAccount, HandOverSocialAccount, ForgetSocialAccount],
+    commands: [
+      RefreshSocialAccount,
+      RecordSocialAccountRefresh,
+      UntrackSocialAccount,
+      HandOverSocialAccount,
+      ForgetSocialAccount,
+    ],
     keyOf: (command) => command.socialAccountId,
     decide: {
       RefreshSocialAccount: (s, cmd) =>
         s._tag === "Tracked" && same(s.next, cmd.due)
-          ? [new SocialAccountRefreshDue({ workspaceId: s.workspaceId, platform: s.platform, due: cmd.due })]
+          ? [
+              SocialAccountRefreshDue.make({
+                workspaceId: s.workspaceId,
+                platform: s.platform,
+                due: cmd.due,
+              }),
+            ]
           : [],
       RecordSocialAccountRefresh: (s, cmd) =>
         s._tag === "Tracked" && same(s.next, cmd.due)
-          ? [new SocialAccountRefreshed({ due: cmd.due, result: cmd.result, next: nextSocialAccountRefresh(cmd.due, cmd.result) })]
+          ? [
+              SocialAccountRefreshed.make({
+                due: cmd.due,
+                result: cmd.result,
+                next: nextSocialAccountRefresh(cmd.due, cmd.result),
+              }),
+            ]
           : [],
       UntrackSocialAccount: (s, cmd) =>
-        s._tag === "Tracked" ? [new SocialAccountUntracked({ cause: cmd.cause, claim: s.claim })] : [],
-      HandOverSocialAccount: (s, cmd) => (s._tag === "Left" ? [new SocialAccountHandedOver({ to: cmd.to })] : []),
-      ForgetSocialAccount: (s) => (s._tag === "Left" ? [new SocialAccountForgotten()] : []),
+        s._tag === "Tracked"
+          ? [SocialAccountUntracked.make({ cause: cmd.cause, claim: s.claim })]
+          : [],
+      HandOverSocialAccount: (s, cmd) =>
+        s._tag === "Left" ? [SocialAccountHandedOver.make({ to: cmd.to })] : [],
+      ForgetSocialAccount: (s) => (s._tag === "Left" ? [SocialAccountForgotten.make()] : []),
     },
     evolve: {
       SocialAccountTracked: (_, e) => ({
@@ -78,5 +102,8 @@ export class SocialAccount extends Domain.Aggregate(
       LeftNeverComesBack: ({ before, after }) => before._tag !== "Left" || after._tag !== "Tracked",
     },
   },
-  { description: "One connected social account Peal tracks: when it is refreshed next, and whether it is still in its workspace." },
+  {
+    description:
+      "One connected social account Peal tracks: when it is refreshed next, and whether it is still in its workspace.",
+  },
 ) {}

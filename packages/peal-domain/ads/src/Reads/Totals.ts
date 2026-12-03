@@ -35,13 +35,16 @@ const plus = (totals: InsightTotals, day: InsightDay): InsightTotals => ({
 });
 
 /** The totals of the days given. */
-export const totalsOf = (days: ReadonlyArray<InsightDay>): InsightTotals => days.reduce(plus, noTotals);
+export const totalsOf = (days: ReadonlyArray<InsightDay>): InsightTotals =>
+  days.reduce(plus, noTotals);
 
 /** The totals of each day, oldest first. */
 export const byDay = (days: ReadonlyArray<InsightDay>): ReadonlyArray<DayTotals> => {
   const totals = new Map<string, InsightTotals>();
   for (const each of days) totals.set(each.day, plus(totals.get(each.day) ?? noTotals, each));
-  return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, sum]) => ({ day, ...sum }));
+  return [...totals.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, sum]) => ({ day, ...sum }));
 };
 
 /** The most days a read of insights covers: the thirteen months and a month they are kept. */
@@ -49,4 +52,5 @@ export const maxRangeDays = 396;
 
 /** Days from `since` to `until`, both included. */
 export const daysBetween = (since: Day, until: Day): number =>
-  Math.round((Date.parse(`${until}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / 86_400_000) + 1;
+  Math.round((Date.parse(`${until}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / 86_400_000) +
+  1;

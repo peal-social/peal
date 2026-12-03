@@ -16,5 +16,8 @@ export class ReleaseAsset extends Domain.Command(
     input: { assetId: MediaAssetId, holder: Holder },
     events: [AssetReleased],
   },
-  { description: "Lets a file go once the post or article that held it is done or no longer going out. Never refused." },
+  {
+    description:
+      "Lets a file go once the post or article that held it is done or no longer going out. Never refused.",
+  },
 ) {}

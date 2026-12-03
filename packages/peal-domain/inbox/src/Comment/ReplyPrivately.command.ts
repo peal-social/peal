@@ -42,21 +42,32 @@ export const PrivateReplyRefusal = Schema.Literals(["ownComment", "gone", "tooOl
 export class PrivateReplyNotPossible extends Domain.Rejection(
   "PrivateReplyNotPossible",
   { reason: PrivateReplyRefusal },
-  { httpApiStatus: 409, description: "This comment takes no private reply: the account's own, gone, or older than seven days." },
+  {
+    httpApiStatus: 409,
+    description:
+      "This comment takes no private reply: the account's own, gone, or older than seven days.",
+  },
 ) {}
 
 /** The comment has its private reply, sent, on its way or in doubt: one a comment, unless it failed. */
 export class PrivateReplyExists extends Domain.Rejection(
   "PrivateReplyExists",
   { replyId: ReplyId },
-  { httpApiStatus: 409, description: "This comment already has its private reply, or one on its way." },
+  {
+    httpApiStatus: 409,
+    description: "This comment already has its private reply, or one on its way.",
+  },
 ) {}
 
 /** The social account cannot send a private reply now: reconnect it, or the platform takes none here. */
 export class PrivateReplyUnavailable extends Domain.Rejection(
   "PrivateReplyUnavailable",
   { standing: Standing },
-  { httpApiStatus: 409, description: "The social account cannot send a private reply now: reconnect it, or the platform takes none." },
+  {
+    httpApiStatus: 409,
+    description:
+      "The social account cannot send a private reply now: reconnect it, or the platform takes none.",
+  },
 ) {}
 
 /**

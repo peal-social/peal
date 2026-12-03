@@ -24,7 +24,13 @@ export class ChangeCallStarted extends Domain.Event("ChangeCallStarted", {
 export class StartChangeCall extends Domain.Command(
   "StartChangeCall",
   {
-    input: { postId: PostId, targetId: PostTargetId, changeId: ChangeId, part: Schema.Int, attempt: Schema.Int },
+    input: {
+      postId: PostId,
+      targetId: PostTargetId,
+      changeId: ChangeId,
+      part: Schema.Int,
+      attempt: Schema.Int,
+    },
     events: [ChangeCallStarted],
     reply: {
       call: Schema.Union([
@@ -33,5 +39,8 @@ export class StartChangeCall extends Domain.Command(
       ]),
     },
   },
-  { description: "Records that a call changing a live part is about to be made, or answers that none must be." },
+  {
+    description:
+      "Records that a call changing a live part is about to be made, or answers that none must be.",
+  },
 ) {}

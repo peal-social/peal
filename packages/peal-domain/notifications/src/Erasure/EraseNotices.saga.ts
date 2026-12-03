@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity } from "effect/workflow";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { NoticeIndex } from "../Inbox/NoticeIndex.ts";
 import { Notice } from "../Notice/Notice.aggregate.ts";
 import { NoticeId } from "../Notice/Notice.id.ts";
@@ -33,7 +33,9 @@ export const EraseNoticesLive = EraseNotices.toLayer(
       for (const noticeId of ids) {
         yield* Activity.make({
           name: `drop/${noticeId}`,
-          execute: notices.rewrite(noticeId, new DropNotice()).pipe(Effect.flatMap(notices.rewritten), Effect.orDie),
+          execute: notices
+            .rewrite(noticeId, DropNotice.make())
+            .pipe(Effect.flatMap(notices.rewritten), Effect.orDie),
         });
       }
     });

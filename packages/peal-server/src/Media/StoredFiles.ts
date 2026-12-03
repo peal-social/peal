@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as S3 from "@distilled.cloud/s3";
 import { presignRequest } from "@distilled.cloud/s3/Presign";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -33,7 +33,10 @@ export interface Address {
 export class StoredFiles extends Context.Service<
   StoredFiles,
   {
-    readonly read: (key: string, bounds: { readonly limit: number; readonly first?: number }) => Effect.Effect<Fetched>;
+    readonly read: (
+      key: string,
+      bounds: { readonly limit: number; readonly first?: number },
+    ) => Effect.Effect<Fetched>;
     /** An address the media prober reads the file at, valid while the scope is open. */
     readonly address: (key: string) => Effect.Effect<Address, never, Scope.Scope>;
     /**
@@ -74,7 +77,8 @@ export const s3StoredFiles = (settings: S3Settings) =>
             if (object._tag === "Missing") return object;
             const { ContentLength, Body } = object.found;
             // Refused before the body is read into memory.
-            if (ContentLength !== undefined && ContentLength > limit) return { _tag: "TooLarge" as const };
+            if (ContentLength !== undefined && ContentLength > limit)
+              return { _tag: "TooLarge" as const };
             if (Body === undefined) return { _tag: "Bytes" as const, bytes: new Uint8Array(0) };
             const chunks: Array<Uint8Array> = [];
             let size = 0;
@@ -95,15 +99,27 @@ export const s3StoredFiles = (settings: S3Settings) =>
             return { _tag: "Bytes" as const, bytes };
           }).pipe(Effect.provide(services), Effect.orDie) as Effect.Effect<Fetched>,
         address: (key) =>
-          presignRequest(S3.getObject, { Bucket, Key: at(key) }, { expiresIn: addressSeconds }).pipe(
+          presignRequest(
+            S3.getObject,
+            { Bucket, Key: at(key) },
+            { expiresIn: addressSeconds },
+          ).pipe(
             Effect.map((signed) => ({ input: signed.url, protocols: "http,https,tcp,tls" })),
             Effect.provide(services),
             Effect.orDie,
           ) as Effect.Effect<Address>,
         write: (key, contentType, bytes) =>
-          S3.putObject({ Bucket, Key: at(key), Body: bytes, ContentType: contentType, IfNoneMatch: "*" }).pipe(
+          S3.putObject({
+            Bucket,
+            Key: at(key),
+            Body: bytes,
+            ContentType: contentType,
+            IfNoneMatch: "*",
+          }).pipe(
             Effect.as(true),
-            Effect.catchTag(["PreconditionFailed", "ConditionalRequestConflict"], () => Effect.succeed(false)),
+            Effect.catchTag(["PreconditionFailed", "ConditionalRequestConflict"], () =>
+              Effect.succeed(false),
+            ),
             Effect.provide(services),
             Effect.orDie,
           ) as Effect.Effect<boolean>,
@@ -124,22 +140,25 @@ export const MemoryStoredFiles = Layer.effect(
         Effect.map(files.get(key), (file): Fetched => {
           if (file === undefined) return { _tag: "Missing" };
           if (file.bytes.byteLength > limit) return { _tag: "TooLarge" };
-          return { _tag: "Bytes", bytes: first === undefined ? file.bytes : file.bytes.subarray(0, first) };
+          return {
+            _tag: "Bytes",
+            bytes: first === undefined ? file.bytes : file.bytes.subarray(0, first),
+          };
         }),
       address: (key) =>
         Effect.gen(function* () {
           const file = yield* files.get(key);
-          const folder = yield* Effect.acquireRelease(
-            Effect.sync(() => mkdtempSync(join(tmpdir(), "peal-probe-"))),
-            (made) => Effect.sync(() => rmSync(made, { recursive: true, force: true })),
-          );
+          const fs = yield* FileSystem.FileSystem;
+          const folder = yield* fs.makeTempDirectoryScoped({ prefix: "peal-probe-" });
           const path = join(folder, "file");
-          yield* Effect.sync(() => writeFileSync(path, file?.bytes ?? new Uint8Array(0)));
+          yield* fs.writeFile(path, file?.bytes ?? new Uint8Array(0));
           return { input: `file:${path}`, protocols: "file" };
-        }),
+        }).pipe(Effect.orDie, Effect.provide(NodeFileSystem.layer)),
       write: (key, contentType, bytes) =>
         Effect.flatMap(files.get(key), (found) =>
-          found === undefined ? Effect.as(files.put(key, { bytes, contentType }), true) : Effect.succeed(false),
+          found === undefined
+            ? Effect.as(files.put(key, { bytes, contentType }), true)
+            : Effect.succeed(false),
         ),
     });
   }),

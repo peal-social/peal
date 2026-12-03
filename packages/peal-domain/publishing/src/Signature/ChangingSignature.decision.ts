@@ -25,9 +25,9 @@ export class ChangingSignature extends Domain.Decision(ChangeSignature, {
   }),
   decide: Effect.fn(function* ({ signature, name, saved }, cmd) {
     const kept = signatureIn(signature.state, cmd.workspaceId);
-    if (kept === undefined) return yield* new SignatureNotFound({ signatureId: cmd.signatureId });
+    if (kept === undefined) return yield* SignatureNotFound.make({ signatureId: cmd.signatureId });
     yield* memberWith(updatePosts, cmd.workspaceId);
-    if (!isFreeFor(name.state, cmd.signatureId)) return yield* new NameInUse({ name: cmd.name });
+    if (!isFreeFor(name.state, cmd.signatureId)) return yield* NameInUse.make({ name: cmd.name });
     const before = nameKeyOf(cmd.workspaceId, "signature", kept.name);
     const after = nameKeyOf(cmd.workspaceId, "signature", cmd.name);
     const oldScope = scopeKeyOf(kept.scope);
@@ -38,19 +38,35 @@ export class ChangingSignature extends Domain.Decision(ChangeSignature, {
     const takes =
       cmd.isDefault &&
       (defaultOf(saved.state, newScope) !== cmd.signatureId ||
-        saved.state.defaultSignatures.find((each: { readonly scope: string }) => each.scope === newScope)?.text !== cmd.text);
+        saved.state.defaultSignatures.find(
+          (each: { readonly scope: string }) => each.scope === newScope,
+        )?.text !== cmd.text);
     return [
       signature.record(
-        new SignatureChanged({
+        SignatureChanged.make({
           name: cmd.name,
           text: cmd.text,
           scope: cmd.scope,
           freedName: before === after ? null : before,
         }),
       ),
-      ...(name.state._tag === "Free" ? [name.record(new NameTaken({ itemId: cmd.signatureId }))] : []),
-      ...(givesUp ? [saved.record(new DefaultSignatureChosen({ scope: oldScope, signatureId: null }))] : []),
-      ...(takes ? [saved.record(new DefaultSignatureChosen({ scope: newScope, signatureId: cmd.signatureId, text: cmd.text }))] : []),
+      ...(name.state._tag === "Free"
+        ? [name.record(NameTaken.make({ itemId: cmd.signatureId }))]
+        : []),
+      ...(givesUp
+        ? [saved.record(DefaultSignatureChosen.make({ scope: oldScope, signatureId: null }))]
+        : []),
+      ...(takes
+        ? [
+            saved.record(
+              DefaultSignatureChosen.make({
+                scope: newScope,
+                signatureId: cmd.signatureId,
+                text: cmd.text,
+              }),
+            ),
+          ]
+        : []),
     ];
   }),
   reply: ({ signature }) => ({ name: nameOfSignature(signature) }),

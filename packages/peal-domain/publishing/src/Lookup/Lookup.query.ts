@@ -41,12 +41,23 @@ export const LookupLive = Lookup.toLayer(
     const lookups = yield* Lookups;
     return Effect.fn(function* ({ socialAccountId, ask }) {
       const actor = yield* memberWith(createPosts);
-      const facts = yield* directory.lookUp({ workspaceId: actor.workspaceId, socialAccountIds: [socialAccountId], assetIds: [] });
+      const facts = yield* directory.lookUp({
+        workspaceId: actor.workspaceId,
+        socialAccountIds: [socialAccountId],
+        assetIds: [],
+      });
       const account = facts.socialAccounts.find((each) => each.socialAccountId === socialAccountId);
-      if (account === undefined) return yield* new UnknownSocialAccounts({ socialAccountIds: [socialAccountId] });
+      if (account === undefined)
+        return yield* UnknownSocialAccounts.make({ socialAccountIds: [socialAccountId] });
       const platform = platformOfAsk(ask);
-      if (platform !== null && platform !== account.platform) return yield* new LookupFailed({ reason: "notSupported" });
-      return yield* lookups.look({ workspaceId: actor.workspaceId, socialAccountId, platform: account.platform, ask });
+      if (platform !== null && platform !== account.platform)
+        return yield* LookupFailed.make({ reason: "notSupported" });
+      return yield* lookups.look({
+        workspaceId: actor.workspaceId,
+        socialAccountId,
+        platform: account.platform,
+        ask,
+      });
     });
   }),
 );

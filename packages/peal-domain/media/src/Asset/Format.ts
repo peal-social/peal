@@ -40,7 +40,9 @@ export const formats = {
   "audio/mpeg": { kind: "audio", extension: "mp3" },
   "audio/mp4": { kind: "audio", extension: "m4a" },
   "audio/wav": { kind: "audio", extension: "wav" },
-} as const satisfies Readonly<Record<ContentType, { readonly kind: Kind; readonly extension: string }>>;
+} as const satisfies Readonly<
+  Record<ContentType, { readonly kind: Kind; readonly extension: string }>
+>;
 
 /**
  * The largest file Peal stores, per kind: the largest any platform it

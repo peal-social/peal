@@ -5,25 +5,27 @@ import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { ArticleId } from "../Article/Article.id.ts";
 import { Article } from "../Article/Article.aggregate.ts";
+import { ArticleId } from "../Article/Article.id.ts";
 import { type ArticleState, callOf } from "../Article/State.ts";
-import { After, type Call, idempotencyKeyOf, Outcome } from "./Call.ts";
 import type { BadRequest } from "./BadRequest.rejection.ts";
+import { After, type Call, idempotencyKeyOf, Outcome } from "./Call.ts";
 import { EndCall } from "./EndCall.command.ts";
 import type { MediaRejected } from "./MediaRejected.rejection.ts";
+import { Plan } from "./Plan.external.ts";
 import { PlatformUnavailable } from "./PlatformUnavailable.rejection.ts";
 import type { RateLimited } from "./RateLimited.rejection.ts";
-import type { TokenExpired } from "./TokenExpired.rejection.ts";
-import { Plan } from "./Plan.external.ts";
 import { Recording } from "./Recording.decision.ts";
 import { refusalCodes } from "./Retries.ts";
 import { RoundId } from "./Round.id.ts";
 import { Site } from "./Site.external.ts";
 import { StartCall } from "./StartCall.command.ts";
+import type { TokenExpired } from "./TokenExpired.rejection.ts";
 
 /** Where the round sends: the social account and its workspace, or nothing when the round is not under way. */
-const Target = Schema.NullOr(Schema.Struct({ socialAccountId: SocialAccountId, workspaceId: WorkspaceId }));
+const Target = Schema.NullOr(
+  Schema.Struct({ socialAccountId: SocialAccountId, workspaceId: WorkspaceId }),
+);
 
 /** How a call step ended: a call made and its outcome, a call an earlier run ended, or nothing to call. */
 const Called = Schema.Union([
@@ -38,7 +40,9 @@ const targetOf = (s: ArticleState, round: number) =>
     ? { socialAccountId: s.socialAccountId, workspaceId: s.workspaceId }
     : null;
 
-const refusedOf = (refusal: PlatformUnavailable | RateLimited | TokenExpired | MediaRejected | BadRequest): Called => ({
+const refusedOf = (
+  refusal: PlatformUnavailable | RateLimited | TokenExpired | MediaRejected | BadRequest,
+): Called => ({
   _tag: "Called",
   outcome: {
     _tag: "Refused",
@@ -111,11 +115,16 @@ export const SendArticleLive = SendArticle.toLayer(
               ? // A workspace over its plan sends nothing, as its posts do not.
                 Effect.succeed<Called>({
                   _tag: "Called",
-                  outcome: { _tag: "Refused", refusal: "BadRequest", code: refusalCodes.planLimit, retryAfterMillis: null },
+                  outcome: {
+                    _tag: "Refused",
+                    refusal: "BadRequest",
+                    code: refusalCodes.planLimit,
+                    retryAfterMillis: null,
+                  },
                 })
               : site.publish(argsOf(call, key)).pipe(
                   Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
-                  Effect.catch((refusal) => Effect.succeed(refusedOf(refusal))),
+                  Effect.catch((refusal) => refusal.pipe(refusedOf, Effect.succeed)),
                   Effect.catchDefect(() => Effect.succeed(unknown("adapterFailure"))),
                 ),
           ),
@@ -125,9 +134,9 @@ export const SendArticleLive = SendArticle.toLayer(
       const find = (call: Pick<Call, "startedAt" | "since">, key: string) =>
         site.find(argsOf(call, key)).pipe(
           Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
-          Effect.catch((refusal) => Effect.succeed(refusedOf(refusal))),
+          Effect.catch((refusal) => refusal.pipe(refusedOf, Effect.succeed)),
           Effect.catchDefect(() =>
-            Effect.succeed<Called>(refusedOf(new PlatformUnavailable({ code: null }))),
+            PlatformUnavailable.make({ code: null }).pipe(refusedOf, Effect.succeed),
           ),
         );
 
@@ -136,7 +145,7 @@ export const SendArticleLive = SendArticle.toLayer(
       const resume = (call: Pick<Call, "startedAt" | "since">, key: string) =>
         site.resume(argsOf(call, key)).pipe(
           Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
-          Effect.catch(() => Effect.succeed(unknown("interrupted"))),
+          Effect.orElseSucceed(() => unknown("interrupted")),
           Effect.catchDefect(() => Effect.succeed(unknown("adapterFailure"))),
         );
 
@@ -146,7 +155,9 @@ export const SendArticleLive = SendArticle.toLayer(
         if (existing.outcome !== null && existing.after !== null) {
           return Effect.succeed<Called>({ _tag: "Ended", after: existing.after });
         }
-        return existing.kind === "find" ? find(existing, key(attempt)) : resume(existing, key(attempt));
+        return existing.kind === "find"
+          ? find(existing, key(attempt))
+          : resume(existing, key(attempt));
       };
 
       const call = (attempt: number) =>
@@ -155,19 +166,27 @@ export const SendArticleLive = SendArticle.toLayer(
           if (before._tag !== "Created") return { _tag: "Stopped" } as Called;
           const existing = callOf(before, round, attempt);
           if (existing !== undefined) return yield* foundCall(existing, attempt);
-          const { reply } = yield* articles.send(new StartCall({ articleId, round, attempt }));
+          const { reply } = yield* articles.send(StartCall.make({ articleId, round, attempt }));
           if (reply.call._tag === "Go") {
             const go = reply.call;
-            return yield* go.kind === "find" ? find(go, go.idempotencyKey) : publish(go, go.idempotencyKey);
+            return yield* go.kind === "find"
+              ? find(go, go.idempotencyKey)
+              : publish(go, go.idempotencyKey);
           }
           // Refused to start: unless a run started this very call meanwhile, nothing goes.
           const after = yield* articles.get(articleId);
           const started = after._tag === "Created" ? callOf(after, round, attempt) : undefined;
-          return started !== undefined ? yield* foundCall(started, attempt) : ({ _tag: "Stopped" } as Called);
+          return started !== undefined
+            ? yield* foundCall(started, attempt)
+            : ({ _tag: "Stopped" } as Called);
         });
 
       for (let attempt = 1; ; attempt += 1) {
-        const called = yield* Activity.make({ name: `call/${attempt}`, success: Called, execute: call(attempt) });
+        const called = yield* Activity.make({
+          name: `call/${attempt}`,
+          success: Called,
+          execute: call(attempt),
+        });
         if (called._tag === "Stopped") return;
         const after =
           called._tag === "Ended"
@@ -176,7 +195,15 @@ export const SendArticleLive = SendArticle.toLayer(
                 name: `record/${attempt}`,
                 success: After,
                 execute: recording
-                  .send(new EndCall({ articleId, socialAccountId, round, attempt, outcome: called.outcome }))
+                  .send(
+                    EndCall.make({
+                      articleId,
+                      socialAccountId,
+                      round,
+                      attempt,
+                      outcome: called.outcome,
+                    }),
+                  )
                   .pipe(Effect.map(({ reply }) => reply.after)),
               });
         if (after._tag === "Stop") return;

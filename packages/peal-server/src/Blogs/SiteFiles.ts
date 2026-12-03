@@ -22,9 +22,16 @@ export interface SiteFile {
 export class SiteFiles extends Context.Service<
   SiteFiles,
   {
-    readonly get: (socialAccountId: SocialAccountId, assetId: MediaAssetId) => Effect.Effect<Option.Option<SiteFile>>;
+    readonly get: (
+      socialAccountId: SocialAccountId,
+      assetId: MediaAssetId,
+    ) => Effect.Effect<Option.Option<SiteFile>>;
     /** Keeps what the site answered; a file kept already stays as it was. */
-    readonly put: (socialAccountId: SocialAccountId, assetId: MediaAssetId, file: SiteFile) => Effect.Effect<void>;
+    readonly put: (
+      socialAccountId: SocialAccountId,
+      assetId: MediaAssetId,
+      file: SiteFile,
+    ) => Effect.Effect<void>;
   }
 >()("Peal/Blogs/SiteFiles") {}
 
@@ -33,7 +40,8 @@ export const MemorySiteFiles = Layer.sync(SiteFiles, () => {
   const files = new Map<string, SiteFile>();
   const keyOf = (socialAccountId: string, assetId: string) => `${socialAccountId}\n${assetId}`;
   return {
-    get: (socialAccountId, assetId) => Effect.sync(() => Option.fromUndefinedOr(files.get(keyOf(socialAccountId, assetId)))),
+    get: (socialAccountId, assetId) =>
+      Effect.sync(() => Option.fromUndefinedOr(files.get(keyOf(socialAccountId, assetId)))),
     put: (socialAccountId, assetId, file) =>
       Effect.sync(() => {
         const key = keyOf(socialAccountId, assetId);

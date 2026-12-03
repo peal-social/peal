@@ -28,6 +28,7 @@ export class LimitReached extends Domain.Rejection(
   { meter: Meter, allowed: Units, used: Units, reason: LimitReason, resetsAt: Schema.DateTimeUtc },
   {
     httpApiStatus: 402,
-    description: "The customer used what this meter allows it this period. `reason` says what would give more.",
+    description:
+      "The customer used what this meter allows it this period. `reason` says what would give more.",
   },
 ) {}

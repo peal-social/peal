@@ -21,15 +21,23 @@ const serverOptions = {
   stage: "production",
   axiom: {
     edgeUrl: "https://eu-central-1.aws.edge.axiom.co",
-    datasets: { traces: "peal-production-traces", logs: "peal-production-logs", metrics: "peal-production-metrics" },
+    datasets: {
+      traces: "peal-production-traces",
+      logs: "peal-production-logs",
+      metrics: "peal-production-metrics",
+    },
   },
   operator: undefined,
 } as const;
 
 /** The names a `const <name> = [...] as const` list of the monitors holds. */
 const listIn = (name: string): ReadonlyArray<string> => {
-  const list = new RegExp(`export const ${name} = \\[(?<items>[^\\]]*)\\] as const`, "u").exec(monitors)?.groups?.["items"];
-  return [...(list ?? "").matchAll(/"(?<item>[^"]+)"/gu)].map((match) => match.groups?.["item"] ?? "");
+  const list = new RegExp(`export const ${name} = \\[(?<items>[^\\]]*)\\] as const`, "u").exec(
+    monitors,
+  )?.groups?.["items"];
+  return [...(list ?? "").matchAll(/"(?<item>[^"]+)"/gu)].map(
+    (match) => match.groups?.["item"] ?? "",
+  );
 };
 
 describe("the signals the monitors read", () => {
@@ -48,7 +56,10 @@ describe("the signals the monitors read", () => {
 
   it("read the backups' gauges under the names the scheduler posts, in seconds", () => {
     const script = schedulerScript();
-    for (const name of ["peal_backup_last_success_timestamp", "peal_backup_last_failure_timestamp"]) {
+    for (const name of [
+      "peal_backup_last_success_timestamp",
+      "peal_backup_last_failure_timestamp",
+    ]) {
       expect(script).toContain(`${name}=`);
       expect(monitors).toContain(`metric("${name}")`);
     }
@@ -57,8 +68,12 @@ describe("the signals the monitors read", () => {
 
   it("read publishing's steps by the names its model gives them", () => {
     const publishing = join(root, "../peal-domain/publishing/src/Send");
-    expect(readFileSync(join(publishing, "Dispatch.policy.ts"), "utf8")).toContain('Domain.Policy(\n  "Dispatch"');
-    expect(readFileSync(join(publishing, "SendTarget.saga.ts"), "utf8")).toContain('Domain.Saga(\n  "SendTarget"');
+    expect(readFileSync(join(publishing, "Dispatch.policy.ts"), "utf8")).toContain(
+      'Domain.Policy(\n  "Dispatch"',
+    );
+    expect(readFileSync(join(publishing, "SendTarget.saga.ts"), "utf8")).toContain(
+      'Domain.Saga(\n  "SendTarget"',
+    );
     expect(listIn("publishingConsumers").toSorted()).toStrictEqual(["Dispatch", "SendTarget"]);
   });
 
@@ -85,7 +100,9 @@ describe("the signals the monitors read", () => {
   it("read the server's disk and memory from what a server stage's collector scrapes of the host", () => {
     const collector = collectorConfig(serverOptions);
     expect(collector.receivers.host_metrics?.root_path).toBe("/hostfs");
-    expect(collector.receivers.host_metrics?.scrapers.filesystem.include_mount_points).toStrictEqual({
+    expect(
+      collector.receivers.host_metrics?.scrapers.filesystem.include_mount_points,
+    ).toStrictEqual({
       match_type: "strict",
       mount_points: ["/"],
     });

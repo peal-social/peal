@@ -16,7 +16,9 @@ export interface DeprecationNotice {
  * answer (`Deprecation`, RFC 9745; `Sunset`, RFC 8594; `Link`) and the
  * OpenAPI document marks. Annotate an endpoint with `deprecated(...)`.
  */
-export class Deprecation extends Context.Service<Deprecation, DeprecationNotice>()("peal-contract/Deprecation") {}
+export class Deprecation extends Context.Service<Deprecation, DeprecationNotice>()(
+  "peal-contract/Deprecation",
+) {}
 
 /**
  * The annotations of a deprecated endpoint:

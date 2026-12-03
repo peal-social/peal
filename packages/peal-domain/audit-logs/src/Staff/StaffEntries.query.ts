@@ -45,9 +45,12 @@ export const StaffEntriesLive = StaffEntries.toLayer(
     return Effect.fn(function* (input, page) {
       yield* staffOnly();
       const after = page.after === undefined ? Option.none() : parseStaffCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* index.page(
-        { staffId: Option.fromUndefinedOr(input.staffId), targetId: Option.fromUndefinedOr(input.targetId) },
+        {
+          staffId: Option.fromUndefinedOr(input.staffId),
+          targetId: Option.fromUndefinedOr(input.targetId),
+        },
         { after, take: page.take },
       );
     });

@@ -1,13 +1,13 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ContractRequest } from "./ContractRequest.aggregate.ts";
 import { ContractRequestId } from "./ContractRequest.id.ts";
 import { Money, Refusal, RequestKind } from "./Request.ts";
-import { RequestEmail, SealedIdentity } from "./Sender.ts";
-import * as Option from "effect/Option";
 import { RequestPhase } from "./RequestState.ts";
+import { RequestEmail, SealedIdentity } from "./Sender.ts";
 
 /**
  * One request, as the server's routes for the form read it: what it asks,
@@ -35,7 +35,10 @@ export class RequestDetails extends Domain.Query(
       }),
     ),
   },
-  { description: "One request to cancel or withdraw: what it asks, when it came, where it stands and what became of it." },
+  {
+    description:
+      "One request to cancel or withdraw: what it asks, when it came, where it stands and what became of it.",
+  },
 ) {}
 
 export const RequestDetailsLive = RequestDetails.toLayer(
@@ -45,7 +48,10 @@ export const RequestDetailsLive = RequestDetails.toLayer(
     return Effect.fn(function* ({ requestId }) {
       const s = yield* requests.get(ContractRequest.ref(requestId));
       if (s.kind === null || s.receivedAt === null) return null;
-      const identity = s.sender === null ? Option.none() : yield* vault.open(SealedIdentity, s.sender.identity).pipe(Effect.orDie);
+      const identity =
+        s.sender === null
+          ? Option.none()
+          : yield* vault.open(SealedIdentity, s.sender.identity).pipe(Effect.orDie);
       return {
         kind: s.kind,
         phase: s.phase,

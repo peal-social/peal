@@ -13,7 +13,10 @@ import { Mailer } from "./Mailer.ts";
 const decodeReply = Schema.decodeUnknownOption(Schema.Struct({ responseCode: Schema.Number }));
 
 const isRetryable = (cause: unknown) =>
-  Option.match(decodeReply(cause), { onNone: () => true, onSome: ({ responseCode }) => responseCode < 500 });
+  Option.match(decodeReply(cause), {
+    onNone: () => true,
+    onSome: ({ responseCode }) => responseCode < 500,
+  });
 
 /**
  * Sends through an SMTP server: Mailpit in development, or a self-hoster's
@@ -22,7 +25,10 @@ const isRetryable = (cause: unknown) =>
  * seconds to greet a new one, and closed with the layer. SMTP has no
  * idempotency key: an email tried again after a lost reply may arrive twice.
  */
-export const SmtpMailer = (options: { readonly url: Redacted.Redacted<string>; readonly from: string }) =>
+export const SmtpMailer = (options: {
+  readonly url: Redacted.Redacted<string>;
+  readonly from: string;
+}) =>
   Layer.effect(
     Mailer,
     Effect.gen(function* () {
@@ -42,7 +48,7 @@ export const SmtpMailer = (options: { readonly url: Redacted.Redacted<string>; r
                 html: email.html,
                 headers: { ...email.headers },
               }),
-            catch: (cause) => new MailDeliveryFailed({ cause, retryable: isRetryable(cause) }),
+            catch: (cause) => MailDeliveryFailed.make({ cause, retryable: isRetryable(cause) }),
           }).pipe(Effect.asVoid, Effect.withSpan("Mailer.smtp")),
       });
     }),

@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
@@ -8,19 +8,22 @@ import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import { RepositoryImage, repositoryRoot } from "./RepositoryImage.ts";
 
-const ProjectSchema = Schema.Struct({ tags: Schema.optional(Schema.Array(Schema.String)) });
+const ProjectSchema = Schema.fromJsonString(
+  Schema.Struct({ tags: Schema.String.pipe(Schema.Array, Schema.optional) }),
+);
 
 /**
  * Whether `packages/peal-web` is parked: tagged `parked` in its
  * `project.json`, because it calls the old server and does not build
  * (`MIGRATION.md`, "Parked").
  */
-export const webParked = (): boolean => {
-  const project = Schema.decodeUnknownSync(ProjectSchema)(
-    JSON.parse(readFileSync(`${repositoryRoot}packages/peal-web/project.json`, "utf8")),
-  );
+export const webParked = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const project = yield* fs
+    .readFileString(`${repositoryRoot}packages/peal-web/project.json`)
+    .pipe(Effect.flatMap(Schema.decodeUnknownEffect(ProjectSchema)), Effect.orDie);
   return project.tags?.includes("parked") ?? false;
-};
+});
 
 /**
  * The web app (`packages/peal-docker/web.Dockerfile`), a Next.js server the
@@ -31,7 +34,7 @@ export const webParked = (): boolean => {
  * brings the service.
  */
 export const Web = Effect.gen(function* () {
-  if (webParked()) {
+  if (yield* webParked) {
     yield* Effect.logWarning(
       "The web app is skipped: packages/peal-web is parked (tagged `parked` in its project.json) and does not build against the new server.",
     );

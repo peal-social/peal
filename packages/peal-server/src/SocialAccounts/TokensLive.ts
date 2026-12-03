@@ -1,8 +1,13 @@
-import { Gate } from "peal-domain-social-accounts/Gate";
-import { PlatformUnavailable, RenewalRefused, Superseded, Tokens } from "peal-domain-social-accounts/Tokens.external";
-import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { Gate } from "peal-domain-social-accounts/Gate";
+import { Generation } from "peal-domain-social-accounts/Token/Generation";
+import {
+  PlatformUnavailable,
+  RenewalRefused,
+  Superseded,
+  Tokens,
+} from "peal-domain-social-accounts/Tokens.external";
 import { PlatformAdapters } from "../Platforms/Registry.ts";
 import { renewAndSave } from "../Platforms/Renewal.ts";
 import { TokenVault } from "./TokenVault.ts";
@@ -25,7 +30,7 @@ export const TokensLive = Tokens.toLayer(
     const vault = yield* TokenVault;
     const gate = yield* Gate;
     const adapters = yield* PlatformAdapters;
-    const unavailable = new PlatformUnavailable();
+    const unavailable = PlatformUnavailable.make();
     return {
       renew: ({ accountId, generation }) =>
         gate
@@ -36,7 +41,8 @@ export const TokensLive = Tokens.toLayer(
               if (Option.isNone(current)) return yield* unavailable;
               const set = current.value;
               if (set.generation > generation) {
-                if (set.source === "signIn") return yield* new Superseded({ generation: Generation.make(set.generation) });
+                if (set.source === "signIn")
+                  return yield* Superseded.make({ generation: Generation.make(set.generation) });
                 return {
                   generation: Generation.make(set.generation),
                   lifetime: set.secret.lifetime ?? { _tag: "Lasting" as const },
@@ -47,13 +53,18 @@ export const TokensLive = Tokens.toLayer(
               if (adapter?.renew === undefined) return yield* unavailable;
               const saved = yield* renewAndSave(adapter, accountId, set).pipe(
                 Effect.provideService(TokenVault, vault),
-                Effect.catchTag("TokenRefused", () => Effect.fail(new RenewalRefused())),
-                Effect.catchTag("Unavailable", () => Effect.fail(unavailable)),
-                Effect.catchTag("NewerSignIn", ({ generation: signedIn }) =>
-                  Effect.fail(new Superseded({ generation: Generation.make(signedIn) })),
-                ),
+                Effect.catchTags({
+                  TokenRefused: () => Effect.fail(RenewalRefused.make()),
+                  Unavailable: () => Effect.fail(unavailable),
+                  NewerSignIn: ({ generation: signedIn }) =>
+                    Effect.fail(Superseded.make({ generation: Generation.make(signedIn) })),
+                }),
               );
-              return { generation: Generation.make(saved.generation), lifetime: saved.lifetime, scopes: [...saved.scopes] };
+              return {
+                generation: Generation.make(saved.generation),
+                lifetime: saved.lifetime,
+                scopes: [...saved.scopes],
+              };
             }),
           )
           .pipe(Effect.catchTag(["NotTaken", "Lost"], () => Effect.fail(unavailable))),
@@ -63,7 +74,9 @@ export const TokensLive = Tokens.toLayer(
       // left there; none of the new account renews a set half handed.
       rebind: ({ from, to }) => {
         const [first, second] = from < to ? [from, to] : [to, from];
-        return vault.exclusive(first, vault.exclusive(second, vault.rebind(from, to))).pipe(Effect.as({}));
+        return vault
+          .exclusive(first, vault.exclusive(second, vault.rebind(from, to)))
+          .pipe(Effect.as({}));
       },
       // Best effort, ten seconds at most: the grant is taken back at the
       // platform where it allows it, then every set is forgotten. Under the
@@ -71,24 +84,29 @@ export const TokensLive = Tokens.toLayer(
       // set, which is then the one revoked, and one that comes after finds
       // no set and saves nothing (`renewAndSave`).
       discard: ({ accountId }) =>
-        vault.exclusive(accountId, Effect.gen(function* () {
-          const current = yield* vault.current(accountId);
-          if (Option.isSome(current)) {
-            const revoke = adapters.of(current.value.platform)?.revoke;
-            // One grant may reach several accounts (a Google user's locations, a channel in two
-            // workspaces): revoked only while no other account holds a set of it.
-            const grant = current.value.secret.grant;
-            const shared = grant !== undefined && (yield* vault.grantHeldElsewhere(accountId, current.value.platform, grant));
-            if (revoke !== undefined && !shared) {
-              yield* revoke({ socialAccountId: accountId, secret: current.value.secret }).pipe(
-                Effect.timeout("10 seconds"),
-                Effect.ignore,
-              );
+        vault.exclusive(
+          accountId,
+          Effect.gen(function* () {
+            const current = yield* vault.current(accountId);
+            if (Option.isSome(current)) {
+              const revoke = adapters.of(current.value.platform)?.revoke;
+              // One grant may reach several accounts (a Google user's locations, a channel in two
+              // workspaces): revoked only while no other account holds a set of it.
+              const grant = current.value.secret.grant;
+              const shared =
+                grant !== undefined &&
+                (yield* vault.grantHeldElsewhere(accountId, current.value.platform, grant));
+              if (revoke !== undefined && !shared) {
+                yield* revoke({ socialAccountId: accountId, secret: current.value.secret }).pipe(
+                  Effect.timeout("10 seconds"),
+                  Effect.ignore,
+                );
+              }
             }
-          }
-          yield* vault.discard(accountId);
-          return {};
-        })),
+            yield* vault.discard(accountId);
+            return {};
+          }),
+        ),
     };
   }),
 );

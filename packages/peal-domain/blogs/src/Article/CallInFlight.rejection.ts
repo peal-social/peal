@@ -4,5 +4,8 @@ import * as Domain from "@alchemy.run/domain";
 export class CallInFlight extends Domain.Rejection(
   "CallInFlight",
   {},
-  { httpApiStatus: 409, description: "A call to the site is under way for this article. Try again in a moment." },
+  {
+    httpApiStatus: 409,
+    description: "A call to the site is under way for this article. Try again in a moment.",
+  },
 ) {}

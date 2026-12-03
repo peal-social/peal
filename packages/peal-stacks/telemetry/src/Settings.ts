@@ -45,9 +45,21 @@ export interface TelemetrySettings {
 
 /** A stage's three datasets, named after it, kept as long as the privacy policy says (the registry). */
 const datasetsOf = (stage: TelemetryStage): Readonly<Record<Signal, DatasetSettings>> => ({
-  traces: { name: `peal-${stage}-traces`, kind: "otel:traces:v1", retentionDays: retentionPeriods.traces.days },
-  logs: { name: `peal-${stage}-logs`, kind: "otel:logs:v1", retentionDays: retentionPeriods.serverLogs.days },
-  metrics: { name: `peal-${stage}-metrics`, kind: "otel:metrics:v1", retentionDays: retentionPeriods.metrics.days },
+  traces: {
+    name: `peal-${stage}-traces`,
+    kind: "otel:traces:v1",
+    retentionDays: retentionPeriods.traces.days,
+  },
+  logs: {
+    name: `peal-${stage}-logs`,
+    kind: "otel:logs:v1",
+    retentionDays: retentionPeriods.serverLogs.days,
+  },
+  metrics: {
+    name: `peal-${stage}-metrics`,
+    kind: "otel:metrics:v1",
+    retentionDays: retentionPeriods.metrics.days,
+  },
 });
 
 /** Frankfurt, where the privacy policy says the datasets are. */

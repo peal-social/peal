@@ -16,6 +16,12 @@ export class HeldBanReleased extends Domain.Event("HeldBanReleased", {
 /** Release a ban lifted on `liftedOn` from a book that kept it. Sent by `BanRelease`; records nothing for a ban the book does not hold. */
 export class ReleaseHeldBan extends Domain.Command(
   "ReleaseHeldBan",
-  { input: { book: StaffBook, userId: Schema.NonEmptyString, liftedOn: CalendarDay }, events: [HeldBanReleased] },
-  { description: "Releases a lifted ban from a book of the staff's audit log that kept it. Never refused." },
+  {
+    input: { book: StaffBook, userId: Schema.NonEmptyString, liftedOn: CalendarDay },
+    events: [HeldBanReleased],
+  },
+  {
+    description:
+      "Releases a lifted ban from a book of the staff's audit log that kept it. Never refused.",
+  },
 ) {}

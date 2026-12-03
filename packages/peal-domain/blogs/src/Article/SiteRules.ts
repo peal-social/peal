@@ -21,12 +21,17 @@ export const Violation = Schema.Union([
   Schema.TaggedStruct("titleTooLong", { maximum: Schema.Int }),
   Schema.TaggedStruct("bodyMissing", {}),
   Schema.TaggedStruct("excerptTooLong", { maximum: Schema.Int }),
-  Schema.TaggedStruct("tooManyTerms", { field: Schema.Literals(["categories", "tags"]), maximum: Schema.Int }),
+  Schema.TaggedStruct("tooManyTerms", {
+    field: Schema.Literals(["categories", "tags"]),
+    maximum: Schema.Int,
+  }),
   Schema.TaggedStruct("termInvalid", { field: Schema.Literals(["categories", "tags"]) }),
   // The site publishes it at its time itself, and that time has passed.
   Schema.TaggedStruct("siteTimeInPast", {}),
   // The site cannot publish it at a time itself (Hashnode).
-  Schema.TaggedStruct("siteStatusNotTaken", { status: Schema.Literals(["publish", "draft", "future"]) }),
+  Schema.TaggedStruct("siteStatusNotTaken", {
+    status: Schema.Literals(["publish", "draft", "future"]),
+  }),
   Schema.TaggedStruct("timeInPast", {}),
   Schema.TaggedStruct("coverNotImage", {}),
   // The workspace's posts wait for an approval, and articles have none:
@@ -86,7 +91,13 @@ const wordpress: Rules = {
 
 /** Each kind of website's rules. */
 export const rulesOf: Readonly<Record<SitePlatform, Rules>> = {
-  devto: { maxCategories: 0, maxTags: 4, maxTitleLength: 128, takesFuture: true, takesTag: (name) => devtoTag.test(name.trim()) },
+  devto: {
+    maxCategories: 0,
+    maxTags: 4,
+    maxTitleLength: 128,
+    takesFuture: true,
+    takesTag: (name) => devtoTag.test(name.trim()),
+  },
   // Hashnode: 15 tags named by a slug, no categories, and no way for its
   // API to publish a post at a time.
   hashnode: {
@@ -125,12 +136,22 @@ export const violationsOf = (
   const rules = rulesOf[platform];
   return [
     ...(content.title.trim() === "" ? [{ _tag: "titleMissing" } as const] : []),
-    ...(content.title.length > rules.maxTitleLength ? [{ _tag: "titleTooLong", maximum: rules.maxTitleLength } as const] : []),
-    ...(textLengthOf(content.body) === 0 && assetsOf(content.body).length === 0 ? [{ _tag: "bodyMissing" } as const] : []),
-    ...((content.excerpt ?? "").length > maxExcerptLength ? [{ _tag: "excerptTooLong", maximum: maxExcerptLength } as const] : []),
+    ...(content.title.length > rules.maxTitleLength
+      ? [{ _tag: "titleTooLong", maximum: rules.maxTitleLength } as const]
+      : []),
+    ...(textLengthOf(content.body) === 0 && assetsOf(content.body).length === 0
+      ? [{ _tag: "bodyMissing" } as const]
+      : []),
+    ...((content.excerpt ?? "").length > maxExcerptLength
+      ? [{ _tag: "excerptTooLong", maximum: maxExcerptLength } as const]
+      : []),
     ...termViolations("tags", content.tags, rules.maxTags, rules.takesTag),
     ...termViolations("categories", content.categories, rules.maxCategories, takesTerm),
-    ...(content.siteStatus === "future" && !rules.takesFuture ? [{ _tag: "siteStatusNotTaken", status: "future" } as const] : []),
-    ...(content.siteStatus === "future" && !DateTime.isGreaterThan(schedule.at, now) ? [{ _tag: "siteTimeInPast" } as const] : []),
+    ...(content.siteStatus === "future" && !rules.takesFuture
+      ? [{ _tag: "siteStatusNotTaken", status: "future" } as const]
+      : []),
+    ...(content.siteStatus === "future" && !DateTime.isGreaterThan(schedule.at, now)
+      ? [{ _tag: "siteTimeInPast" } as const]
+      : []),
   ];
 };

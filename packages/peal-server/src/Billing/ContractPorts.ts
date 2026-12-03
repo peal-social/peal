@@ -1,9 +1,9 @@
-import { Holders } from "peal-domain-billing/Contract/Holders.external";
-import { RequestMail } from "peal-domain-billing/Contract/RequestMail.external";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
+import { Holders } from "peal-domain-billing/Contract/Holders.external";
+import { RequestMail } from "peal-domain-billing/Contract/RequestMail.external";
 import { HoldersLive } from "./HoldersLive.ts";
 import { MemoryContracts } from "./MemoryContracts.ts";
 import { RequestLinksLive } from "./RequestLinks.ts";
@@ -17,7 +17,9 @@ import { stripeSettings } from "./StripeSettings.ts";
  * request is ever taken.
  */
 export const ContractsLive = Layer.unwrap(
-  Effect.map(stripeSettings, (settings) => Option.match(settings, { onNone: () => MemoryContracts, onSome: stripeContracts })),
+  Effect.map(stripeSettings, (settings) =>
+    Option.match(settings, { onNone: () => MemoryContracts, onSome: stripeContracts }),
+  ),
 ).pipe(Layer.orDie);
 
 /**
@@ -29,7 +31,12 @@ export const ContractsLive = Layer.unwrap(
  */
 export const contractPorts = (secret: Redacted.Redacted<string>) => {
   const links = RequestLinksLive(secret);
-  return Layer.mergeAll(ContractsLive, HoldersLive, RequestMailLive.pipe(Layer.provide(links)), links);
+  return Layer.mergeAll(
+    ContractsLive,
+    HoldersLive,
+    RequestMailLive.pipe(Layer.provide(links)),
+    links,
+  );
 };
 
 /**

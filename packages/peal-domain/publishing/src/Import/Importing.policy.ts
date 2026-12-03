@@ -23,7 +23,9 @@ import { RecordRow, RowRejection } from "./RecordRow.command.ts";
 export class Importing extends Domain.Policy(
   "Importing",
   { from: Import, on: [ImportAccepted] },
-  { description: "Sends an accepted import's rows in order, as whoever imported it, each row once." },
+  {
+    description: "Sends an accepted import's rows in order, as whoever imported it, each row once.",
+  },
 ) {}
 
 /** The runtime's context, which every external system's call needs and the platform provides each run. */
@@ -34,7 +36,8 @@ const isRowRejection = Schema.is(RowRejection);
 export const ImportingLive = Importing.toLayer(
   Effect.gen(function* () {
     const imports = yield* Import;
-    const reach = yield* Effect.context<Exclude<Effect.Services<ReturnType<typeof sendOnBehalf>>, Runtime>>();
+    const reach =
+      yield* Effect.context<Exclude<Effect.Services<ReturnType<typeof sendOnBehalf>>, Runtime>>();
 
     return Effect.fn(function* ({ source, event, envelope }) {
       const planned = planOf(event.workspaceId, event.importKey, event.csv);
@@ -43,16 +46,31 @@ export const ImportingLive = Importing.toLayer(
       for (const row of planned.success) {
         if (row._tag !== "Read") continue;
         const state = yield* imports.get(source);
-        if (state.progress._tag !== "Accepted" || state.progress.outcomes.some((each) => each.row === row.row)) continue;
+        if (
+          state.progress._tag !== "Accepted" ||
+          state.progress.outcomes.some((each) => each.row === row.row)
+        )
+          continue;
         const record = (rejection: RowRejection | null) =>
-          imports.send(new RecordRow({ importId: source.id, row: row.row, postId: row.command.postId, rejection }));
+          imports.send(
+            RecordRow.make({
+              importId: source.id,
+              row: row.row,
+              postId: row.command.postId,
+              rejection,
+            }),
+          );
         if (gone) {
           yield* record({ _tag: "StarterGone" });
           continue;
         }
-        const sent = yield* sendOnBehalf(event.workspaceId, event.starter, row.command, row.commandId, envelope.at).pipe(
-          Effect.provide(reach),
-        );
+        const sent = yield* sendOnBehalf(
+          event.workspaceId,
+          event.starter,
+          row.command,
+          row.commandId,
+          envelope.at,
+        ).pipe(Effect.provide(reach));
         if (sent._tag === "Gone") {
           gone = true;
           yield* record({ _tag: "StarterGone" });

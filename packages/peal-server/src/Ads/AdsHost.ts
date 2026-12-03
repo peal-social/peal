@@ -1,14 +1,14 @@
+import * as Layer from "effect/Layer";
 import { type AccountIndex, MemoryAccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
 import { Ads, AdsHandlers } from "peal-domain-ads/Ads.model";
 import { type BoostIndex, MemoryBoostIndex } from "peal-domain-ads/Boost/BoostIndex";
 import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
-import type { Audited } from "peal-domain-shared/Audit.middleware";
-import type { Session } from "peal-domain-shared/Session.middleware";
 import { type Gate, MemoryGate } from "peal-domain-ads/Placement/Gate";
 import { type Insights, MemoryInsights } from "peal-domain-ads/Reads/Insights";
 import { type ListingPace, MemoryListingPace } from "peal-domain-ads/Reads/ListingPace";
-import * as Layer from "effect/Layer";
+import type { Audited } from "peal-domain-shared/Audit.middleware";
+import type { Session } from "peal-domain-shared/Session.middleware";
 import type { TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { type AdsModes, OperatorLive, SettingsLive } from "./AdsSettings.ts";
 import { ConnectionTokensLive } from "./ConnectionTokens.ts";
@@ -23,7 +23,12 @@ export { grants, personOnly } from "peal-domain-ads/Permissions";
 export type AdsStores = AccountIndex | BoostIndex | Insights | ListingPace;
 
 /** Every ads store in memory, fresh each time it is built. */
-export const MemoryAdsStores = Layer.mergeAll(MemoryAccountIndex, MemoryBoostIndex, MemoryInsights, MemoryListingPace);
+export const MemoryAdsStores = Layer.mergeAll(
+  MemoryAccountIndex,
+  MemoryBoostIndex,
+  MemoryInsights,
+  MemoryListingPace,
+);
 
 /** The Apis the routes serve: members' only. `ads-internal` is served in process, never over the network. */
 export const adsApis = [AdsApi] as const;
@@ -56,7 +61,26 @@ const adsModel = Ads.layer(AdsHandlers);
  * stores, the same gate, the reach, the internal client and the managed
  * ads meter).
  */
-export const hostAds = <S, EM, RM, ES, RS, P, EP, RP, EV, RV, EA, RA, EO, RO, EPr = never, RPr = never, EMa = never, RMa = never>(options: {
+export const hostAds = <
+  S,
+  EM,
+  RM,
+  ES,
+  RS,
+  P,
+  EP,
+  RP,
+  EV,
+  RV,
+  EA,
+  RA,
+  EO,
+  RO,
+  EPr = never,
+  RPr = never,
+  EMa = never,
+  RMa = never,
+>(options: {
   /** The platform (`Domain.InMemory` or the cluster's) merged with the {@link AdsStores}. */
   readonly shared: Layer.Layer<S, ES, RS>;
   readonly member: Layer.Layer<Session | Audited, EM, RM>;
@@ -82,14 +106,17 @@ export const hostAds = <S, EM, RM, ES, RS, P, EP, RP, EV, RV, EA, RA, EO, RO, EP
   const placings = PlacingsSlot.pipe(Layer.provide(options.promoted ?? NoPromotedPosts));
   const network = NetworkLive.pipe(Layer.provide(Layer.mergeAll(reaching, placings)));
   const ports = Layer.mergeAll(network, posts, gate, SettingsLive.pipe(Layer.provide(modes)));
-  const core = Layer.mergeAll(member, OperatorLive.pipe(Layer.provide(modes)), MeteringLive.pipe(Layer.provide(managed))).pipe(
-    Layer.provideMerge(adsModel),
-    Layer.provide(ports),
-    Layer.provide(shared),
-  );
+  const core = Layer.mergeAll(
+    member,
+    OperatorLive.pipe(Layer.provide(modes)),
+    MeteringLive.pipe(Layer.provide(managed)),
+  ).pipe(Layer.provideMerge(adsModel), Layer.provide(ports), Layer.provide(shared));
   const ads = Layer.mergeAll(
     core,
-    fillPlacings.pipe(Layer.provide(AdsInternalApi.layerClientInProcess.pipe(Layer.provide(core))), Layer.provide(placings)),
+    fillPlacings.pipe(
+      Layer.provide(AdsInternalApi.layerClientInProcess.pipe(Layer.provide(core))),
+      Layer.provide(placings),
+    ),
   );
   const internal = AdsInternalApi.layerClientInProcess.pipe(Layer.provide(ads));
   const clients = Layer.mergeAll(internal, AdsApi.layerClientInProcess.pipe(Layer.provide(ads)));

@@ -1,18 +1,18 @@
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type * as Redacted from "effect/Redacted";
 import { Analytics, AnalyticsHandlers } from "peal-domain-analytics/Analytics.model";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import { grants } from "peal-domain-analytics/Permissions";
 import { MemorySnapshots, type Snapshots } from "peal-domain-analytics/Snapshots";
-import * as Config from "effect/Config";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import type * as Redacted from "effect/Redacted";
+import { PlatformCallsLive } from "../Platforms/Calls.ts";
 import { CountingLive } from "./CountingLive.ts";
 import { DrizzleReadClaims, DrizzleSnapshots } from "./DrizzleStores.ts";
 import { fakeMetrics } from "./FakeMetrics.ts";
 import { LikesLive } from "./LikesLive.ts";
 import { MemoryReadClaims, type ReadClaims } from "./ReadClaims.ts";
-import { PlatformCallsLive } from "../Platforms/Calls.ts";
 import { ReaderLive } from "./ReaderLive.ts";
 import { UsageLive } from "./UsageLive.ts";
 
@@ -42,7 +42,9 @@ export const DrizzleAnalyticsStores = <E, R>(url: Effect.Effect<Redacted.Redacte
  * real readers are ported.
  */
 export const MetricsFromConfig = Layer.unwrap(
-  Effect.map(Config.String("PEAL_FAKE_PLATFORM").pipe(Config.withDefault("off")), (fake) => fakeMetrics(fake === "on")),
+  Effect.map(Config.String("PEAL_FAKE_PLATFORM").pipe(Config.withDefault("off")), (fake) =>
+    fakeMetrics(fake === "on"),
+  ),
 ).pipe(Layer.orDie);
 
 /**
@@ -66,13 +68,21 @@ export const hostAnalytics = <S, ES, RS, M, EM, RM, O, EO, RO>(
   member: Layer.Layer<M, EM, RM>,
   others: Layer.Layer<O, EO, RO>,
 ) => {
-  const ports = Layer.mergeAll(ReaderLive.pipe(Layer.provide(PlatformCallsLive)), UsageLive, CountingLive).pipe(
-    Layer.provide(others),
+  const ports = Layer.mergeAll(
+    ReaderLive.pipe(Layer.provide(PlatformCallsLive)),
+    UsageLive,
+    CountingLive,
+  ).pipe(Layer.provide(others), Layer.provide(shared));
+  const analytics = member.pipe(
+    Layer.provideMerge(analyticsModel),
+    Layer.provide(ports),
     Layer.provide(shared),
   );
-  const analytics = member.pipe(Layer.provideMerge(analyticsModel), Layer.provide(ports), Layer.provide(shared));
   const internalClient = AnalyticsInternalApi.layerClientInProcess.pipe(Layer.provide(analytics));
-  const clients = Layer.mergeAll(internalClient, AnalyticsApi.layerClientInProcess.pipe(Layer.provide(analytics)));
+  const clients = Layer.mergeAll(
+    internalClient,
+    AnalyticsApi.layerClientInProcess.pipe(Layer.provide(analytics)),
+  );
   const likes = LikesLive.pipe(Layer.provide(internalClient));
   return { analytics, clients, likes };
 };

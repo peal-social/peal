@@ -1,37 +1,5 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as DomainHttp from "@alchemy.run/domain/Http";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
-import { StaffApi as AuditLogsStaffApi } from "peal-domain-audit-logs/StaffApi.api";
-import { StaffApi as PublishingStaffApi } from "peal-domain-publishing/StaffApi.api";
-import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
-import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
-import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
-import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
-import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
-import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
-import { StaffApi as BillingStaffApi } from "peal-domain-billing/StaffApi.api";
-import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
-import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
-import { MemberApi as LegalApi } from "peal-domain-legal/MemberApi.api";
-import { StaffApi as LegalStaffApi } from "peal-domain-legal/StaffApi.api";
-import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
-import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { VisitorApi } from "peal-domain-publishing/VisitorApi.api";
-import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
-import { clientAddressSettings } from "./ClientAddress.ts";
-import { ProtocolRateLimit } from "./Public/ProtocolRateLimit.ts";
-import { PostId } from "peal-domain-shared/Post.id";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
-import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
-import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
-import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
-import { StaffApi as WebhooksStaffApi } from "peal-domain-webhooks/StaffApi.api";
-import * as PealMcp from "peal-mcp/PealMcp";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -46,39 +14,71 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { StaffApi as AuditLogsStaffApi } from "peal-domain-audit-logs/StaffApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { StaffApi as BillingStaffApi } from "peal-domain-billing/StaffApi.api";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { MemberApi as LegalApi } from "peal-domain-legal/MemberApi.api";
+import { StaffApi as LegalStaffApi } from "peal-domain-legal/StaffApi.api";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { StaffApi as PublishingStaffApi } from "peal-domain-publishing/StaffApi.api";
+import { VisitorApi } from "peal-domain-publishing/VisitorApi.api";
+import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
+import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
+import { StaffApi as WebhooksStaffApi } from "peal-domain-webhooks/StaffApi.api";
+import * as PealMcp from "peal-mcp/PealMcp";
+import { PartnerRoutes } from "./Access/PartnerRoutes.ts";
+import { AdsSignInRoutes } from "./Ads/SignInRoutes.ts";
 import { AiRoutes } from "./Agent/Routes.ts";
 import { MakingRoutes } from "./Assistant/MakingRoutes.ts";
-import { ReviewLinkRoutes } from "./Publishing/ReviewLinkRoutes.ts";
+import { MeExportRoutes, MeRoutes } from "./Auth/Me.ts";
 import { MemberDirectoryRoutes } from "./Auth/MemberDirectory.ts";
 import { AuthRoutes, KeyRoutes } from "./Auth/Routes.ts";
-import { PartnerRoutes } from "./Access/PartnerRoutes.ts";
-import { MeExportRoutes, MeRoutes } from "./Auth/Me.ts";
 import { StaffAccountRoutes } from "./Auth/StaffAccounts.ts";
-import { StaffHealthRoutes } from "./StaffHealth.ts";
-import { StaffRateLimitRoutes } from "./Public/StaffRateLimits.ts";
 import { StaffUserRoutes } from "./Auth/StaffUsers.ts";
 import { inWorkspaceOfPath, inWorkspacePath } from "./Auth/WorkspacePath.ts";
 import { BillingRoutes } from "./Billing/BillingRoutes.ts";
 import { ContractRoutes } from "./Billing/ContractRoutes.ts";
+import { clientAddressSettings } from "./ClientAddress.ts";
 import { ClientErrorRoutes } from "./ClientErrors.ts";
-import { PlatformEventRoutes } from "./Inbox/PlatformEvents.ts";
 import { HealthRoutes } from "./Health.ts";
-import { BlueskyClientRoutes } from "./Platforms/Bluesky/ClientRoutes.ts";
+import { PlatformEventRoutes } from "./Inbox/PlatformEvents.ts";
 import { EmailAssetRoutes } from "./Mail/EmailAssets.ts";
+import { McpPublicAddress } from "./McpAddress.ts";
 import { UnsubscribeRoutes } from "./Notifications/Unsubscribe.ts";
-import { DataDeletionRoutes } from "./SocialAccounts/DataDeletionRoutes.ts";
+import { BlueskyClientRoutes } from "./Platforms/Bluesky/ClientRoutes.ts";
 import { ConnectRoutes, LinkRoutes } from "./Platforms/Connect/ConnectRoutes.ts";
-import { AdsSignInRoutes } from "./Ads/SignInRoutes.ts";
+import { ProtocolRateLimit } from "./Public/ProtocolRateLimit.ts";
 import { PublicApiLive } from "./Public/PublicApiLive.ts";
+import { StaffRateLimitRoutes } from "./Public/StaffRateLimits.ts";
+import { ReviewLinkRoutes } from "./Publishing/ReviewLinkRoutes.ts";
 import { create } from "./ShortLinks/Create.ts";
 import { follow } from "./ShortLinks/Follow.ts";
 import { LinkStanding } from "./ShortLinks/LinkStanding.ts";
 import { ShortCodes } from "./ShortLinks/ShortCodes.ts";
 import { ShortLinkBase } from "./ShortLinks/ShortLinkBase.ts";
+import { DataDeletionRoutes } from "./SocialAccounts/DataDeletionRoutes.ts";
+import { StaffHealthRoutes } from "./StaffHealth.ts";
 import { TestFakeRoutes } from "./TestFakes.ts";
 import { TestRoutes } from "./TestRoutes.ts";
 import { WebhookRoutes } from "./Webhooks/WebhookRoutes.ts";
-import { McpPublicAddress } from "./McpAddress.ts";
 
 /**
  * `GET /l/{code}`: the redirect, what every short address is. Also at
@@ -112,7 +112,8 @@ class TestGroup extends HttpApiGroup.make("test").add(
 
 export class ServerApi extends HttpApi.make("PealServer").add(RedirectGroup).add(TestGroup) {}
 
-const header = (headers: Headers.Headers, name: string) => Option.getOrUndefined(Headers.get(headers, name));
+const header = (headers: Headers.Headers, name: string) =>
+  Option.getOrUndefined(Headers.get(headers, name));
 
 /** What `follow` and `create` read, resolved once when the routes are built. */
 const useCases = Effect.context<
@@ -122,7 +123,10 @@ const useCases = Effect.context<
 const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
   Effect.gen(function* () {
     const services = yield* useCases;
-    const answer = (code: string, request: { readonly method: string; readonly headers: Headers.Headers }) =>
+    const answer = (
+      code: string,
+      request: { readonly method: string; readonly headers: Headers.Headers },
+    ) =>
       follow(code, {
         method: request.method,
         purpose: header(request.headers, "sec-purpose") ?? header(request.headers, "purpose"),
@@ -154,7 +158,7 @@ const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
             Effect.map((addresses) => ({ addresses })),
             Effect.provide(services),
           )
-        : Effect.fail(new HttpApiError.NotFound()),
+        : Effect.fail(HttpApiError.NotFound.make()),
     );
   }),
 );
@@ -167,9 +171,15 @@ const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
  * and answers; billing's payment method requirement, free tier, credit
  * problems and the contract requests left to staff.
  */
-const ShortLinksStaffHttp = DomainHttp.toHttpApi(ShortLinksStaffApi, { expose: ["DisableLink", "EnableLink", "Oversight.get"] });
-const WebhooksStaffHttp = DomainHttp.toHttpApi(WebhooksStaffApi, { expose: ["Oversight.get", "Deliveries"] });
-const LegalStaffHttp = DomainHttp.toHttpApi(LegalStaffApi, { expose: ["AnswerRequest", "Requests", "Answer", "Standing"] });
+const ShortLinksStaffHttp = DomainHttp.toHttpApi(ShortLinksStaffApi, {
+  expose: ["DisableLink", "EnableLink", "Oversight.get"],
+});
+const WebhooksStaffHttp = DomainHttp.toHttpApi(WebhooksStaffApi, {
+  expose: ["Oversight.get", "Deliveries"],
+});
+const LegalStaffHttp = DomainHttp.toHttpApi(LegalStaffApi, {
+  expose: ["AnswerRequest", "Requests", "Answer", "Standing"],
+});
 const BillingStaffHttp = DomainHttp.toHttpApi(BillingStaffApi, {
   expose: [
     "RequirePaymentMethod",
@@ -185,7 +195,9 @@ const BillingStaffHttp = DomainHttp.toHttpApi(BillingStaffApi, {
   ],
 });
 // A workspace by its id or slug and a person's workspaces; the staff's own audit log.
-const AccessStaffHttp = DomainHttp.toHttpApi(AccessStaffApi, { expose: ["Oversight", "Belongings"] });
+const AccessStaffHttp = DomainHttp.toHttpApi(AccessStaffApi, {
+  expose: ["Oversight", "Belongings"],
+});
 const AuditLogsStaffHttp = DomainHttp.toHttpApi(AuditLogsStaffApi, { expose: ["StaffEntries"] });
 // The posts due and overdue across every workspace: the publishing side of the server's health.
 const PublishingStaffHttp = DomainHttp.toHttpApi(PublishingStaffApi, { expose: ["Due"] });
@@ -227,7 +239,6 @@ export const rpcPaths = {
   agent: "/rpc/agent",
 } as const;
 
-// oxlint-disable-next-line typescript/no-explicit-any -- a host's services are whatever its model provides
 type Host = Layer.Layer<any, any, never>;
 
 /**
@@ -263,7 +274,14 @@ const whenHosted = <A, E, R>(host: Host | undefined, route: Layer.Layer<A, E, R>
  * names: only the HTTP request, as the edge set it, says where a client
  * is, never a message the client wrote.
  */
-const addressHeaders = ["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "true-client-ip", "forwarded", "x-client-ip"];
+const addressHeaders = [
+  "x-forwarded-for",
+  "x-real-ip",
+  "cf-connecting-ip",
+  "true-client-ip",
+  "forwarded",
+  "x-client-ip",
+];
 
 /**
  * One NDJSON line of the Domain protocol, with the `rpc` surface set on its
@@ -278,7 +296,11 @@ export const stampRpc = (line: string, named: ReadonlyArray<string> = []): strin
   try {
     const message = JSON.parse(line) as { _tag?: unknown; headers?: unknown };
     if (message._tag !== "Request" || !Array.isArray(message.headers)) return line;
-    const dropped = new Set([surfaceHeader, ...addressHeaders, ...named.map((name) => name.toLowerCase())]);
+    const dropped = new Set([
+      surfaceHeader,
+      ...addressHeaders,
+      ...named.map((name) => name.toLowerCase()),
+    ]);
     const kept = (message.headers as ReadonlyArray<readonly [string, string]>).filter(
       ([name]) => !dropped.has(name.toLowerCase()),
     );
@@ -296,20 +318,24 @@ export const stampRpc = (line: string, named: ReadonlyArray<string> = []): strin
  * twice ("rpc, api"): so the route removes the header from the HTTP request
  * and sets it in each message, last.
  */
-const atRpc = <E, R>(fetch: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | HttpServerRequest>) =>
-  Effect.flatMap(Effect.zip(HttpServerRequest, Effect.orDie(Effect.gen(function* () { return yield* clientAddressSettings; }))), ([request, { ipAddressHeaders }]) =>
-    Effect.flatMap(Effect.orDie(request.text), (text) => {
-      const body = text
-        .split("\n")
-        .map((line) => stampRpc(line, ipAddressHeaders))
-        .join("\n");
-      const stamped = Object.create(request, {
-        // Removed here and set in each message: a header in both would be joined ("rpc, api").
-        headers: { value: Headers.remove(request.headers, surfaceHeader) },
-        text: { value: Effect.succeed(body) },
-      }) as typeof request;
-      return fetch.pipe(Effect.provideService(HttpServerRequest, stamped));
-    }),
+const atRpc = <E, R>(
+  fetch: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | HttpServerRequest>,
+) =>
+  Effect.flatMap(
+    Effect.zip(HttpServerRequest, Effect.orDie(clientAddressSettings)),
+    ([request, { ipAddressHeaders }]) =>
+      Effect.flatMap(Effect.orDie(request.text), (text) => {
+        const body = text
+          .split("\n")
+          .map((line) => stampRpc(line, ipAddressHeaders))
+          .join("\n");
+        const stamped = Object.create(request, {
+          // Removed here and set in each message: a header in both would be joined ("rpc, api").
+          headers: { value: Headers.remove(request.headers, surfaceHeader) },
+          text: { value: Effect.succeed(body) },
+        }) as typeof request;
+        return fetch.pipe(Effect.provideService(HttpServerRequest, stamped));
+      }),
   );
 
 /**
@@ -324,8 +350,8 @@ const servedAt = <E, R>(
   Layer.mergeAll(
     HttpRouter.add("*", path, atRpc(fetch)),
     HttpRouter.add("*", `/api${path}`, atRpc(fetch)),
-    HttpRouter.add("*", inWorkspacePath(path), inWorkspaceOfPath(atRpc(fetch))),
-    HttpRouter.add("*", inWorkspacePath(`/api${path}`), inWorkspaceOfPath(atRpc(fetch))),
+    HttpRouter.add("*", inWorkspacePath(path), fetch.pipe(atRpc, inWorkspaceOfPath)),
+    HttpRouter.add("*", inWorkspacePath(`/api${path}`), fetch.pipe(atRpc, inWorkspaceOfPath)),
   );
 
 /**
@@ -361,23 +387,77 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
       ),
     ),
     // The Domain protocol for each member-facing Api, built over its own model.
-    Layer.unwrap(Effect.map(ShortLinksApi, (api) => servedAt(rpcPaths["short-links"], api.fetch))).pipe(Layer.provide(host.shortLinks)),
-    Layer.unwrap(Effect.map(AuditLogsApi, (api) => servedAt(rpcPaths["audit-logs"], api.fetch))).pipe(Layer.provide(host.auditLogs)),
-    Layer.unwrap(Effect.map(AccessApi, (api) => servedAt(rpcPaths.access, api.fetch))).pipe(Layer.provide(host.access)),
-    whenHosted(host.billing, Layer.unwrap(Effect.map(BillingApi, (api) => servedAt(rpcPaths.billing, api.fetch)))),
-    whenHosted(host.socialAccounts, Layer.unwrap(Effect.map(SocialAccountsApi, (api) => servedAt(rpcPaths["social-accounts"], api.fetch)))),
-    whenHosted(host.media, Layer.unwrap(Effect.map(MediaApi, (api) => servedAt(rpcPaths.media, api.fetch)))),
-    whenHosted(host.publishing, Layer.unwrap(Effect.map(PublishingApi, (api) => servedAt(rpcPaths.publishing, api.fetch)))),
-    whenHosted(host.publishing, Layer.unwrap(Effect.map(VisitorApi, (api) => servedAt(rpcPaths["publishing-visitor"], api.fetch)))),
-    whenHosted(host.inbox, Layer.unwrap(Effect.map(InboxApi, (api) => servedAt(rpcPaths.inbox, api.fetch)))),
-    whenHosted(host.analytics, Layer.unwrap(Effect.map(AnalyticsApi, (api) => servedAt(rpcPaths.analytics, api.fetch)))),
-    whenHosted(host.ads, Layer.unwrap(Effect.map(AdsApi, (api) => servedAt(rpcPaths.ads, api.fetch)))),
-    whenHosted(host.blogs, Layer.unwrap(Effect.map(BlogsApi, (api) => servedAt(rpcPaths.blogs, api.fetch)))),
-    whenHosted(host.webhooks, Layer.unwrap(Effect.map(WebhooksApi, (api) => servedAt(rpcPaths.webhooks, api.fetch)))),
-    whenHosted(host.notifications, Layer.unwrap(Effect.map(NotificationsApi, (api) => servedAt(rpcPaths.notifications, api.fetch)))),
-    whenHosted(host.legal, Layer.unwrap(Effect.map(LegalApi, (api) => servedAt(rpcPaths.legal, api.fetch)))),
-    whenHosted(host.assistant, Layer.unwrap(Effect.map(AssistantApi, (api) => servedAt(rpcPaths.assistant, api.fetch)))),
-    whenHosted(host.agent, Layer.unwrap(Effect.map(AgentApi, (api) => servedAt(rpcPaths.agent, api.fetch)))),
+    Layer.unwrap(
+      Effect.map(ShortLinksApi, (api) => servedAt(rpcPaths["short-links"], api.fetch)),
+    ).pipe(Layer.provide(host.shortLinks)),
+    Layer.unwrap(
+      Effect.map(AuditLogsApi, (api) => servedAt(rpcPaths["audit-logs"], api.fetch)),
+    ).pipe(Layer.provide(host.auditLogs)),
+    Layer.unwrap(Effect.map(AccessApi, (api) => servedAt(rpcPaths.access, api.fetch))).pipe(
+      Layer.provide(host.access),
+    ),
+    whenHosted(
+      host.billing,
+      Layer.unwrap(Effect.map(BillingApi, (api) => servedAt(rpcPaths.billing, api.fetch))),
+    ),
+    whenHosted(
+      host.socialAccounts,
+      Layer.unwrap(
+        Effect.map(SocialAccountsApi, (api) => servedAt(rpcPaths["social-accounts"], api.fetch)),
+      ),
+    ),
+    whenHosted(
+      host.media,
+      Layer.unwrap(Effect.map(MediaApi, (api) => servedAt(rpcPaths.media, api.fetch))),
+    ),
+    whenHosted(
+      host.publishing,
+      Layer.unwrap(Effect.map(PublishingApi, (api) => servedAt(rpcPaths.publishing, api.fetch))),
+    ),
+    whenHosted(
+      host.publishing,
+      Layer.unwrap(
+        Effect.map(VisitorApi, (api) => servedAt(rpcPaths["publishing-visitor"], api.fetch)),
+      ),
+    ),
+    whenHosted(
+      host.inbox,
+      Layer.unwrap(Effect.map(InboxApi, (api) => servedAt(rpcPaths.inbox, api.fetch))),
+    ),
+    whenHosted(
+      host.analytics,
+      Layer.unwrap(Effect.map(AnalyticsApi, (api) => servedAt(rpcPaths.analytics, api.fetch))),
+    ),
+    whenHosted(
+      host.ads,
+      Layer.unwrap(Effect.map(AdsApi, (api) => servedAt(rpcPaths.ads, api.fetch))),
+    ),
+    whenHosted(
+      host.blogs,
+      Layer.unwrap(Effect.map(BlogsApi, (api) => servedAt(rpcPaths.blogs, api.fetch))),
+    ),
+    whenHosted(
+      host.webhooks,
+      Layer.unwrap(Effect.map(WebhooksApi, (api) => servedAt(rpcPaths.webhooks, api.fetch))),
+    ),
+    whenHosted(
+      host.notifications,
+      Layer.unwrap(
+        Effect.map(NotificationsApi, (api) => servedAt(rpcPaths.notifications, api.fetch)),
+      ),
+    ),
+    whenHosted(
+      host.legal,
+      Layer.unwrap(Effect.map(LegalApi, (api) => servedAt(rpcPaths.legal, api.fetch))),
+    ),
+    whenHosted(
+      host.assistant,
+      Layer.unwrap(Effect.map(AssistantApi, (api) => servedAt(rpcPaths.assistant, api.fetch))),
+    ),
+    whenHosted(
+      host.agent,
+      Layer.unwrap(Effect.map(AgentApi, (api) => servedAt(rpcPaths.agent, api.fetch))),
+    ),
     // The assistant's suggestions and provider keys, and a conversation's transcript, over the agent's processes.
     whenHosted(host.agent, AiRoutes),
     // The images, voice-overs and transcripts the assistant makes in the request.
@@ -387,7 +467,17 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
     // What runs beside the protocol, over the clients and `serving`.
     whenHosted(
       host.serving,
-      Layer.mergeAll(ConnectRoutes, LinkRoutes, PlatformEventRoutes, UnsubscribeRoutes, DataDeletionRoutes, WebhookRoutes, TestFakeRoutes, AdsSignInRoutes, MeExportRoutes),
+      Layer.mergeAll(
+        ConnectRoutes,
+        LinkRoutes,
+        PlatformEventRoutes,
+        UnsubscribeRoutes,
+        DataDeletionRoutes,
+        WebhookRoutes,
+        TestFakeRoutes,
+        AdsSignInRoutes,
+        MeExportRoutes,
+      ),
     ),
     HealthRoutes,
     BlueskyClientRoutes,
@@ -425,4 +515,7 @@ export const servePeal = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
 ) =>
   // What each request's handler reads is what the served router is given: the
   // long-lived clients, and what the routes beside the protocol run with.
-  HttpRouter.serve(routesOf(host)).pipe(Layer.provide(host.serving ?? Layer.empty), Layer.provide(host.clients));
+  HttpRouter.serve(routesOf(host)).pipe(
+    Layer.provide(host.serving ?? Layer.empty),
+    Layer.provide(host.clients),
+  );

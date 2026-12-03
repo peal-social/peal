@@ -15,5 +15,7 @@ export class EraseConversation extends Domain.Command(
     input: { conversationId: ConversationId },
     events: [ConversationErased],
   },
-  { description: "Erases a conversation, its messages and the agent's transcript, for an erasure." },
+  {
+    description: "Erases a conversation, its messages and the agent's transcript, for an erasure.",
+  },
 ) {}

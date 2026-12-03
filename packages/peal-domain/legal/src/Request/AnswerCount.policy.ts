@@ -16,7 +16,10 @@ import { RequestId } from "./Request.id.ts";
 export class AnswerCount extends Domain.Policy(
   "AnswerCount",
   { from: Request, on: [RequestAnswered] },
-  { description: "Counts the closed accounts and connections an answer holds, and keeps the counts with its record." },
+  {
+    description:
+      "Counts the closed accounts and connections an answer holds, and keeps the counts with its record.",
+  },
 ) {}
 
 export const AnswerCountLive = AnswerCount.toLayer(
@@ -28,17 +31,19 @@ export const AnswerCountLive = AnswerCount.toLayer(
       if (request._tag !== "Answered" || request.counted) return;
       const requestId = RequestId.make(source.id);
       const disclosure = yield* read(requestId, request, yield* DateTime.now);
-      yield* requests.send(
-        new CountAnswer({
-          requestId,
-          accounts: disclosure.accounts.length,
-          connections: disclosure.connections === null ? null : disclosure.connections.length,
-        }),
-        { commandId: `count:${requestId}` },
-      ).pipe(
-        // An earlier run counted this answer: the first count stands.
-        Effect.catchTag("CommandIdReused", () => Effect.void),
-      );
+      yield* requests
+        .send(
+          CountAnswer.make({
+            requestId,
+            accounts: disclosure.accounts.length,
+            connections: disclosure.connections === null ? null : disclosure.connections.length,
+          }),
+          { commandId: `count:${requestId}` },
+        )
+        .pipe(
+          // An earlier run counted this answer: the first count stands.
+          Effect.catchTag("CommandIdReused", () => Effect.void),
+        );
     });
   }),
 );

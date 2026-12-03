@@ -21,7 +21,9 @@ export type CsvFault = "strayQuote" | "unterminatedQuote";
  * that did not start with one, or after a quoted cell closed. Such a file
  * is not guessed at: where its cells end is no longer known.
  */
-export const parseCsv = (file: string): Result.Result<ReadonlyArray<ReadonlyArray<string>>, CsvFault> => {
+export const parseCsv = (
+  file: string,
+): Result.Result<ReadonlyArray<ReadonlyArray<string>>, CsvFault> => {
   const text = file.startsWith(byteOrderMark) ? file.slice(1) : file;
   const rows: Array<Array<string>> = [];
   let row: Array<string> = [];

@@ -6,12 +6,12 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import type * as Scope from "effect/Scope";
 import { type Actor, member, staff } from "peal-domain-shared/Actor";
-import type { ShortCode } from "peal-domain-short-links/Link/Link.id";
-import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
-import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
-import { pealInMemory } from "../src/PealLive.ts";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { Session } from "peal-domain-shared/Session.middleware";
+import type { ShortCode } from "peal-domain-short-links/Link/Link.id";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
+import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
+import { pealInMemory } from "../src/PealLive.ts";
 import { LinkStanding } from "../src/ShortLinks/LinkStanding.ts";
 import { ShortCodes } from "../src/ShortLinks/ShortCodes.ts";
 import { ShortLinkBase } from "../src/ShortLinks/ShortLinkBase.ts";
@@ -42,7 +42,9 @@ const codesFrom = (codes: ReadonlyArray<ShortCode>) =>
     ShortCodes,
     Effect.map(Ref.make(0), (drawn) => ({
       draw: Ref.getAndUpdate(drawn, (n) => n + 1).pipe(
-        Effect.flatMap((n) => Effect.fromOption(Option.fromUndefinedOr(codes[Math.min(n, codes.length - 1)]))),
+        Effect.flatMap((n) =>
+          Effect.fromOption(Option.fromUndefinedOr(codes[Math.min(n, codes.length - 1)])),
+        ),
         Effect.orDie,
       ),
     })),
@@ -64,7 +66,11 @@ export const ports = (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, 
  * (so a test's own short-links clients find that model) and the server's
  * long-lived clients of both models.
  */
-export const world = (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, withBase = true) => {
+export const world = (
+  codes: ReadonlyArray<ShortCode>,
+  standing: Standing = {},
+  withBase = true,
+) => {
   const host = pealInMemory();
   return Layer.mergeAll(host.shortLinks, host.clients, ports(codes, standing, withBase));
 };
@@ -77,15 +83,23 @@ export const inWorld =
     effect.pipe(Effect.scoped, Effect.provide(world(codes, standing, withBase)));
 
 export const workspaceClient = (actor: Actor) =>
-  Effect.flatMap(Layer.build(Domain.protocolInProcess(ShortLinksApi)), (protocol) => Effect.provide(ShortLinksApi.client, protocol)).pipe(Effect.provide(actingAs(actor)));
+  ShortLinksApi.pipe(
+    Domain.protocolInProcess,
+    Layer.build,
+    Effect.flatMap((protocol) => Effect.provide(ShortLinksApi.client, protocol)),
+    Effect.provide(actingAs(actor)),
+  );
 
 export const asMember = (workspaceId: string, permissions: ReadonlyArray<string>) =>
   workspaceClient(member(workspaceId, permissions));
 
 export const asStaff = (staffId: string) =>
-  Effect.flatMap(Layer.build(Domain.protocolInProcess(ShortLinksStaffApi)), (protocol) =>
-    Effect.provide(ShortLinksStaffApi.client, protocol),
-  ).pipe(Effect.provide(actingAs(staff(staffId))));
+  ShortLinksStaffApi.pipe(
+    Domain.protocolInProcess,
+    Layer.build,
+    Effect.flatMap((protocol) => Effect.provide(ShortLinksStaffApi.client, protocol)),
+    Effect.provide(actingAs(staff(staffId))),
+  );
 
 /** Reads until `done` holds: views and projections catch up just after a command. */
 /**
@@ -101,11 +115,27 @@ export const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) =
  * `string | undefined` and `atLeast`'s `string`, which the repository's
  * `exactOptionalPropertyTypes` tells apart: an absent one is left out.
  */
-export const atLeastOf = (commits: ReadonlyArray<{ readonly stream: string; readonly version: number; readonly sig?: string | undefined }>) =>
-  commits.map(({ stream, version, sig }) => (sig === undefined ? { stream, version } : { stream, version, sig }));
+export const atLeastOf = (
+  commits: ReadonlyArray<{
+    readonly stream: string;
+    readonly version: number;
+    readonly sig?: string | undefined;
+  }>,
+) =>
+  commits.map(({ stream, version, sig }) =>
+    sig === undefined ? { stream, version } : { stream, version, sig },
+  );
 
-export const human = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)" };
-export const crawler = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1)" };
+export const human = {
+  method: "GET",
+  purpose: undefined,
+  userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)",
+};
+export const crawler = {
+  method: "GET",
+  purpose: undefined,
+  userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1)",
+};
 
 /**
  * A Layer built in a build of its own, with its own memo map, and handed on

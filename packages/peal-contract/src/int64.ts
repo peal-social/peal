@@ -14,7 +14,7 @@ export const Int64Schema = Schema.Int.check(
   Schema.makeFilter((count: number) => Number.isSafeInteger(count), {
     expected: "a whole number",
     toJsonSchema: () => ({ format: "int64" }),
-  })
+  }),
 );
 
 /**
@@ -25,5 +25,5 @@ export const ByteCountSchema = Schema.Int.check(
   Schema.makeFilter((bytes: number) => bytes >= 0, {
     expected: "a count of bytes",
     toJsonSchema: () => ({ format: "int64", minimum: 0 }),
-  })
+  }),
 );

@@ -14,7 +14,10 @@ import { ReplyWritten } from "./ReplyWritten.event.ts";
 export class Dispatch extends Domain.Policy(
   "Dispatch",
   { from: Comment, on: [ReplyWritten] },
-  { description: "Starts sending each reply written, and arms the hour after which an unstarted one fails." },
+  {
+    description:
+      "Starts sending each reply written, and arms the hour after which an unstarted one fails.",
+  },
 ) {}
 
 export const DispatchLive = Dispatch.toLayer(
@@ -23,10 +26,13 @@ export const DispatchLive = Dispatch.toLayer(
     const deliveries = yield* Delivery;
     return Effect.fn(function* ({ source, event }) {
       yield* deliveries.start(event.replyId, { commentId: source.id, replyId: event.replyId });
-      yield* comments.schedule(new HandOverReply({ commentId: source.id, replyId: event.replyId }), {
-        after: strandedAfter,
-        commandId: `handover:${event.replyId}`,
-      });
+      yield* comments.schedule(
+        HandOverReply.make({ commentId: source.id, replyId: event.replyId }),
+        {
+          after: strandedAfter,
+          commandId: `handover:${event.replyId}`,
+        },
+      );
     });
   }),
 );

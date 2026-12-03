@@ -3,8 +3,8 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import { keywordProblemOf, keywordsOf, matches } from "../src/Automation/Keywords.ts";
 import { webAddress } from "../src/Comment/Reply.ts";
-import { intervalOf } from "../src/Thread/Cadence.ts";
 import { automationAllowed, boundsKeeping } from "../src/Platform.ts";
+import { intervalOf } from "../src/Thread/Cadence.ts";
 
 describe("keywords", () => {
   it("are folded, trimmed and kept once, in the order given", () => {
@@ -40,7 +40,8 @@ describe("platforms", () => {
   it("let automations answer only where their rules allow it", () => {
     expect(automationAllowed("mastodon")).toBe(true);
     expect(automationAllowed("instagram")).toBe(true);
-    for (const platform of ["bluesky", "x", "linkedin", "youtube"] as const) expect(automationAllowed(platform)).toBe(false);
+    for (const platform of ["bluesky", "x", "linkedin", "youtube"] as const)
+      expect(automationAllowed(platform)).toBe(false);
   });
 
   it("bound keeping on YouTube and LinkedIn only", () => {

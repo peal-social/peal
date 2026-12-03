@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
-
 import { account } from "./src/Account.ts";
 import { accountSettings, readAccountSecrets } from "./src/Settings.ts";
 import { Account, accountStage } from "./src/Stack.ts";
@@ -24,11 +23,11 @@ export default Account.make(
     if (stage !== accountStage) {
       return yield* Effect.die(
         new Error(
-          `The Account stack has one stage, "${accountStage}", not "${stage}": pass --stage ${accountStage}.`
-        )
+          `The Account stack has one stage, "${accountStage}", not "${stage}": pass --stage ${accountStage}.`,
+        ),
       );
     }
     const secrets = yield* readAccountSecrets;
     return yield* account(accountSettings, secrets);
-  })
+  }),
 );

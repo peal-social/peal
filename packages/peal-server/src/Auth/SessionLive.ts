@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
-import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { Session } from "peal-domain-shared/Session.middleware";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { Session } from "peal-domain-shared/Session.middleware";
 import { Authenticator } from "./Authenticator.ts";
 
 /** How long the session's verdict on a live read holds before the read is judged again. */
@@ -34,7 +34,9 @@ export const SessionLive = (apis: ReadonlyArray<ServedApi>) =>
     Session,
     Effect.gen(function* () {
       const authenticator = yield* Authenticator;
-      const commands = new Set<unknown>(apis.flatMap((api) => api.commands.map((command) => command.rpc)));
+      const commands = new Set<unknown>(
+        apis.flatMap((api) => api.commands.map((command) => command.rpc)),
+      );
       const reads = new Set<unknown>(
         apis.flatMap((api) => [...api.group.requests.values()].filter((rpc) => !commands.has(rpc))),
       );
@@ -46,4 +48,3 @@ export const SessionLive = (apis: ReadonlyArray<ServedApi>) =>
         });
     }),
   );
-

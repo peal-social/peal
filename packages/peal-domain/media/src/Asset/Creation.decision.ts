@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
-import { memberWith } from "peal-domain-shared/Permission";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { memberWith } from "peal-domain-shared/Permission";
 import { CurrentAllowance } from "../Storage/CurrentAllowance.context.ts";
 import { Storage } from "../Storage/Storage.aggregate.ts";
 import { AltTextTooLong } from "./AltTextTooLong.rejection.ts";
@@ -18,7 +18,8 @@ import {
 } from "./CreateUpload.command.ts";
 import { contentTypeOf, kindOf, maxByteSize } from "./Format.ts";
 import { isKeySafe, keyOf } from "./Key.ts";
-import { planOf, window } from "./Plan.ts";import { altTextOf, fileNameOf, maxAltTextLength } from "./Text.ts";
+import { planOf, window } from "./Plan.ts";
+import { altTextOf, fileNameOf, maxAltTextLength } from "./Text.ts";
 
 /**
  * Declare a file and take its room together: the file is recorded pending
@@ -32,26 +33,27 @@ export class Creation extends Domain.Decision(CreateUpload, {
   keyOf: (cmd: CreateUpload) => ({ asset: cmd.assetId, storage: cmd.workspaceId }),
   decide: Effect.fn(function* ({ asset, storage }, cmd, { now }) {
     yield* memberWith("media:upload", cmd.workspaceId);
-    if (!isKeySafe(cmd.assetId)) return yield* new InvalidAssetId({ assetId: cmd.assetId });
-    if (asset.state._tag !== "Absent") return yield* new AssetExists({ assetId: cmd.assetId });
+    if (!isKeySafe(cmd.assetId)) return yield* InvalidAssetId.make({ assetId: cmd.assetId });
+    if (asset.state._tag !== "Absent") return yield* AssetExists.make({ assetId: cmd.assetId });
     const contentType = contentTypeOf(cmd.contentType);
-    if (contentType === undefined) return yield* new UnsupportedType({ contentType: cmd.contentType });
+    if (contentType === undefined)
+      return yield* UnsupportedType.make({ contentType: cmd.contentType });
     const kind = kindOf(contentType);
     if (cmd.byteSize > maxByteSize[kind]) {
-      return yield* new TooLarge({ byteSize: cmd.byteSize, kind, maxByteSize: maxByteSize[kind] });
+      return yield* TooLarge.make({ byteSize: cmd.byteSize, kind, maxByteSize: maxByteSize[kind] });
     }
     const altText = cmd.altText === undefined ? null : altTextOf(cmd.altText);
     if (altText !== null && altText.length > maxAltTextLength) {
-      return yield* new AltTextTooLong({ length: altText.length, maxLength: maxAltTextLength });
+      return yield* AltTextTooLong.make({ length: altText.length, maxLength: maxAltTextLength });
     }
     const allowance = yield* CurrentAllowance;
     const used = storage.state.used + allowance.pooled;
     if (allowance.bytes !== null && used + cmd.byteSize > allowance.bytes) {
-      return yield* new StorageFull({ allowance: allowance.bytes, used, requested: cmd.byteSize });
+      return yield* StorageFull.make({ allowance: allowance.bytes, used, requested: cmd.byteSize });
     }
     return [
       asset.record(
-        new UploadCreated({
+        UploadCreated.make({
           workspaceId: cmd.workspaceId,
           contentType,
           byteSize: cmd.byteSize,
@@ -64,7 +66,11 @@ export class Creation extends Domain.Decision(CreateUpload, {
         }),
       ),
       storage.record(
-        new RoomTaken({ assetId: cmd.assetId, bytes: cmd.byteSize, usedAfter: storage.state.used + cmd.byteSize }),
+        RoomTaken.make({
+          assetId: cmd.assetId,
+          bytes: cmd.byteSize,
+          usedAfter: storage.state.used + cmd.byteSize,
+        }),
       ),
     ];
   }),
@@ -75,6 +81,8 @@ export class Creation extends Domain.Decision(CreateUpload, {
   transitions: {
     /** The storage counts exactly the size the file declared. */
     RoomFollowsTheFile: ({ before, after, events }) =>
-      events.length === 0 || after.storage.used === before.storage.used + (after.asset._tag === "Pending" ? after.asset.facts.byteSize : 0),
+      events.length === 0 ||
+      after.storage.used ===
+        before.storage.used + (after.asset._tag === "Pending" ? after.asset.facts.byteSize : 0),
   },
 }) {}

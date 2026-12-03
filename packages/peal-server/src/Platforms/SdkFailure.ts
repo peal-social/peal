@@ -49,16 +49,28 @@ const Fields = Schema.Struct({
 });
 
 const retryAfterOf = (error: object): number | null =>
-  Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter) ? Duration.toMillis(error.retryAfter) : null;
+  Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
+    ? Duration.toMillis(error.retryAfter)
+    : null;
 
-const unsent: SdkFailure = { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
+const unsent: SdkFailure = {
+  _tag: "NoAnswer",
+  noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null },
+};
 
 /** Reads what an SDK call failed with. Anything the SDK raised before a request left is `unsent`. */
 export const sdkFailureOf = (error: unknown): SdkFailure => {
   if (error instanceof HttpClientError.HttpClientError) {
     // A redirect, never followed: answered with its status.
     const redirect = redirectOf(error);
-    if (redirect !== undefined) return { _tag: "Answered", status: redirect.status, code: null, body: null, retryAfterMillis: null };
+    if (redirect !== undefined)
+      return {
+        _tag: "Answered",
+        status: redirect.status,
+        code: null,
+        body: null,
+        retryAfterMillis: null,
+      };
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
     const noAnswer = noAnswerOf(error);
     return noAnswer === undefined ? unsent : { _tag: "NoAnswer", noAnswer };
@@ -66,16 +78,38 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
   if (!Predicate.hasProperty(error, "_tag") || typeof error._tag !== "string") return unsent;
   const tag = error._tag;
   if (tag.endsWith("ParseError")) return { _tag: "Unreadable" };
-  const fields = Option.getOrElse(Schema.decodeUnknownOption(Fields)(error), (): typeof Fields.Type => ({}));
+  const fields = Option.getOrElse(
+    Schema.decodeUnknownOption(Fields)(error),
+    (): typeof Fields.Type => ({}),
+  );
   const classStatus = statusOfClass[tag];
   const code = fields.code === undefined ? null : String(fields.code);
   if (classStatus !== undefined) {
-    return { _tag: "Answered", status: classStatus, code, body: fields.body, retryAfterMillis: retryAfterOf(error) };
+    return {
+      _tag: "Answered",
+      status: classStatus,
+      code,
+      body: fields.body,
+      retryAfterMillis: retryAfterOf(error),
+    };
   }
   if (fields.status !== undefined) {
-    return { _tag: "Answered", status: fields.status, code, body: fields.body, retryAfterMillis: retryAfterOf(error) };
+    return {
+      _tag: "Answered",
+      status: fields.status,
+      code,
+      body: fields.body,
+      retryAfterMillis: retryAfterOf(error),
+    };
   }
   // The SDK's own typed error with a code but no status (Slack's `SlackError`): an answer of 200.
-  if (code !== null) return { _tag: "Answered", status: 200, code, body: fields.body, retryAfterMillis: retryAfterOf(error) };
+  if (code !== null)
+    return {
+      _tag: "Answered",
+      status: 200,
+      code,
+      body: fields.body,
+      retryAfterMillis: retryAfterOf(error),
+    };
   return unsent;
 };

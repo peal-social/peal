@@ -1,9 +1,9 @@
 import { Retry } from "@distilled.cloud/stripe";
 import { CreateBillingMeterEvent } from "@distilled.cloud/stripe/stripe";
-import { isBilled } from "peal-domain-billing/Meter";
-import { Payments, UsageRefused } from "peal-domain-billing/Payments.external";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { isBilled } from "peal-domain-billing/Meter";
+import { Payments, UsageRefused } from "peal-domain-billing/Payments.external";
 import { meterEventRefusals, outcomeOf } from "./ProviderOutcome.ts";
 import { ProviderUnavailable } from "./ProviderUnavailable.ts";
 import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
@@ -19,7 +19,15 @@ import { endSubscriptionAtProvider } from "./SubscriptionEnd.ts";
  */
 const meterEvent =
   (client: ReturnType<typeof stripeClient>) =>
-  (eventName: string, report: { readonly identifier: string; readonly providerCustomerId: string; readonly value: number; readonly at: DateTime.Utc }) => {
+  (
+    eventName: string,
+    report: {
+      readonly identifier: string;
+      readonly providerCustomerId: string;
+      readonly value: number;
+      readonly at: DateTime.Utc;
+    },
+  ) => {
     const seconds = Math.floor(DateTime.toEpochMillis(report.at) / 1000);
     return CreateBillingMeterEvent({
       event_name: eventName,
@@ -32,13 +40,15 @@ const meterEvent =
       Effect.catch((error) => {
         const outcome = outcomeOf(error, meterEventRefusals);
         return outcome.sort === "refused"
-          ? Effect.fail(new UsageRefused({ code: outcome.code }))
+          ? Effect.fail(UsageRefused.make({ code: outcome.code }))
           : Effect.die(new ProviderUnavailable({ operation: "meterEvent", outcome }));
       }),
       // One attempt per run, as before (`maxNetworkRetries: 0`): the policy is what runs again.
       Retry.none,
       Effect.provide(client),
-      Effect.withSpan("Peal.Billing.meterEvent", { attributes: { "peal.billing.event_name": eventName } }),
+      Effect.withSpan("Peal.Billing.meterEvent", {
+        attributes: { "peal.billing.event_name": eventName },
+      }),
     );
   };
 
@@ -56,7 +66,9 @@ export const stripePayments = (settings: StripeSettings) => {
     Effect.succeed({
       // `posts` is counted and never priced: the model reports none.
       reportUsage: ({ meter, ...report }) =>
-        isBilled(meter) ? send(settings.lookupKeys[meter], report) : Effect.die(new Error(`The meter ${meter} is never reported`)),
+        isBilled(meter)
+          ? send(settings.lookupKeys[meter], report)
+          : Effect.die(new Error(`The meter ${meter} is never reported`)),
       reportAccountDays: (report) => send(settings.lookupKeys.accounts, report),
       endSubscription: ({ subscriptionId, idempotencyKey }) =>
         endSubscriptionAtProvider("endSubscription", {

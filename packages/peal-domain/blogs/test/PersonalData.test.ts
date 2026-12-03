@@ -17,7 +17,7 @@ const shared = WorkspaceId.make("ws-shared");
 
 const article = (id: string, workspaceId: string, authorId: string | null): ArticleCopy => ({
   articleId: ArticleId.make(id),
-  article: Schema.decodeUnknownSync(ArticleState)({
+  article: Schema.decodeSync(ArticleState)({
     _tag: "Created",
     workspaceId,
     socialAccountId: blog,

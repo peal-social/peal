@@ -17,12 +17,21 @@ export interface Telling<F> {
  * per build: the port and the filler share one slot by reference.
  */
 export const announcingSlot = <I, F>(tag: Context.Key<I, Telling<F>>, name: string) => {
-  const Slot = Context.Service<{ readonly impl: Deferred.Deferred<Telling<F>> }>(`Peal/AnnouncingSlot/${name}`);
-  const slot = Layer.effect(Slot, Effect.map(Deferred.make<Telling<F>>(), (impl) => ({ impl })));
+  class Slot extends Context.Service<
+    Slot,
+    {
+      readonly impl: Deferred.Deferred<Telling<F>>;
+    }
+  >()(`Peal/AnnouncingSlot/${name}`) {}
+  const slot = Layer.effect(
+    Slot,
+    Effect.map(Deferred.make<Telling<F>>(), (impl) => ({ impl })),
+  );
   const port = Layer.effect(
     tag,
     Effect.map(Slot, ({ impl }) => ({
-      announce: (fact: F) => Deferred.await(impl).pipe(Effect.flatMap((live) => live.announce(fact))),
+      announce: (fact: F) =>
+        Deferred.await(impl).pipe(Effect.flatMap((live) => live.announce(fact))),
     })),
   ).pipe(Layer.provide(slot));
   const fill = <E, R>(live: Layer.Layer<I, E, R>) =>

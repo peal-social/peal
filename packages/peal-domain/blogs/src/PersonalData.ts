@@ -21,7 +21,8 @@ export type Section = typeof Section.Type;
 /** The articles of the person's copy, among those read. */
 export const sectionOf = (subject: DataSubject, read: ReadonlyArray<ArticleCopy>): Section => ({
   articles: read.filter(
-    ({ article }) => article._tag === "Created" && isTheirs(subject, article.workspaceId, article.authorId),
+    ({ article }) =>
+      article._tag === "Created" && isTheirs(subject, article.workspaceId, article.authorId),
   ),
 });
 
@@ -33,4 +34,7 @@ export class PersonalData extends Context.Service<
 
 /** Over articles held in memory, for stories and tests. */
 export const memoryPersonalData = (articles: ReadonlyArray<ArticleCopy>) =>
-  Layer.succeed(PersonalData, PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, articles)) }));
+  Layer.succeed(
+    PersonalData,
+    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, articles)) }),
+  );

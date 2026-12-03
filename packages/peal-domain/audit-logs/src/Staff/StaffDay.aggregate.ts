@@ -31,10 +31,11 @@ export class StaffDay extends Domain.Aggregate(
     }),
     initial: { entries: 0, expired: false, held: [] },
     commands: [RecordStaffEntry, ExpireStaffDay, ReleaseHeldBan],
-    keyOf: (command) => (command._tag === "RecordStaffEntry" ? staffBookOf(command.day, command.action) : command.book),
+    keyOf: (command) =>
+      command._tag === "RecordStaffEntry" ? staffBookOf(command.day, command.action) : command.book,
     decide: {
       RecordStaffEntry: (s, cmd) => [
-        new StaffEntryRecorded({
+        StaffEntryRecorded.make({
           staffId: cmd.staffId,
           action: cmd.action,
           reason: cmd.reason,
@@ -49,11 +50,15 @@ export class StaffDay extends Domain.Aggregate(
       ],
       // A ban until lifted that still holds keeps its book, and so does one lifted less than five years ago.
       ExpireStaffDay: (s, _, { now }) =>
-        s.expired || s.held.length > 0 || (s.lastLifted !== undefined && DateTime.isLessThan(now, liftedKeptUntil(s.lastLifted)))
+        s.expired ||
+        s.held.length > 0 ||
+        (s.lastLifted !== undefined && DateTime.isLessThan(now, liftedKeptUntil(s.lastLifted)))
           ? []
-          : [new StaffDayExpired()],
+          : [StaffDayExpired.make()],
       ReleaseHeldBan: (s, cmd) =>
-        s.held.includes(cmd.userId) ? [new HeldBanReleased({ userId: cmd.userId, liftedOn: cmd.liftedOn })] : [],
+        s.held.includes(cmd.userId)
+          ? [HeldBanReleased.make({ userId: cmd.userId, liftedOn: cmd.liftedOn })]
+          : [],
     },
     evolve: {
       StaffEntryRecorded: (s, e) => ({
@@ -61,14 +66,21 @@ export class StaffDay extends Domain.Aggregate(
         entries: e.entriesAfter,
         held:
           e.action === "accountsStaff.ban" && e.result === "success" && e.untilLifted === true
-            ? [...s.held, ...e.targets.flatMap((target) => (target.type === "user" && !s.held.includes(target.id) ? [target.id] : []))]
+            ? [
+                ...s.held,
+                ...e.targets.flatMap((target) =>
+                  target.type === "user" && !s.held.includes(target.id) ? [target.id] : [],
+                ),
+              ]
             : s.held,
       }),
       StaffDayExpired: (s) => ({ ...s, expired: true }),
       HeldBanReleased: (s, e) => ({
         ...s,
         held: s.held.filter((userId) => userId !== e.userId),
-        ...(e.liftedOn === undefined || (s.lastLifted !== undefined && s.lastLifted >= e.liftedOn) ? {} : { lastLifted: e.liftedOn }),
+        ...(e.liftedOn === undefined || (s.lastLifted !== undefined && s.lastLifted >= e.liftedOn)
+          ? {}
+          : { lastLifted: e.liftedOn }),
       }),
     },
     invariants: {

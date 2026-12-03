@@ -37,7 +37,7 @@ export const DetailsLive = Details.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
       if (state === null || state._tag !== "Created") {
-        return yield* new ArticleNotFound({ articleId: ArticleId.make(request.key.id) });
+        return yield* ArticleNotFound.make({ articleId: ArticleId.make(request.key.id) });
       }
       yield* memberWith(readArticles, state.workspaceId);
     }),

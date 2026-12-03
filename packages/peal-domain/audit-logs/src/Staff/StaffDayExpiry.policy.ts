@@ -13,7 +13,10 @@ import { StaffDay } from "./StaffDay.aggregate.ts";
 export class StaffDayExpiry extends Domain.Policy(
   "StaffDayExpiry",
   { from: StaffDay, on: [StaffEntryRecorded] },
-  { description: "Schedules the end of a day's book of the staff's audit log when it gets its first entry." },
+  {
+    description:
+      "Schedules the end of a day's book of the staff's audit log when it gets its first entry.",
+  },
 ) {}
 
 export const StaffDayExpiryLive = StaffDayExpiry.toLayer(
@@ -22,7 +25,10 @@ export const StaffDayExpiryLive = StaffDayExpiry.toLayer(
     return Effect.fn(function* ({ source, event }) {
       if (event.entriesAfter !== 1) return;
       const book = StaffBook.make(source.id);
-      yield* days.schedule(new ExpireStaffDay({ book }), { at: staffExpiryOf(book), commandId: `expire:staff:${book}` });
+      yield* days.schedule(ExpireStaffDay.make({ book }), {
+        at: staffExpiryOf(book),
+        commandId: `expire:staff:${book}`,
+      });
     });
   }),
 );

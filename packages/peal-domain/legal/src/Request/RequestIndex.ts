@@ -68,7 +68,9 @@ export const memoryRequestIndex = () => {
       }),
     remove: (requestId) => Effect.sync(() => void rows.delete(requestId)),
     page: (page) =>
-      Effect.sync(() => pageOf([...rows.values()], (row) => ({ at: row.answeredAt, id: row.requestId }), page)),
+      Effect.sync(() =>
+        pageOf([...rows.values()], (row) => ({ at: row.answeredAt, id: row.requestId }), page),
+      ),
   });
 };
 

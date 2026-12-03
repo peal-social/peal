@@ -15,7 +15,26 @@ import { Messages } from "../src/Conversation/Messages.query.ts";
 import { InvalidCursor } from "../src/Page.ts";
 import { Threads } from "../src/Thread/Threads.query.ts";
 import { ApplicationAllowed } from "../src/Workspace/AllowApplication.command.ts";
-import { a1, as, at, automation, c1, c2, c3, comment, fact, facts, followed, makeStory, mastodon, otherWs, postId, threadId, workspace, ws } from "./fixtures.ts";
+import {
+  a1,
+  as,
+  at,
+  automation,
+  c1,
+  c2,
+  c3,
+  comment,
+  fact,
+  facts,
+  followed,
+  makeStory,
+  mastodon,
+  otherWs,
+  postId,
+  threadId,
+  workspace,
+  ws,
+} from "./fixtures.ts";
 
 // Synthetic ids and text only.
 
@@ -23,26 +42,34 @@ const reader = ["inbox:read"];
 const answerer = ["inbox:read", "inbox:reply"];
 
 describe("the threads' list", () => {
-  it.effect("counts the comments others wrote and those that wait; the account's own answer and an archive count as dealt with", () => {
-    const { story } = makeStory([
-      fact(c1, "First"),
-      fact(c2, "Second"),
-      fact(c3, "Thanks!", { fromSocialAccount: true, parentId: "status-comment-2" }),
-    ]);
-    return story(
-      Story.clock("2026-11-30T12:30:00Z"),
-      ...followed(),
-      as(reader),
-      Story.query(Threads, {}, [{ threadId, postId, status: "reading", comments: 2, unanswered: 1 }]),
-      as(answerer),
-      facts(),
-      Story.when(new ArchiveComment({ commentId: c1 })),
-      Story.then(comment, new CommentArchived({ workspaceId: ws, socialAccountId: mastodon, threadId })),
-      as(reader),
-      Story.query(Threads, {}, [{ threadId, comments: 2, unanswered: 0 }]),
-      Story.query(Threads, { status: "ended" }, []),
-    );
-  });
+  it.effect(
+    "counts the comments others wrote and those that wait; the account's own answer and an archive count as dealt with",
+    () => {
+      const { story } = makeStory([
+        fact(c1, "First"),
+        fact(c2, "Second"),
+        fact(c3, "Thanks!", { fromSocialAccount: true, parentId: "status-comment-2" }),
+      ]);
+      return story(
+        Story.clock("2026-11-30T12:30:00Z"),
+        ...followed(),
+        as(reader),
+        Story.query(Threads, {}, [
+          { threadId, postId, status: "reading", comments: 2, unanswered: 1 },
+        ]),
+        as(answerer),
+        facts(),
+        Story.when(ArchiveComment.make({ commentId: c1 })),
+        Story.then(
+          comment,
+          CommentArchived.make({ workspaceId: ws, socialAccountId: mastodon, threadId }),
+        ),
+        as(reader),
+        Story.query(Threads, {}, [{ threadId, comments: 2, unanswered: 0 }]),
+        Story.query(Threads, { status: "ended" }, []),
+      );
+    },
+  );
 
   it.effect("lists only the caller's workspace, and needs inbox:read", () =>
     makeStory([fact(c1, "First")]).story(
@@ -51,29 +78,35 @@ describe("the threads' list", () => {
       Story.query(Threads, {}, []),
       as([]),
       Story.query(Threads, {}),
-      Story.rejected(new MissingPermission({ permission: "inbox:read" })),
+      Story.rejected(MissingPermission.make({ permission: "inbox:read" })),
     ),
   );
 
   it.effect("refuses a cursor it never gave", () =>
-    makeStory().story(as(reader), Story.query(Threads, {}, undefined, { after: "not-a-cursor" }), Story.rejected(new InvalidCursor())),
+    makeStory().story(
+      as(reader),
+      Story.query(Threads, {}, undefined, { after: "not-a-cursor" }),
+      Story.rejected(InvalidCursor.make()),
+    ),
   );
 });
 
 describe("a thread's comments", () => {
-  it.effect("newest first, with whether each was answered or archived; the account's own are not listed", () =>
-    makeStory([
-      fact(c1, "First", { writtenAt: at("2026-11-30T12:05:00Z") }),
-      fact(c2, "Second", { writtenAt: at("2026-11-30T12:06:00Z") }),
-      fact(c3, "Thanks!", { fromSocialAccount: true, parentId: "status-comment-1" }),
-    ]).story(
-      ...followed(),
-      as(reader),
-      Story.query(Comments, { threadId }, [
-        { commentId: c2, text: "Second", answered: false },
-        { commentId: c1, text: "First", answered: true },
-      ]),
-    ),
+  it.effect(
+    "newest first, with whether each was answered or archived; the account's own are not listed",
+    () =>
+      makeStory([
+        fact(c1, "First", { writtenAt: at("2026-11-30T12:05:00Z") }),
+        fact(c2, "Second", { writtenAt: at("2026-11-30T12:06:00Z") }),
+        fact(c3, "Thanks!", { fromSocialAccount: true, parentId: "status-comment-1" }),
+      ]).story(
+        ...followed(),
+        as(reader),
+        Story.query(Comments, { threadId }, [
+          { commentId: c2, text: "Second", answered: false },
+          { commentId: c1, text: "First", answered: true },
+        ]),
+      ),
   );
 
   it.effect("another workspace's thread reads as not found", () =>
@@ -81,13 +114,13 @@ describe("a thread's comments", () => {
       ...followed(),
       as(reader, undefined, otherWs),
       Story.query(Comments, { threadId }),
-      Story.rejected(new ThreadNotFound({ threadId })),
+      Story.rejected(ThreadNotFound.make({ threadId })),
     ),
   );
 });
 
 describe("an automation's matches", () => {
-  const started = new AutomationStarted({
+  const started = AutomationStarted.make({
     workspaceId: ws,
     scope: { _tag: "SocialAccount", socialAccountId: mastodon },
     keywords: ["price"],
@@ -97,14 +130,19 @@ describe("an automation's matches", () => {
 
   it.effect("newest first, for its workspace's members only", () =>
     makeStory().story(
-      Story.given(automation, started, new AutomationSkipped({ commentId: c1, reason: "samePerson" })),
+      Story.given(
+        automation,
+        started,
+        AutomationSkipped.make({ commentId: c1, reason: "samePerson" }),
+      ),
       as(reader),
       Story.query(Matches, { automationId: a1 }, (rows) => {
-        if (rows.length !== 1 || rows[0]?.outcome._tag !== "Skipped") throw new Error("one skipped match expected");
+        if (rows.length !== 1 || rows[0]?.outcome._tag !== "Skipped")
+          throw new Error("one skipped match expected");
       }),
       as(reader, undefined, otherWs),
       Story.query(Matches, { automationId: a1 }),
-      Story.rejected(new AutomationNotFound({ automationId: a1 })),
+      Story.rejected(AutomationNotFound.make({ automationId: a1 })),
     ),
   );
 });
@@ -146,7 +184,7 @@ describe("the conversations' lists", () => {
       Story.query(Messages, { conversationId }, [{ platformMessageId: "dm-1", text: "Hello" }]),
       as(reader),
       Story.query(Conversations, {}),
-      Story.rejected(new MissingPermission({ permission: "messages:read" })),
+      Story.rejected(MissingPermission.make({ permission: "messages:read" })),
     ),
   );
 
@@ -154,8 +192,8 @@ describe("the conversations' lists", () => {
     seeded().story(
       as(messagesReader, { _tag: "OAuth", clientId: "client-synthetic" }),
       Story.query(Conversations, {}),
-      Story.rejected(new ConsentNeeded({ clientId: "client-synthetic" })),
-      Story.given(workspace, new ApplicationAllowed({ clientId: "client-synthetic" })),
+      Story.rejected(ConsentNeeded.make({ clientId: "client-synthetic" })),
+      Story.given(workspace, ApplicationAllowed.make({ clientId: "client-synthetic" })),
       Story.query(Conversations, {}, [{ conversationId }]),
     ),
   );
@@ -165,7 +203,7 @@ describe("the conversations' lists", () => {
       as(messagesReader, undefined, otherWs),
       Story.query(Conversations, {}, []),
       Story.query(Messages, { conversationId }),
-      Story.rejected(new ConversationNotFound({ conversationId })),
+      Story.rejected(ConversationNotFound.make({ conversationId })),
     ),
   );
 });

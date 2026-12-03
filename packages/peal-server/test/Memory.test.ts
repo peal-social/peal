@@ -42,7 +42,9 @@ describe("the shares", () => {
   });
 
   it("give each share a floor", () => {
-    expect(Object.keys(memoryFloors).toSorted()).toStrictEqual(Object.keys(memoryShares).toSorted());
+    expect(Object.keys(memoryFloors).toSorted()).toStrictEqual(
+      Object.keys(memoryShares).toSorted(),
+    );
   });
 });
 
@@ -166,11 +168,20 @@ describe("the server's memory", () => {
     expect(memoryOfInfo("null")).toBeUndefined();
   });
 
-  const stack = { name: "App", stage: "sandbox", resources: {}, bindings: {}, actions: {} } as never;
+  const stack = {
+    name: "App",
+    stage: "sandbox",
+    resources: {},
+    bindings: {},
+    actions: {},
+  } as never;
 
   it.effect("sizes the stage's budgets once the App stack gives it", () =>
     Effect.gen(function* () {
-      const budget = yield* MemoryBudget.pipe(Effect.provideService(ServerMemory, 4096), Effect.provideService(Stack, stack));
+      const budget = yield* MemoryBudget.pipe(
+        Effect.provideService(ServerMemory, 4096),
+        Effect.provideService(Stack, stack),
+      );
       assert.strictEqual(budget.processes.postgres, 737);
     }),
   );

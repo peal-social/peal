@@ -2,7 +2,9 @@ import * as Domain from "@alchemy.run/domain";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
 /** The social account that left came back as `to`: its posts and metrics are `to`'s now, and it goes. */
-export class SocialAccountHandedOver extends Domain.Event("SocialAccountHandedOver", { to: SocialAccountId }) {}
+export class SocialAccountHandedOver extends Domain.Event("SocialAccountHandedOver", {
+  to: SocialAccountId,
+}) {}
 
 /**
  * Hand a social account that left to the social account it came back as. `Return` sends

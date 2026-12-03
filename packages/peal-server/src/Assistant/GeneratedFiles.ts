@@ -9,6 +9,7 @@ import type { Actor } from "peal-domain-shared/Actor";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { StoredFiles } from "../Media/StoredFiles.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { ActingSession, actingAs } from "./ActingAs.ts";
 import type { Made } from "./Makers.ts";
 
@@ -37,18 +38,34 @@ export class GeneratedFiles extends Context.Service<
   GeneratedFiles,
   {
     /** Keeps what was made as the member's file; `aiGenerated` unless it is only the member's own files put together. */
-    readonly keep: (actor: Actor, made: Made, fileName: string, aiGenerated?: boolean) => Effect.Effect<MediaAssetId, FileFailure>;
+    readonly keep: (
+      actor: Actor,
+      made: Made,
+      fileName: string,
+      aiGenerated?: boolean,
+    ) => Effect.Effect<MediaAssetId, FileFailure>;
     readonly ready: (actor: Actor, assetId: MediaAssetId) => Effect.Effect<ReadyFile, FileFailure>;
-    readonly read: (actor: Actor, file: ReadyFile, limit: number) => Effect.Effect<Uint8Array, FileFailure>;
+    readonly read: (
+      actor: Actor,
+      file: ReadyFile,
+      limit: number,
+    ) => Effect.Effect<Uint8Array, FileFailure>;
     readonly linkOf: (actor: Actor, assetId: MediaAssetId) => Effect.Effect<string, FileFailure>;
-    readonly describe: (actor: Actor, assetId: MediaAssetId, text: string) => Effect.Effect<boolean>;
+    readonly describe: (
+      actor: Actor,
+      assetId: MediaAssetId,
+      text: string,
+    ) => Effect.Effect<boolean>;
   }
 >()("Peal/Assistant/GeneratedFiles") {}
 
-const workspaceOf = (actor: Actor): WorkspaceId | undefined => (actor._tag === "Member" ? actor.workspaceId : undefined);
+const workspaceOf = (actor: Actor): WorkspaceId | undefined =>
+  actor._tag === "Member" ? actor.workspaceId : undefined;
 
 const tagOf = (rejection: unknown): string | undefined =>
-  typeof rejection === "object" && rejection !== null && "_tag" in rejection ? String(rejection._tag) : undefined;
+  typeof rejection === "object" && rejection !== null && "_tag" in rejection
+    ? String(rejection._tag)
+    : undefined;
 
 /** The files over media's member client (in process, its actor named per call) and the bucket's {@link StoredFiles}. */
 export const GeneratedFilesLive = Layer.effect(
@@ -56,11 +73,14 @@ export const GeneratedFilesLive = Layer.effect(
   Effect.gen(function* () {
     const media = yield* MediaApi.client;
     const stored = yield* StoredFiles;
-    const optionsOf = (actor: Actor) => ({ headers: actingAs(actor), consistency: "strong" as const });
+    const optionsOf = (actor: Actor) =>
+      actingAs(actor).pipe(Effect.map((headers) => ({ headers, consistency: "strong" as const })));
 
     const ready = (actor: Actor, assetId: MediaAssetId) =>
       Effect.gen(function* () {
-        const details = yield* media.Details.get(assetId, optionsOf(actor)).pipe(Effect.mapError(() => "mediaUnavailable" as const));
+        const details = yield* media.Details.get(assetId, yield* optionsOf(actor)).pipe(
+          Effect.mapError(() => "mediaUnavailable" as const),
+        );
         if (
           details === null ||
           details.workspaceId !== workspaceOf(actor) ||
@@ -84,7 +104,7 @@ export const GeneratedFilesLive = Layer.effect(
         Effect.gen(function* () {
           const workspaceId = workspaceOf(actor);
           if (workspaceId === undefined) return yield* Effect.fail("notStored" as const);
-          const assetId = MediaAssetId.make(crypto.randomUUID());
+          const assetId = MediaAssetId.make(yield* randomUuid);
           yield* media
             .CreateUpload(
               {
@@ -95,19 +115,25 @@ export const GeneratedFilesLive = Layer.effect(
                 fileName: `${fileName}.${formats[made.contentType].extension}`,
                 aiGenerated,
               },
-              optionsOf(actor),
+              yield* optionsOf(actor),
             )
             .pipe(
               Effect.mapError((rejection): FileFailure => {
                 const tag = tagOf(rejection);
                 if (tag === "StorageFull") return "storageFull";
-                return tag === "TooLarge" || tag === "UnsupportedType" ? "unusableAnswer" : "notStored";
+                return tag === "TooLarge" || tag === "UnsupportedType"
+                  ? "unusableAnswer"
+                  : "notStored";
               }),
             );
-          const written = yield* stored.write(keyOf(workspaceId, assetId, made.contentType), made.contentType, made.bytes);
+          const written = yield* stored.write(
+            keyOf(workspaceId, assetId, made.contentType),
+            made.contentType,
+            made.bytes,
+          );
           if (!written) return yield* Effect.fail("notStored" as const);
           yield* media
-            .CompleteUpload({ assetId, workspaceId }, optionsOf(actor))
+            .CompleteUpload({ assetId, workspaceId }, yield* optionsOf(actor))
             .pipe(Effect.mapError(() => "notStored" as const));
           return assetId;
         }),
@@ -116,11 +142,16 @@ export const GeneratedFilesLive = Layer.effect(
         Effect.gen(function* () {
           const workspaceId = workspaceOf(actor);
           if (workspaceId === undefined) return yield* Effect.fail("mediaUnavailable" as const);
-          const fetched = yield* stored.read(keyOf(workspaceId, file.assetId, file.contentType), { limit });
-          return fetched._tag === "Bytes" ? fetched.bytes : yield* Effect.fail("mediaUnavailable" as const);
+          const fetched = yield* stored.read(keyOf(workspaceId, file.assetId, file.contentType), {
+            limit,
+          });
+          return fetched._tag === "Bytes"
+            ? fetched.bytes
+            : yield* Effect.fail("mediaUnavailable" as const);
         }),
       linkOf: (actor, assetId) =>
-        media.Download({ assetId }, { headers: actingAs(actor) }).pipe(
+        actingAs(actor).pipe(
+          Effect.flatMap((headers) => media.Download({ assetId }, { headers })),
           Effect.map(({ download }) => download.url),
           Effect.mapError(() => "mediaUnavailable" as const),
         ),
@@ -128,10 +159,12 @@ export const GeneratedFilesLive = Layer.effect(
         Effect.gen(function* () {
           const workspaceId = workspaceOf(actor);
           if (workspaceId === undefined) return false;
-          return yield* media.DescribeAsset({ assetId, workspaceId, altText: text }, optionsOf(actor)).pipe(
-            Effect.as(true),
-            Effect.orElseSucceed(() => false),
-          );
+          return yield* media
+            .DescribeAsset({ assetId, workspaceId, altText: text }, yield* optionsOf(actor))
+            .pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            );
         }),
     });
   }),
@@ -143,4 +176,7 @@ export const GeneratedFilesLive = Layer.effect(
  * {@link ActingSession}, which names each call's actor.
  */
 export const generatedFilesOver = <A, E, R>(media: Layer.Layer<A, E, R>) =>
-  GeneratedFilesLive.pipe(Layer.provide(Domain.protocolInProcess(MediaApi)), Layer.provide(Layer.merge(media, ActingSession)));
+  GeneratedFilesLive.pipe(
+    Layer.provide(Domain.protocolInProcess(MediaApi)),
+    Layer.provide(Layer.merge(media, ActingSession)),
+  );

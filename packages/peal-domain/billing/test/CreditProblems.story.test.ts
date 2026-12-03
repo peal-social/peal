@@ -5,14 +5,21 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 import { CreditProblem } from "../src/CreditProblem/CreditProblem.aggregate.ts";
 import { CreditProblems } from "../src/CreditProblem/CreditProblems.view.ts";
-import { CreditProblemRecorded, RecordCreditProblem } from "../src/CreditProblem/RecordCreditProblem.command.ts";
-import { CreditProblemNotFound, CreditProblemSettled, SettleCreditProblem } from "../src/CreditProblem/SettleCreditProblem.command.ts";
+import {
+  CreditProblemRecorded,
+  RecordCreditProblem,
+} from "../src/CreditProblem/RecordCreditProblem.command.ts";
+import {
+  CreditProblemNotFound,
+  CreditProblemSettled,
+  SettleCreditProblem,
+} from "../src/CreditProblem/SettleCreditProblem.command.ts";
 import { payer, story } from "./fixtures.ts";
 
 // Money owed back that the payment provider did not give. Synthetic ids only.
 
 const problem = CreditProblem.ref("refund:re_synthetic_1");
-const failed = new RecordCreditProblem({
+const failed = RecordCreditProblem.make({
   key: "refund:re_synthetic_1",
   kind: "refundFailed",
   amount: 500,
@@ -20,18 +27,27 @@ const failed = new RecordCreditProblem({
   code: "expired_or_canceled_card",
   reference: "re_synthetic_1",
 });
-const recorded = new CreditProblemRecorded({
+const recorded = CreditProblemRecorded.make({
   kind: "refundFailed",
   amount: 500,
   currency: "usd",
   code: "expired_or_canceled_card",
   reference: "re_synthetic_1",
 });
-const settle = new SettleCreditProblem({ key: "refund:re_synthetic_1", reason: "Refunded by bank transfer", refundId: null });
+const settle = SettleCreditProblem.make({
+  key: "refund:re_synthetic_1",
+  reason: "Refunded by bank transfer",
+  refundId: null,
+});
 
 describe("credit problems", () => {
   it.effect("a failed refund is recorded once, however often the provider reports it", () =>
-    story(Story.when(failed), Story.then(problem, recorded), Story.when(failed), Story.then(problem)),
+    story(
+      Story.when(failed),
+      Story.then(problem, recorded),
+      Story.when(failed),
+      Story.then(problem),
+    ),
   );
 
   it.effect("staff read the open ones, settle one once, and it leaves the list", () =>
@@ -47,7 +63,14 @@ describe("credit problems", () => {
       }),
       Story.provide(CurrentActor, staff("staff-1")),
       Story.when(settle),
-      Story.then(problem, new CreditProblemSettled({ by: "staff-1", reason: "Refunded by bank transfer", refundId: null })),
+      Story.then(
+        problem,
+        CreditProblemSettled.make({
+          by: "staff-1",
+          reason: "Refunded by bank transfer",
+          refundId: null,
+        }),
+      ),
       Story.replied({ settled: true }),
       Story.view(CreditProblems, "open", { problems: {} }),
       Story.when(settle),
@@ -59,10 +82,10 @@ describe("credit problems", () => {
     story(
       Story.provide(CurrentActor, member(payer, ["billing:manage"])),
       Story.when(settle),
-      Story.rejected(new StaffOnly()),
+      Story.rejected(StaffOnly.make()),
       Story.provide(CurrentActor, staff("staff-1")),
       Story.when(settle),
-      Story.rejected(new CreditProblemNotFound({ key: "refund:re_synthetic_1" })),
+      Story.rejected(CreditProblemNotFound.make({ key: "refund:re_synthetic_1" })),
     ),
   );
 });

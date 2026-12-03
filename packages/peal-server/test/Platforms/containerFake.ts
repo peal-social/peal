@@ -1,3 +1,4 @@
+import { textOf } from "./fakeText.ts";
 import { now } from "./metaFake.ts";
 
 // Meta's container publishing, as Instagram's and Threads' APIs document
@@ -52,7 +53,8 @@ export const containerStore = (options: { readonly processingReads?: number }) =
       const found = containers.get(id);
       if (found === undefined) return undefined;
       found.reads += 1;
-      if (found.status === "IN_PROGRESS" && found.reads > (options.processingReads ?? 0)) found.status = "FINISHED";
+      if (found.status === "IN_PROGRESS" && found.reads > (options.processingReads ?? 0))
+        found.status = "FINISHED";
       return found.status;
     },
     publish: (id: string, caption: (params: Record<string, unknown>) => string) => {
@@ -67,7 +69,7 @@ export const containerStore = (options: { readonly processingReads?: number }) =
         id: mediaId,
         containerId: id,
         caption: caption(found.params),
-        kind: String(found.params["media_type"] ?? "IMAGE"),
+        kind: textOf(found.params["media_type"], "IMAGE"),
         timestamp: now(),
         replyTo: typeof replyTo === "string" ? replyTo : null,
       });

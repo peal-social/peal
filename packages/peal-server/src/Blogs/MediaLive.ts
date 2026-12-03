@@ -54,19 +54,22 @@ export const ArticleHoldsLive = Layer.effect(
             .pipe(
               Effect.as(true),
               Effect.catchTag(["AssetNotFound", "NotPublishable"], () => Effect.succeed(false)),
-              Effect.orDie,
             );
           if (!held) return { _tag: "Missing" } as const;
-          const file = yield* media.Delivery({ workspaceId, assetId, minutes: 1 }, { atLeast: [] }).pipe(
-            Effect.map((delivered) => delivered.kind === "image"),
-            Effect.catchTag(["AssetNotFound", "NotPublishable"], () => Effect.succeed(false)),
-            Effect.orDie,
-          );
+          const file = yield* media
+            .Delivery({ workspaceId, assetId, minutes: 1 }, { atLeast: [] })
+            .pipe(
+              Effect.map((delivered) => delivered.kind === "image"),
+              Effect.catchTag(["AssetNotFound", "NotPublishable"], () => Effect.succeed(false)),
+            );
           return { _tag: "Held", image: file } as const;
-        }),
+        }).pipe(Effect.orDie),
       release: ({ assetId, articleId, occurrence }) =>
         media
-          .ReleaseAsset({ assetId, holder: { type: "article", id: articleId } }, { commandId: `release:${occurrence}:${assetId}` })
+          .ReleaseAsset(
+            { assetId, holder: { type: "article", id: articleId } },
+            { commandId: `release:${occurrence}:${assetId}` },
+          )
           .pipe(Effect.asVoid, Effect.orDie),
     });
   }),
@@ -81,9 +84,12 @@ export const MediaLive = Media.toLayer(
   Effect.gen(function* () {
     const holds = yield* ArticleHolds;
     return {
-      release: ({ assetId, holder, occurrence }) => holds.release({ assetId, articleId: holder.id, occurrence }),
+      release: ({ assetId, holder, occurrence }) =>
+        holds.release({ assetId, articleId: holder.id, occurrence }),
       hold: ({ assetId, holder, workspaceId, occurrence }) =>
-        holds.hold({ assetId, workspaceId, articleId: holder.id, commandId: occurrence }).pipe(Effect.asVoid),
+        holds
+          .hold({ assetId, workspaceId, articleId: holder.id, commandId: occurrence })
+          .pipe(Effect.asVoid),
     };
   }),
 );

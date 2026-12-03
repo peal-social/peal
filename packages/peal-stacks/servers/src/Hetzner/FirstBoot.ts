@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { dockerPackageSpecs, forRelease, type HostFile, sharedFiles } from "../Host/Baseline.ts";
 
 /**
@@ -23,9 +25,20 @@ export const firstBootRevisions = {
 
 export type FirstBootRevision = keyof typeof firstBootRevisions;
 
-/** A revision's script, with the keys' line to fill. */
-export const firstBootTemplate = (revision: FirstBootRevision): string =>
-  readFileSync(new URL(firstBootRevisions[revision], import.meta.url), "utf8");
+/** Where a revision's script, with the keys' line to fill, is kept. */
+export const firstBootFile = (revision: FirstBootRevision): string =>
+  fileURLToPath(new URL(firstBootRevisions[revision], import.meta.url));
+
+/**
+ * A revision's script, with the keys' line to fill: a file of the stack's
+ * own, missing only from a broken checkout.
+ */
+export const firstBootTemplate = Effect.fn("firstBootTemplate")(function* (
+  revision: FirstBootRevision,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs.readFileString(firstBootFile(revision));
+}, Effect.orDie);
 
 /** The line of the script that the administrators' keys replace. */
 const keysLine = /^\{\{ADMIN_SSH_PUBLIC_KEYS\}\}$/m;
@@ -45,7 +58,8 @@ export const publicKeysOf = (setting: string): ReadonlyArray<string> => {
       throw new Error("PEAL_ADMIN_SSH_PUBLIC_KEYS holds a line that is not an OpenSSH public key.");
     }
   }
-  if (keys.length === 0) throw new Error("PEAL_ADMIN_SSH_PUBLIC_KEYS names no key: the server would let no one in.");
+  if (keys.length === 0)
+    throw new Error("PEAL_ADMIN_SSH_PUBLIC_KEYS names no key: the server would let no one in.");
   return keys;
 };
 
@@ -57,7 +71,9 @@ export const writeFileEntry = (file: HostFile): string =>
   [
     `  - path: ${file.path}`,
     `    permissions: "0${file.mode}"`,
-    ...(file.owner === "root" && file.group === "root" ? [] : [`    owner: "${file.owner}:${file.group}"`]),
+    ...(file.owner === "root" && file.group === "root"
+      ? []
+      : [`    owner: "${file.owner}:${file.group}"`]),
     "    content: |",
     ...forRelease(file, firstBootRelease)
       .replace(/\n$/u, "")
@@ -71,11 +87,17 @@ export const writeFileEntry = (file: HostFile): string =>
  * from the baseline (`src/Host/Baseline.ts`), which production's
  * configuration applies too; a dated one holds them written out, as built.
  */
-export const firstBoot = (keys: ReadonlyArray<string>, revision: FirstBootRevision = "next"): string =>
-  firstBootTemplate(revision)
+export const firstBoot = (keys: ReadonlyArray<string>, revision: FirstBootRevision = "next") =>
+  firstBootTemplate(revision).pipe(Effect.map((template) => filledFirstBoot(template, keys)));
+
+/** A first-boot template (`firstBootTemplate`) filled for these administrators' keys. */
+export const filledFirstBoot = (template: string, keys: ReadonlyArray<string>): string =>
+  template
     // Replacers, never replacement strings, in which `$` would be read as a pattern.
     .replace(keysLine, () => keys.map((key) => `      - "${key}"`).join("\n"))
     .replace(/^\{\{BASELINE_FILES\}\}$/mu, () => sharedFiles.map(writeFileEntry).join("\n"))
     .replace("{{DOCKER_PACKAGES}}", () =>
-      dockerPackageSpecs(`~ubuntu.${firstBootRelease.version}~${firstBootRelease.codename}`).join(" "),
+      dockerPackageSpecs(`~ubuntu.${firstBootRelease.version}~${firstBootRelease.codename}`).join(
+        " ",
+      ),
     );

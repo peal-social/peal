@@ -15,12 +15,17 @@ import * as Layer from "effect/Layer";
 const pacific = DateTime.zoneMakeNamedUnsafe("America/Los_Angeles");
 
 /** The day YouTube counts `now` in, Pacific Time, as `YYYY-MM-DD`. */
-export const quotaDayOf = (now: DateTime.Utc): string => DateTime.formatIsoDate(DateTime.setZone(now, pacific));
+export const quotaDayOf = (now: DateTime.Utc): string =>
+  DateTime.formatIsoDate(DateTime.setZone(now, pacific));
 
 /** How long until YouTube's quotas reset after `now`: the next Pacific midnight. */
 export const untilQuotaReset = (now: DateTime.Utc): Duration.Duration => {
-  const midnight = DateTime.add(DateTime.startOf(DateTime.setZone(now, pacific), "day"), { days: 1 });
-  return Duration.millis(Math.max(0, DateTime.toEpochMillis(midnight) - DateTime.toEpochMillis(now)));
+  const midnight = DateTime.add(DateTime.startOf(DateTime.setZone(now, pacific), "day"), {
+    days: 1,
+  });
+  return Duration.millis(
+    Math.max(0, DateTime.toEpochMillis(midnight) - DateTime.toEpochMillis(now)),
+  );
 };
 
 /** The ledger's buckets: the Video Uploads bucket, custom thumbnails, comment reads. */
@@ -46,14 +51,21 @@ export class QuotaLedger extends Context.Service<
       readonly allowance: number;
     }) => Effect.Effect<boolean>;
     /** Marks the day spent, as Google said: nothing more is spent before the next. */
-    readonly exhaust: (spending: { readonly bucket: string; readonly day: string; readonly allowance: number }) => Effect.Effect<void>;
+    readonly exhaust: (spending: {
+      readonly bucket: string;
+      readonly day: string;
+      readonly allowance: number;
+    }) => Effect.Effect<void>;
     /**
      * Forgets the rows of the buckets named `bucketPrefix…` whose day sorts
      * before `before` (each user of the ledger writes its days so they
      * sort: a date, an hour, a second since the epoch): what the hourly
      * prune (`Jobs.ts` `quotaPrune`) drops once it can no longer count.
      */
-    readonly prune: (older: { readonly bucketPrefix: string; readonly before: string }) => Effect.Effect<void>;
+    readonly prune: (older: {
+      readonly bucketPrefix: string;
+      readonly before: string;
+    }) => Effect.Effect<void>;
   }
 >()("Peal/Platforms/QuotaLedger") {}
 
@@ -85,8 +97,15 @@ export const MemoryQuotaLedger = Layer.sync(QuotaLedger, () => {
 });
 
 /** Spends from the day `now` falls in. */
-export const spendToday = (quota: QuotaLedger["Service"], bucket: string, allowance: number, units = 1) =>
-  Effect.flatMap(DateTime.now, (now) => quota.spend({ bucket, day: quotaDayOf(now), units, allowance }));
+export const spendToday = (
+  quota: QuotaLedger["Service"],
+  bucket: string,
+  allowance: number,
+  units = 1,
+) =>
+  Effect.flatMap(DateTime.now, (now) =>
+    quota.spend({ bucket, day: quotaDayOf(now), units, allowance }),
+  );
 
 /** Marks the day `now` falls in spent. */
 export const exhaustToday = (quota: QuotaLedger["Service"], bucket: string, allowance: number) =>

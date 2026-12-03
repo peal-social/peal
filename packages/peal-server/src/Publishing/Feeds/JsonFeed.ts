@@ -10,7 +10,7 @@ export const jsonFeedVersionPrefix = "https://jsonfeed.org/version/";
 // A field of a type other than its own is read as absent: a feed is other
 // people's, and one odd field never refuses the rest.
 const lenient = <S extends Schema.Top>(schema: S) =>
-  Schema.optionalKey(schema.pipe(Schema.catchDecoding(() => Effect.succeed(Option.none()))));
+  Schema.optionalKey(schema.pipe(Schema.catchDecoding(() => Effect.succeedNone)));
 
 const lenientString = lenient(Schema.String);
 
@@ -28,7 +28,7 @@ const JsonFeedItem = Schema.Struct({
 type JsonFeedItem = typeof JsonFeedItem.Type;
 
 const JsonFeedDocument = Schema.Struct({
-  items: lenient(Schema.Array(Schema.Unknown)),
+  items: Schema.Unknown.pipe(Schema.Array, lenient),
   title: lenientString,
   version: Schema.String,
 });
@@ -64,7 +64,9 @@ export const jsonFeed = (text: string): Option.Option<RawFeed> =>
   decodeFeed(text).pipe(
     Option.filter(({ version }) => version.startsWith(jsonFeedVersionPrefix)),
     Option.map((feed) => ({
-      items: (feed.items ?? []).flatMap((item) => Option.toArray(decodeItem(item).pipe(Option.map(itemOf)))),
+      items: (feed.items ?? []).flatMap((item) =>
+        Option.toArray(decodeItem(item).pipe(Option.map(itemOf))),
+      ),
       title: filled(feed.title),
     })),
   );

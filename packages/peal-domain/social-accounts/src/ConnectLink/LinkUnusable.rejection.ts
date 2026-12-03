@@ -7,7 +7,14 @@ import * as Schema from "effect/Schema";
  * on this platform (`notOffered`), was started too many times
  * (`exhausted`), or another browser started its sign-in since (`browser`).
  */
-export const UnusableReason = Schema.Literals(["completed", "revoked", "expired", "notOffered", "exhausted", "browser"]);
+export const UnusableReason = Schema.Literals([
+  "completed",
+  "revoked",
+  "expired",
+  "notOffered",
+  "exhausted",
+  "browser",
+]);
 export type UnusableReason = typeof UnusableReason.Type;
 
 /** The link cannot be used for this step, and says why. */

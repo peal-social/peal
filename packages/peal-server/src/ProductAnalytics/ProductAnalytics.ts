@@ -30,7 +30,9 @@ export class ProductAnalytics extends Context.Service<
   {
     readonly enabled: boolean;
     readonly capture: (event: unknown) => Effect.Effect<void>;
-    readonly forget: (distinctIds: ReadonlyArray<string>) => Effect.Effect<ErasureOutcome, ProductAnalyticsErasureFailed>;
+    readonly forget: (
+      distinctIds: ReadonlyArray<string>,
+    ) => Effect.Effect<ErasureOutcome, ProductAnalyticsErasureFailed>;
   }
 >()("Peal/ProductAnalytics") {
   /** Off: nothing is sent nor kept. */

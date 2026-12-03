@@ -27,20 +27,19 @@ export const NoticesLive = Notices.toLayer(
           const mediaId = ending._tag === "Succeeded" ? ending.assetId : null;
           const reason = ending._tag === "Failed" ? ending.reason : null;
           const fields = { mediaId, outcome, reason };
-          const decoded =
-            decodeKind(
-              kind === "video"
-                ? { _tag: "VideoGenerationEnded", generationId, ...fields }
-                : { _tag: "SlideshowEnded", slideshowId: generationId, ...fields },
-            ).pipe(
-              Option.orElse(() =>
-                decodeKind(
-                  kind === "video"
-                    ? { _tag: "VideoGenerationEnded", generationId, ...fields, reason: null }
-                    : { _tag: "SlideshowEnded", slideshowId: generationId, ...fields, reason: null },
-                ),
+          const decoded = decodeKind(
+            kind === "video"
+              ? { _tag: "VideoGenerationEnded", generationId, ...fields }
+              : { _tag: "SlideshowEnded", slideshowId: generationId, ...fields },
+          ).pipe(
+            Option.orElse(() =>
+              decodeKind(
+                kind === "video"
+                  ? { _tag: "VideoGenerationEnded", generationId, ...fields, reason: null }
+                  : { _tag: "SlideshowEnded", slideshowId: generationId, ...fields, reason: null },
               ),
-            );
+            ),
+          );
           if (Option.isNone(decoded)) return {};
           const noticeId = NoticeId.make(key);
           yield* notifications

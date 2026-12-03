@@ -22,44 +22,115 @@ const redirectUri = "https://app.peal.test/cb";
 
 const setUp = Effect.gen(function* () {
   const facebook = fakeFacebook();
-  const instagram = fakeInstagram(facebook.graphHandler, { pageToken: facebook.pageToken, accountId: facebook.instagramId });
+  const instagram = fakeInstagram(facebook.graphHandler, {
+    pageToken: facebook.pageToken,
+    accountId: facebook.instagramId,
+  });
   const threadsApi = fakeThreads();
-  const http = fakeHttp({ ...facebook.handlers, ...instagram.handlers, [hosts.facebookGraph]: instagram.facebookGraph, [hosts.threadsGraph]: threadsApi.handler });
+  const http = fakeHttp({
+    ...facebook.handlers,
+    ...instagram.handlers,
+    [hosts.facebookGraph]: instagram.facebookGraph,
+    [hosts.threadsGraph]: threadsApi.handler,
+  });
   const layer = Layer.mergeAll(http.layer, MetaFiles, MemoryCallNotes);
   const readers = yield* metaMetrics({ meta: app, hosts }).pipe(Effect.provide(layer));
-  const fb = yield* facebookAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(Effect.provide(layer));
-  const ig = yield* instagramAdapter({ instagramApp: app, metaApp: app, hosts, comments: false, messages: false, polling: quick }).pipe(Effect.provide(layer));
-  const th = yield* threadsAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(Effect.provide(layer));
-  if (fb.signIn._tag !== "Redirect" || ig.signIn._tag !== "Redirect" || th.signIn._tag !== "Redirect") return yield* Effect.die("pages");
-  const [page] = yield* fb.signIn.complete({ code: facebook.approve(), redirectUri, kept: "", server: null });
-  const started = yield* ig.signIn.start({ state: "s", redirectUri, server: null, login: "instagramLogin" });
-  const [gram] = yield* ig.signIn.complete({ code: instagram.approve(), redirectUri, kept: started.kept, server: null, login: "instagramLogin" });
-  const [thread] = yield* th.signIn.complete({ code: threadsApi.approve(), redirectUri, kept: "", server: null });
-  if (page === undefined || gram === undefined || thread === undefined) return yield* Effect.die("accounts");
-  const liveOf = (outcome: { readonly _tag: string; readonly platformPostId?: string }) => outcome.platformPostId ?? "";
+  const fb = yield* facebookAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(
+    Effect.provide(layer),
+  );
+  const ig = yield* instagramAdapter({
+    instagramApp: app,
+    metaApp: app,
+    hosts,
+    comments: false,
+    messages: false,
+    polling: quick,
+  }).pipe(Effect.provide(layer));
+  const th = yield* threadsAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(
+    Effect.provide(layer),
+  );
+  if (
+    fb.signIn._tag !== "Redirect" ||
+    ig.signIn._tag !== "Redirect" ||
+    th.signIn._tag !== "Redirect"
+  )
+    return yield* Effect.die("pages");
+  const [page] = yield* fb.signIn.complete({
+    code: facebook.approve(),
+    redirectUri,
+    kept: "",
+    server: null,
+  });
+  const started = yield* ig.signIn.start({
+    state: "s",
+    redirectUri,
+    server: null,
+    login: "instagramLogin",
+  });
+  const [gram] = yield* ig.signIn.complete({
+    code: instagram.approve(),
+    redirectUri,
+    kept: started.kept,
+    server: null,
+    login: "instagramLogin",
+  });
+  const [thread] = yield* th.signIn.complete({
+    code: threadsApi.approve(),
+    redirectUri,
+    kept: "",
+    server: null,
+  });
+  if (page === undefined || gram === undefined || thread === undefined)
+    return yield* Effect.die("accounts");
+  const liveOf = (outcome: { readonly _tag: string; readonly platformPostId?: string }) =>
+    outcome.platformPostId ?? "";
   const fbPost = liveOf(yield* fb.publish(yield* callOf(page.secret, "fb", { media: [] })));
-  const igPost = liveOf(yield* ig.publish(yield* callOf(gram.secret, "ig", { media: [{ assetId: jpeg, altText: "" }] })));
+  const igPost = liveOf(
+    yield* ig.publish(
+      yield* callOf(gram.secret, "ig", { media: [{ assetId: jpeg, altText: "" }] }),
+    ),
+  );
   const thPost = liveOf(yield* th.publish(yield* callOf(thread.secret, "th", { media: [] })));
   const read = (secret: typeof page.secret) => ({ socialAccountId, secret, scopes: [] });
-  return { facebook, readers, page: read(page.secret), gram: read(gram.secret), thread: read(thread.secret), fbPost, igPost, thPost };
+  return {
+    facebook,
+    readers,
+    page: read(page.secret),
+    gram: read(gram.secret),
+    thread: read(thread.secret),
+    fbPost,
+    igPost,
+    thPost,
+  };
 });
 
 describe("Meta's metrics", () => {
-  it.effect("a Facebook post's reactions, comments, shares and insights; the Page's followers and dated days", () =>
-    Effect.gen(function* () {
-      const { readers, page, fbPost } = yield* setUp;
-      const post = yield* readers.facebook.post({ ...page, platformPostId: fbPost });
-      assert.deepStrictEqual(post, {
-        _tag: "Counted",
-        metrics: { likes: 9, comments: 0, shares: 2, quotes: null, impressions: 300, clicks: null, reach: 250, saves: null },
-      });
-      const account = yield* readers.facebook.socialAccount(page);
-      assert.strictEqual(account.counters.followers, 120);
-      assert.deepStrictEqual(JSON.parse(JSON.stringify(account.days)) as unknown, [
-        { day: "2026-11-28", views: 40, reach: null },
-        { day: "2026-11-29", views: 44, reach: 30 },
-      ]);
-    }),
+  it.effect(
+    "a Facebook post's reactions, comments, shares and insights; the Page's followers and dated days",
+    () =>
+      Effect.gen(function* () {
+        const { readers, page, fbPost } = yield* setUp;
+        const post = yield* readers.facebook.post({ ...page, platformPostId: fbPost });
+        assert.deepStrictEqual(post, {
+          _tag: "Counted",
+          metrics: {
+            likes: 9,
+            comments: 0,
+            shares: 2,
+            quotes: null,
+            impressions: 300,
+            clicks: null,
+            reach: 250,
+            saves: null,
+          },
+        });
+        const account = yield* readers.facebook.socialAccount(page);
+        assert.strictEqual(account.counters.followers, 120);
+        assert.deepStrictEqual(JSON.parse(JSON.stringify(account.days)) as unknown, [
+          { day: "2026-11-28", views: 40, reach: null },
+          { day: "2026-11-29", views: 44, reach: 30 },
+        ]);
+      }),
   );
 
   it.effect("an Instagram post's likes, comments and insights; the account's counters", () =>
@@ -71,7 +142,9 @@ describe("Meta's metrics", () => {
       assert.strictEqual(post._tag === "Counted" ? post.metrics.saves : -1, 12);
       const account = yield* readers.instagram.socialAccount(gram);
       assert.deepStrictEqual(account.counters, { followers: 40, following: 4, posts: 1 });
-      assert.deepStrictEqual(JSON.parse(JSON.stringify(account.days)) as unknown, [{ day: "2026-11-29", views: null, reach: 21 }]);
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(account.days)) as unknown, [
+        { day: "2026-11-29", views: null, reach: 21 },
+      ]);
     }),
   );
 
@@ -81,18 +154,32 @@ describe("Meta's metrics", () => {
       const post = yield* readers.threads.post({ ...thread, platformPostId: thPost });
       assert.deepStrictEqual(post, {
         _tag: "Counted",
-        metrics: { likes: 2, comments: 3, shares: 10, quotes: 5, impressions: 1, clicks: null, reach: null, saves: null },
+        metrics: {
+          likes: 2,
+          comments: 3,
+          shares: 10,
+          quotes: 5,
+          impressions: 1,
+          clicks: null,
+          reach: null,
+          saves: null,
+        },
       });
       const account = yield* readers.threads.socialAccount(thread);
       assert.strictEqual(account.counters.followers, 77);
-      assert.deepStrictEqual(JSON.parse(JSON.stringify(account.days)) as unknown, [{ day: "2026-11-29", views: 12, reach: null }]);
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(account.days)) as unknown, [
+        { day: "2026-11-29", views: 12, reach: null },
+      ]);
     }),
   );
 
   it.effect("a post gone is missing; a refused token is the token's", () =>
     Effect.gen(function* () {
       const { facebook, readers, page } = yield* setUp;
-      assert.strictEqual((yield* readers.facebook.post({ ...page, platformPostId: "1001_gone" }))._tag, "Missing");
+      assert.strictEqual(
+        (yield* readers.facebook.post({ ...page, platformPostId: "1001_gone" }))._tag,
+        "Missing",
+      );
       facebook.refuseTokens();
       const refused = yield* readers.facebook.socialAccount(page).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "TokenRefused");

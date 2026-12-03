@@ -37,7 +37,14 @@ export class ScheduleArticle extends Domain.Command(
     middleware: [Session, Audited, Clearance],
     input: { articleId: ArticleId, when: When },
     events: [ArticleScheduled],
-    rejects: [MissingPermission, ArticleNotFound, InvalidTransition, ArticleRejected, UnknownMedia, PlanLimitReached],
+    rejects: [
+      MissingPermission,
+      ArticleNotFound,
+      InvalidTransition,
+      ArticleRejected,
+      UnknownMedia,
+      PlanLimitReached,
+    ],
     reply: Standing,
   },
   {

@@ -45,9 +45,9 @@ export const ThreadsLive = Threads.toLayer(
     const index = yield* ThreadIndex;
     return Effect.fn(function* (input, page) {
       const actor = yield* memberActing(readInbox);
-      if (actor._tag !== "Member") return yield* new MissingPermission({ permission: readInbox });
+      if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* index.page(actor.workspaceId, input, { after, take: page.take });
     });
   }),

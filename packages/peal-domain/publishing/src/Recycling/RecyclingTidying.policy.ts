@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { RecyclingEnded } from "./EndRecycling.command.ts";
 import { RecyclingRule } from "./RecyclingRule.aggregate.ts";
-import { TidyRecycling } from "./TidyRecycling.command.ts";
 import { TidyingRecycling } from "./TidyingRecycling.decision.ts";
+import { TidyRecycling } from "./TidyRecycling.command.ts";
 
 /**
  * Whenever a rule ends, let its source go, so another rule may repeat it,
@@ -25,7 +25,13 @@ export const RecyclingTidyingLive = RecyclingTidying.toLayer(
     return Effect.fn(function* ({ source }) {
       const rule = yield* rules.get(source);
       if (rule._tag !== "Kept" || rule.status._tag !== "Ended") return;
-      yield* tidying.send(new TidyRecycling({ ruleId: source.id, workspaceId: rule.workspaceId, postId: rule.sourcePostId }));
+      yield* tidying.send(
+        TidyRecycling.make({
+          ruleId: source.id,
+          workspaceId: rule.workspaceId,
+          postId: rule.sourcePostId,
+        }),
+      );
     });
   }),
 );

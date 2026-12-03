@@ -75,7 +75,11 @@ export interface Context {
   readonly sinceDue: Duration.Duration;
 }
 
-const failed = (reason: FailureReason, code: string | null): Next => ({ _tag: "Failed", reason, code });
+const failed = (reason: FailureReason, code: string | null): Next => ({
+  _tag: "Failed",
+  reason,
+  code,
+});
 
 const badRequestReason = (code: string | null): FailureReason => {
   switch (code) {
@@ -101,8 +105,14 @@ const afterUnavailable = (refused: Refused, context: Context): Next => {
 };
 
 const afterRateLimit = (refused: Refused, context: Context): Next => {
-  const asked = refused.retryAfterMillis === null ? rateLimit.fallbackDelay : Duration.millis(refused.retryAfterMillis);
-  const delay = Duration.clamp(asked, { minimum: rateLimit.minimumDelay, maximum: rateLimit.maximumDelay });
+  const asked =
+    refused.retryAfterMillis === null
+      ? rateLimit.fallbackDelay
+      : Duration.millis(refused.retryAfterMillis);
+  const delay = Duration.clamp(asked, {
+    minimum: rateLimit.minimumDelay,
+    maximum: rateLimit.maximumDelay,
+  });
   return context.rateLimited + 1 >= rateLimit.maxAttempts ||
     Duration.isGreaterThan(Duration.sum(context.sinceDue, delay), rateLimit.deadline)
     ? failed("rateLimited", refused.code)
@@ -127,7 +137,10 @@ export const nextAfter = (outcome: Outcome, context: Context): Next => {
         case "TokenExpired":
           return failed("tokenExpired", outcome.code);
         case "MediaRejected":
-          return failed(outcome.code === refusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected", outcome.code);
+          return failed(
+            outcome.code === refusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected",
+            outcome.code,
+          );
         case "BadRequest":
           return failed(badRequestReason(outcome.code), outcome.code);
       }
@@ -136,7 +149,9 @@ export const nextAfter = (outcome: Outcome, context: Context): Next => {
 
 /** Whether a refused call counts as an outage's attempt (the busy gate's does not). */
 export const countsAsUnavailable = (outcome: Outcome | null): boolean =>
-  outcome?._tag === "Refused" && outcome.refusal === "PlatformUnavailable" && outcome.code !== refusalCodes.siteBusy;
+  outcome?._tag === "Refused" &&
+  outcome.refusal === "PlatformUnavailable" &&
+  outcome.code !== refusalCodes.siteBusy;
 
 /** Whether a refused call counts as a rate limit's attempt. */
 export const countsAsRateLimited = (outcome: Outcome | null): boolean =>

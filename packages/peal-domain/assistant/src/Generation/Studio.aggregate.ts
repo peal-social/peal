@@ -28,12 +28,19 @@ export class Studio extends Domain.Aggregate("Studio", {
   keyOf: (cmd) => cmd.workspaceId,
   decide: {
     FreeStudio: (studio, cmd) =>
-      studio[cmd.kind] === cmd.generationId ? [new StudioFreed({ generationId: cmd.generationId, kind: cmd.kind })] : [],
+      studio[cmd.kind] === cmd.generationId
+        ? [StudioFreed.make({ generationId: cmd.generationId, kind: cmd.kind })]
+        : [],
   },
   evolve: {
     GenerationAdmitted: (s, e) => {
       const asked = s.day === e.day ? s.asked : { video: 0, slideshow: 0 };
-      return { ...s, [e.kind]: e.generationId, day: e.day, asked: { ...asked, [e.kind]: asked[e.kind] + 1 } };
+      return {
+        ...s,
+        [e.kind]: e.generationId,
+        day: e.day,
+        asked: { ...asked, [e.kind]: asked[e.kind] + 1 },
+      };
     },
     StudioFreed: (s, e) => (s[e.kind] === e.generationId ? { ...s, [e.kind]: null } : s),
   },

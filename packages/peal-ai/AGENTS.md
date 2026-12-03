@@ -5,10 +5,9 @@ Peal's AI processes on `@alchemy.run/ai`: the agent and the writing tasks
 the harness of their sessions (`Harness.ts`), which the server runs
 (`packages/peal-server/src/Assistant/`, `src/Agent/`).
 
-- `@alchemy.run/ai` and `@alchemy.run/pi` install from Alchemy's registry
-  at the commit the workspace pins, moved by `scripts/upstream-builds.ts`;
-  `@alchemy.run/ai` is pinned by content, the tarball `@alchemy.run/pi`
-  names, so one copy is installed.
+- `@alchemy.run/ai` and `@alchemy.run/pi` are npm releases, at the version
+  every Alchemy package is pinned to, moved with them by Dependabot's
+  `alchemy-effect` group.
 - A model package never depends on this one: what a model needs of a
   process is a port it declares (the agent's `Sessions`, the assistant's
   models), implemented in the server over this package.

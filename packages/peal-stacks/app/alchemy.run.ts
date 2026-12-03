@@ -3,15 +3,15 @@ import * as Docker from "@alchemy.run/docker";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import * as Alchemy from "alchemy";
 import * as Command from "alchemy/Command";
+import * as Output from "alchemy/Output";
 import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Output from "alchemy/Output";
 import * as Redacted from "effect/Redacted";
 import { ServerHost } from "peal-server/Docker/Engine";
 import { engineMemory } from "peal-server/Docker/EngineMemory";
-import { ServerMemory } from "peal-server/Docker/Memory";
 import { withoutImageSettings } from "peal-server/Docker/ImageSettings";
+import { ServerMemory } from "peal-server/Docker/Memory";
 import { BackupRepository, ServerPlatform } from "peal-server/Docker/Postgres";
 import { kindOf } from "peal-server/Docker/Settings";
 import { SteadyBuilds } from "peal-server/Docker/SteadyBuild";
@@ -19,8 +19,8 @@ import { Environment } from "peal-stacks-environment/Stack";
 import { Servers } from "peal-stacks-servers/Stack";
 import { telemetrySettings } from "peal-stacks-telemetry/Settings";
 import { Telemetry } from "peal-stacks-telemetry/Stack";
-import { AxiomIngest } from "./src/Collector.ts";
 import { app } from "./src/App.ts";
+import { AxiomIngest } from "./src/Collector.ts";
 import { StageSettings } from "./src/Secrets.ts";
 import { App } from "./src/Stack.ts";
 
@@ -40,7 +40,9 @@ const state = Layer.unwrap(
     const stage = yield* Stage;
     // Peal's own servers keep their state at Cloudflare; a developer's stage
     // and a self-hoster's keep theirs in `.alchemy/` here.
-    return kindOf(stage) === "sandbox" || kindOf(stage) === "production" ? Cloudflare.state() : Alchemy.localState();
+    return kindOf(stage) === "sandbox" || kindOf(stage) === "production"
+      ? Cloudflare.state()
+      : Alchemy.localState();
   }),
 );
 
@@ -58,7 +60,12 @@ export default App.make(
     // builds here into a server's engine (`peal-server/Docker/ShippedImage`).
     // SteadyBuilds: every build without BuildKit's default attestations, the
     // runners' image included, so a plan that changes nothing updates nothing.
-    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Command.providers(), SteadyBuilds),
+    providers: Layer.mergeAll(
+      Docker.providers(),
+      Cluster.providers(),
+      Command.providers(),
+      SteadyBuilds,
+    ),
     state,
     secrets: [StageSettings, Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
   },
@@ -87,7 +94,11 @@ export default App.make(
       // token.
       Effect.provideService(AxiomIngest, {
         edgeUrl,
-        datasets: { traces: datasets.traces.name, logs: datasets.logs.name, metrics: datasets.metrics.name },
+        datasets: {
+          traces: datasets.traces.name,
+          logs: datasets.logs.name,
+          metrics: datasets.metrics.name,
+        },
         token: telemetry.ingestToken,
       }),
       // The engine where the Servers stack says SSH reaches it: the address
@@ -112,7 +123,9 @@ export default App.make(
           Output.mapEffect((architecture) =>
             architecture === "amd64"
               ? Effect.succeed("linux/amd64")
-              : Effect.die(new Error(`The ${kind} server is ${architecture}; Peal's backups are amd64.`)),
+              : Effect.die(
+                  new Error(`The ${kind} server is ${architecture}; Peal's backups are amd64.`),
+                ),
           ),
         ),
       ),

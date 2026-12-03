@@ -1,9 +1,9 @@
 import { assert, describe, it, layer } from "@effect/vitest";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { TokenRefused } from "../../src/Platforms/Refusal/TokenRefused.ts";
 import { renewAndSave } from "../../src/Platforms/Renewal.ts";
 import { DrizzleTokenRows } from "../../src/SocialAccounts/DrizzleStores.ts";
@@ -21,11 +21,12 @@ const implementations: ReadonlyArray<readonly [string, Layer.Layer<TokenRows>, b
   ["drizzle", DrizzleTokenRows(url).pipe(Layer.provide(Migrated)), databaseUrl !== ""],
 ];
 
-const theCipher = Effect.gen(function* () {
-  return yield* TokenCipher;
-});
+const theCipher = TokenCipher;
 
-const secret = (n: number) => ({ accessToken: `synthetic-access-${n}`, refreshToken: `synthetic-refresh-${n}` });
+const secret = (n: number) => ({
+  accessToken: `synthetic-access-${n}`,
+  refreshToken: `synthetic-refresh-${n}`,
+});
 
 describe("TokenCipher", () => {
   it.effect("seals with the first key, opens with any, bound to its context", () =>
@@ -52,139 +53,217 @@ describe("TokenCipher", () => {
 });
 
 for (const [name, rows, available] of implementations) {
-  describe.skipIf(!available)(`TokenVault: ${name}${available ? "" : ` (${databaseMissing})`}`, () => {
-    layer(TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(rows, tokenCipherOf(keyring)))).pipe(Layer.provideMerge(rows)))((it) => {
-      it.effect("numbers each set it keeps, opens the newest, and keeps only ciphertext", () =>
-        Effect.gen(function* () {
-          const vault = yield* TokenVault;
-          const stored = yield* TokenRows;
-          const account = SocialAccountId.make(`acc-${unique()}`);
-          assert.isTrue(Option.isNone(yield* vault.current(account)));
-          assert.strictEqual(yield* vault.save(account, "mastodon", secret(1), "signIn"), 1);
-          assert.strictEqual(yield* vault.save(account, "mastodon", secret(2), "renewal"), 2);
-          const current = yield* vault.current(account);
-          assert.deepInclude(Option.getOrUndefined(current), { generation: 2, platform: "mastodon", source: "renewal", secret: secret(2) });
-          for (const row of yield* stored.all(account)) assert.notInclude(row.sealed, "synthetic-access");
-        }),
-      );
+  describe.skipIf(!available)(
+    `TokenVault: ${name}${available ? "" : ` (${databaseMissing})`}`,
+    () => {
+      layer(
+        TokenVaultLive.pipe(
+          Layer.provide(Layer.mergeAll(rows, tokenCipherOf(keyring))),
+          Layer.provideMerge(rows),
+        ),
+      )((it) => {
+        it.effect("numbers each set it keeps, opens the newest, and keeps only ciphertext", () =>
+          Effect.gen(function* () {
+            const vault = yield* TokenVault;
+            const stored = yield* TokenRows;
+            const account = SocialAccountId.make(`acc-${unique()}`);
+            assert.isTrue(Option.isNone(yield* vault.current(account)));
+            assert.strictEqual(yield* vault.save(account, "mastodon", secret(1), "signIn"), 1);
+            assert.strictEqual(yield* vault.save(account, "mastodon", secret(2), "renewal"), 2);
+            const current = yield* vault.current(account);
+            assert.deepInclude(Option.getOrUndefined(current), {
+              generation: 2,
+              platform: "mastodon",
+              source: "renewal",
+              secret: secret(2),
+            });
+            for (const row of yield* stored.all(account))
+              assert.notInclude(row.sealed, "synthetic-access");
+          }),
+        );
 
-      it.effect("a generation taken already is not kept twice", () =>
-        Effect.gen(function* () {
-          const stored = yield* TokenRows;
-          const account = SocialAccountId.make(`acc-${unique()}`);
-          const row = { accountId: account, generation: 1, platform: "x" as const, sealed: "k2.a.b", keyId: "k2", source: "signIn" as const, savedAt: new Date() };
-          assert.isTrue(yield* stored.insert(row));
-          assert.isFalse(yield* stored.insert({ ...row, sealed: "k2.c.d" }));
-        }),
-      );
+        it.effect("a generation taken already is not kept twice", () =>
+          Effect.gen(function* () {
+            const stored = yield* TokenRows;
+            const account = SocialAccountId.make(`acc-${unique()}`);
+            const row = {
+              accountId: account,
+              generation: 1,
+              platform: "x" as const,
+              sealed: "k2.a.b",
+              keyId: "k2",
+              source: "signIn" as const,
+              savedAt: new Date(),
+            };
+            assert.isTrue(yield* stored.insert(row));
+            assert.isFalse(yield* stored.insert({ ...row, sealed: "k2.c.d" }));
+          }),
+        );
 
-      it.effect("hands every set to the account it became, sealed for it, and forgets the old one", () =>
-        Effect.gen(function* () {
-          const vault = yield* TokenVault;
-          const [from, to] = [SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`)];
-          yield* vault.save(from, "bluesky", secret(1), "signIn");
-          yield* vault.save(from, "bluesky", secret(2), "renewal");
-          yield* vault.rebind(from, to);
-          yield* vault.rebind(from, to);
-          assert.isTrue(Option.isNone(yield* vault.current(from)));
-          assert.deepInclude(Option.getOrUndefined(yield* vault.current(to)), { generation: 2, secret: secret(2) });
-          yield* vault.discard(to);
-          assert.isTrue(Option.isNone(yield* vault.current(to)));
-        }),
-      );
+        it.effect(
+          "hands every set to the account it became, sealed for it, and forgets the old one",
+          () =>
+            Effect.gen(function* () {
+              const vault = yield* TokenVault;
+              const [from, to] = [
+                SocialAccountId.make(`acc-${unique()}`),
+                SocialAccountId.make(`acc-${unique()}`),
+              ];
+              yield* vault.save(from, "bluesky", secret(1), "signIn");
+              yield* vault.save(from, "bluesky", secret(2), "renewal");
+              yield* vault.rebind(from, to);
+              yield* vault.rebind(from, to);
+              assert.isTrue(Option.isNone(yield* vault.current(from)));
+              assert.deepInclude(Option.getOrUndefined(yield* vault.current(to)), {
+                generation: 2,
+                secret: secret(2),
+              });
+              yield* vault.discard(to);
+              assert.isTrue(Option.isNone(yield* vault.current(to)));
+            }),
+        );
 
-      it.effect("tells whether another account on the platform holds a set of the same grant, by its newest set", () =>
-        Effect.gen(function* () {
-          const vault = yield* TokenVault;
-          const grant = `synthetic-google-user-${unique()}`;
-          const [one, two, other] = [SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`)];
-          yield* vault.save(one, "googleBusiness", { ...secret(1), grant }, "signIn");
-          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
-          // Another location of the same sign-in: one revocation would end both.
-          yield* vault.save(two, "googleBusiness", { ...secret(2), grant }, "signIn");
-          assert.isTrue(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
-          // The same grant on another platform is another client's: no matter.
-          yield* vault.save(other, "youtube", { ...secret(3), grant }, "signIn");
-          yield* vault.discard(two);
-          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
-          // A newer set of another identity is the one that counts.
-          yield* vault.save(two, "googleBusiness", { ...secret(4), grant }, "signIn");
-          yield* vault.save(two, "googleBusiness", { ...secret(5), grant: "someone-else" }, "signIn");
-          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
-        }),
-      );
+        it.effect(
+          "tells whether another account on the platform holds a set of the same grant, by its newest set",
+          () =>
+            Effect.gen(function* () {
+              const vault = yield* TokenVault;
+              const grant = `synthetic-google-user-${unique()}`;
+              const [one, two, other] = [
+                SocialAccountId.make(`acc-${unique()}`),
+                SocialAccountId.make(`acc-${unique()}`),
+                SocialAccountId.make(`acc-${unique()}`),
+              ];
+              yield* vault.save(one, "googleBusiness", { ...secret(1), grant }, "signIn");
+              assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+              // Another location of the same sign-in: one revocation would end both.
+              yield* vault.save(two, "googleBusiness", { ...secret(2), grant }, "signIn");
+              assert.isTrue(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+              // The same grant on another platform is another client's: no matter.
+              yield* vault.save(other, "youtube", { ...secret(3), grant }, "signIn");
+              yield* vault.discard(two);
+              assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+              // A newer set of another identity is the one that counts.
+              yield* vault.save(two, "googleBusiness", { ...secret(4), grant }, "signIn");
+              yield* vault.save(
+                two,
+                "googleBusiness",
+                { ...secret(5), grant: "someone-else" },
+                "signIn",
+              );
+              assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+            }),
+        );
 
-      it.effect("two renewals of one set, as when a gate's turn ends during the first, ask the platform once", () =>
-        Effect.gen(function* () {
-          const vault = yield* TokenVault;
-          const account = SocialAccountId.make(`acc-${unique()}`);
-          yield* vault.save(account, "x", secret(1), "signIn");
-          const set = Option.getOrThrow(yield* vault.current(account));
-          // A rotating refresh token: it works once, and the platform takes its time.
-          const used: Array<string | null> = [];
-          const adapter = {
-            renew: ({ secret: sent }: { readonly secret: { readonly refreshToken: string | null } }) =>
-              Effect.gen(function* () {
-                const spent = used.includes(sent.refreshToken);
-                used.push(sent.refreshToken);
-                yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 100)));
-                if (spent) return yield* new TokenRefused();
-                return { secret: secret(2), lifetime: { _tag: "Lasting" as const }, scopes: [] };
-              }),
-          };
-          const [first, second] = yield* Effect.all([renewAndSave(adapter, account, set), renewAndSave(adapter, account, set)], {
-            concurrency: 2,
-          });
-          assert.deepStrictEqual(used, [secret(1).refreshToken]);
-          assert.strictEqual(first.generation, 2);
-          assert.strictEqual(second.generation, 2);
-        }),
-      );
+        it.effect(
+          "two renewals of one set, as when a gate's turn ends during the first, ask the platform once",
+          () =>
+            Effect.gen(function* () {
+              const vault = yield* TokenVault;
+              const account = SocialAccountId.make(`acc-${unique()}`);
+              yield* vault.save(account, "x", secret(1), "signIn");
+              const set = Option.getOrThrow(yield* vault.current(account));
+              // A rotating refresh token: it works once, and the platform takes its time.
+              const used: Array<string | null> = [];
+              const adapter = {
+                renew: ({
+                  secret: sent,
+                }: {
+                  readonly secret: { readonly refreshToken: string | null };
+                }) =>
+                  Effect.gen(function* () {
+                    const spent = used.includes(sent.refreshToken);
+                    used.push(sent.refreshToken);
+                    yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 100)));
+                    if (spent) return yield* TokenRefused.make();
+                    return {
+                      secret: secret(2),
+                      lifetime: { _tag: "Lasting" as const },
+                      scopes: [],
+                    };
+                  }),
+              };
+              const [first, second] = yield* Effect.all(
+                [renewAndSave(adapter, account, set), renewAndSave(adapter, account, set)],
+                {
+                  concurrency: 2,
+                },
+              );
+              assert.deepStrictEqual(used, [secret(1).refreshToken]);
+              assert.strictEqual(first.generation, 2);
+              assert.strictEqual(second.generation, 2);
+            }),
+        );
 
-      it.effect("a sign-in saved while a renewal waited for the lock wins: the old set is not renewed over it", () =>
-        Effect.gen(function* () {
-          const vault = yield* TokenVault;
-          const account = SocialAccountId.make(`acc-${unique()}`);
-          yield* vault.save(account, "x", secret(1), "signIn");
-          const set = Option.getOrThrow(yield* vault.current(account));
-          // A member signs in again, outside the gate, before the renewal takes the lock.
-          yield* vault.exclusive(account, vault.save(account, "x", secret(2), "signIn"));
-          const asked: Array<string | null> = [];
-          const adapter = {
-            renew: ({ secret: sent }: { readonly secret: { readonly refreshToken: string | null } }) =>
-              Effect.sync(() => {
-                asked.push(sent.refreshToken);
-                return { secret: secret(3), lifetime: { _tag: "Lasting" as const }, scopes: [] };
-              }),
-          };
-          const failure = yield* Effect.flip(renewAndSave(adapter, account, set));
-          assert.deepInclude(failure, { _tag: "NewerSignIn", generation: 2 });
-          assert.deepStrictEqual(asked, []);
-          assert.deepInclude(Option.getOrUndefined(yield* vault.current(account)), { generation: 2, source: "signIn", secret: secret(2) });
-        }),
-      );
+        it.effect(
+          "a sign-in saved while a renewal waited for the lock wins: the old set is not renewed over it",
+          () =>
+            Effect.gen(function* () {
+              const vault = yield* TokenVault;
+              const account = SocialAccountId.make(`acc-${unique()}`);
+              yield* vault.save(account, "x", secret(1), "signIn");
+              const set = Option.getOrThrow(yield* vault.current(account));
+              // A member signs in again, outside the gate, before the renewal takes the lock.
+              yield* vault.exclusive(account, vault.save(account, "x", secret(2), "signIn"));
+              const asked: Array<string | null> = [];
+              const adapter = {
+                renew: ({
+                  secret: sent,
+                }: {
+                  readonly secret: { readonly refreshToken: string | null };
+                }) =>
+                  Effect.sync(() => {
+                    asked.push(sent.refreshToken);
+                    return {
+                      secret: secret(3),
+                      lifetime: { _tag: "Lasting" as const },
+                      scopes: [],
+                    };
+                  }),
+              };
+              const failure = yield* Effect.flip(renewAndSave(adapter, account, set));
+              assert.deepInclude(failure, { _tag: "NewerSignIn", generation: 2 });
+              assert.deepStrictEqual(asked, []);
+              assert.deepInclude(Option.getOrUndefined(yield* vault.current(account)), {
+                generation: 2,
+                source: "signIn",
+                secret: secret(2),
+              });
+            }),
+        );
 
-      it.effect("a renewal that reaches the lock once the account's sets were discarded saves nothing", () =>
-        Effect.gen(function* () {
-          const vault = yield* TokenVault;
-          const account = SocialAccountId.make(`acc-${unique()}`);
-          yield* vault.save(account, "x", secret(1), "signIn");
-          const set = Option.getOrThrow(yield* vault.current(account));
-          yield* vault.discard(account);
-          const asked: Array<string | null> = [];
-          const adapter = {
-            renew: ({ secret: sent }: { readonly secret: { readonly refreshToken: string | null } }) =>
-              Effect.sync(() => {
-                asked.push(sent.refreshToken);
-                return { secret: secret(2), lifetime: { _tag: "Lasting" as const }, scopes: [] };
-              }),
-          };
-          const failure = yield* Effect.flip(renewAndSave(adapter, account, set));
-          assert.strictEqual(failure._tag, "Unavailable");
-          assert.deepStrictEqual(asked, []);
-          assert.isTrue(Option.isNone(yield* vault.current(account)));
-        }),
-      );
-    });
-  });
+        it.effect(
+          "a renewal that reaches the lock once the account's sets were discarded saves nothing",
+          () =>
+            Effect.gen(function* () {
+              const vault = yield* TokenVault;
+              const account = SocialAccountId.make(`acc-${unique()}`);
+              yield* vault.save(account, "x", secret(1), "signIn");
+              const set = Option.getOrThrow(yield* vault.current(account));
+              yield* vault.discard(account);
+              const asked: Array<string | null> = [];
+              const adapter = {
+                renew: ({
+                  secret: sent,
+                }: {
+                  readonly secret: { readonly refreshToken: string | null };
+                }) =>
+                  Effect.sync(() => {
+                    asked.push(sent.refreshToken);
+                    return {
+                      secret: secret(2),
+                      lifetime: { _tag: "Lasting" as const },
+                      scopes: [],
+                    };
+                  }),
+              };
+              const failure = yield* Effect.flip(renewAndSave(adapter, account, set));
+              assert.strictEqual(failure._tag, "Unavailable");
+              assert.deepStrictEqual(asked, []);
+              assert.isTrue(Option.isNone(yield* vault.current(account)));
+            }),
+        );
+      });
+    },
+  );
 }

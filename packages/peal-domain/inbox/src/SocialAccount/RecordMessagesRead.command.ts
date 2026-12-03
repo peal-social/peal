@@ -68,5 +68,8 @@ export class RecordMessagesRead extends Domain.Command(
     events: [MessagesRead, MessagesReadPutOff, MessagesTurnedOff],
     reply: { kept: Schema.Boolean },
   },
-  { description: "Records what a read of a social account's messages found, and when they are due again." },
+  {
+    description:
+      "Records what a read of a social account's messages found, and when they are due again.",
+  },
 ) {}

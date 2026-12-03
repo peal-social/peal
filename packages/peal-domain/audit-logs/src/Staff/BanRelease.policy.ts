@@ -16,7 +16,10 @@ import { StaffDay } from "./StaffDay.aggregate.ts";
 export class BanRelease extends Domain.Policy(
   "BanRelease",
   { from: BanHold, on: [BanLifted] },
-  { description: "Releases a lifted ban from the books that kept it, and arms their end five years on." },
+  {
+    description:
+      "Releases a lifted ban from the books that kept it, and arms their end five years on.",
+  },
 ) {}
 
 export const BanReleaseLive = BanRelease.toLayer(
@@ -24,8 +27,10 @@ export const BanReleaseLive = BanRelease.toLayer(
     const days = yield* StaffDay;
     return Effect.fn(function* ({ source, event }) {
       for (const book of event.books) {
-        yield* days.send(new ReleaseHeldBan({ book, userId: source.id, liftedOn: event.liftedOn }));
-        yield* days.schedule(new ExpireStaffDay({ book }), {
+        yield* days.send(
+          ReleaseHeldBan.make({ book, userId: source.id, liftedOn: event.liftedOn }),
+        );
+        yield* days.schedule(ExpireStaffDay.make({ book }), {
           at: liftedExpiryOf(event.liftedOn),
           commandId: `expire:staff:${book}:lifted:${source.id}:${event.liftedOn}`,
         });
@@ -33,4 +38,3 @@ export const BanReleaseLive = BanRelease.toLayer(
     });
   }),
 );
-

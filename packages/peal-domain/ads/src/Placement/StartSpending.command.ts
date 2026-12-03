@@ -25,5 +25,8 @@ export class StartSpending extends Domain.Command(
     events: [CallStarted, BoostFailed, CommitmentAdjusted],
     reply: { call: Go },
   },
-  { description: "Records the request that turns a boost's campaign on, after the ceiling's last check." },
+  {
+    description:
+      "Records the request that turns a boost's campaign on, after the ceiling's last check.",
+  },
 ) {}

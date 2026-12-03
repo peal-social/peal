@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaType } from "./MediaType.ts";
 import { PlatformName } from "./PlatformName.ts";
 import { TextUnitSchema } from "./PostText.ts";
@@ -35,7 +35,10 @@ export const Violation = Schema.Union([
   // A part's override names a social account the post does not go to.
   Schema.TaggedStruct("overrideWithoutSocialAccount", { socialAccountId: SocialAccountId }),
   // The options on the social account are another platform's.
-  Schema.TaggedStruct("optionsForOtherPlatform", { ...onSocialAccount, optionsPlatform: PlatformName }),
+  Schema.TaggedStruct("optionsForOtherPlatform", {
+    ...onSocialAccount,
+    optionsPlatform: PlatformName,
+  }),
   // The social account's platform needs this option (`field`), and it has none.
   Schema.TaggedStruct("optionMissing", onOption),
   // The option is longer than the platform takes, in code points.
@@ -45,9 +48,17 @@ export const Violation = Schema.Union([
   // The post would go out on the social account with no text and no file.
   Schema.TaggedStruct("empty", onSocialAccount),
   // The text on the social account is longer than its platform takes.
-  Schema.TaggedStruct("textTooLong", { ...onSocialAccount, length: Schema.Int, maximum: Schema.Int, unit: TextUnitSchema }),
+  Schema.TaggedStruct("textTooLong", {
+    ...onSocialAccount,
+    length: Schema.Int,
+    maximum: Schema.Int,
+    unit: TextUnitSchema,
+  }),
   // The text holds characters its platform refuses, each named once, in the platform's order.
-  Schema.TaggedStruct("forbiddenCharacters", { ...onSocialAccount, characters: Schema.Array(Schema.String) }),
+  Schema.TaggedStruct("forbiddenCharacters", {
+    ...onSocialAccount,
+    characters: Schema.Array(Schema.String),
+  }),
   Schema.TaggedStruct("tooManyMedia", tooMany),
   // More parts than the platform takes: `maximum` is 1 where it takes a post alone.
   Schema.TaggedStruct("tooManyParts", tooMany),
@@ -55,7 +66,12 @@ export const Violation = Schema.Union([
   Schema.TaggedStruct("commentsTurnedOff", { ...onSocialAccount, field: Schema.String }),
   // The post asks a poll, which Peal sends to none of the platform's posts.
   Schema.TaggedStruct("pollNotSupported", onSocialAccount),
-  Schema.TaggedStruct("pollChoiceCount", { ...onSocialAccount, count: Schema.Int, maximum: Schema.Int, minimum: Schema.Int }),
+  Schema.TaggedStruct("pollChoiceCount", {
+    ...onSocialAccount,
+    count: Schema.Int,
+    maximum: Schema.Int,
+    minimum: Schema.Int,
+  }),
   // A choice, by its place from 1, is empty or longer than the platform takes.
   Schema.TaggedStruct("pollChoiceLength", {
     ...onSocialAccount,
@@ -87,13 +103,29 @@ export const Violation = Schema.Union([
   Schema.TaggedStruct("mediaTypeUnsupported", { ...onMedia, contentType: MediaType }),
   Schema.TaggedStruct("mediaTooLarge", { ...onMedia, byteSize: Schema.Int, maximum: Schema.Int }),
   Schema.TaggedStruct("mediaTooSmall", { ...onMedia, byteSize: Schema.Int, minimum: Schema.Int }),
-  Schema.TaggedStruct("videoTooLong", { ...onMedia, durationMs: Schema.Int, maximumMs: Schema.Int }),
-  Schema.TaggedStruct("videoTooShort", { ...onMedia, durationMs: Schema.Int, minimumMs: Schema.Int }),
+  Schema.TaggedStruct("videoTooLong", {
+    ...onMedia,
+    durationMs: Schema.Int,
+    maximumMs: Schema.Int,
+  }),
+  Schema.TaggedStruct("videoTooShort", {
+    ...onMedia,
+    durationMs: Schema.Int,
+    minimumMs: Schema.Int,
+  }),
   Schema.TaggedStruct("tooManyPixels", { ...sized, maximum: Schema.Int }),
   Schema.TaggedStruct("sideOutOfRange", { ...sized, maximum: Schema.Int, minimum: Schema.Int }),
   Schema.TaggedStruct("sideSumTooLarge", { ...sized, maximum: Schema.Int }),
-  Schema.TaggedStruct("mediaTotalTooLarge", { ...onSocialAccount, maximum: Schema.Int, total: Schema.Int }),
-  Schema.TaggedStruct("aspectRatioUnsupported", { ...sized, maximum: Schema.Number, minimum: Schema.Number }),
+  Schema.TaggedStruct("mediaTotalTooLarge", {
+    ...onSocialAccount,
+    maximum: Schema.Int,
+    total: Schema.Int,
+  }),
+  Schema.TaggedStruct("aspectRatioUnsupported", {
+    ...sized,
+    maximum: Schema.Number,
+    minimum: Schema.Number,
+  }),
   Schema.TaggedStruct("altTextTooLong", { ...onMedia, length: Schema.Int, maximum: Schema.Int }),
 ]);
 export type Violation = typeof Violation.Type;

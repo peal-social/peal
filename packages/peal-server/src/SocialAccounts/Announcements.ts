@@ -1,9 +1,9 @@
 import type * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { Announcements, type Fact } from "peal-domain-social-accounts/Announcements";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { trackConnected, untrackDisconnected } from "../Analytics/Reactions.ts";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
@@ -77,20 +77,30 @@ export const AnnouncementsLive = Layer.effect(
               return yield* issueNotice({
                 noticeId: `social-accounts:reconnect:${fact.eventId}`,
                 workspaceId: fact.workspaceId,
-                kind: { _tag: "SocialAccountReconnectRequired", socialAccountId: fact.socialAccountId },
+                kind: {
+                  _tag: "SocialAccountReconnectRequired",
+                  socialAccountId: fact.socialAccountId,
+                },
               });
             case "Expiring":
               return yield* issueNotice({
                 noticeId: `social-accounts:expiring:${fact.eventId}`,
                 workspaceId: fact.workspaceId,
-                kind: { _tag: "SocialAccountReconnectSoon", socialAccountId: fact.socialAccountId, expiresAt: fact.expiresAt },
+                kind: {
+                  _tag: "SocialAccountReconnectSoon",
+                  socialAccountId: fact.socialAccountId,
+                  expiresAt: fact.expiresAt,
+                },
               });
             case "Connected":
               return yield* trackConnected(fact);
             case "Disconnected":
               yield* untrackDisconnected(fact.socialAccountId, fact.cause);
               return yield* inbox
-                .ForgetSocialAccount({ socialAccountId: fact.socialAccountId }, { commandId: `gone:${fact.eventId}` })
+                .ForgetSocialAccount(
+                  { socialAccountId: fact.socialAccountId },
+                  { commandId: `gone:${fact.eventId}` },
+                )
                 .pipe(Effect.orDie, Effect.asVoid);
             default:
               return;

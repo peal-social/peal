@@ -1,17 +1,17 @@
 import * as Domain from "@alchemy.run/domain";
 import type { Internals as ModelInternals } from "@alchemy.run/domain/Model";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { connectSocialAccounts } from "peal-domain-social-accounts/Permissions";
-import type { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type * as Scope from "effect/Scope";
 import type { Audited } from "peal-domain-shared/Audit.middleware";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import type * as Scope from "effect/Scope";
+import type { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { connectSocialAccounts } from "peal-domain-social-accounts/Permissions";
 import type { SocialAccountsClient } from "../../SocialAccounts/Connect.ts";
 
 /**
@@ -47,9 +47,10 @@ export const LinkClientsLive = Layer.effect(
         // A protocol made for this client: `clientInProcess` builds the Api's
         // one protocol Layer, which the host built already over the real
         // session, and a build on the host's memo map would reuse it.
-        Effect.flatMap(Layer.build(Domain.protocolInProcess(SocialAccountsInternalApi)), (protocol) =>
-          Effect.provide(SocialAccountsInternalApi.client, protocol),
-        ).pipe(
+        SocialAccountsInternalApi.pipe(
+          Domain.protocolInProcess,
+          Layer.build,
+          Effect.flatMap((protocol) => Effect.provide(SocialAccountsInternalApi.client, protocol)),
           Effect.provideService(Session, (effect) =>
             Effect.provideService(effect, CurrentActor, {
               _tag: "Member",

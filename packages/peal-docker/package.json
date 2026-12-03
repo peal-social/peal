@@ -12,10 +12,8 @@
   "type": "module",
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "effect": "4.1.7",
-    "peal-contract": "workspace:*",
+    "effect": "4.2.0",
     "typescript": "7.0.2",
-    "vitest": "5.1.1",
-    "yaml": "2.9.1"
+    "vitest": "5.1.1"
   }
 }

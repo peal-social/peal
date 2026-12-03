@@ -33,11 +33,19 @@ export const TimingLive = Timing.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
     const arm = (postId: PostId, revision: number, at: DateTime.Utc) =>
-      posts.schedule(new StartPublishing({ postId, revision }), { at, commandId: deadlineOf(postId) });
+      posts.schedule(StartPublishing.make({ postId, revision }), {
+        at,
+        commandId: deadlineOf(postId),
+      });
     const disarm = (postId: PostId) =>
       posts
         .unschedule(postId, deadlineOf(postId))
-        .pipe(Effect.catchTag(["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"], () => Effect.void));
+        .pipe(
+          Effect.catchTag(
+            ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+            () => Effect.void,
+          ),
+        );
 
     return Effect.fn(function* ({ source, event }) {
       switch (event._tag) {
@@ -47,7 +55,11 @@ export const TimingLive = Timing.toLayer(
         case "PostApproved": {
           if (event.late) return yield* disarm(source.id);
           const post = yield* posts.get(source);
-          if (post._tag === "Created" && post.status._tag === "Scheduled" && post.revision === event.revision) {
+          if (
+            post._tag === "Created" &&
+            post.status._tag === "Scheduled" &&
+            post.revision === event.revision
+          ) {
             yield* arm(source.id, event.revision, post.status.schedule.at);
           }
           return;

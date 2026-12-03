@@ -9,6 +9,21 @@ import { Billing } from "./Billing.model.ts";
  */
 export class StaffApi extends Domain.Api(
   "billing-staff",
-  { model: Billing, commands: ["RequirePaymentMethod", "RestoreFreeTier", "SettleCreditProblem", "ApplyRequest", "CloseRequest"], views: ["Oversight", "CreditProblems", "OpenRequests"], streams: [], queries: ["Senders"] },
-  { description: "Billing as the server's staff handle abuse of the free tier, money owed back, and the requests to cancel or withdraw the form could not apply." },
+  {
+    model: Billing,
+    commands: [
+      "RequirePaymentMethod",
+      "RestoreFreeTier",
+      "SettleCreditProblem",
+      "ApplyRequest",
+      "CloseRequest",
+    ],
+    views: ["Oversight", "CreditProblems", "OpenRequests"],
+    streams: [],
+    queries: ["Senders"],
+  },
+  {
+    description:
+      "Billing as the server's staff handle abuse of the free tier, money owed back, and the requests to cancel or withdraw the form could not apply.",
+  },
 ) {}

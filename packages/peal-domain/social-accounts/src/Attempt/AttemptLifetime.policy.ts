@@ -14,7 +14,10 @@ import { AttemptStarted } from "./StartAttempt.command.ts";
 export class AttemptLifetime extends Domain.Policy(
   "AttemptLifetime",
   { from: Attempt, on: [AttemptStarted, AttemptCompleted, AttemptExpired] },
-  { description: "Expires a sign-in its member did not finish in time, and removes every sign-in once it ended." },
+  {
+    description:
+      "Expires a sign-in its member did not finish in time, and removes every sign-in once it ended.",
+  },
 ) {}
 
 export const AttemptLifetimeLive = AttemptLifetime.toLayer(
@@ -22,13 +25,15 @@ export const AttemptLifetimeLive = AttemptLifetime.toLayer(
     const attempts = yield* Attempt;
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "AttemptStarted") {
-        yield* attempts.schedule(new ExpireAttempt({ attemptId: source.id }), {
+        yield* attempts.schedule(ExpireAttempt.make({ attemptId: source.id }), {
           at: event.expiresAt,
           commandId: `expire:${source.id}`,
         });
         return;
       }
-      yield* attempts.rewrite(source, new DropAttempt(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* attempts
+        .rewrite(source, DropAttempt.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

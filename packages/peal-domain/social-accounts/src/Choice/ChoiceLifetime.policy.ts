@@ -22,13 +22,15 @@ export const ChoiceLifetimeLive = ChoiceLifetime.toLayer(
     const choices = yield* Choice;
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "ChoiceOffered") {
-        yield* choices.schedule(new ExpireChoice({ choiceId: source.id }), {
+        yield* choices.schedule(ExpireChoice.make({ choiceId: source.id }), {
           at: event.expiresAt,
           commandId: `expire:${source.id}`,
         });
         return;
       }
-      yield* choices.rewrite(source, new DropChoice(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
+      yield* choices
+        .rewrite(source, DropChoice.make(), { rewriteId: `drop:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

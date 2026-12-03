@@ -16,5 +16,8 @@ export class ForgetAuthor extends Domain.Command(
     input: { workspaceId: WorkspaceId, userId: UserId },
     events: [AuthorForgotten],
   },
-  { description: "Forgets who wrote the workspace's skills a closing account wrote; the skills stay." },
+  {
+    description:
+      "Forgets who wrote the workspace's skills a closing account wrote; the skills stay.",
+  },
 ) {}

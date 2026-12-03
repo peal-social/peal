@@ -1,11 +1,16 @@
-import { CreateBillingPortalSession, CreateCheckoutSession, CreateCustomer, GetPrices } from "@distilled.cloud/stripe/stripe";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
-import type { PortalFlow } from "peal-domain-billing/Customer/OpenPortal.command";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import {
+  CreateBillingPortalSession,
+  CreateCheckoutSession,
+  CreateCustomer,
+  GetPrices,
+} from "@distilled.cloud/stripe/stripe";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
+import type { PortalFlow } from "peal-domain-billing/Customer/OpenPortal.command";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { customerKey } from "./ProviderEvent.ts";
 import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
 
@@ -30,7 +35,9 @@ export const expiresAt = (nowMs: number): number => {
 };
 
 /** Why a checkout or a portal could not open, besides the model's own rejections. */
-export type Unopened = { readonly _tag: "CatalogueIncomplete" } | { readonly _tag: "ProviderUnavailable" };
+export type Unopened =
+  | { readonly _tag: "CatalogueIncomplete" }
+  | { readonly _tag: "ProviderUnavailable" };
 
 /**
  * The prices of per-social-account pricing, by their lookup keys: the
@@ -41,19 +48,28 @@ export const lineItems = (settings: StripeSettings) =>
   Effect.gen(function* () {
     const keys = Object.values(settings.lookupKeys);
     const listed = yield* GetPrices({ active: true, limit: 100, lookup_keys: keys });
-    const byKey = new Map(listed.data.flatMap((price) => (price.lookup_key === null ? [] : [[price.lookup_key, price.id] as const])));
+    const byKey = new Map(
+      listed.data.flatMap((price) =>
+        price.lookup_key === null ? [] : [[price.lookup_key, price.id] as const],
+      ),
+    );
     const ids = keys.flatMap((key) => {
       const id = byKey.get(key);
       return id === undefined ? [] : [id];
     });
-    return ids.length === keys.length ? Option.some(ids.map((price) => ({ price }))) : Option.none();
+    return ids.length === keys.length
+      ? Option.some(ids.map((price) => ({ price })))
+      : Option.none();
   });
 
 /** The customer's record at the provider: the one the model keeps, else one made now and kept, the first kept winning. */
 const providerCustomerOf = (customerId: WorkspaceId, kept: string | null) =>
   Effect.gen(function* () {
     if (kept !== null) return kept;
-    const made = yield* CreateCustomer({ metadata: { [customerKey]: customerId }, idempotencyKey: `customer-${customerId}` });
+    const made = yield* CreateCustomer({
+      metadata: { [customerKey]: customerId },
+      idempotencyKey: `customer-${customerId}`,
+    });
     const billing = yield* BillingInternalApi.Client;
     const recorded = yield* billing.RecordProviderCustomer(
       { customerId, providerCustomerId: made.id },
@@ -88,7 +104,11 @@ export const openCheckout = (
   Effect.gen(function* () {
     const member = yield* BillingApi.Client;
     const { reply: order } = yield* member.PlaceOrder(
-      { customerId: request.customerId, orderId: request.orderId, consentVersion: request.consentVersion },
+      {
+        customerId: request.customerId,
+        orderId: request.orderId,
+        consentVersion: request.consentVersion,
+      },
       { headers: request.headers, consistency: "strong" },
     );
     const customer = yield* providerCustomerOf(request.customerId, order.providerCustomerId);
@@ -101,7 +121,11 @@ export const openCheckout = (
       client_reference_id: request.customerId,
       line_items: items.value,
       metadata,
-      subscription_data: { metadata, billing_cycle_anchor: firstOfNextMonth(request.nowMs), proration_behavior: "none" },
+      subscription_data: {
+        metadata,
+        billing_cycle_anchor: firstOfNextMonth(request.nowMs),
+        proration_behavior: "none",
+      },
       payment_method_collection: "always",
       automatic_tax: { enabled: true },
       billing_address_collection: "required",
@@ -124,7 +148,12 @@ export const openCheckout = (
  */
 export const openPortal = (
   settings: StripeSettings,
-  request: { readonly headers: Headers.Headers; readonly customerId: WorkspaceId; readonly flow: PortalFlow; readonly returnUrl: string },
+  request: {
+    readonly headers: Headers.Headers;
+    readonly customerId: WorkspaceId;
+    readonly flow: PortalFlow;
+    readonly returnUrl: string;
+  },
 ) =>
   Effect.gen(function* () {
     const member = yield* BillingApi.Client;
@@ -137,8 +166,13 @@ export const openPortal = (
     const session = yield* CreateBillingPortalSession({
       customer: providerCustomerId,
       return_url: request.returnUrl,
-      ...Option.match(settings.portalConfiguration, { onNone: () => ({}), onSome: (configuration) => ({ configuration }) }),
-      ...(request.flow === "paymentMethod" ? { flow_data: { type: "payment_method_update" as const } } : {}),
+      ...Option.match(settings.portalConfiguration, {
+        onNone: () => ({}),
+        onSome: (configuration) => ({ configuration }),
+      }),
+      ...(request.flow === "paymentMethod"
+        ? { flow_data: { type: "payment_method_update" as const } }
+        : {}),
     });
     return { url: session.url };
   }).pipe(Effect.provide(stripeClient(settings)), Effect.withSpan("Peal.Billing.openPortal"));

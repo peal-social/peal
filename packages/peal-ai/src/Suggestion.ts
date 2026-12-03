@@ -5,11 +5,28 @@ import * as Schema from "effect/Schema";
 import { measureText, TextUnitSchema } from "peal-domain-publishing/Rules/PostText";
 
 /** The tones a rewrite or a first post takes. Persisted in no event: the contract's words. */
-export const Tone = Schema.Literals(["professional", "friendly", "casual", "enthusiastic", "witty"]);
+export const Tone = Schema.Literals([
+  "professional",
+  "friendly",
+  "casual",
+  "enthusiastic",
+  "witty",
+]);
 export type Tone = typeof Tone.Type;
 
 /** The languages the assistant translates into, as BCP 47 tags. */
-export const Language = Schema.Literals(["en", "fr", "de", "es", "it", "pt", "nl", "pl", "ja", "zh-Hans"]);
+export const Language = Schema.Literals([
+  "en",
+  "fr",
+  "de",
+  "es",
+  "it",
+  "pt",
+  "nl",
+  "pl",
+  "ja",
+  "zh-Hans",
+]);
 export type Language = typeof Language.Type;
 
 /** At most `maximum` of `unit`: one of the limits a platform sets on a post's text, as publishing counts them. */
@@ -46,7 +63,7 @@ export const Task = Schema.Union([
   Schema.TaggedStruct("write", {
     tone: Schema.optionalKey(Tone),
     language: Schema.optionalKey(Language),
-    limits: Schema.optionalKey(Schema.Array(Limit)),
+    limits: Limit.pipe(Schema.Array, Schema.optionalKey),
   }),
 ]);
 export type Task = typeof Task.Type;
@@ -82,7 +99,9 @@ export const letterOf = (requestId: string, task: Task, text: string): string =>
 };
 
 const TextAnswer = Schema.fromJsonString(Schema.Struct({ text: Schema.String }));
-const HashtagsAnswer = Schema.fromJsonString(Schema.Struct({ hashtags: Schema.Array(Schema.String) }));
+const HashtagsAnswer = Schema.fromJsonString(
+  Schema.Struct({ hashtags: Schema.Array(Schema.String) }),
+);
 
 /** The JSON object an answer holds, without a code fence a model may put around it. */
 const jsonOf = (reply: string): string =>
@@ -100,9 +119,12 @@ const limitsOf = (task: Task): ReadonlyArray<Limit> =>
  * writes, and within the limits the task gave; for hashtags, those that
  * are hashtags, once each, at most eight, and at least one.
  */
-export const suggestionOf = (task: Task, reply: string): Result.Result<Suggestion, AnswerRejected> => {
+export const suggestionOf = (
+  task: Task,
+  reply: string,
+): Result.Result<Suggestion, AnswerRejected> => {
   if (task._tag === "hashtags") {
-    const answer = Schema.decodeUnknownOption(HashtagsAnswer)(jsonOf(reply));
+    const answer = Schema.decodeOption(HashtagsAnswer)(jsonOf(reply));
     if (Option.isNone(answer)) return Result.fail(new AnswerRejected({ reason: "notJson" }));
     const kept = [...new Set(answer.value.hashtags.map((tag) => tag.trim()))]
       .filter((tag) => tag.length <= 100 && hashtagPattern.test(tag))
@@ -111,11 +133,12 @@ export const suggestionOf = (task: Task, reply: string): Result.Result<Suggestio
       ? Result.fail(new AnswerRejected({ reason: "noHashtags" }))
       : Result.succeed({ _tag: "hashtags", hashtags: kept });
   }
-  const answer = Schema.decodeUnknownOption(TextAnswer)(jsonOf(reply));
+  const answer = Schema.decodeOption(TextAnswer)(jsonOf(reply));
   if (Option.isNone(answer)) return Result.fail(new AnswerRejected({ reason: "notJson" }));
   const text = answer.value.text.trim();
   if (text === "") return Result.fail(new AnswerRejected({ reason: "empty" }));
-  if (text.length > maxSuggestionLength) return Result.fail(new AnswerRejected({ reason: "tooLong" }));
+  if (text.length > maxSuggestionLength)
+    return Result.fail(new AnswerRejected({ reason: "tooLong" }));
   if (limitsOf(task).some((limit) => measureText(text, limit.unit) > limit.maximum)) {
     return Result.fail(new AnswerRejected({ reason: "overLimit" }));
   }

@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-
 import type { MediaType as MediaContentType } from "./MediaType.ts";
 import type { PlatformName as Platform } from "./PlatformName.ts";
 import type { TargetOptions } from "./TargetOptions.ts";
@@ -82,11 +81,7 @@ const singleWeightRanges: readonly (readonly [number, number])[] = [
 ];
 
 const codePointWeight = (codePoint: number): number =>
-  singleWeightRanges.some(
-    ([first, last]) => codePoint >= first && codePoint <= last
-  )
-    ? 1
-    : 2;
+  singleWeightRanges.some(([first, last]) => codePoint >= first && codePoint <= last) ? 1 : 2;
 
 /** What X counts a link as, however long it is. */
 export const weightedLinkLength = 23;
@@ -106,10 +101,7 @@ const emoji = /^\p{RGI_Emoji}$/v;
 const emojis = /\p{RGI_Emoji}|[#*0-9]\u20E3/gv;
 
 const codePointsWeight = (text: string): number =>
-  codePointsOf(text).reduce(
-    (weight, codePoint) => weight + codePointWeight(codePoint),
-    0
-  );
+  codePointsOf(text).reduce((weight, codePoint) => weight + codePointWeight(codePoint), 0);
 
 const weightOf = (text: string): number => {
   let length = 0;
@@ -137,19 +129,13 @@ const weightedLength = (text: string): number => {
 };
 
 const utf8BytesOf = (text: string): number =>
-  codePointsOf(text).reduce(
-    (bytes, codePoint) => bytes + utf8Length(codePoint),
-    0
-  );
+  codePointsOf(text).reduce((bytes, codePoint) => bytes + utf8Length(codePoint), 0);
 
 const emojiBytesLength = (text: string): number =>
   segmentsOf(text).reduce(
     (length, segment) =>
-      length +
-      (emoji.test(segment)
-        ? utf8BytesOf(segment)
-        : codePointsOf(segment).length),
-    0
+      length + (emoji.test(segment) ? utf8BytesOf(segment) : codePointsOf(segment).length),
+    0,
   );
 
 // What `&`, `<` and `>` become in Slack's text: `&amp;`, `&lt;`, `&gt;`.
@@ -157,7 +143,7 @@ const escapedLength = (text: string): number =>
   text.length +
   [...text.matchAll(/[&<>]/gu)].reduce(
     (extra, [character]) => extra + (character === "&" ? 4 : 3),
-    0
+    0,
   );
 
 const measures: Readonly<Record<TextUnit, (text: string) => number>> = {
@@ -171,20 +157,17 @@ const measures: Readonly<Record<TextUnit, (text: string) => number>> = {
 };
 
 /** The length of `text` in `unit`. */
-export const measureText = (text: string, unit: TextUnit): number =>
-  measures[unit](text);
+export const measureText = (text: string, unit: TextUnit): number => measures[unit](text);
 
 const hashtags = /(?<![\p{L}\p{N}_&#])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/gu;
 
 const mentions = /(?<![\p{L}\p{N}_@])@[\p{L}\p{N}_.]*[\p{L}\p{N}_]/gu;
 
 /** How many hashtags the text holds, such as "#launch". */
-export const countHashtags = (text: string): number =>
-  [...text.matchAll(hashtags)].length;
+export const countHashtags = (text: string): number => [...text.matchAll(hashtags)].length;
 
 /** How many social accounts the text mentions, such as "@peal_example". */
-export const countMentions = (text: string): number =>
-  [...text.matchAll(mentions)].length;
+export const countMentions = (text: string): number => [...text.matchAll(mentions)].length;
 
 /**
  * How many different links the text holds, each as X finds them (see
@@ -543,7 +526,7 @@ const shortChoices = { maximum: 25, unit: "codePoints" } as const;
 // page states one for a comment), with no file.
 const firstComment = (
   textLimits: readonly TextLimit[],
-  needs?: "pageAdministrator"
+  needs?: "pageAdministrator",
 ): FollowUpRules => ({
   comment: needs === undefined ? { textLimits } : { needs, textLimits },
   kind: "comment",
@@ -652,10 +635,7 @@ export const platformRules: Readonly<Record<Platform, PlatformRules>> = {
     textLimits: [{ maximum: 2200, unit: "codePoints" }],
   },
   linkedin: {
-    followUps: firstComment(
-      [{ maximum: 3000, unit: "codePoints" }],
-      "pageAdministrator"
-    ),
+    followUps: firstComment([{ maximum: 3000, unit: "codePoints" }], "pageAdministrator"),
     maxMedia: 20,
     media: {
       formats: {
@@ -866,7 +846,7 @@ export const platformRules: Readonly<Record<Platform, PlatformRules>> = {
  */
 export const postFormatOf = (
   platform: Platform,
-  options: TargetOptions | undefined
+  options: TargetOptions | undefined,
 ): string | undefined =>
   options?.platform === platform &&
   (options.platform === "instagram" || options.platform === "facebook") &&
@@ -882,10 +862,7 @@ export const postFormatOf = (
  * post, for options of another platform and on a platform without
  * formats.
  */
-export const rulesFor = (
-  platform: Platform,
-  options: TargetOptions | undefined
-): PlatformRules => {
+export const rulesFor = (platform: Platform, options: TargetOptions | undefined): PlatformRules => {
   const rules = platformRules[platform];
   const name = postFormatOf(platform, options);
   const format = name === undefined ? undefined : rules.postFormats?.[name];
@@ -910,10 +887,7 @@ export const rulesFor = (
  * where the part shows media and the platform has them apart
  * (`textLimitsWithMedia`, Telegram's), its `textLimits` otherwise.
  */
-export const textLimitsOf = (
-  rules: PlatformRules,
-  showsMedia: boolean
-): readonly TextLimit[] =>
+export const textLimitsOf = (rules: PlatformRules, showsMedia: boolean): readonly TextLimit[] =>
   showsMedia && rules.textLimitsWithMedia !== undefined
     ? rules.textLimitsWithMedia
     : rules.textLimits;
@@ -923,10 +897,7 @@ export const textLimitsOf = (
  * social account's options: a post's (`rulesFor`) in a thread, a comment's where
  * the parts are comments (its text's limits, no file).
  */
-export const partRulesFor = (
-  platform: Platform,
-  options?: TargetOptions
-): PlatformRules => {
+export const partRulesFor = (platform: Platform, options?: TargetOptions): PlatformRules => {
   const rules = rulesFor(platform, options);
   const comment = rules.followUps?.comment;
 
@@ -967,15 +938,10 @@ export const maxShortenedLinkLength = 2048;
  * clickable, so a short address would only be less readable and could
  * count no click.
  */
-const linksAsWritten: ReadonlySet<Platform> = new Set([
-  "pinterest",
-  "instagram",
-  "tiktok",
-]);
+const linksAsWritten: ReadonlySet<Platform> = new Set(["pinterest", "instagram", "tiktok"]);
 
 /** Whether a platform's posts take their links as written. */
-export const keepsLinksAsWritten = (platform: Platform): boolean =>
-  linksAsWritten.has(platform);
+export const keepsLinksAsWritten = (platform: Platform): boolean => linksAsWritten.has(platform);
 
 /**
  * The hosts of each platform's own pages: a link to one is left as
@@ -1007,8 +973,7 @@ const isOwnLink = (address: string, platform: Platform): boolean => {
   const host = URL.parse(address)?.hostname.toLowerCase();
 
   return (
-    host !== undefined &&
-    ownHosts[platform].some((own) => host === own || host.endsWith(`.${own}`))
+    host !== undefined && ownHosts[platform].some((own) => host === own || host.endsWith(`.${own}`))
   );
 };
 
@@ -1043,7 +1008,7 @@ const isShortenable = (address: string, addresses: ShortAddresses) => {
 export const linksToShorten = (
   text: string,
   platform: Platform,
-  addresses: ShortAddresses
+  addresses: ShortAddresses,
 ): readonly LinkToShorten[] => {
   if (keepsLinksAsWritten(platform)) {
     return [];

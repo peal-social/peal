@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import type { LinkId } from "./Link.id.ts";
 import { ExpireLink, LinkExpired } from "./ExpireLink.command.ts";
 import { Link } from "./Link.aggregate.ts";
+import type { LinkId } from "./Link.id.ts";
 import { LinkMade } from "./MakeLink.command.ts";
 import { PostLinks, UncountLink } from "./PostLinks.aggregate.ts";
 import { LinkRevoked } from "./RevokeLink.command.ts";
@@ -27,17 +27,25 @@ export const ExpiryLive = Expiry.toLayer(
     const counts = yield* PostLinks;
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "LinkMade") {
-        yield* links.schedule(new ExpireLink({ linkId: source.id }), { at: event.expiresAt, commandId: expiryOf(source.id) });
+        yield* links.schedule(ExpireLink.make({ linkId: source.id }), {
+          at: event.expiresAt,
+          commandId: expiryOf(source.id),
+        });
         return;
       }
       if (event._tag === "LinkRevoked") {
         yield* links
           .unschedule(source.id, expiryOf(source.id))
-          .pipe(Effect.catchTag(["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"], () => Effect.void));
+          .pipe(
+            Effect.catchTag(
+              ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+              () => Effect.void,
+            ),
+          );
       }
       const link = yield* links.get(source);
       if (link._tag === "Absent") return;
-      yield* counts.send(new UncountLink({ postId: link.postId, linkId: source.id }));
+      yield* counts.send(UncountLink.make({ postId: link.postId, linkId: source.id }));
     });
   }),
 );

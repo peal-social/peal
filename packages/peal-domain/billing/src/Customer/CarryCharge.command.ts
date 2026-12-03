@@ -22,5 +22,8 @@ export class CarryCharge extends Domain.Command(
     input: { customerId: WorkspaceId, month: CalendarMonth, cents: Cents },
     events: [ChargeCarried],
   },
-  { description: "Carries a closed period's charge onto its customer until a first invoice is paid." },
+  {
+    description:
+      "Carries a closed period's charge onto its customer until a first invoice is paid.",
+  },
 ) {}

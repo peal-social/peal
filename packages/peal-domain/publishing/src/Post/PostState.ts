@@ -1,19 +1,23 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import type { Change } from "../Change/Change.ts";
-import type { ChangeCallEnded, ChangeFailed, TargetEdited, TargetRemoved } from "../Change/EndChangeCall.command.ts";
-import type { HoldReleased } from "../Change/ReleaseHold.command.ts";
-import type { ChangeCallStarted } from "../Change/StartChangeCall.command.ts";
-import type { HoldTaken } from "../Change/TakeHold.command.ts";
-import type { ChangeRequested } from "../Change/UnpublishTarget.command.ts";
-import type { TargetDropped } from "./DropTarget.command.ts";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { PostApproved } from "../Approval/ApprovePost.command.ts";
 import type { PostRejected } from "../Approval/RejectPost.command.ts";
 import { RequestId } from "../Approval/Request.id.ts";
+import type { Change } from "../Change/Change.ts";
+import type {
+  ChangeCallEnded,
+  ChangeFailed,
+  TargetEdited,
+  TargetRemoved,
+} from "../Change/EndChangeCall.command.ts";
+import type { HoldReleased } from "../Change/ReleaseHold.command.ts";
+import type { ChangeCallStarted } from "../Change/StartChangeCall.command.ts";
+import type { HoldTaken } from "../Change/TakeHold.command.ts";
+import type { ChangeRequested } from "../Change/UnpublishTarget.command.ts";
 import { SlotId } from "../Queue/Slot.id.ts";
 import { Month, Schedule } from "../Schedule/Schedule.ts";
 import type { CallDispatched } from "../Send/DispatchCall.command.ts";
@@ -21,16 +25,22 @@ import type { CallEnded } from "../Send/EndCall.command.ts";
 import type { CallStarted } from "../Send/StartCall.command.ts";
 import type { PostCancelled } from "./CancelPost.command.ts";
 import { Content } from "./Content.ts";
-import { Origin } from "./Origin.ts";
-import { dispatched, ended, retried, started } from "./Journal.ts";
 import type { PostCreated } from "./CreatePost.command.ts";
 import type { PostDeleted } from "./DeletePost.command.ts";
+import type { TargetDropped } from "./DropTarget.command.ts";
 import type { PostEdited } from "./EditPost.command.ts";
+import { dispatched, ended, retried, started } from "./Journal.ts";
+import { Origin } from "./Origin.ts";
 import type { PostFinished } from "./PostFinished.event.ts";
 import type { TargetRetried } from "./RetryTarget.command.ts";
 import type { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
 import type { PostMissed, PublishingStarted } from "./StartPublishing.command.ts";
-import { type Destination, type Settlement, type Status as TargetStatus, Target } from "./Target.ts";
+import {
+  type Destination,
+  type Settlement,
+  type Status as TargetStatus,
+  Target,
+} from "./Target.ts";
 import type { TargetSettled } from "./TargetSettled.event.ts";
 import type { PostUnscheduled } from "./UnschedulePost.command.ts";
 
@@ -47,16 +57,33 @@ export const Status = Schema.Union([
     requestedBy: UserId,
     asker: Schema.Literals(["person", "application"]),
   }),
-  Schema.TaggedStruct("Scheduled", { schedule: Schedule, slot: Schema.NullOr(SlotId), month: Month }),
-  Schema.TaggedStruct("Publishing", { schedule: Schedule, startedAt: Schema.DateTimeUtc, month: Month }),
+  Schema.TaggedStruct("Scheduled", {
+    schedule: Schedule,
+    slot: Schema.NullOr(SlotId),
+    month: Month,
+  }),
+  Schema.TaggedStruct("Publishing", {
+    schedule: Schedule,
+    startedAt: Schema.DateTimeUtc,
+    month: Month,
+  }),
   Schema.TaggedStruct("Finished", {
     schedule: Schedule,
     startedAt: Schema.DateTimeUtc,
     finishedAt: Schema.DateTimeUtc,
     month: Month,
-    result: Schema.Literals(["published", "partiallyPublished", "unconfirmed", "failed", "cancelled"]),
+    result: Schema.Literals([
+      "published",
+      "partiallyPublished",
+      "unconfirmed",
+      "failed",
+      "cancelled",
+    ]),
   }),
-  Schema.TaggedStruct("Cancelled", { cancelledAt: Schema.DateTimeUtc, schedule: Schema.NullOr(Schedule) }),
+  Schema.TaggedStruct("Cancelled", {
+    cancelledAt: Schema.DateTimeUtc,
+    schedule: Schema.NullOr(Schedule),
+  }),
 ]);
 export type Status = typeof Status.Type;
 
@@ -74,7 +101,7 @@ const Written = Schema.TaggedStruct("Created", {
   status: Status,
   // What shows the post outside publishing (a boost), by the holder's id:
   // while one holds it, it is neither deleted nor edited on a platform.
-  holds: Schema.optionalKey(Schema.Array(Schema.String)),
+  holds: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   // Its links go out shortened, through the short links model.
   shortenLinks: Schema.optionalKey(Schema.Boolean),
   // How its author reached Peal, when known.
@@ -89,7 +116,11 @@ export type Written = typeof Written.Type;
 const unscheduled = ({ scheduledBy: _by, scheduledVia: _via, ...post }: Written): Written => post;
 
 // Who gave the post its time, and how, as an event says it.
-const scheduledFrom = (post: Written, by: UserId | undefined, via: Origin | undefined): Written => ({
+const scheduledFrom = (
+  post: Written,
+  by: UserId | undefined,
+  via: Origin | undefined,
+): Written => ({
   ...unscheduled(post),
   ...(by === undefined ? {} : { scheduledBy: by }),
   ...(via === undefined ? {} : { scheduledVia: via }),
@@ -107,7 +138,8 @@ export type PostState = typeof PostState.Type;
 // what members read is what the post decides on. Each covers every state
 // and keeps one its event cannot follow.
 
-const written = (s: PostState, f: (post: Written) => PostState): PostState => (s._tag === "Created" ? f(s) : s);
+const written = (s: PostState, f: (post: Written) => PostState): PostState =>
+  s._tag === "Created" ? f(s) : s;
 
 const pendingTarget = (destination: Destination): Target => ({
   targetId: destination.targetId,
@@ -120,7 +152,11 @@ const pendingTarget = (destination: Destination): Target => ({
   status: { _tag: "Pending" },
 });
 
-const withTarget = (post: Written, targetId: PostTargetId, f: (target: Target) => Target): Written => ({
+const withTarget = (
+  post: Written,
+  targetId: PostTargetId,
+  f: (target: Target) => Target,
+): Written => ({
   ...post,
   targets: post.targets.map((target) => (target.targetId === targetId ? f(target) : target)),
 });
@@ -143,9 +179,15 @@ const statusOf = (settlement: Settlement, target: Target, at: DateTime.Utc): Tar
     case "Failed":
       return { _tag: "Failed", failedAt: at, reason: settlement.reason, code: settlement.code };
     case "Unconfirmed":
-      return { _tag: "Unconfirmed", attemptedAt: settlement.attemptedAt, reason: settlement.reason };
+      return {
+        _tag: "Unconfirmed",
+        attemptedAt: settlement.attemptedAt,
+        reason: settlement.reason,
+      };
     case "Cancelled":
-      return target.status._tag === "Cancelled" ? target.status : { _tag: "Cancelled", cancelledAt: at };
+      return target.status._tag === "Cancelled"
+        ? target.status
+        : { _tag: "Cancelled", cancelledAt: at };
   }
 };
 
@@ -200,12 +242,25 @@ export const fold = {
       status:
         post.status._tag !== "PendingApproval" || e.late
           ? { _tag: "Draft" }
-          : { _tag: "Scheduled", schedule: post.status.schedule, slot: post.status.slot, month: post.status.month },
+          : {
+              _tag: "Scheduled",
+              schedule: post.status.schedule,
+              slot: post.status.slot,
+              month: post.status.month,
+            },
     })),
   PostRejected: (s: PostState, e: PostRejected): PostState =>
-    written(s, (post) => ({ ...unscheduled(post), revision: e.revision, status: { _tag: "Draft" } })),
+    written(s, (post) => ({
+      ...unscheduled(post),
+      revision: e.revision,
+      status: { _tag: "Draft" },
+    })),
   PostUnscheduled: (s: PostState, e: PostUnscheduled): PostState =>
-    written(s, (post) => ({ ...unscheduled(post), revision: e.revision, status: { _tag: "Draft" } })),
+    written(s, (post) => ({
+      ...unscheduled(post),
+      revision: e.revision,
+      status: { _tag: "Draft" },
+    })),
   PostCancelled: (s: PostState, _: PostCancelled, at: DateTime.Utc): PostState =>
     written(s, (post) =>
       post.status._tag === "Publishing"
@@ -216,16 +271,22 @@ export const fold = {
             // next asks to call (`StartCall`) or ends a retried call
             // (`EndCall`); one sending lets its call end and starts no other.
             targets: post.targets.map((target) =>
-              target.status._tag === "Publishing" ? { ...target, status: { ...target.status, cancelRequested: true } } : target,
+              target.status._tag === "Publishing"
+                ? { ...target, status: { ...target.status, cancelRequested: true } }
+                : target,
             ),
           }
         : {
             ...post,
-            targets: post.targets.map((target) => ({ ...target, status: { _tag: "Cancelled" as const, cancelledAt: at } })),
+            targets: post.targets.map((target) => ({
+              ...target,
+              status: { _tag: "Cancelled" as const, cancelledAt: at },
+            })),
             status: { _tag: "Cancelled", cancelledAt: at, schedule: scheduleOfStatus(post.status) },
           },
     ),
-  PostDeleted: (s: PostState, _: PostDeleted): PostState => (s._tag === "Created" ? { _tag: "Deleted", workspaceId: s.workspaceId } : s),
+  PostDeleted: (s: PostState, _: PostDeleted): PostState =>
+    s._tag === "Created" ? { _tag: "Deleted", workspaceId: s.workspaceId } : s,
   PublishingStarted: (s: PostState, _: PublishingStarted, at: DateTime.Utc): PostState =>
     written(s, (post) =>
       post.status._tag !== "Scheduled"
@@ -241,7 +302,12 @@ export const fold = {
                   }
                 : target,
             ),
-            status: { _tag: "Publishing", schedule: post.status.schedule, startedAt: at, month: post.status.month },
+            status: {
+              _tag: "Publishing",
+              schedule: post.status.schedule,
+              startedAt: at,
+              month: post.status.month,
+            },
           },
     ),
   PostMissed: (s: PostState, _: PostMissed, at: DateTime.Utc): PostState =>
@@ -252,7 +318,15 @@ export const fold = {
             ...post,
             targets: post.targets.map((target) =>
               target.status._tag === "Pending"
-                ? { ...target, status: { _tag: "Failed" as const, failedAt: at, reason: "missed" as const, code: null } }
+                ? {
+                    ...target,
+                    status: {
+                      _tag: "Failed" as const,
+                      failedAt: at,
+                      reason: "missed" as const,
+                      code: null,
+                    },
+                  }
                 : target,
             ),
             status: {
@@ -266,11 +340,11 @@ export const fold = {
           },
     ),
   CallStarted: (s: PostState, e: CallStarted, at: DateTime.Utc): PostState =>
-    written(s, (post) =>
-      withTarget(post, e.targetId, (target) => started(target, e, at)),
-    ),
+    written(s, (post) => withTarget(post, e.targetId, (target) => started(target, e, at))),
   CallDispatched: (s: PostState, e: CallDispatched): PostState =>
-    written(s, (post) => withTarget(post, e.targetId, (target) => ({ ...target, calls: dispatched(target.calls, e) }))),
+    written(s, (post) =>
+      withTarget(post, e.targetId, (target) => ({ ...target, calls: dispatched(target.calls, e) })),
+    ),
   CallEnded: (s: PostState, e: CallEnded, at: DateTime.Utc): PostState =>
     written(s, (post) =>
       withTarget(post, e.targetId, (target) => {
@@ -290,12 +364,18 @@ export const fold = {
               publishedAt: at,
             },
           ],
-          dueAt: next === undefined ? target.dueAt : DateTime.add(at, { seconds: next.delaySeconds }),
+          dueAt:
+            next === undefined ? target.dueAt : DateTime.add(at, { seconds: next.delaySeconds }),
         };
       }),
     ),
   TargetSettled: (s: PostState, e: TargetSettled, at: DateTime.Utc): PostState =>
-    written(s, (post) => withTarget(post, e.targetId, (target) => ({ ...target, status: statusOf(e.settlement, target, at) }))),
+    written(s, (post) =>
+      withTarget(post, e.targetId, (target) => ({
+        ...target,
+        status: statusOf(e.settlement, target, at),
+      })),
+    ),
   PostFinished: (s: PostState, e: PostFinished, at: DateTime.Utc): PostState =>
     written(s, (post) =>
       post.status._tag === "Publishing" || post.status._tag === "Finished"
@@ -318,18 +398,34 @@ export const fold = {
       return post.status._tag === "Finished"
         ? {
             ...reopened,
-            status: { _tag: "Publishing", schedule: post.status.schedule, startedAt: at, month: post.status.month },
+            status: {
+              _tag: "Publishing",
+              schedule: post.status.schedule,
+              startedAt: at,
+              month: post.status.month,
+            },
           }
         : reopened;
     }),
 };
 
 // A change of one target, from what its events say.
-const withChange = (post: Written, targetId: PostTargetId, f: (change: Change, target: Target) => Partial<Target>): Written =>
-  withTarget(post, targetId, (target) => (target.change === undefined ? target : { ...target, ...f(target.change, target) }));
+const withChange = (
+  post: Written,
+  targetId: PostTargetId,
+  f: (change: Change, target: Target) => Partial<Target>,
+): Written =>
+  withTarget(post, targetId, (target) =>
+    target.change === undefined ? target : { ...target, ...f(target.change, target) },
+  );
 
 // The part's own text on the social account, as an edit leaves it.
-export const editedContent = (content: Content, socialAccountId: SocialAccountId, part: number, text: string): Content => ({
+export const editedContent = (
+  content: Content,
+  socialAccountId: SocialAccountId,
+  part: number,
+  text: string,
+): Content => ({
   ...content,
   parts: content.parts.map((each, index) => {
     if (index !== part) return each;
@@ -340,7 +436,9 @@ export const editedContent = (content: Content, socialAccountId: SocialAccountId
       overrides:
         kept === undefined
           ? [...overrides, { socialAccountId, text }]
-          : overrides.map((override) => (override.socialAccountId === socialAccountId ? { ...override, text } : override)),
+          : overrides.map((override) =>
+              override.socialAccountId === socialAccountId ? { ...override, text } : override,
+            ),
     };
   }),
 });
@@ -369,7 +467,13 @@ export const liveFold = {
   ChangeCallStarted: (s: PostState, e: ChangeCallStarted, at: DateTime.Utc): PostState =>
     written(s, (post) =>
       withChange(post, e.targetId, (change) => ({
-        change: { ...change, calls: [...change.calls, { part: e.part, attempt: e.attempt, startedAt: at, outcome: null, after: null }] },
+        change: {
+          ...change,
+          calls: [
+            ...change.calls,
+            { part: e.part, attempt: e.attempt, startedAt: at, outcome: null, after: null },
+          ],
+        },
       })),
     ),
   ChangeCallEnded: (s: PostState, e: ChangeCallEnded): PostState =>
@@ -378,18 +482,26 @@ export const liveFold = {
         change: {
           ...change,
           calls: change.calls.map((call) =>
-            call.part === e.part && call.attempt === e.attempt ? { ...call, outcome: e.outcome, after: e.after } : call,
+            call.part === e.part && call.attempt === e.attempt
+              ? { ...call, outcome: e.outcome, after: e.after }
+              : call,
           ),
           // A part off the platform leaves the parts to change.
           partsLeft:
-            e.outcome._tag === "Removed" ? change.partsLeft.filter((part) => part.index !== e.part) : change.partsLeft,
-          alreadyGone: change.alreadyGone || (e.outcome._tag === "Removed" && e.outcome.alreadyGone),
+            e.outcome._tag === "Removed"
+              ? change.partsLeft.filter((part) => part.index !== e.part)
+              : change.partsLeft,
+          alreadyGone:
+            change.alreadyGone || (e.outcome._tag === "Removed" && e.outcome.alreadyGone),
         },
       })),
     ),
   TargetRemoved: (s: PostState, _: TargetRemoved, at: DateTime.Utc): PostState =>
     written(s, (post) =>
-      withChange(post, _.targetId, (change) => ({ change: { ...change, status: "done", partsLeft: [] }, removedAt: at })),
+      withChange(post, _.targetId, (change) => ({
+        change: { ...change, status: "done", partsLeft: [] },
+        removedAt: at,
+      })),
     ),
   TargetEdited: (s: PostState, e: TargetEdited, at: DateTime.Utc): PostState =>
     written(s, (post) => {
@@ -398,12 +510,24 @@ export const liveFold = {
         change: { ...change, status: "done", text: null, partsLeft: [] },
         editedAt: at,
       }));
-      return target === undefined ? changed : { ...changed, content: editedContent(post.content, target.socialAccountId, e.part, e.text) };
+      return target === undefined
+        ? changed
+        : {
+            ...changed,
+            content: editedContent(post.content, target.socialAccountId, e.part, e.text),
+          };
     }),
   ChangeFailed: (s: PostState, e: ChangeFailed): PostState =>
-    written(s, (post) => withChange(post, e.targetId, (change) => ({ change: { ...change, status: "failed", text: null, failureCode: e.code } }))),
+    written(s, (post) =>
+      withChange(post, e.targetId, (change) => ({
+        change: { ...change, status: "failed", text: null, failureCode: e.code },
+      })),
+    ),
   HoldTaken: (s: PostState, e: HoldTaken): PostState =>
-    written(s, (post) => ({ ...post, holds: [...(post.holds ?? []).filter((id) => id !== e.holdId), e.holdId] })),
+    written(s, (post) => ({
+      ...post,
+      holds: [...(post.holds ?? []).filter((id) => id !== e.holdId), e.holdId],
+    })),
   HoldReleased: (s: PostState, e: HoldReleased): PostState =>
     written(s, (post) => ({ ...post, holds: (post.holds ?? []).filter((id) => id !== e.holdId) })),
   TargetDropped: (s: PostState, e: TargetDropped, at: DateTime.Utc): PostState =>
@@ -423,7 +547,12 @@ export const liveFold = {
               parts: post.content.parts.map((part) =>
                 part.overrides === undefined
                   ? part
-                  : { ...part, overrides: part.overrides.filter((override) => override.socialAccountId !== target.socialAccountId) },
+                  : {
+                      ...part,
+                      overrides: part.overrides.filter(
+                        (override) => override.socialAccountId !== target.socialAccountId,
+                      ),
+                    },
               ),
             },
           };
@@ -432,14 +561,28 @@ export const liveFold = {
 
 type Folded =
   | { readonly [K in keyof typeof fold]: Parameters<(typeof fold)[K]>[1] }[keyof typeof fold]
-  | { readonly [K in keyof typeof liveFold]: Parameters<(typeof liveFold)[K]>[1] }[keyof typeof liveFold];
+  | {
+      readonly [K in keyof typeof liveFold]: Parameters<(typeof liveFold)[K]>[1];
+    }[keyof typeof liveFold];
 
 /** The state after `events`, committed at `at`: what `decide` reads to see where a step leaves the post. */
-export const applyAll = (s: PostState, events: ReadonlyArray<Folded>, at: DateTime.Utc): PostState =>
+export const applyAll = (
+  s: PostState,
+  events: ReadonlyArray<Folded>,
+  at: DateTime.Utc,
+): PostState =>
   events.reduce<PostState>(
-    (state, event) => (({ ...fold, ...liveFold } as Record<string, unknown>)[event._tag] as (state: PostState, event: Folded, at: DateTime.Utc) => PostState)(state, event, at),
+    (state, event) =>
+      (
+        ({ ...fold, ...liveFold } as Record<string, unknown>)[event._tag] as (
+          state: PostState,
+          event: Folded,
+          at: DateTime.Utc,
+        ) => PostState
+      )(state, event, at),
     s,
   );
 
 /** The post's targets, if it exists. */
-export const targetsOf = (s: PostState): ReadonlyArray<Target> => (s._tag === "Created" ? s.targets : []);
+export const targetsOf = (s: PostState): ReadonlyArray<Target> =>
+  s._tag === "Created" ? s.targets : [];

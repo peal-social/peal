@@ -7,7 +7,10 @@ import { Hold } from "./FollowUpState.ts";
  * The follow-up fell due, for the `attempt`-th time, on the UTC `day` its
  * call counts against: `SendFollowUp` runs for it.
  */
-export class FollowUpDue extends Domain.Event("FollowUpDue", { attempt: Schema.Int, day: Schema.String }) {}
+export class FollowUpDue extends Domain.Event("FollowUpDue", {
+  attempt: Schema.Int,
+  day: Schema.String,
+}) {}
 
 /** The follow-up's window passed before it went out, and why: what held it last. */
 export class FollowUpExpired extends Domain.Event("FollowUpExpired", { reason: Hold }) {}
@@ -19,6 +22,9 @@ export class FollowUpExpired extends Domain.Event("FollowUpExpired", { reason: H
  */
 export class CheckFollowUp extends Domain.Command(
   "CheckFollowUp",
-  { input: { followUpId: FollowUpId, attempt: Schema.Int }, events: [FollowUpDue, FollowUpExpired] },
+  {
+    input: { followUpId: FollowUpId, attempt: Schema.Int },
+    events: [FollowUpDue, FollowUpExpired],
+  },
   { description: "A follow-up's deadline: it falls due, or expires once its window passed." },
 ) {}

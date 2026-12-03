@@ -26,7 +26,7 @@ export const WelcomeTimingLive = WelcomeTiming.toLayer(
       const check = event._tag === "WelcomeStarted" ? 1 : event.check;
       const wait = checks[check - 1];
       if (wait === undefined) return;
-      yield* welcomes.schedule(new CheckWelcome({ userId: source.id, check }), {
+      yield* welcomes.schedule(CheckWelcome.make({ userId: source.id, check }), {
         after: wait,
         commandId: welcomeCommandId(source.id),
       });

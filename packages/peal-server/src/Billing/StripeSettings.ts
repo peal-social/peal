@@ -1,5 +1,4 @@
 import * as Stripe from "@distilled.cloud/stripe";
-import { catalogueLookupKeysOf } from "peal-contract/rate-card";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -7,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { catalogueLookupKeysOf } from "peal-contract/rate-card";
 
 /**
  * What the server reads to reach the payment provider:
@@ -42,12 +42,17 @@ const Prefix = Schema.String.check(Schema.isPattern(/^[a-z0-9_]{1,81}$/u));
 const prefix = Config.schema(Prefix, "STRIPE_LOOKUP_KEY_PREFIX").pipe(Config.withDefault("peal"));
 
 /** The settings, when a key is set; none on a server that does not bill. */
-export const stripeSettings: Effect.Effect<Option.Option<StripeSettings>, Config.ConfigError> = Effect.gen(function* () {
+export const stripeSettings: Effect.Effect<
+  Option.Option<StripeSettings>,
+  Config.ConfigError
+> = Effect.gen(function* () {
   const apiKey = yield* Config.option(Config.Redacted("STRIPE_SECRET_KEY"));
   if (Option.isNone(apiKey)) return Option.none();
   return Option.some({
     apiKey: apiKey.value,
-    apiUrl: yield* Config.String("STRIPE_API_URL").pipe(Config.withDefault(Stripe.DEFAULT_API_BASE_URL)),
+    apiUrl: yield* Config.String("STRIPE_API_URL").pipe(
+      Config.withDefault(Stripe.DEFAULT_API_BASE_URL),
+    ),
     prefix: yield* prefix,
     lookupKeys: catalogueLookupKeysOf(yield* prefix),
     webhookSecret: yield* Config.option(Config.Redacted("STRIPE_WEBHOOK_SECRET")),
@@ -58,4 +63,7 @@ export const stripeSettings: Effect.Effect<Option.Option<StripeSettings>, Config
 
 /** The SDK's credentials and its HTTP client, for these settings. */
 export const stripeClient = (settings: StripeSettings) =>
-  Layer.merge(Stripe.credentials({ apiKey: settings.apiKey, apiBaseUrl: settings.apiUrl }), FetchHttpClient.layer);
+  Layer.merge(
+    Stripe.credentials({ apiKey: settings.apiKey, apiBaseUrl: settings.apiUrl }),
+    FetchHttpClient.layer,
+  );

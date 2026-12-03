@@ -16,7 +16,7 @@ const shared = WorkspaceId.make("ws-shared");
 const account = (id: string, workspaceId: WorkspaceId): AccountCopy => ({
   workspaceId,
   socialAccountId: SocialAccountId.make(id),
-  account: Schema.decodeUnknownSync(Entry)({
+  account: Schema.decodeSync(Entry)({
     platform: "mastodon",
     login: null,
     handle: `@${id}@fake.invalid`,

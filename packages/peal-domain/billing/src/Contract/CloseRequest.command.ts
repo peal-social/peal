@@ -25,5 +25,8 @@ export class CloseRequest extends Domain.Command(
     events: [RequestClosed],
     rejects: [StaffOnly, RequestNotFound, RequestNotOpen],
   },
-  { description: "Closes a request to cancel or withdraw that waits for staff, without applying it, with the reason. Staff only." },
+  {
+    description:
+      "Closes a request to cancel or withdraw that waits for staff, without applying it, with the reason. Staff only.",
+  },
 ) {}

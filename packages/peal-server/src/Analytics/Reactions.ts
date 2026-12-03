@@ -1,16 +1,16 @@
 import type * as Domain from "@alchemy.run/domain";
+import type * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { Platform } from "peal-domain-analytics/Platform";
 import type { ClaimKey } from "peal-domain-analytics/SocialAccount/Claim.id";
 import type { LeaveCause } from "peal-domain-analytics/SocialAccount/UntrackSocialAccount.command";
-import type { DisconnectCause } from "peal-domain-social-accounts/Account/DisconnectAccount.command";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import type * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
+import type { DisconnectCause } from "peal-domain-social-accounts/Account/DisconnectAccount.command";
 
 // What the server sends analytics when another model announces something,
 // each with a command id derived from the event so it applies once. Each
@@ -35,7 +35,8 @@ export interface LiveTarget {
 }
 
 /** A social account's `AccountDisconnected` cause, as analytics names why it left. */
-export const leaveCauseOf = (cause: DisconnectCause): LeaveCause => (cause === "member" ? "disconnected" : cause);
+export const leaveCauseOf = (cause: DisconnectCause): LeaveCause =>
+  cause === "member" ? "disconnected" : cause;
 
 const sending = Effect.gen(function* () {
   const analytics = yield* AnalyticsInternalApi.Client;
@@ -65,9 +66,13 @@ export const trackLive = Effect.fn("Analytics.trackLive")(function* (target: Liv
 });
 
 /** Publishing settled the removal of a live post: it is no longer refreshed (`removed:<targetId>`). */
-export const untrackRemoved = Effect.fn("Analytics.untrackRemoved")(function* (targetId: PostTargetId) {
+export const untrackRemoved = Effect.fn("Analytics.untrackRemoved")(function* (
+  targetId: PostTargetId,
+) {
   const { analytics, context } = yield* sending;
-  yield* analytics.UntrackPost({ targetId }, { commandId: `removed:${targetId}` }).pipe(Effect.orDie, Effect.provide(context));
+  yield* analytics
+    .UntrackPost({ targetId }, { commandId: `removed:${targetId}` })
+    .pipe(Effect.orDie, Effect.provide(context));
 });
 
 /** The social accounts model's `AccountConnected` on a social platform: track the account (`track:<socialAccountId>`). */
@@ -99,12 +104,19 @@ export const untrackDisconnected = Effect.fn("Analytics.untrackDisconnected")(fu
 ) {
   const { analytics, context } = yield* sending;
   yield* analytics
-    .UntrackSocialAccount({ socialAccountId, cause: leaveCauseOf(cause) }, { commandId: `untrack:${socialAccountId}` })
+    .UntrackSocialAccount(
+      { socialAccountId, cause: leaveCauseOf(cause) },
+      { commandId: `untrack:${socialAccountId}` },
+    )
     .pipe(Effect.orDie, Effect.provide(context));
 });
 
 /** The workspaces model's erasure: everything analytics kept of it goes (`erase:<workspaceId>`). */
-export const eraseWorkspace = Effect.fn("Analytics.eraseWorkspace")(function* (workspaceId: WorkspaceId) {
+export const eraseWorkspace = Effect.fn("Analytics.eraseWorkspace")(function* (
+  workspaceId: WorkspaceId,
+) {
   const { analytics, context } = yield* sending;
-  yield* analytics.EraseWorkspace({ workspaceId }, { commandId: `erase:${workspaceId}` }).pipe(Effect.orDie, Effect.provide(context));
+  yield* analytics
+    .EraseWorkspace({ workspaceId }, { commandId: `erase:${workspaceId}` })
+    .pipe(Effect.orDie, Effect.provide(context));
 });

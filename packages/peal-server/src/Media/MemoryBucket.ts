@@ -1,7 +1,7 @@
-import { Bucket } from "peal-domain-media/Systems/Bucket.external";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Bucket } from "peal-domain-media/Systems/Bucket.external";
 
 /** One stored file: its bytes and the type it was sent with. */
 export interface StoredFile {
@@ -34,7 +34,7 @@ export const MemoryFilesLive = Layer.sync(MemoryFiles, () => {
     remove: (key) => Effect.sync(() => void files.delete(key)),
     removePrefix: (prefix) =>
       Effect.sync(() => {
-        for (const key of [...files.keys()]) if (key.startsWith(prefix)) files.delete(key);
+        for (const key of Array.from(files.keys())) if (key.startsWith(prefix)) files.delete(key);
       }),
     keys: Effect.sync(() => [...files.keys()]),
   };
@@ -55,7 +55,11 @@ export const MemoryBucket = Bucket.toLayer(
         Effect.map(files.get(key), (file) =>
           file === undefined
             ? { _tag: "Missing" as const }
-            : { _tag: "Found" as const, byteSize: file.bytes.byteLength, contentType: file.contentType },
+            : {
+                _tag: "Found" as const,
+                byteSize: file.bytes.byteLength,
+                contentType: file.contentType,
+              },
         ),
       remove: ({ key }) => files.remove(key),
       abort: () => Effect.void,

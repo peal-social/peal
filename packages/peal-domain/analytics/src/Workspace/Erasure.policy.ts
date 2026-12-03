@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
-import { DropSocialAccount } from "../SocialAccount/DropSocialAccount.rewrite.ts";
 import { DropPost } from "../Post/DropPost.rewrite.ts";
 import { Post } from "../Post/Post.aggregate.ts";
 import { Snapshots } from "../Snapshots.ts";
+import { DropSocialAccount } from "../SocialAccount/DropSocialAccount.rewrite.ts";
+import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
 import { WorkspaceErased } from "./EraseWorkspace.command.ts";
 import { Workspace } from "./Workspace.aggregate.ts";
 
@@ -32,10 +32,16 @@ export const ErasureLive = Erasure.toLayer(
       const tracked = yield* snapshots.socialAccountsIn(workspaceId);
       yield* snapshots.eraseWorkspace(workspaceId);
       for (const targetId of targets) {
-        yield* posts.rewrite(targetId, new DropPost(), { rewriteId: `drop:${targetId}` }).pipe(Effect.orDie);
+        yield* posts
+          .rewrite(targetId, DropPost.make(), { rewriteId: `drop:${targetId}` })
+          .pipe(Effect.orDie);
       }
       for (const socialAccountId of tracked) {
-        yield* socialAccounts.rewrite(socialAccountId, new DropSocialAccount(), { rewriteId: `drop:${socialAccountId}` }).pipe(Effect.orDie);
+        yield* socialAccounts
+          .rewrite(socialAccountId, DropSocialAccount.make(), {
+            rewriteId: `drop:${socialAccountId}`,
+          })
+          .pipe(Effect.orDie);
       }
     });
   }),

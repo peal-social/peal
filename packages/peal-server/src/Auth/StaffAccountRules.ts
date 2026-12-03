@@ -5,7 +5,13 @@ import * as Option from "effect/Option";
 // former staff console's rules, kept.
 
 /** What staff do to an account from the console. */
-export type AccountAction = "ban" | "unban" | "impersonate" | "signOut" | "resendConfirmation" | "resetTwoStep";
+export type AccountAction =
+  | "ban"
+  | "unban"
+  | "impersonate"
+  | "signOut"
+  | "resendConfirmation"
+  | "resetTwoStep";
 
 /** What the rules read of the account staff act on. */
 export interface AccountTarget {
@@ -36,7 +42,14 @@ export interface AccountTarget {
  * but themselves (their own are their settings'), and never another
  * staff member's second step, which guards the console.
  */
-export type ActionRefusal = "self" | "staff" | "banned" | "notBanned" | "expired" | "confirmed" | "noTwoStep";
+export type ActionRefusal =
+  | "self"
+  | "staff"
+  | "banned"
+  | "notBanned"
+  | "expired"
+  | "confirmed"
+  | "noTwoStep";
 
 /** Each refusal's tag, as the route answers it and the staff's audit log keeps it. */
 export const refusalTags: Readonly<Record<ActionRefusal, string>> = {
@@ -50,13 +63,23 @@ export const refusalTags: Readonly<Record<ActionRefusal, string>> = {
 };
 
 /** Whether a ban that ends at `expiresAt`, if it ends, still holds at `now`. */
-export const banHolds = (banned: boolean, expiresAt: Option.Option<DateTime.Utc>, now: DateTime.Utc): boolean =>
-  banned && Option.match(expiresAt, { onNone: () => true, onSome: (end) => DateTime.isGreaterThan(end, now) });
+export const banHolds = (
+  banned: boolean,
+  expiresAt: Option.Option<DateTime.Utc>,
+  now: DateTime.Utc,
+): boolean =>
+  banned &&
+  Option.match(expiresAt, {
+    onNone: () => true,
+    onSome: (end) => DateTime.isGreaterThan(end, now),
+  });
 
 /** What staff ask for, with what the rules read of it. */
 export type RuledRequest =
   | { readonly action: "ban"; readonly expiresAt: Option.Option<DateTime.Utc> }
-  | { readonly action: "unban" | "impersonate" | "signOut" | "resendConfirmation" | "resetTwoStep" };
+  | {
+      readonly action: "unban" | "impersonate" | "signOut" | "resendConfirmation" | "resetTwoStep";
+    };
 
 /** Why staff may not do `action` to `target` at `now`; none when they may. */
 export const refusalOf = (

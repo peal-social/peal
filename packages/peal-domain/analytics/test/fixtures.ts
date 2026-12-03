@@ -5,22 +5,22 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
-import { Claim } from "../src/SocialAccount/Claim.aggregate.ts";
-import { ClaimKey } from "../src/SocialAccount/Claim.id.ts";
 import { Analytics, AnalyticsHandlers } from "../src/Analytics.model.ts";
+import { countingOf } from "../src/Counting.ts";
 import type { PostMetrics } from "../src/Metrics.ts";
 import type { Platform } from "../src/Platform.ts";
 import { Post } from "../src/Post/Post.aggregate.ts";
 import { PostTracked, TrackPost } from "../src/Post/TrackPost.command.ts";
 import { Reader } from "../src/Reader.external.ts";
 import { MemorySnapshots } from "../src/Snapshots.ts";
-import { countingOf } from "../src/Counting.ts";
+import { Claim } from "../src/SocialAccount/Claim.aggregate.ts";
+import { ClaimKey } from "../src/SocialAccount/Claim.id.ts";
+import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
 import { Usage } from "../src/Usage.external.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 
@@ -48,12 +48,15 @@ export const workspace = Workspace.ref(ws);
 export const time = (iso: string) => DateTime.makeUnsafe(iso);
 
 export const story = Story.make(Analytics, {
-  layer: AnalyticsHandlers.pipe(Layer.provide(Layer.mergeAll(MemorySnapshots, countingOf(["mastodon", "bluesky"])))),
+  layer: AnalyticsHandlers.pipe(
+    Layer.provide(Layer.mergeAll(MemorySnapshots, countingOf(["mastodon", "bluesky"]))),
+  ),
   stub: [Reader, Usage],
 });
 
 /** A member of `workspace` who reads analytics. */
-export const reader = (workspace: string = ws) => Story.provide(CurrentActor, member(workspace, ["analytics:read"]));
+export const reader = (workspace: string = ws) =>
+  Story.provide(CurrentActor, member(workspace, ["analytics:read"]));
 
 export const metrics = (likes: number, over: Partial<PostMetrics> = {}): PostMetrics => ({
   likes,
@@ -86,9 +89,11 @@ const liveOf = (over: Live) => ({
   publishedAt: time(over.publishedAt ?? "2026-11-20T10:15:00Z"),
 });
 
-export const track = (over: Live = {}) => new TrackPost({ targetId: over.targetId ?? t1, ...liveOf(over) });
+export const track = (over: Live = {}) =>
+  TrackPost.make({ targetId: over.targetId ?? t1, ...liveOf(over) });
 
-export const tracked = (next: string, over: Live = {}) => new PostTracked({ ...liveOf(over), next: time(next) });
+export const tracked = (next: string, over: Live = {}) =>
+  PostTracked.make({ ...liveOf(over), next: time(next) });
 
 /**
  * The time a query reads (`DateTime.now`): the story's clock stamps
@@ -106,7 +111,9 @@ export const readAt = (iso: string) => {
     monotonicTimeNanosUnsafe: () => nanos,
     monotonicTimeNanos: Effect.succeed(nanos),
     sleep: (duration: Duration.Duration) =>
-      Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, Duration.toMillis(duration)))),
+      Effect.promise(
+        () => new Promise<void>((resolve) => setTimeout(resolve, Duration.toMillis(duration))),
+      ),
   });
 };
 

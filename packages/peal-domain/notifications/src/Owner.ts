@@ -1,7 +1,7 @@
-import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
-import { signedIn } from "peal-domain-shared/Permission";
-import type { UserId } from "peal-domain-shared/User.id";
 import * as Effect from "effect/Effect";
+import { signedIn } from "peal-domain-shared/Permission";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
+import type { UserId } from "peal-domain-shared/User.id";
 import { NotYours } from "./NotYours.rejection.ts";
 
 /**
@@ -13,8 +13,9 @@ import { NotYours } from "./NotYours.rejection.ts";
 export const owner = Effect.fn(function* (userId: UserId, change: boolean) {
   const caller = yield* signedIn();
   const via = caller.via;
-  if (via?._tag === "ApiKey" || via?._tag === "PartnerKey") return yield* new PersonRequired();
-  if (change && via?._tag === "Session" && via.impersonatedBy !== undefined) return yield* new PersonRequired();
-  if (caller.userId !== userId) return yield* new NotYours();
+  if (via?._tag === "ApiKey" || via?._tag === "PartnerKey") return yield* PersonRequired.make();
+  if (change && via?._tag === "Session" && via.impersonatedBy !== undefined)
+    return yield* PersonRequired.make();
+  if (caller.userId !== userId) return yield* NotYours.make();
   return caller;
 });

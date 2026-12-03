@@ -28,17 +28,22 @@ export const failedOfAnswer = (answer: PlatformAnswer): Failed => {
 type Answered = Extract<Failed, { readonly _tag: "Answered" }>;
 
 /** The daily allowances YouTube counts: the project's quota, and what the channel may upload a day. */
-export const dailyLimitCodes = { projectQuota: "quotaExceeded", accountUploads: "uploadLimitExceeded" } as const;
+export const dailyLimitCodes = {
+  projectQuota: "quotaExceeded",
+  accountUploads: "uploadLimitExceeded",
+} as const;
 
 const rateReasons: ReadonlySet<string> = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
 const mediaReasons: ReadonlySet<string> = new Set(["invalidFilename", "mediaBodyRequired"]);
 
 /** Whether Google refused the token itself: a 401 in its own error (but a channel missing), or `authError`. */
 export const isTokenRefusal = (failed: Answered): boolean =>
-  (failed.status === 401 && failed.own && failed.reason !== "youtubeSignupRequired") || failed.reason === "authError";
+  (failed.status === 401 && failed.own && failed.reason !== "youtubeSignupRequired") ||
+  failed.reason === "authError";
 
 /** Whether YouTube said the project's quota for the day is spent. */
-export const isQuotaSpent = (failed: Failed): boolean => failed._tag === "Answered" && failed.reason === dailyLimitCodes.projectQuota;
+export const isQuotaSpent = (failed: Failed): boolean =>
+  failed._tag === "Answered" && failed.reason === dailyLimitCodes.projectQuota;
 
 /**
  * A call's refusal:
@@ -55,25 +60,39 @@ export const isQuotaSpent = (failed: Failed): boolean => failed._tag === "Answer
  * - anything else: what was sent (`invalidTitle`, `invalidTags`…), by its reason.
  */
 export const refusalOf = (failed: Answered, now: DateTime.Utc): CallRefusal => {
-  if (failed.status >= 500) return new Unavailable({ code: `http${failed.status}` });
-  if (failed.reason === dailyLimitCodes.projectQuota || failed.reason === dailyLimitCodes.accountUploads) {
-    return new RateLimited({ code: failed.reason, retryAfterMillis: Duration.toMillis(untilQuotaReset(now)) });
+  if (failed.status >= 500) return Unavailable.make({ code: `http${failed.status}` });
+  if (
+    failed.reason === dailyLimitCodes.projectQuota ||
+    failed.reason === dailyLimitCodes.accountUploads
+  ) {
+    return RateLimited.make({
+      code: failed.reason,
+      retryAfterMillis: now.pipe(untilQuotaReset, Duration.toMillis),
+    });
   }
   if (failed.status === 429 || (failed.reason !== null && rateReasons.has(failed.reason))) {
-    return new RateLimited({ code: null, retryAfterMillis: failed.retryAfterMillis });
+    return RateLimited.make({ code: null, retryAfterMillis: failed.retryAfterMillis });
   }
-  if (isTokenRefusal(failed)) return new TokenRefused();
-  if (failed.status === 401) return new Unavailable({ code: "http401" });
+  if (isTokenRefusal(failed)) return TokenRefused.make();
+  if (failed.status === 401) return Unavailable.make({ code: "http401" });
   const code = failed.reason ?? `http${failed.status}`;
-  return failed.reason !== null && mediaReasons.has(failed.reason) ? new MediaRefused({ code }) : new ContentRefused({ code });
+  return failed.reason !== null && mediaReasons.has(failed.reason)
+    ? MediaRefused.make({ code })
+    : ContentRefused.make({ code });
 };
 
 /** A read's refusal: only the token's and the outages; anything else is YouTube unavailable for it, by its code. */
-export const readRefusalOf = (failed: Failed, now: DateTime.Utc): Unavailable | RateLimited | TokenRefused => {
-  if (failed._tag === "NoAnswer") return new Unavailable({ code: failed.noAnswer.reason ?? "noAnswer" });
-  if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
+export const readRefusalOf = (
+  failed: Failed,
+  now: DateTime.Utc,
+): Unavailable | RateLimited | TokenRefused => {
+  if (failed._tag === "NoAnswer")
+    return Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" });
+  if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
   const refusal = refusalOf(failed, now);
-  return refusal._tag === "ContentRefused" || refusal._tag === "MediaRefused" ? new Unavailable({ code: refusal.code }) : refusal;
+  return refusal._tag === "ContentRefused" || refusal._tag === "MediaRefused"
+    ? Unavailable.make({ code: refusal.code })
+    : refusal;
 };
 
 export const nowUtc = () => DateTime.makeUnsafe(Date.now());

@@ -15,7 +15,11 @@ const person = UserId.make("user-copy");
 const alone = WorkspaceId.make("ws-alone");
 const shared = WorkspaceId.make("ws-shared");
 
-const entry = (n: number, workspaceId: WorkspaceId, actor: { type: "user" | "apiKey"; id: string }): EntryRow => ({
+const entry = (
+  n: number,
+  workspaceId: WorkspaceId,
+  actor: { type: "user" | "apiKey"; id: string },
+): EntryRow => ({
   id: `${workspaceId}:${n}`,
   workspaceId,
   day: "2026-11-20",
@@ -30,29 +34,35 @@ const entry = (n: number, workspaceId: WorkspaceId, actor: { type: "user" | "api
 });
 
 describe("the audit logs' part of a person's copy", () => {
-  it.effect("what they did in a shared workspace, and the whole log of their own, past one page", () =>
-    Effect.gen(function* () {
-      const index = yield* EntryIndex;
-      const mine = { type: "user" as const, id: person };
-      yield* index.insert(Array.from({ length: 130 }, (_, n) => entry(n, alone, n % 2 === 0 ? mine : { type: "apiKey", id: "key-1" })));
-      yield* index.insert([
-        entry(1, shared, mine),
-        entry(2, shared, { type: "user", id: "user-teammate" }),
-        entry(3, WorkspaceId.make("ws-other"), mine),
-      ]);
-      const port = yield* PersonalData;
-      const { entries } = yield* port.of({
-        userId: person,
-        workspaces: [
-          { workspaceId: alone, alone: true },
-          { workspaceId: shared, alone: false },
-        ],
-      });
-      assert.strictEqual(entries.filter((e) => e.workspaceId === alone).length, 130);
-      assert.deepStrictEqual(
-        entries.filter((e) => e.workspaceId !== alone).map((e) => e.id),
-        [`${shared}:1`],
-      );
-    }).pipe(Effect.provide(Layer.provideMerge(PersonalDataLive, MemoryEntryIndex))),
+  it.effect(
+    "what they did in a shared workspace, and the whole log of their own, past one page",
+    () =>
+      Effect.gen(function* () {
+        const index = yield* EntryIndex;
+        const mine = { type: "user" as const, id: person };
+        yield* index.insert(
+          Array.from({ length: 130 }, (_, n) =>
+            entry(n, alone, n % 2 === 0 ? mine : { type: "apiKey", id: "key-1" }),
+          ),
+        );
+        yield* index.insert([
+          entry(1, shared, mine),
+          entry(2, shared, { type: "user", id: "user-teammate" }),
+          entry(3, WorkspaceId.make("ws-other"), mine),
+        ]);
+        const port = yield* PersonalData;
+        const { entries } = yield* port.of({
+          userId: person,
+          workspaces: [
+            { workspaceId: alone, alone: true },
+            { workspaceId: shared, alone: false },
+          ],
+        });
+        assert.strictEqual(entries.filter((e) => e.workspaceId === alone).length, 130);
+        assert.deepStrictEqual(
+          entries.filter((e) => e.workspaceId !== alone).map((e) => e.id),
+          [`${shared}:1`],
+        );
+      }).pipe(Effect.provide(Layer.provideMerge(PersonalDataLive, MemoryEntryIndex))),
   );
 });

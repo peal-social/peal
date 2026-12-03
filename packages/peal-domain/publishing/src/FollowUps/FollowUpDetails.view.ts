@@ -43,7 +43,8 @@ export class FollowUpDetails extends Domain.View(
 export const FollowUpDetailsLive = FollowUpDetails.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Kept") return yield* new FollowUpNotFound({ followUpId: request.key.id });
+      if (state === null || state._tag !== "Kept")
+        return yield* FollowUpNotFound.make({ followUpId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

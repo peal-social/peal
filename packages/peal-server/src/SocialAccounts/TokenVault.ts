@@ -1,11 +1,12 @@
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Platform } from "peal-domain-social-accounts/Platform";
 import { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { TokenCipher } from "./TokenCipher.ts";
 import { TokenRows, type TokenSource } from "./TokenRows.ts";
 
@@ -21,9 +22,11 @@ import { TokenRows, type TokenSource } from "./TokenRows.ts";
 export const Secret = Schema.Struct({
   accessToken: Schema.String,
   refreshToken: Schema.NullOr(Schema.String),
-  account: Schema.optionalKey(Schema.Struct({ id: Schema.String, server: Schema.NullOr(Schema.String) })),
+  account: Schema.optionalKey(
+    Schema.Struct({ id: Schema.String, server: Schema.NullOr(Schema.String) }),
+  ),
   lifetime: Schema.optionalKey(TokenLifetime),
-  scopes: Schema.optionalKey(Schema.Array(Schema.String)),
+  scopes: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   /**
    * Whose grant the set is at the platform, where one revocation ends
    * every set of that grant (a Google user's consent to Peal's client):
@@ -48,7 +51,7 @@ export const Secret = Schema.Struct({
 });
 export type Secret = typeof Secret.Type;
 // The lifetime's times as JSON text: a set must open as it was sealed.
-const SecretJson = Schema.fromJsonString(Schema.toCodecJson(Secret));
+const SecretJson = Secret.pipe(Schema.toCodecJson, Schema.fromJsonString);
 
 /** An account's set in force, opened. */
 export interface OpenSet {
@@ -69,7 +72,12 @@ export class TokenVault extends Context.Service<
   TokenVault,
   {
     /** Keeps a set as the account's next generation, and says which. */
-    readonly save: (accountId: SocialAccountId, platform: Platform, secret: Secret, source: TokenSource) => Effect.Effect<number>;
+    readonly save: (
+      accountId: SocialAccountId,
+      platform: Platform,
+      secret: Secret,
+      source: TokenSource,
+    ) => Effect.Effect<number>;
     /** The account's newest set, opened; none when it has none, or none this keyring opens. */
     readonly current: (accountId: SocialAccountId) => Effect.Effect<Option.Option<OpenSet>>;
     /** Hands every set of `from` to `to`, sealed again for its id, with the same generations; then forgets `from`. */
@@ -78,7 +86,11 @@ export class TokenVault extends Context.Service<
      * Whether another account on the platform holds a set of the same
      * grant (`Secret.grant`): one revocation would end it too.
      */
-    readonly grantHeldElsewhere: (accountId: SocialAccountId, platform: Platform, grant: string) => Effect.Effect<boolean>;
+    readonly grantHeldElsewhere: (
+      accountId: SocialAccountId,
+      platform: Platform,
+      grant: string,
+    ) => Effect.Effect<boolean>;
     /**
      * The accounts on the platform whose newest set rests on the grant
      * (`Secret.grant`: the platform's user who signed in), each with that
@@ -88,13 +100,22 @@ export class TokenVault extends Context.Service<
     readonly holdersOf: (
       platform: Platform,
       grant: string,
-    ) => Effect.Effect<ReadonlyArray<{ readonly accountId: SocialAccountId; readonly generation: number; readonly savedAt: Date }>>;
+    ) => Effect.Effect<
+      ReadonlyArray<{
+        readonly accountId: SocialAccountId;
+        readonly generation: number;
+        readonly savedAt: Date;
+      }>
+    >;
     /** Forgets every set of the account. */
     readonly discard: (accountId: SocialAccountId) => Effect.Effect<void>;
     /** Forgets one set the account never recorded (a sign-in whose command was refused). */
     readonly drop: (accountId: SocialAccountId, generation: number) => Effect.Effect<void>;
     /** Runs `effect` while no other `exclusive` of the account runs, across the processes (`TokenRows.exclusive`): a renewal. */
-    readonly exclusive: <A, E>(accountId: SocialAccountId, effect: Effect.Effect<A, E>) => Effect.Effect<A, E>;
+    readonly exclusive: <A, E>(
+      accountId: SocialAccountId,
+      effect: Effect.Effect<A, E>,
+    ) => Effect.Effect<A, E>;
   }
 >()("Peal/SocialAccounts/TokenVault") {}
 
@@ -103,14 +124,30 @@ export const TokenVaultLive = Layer.effect(
   Effect.gen(function* () {
     const rows = yield* TokenRows;
     const cipher = yield* TokenCipher;
-    const encode = Schema.encodeSync(SecretJson);
+    const encode = Schema.encodeEffect(SecretJson);
     const decode = Schema.decodeUnknownOption(SecretJson);
-    const save = (accountId: SocialAccountId, platform: Platform, secret: Secret, source: TokenSource): Effect.Effect<number> =>
+    const save = (
+      accountId: SocialAccountId,
+      platform: Platform,
+      secret: Secret,
+      source: TokenSource,
+    ): Effect.Effect<number> =>
       Effect.gen(function* () {
         const latest = yield* rows.latest(accountId);
-        const generation = Option.match(latest, { onNone: () => 1, onSome: (row) => row.generation + 1 });
-        const sealed = yield* cipher.seal(encode(secret), accountId);
-        const inserted = yield* rows.insert({ accountId, generation, platform, sealed, keyId: cipher.keyId, source, savedAt: new Date() });
+        const generation = Option.match(latest, {
+          onNone: () => 1,
+          onSome: (row) => row.generation + 1,
+        });
+        const sealed = yield* cipher.seal(yield* encode(secret).pipe(Effect.orDie), accountId);
+        const inserted = yield* rows.insert({
+          accountId,
+          generation,
+          platform,
+          sealed,
+          keyId: cipher.keyId,
+          source,
+          savedAt: yield* DateTime.nowAsDate,
+        });
         // Another save took this generation meanwhile: take the next one.
         return inserted ? generation : yield* save(accountId, platform, secret, source);
       });
@@ -135,7 +172,12 @@ export const TokenVaultLive = Layer.effect(
           for (const row of yield* rows.all(from)) {
             const plain = yield* cipher.open(row.sealed, from).pipe(Effect.option);
             if (Option.isNone(plain)) continue;
-            yield* rows.insert({ ...row, accountId: to, sealed: yield* cipher.seal(plain.value, to), keyId: cipher.keyId });
+            yield* rows.insert({
+              ...row,
+              accountId: to,
+              sealed: yield* cipher.seal(plain.value, to),
+              keyId: cipher.keyId,
+            });
           }
           yield* rows.remove(from);
         }),
@@ -143,17 +185,26 @@ export const TokenVaultLive = Layer.effect(
         Effect.gen(function* () {
           for (const row of yield* rows.othersOn(platform, accountId)) {
             const plain = yield* cipher.open(row.sealed, row.accountId).pipe(Effect.option);
-            if (Option.exists(Option.flatMap(plain, decode), (secret) => secret.grant === grant)) return true;
+            if (Option.exists(Option.flatMap(plain, decode), (secret) => secret.grant === grant))
+              return true;
           }
           return false;
         }),
       holdersOf: (platform, grant) =>
         Effect.gen(function* () {
-          const held: Array<{ readonly accountId: SocialAccountId; readonly generation: number; readonly savedAt: Date }> = [];
+          const held: Array<{
+            readonly accountId: SocialAccountId;
+            readonly generation: number;
+            readonly savedAt: Date;
+          }> = [];
           for (const row of yield* rows.othersOn(platform, SocialAccountId.make(""))) {
             const plain = yield* cipher.open(row.sealed, row.accountId).pipe(Effect.option);
             if (Option.exists(Option.flatMap(plain, decode), (secret) => secret.grant === grant)) {
-              held.push({ accountId: row.accountId, generation: row.generation, savedAt: row.savedAt });
+              held.push({
+                accountId: row.accountId,
+                generation: row.generation,
+                savedAt: row.savedAt,
+              });
             }
           }
           return held;

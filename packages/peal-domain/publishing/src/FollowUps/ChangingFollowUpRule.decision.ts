@@ -23,10 +23,12 @@ export class ChangingFollowUpRule extends Domain.Decision(ChangeFollowUpRule, {
   keyOf: (cmd) => ({ rule: cmd.ruleId, settings: cmd.workspaceId }),
   decide: Effect.fn(function* ({ rule, settings }, cmd, { now }) {
     const s = rule.state;
-    if (s._tag !== "Kept" || s.workspaceId !== cmd.workspaceId) return yield* new FollowUpRuleNotFound({ ruleId: cmd.ruleId });
+    if (s._tag !== "Kept" || s.workspaceId !== cmd.workspaceId)
+      return yield* FollowUpRuleNotFound.make({ ruleId: cmd.ruleId });
     const actor = yield* mayManage(s);
-    if (s.status._tag === "Ended") return yield* new RuleAlreadyEnded({ ruleId: cmd.ruleId, reason: s.status.reason });
-    if (cmd.comment === null && !cmd.repost) return yield* new NothingToFollowUp();
+    if (s.status._tag === "Ended")
+      return yield* RuleAlreadyEnded.make({ ruleId: cmd.ruleId, reason: s.status.reason });
+    if (cmd.comment === null && !cmd.repost) return yield* NothingToFollowUp.make();
     const sendsOther = cmd.comment !== s.comment || cmd.repost !== s.repost;
     const approves =
       actor.permissions.includes(approvePosts) &&
@@ -38,7 +40,14 @@ export class ChangingFollowUpRule extends Domain.Decision(ChangeFollowUpRule, {
         ? { _tag: "Approved", by: actor.userId, at: now }
         : { _tag: "Pending" };
     return [
-      rule.record(new FollowUpRuleChanged({ comment: cmd.comment, repost: cmd.repost, trigger: cmd.trigger, approval })),
+      rule.record(
+        FollowUpRuleChanged.make({
+          comment: cmd.comment,
+          repost: cmd.repost,
+          trigger: cmd.trigger,
+          approval,
+        }),
+      ),
     ];
   }),
   reply: ({ rule }) => standingOfRule(rule),

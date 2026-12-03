@@ -13,7 +13,10 @@ import { personOnlyPermissions, roleTable } from "../Auth/Roles.ts";
  * server makes as someone it has already judged (a session's call, a change
  * the person approved). Never served: no route reads a request with it.
  */
-export const trusting = (actor: Actor): Session["Service"] => (effect) => Effect.provideService(effect, CurrentActor, actor);
+export const trusting =
+  (actor: Actor): Session["Service"] =>
+  (effect) =>
+    Effect.provideService(effect, CurrentActor, actor);
 
 /**
  * Who a person is now in a workspace, for their agent: a member with what

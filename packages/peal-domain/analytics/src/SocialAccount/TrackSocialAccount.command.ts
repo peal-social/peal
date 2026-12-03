@@ -31,7 +31,12 @@ export class ClaimTaken extends Domain.Event("ClaimTaken", { socialAccountId: So
 export class TrackSocialAccount extends Domain.Command(
   "TrackSocialAccount",
   {
-    input: { socialAccountId: SocialAccountId, workspaceId: WorkspaceId, platform: Platform, claim: ClaimKey },
+    input: {
+      socialAccountId: SocialAccountId,
+      workspaceId: WorkspaceId,
+      platform: Platform,
+      claim: ClaimKey,
+    },
     events: [SocialAccountTracked, ClaimTaken],
   },
   { description: "Starts tracking a social account connected to a workspace." },

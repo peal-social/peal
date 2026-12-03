@@ -17,8 +17,8 @@
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
     "references": "bun scripts/references.ts",
-    "check": "nx run-many -t typegen check --exclude=tag:parked && ultracite check && knip --files --dependencies",
-    "fix": "ultracite fix",
+    "check": "nx run-many -t typegen check --exclude=tag:parked && ultracite check && bun scripts/lint-effect.ts && knip --files --dependencies",
+    "fix": "ultracite fix && bun scripts/lint-effect.ts --fix",
     "knip": "knip",
     "typecheck": "bun scripts/patch-typescript.ts --strict && tsc --noEmit -p . && nx run-many -t typecheck --exclude=tag:parked",
     "test": "nx run-many -t test --exclude=tag:parked",
@@ -26,16 +26,17 @@
     "nx": "nx"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.73.2",
+    "@effect/platform-bun": "4.2.0",
+    "@effect/tsgo": "0.74.3",
     "@peal-social/sdk": "workspace:*",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.6",
-    "effect": "4.1.7",
+    "effect": "4.2.0",
     "knip": "6.50.0",
     "nx": "24.0.6",
     "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2008",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2",
     "ultracite": "8.3.1"
   },

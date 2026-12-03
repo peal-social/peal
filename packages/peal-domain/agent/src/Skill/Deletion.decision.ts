@@ -17,10 +17,11 @@ export class Deletion extends Domain.Decision(DeleteSkill, {
   keyOf: (cmd) => ({ shelf: deskId(cmd.workspaceId, cmd.userId), catalogue: cmd.workspaceId }),
   decide: Effect.fn(function* ({ shelf, catalogue }, cmd) {
     const reader = yield* readerOf(cmd);
-    const removed = new SkillRemoved({ skillId: cmd.skillId });
+    const removed = SkillRemoved.make({ skillId: cmd.skillId });
     if (find(shelf.state, cmd.skillId) !== undefined) return [shelf.record(removed)];
-    if (find(catalogue.state, cmd.skillId) === undefined) return yield* new SkillNotFound();
-    if (!reader.configures) return yield* new MissingPermission({ permission: configureAssistant });
+    if (find(catalogue.state, cmd.skillId) === undefined) return yield* SkillNotFound.make();
+    if (!reader.configures)
+      return yield* MissingPermission.make({ permission: configureAssistant });
     return [catalogue.record(removed)];
   }),
   reply: replyOf,

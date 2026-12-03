@@ -51,8 +51,16 @@ export type Fact =
       readonly timeZone: string;
       readonly targets: ReadonlyArray<OnSocialAccount>;
     })
-  | (Told & { readonly _tag: "Unscheduled"; readonly postId: PostId; readonly targets: ReadonlyArray<OnSocialAccount> })
-  | (Told & { readonly _tag: "Cancelled"; readonly postId: PostId; readonly targets: ReadonlyArray<OnSocialAccount> })
+  | (Told & {
+      readonly _tag: "Unscheduled";
+      readonly postId: PostId;
+      readonly targets: ReadonlyArray<OnSocialAccount>;
+    })
+  | (Told & {
+      readonly _tag: "Cancelled";
+      readonly postId: PostId;
+      readonly targets: ReadonlyArray<OnSocialAccount>;
+    })
   | (Told & {
       readonly _tag: "ApprovalRequested";
       readonly postId: PostId;
@@ -85,11 +93,38 @@ export type Fact =
       readonly commenter: UserId | null;
       readonly authorId: UserId | null;
     })
-  | (Told & { readonly _tag: "Live"; readonly postId: PostId; readonly authorId: UserId | null; readonly target: OnSocialAccount; readonly round: number })
-  | (Told & { readonly _tag: "Unconfirmed"; readonly postId: PostId; readonly authorId: UserId | null; readonly target: OnSocialAccount; readonly round: number })
-  | (Told & { readonly _tag: "Unpublished"; readonly postId: PostId; readonly target: OnSocialAccount; readonly alreadyGone: boolean })
-  | (Told & { readonly _tag: "UnpublishFailed"; readonly postId: PostId; readonly target: OnSocialAccount; readonly code: string })
-  | (Told & { readonly _tag: "Edited"; readonly postId: PostId; readonly target: OnSocialAccount; readonly part: number })
+  | (Told & {
+      readonly _tag: "Live";
+      readonly postId: PostId;
+      readonly authorId: UserId | null;
+      readonly target: OnSocialAccount;
+      readonly round: number;
+    })
+  | (Told & {
+      readonly _tag: "Unconfirmed";
+      readonly postId: PostId;
+      readonly authorId: UserId | null;
+      readonly target: OnSocialAccount;
+      readonly round: number;
+    })
+  | (Told & {
+      readonly _tag: "Unpublished";
+      readonly postId: PostId;
+      readonly target: OnSocialAccount;
+      readonly alreadyGone: boolean;
+    })
+  | (Told & {
+      readonly _tag: "UnpublishFailed";
+      readonly postId: PostId;
+      readonly target: OnSocialAccount;
+      readonly code: string;
+    })
+  | (Told & {
+      readonly _tag: "Edited";
+      readonly postId: PostId;
+      readonly target: OnSocialAccount;
+      readonly part: number;
+    })
   | (Told & {
       readonly _tag: "EditFailed";
       readonly postId: PostId;
@@ -97,9 +132,18 @@ export type Fact =
       readonly code: string;
       readonly part: number;
     })
-  | (Told & { readonly _tag: "RecyclingEnded"; readonly ruleId: string; readonly sourcePostId: PostId; readonly reason: string })
+  | (Told & {
+      readonly _tag: "RecyclingEnded";
+      readonly ruleId: string;
+      readonly sourcePostId: PostId;
+      readonly reason: string;
+    })
   | (Told & { readonly _tag: "FeedStopped"; readonly feedId: string; readonly reason: string })
-  | (Told & { readonly _tag: "FollowUpRuleStopped"; readonly ruleId: string; readonly reason: string });
+  | (Told & {
+      readonly _tag: "FollowUpRuleStopped";
+      readonly ruleId: string;
+      readonly reason: string;
+    });
 
 /**
  * The models that hear of a post's and a rule's facts: the workspace's

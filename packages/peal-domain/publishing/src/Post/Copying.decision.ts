@@ -12,7 +12,10 @@ import type { Written } from "./PostState.ts";
 import type { Destination } from "./Target.ts";
 
 /** The social accounts a copy goes to: the post's, but those dropped from it, with their options. */
-export const copiedTargets = (post: Written, copy: CopyPost["postId"]): ReadonlyArray<Destination> =>
+export const copiedTargets = (
+  post: Written,
+  copy: CopyPost["postId"],
+): ReadonlyArray<Destination> =>
   post.targets
     .filter((target) => !(target.status._tag === "Cancelled" && target.status.dropped === true))
     .map((target) => ({
@@ -32,14 +35,24 @@ export class Copying extends Domain.Decision(CopyPost, {
   keyOf: (cmd) => ({ source: cmd.fromPostId, copy: cmd.postId }),
   decide: Effect.fn(function* ({ source, copy }, cmd) {
     const s = source.state;
-    if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId) return yield* new PostNotFound({ postId: cmd.fromPostId });
+    if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId)
+      return yield* PostNotFound.make({ postId: cmd.fromPostId });
     yield* memberWith(readPosts, s.workspaceId);
     const actor = yield* memberWith(createPosts, s.workspaceId);
-    if (copy.state._tag !== "Absent") return yield* new PostExists({ postId: cmd.postId });
+    if (copy.state._tag !== "Absent") return yield* PostExists.make({ postId: cmd.postId });
     // A post always keeps one social account at least: its last is never dropped (`LastTargetLeft`).
     const targets = copiedTargets(s, cmd.postId);
     return [
-      copy.record(new PostCreated({ workspaceId: s.workspaceId, authorId: actor.userId, content: s.content, targets, ...viaOf(actor.via), ...(s.shortenLinks === true ? { shortenLinks: true } : {}) })),
+      copy.record(
+        PostCreated.make({
+          workspaceId: s.workspaceId,
+          authorId: actor.userId,
+          content: s.content,
+          targets,
+          ...viaOf(actor.via),
+          ...(s.shortenLinks === true ? { shortenLinks: true } : {}),
+        }),
+      ),
     ];
   }),
   reply: ({ copy }) => standingOf(copy),

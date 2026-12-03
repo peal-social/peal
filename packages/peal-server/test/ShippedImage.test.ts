@@ -72,8 +72,12 @@ describe("an image built here for a server's engine", () => {
   });
 
   it("is loaded again when the server holds other content under its name", () => {
-    expect(run('["sha256:synthetic-older-layer"] {"Cmd":["node","server.js"]}')).toContain("--context peal-sandbox load");
-    expect(run('["sha256:synthetic-layer"] {"Cmd":["node","other.js"]}')).toContain("--context peal-sandbox load");
+    expect(run('["sha256:synthetic-older-layer"] {"Cmd":["node","server.js"]}')).toContain(
+      "--context peal-sandbox load",
+    );
+    expect(run('["sha256:synthetic-layer"] {"Cmd":["node","other.js"]}')).toContain(
+      "--context peal-sandbox load",
+    );
   });
 
   it("is not sent again when the server holds the same content, whatever its id", () => {
@@ -106,17 +110,28 @@ describe("the build a server's stage runs here", () => {
 describe("what decides that a server's image is built and sent again", () => {
   const props = {
     tag: "0123456789abcdef",
-    build: { context: "/repo/", dockerfile: "/repo/web.Dockerfile", args: { SITE_URL: "https://site.example.test" } },
+    build: {
+      context: "/repo/",
+      dockerfile: "/repo/web.Dockerfile",
+      args: { SITE_URL: "https://site.example.test" },
+    },
   };
 
   it("is the same for the same sources, settings and server: a second plan sees nothing to do", () => {
-    expect(shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64")).toEqual(
+    expect(
+      shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64"),
+    ).toEqual(
       shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64"),
     );
   });
 
   it("holds nothing a build produces, only what the image is built from", () => {
-    const shipped = shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64");
+    const shipped = shipProps(
+      "peal-sandbox-webimage:0123456789abcdef",
+      props,
+      "peal-sandbox",
+      "linux/amd64",
+    );
     expect(Object.keys(shipped.env).toSorted()).toEqual([
       "PEAL_SHIP_ARGS",
       "PEAL_SHIP_CONTEXT",
@@ -132,18 +147,36 @@ describe("what decides that a server's image is built and sent again", () => {
   });
 
   it("changes with the sources' tag, a build argument or the server", () => {
-    const base = shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64");
-    expect(shipProps("peal-sandbox-webimage:fedcba9876543210", props, "peal-sandbox", "linux/amd64")).not.toEqual(base);
+    const base = shipProps(
+      "peal-sandbox-webimage:0123456789abcdef",
+      props,
+      "peal-sandbox",
+      "linux/amd64",
+    );
     expect(
-      shipProps("peal-sandbox-webimage:0123456789abcdef", { ...props, build: { ...props.build, args: { SITE_URL: "https://other.example.test" } } }, "peal-sandbox", "linux/amd64"),
+      shipProps("peal-sandbox-webimage:fedcba9876543210", props, "peal-sandbox", "linux/amd64"),
     ).not.toEqual(base);
-    expect(shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-production", "linux/amd64")).not.toEqual(base);
+    expect(
+      shipProps(
+        "peal-sandbox-webimage:0123456789abcdef",
+        { ...props, build: { ...props.build, args: { SITE_URL: "https://other.example.test" } } },
+        "peal-sandbox",
+        "linux/amd64",
+      ),
+    ).not.toEqual(base);
+    expect(
+      shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-production", "linux/amd64"),
+    ).not.toEqual(base);
   });
 });
 
 describe("an image a stage builds", () => {
   it("is built without a provenance attestation, whose build time gave a cache hit a new id on every deploy", () => {
-    expect(steadyBuild(["--build-context", "a=/b"])).toEqual(["--build-context", "a=/b", "--provenance=false"]);
+    expect(steadyBuild(["--build-context", "a=/b"])).toEqual([
+      "--build-context",
+      "a=/b",
+      "--provenance=false",
+    ]);
     expect(steadyBuild()).toEqual(["--provenance=false"]);
   });
 
@@ -152,7 +185,8 @@ describe("an image a stage builds", () => {
     "src/Docker/Runtime.ts",
     "src/Docker/ShippedImage.ts",
     "../peal-stacks/app/src/Door.ts",
-    "../peal-stacks/app/src/ConfigImage.ts",
+    "../peal-stacks/app/src/Tunnel.ts",
+    "../peal-stacks/app/src/Collector.ts",
   ])("is built steadily in %s", (file) => {
     const source = readFileSync(join(new URL("..", import.meta.url).pathname, file), "utf8");
     const images = source.split("Docker.Image(").length - 1;
@@ -215,9 +249,18 @@ describe("what a deploy sends to one server's engine", () => {
         },
       });
     const prune = runAsync("/bin/bash", ["-c", pruneScript], {
-      env: { ...base, TARGET: "peal-production", KEEP_CACHE: "2gb", OWN_REPOSITORIES: "^(app|peal)-" },
+      env: {
+        ...base,
+        TARGET: "peal-production",
+        KEEP_CACHE: "2gb",
+        OWN_REPOSITORIES: "^(app|peal)-",
+      },
     });
-    await Promise.all([ship("peal-production-blogimage:0123456789abcdef"), ship("peal-production-docsserverimage:fedcba9876543210"), prune]);
+    await Promise.all([
+      ship("peal-production-blogimage:0123456789abcdef"),
+      ship("peal-production-docsserverimage:fedcba9876543210"),
+      prune,
+    ]);
     const calls = readFileSync(log, "utf8").trim().split("\n");
     // Each load once, counted apart from the stand-in's `overlap: …` lines, which end the same way.
     expect(calls.filter((call) => call === "--context peal-production load")).toHaveLength(2);

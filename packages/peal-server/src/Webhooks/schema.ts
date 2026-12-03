@@ -1,4 +1,14 @@
-import { bigint, boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 // The webhooks model's stores, in a Postgres schema of their own: the
 // delivery log its `DeliveryLog` projection writes and its `List` query
@@ -29,7 +39,11 @@ export const deliveries = webhooksSchema.table(
   },
   (table) => [
     // A workspace's deliveries, newest first, paged by (created_at, delivery_id).
-    index("deliveries_workspace_newest").on(table.workspaceId, table.createdAt.desc(), table.deliveryId.desc()),
+    index("deliveries_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.deliveryId.desc(),
+    ),
   ],
 );
 
@@ -72,7 +86,10 @@ export const headerValues = webhooksSchema.table(
     version: integer("version"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.setId, table.position] }), index("header_values_endpoint").on(table.endpointId)],
+  (table) => [
+    primaryKey({ columns: [table.setId, table.position] }),
+    index("header_values_endpoint").on(table.endpointId),
+  ],
 );
 
 /** What a workspace's members sent by hand, per kind and fixed UTC hour. */
@@ -84,5 +101,8 @@ export const sendCounts = webhooksSchema.table(
     hour: timestamp("hour", { withTimezone: true, mode: "date" }).notNull(),
     sent: integer("sent").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.workspaceId, table.kind, table.hour] }), index("send_counts_hour").on(table.hour)],
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.kind, table.hour] }),
+    index("send_counts_hour").on(table.hour),
+  ],
 );

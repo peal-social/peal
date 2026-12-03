@@ -9,7 +9,13 @@ import { OpenedSender } from "./Sender.ts";
  * its sender's link (`confirm`), for a person (`review`), applied
  * (`cancelled`, `withdrawn`), or refused, by the refusal.
  */
-export const Acknowledged = Schema.Literals(["confirm", "review", "cancelled", "withdrawn", ...Refusal.literals]);
+export const Acknowledged = Schema.Literals([
+  "confirm",
+  "review",
+  "cancelled",
+  "withdrawn",
+  ...Refusal.literals,
+]);
 export type Acknowledged = typeof Acknowledged.Type;
 
 /**

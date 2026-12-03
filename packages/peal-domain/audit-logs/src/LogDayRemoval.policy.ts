@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { LogDay } from "./LogDay.aggregate.ts";
 import { DropLogDay } from "./DropLogDay.rewrite.ts";
 import { LogDayExpired } from "./ExpireLogDay.command.ts";
+import { LogDay } from "./LogDay.aggregate.ts";
 
 /**
  * Whenever a day's book expires, remove it: a rewrite with `delete: true`
@@ -21,7 +21,7 @@ export const LogDayRemovalLive = LogDayRemoval.toLayer(
     const days = yield* LogDay;
     return Effect.fn(function* ({ source }) {
       yield* days
-        .rewrite(source, new DropLogDay(), { rewriteId: `drop:${source.id}` })
+        .rewrite(source, DropLogDay.make(), { rewriteId: `drop:${source.id}` })
         .pipe(Effect.orDie);
     });
   }),

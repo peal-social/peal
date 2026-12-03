@@ -1,10 +1,11 @@
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { Keys } from "peal-domain-assistant/Provider/Keys.external";
 import type { ProviderId } from "peal-domain-assistant/Provider/Catalogue";
+import { Keys } from "peal-domain-assistant/Provider/Keys.external";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { TokenCipher } from "../SocialAccounts/TokenCipher.ts";
 
@@ -31,15 +32,26 @@ export class KeyRows extends Context.Service<
     /** Keeps a key under its generation; false when the workspace has that generation for the provider already. */
     readonly insert: (row: KeyRow) => Effect.Effect<boolean>;
     /** The newest generation of the provider in the workspace, its key discarded or not. */
-    readonly latest: (workspaceId: WorkspaceId, provider: ProviderId) => Effect.Effect<Option.Option<number>>;
+    readonly latest: (
+      workspaceId: WorkspaceId,
+      provider: ProviderId,
+    ) => Effect.Effect<Option.Option<number>>;
     /** One generation of the provider's keys in the workspace; none once discarded. */
-    readonly get: (workspaceId: WorkspaceId, provider: ProviderId, generation: number) => Effect.Effect<Option.Option<KeyRow>>;
+    readonly get: (
+      workspaceId: WorkspaceId,
+      provider: ProviderId,
+      generation: number,
+    ) => Effect.Effect<Option.Option<KeyRow>>;
     /**
      * Deletes the keys of the provider in the workspace up to generation
      * `upTo`, every one when null, and keeps each generation's number, so
      * that no later key is given one a late discard would reach.
      */
-    readonly discard: (workspaceId: WorkspaceId, provider: ProviderId, upTo: number | null) => Effect.Effect<void>;
+    readonly discard: (
+      workspaceId: WorkspaceId,
+      provider: ProviderId,
+      upTo: number | null,
+    ) => Effect.Effect<void>;
     /** Deletes every key of the provider in the workspace, and its numbers: the workspace is gone. */
     readonly remove: (workspaceId: WorkspaceId, provider: ProviderId) => Effect.Effect<void>;
   }
@@ -52,19 +64,26 @@ export const holdsKey = (row: KeyRow): boolean => row.sealed !== "";
 export const MemoryKeyRows = Layer.sync(KeyRows, () => {
   const rows = new Map<string, Array<KeyRow>>();
   const keyOf = (workspaceId: string, provider: string) => `${workspaceId}\u0000${provider}`;
-  const of = (workspaceId: string, provider: string) => rows.get(keyOf(workspaceId, provider)) ?? [];
+  const of = (workspaceId: string, provider: string) =>
+    rows.get(keyOf(workspaceId, provider)) ?? [];
   return {
     insert: (row) =>
       Effect.sync(() => {
         const kept = of(row.workspaceId, row.provider);
         if (kept.some((one) => one.generation === row.generation)) return false;
-        rows.set(keyOf(row.workspaceId, row.provider), [...kept, row].sort((a, b) => a.generation - b.generation));
+        rows.set(
+          keyOf(row.workspaceId, row.provider),
+          [...kept, row].sort((a, b) => a.generation - b.generation),
+        );
         return true;
       }),
-    latest: (workspaceId, provider) => Effect.sync(() => Option.fromUndefinedOr(of(workspaceId, provider).at(-1)?.generation)),
+    latest: (workspaceId, provider) =>
+      Effect.sync(() => Option.fromUndefinedOr(of(workspaceId, provider).at(-1)?.generation)),
     get: (workspaceId, provider, generation) =>
       Effect.sync(() =>
-        Option.fromUndefinedOr(of(workspaceId, provider).find((row) => row.generation === generation && holdsKey(row))),
+        Option.fromUndefinedOr(
+          of(workspaceId, provider).find((row) => row.generation === generation && holdsKey(row)),
+        ),
       ),
     discard: (workspaceId, provider, upTo) =>
       Effect.sync(() => {
@@ -72,10 +91,13 @@ export const MemoryKeyRows = Layer.sync(KeyRows, () => {
         if (kept.length === 0) return;
         rows.set(
           keyOf(workspaceId, provider),
-          kept.map((row) => (upTo === null || row.generation <= upTo ? { ...row, sealed: "", keyId: "" } : row)),
+          kept.map((row) =>
+            upTo === null || row.generation <= upTo ? { ...row, sealed: "", keyId: "" } : row,
+          ),
         );
       }),
-    remove: (workspaceId, provider) => Effect.sync(() => void rows.delete(keyOf(workspaceId, provider))),
+    remove: (workspaceId, provider) =>
+      Effect.sync(() => void rows.delete(keyOf(workspaceId, provider))),
   };
 });
 
@@ -113,7 +135,11 @@ export class ProviderKeys extends Context.Service<
       generation: number,
     ) => Effect.Effect<Option.Option<Redacted.Redacted<string>>>;
     /** Deletes the provider's keys up to generation `upTo`, every one when null; never a newer one. */
-    readonly discard: (workspaceId: WorkspaceId, provider: ProviderId, upTo: number | null) => Effect.Effect<void>;
+    readonly discard: (
+      workspaceId: WorkspaceId,
+      provider: ProviderId,
+      upTo: number | null,
+    ) => Effect.Effect<void>;
   }
 >()("Peal/Assistant/ProviderKeys") {}
 
@@ -130,9 +156,22 @@ export const ProviderKeysLive = Layer.effect(
     ): Effect.Effect<number> =>
       Effect.gen(function* () {
         const latest = yield* rows.latest(workspaceId, provider);
-        const generation = Option.match(latest, { onNone: () => 1, onSome: (newest) => newest + 1 });
-        const sealed = yield* cipher.seal(Redacted.value(key), bindingOf(workspaceId, provider, address));
-        const inserted = yield* rows.insert({ workspaceId, provider, generation, sealed, keyId: cipher.keyId, savedAt: new Date() });
+        const generation = Option.match(latest, {
+          onNone: () => 1,
+          onSome: (newest) => newest + 1,
+        });
+        const sealed = yield* cipher.seal(
+          Redacted.value(key),
+          bindingOf(workspaceId, provider, address),
+        );
+        const inserted = yield* rows.insert({
+          workspaceId,
+          provider,
+          generation,
+          sealed,
+          keyId: cipher.keyId,
+          savedAt: yield* DateTime.nowAsDate,
+        });
         // Another key took this generation meanwhile: take the next one.
         return inserted ? generation : yield* seal(workspaceId, provider, address, key);
       });
@@ -142,7 +181,9 @@ export const ProviderKeysLive = Layer.effect(
         Effect.gen(function* () {
           const row = yield* rows.get(workspaceId, provider, generation);
           if (Option.isNone(row)) return Option.none();
-          const plain = yield* cipher.open(row.value.sealed, bindingOf(workspaceId, provider, address)).pipe(Effect.option);
+          const plain = yield* cipher
+            .open(row.value.sealed, bindingOf(workspaceId, provider, address))
+            .pipe(Effect.option);
           return Option.map(plain, Redacted.make);
         }),
       discard: (workspaceId, provider, upTo) => rows.discard(workspaceId, provider, upTo),
@@ -158,6 +199,9 @@ export const ProviderKeysLive = Layer.effect(
 export const KeysLive = Keys.toLayer(
   Effect.gen(function* () {
     const keys = yield* ProviderKeys;
-    return { discard: ({ workspaceId, provider, upTo }) => keys.discard(workspaceId, provider, upTo).pipe(Effect.as({})) };
+    return {
+      discard: ({ workspaceId, provider, upTo }) =>
+        keys.discard(workspaceId, provider, upTo).pipe(Effect.as({})),
+    };
   }),
 );

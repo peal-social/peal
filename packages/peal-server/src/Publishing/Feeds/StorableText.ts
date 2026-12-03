@@ -17,7 +17,9 @@ const isDirectionMark = (code: number): boolean =>
   (code >= 0x20_66 && code <= 0x20_69);
 
 const without = (text: string, dropped: (code: number) => boolean): string =>
-  Array.from(text, (character) => (dropped(character.codePointAt(0) ?? 0) ? "" : character)).join("");
+  Array.from(text, (character) => (dropped(character.codePointAt(0) ?? 0) ? "" : character)).join(
+    "",
+  );
 
 const wellFormed = (text: string): string => text.toWellFormed().replaceAll(/\r\n?/gu, "\n");
 
@@ -39,7 +41,8 @@ const bounded = (text: string, maximum: number): string => {
  * becomes U+FFFD), line breaks as line feeds, no control character but tab
  * and line feed, `maximum` characters at most.
  */
-export const storableText = (text: string, maximum: number): string => bounded(without(wellFormed(text), isControl), maximum);
+export const storableText = (text: string, maximum: number): string =>
+  bounded(without(wellFormed(text), isControl), maximum);
 
 /**
  * Text shown on one line: as `storableText`, white space runs as one

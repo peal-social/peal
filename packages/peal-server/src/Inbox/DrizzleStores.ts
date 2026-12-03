@@ -1,7 +1,18 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, notInArray, sql } from "drizzle-orm";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import * as Scope from "effect/Scope";
 import { MatchIndex, type MatchRow } from "peal-domain-inbox/Automation/MatchIndex";
-import { CommentStore, type CommentFact, type CommentRow } from "peal-domain-inbox/Comment/CommentStore";
+import {
+  CommentStore,
+  type CommentFact,
+  type CommentRow,
+} from "peal-domain-inbox/Comment/CommentStore";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import {
   ConversationStore,
@@ -14,14 +25,7 @@ import { cursorOf, type PageEnd } from "peal-domain-inbox/Page";
 import { reviewsKeptFor, ReviewStore, type ReviewFact } from "peal-domain-inbox/Review/ReviewStore";
 import { MailboxIndex, type MailboxRow } from "peal-domain-inbox/SocialAccount/MailboxIndex";
 import { type DueRow, ThreadIndex, type ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
-import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import type * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
+import { dateAt } from "../Dates.ts";
 import { ReviewLocations } from "./ReviewLocations.ts";
 import {
   commentMarks,
@@ -45,14 +49,23 @@ const dateOrNull = (at: DateTime.Utc | null) => (at === null ? null : dateOf(at)
 const afterPage = (time: unknown, id: unknown, after: Option.Option<PageEnd>) =>
   Option.match(after, {
     onNone: () => [],
-    onSome: (end) => [sql`(${time}, ${id}) < (${new Date(end.at).toISOString()}::timestamptz, ${end.id})`],
+    onSome: (end) => [
+      sql`(${time}, ${id}) < (${new Date(end.at).toISOString()}::timestamptz, ${end.id})`,
+    ],
   });
 
 /** A page from `take + 1` rows: the first `take`, and a cursor when there is more. */
-const pageOf = <R>(rows: ReadonlyArray<R>, take: number, endOf: (row: R) => { at: DateTime.Utc; id: string }) => {
+const pageOf = <R>(
+  rows: ReadonlyArray<R>,
+  take: number,
+  endOf: (row: R) => { at: DateTime.Utc; id: string },
+) => {
   const entries = rows.slice(0, take);
   const last = entries.at(-1);
-  return { entries, cursor: rows.length > take && last !== undefined ? cursorOf(endOf(last)) : null };
+  return {
+    entries,
+    cursor: rows.length > take && last !== undefined ? cursorOf(endOf(last)) : null,
+  };
 };
 
 /** One pool for the inbox's stores, in this Layer's scope; a failed query is a defect, as the ports have no error. */
@@ -60,11 +73,10 @@ const pool = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Effect.gen(function* () {
     const db = yield* Drizzle.Postgres(url);
     const scope = yield* Effect.scope;
-    const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) => query.pipe(Scope.provide(scope), Effect.orDie);
+    const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
+      query.pipe(Scope.provide(scope), Effect.orDie);
     return { db, run };
   });
-
-const decodeDue = Schema.decodeUnknownSync(Schema.Struct({ platform: Schema.String }));
 
 /** The `ThreadIndex` on `inbox.threads`, counting comments in `inbox.comments`. */
 export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
@@ -77,7 +89,7 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           threadId: row.threadId,
           workspaceId: row.workspaceId,
           socialAccountId: row.socialAccountId,
-          platform: decodeDue(row).platform,
+          platform: row.platform,
           postId: row.postId,
           platformPostId: row.platformPostId,
           publishedAt: utcOf(row.publishedAt),
@@ -98,11 +110,20 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 publishedAt: dateOf(row.publishedAt),
                 nextReadAt: dateOrNull(row.nextReadAt),
               })
-              .onConflictDoUpdate({ target: threads.threadId, set: { nextReadAt: dateOrNull(row.nextReadAt) } }),
+              .onConflictDoUpdate({
+                target: threads.threadId,
+                set: { nextReadAt: dateOrNull(row.nextReadAt) },
+              }),
           ).pipe(Effect.asVoid),
         reschedule: (threadId, nextReadAt) =>
-          run(db.update(threads).set({ nextReadAt: dateOrNull(nextReadAt) }).where(eq(threads.threadId, threadId))).pipe(Effect.asVoid),
-        remove: (threadId) => run(db.delete(threads).where(eq(threads.threadId, threadId))).pipe(Effect.asVoid),
+          run(
+            db
+              .update(threads)
+              .set({ nextReadAt: dateOrNull(nextReadAt) })
+              .where(eq(threads.threadId, threadId)),
+          ).pipe(Effect.asVoid),
+        remove: (threadId) =>
+          run(db.delete(threads).where(eq(threads.threadId, threadId))).pipe(Effect.asVoid),
         due: (before, limit) =>
           run(
             db
@@ -129,7 +150,9 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                   thread: threads,
                   comments: sql<number>`(select count(*)::int from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
                   unanswered: unansweredCount,
-                  lastCommentAt: sql<string | null>`(select max(c.written_at) from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
+                  lastCommentAt: sql<
+                    string | null
+                  >`(select max(c.written_at) from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
                 })
                 .from(threads)
                 .where(
@@ -137,30 +160,47 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                     eq(threads.workspaceId, workspaceId),
                     ...(filter.status === undefined
                       ? []
-                      : [filter.status === "ended" ? isNull(threads.nextReadAt) : isNotNull(threads.nextReadAt)]),
-                    ...(filter.socialAccountId === undefined ? [] : [eq(threads.socialAccountId, filter.socialAccountId)]),
-                    ...(filter.threadId === undefined ? [] : [eq(threads.threadId, filter.threadId)]),
-                    ...(filter.waiting === undefined ? [] : [filter.waiting ? sql`${unansweredCount} > 0` : sql`${unansweredCount} = 0`]),
+                      : [
+                          filter.status === "ended"
+                            ? isNull(threads.nextReadAt)
+                            : isNotNull(threads.nextReadAt),
+                        ]),
+                    ...(filter.socialAccountId === undefined
+                      ? []
+                      : [eq(threads.socialAccountId, filter.socialAccountId)]),
+                    ...(filter.threadId === undefined
+                      ? []
+                      : [eq(threads.threadId, filter.threadId)]),
+                    ...(filter.waiting === undefined
+                      ? []
+                      : [
+                          filter.waiting
+                            ? sql`${unansweredCount} > 0`
+                            : sql`${unansweredCount} = 0`,
+                        ]),
                     ...afterPage(threads.publishedAt, threads.threadId, page.after),
                   ),
                 )
                 .orderBy(desc(threads.publishedAt), desc(threads.threadId))
                 .limit(page.take + 1),
             );
-            const listed = rows.map(({ thread, comments: count, unanswered, lastCommentAt }): ThreadRow => {
-              const due = dueOf(thread);
-              return {
-                threadId: due.threadId,
-                socialAccountId: due.socialAccountId,
-                platform: due.platform,
-                postId: due.postId,
-                publishedAt: due.publishedAt,
-                status: due.nextReadAt === null ? "ended" : "reading",
-                comments: count,
-                unanswered,
-                lastCommentAt: lastCommentAt === null ? null : DateTime.makeUnsafe(new Date(lastCommentAt)),
-              };
-            });
+            const listed = rows.map(
+              ({ thread, comments: count, unanswered, lastCommentAt }): ThreadRow => {
+                const due = dueOf(thread);
+                return {
+                  threadId: due.threadId,
+                  socialAccountId: due.socialAccountId,
+                  platform: due.platform,
+                  postId: due.postId,
+                  publishedAt: due.publishedAt,
+                  status: due.nextReadAt === null ? "ended" : "reading",
+                  comments: count,
+                  unanswered,
+                  lastCommentAt:
+                    lastCommentAt === null ? null : DateTime.makeUnsafe(new Date(lastCommentAt)),
+                };
+              },
+            );
             return pageOf(listed, page.take, (row) => ({ at: row.publishedAt, id: row.threadId }));
           }),
       };
@@ -238,19 +278,32 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             );
           }),
         retract: (threadId, at) =>
-          run(db.delete(comments).where(and(eq(comments.threadId, threadId), eq(comments.receivedAt, dateOf(at))))).pipe(
-            Effect.asVoid,
-          ),
+          run(
+            db
+              .delete(comments)
+              .where(and(eq(comments.threadId, threadId), eq(comments.receivedAt, dateOf(at)))),
+          ).pipe(Effect.asVoid),
         facts: (ids) =>
           ids.length === 0
             ? Effect.succeed([])
-            : run(db.select().from(comments).where(inArray(comments.commentId, [...ids]))).pipe(Effect.map((rows) => rows.map(factOf))),
+            : run(
+                db
+                  .select()
+                  .from(comments)
+                  .where(inArray(comments.commentId, [...ids])),
+              ).pipe(Effect.map((rows) => rows.map(factOf))),
         expire: (threadId, at) =>
           run(
             db
               .update(comments)
               .set({ ...forgotten, expiredAt: dateOf(at) })
-              .where(and(eq(comments.threadId, threadId), eq(comments.shown, true), isNull(comments.expiredAt))),
+              .where(
+                and(
+                  eq(comments.threadId, threadId),
+                  eq(comments.shown, true),
+                  isNull(comments.expiredAt),
+                ),
+              ),
           ).pipe(Effect.asVoid),
         forgetSocialAccount: (socialAccountId, boundsKeeping) =>
           boundsKeeping
@@ -258,7 +311,9 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 db
                   .update(comments)
                   .set({ ...forgotten, shown: false, expiredAt: null })
-                  .where(and(eq(comments.socialAccountId, socialAccountId), eq(comments.shown, true))),
+                  .where(
+                    and(eq(comments.socialAccountId, socialAccountId), eq(comments.shown, true)),
+                  ),
               ).pipe(Effect.asVoid)
             : Effect.void,
         removeThread: (threadId) =>
@@ -266,7 +321,15 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             yield* run(
               db
                 .delete(commentMarks)
-                .where(inArray(commentMarks.commentId, db.select({ id: comments.commentId }).from(comments).where(eq(comments.threadId, threadId)))),
+                .where(
+                  inArray(
+                    commentMarks.commentId,
+                    db
+                      .select({ id: comments.commentId })
+                      .from(comments)
+                      .where(eq(comments.threadId, threadId)),
+                  ),
+                ),
             );
             yield* run(db.delete(comments).where(eq(comments.threadId, threadId)));
           }),
@@ -276,7 +339,13 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
               db
                 .delete(commentMarks)
                 .where(
-                  inArray(commentMarks.commentId, db.select({ id: comments.commentId }).from(comments).where(eq(comments.workspaceId, workspaceId))),
+                  inArray(
+                    commentMarks.commentId,
+                    db
+                      .select({ id: comments.commentId })
+                      .from(comments)
+                      .where(eq(comments.workspaceId, workspaceId)),
+                  ),
                 ),
             );
             yield* run(db.delete(comments).where(eq(comments.workspaceId, workspaceId)));
@@ -347,10 +416,17 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
         write: (read) =>
           Effect.gen(function* () {
             const keptSince = DateTime.toEpochMillis(read.at) - Duration.toMillis(reviewsKeptFor);
-            const kept = read.reviews.filter((review) => DateTime.toEpochMillis(review.updatedAt) >= keptSince);
+            const kept = read.reviews.filter(
+              (review) => DateTime.toEpochMillis(review.updatedAt) >= keptSince,
+            );
             for (const review of kept) {
               const values = { ...review, updatedAt: dateOf(review.updatedAt) };
-              yield* run(db.insert(reviews).values(values).onConflictDoUpdate({ target: reviews.reviewId, set: values }));
+              yield* run(
+                db
+                  .insert(reviews)
+                  .values(values)
+                  .onConflictDoUpdate({ target: reviews.reviewId, set: values }),
+              );
             }
             if (!read.complete) return;
             const seen = kept.map((review) => review.reviewId as string);
@@ -358,7 +434,10 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
               db
                 .delete(reviews)
                 .where(
-                  and(eq(reviews.socialAccountId, read.socialAccountId), ...(seen.length === 0 ? [] : [notInArray(reviews.reviewId, seen)])),
+                  and(
+                    eq(reviews.socialAccountId, read.socialAccountId),
+                    ...(seen.length === 0 ? [] : [notInArray(reviews.reviewId, seen)]),
+                  ),
                 ),
             );
           }),
@@ -368,19 +447,36 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           ),
         purge: (now) =>
           run(
-            db.delete(reviews).where(lt(reviews.updatedAt, new Date(DateTime.toEpochMillis(now) - Duration.toMillis(reviewsKeptFor)))),
+            db
+              .delete(reviews)
+              .where(
+                lt(
+                  reviews.updatedAt,
+                  new Date(DateTime.toEpochMillis(now) - Duration.toMillis(reviewsKeptFor)),
+                ),
+              ),
           ).pipe(Effect.asVoid),
         forgetSocialAccount: (socialAccountId) =>
           Effect.gen(function* () {
             yield* run(db.delete(reviews).where(eq(reviews.socialAccountId, socialAccountId)));
-            yield* run(db.delete(reviewDoubts).where(eq(reviewDoubts.socialAccountId, socialAccountId)));
+            yield* run(
+              db.delete(reviewDoubts).where(eq(reviewDoubts.socialAccountId, socialAccountId)),
+            );
           }),
         removeWorkspace: (workspaceId) =>
           Effect.gen(function* () {
             yield* run(
               db
                 .delete(reviewDoubts)
-                .where(inArray(reviewDoubts.reviewId, db.select({ id: reviews.reviewId }).from(reviews).where(eq(reviews.workspaceId, workspaceId)))),
+                .where(
+                  inArray(
+                    reviewDoubts.reviewId,
+                    db
+                      .select({ id: reviews.reviewId })
+                      .from(reviews)
+                      .where(eq(reviews.workspaceId, workspaceId)),
+                  ),
+                ),
             );
             yield* run(db.delete(reviews).where(eq(reviews.workspaceId, workspaceId)));
           }),
@@ -391,13 +487,18 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
               .values({ ...doubt, since: dateOf(doubt.since) })
               .onConflictDoNothing({ target: reviewDoubts.replyId }),
           ).pipe(Effect.asVoid),
-        settle: (replyId) => run(db.delete(reviewDoubts).where(eq(reviewDoubts.replyId, replyId))).pipe(Effect.asVoid),
+        settle: (replyId) =>
+          run(db.delete(reviewDoubts).where(eq(reviewDoubts.replyId, replyId))).pipe(Effect.asVoid),
         doubts: (socialAccountId) =>
-          run(db.select().from(reviewDoubts).where(eq(reviewDoubts.socialAccountId, socialAccountId))).pipe(
+          run(
+            db.select().from(reviewDoubts).where(eq(reviewDoubts.socialAccountId, socialAccountId)),
+          ).pipe(
             Effect.map((rows) => rows.map((row) => ({ ...row, since: utcOf(row.since) }) as never)),
           ),
         withdrawn: (reviewId) =>
-          run(db.update(reviews).set({ locationReply: null }).where(eq(reviews.reviewId, reviewId))).pipe(Effect.asVoid),
+          run(
+            db.update(reviews).set({ locationReply: null }).where(eq(reviews.reviewId, reviewId)),
+          ).pipe(Effect.asVoid),
         page: (workspaceId, filter, page) =>
           run(
             db
@@ -406,14 +507,23 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
               .where(
                 and(
                   eq(reviews.workspaceId, workspaceId),
-                  ...(filter.socialAccountId === undefined ? [] : [eq(reviews.socialAccountId, filter.socialAccountId)]),
+                  ...(filter.socialAccountId === undefined
+                    ? []
+                    : [eq(reviews.socialAccountId, filter.socialAccountId)]),
                   ...(filter.reviewId === undefined ? [] : [eq(reviews.reviewId, filter.reviewId)]),
                   ...afterPage(reviews.updatedAt, reviews.reviewId, page.after),
                 ),
               )
               .orderBy(desc(reviews.updatedAt), desc(reviews.reviewId))
               .limit(page.take + 1),
-          ).pipe(Effect.map((rows) => pageOf(rows.map(reviewOf), page.take, (row) => ({ at: row.updatedAt, id: row.reviewId })))),
+          ).pipe(
+            Effect.map((rows) =>
+              pageOf(rows.map(reviewOf), page.take, (row) => ({
+                at: row.updatedAt,
+                id: row.reviewId,
+              })),
+            ),
+          ),
       };
     }),
   );
@@ -434,7 +544,9 @@ const conversationOf = (row: typeof conversations.$inferSelect) =>
   }) as ConversationFact;
 
 /** The `ConversationStore` on `inbox.conversations` and `inbox.messages`. */
-export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+export const DrizzleConversationStore = <E, R>(
+  url: Effect.Effect<Redacted.Redacted<string>, E, R>,
+) =>
   Layer.effect(
     ConversationStore,
     Effect.gen(function* () {
@@ -443,35 +555,62 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
         conversationIds.length === 0
           ? Effect.void
           : Effect.gen(function* () {
-              yield* run(db.delete(messages).where(inArray(messages.conversationId, [...conversationIds])));
-              yield* run(db.delete(conversations).where(inArray(conversations.conversationId, [...conversationIds])));
+              yield* run(
+                db.delete(messages).where(inArray(messages.conversationId, [...conversationIds])),
+              );
+              yield* run(
+                db
+                  .delete(conversations)
+                  .where(inArray(conversations.conversationId, [...conversationIds])),
+              );
             });
       const latest = (conversationId: string, fromOthers: boolean) =>
         run(
           db
             .select({ at: sql<string | null>`max(${messages.sentAt})` })
             .from(messages)
-            .where(and(eq(messages.conversationId, conversationId), ...(fromOthers ? [eq(messages.fromSocialAccount, false)] : []))),
-        ).pipe(Effect.map((rows) => (rows[0]?.at == null ? null : DateTime.makeUnsafe(new Date(rows[0].at)))));
+            .where(
+              and(
+                eq(messages.conversationId, conversationId),
+                ...(fromOthers ? [eq(messages.fromSocialAccount, false)] : []),
+              ),
+            ),
+        ).pipe(
+          Effect.map((rows) =>
+            rows[0]?.at == null ? null : DateTime.makeUnsafe(new Date(rows[0].at)),
+          ),
+        );
       return {
         write: (read) =>
           Effect.gen(function* () {
-            const keptSince = DateTime.toEpochMillis(read.at) - Duration.toMillis(conversationsKeptFor);
+            const keptSince =
+              DateTime.toEpochMillis(read.at) - Duration.toMillis(conversationsKeptFor);
             const received: Array<ConversationId> = [];
             const listed: Array<string> = [];
             for (const { conversation, complete, messages: read_, deleted } of read.conversations) {
               const id = conversation.conversationId;
               listed.push(id);
-              const before = yield* run(db.select().from(conversations).where(eq(conversations.conversationId, id)));
-              const held = new Set(
-                (yield* run(db.select({ id: messages.platformMessageId }).from(messages).where(eq(messages.conversationId, id)))).map(
-                  (row) => row.id,
-                ),
+              const before = yield* run(
+                db.select().from(conversations).where(eq(conversations.conversationId, id)),
               );
-              const kept = read_.filter((message) => DateTime.toEpochMillis(message.sentAt) >= keptSince);
+              const held = new Set(
+                (yield* run(
+                  db
+                    .select({ id: messages.platformMessageId })
+                    .from(messages)
+                    .where(eq(messages.conversationId, id)),
+                )).map((row) => row.id),
+              );
+              const kept = read_.filter(
+                (message) => DateTime.toEpochMillis(message.sentAt) >= keptSince,
+              );
               let fresh = false;
               for (const message of kept) {
-                if (!held.has(message.platformMessageId) && !message.fromSocialAccount && DateTime.toEpochMillis(message.sentAt) >= DateTime.toEpochMillis(read.since)) {
+                if (
+                  !held.has(message.platformMessageId) &&
+                  !message.fromSocialAccount &&
+                  DateTime.toEpochMillis(message.sentAt) >= DateTime.toEpochMillis(read.since)
+                ) {
                   fresh = true;
                 }
                 const values = { ...message, conversationId: id, sentAt: dateOf(message.sentAt) };
@@ -479,19 +618,38 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
                   db
                     .insert(messages)
                     .values(values)
-                    .onConflictDoUpdate({ target: [messages.conversationId, messages.platformMessageId], set: values }),
+                    .onConflictDoUpdate({
+                      target: [messages.conversationId, messages.platformMessageId],
+                      set: values,
+                    }),
                 );
               }
               if (fresh) received.push(id);
               if (deleted.length > 0) {
-                yield* run(db.delete(messages).where(and(eq(messages.conversationId, id), inArray(messages.platformMessageId, [...deleted]))));
+                yield* run(
+                  db
+                    .delete(messages)
+                    .where(
+                      and(
+                        eq(messages.conversationId, id),
+                        inArray(messages.platformMessageId, [...deleted]),
+                      ),
+                    ),
+                );
               }
               if (complete) {
                 const seen = kept.map((message) => message.platformMessageId);
                 yield* run(
                   db
                     .delete(messages)
-                    .where(and(eq(messages.conversationId, id), ...(seen.length === 0 ? [] : [notInArray(messages.platformMessageId, seen)]))),
+                    .where(
+                      and(
+                        eq(messages.conversationId, id),
+                        ...(seen.length === 0
+                          ? []
+                          : [notInArray(messages.platformMessageId, seen)]),
+                      ),
+                    ),
                 );
               }
               const last = yield* latest(id, false);
@@ -499,24 +657,44 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
               const fromOthers = yield* latest(id, true);
               const values = {
                 ...conversation,
-                lastMessageAt: last !== null ? dateOf(last) : (before[0]?.lastMessageAt ?? dateOf(read.at)),
-                lastFromOthersAt: fromOthers !== null ? dateOf(fromOthers) : (before[0]?.lastFromOthersAt ?? null),
+                lastMessageAt:
+                  last !== null ? dateOf(last) : (before[0]?.lastMessageAt ?? dateOf(read.at)),
+                lastFromOthersAt:
+                  fromOthers !== null ? dateOf(fromOthers) : (before[0]?.lastFromOthersAt ?? null),
                 unlistedAt: null,
               };
-              yield* run(db.insert(conversations).values(values).onConflictDoUpdate({ target: conversations.conversationId, set: values }));
+              yield* run(
+                db
+                  .insert(conversations)
+                  .values(values)
+                  .onConflictDoUpdate({ target: conversations.conversationId, set: values }),
+              );
             }
             if (read.listedWhole && read.conversations.length > 0) {
               const missed = yield* run(
                 db
-                  .select({ id: conversations.conversationId, unlistedAt: conversations.unlistedAt })
+                  .select({
+                    id: conversations.conversationId,
+                    unlistedAt: conversations.unlistedAt,
+                  })
                   .from(conversations)
-                  .where(and(eq(conversations.socialAccountId, read.socialAccountId), notInArray(conversations.conversationId, listed))),
+                  .where(
+                    and(
+                      eq(conversations.socialAccountId, read.socialAccountId),
+                      notInArray(conversations.conversationId, listed),
+                    ),
+                  ),
               );
               const twice = missed.filter((row) => row.unlistedAt !== null).map((row) => row.id);
               const once = missed.filter((row) => row.unlistedAt === null).map((row) => row.id);
               yield* drop(twice);
               if (once.length > 0) {
-                yield* run(db.update(conversations).set({ unlistedAt: dateOf(read.at) }).where(inArray(conversations.conversationId, once)));
+                yield* run(
+                  db
+                    .update(conversations)
+                    .set({ unlistedAt: dateOf(read.at) })
+                    .where(inArray(conversations.conversationId, once)),
+                );
               }
             }
             const [last] = yield* run(
@@ -525,19 +703,25 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
                 .from(conversations)
                 .where(eq(conversations.socialAccountId, read.socialAccountId)),
             );
-            return { received, lastMessageAt: last?.at == null ? null : DateTime.makeUnsafe(new Date(last.at)) };
+            return {
+              received,
+              lastMessageAt: last?.at == null ? null : DateTime.makeUnsafe(dateAt(last.at)),
+            };
           }),
         revisions: (socialAccountId) =>
           run(
             db
-              .select({ id: conversations.platformConversationId, revision: conversations.revision })
+              .select({
+                id: conversations.platformConversationId,
+                revision: conversations.revision,
+              })
               .from(conversations)
               .where(eq(conversations.socialAccountId, socialAccountId)),
           ).pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.revision])))),
         facts: (conversationId) =>
-          run(db.select().from(conversations).where(eq(conversations.conversationId, conversationId))).pipe(
-            Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), conversationOf)),
-          ),
+          run(
+            db.select().from(conversations).where(eq(conversations.conversationId, conversationId)),
+          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), conversationOf))),
         takeBack: (socialAccountId, platformMessageIds) =>
           platformMessageIds.length === 0
             ? Effect.void
@@ -549,28 +733,42 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
                       inArray(messages.platformMessageId, [...platformMessageIds]),
                       inArray(
                         messages.conversationId,
-                        db.select({ id: conversations.conversationId }).from(conversations).where(eq(conversations.socialAccountId, socialAccountId)),
+                        db
+                          .select({ id: conversations.conversationId })
+                          .from(conversations)
+                          .where(eq(conversations.socialAccountId, socialAccountId)),
                       ),
                     ),
                   ),
               ).pipe(Effect.asVoid),
         purge: (now) =>
           Effect.gen(function* () {
-            const keptSince = new Date(DateTime.toEpochMillis(now) - Duration.toMillis(conversationsKeptFor));
+            const keptSince = dateAt(
+              DateTime.toEpochMillis(now) - Duration.toMillis(conversationsKeptFor),
+            );
             yield* run(db.delete(messages).where(lt(messages.sentAt, keptSince)));
             const old = yield* run(
-              db.select({ id: conversations.conversationId }).from(conversations).where(lt(conversations.lastMessageAt, keptSince)),
+              db
+                .select({ id: conversations.conversationId })
+                .from(conversations)
+                .where(lt(conversations.lastMessageAt, keptSince)),
             );
             yield* drop(old.map((row) => row.id));
           }),
         forgetSocialAccount: (socialAccountId) =>
-          run(db.select({ id: conversations.conversationId }).from(conversations).where(eq(conversations.socialAccountId, socialAccountId))).pipe(
-            Effect.flatMap((rows) => drop(rows.map((row) => row.id))),
-          ),
+          run(
+            db
+              .select({ id: conversations.conversationId })
+              .from(conversations)
+              .where(eq(conversations.socialAccountId, socialAccountId)),
+          ).pipe(Effect.flatMap((rows) => drop(rows.map((row) => row.id)))),
         removeWorkspace: (workspaceId) =>
-          run(db.select({ id: conversations.conversationId }).from(conversations).where(eq(conversations.workspaceId, workspaceId))).pipe(
-            Effect.flatMap((rows) => drop(rows.map((row) => row.id))),
-          ),
+          run(
+            db
+              .select({ id: conversations.conversationId })
+              .from(conversations)
+              .where(eq(conversations.workspaceId, workspaceId)),
+          ).pipe(Effect.flatMap((rows) => drop(rows.map((row) => row.id)))),
         markRead: (conversationId, at) =>
           run(
             db
@@ -592,9 +790,17 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
                 .where(
                   and(
                     eq(conversations.workspaceId, workspaceId),
-                    ...(filter.socialAccountId === undefined ? [] : [eq(conversations.socialAccountId, filter.socialAccountId)]),
-                    ...(filter.conversationId === undefined ? [] : [eq(conversations.conversationId, filter.conversationId)]),
-                    ...afterPage(conversations.lastMessageAt, conversations.conversationId, page.after),
+                    ...(filter.socialAccountId === undefined
+                      ? []
+                      : [eq(conversations.socialAccountId, filter.socialAccountId)]),
+                    ...(filter.conversationId === undefined
+                      ? []
+                      : [eq(conversations.conversationId, filter.conversationId)]),
+                    ...afterPage(
+                      conversations.lastMessageAt,
+                      conversations.conversationId,
+                      page.after,
+                    ),
                   ),
                 )
                 .orderBy(desc(conversations.lastMessageAt), desc(conversations.conversationId))
@@ -614,10 +820,14 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
                 readAt,
                 unread:
                   fact.lastFromOthersAt !== null &&
-                  (readAt === null || DateTime.toEpochMillis(readAt) < DateTime.toEpochMillis(fact.lastFromOthersAt)),
+                  (readAt === null ||
+                    DateTime.toEpochMillis(readAt) < DateTime.toEpochMillis(fact.lastFromOthersAt)),
               };
             });
-            return pageOf(listed, page.take, (row) => ({ at: row.lastMessageAt, id: row.conversationId }));
+            return pageOf(listed, page.take, (row) => ({
+              at: row.lastMessageAt,
+              id: row.conversationId,
+            }));
           }),
         messages: (conversationId, page) =>
           Effect.gen(function* () {
@@ -625,21 +835,27 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
               db
                 .select()
                 .from(messages)
-                .where(and(eq(messages.conversationId, conversationId), ...afterPage(messages.sentAt, messages.platformMessageId, page.after)))
+                .where(
+                  and(
+                    eq(messages.conversationId, conversationId),
+                    ...afterPage(messages.sentAt, messages.platformMessageId, page.after),
+                  ),
+                )
                 .orderBy(desc(messages.sentAt), desc(messages.platformMessageId))
                 .limit(page.take + 1),
             );
-            const listed = rows.map(
-              (row): MessageRow => ({
-                platformMessageId: row.platformMessageId,
-                fromSocialAccount: row.fromSocialAccount,
-                senderId: row.senderId,
-                text: row.text,
-                sentAt: utcOf(row.sentAt),
-                files: row.files,
-              }),
-            );
-            return pageOf(listed, page.take, (row) => ({ at: row.sentAt, id: row.platformMessageId }));
+            const listed = rows.map((row): MessageRow => ({
+              platformMessageId: row.platformMessageId,
+              fromSocialAccount: row.fromSocialAccount,
+              senderId: row.senderId,
+              text: row.text,
+              sentAt: utcOf(row.sentAt),
+              files: row.files,
+            }));
+            return pageOf(listed, page.take, (row) => ({
+              at: row.sentAt,
+              id: row.platformMessageId,
+            }));
           }),
       };
     }),
@@ -654,19 +870,42 @@ export const DrizzleMailboxIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
       return {
         put: (row) => {
           const values = { ...row, since: dateOf(row.since), nextReadAt: dateOf(row.nextReadAt) };
-          return run(db.insert(mailboxes).values(values).onConflictDoUpdate({ target: mailboxes.socialAccountId, set: values })).pipe(
-            Effect.asVoid,
-          );
+          return run(
+            db
+              .insert(mailboxes)
+              .values(values)
+              .onConflictDoUpdate({ target: mailboxes.socialAccountId, set: values }),
+          ).pipe(Effect.asVoid);
         },
         reschedule: (socialAccountId, nextReadAt) =>
-          run(db.update(mailboxes).set({ nextReadAt: dateOf(nextReadAt) }).where(eq(mailboxes.socialAccountId, socialAccountId))).pipe(
+          run(
+            db
+              .update(mailboxes)
+              .set({ nextReadAt: dateOf(nextReadAt) })
+              .where(eq(mailboxes.socialAccountId, socialAccountId)),
+          ).pipe(Effect.asVoid),
+        remove: (socialAccountId) =>
+          run(db.delete(mailboxes).where(eq(mailboxes.socialAccountId, socialAccountId))).pipe(
             Effect.asVoid,
           ),
-        remove: (socialAccountId) => run(db.delete(mailboxes).where(eq(mailboxes.socialAccountId, socialAccountId))).pipe(Effect.asVoid),
         due: (before, limit) =>
-          run(db.select().from(mailboxes).where(lte(mailboxes.nextReadAt, dateOf(before))).orderBy(mailboxes.nextReadAt).limit(limit)).pipe(
+          run(
+            db
+              .select()
+              .from(mailboxes)
+              .where(lte(mailboxes.nextReadAt, dateOf(before)))
+              .orderBy(mailboxes.nextReadAt)
+              .limit(limit),
+          ).pipe(
             Effect.map((rows) =>
-              rows.map((row) => ({ ...row, since: utcOf(row.since), nextReadAt: utcOf(row.nextReadAt) }) as MailboxRow),
+              rows.map(
+                (row) =>
+                  ({
+                    ...row,
+                    since: utcOf(row.since),
+                    nextReadAt: utcOf(row.nextReadAt),
+                  }) as MailboxRow,
+              ),
             ),
           ),
       };
@@ -683,7 +922,13 @@ export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
         record: (row) => {
           const values = { ...row, at: dateOf(row.at) };
           return run(
-            db.insert(matches).values(values).onConflictDoUpdate({ target: [matches.automationId, matches.commentId], set: values }),
+            db
+              .insert(matches)
+              .values(values)
+              .onConflictDoUpdate({
+                target: [matches.automationId, matches.commentId],
+                set: values,
+              }),
           ).pipe(Effect.asVoid);
         },
         latest: (automationId, limit) =>
@@ -694,8 +939,11 @@ export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
               .where(eq(matches.automationId, automationId))
               .orderBy(desc(matches.at), desc(matches.commentId))
               .limit(limit),
-          ).pipe(Effect.map((rows) => rows.map((row) => ({ ...row, at: utcOf(row.at) }) as MatchRow))),
-        remove: (automationId) => run(db.delete(matches).where(eq(matches.automationId, automationId))).pipe(Effect.asVoid),
+          ).pipe(
+            Effect.map((rows) => rows.map((row) => ({ ...row, at: utcOf(row.at) }) as MatchRow)),
+          ),
+        remove: (automationId) =>
+          run(db.delete(matches).where(eq(matches.automationId, automationId))).pipe(Effect.asVoid),
       };
     }),
   );
@@ -716,10 +964,15 @@ export const DrizzleReviewLocations = <E, R>(url: Effect.Effect<Redacted.Redacte
           ).pipe(Effect.asVoid),
         reschedule: (socialAccountId, nextReadAt) =>
           run(
-            db.update(reviewLocations).set({ nextReadAt: dateOf(nextReadAt) }).where(eq(reviewLocations.socialAccountId, socialAccountId)),
+            db
+              .update(reviewLocations)
+              .set({ nextReadAt: dateOf(nextReadAt) })
+              .where(eq(reviewLocations.socialAccountId, socialAccountId)),
           ).pipe(Effect.asVoid),
         forget: (socialAccountId) =>
-          run(db.delete(reviewLocations).where(eq(reviewLocations.socialAccountId, socialAccountId))).pipe(Effect.asVoid),
+          run(
+            db.delete(reviewLocations).where(eq(reviewLocations.socialAccountId, socialAccountId)),
+          ).pipe(Effect.asVoid),
         due: (before, limit) =>
           run(
             db
@@ -728,7 +981,11 @@ export const DrizzleReviewLocations = <E, R>(url: Effect.Effect<Redacted.Redacte
               .where(lte(reviewLocations.nextReadAt, dateOf(before)))
               .orderBy(reviewLocations.nextReadAt)
               .limit(limit),
-          ).pipe(Effect.map((rows) => rows.map((row) => ({ ...row, nextReadAt: utcOf(row.nextReadAt) }) as never))),
+          ).pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ ...row, nextReadAt: utcOf(row.nextReadAt) }) as never),
+            ),
+          ),
       };
     }),
   );

@@ -1,11 +1,11 @@
 import type * as Domain from "@alchemy.run/domain";
-import type { UserId } from "peal-domain-shared/User.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import type { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Kind } from "../Notice/Kind.ts";
 import { NoticeId } from "../Notice/Notice.id.ts";
 
@@ -34,7 +34,8 @@ export interface PageEnd {
   readonly noticeId: string;
 }
 
-export const cursorOf = (row: Row): string => `${DateTime.toEpochMillis(row.issuedAt)}.${row.noticeId}`;
+export const cursorOf = (row: Row): string =>
+  `${DateTime.toEpochMillis(row.issuedAt)}.${row.noticeId}`;
 
 /** Where the next page starts; undefined for a string that is no cursor of this list. */
 export const parseCursor = (cursor: string): PageEnd | undefined => {
@@ -112,7 +113,9 @@ export const memoryNoticeIndex = () => {
   return Layer.succeed(NoticeIndex, {
     issue: (issued) =>
       Effect.sync(() => {
-        for (const notice of issued) if (!notices.has(notice.noticeId)) notices.set(notice.noticeId, { ...notice, resolved: false });
+        for (const notice of issued)
+          if (!notices.has(notice.noticeId))
+            notices.set(notice.noticeId, { ...notice, resolved: false });
       }),
     address: (noticeId, userIds) =>
       Effect.sync(() => {
@@ -135,7 +138,11 @@ export const memoryNoticeIndex = () => {
       Effect.sync(() => {
         for (const reader of readers.values()) {
           const notice = notices.get(reader.noticeId);
-          if (reader.userId === userId && notice !== undefined && DateTime.isLessThanOrEqualTo(notice.issuedAt, upTo)) {
+          if (
+            reader.userId === userId &&
+            notice !== undefined &&
+            DateTime.isLessThanOrEqualTo(notice.issuedAt, upTo)
+          ) {
             reader.read = true;
           }
         }
@@ -161,12 +168,17 @@ export const memoryNoticeIndex = () => {
           });
         const entries = rows.slice(0, page.take);
         const last = entries[entries.length - 1];
-        return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+        return {
+          entries,
+          cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
       }),
     unread: (userId) => Effect.sync(() => rowsOf(userId).filter((row) => !row.read).length),
     ofWorkspace: (workspaceId) =>
       Effect.sync(() =>
-        [...notices.values()].filter((notice) => notice.workspaceId === workspaceId).map((notice) => notice.noticeId),
+        [...notices.values()]
+          .filter((notice) => notice.workspaceId === workspaceId)
+          .map((notice) => notice.noticeId),
       ),
   });
 };

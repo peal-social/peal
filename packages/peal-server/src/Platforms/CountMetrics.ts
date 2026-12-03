@@ -3,8 +3,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { PutOff, type PostFound } from "peal-domain-analytics/Reader.external";
 import type { MetricsAdapter } from "../Analytics/MetricsAdapters.ts";
-import type { PlatformAdapter, ReadRefusal } from "./Adapter.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
+import type { PlatformAdapter, ReadRefusal } from "./Adapter.ts";
 import { blueskyAdapter } from "./Bluesky/BlueskyAdapter.ts";
 import { blueskySettings } from "./Bluesky/BlueskySettings.ts";
 import { mastodonAdapter } from "./Mastodon/MastodonAdapter.ts";
@@ -21,7 +21,7 @@ import type { TokenRefused } from "./Refusal/TokenRefused.ts";
 // which the gate renews on, and marks the account only after a renewal.
 
 const putOff = (refusal: ReadRefusal): Effect.Effect<never, PutOff | TokenRefused> =>
-  refusal._tag === "TokenRefused" ? Effect.fail(refusal) : Effect.fail(new PutOff());
+  refusal._tag === "TokenRefused" ? Effect.fail(refusal) : Effect.fail(PutOff.make());
 
 /** The metrics reader over an adapter that reads counts; none for one that does not. */
 export const metricsOf = (adapter: PlatformAdapter): MetricsAdapter | undefined => {
@@ -30,14 +30,13 @@ export const metricsOf = (adapter: PlatformAdapter): MetricsAdapter | undefined 
   return {
     post: ({ socialAccountId, secret, platformPostId }) =>
       postCounts({ socialAccountId, secret }, platformPostId).pipe(
-        Effect.map(
-          (read): PostFound =>
-            read._tag === "Missing"
-              ? { _tag: "Missing" }
-              : {
-                  _tag: "Counted",
-                  metrics: { ...read.counts, clicks: null, reach: null, saves: null },
-                },
+        Effect.map((read): PostFound =>
+          read._tag === "Missing"
+            ? { _tag: "Missing" }
+            : {
+                _tag: "Counted",
+                metrics: { ...read.counts, clicks: null, reach: null, saves: null },
+              },
         ),
         Effect.catch(putOff),
       ),
@@ -55,15 +54,20 @@ export const metricsOf = (adapter: PlatformAdapter): MetricsAdapter | undefined 
  */
 export const NoFiles = Layer.succeed(MediaFiles, {
   hold: () => Effect.void,
-  deliver: () => Effect.fail(new MediaRefused({ code: "mediaUnavailable" })),
-  bytes: () => Effect.fail(new MediaRefused({ code: "mediaUnavailable" })),
-  slice: () => Effect.fail(new MediaRefused({ code: "mediaUnavailable" })),
+  deliver: () => Effect.fail(MediaRefused.make({ code: "mediaUnavailable" })),
+  bytes: () => Effect.fail(MediaRefused.make({ code: "mediaUnavailable" })),
+  slice: () => Effect.fail(MediaRefused.make({ code: "mediaUnavailable" })),
 });
 
 /** Bluesky's entry in the real metrics registry, over its adapter's reads. */
 export const blueskyMetricsEntry = blueskySettings.pipe(
   Effect.flatMap(blueskyAdapter),
-  Effect.map((adapter) => Option.match(Option.fromUndefinedOr(metricsOf(adapter)), { onNone: () => ({}), onSome: (reader) => ({ bluesky: reader }) })),
+  Effect.map((adapter) =>
+    Option.match(Option.fromUndefinedOr(metricsOf(adapter)), {
+      onNone: () => ({}),
+      onSome: (reader) => ({ bluesky: reader }),
+    }),
+  ),
   Effect.provide(NoFiles),
   Effect.orDie,
 );
@@ -71,7 +75,12 @@ export const blueskyMetricsEntry = blueskySettings.pipe(
 /** Mastodon's entry in the real metrics registry, over its adapter's reads (the apps' store is never asked). */
 export const mastodonMetricsEntry = publicUrlConfig.pipe(
   Effect.flatMap((website) => mastodonAdapter({ website })),
-  Effect.map((adapter) => Option.match(Option.fromUndefinedOr(metricsOf(adapter)), { onNone: () => ({}), onSome: (reader) => ({ mastodon: reader }) })),
+  Effect.map((adapter) =>
+    Option.match(Option.fromUndefinedOr(metricsOf(adapter)), {
+      onNone: () => ({}),
+      onSome: (reader) => ({ mastodon: reader }),
+    }),
+  ),
   Effect.provide(Layer.merge(NoFiles, MemoryMastodonApps)),
   Effect.orDie,
 );

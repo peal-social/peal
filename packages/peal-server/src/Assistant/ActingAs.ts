@@ -18,9 +18,11 @@ const actingHeader = "peal-acting-as";
 const decodeActor = Schema.decodeUnknownOption(Schema.fromJsonString(Actor));
 
 /** The headers of a call made as `actor`. */
-export const actingAs = (actor: Actor): Readonly<Record<string, string>> => ({
-  [actingHeader]: JSON.stringify(Schema.encodeSync(Actor)(actor)),
-});
+export const actingAs = (actor: Actor): Effect.Effect<Readonly<Record<string, string>>> =>
+  Schema.encodeEffect(Actor)(actor).pipe(
+    Effect.map((encoded) => ({ [actingHeader]: JSON.stringify(encoded) })),
+    Effect.orDie,
+  );
 
 /**
  * A `Session` that trusts the actor a call names in {@link actingAs}'s

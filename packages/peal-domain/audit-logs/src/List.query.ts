@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { memberWith } from "peal-domain-shared/Permission";
-import { Session } from "peal-domain-shared/Session.middleware";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { memberWith } from "peal-domain-shared/Permission";
+import { Session } from "peal-domain-shared/Session.middleware";
 import { EntryIndex, EntryRow, parseCursor } from "./EntryIndex.ts";
 import { EntryLedger } from "./EntryLedger.projection.ts";
 import { retentionDays } from "./Retention.ts";
@@ -21,7 +21,10 @@ export const maxActionFilterLength = 200;
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description: "The cursor is not one this list gave. Start again from the first page.",
+  },
 ) {}
 
 /** The caller's workspace's audit logs, newest first. */
@@ -52,10 +55,13 @@ export const ListLive = List.toLayer(
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith("audit-logs:read");
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* index.page(
         actor.workspaceId,
-        { actorId: Option.fromUndefinedOr(input.actor), action: Option.fromUndefinedOr(input.action) },
+        {
+          actorId: Option.fromUndefinedOr(input.actor),
+          action: Option.fromUndefinedOr(input.action),
+        },
         { after, take: page.take },
       );
     });

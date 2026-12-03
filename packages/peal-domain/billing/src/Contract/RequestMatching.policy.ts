@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { Customer } from "../Customer/Customer.aggregate.ts";
 import { entitles } from "../Customer/Subscription.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
@@ -11,7 +12,6 @@ import { LeaveToStaff } from "./LeaveToStaff.command.ts";
 import { RequestReceived } from "./RequestReceived.event.ts";
 import { confirmationLifetime } from "./Rules.ts";
 import { SealedIdentity } from "./Sender.ts";
-import * as Option from "effect/Option";
 
 /**
  * Whenever a request comes from the form, look for the contract its sender
@@ -23,7 +23,10 @@ import * as Option from "effect/Option";
 export class RequestMatching extends Domain.Policy(
   "RequestMatching",
   { from: ContractRequest, on: [RequestReceived] },
-  { description: "Matches a request from the form to the contracts its address manages, or leaves it to staff." },
+  {
+    description:
+      "Matches a request from the form to the contracts its address manages, or leaves it to staff.",
+  },
 ) {}
 
 export const RequestMatchingLive = RequestMatching.toLayer(
@@ -38,7 +41,7 @@ export const RequestMatchingLive = RequestMatching.toLayer(
       const identity = yield* vault.open(SealedIdentity, event.sender.identity).pipe(Effect.orDie);
       // Forgotten already: no address left to look for.
       if (Option.isNone(identity)) {
-        yield* requests.send(new LeaveToStaff({ requestId: source.id, why: "unmatched" }));
+        yield* requests.send(LeaveToStaff.make({ requestId: source.id, why: "unmatched" }));
         return;
       }
       const { workspaceIds } = yield* holders.managedBy({ email: identity.value.email });
@@ -53,8 +56,11 @@ export const RequestMatchingLive = RequestMatching.toLayer(
       );
       yield* requests.send(
         held.some(Boolean)
-          ? new AwaitConfirmation({ requestId: source.id, until: DateTime.addDuration(event.receivedAt, confirmationLifetime) })
-          : new LeaveToStaff({ requestId: source.id, why: "unmatched" }),
+          ? AwaitConfirmation.make({
+              requestId: source.id,
+              until: DateTime.addDuration(event.receivedAt, confirmationLifetime),
+            })
+          : LeaveToStaff.make({ requestId: source.id, why: "unmatched" }),
       );
     });
   }),

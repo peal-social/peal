@@ -19,7 +19,9 @@ export const StaffDayRemovalLive = StaffDayRemoval.toLayer(
   Effect.gen(function* () {
     const days = yield* StaffDay;
     return Effect.fn(function* ({ source }) {
-      yield* days.rewrite(source, new DropStaffDay(), { rewriteId: `drop:staff:${source.id}` }).pipe(Effect.orDie);
+      yield* days
+        .rewrite(source, DropStaffDay.make(), { rewriteId: `drop:staff:${source.id}` })
+        .pipe(Effect.orDie);
     });
   }),
 );

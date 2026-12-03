@@ -1,13 +1,20 @@
-import { Count } from "peal-domain-analytics/Metrics";
-import { PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { Count } from "peal-domain-analytics/Metrics";
+import { PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import type { MetricsAdapter } from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { codeOf, isOk, postJson, scopeRefusalCodes, tiktokAnswer, type TikTokSettings } from "./TikTokApi.ts";
+import {
+  codeOf,
+  isOk,
+  postJson,
+  scopeRefusalCodes,
+  tiktokAnswer,
+  type TikTokSettings,
+} from "./TikTokApi.ts";
 import { tiktokSettings } from "./TikTokSettings.ts";
 
 // TikTok's counts, from the old server's `tiktok-metrics.ts` and
@@ -27,17 +34,13 @@ const videoId = /^\d+$/u;
 
 const Videos = tiktokAnswer(
   Schema.Struct({
-    videos: Schema.optionalKey(
-      Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          like_count: Schema.optionalKey(Count),
-          comment_count: Schema.optionalKey(Count),
-          share_count: Schema.optionalKey(Count),
-          view_count: Schema.optionalKey(Count),
-        }),
-      ),
-    ),
+    videos: Schema.Struct({
+      id: Schema.String,
+      like_count: Schema.optionalKey(Count),
+      comment_count: Schema.optionalKey(Count),
+      share_count: Schema.optionalKey(Count),
+      view_count: Schema.optionalKey(Count),
+    }).pipe(Schema.Array, Schema.optionalKey),
   }),
 );
 
@@ -59,9 +62,10 @@ const UserStats = tiktokAnswer(
  */
 const refusedRead = (answer: PlatformAnswer) => {
   const code = codeOf(answer);
-  if (Option.exists(code, (named) => scopeRefusalCodes.has(named))) return new Unreadable({ reason: "paused" });
-  if (Option.contains(code, "access_token_invalid")) return new TokenRefused();
-  return new PutOff();
+  if (Option.exists(code, (named) => scopeRefusalCodes.has(named)))
+    return Unreadable.make({ reason: "paused" });
+  if (Option.contains(code, "access_token_invalid")) return TokenRefused.make();
+  return PutOff.make();
 };
 
 export const tiktokMetrics = (settings: TikTokSettings) =>
@@ -70,7 +74,7 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
     const reader: MetricsAdapter = {
       post: ({ secret, scopes, platformPostId }) =>
         Effect.gen(function* () {
-          if (!scopes.includes(videoListScope)) return yield* new Unreadable({ reason: "paused" });
+          if (!scopes.includes(videoListScope)) return yield* Unreadable.make({ reason: "paused" });
           // Only a public post has an id TikTok shows.
           if (!videoId.test(platformPostId)) return { _tag: "Missing" } as const;
           const answer = yield* postJson(
@@ -80,7 +84,7 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
             "/v2/video/query/",
             { filters: { video_ids: [platformPostId] } },
             { query: { fields: "id,like_count,comment_count,share_count,view_count" } },
-          ).pipe(Effect.mapError(() => new PutOff()));
+          ).pipe(Effect.mapError(() => PutOff.make()));
           if (!isOk(answer)) return yield* refusedRead(answer);
           const read = bodyAs(Videos)(answer);
           if (Option.isNone(read)) return { _tag: "Failed" } as const;
@@ -102,15 +106,27 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
         }),
       socialAccount: ({ secret, scopes }) =>
         Effect.gen(function* () {
-          if (!scopes.includes(statsScope)) return yield* new Unreadable({ reason: "paused" });
+          if (!scopes.includes(statsScope)) return yield* Unreadable.make({ reason: "paused" });
           const url = new URL("/v2/user/info/", settings.api);
-          url.search = new URLSearchParams({ fields: "follower_count,following_count,video_count" }).toString();
+          url.search = new URLSearchParams({
+            fields: "follower_count,following_count,video_count",
+          }).toString();
           const answer = yield* http
-            .send({ url, method: "GET", headers: { accept: "application/json", authorization: `Bearer ${secret.accessToken}` }, body: null })
-            .pipe(Effect.mapError(() => new PutOff()));
+            .send({
+              url,
+              method: "GET",
+              headers: {
+                accept: "application/json",
+                authorization: `Bearer ${secret.accessToken}`,
+              },
+              body: null,
+            })
+            .pipe(Effect.mapError(() => PutOff.make()));
           if (!isOk(answer)) return yield* refusedRead(answer);
-          const user = Option.flatMap(bodyAs(UserStats)(answer), ({ data }) => Option.fromUndefinedOr(data?.user));
-          if (Option.isNone(user)) return yield* new PutOff();
+          const user = Option.flatMap(bodyAs(UserStats)(answer), ({ data }) =>
+            Option.fromUndefinedOr(data?.user),
+          );
+          if (Option.isNone(user)) return yield* PutOff.make();
           return {
             counters: {
               followers: user.value.follower_count ?? null,
@@ -127,7 +143,9 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
 /** TikTok's entry in the real metrics registry: none where TikTok's app is not set. */
 export const tiktokMetricsEntry = tiktokSettings.pipe(
   Effect.flatMap((settings) =>
-    settings === null ? Effect.succeed({}) : Effect.map(tiktokMetrics(settings), (tiktok) => ({ tiktok })),
+    settings === null
+      ? Effect.succeed({})
+      : Effect.map(tiktokMetrics(settings), (tiktok) => ({ tiktok })),
   ),
   Effect.orDie,
 );

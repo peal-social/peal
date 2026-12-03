@@ -28,11 +28,18 @@ export class Account extends Domain.View(
         timeZone: e.timeZone,
         status: e.status,
       }),
-      AccountFactsRecorded: (s, e) => (s._tag === "Connected" ? { ...s, name: e.name, status: e.status } : s),
-      AdAccountDisconnected: (_, e) => ({ _tag: "Disconnected" as const, workspaceId: e.workspaceId }),
+      AccountFactsRecorded: (s, e) =>
+        s._tag === "Connected" ? { ...s, name: e.name, status: e.status } : s,
+      AdAccountDisconnected: (_, e) => ({
+        _tag: "Disconnected" as const,
+        workspaceId: e.workspaceId,
+      }),
     },
   },
-  { description: "An ad account connected to the workspace, as its network last described it. Needs ads:read." },
+  {
+    description:
+      "An ad account connected to the workspace, as its network last described it. Needs ads:read.",
+  },
 ) {}
 
 /** A member of the account's workspace with ads:read; an account not connected is not found. */
@@ -40,7 +47,7 @@ export const AccountLive = Account.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
       if (state === null || state._tag !== "Connected") {
-        return yield* new AdAccountNotFound({ adAccountId: request.key.id });
+        return yield* AdAccountNotFound.make({ adAccountId: request.key.id });
       }
       yield* memberWith(readAds, state.workspaceId);
     }),

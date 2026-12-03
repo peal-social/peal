@@ -6,7 +6,15 @@ import { fromWallClock, type LocalDate, LocalTime } from "./WallClock.ts";
 // From packages/peal-server/src/shared/domain/wall-clock.ts and
 // publishing/domain/queue.ts on main.
 
-export const Weekday = Schema.Literals(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
+export const Weekday = Schema.Literals([
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+]);
 export type Weekday = typeof Weekday.Type;
 
 // DateTime numbers weekdays from Sunday, 0, to Saturday, 6.
@@ -24,14 +32,16 @@ const weekdayNumbers: Readonly<Record<Weekday, number>> = {
 export const WeeklyTime = Schema.Struct({ day: Weekday, time: LocalTime });
 export type WeeklyTime = typeof WeeklyTime.Type;
 
-const midnightUtc = (date: LocalDate): DateTime.Utc => DateTime.makeUnsafe({ ...date, hour: 0, minute: 0 });
+const midnightUtc = (date: LocalDate): DateTime.Utc =>
+  DateTime.makeUnsafe({ ...date, hour: 0, minute: 0 });
 
 const dateOf = (at: DateTime.DateTime): LocalDate => {
   const parts = DateTime.toParts(at);
   return { year: parts.year, month: parts.month, day: parts.day };
 };
 
-export const addDays = (date: LocalDate, days: number): LocalDate => dateOf(DateTime.add(midnightUtc(date), { days }));
+export const addDays = (date: LocalDate, days: number): LocalDate =>
+  dateOf(DateTime.add(midnightUtc(date), { days }));
 
 export const isWeekday = (date: LocalDate, weekday: Weekday): boolean =>
   DateTime.getPartUtc(midnightUtc(date), "weekDay") === weekdayNumbers[weekday];
@@ -67,7 +77,8 @@ export const firstInstant = (
   // more than a day after `until` in UTC ends the search in every zone.
   for (let offset = 0; ; offset += 1) {
     const date = addDays(first, offset);
-    if (DateTime.isGreaterThan(midnightUtc(date), DateTime.add(until, { days: 1 }))) return undefined;
+    if (DateTime.isGreaterThan(midnightUtc(date), DateTime.add(until, { days: 1 })))
+      return undefined;
     for (const { day, time } of byTime) {
       if (!isWeekday(date, day)) continue;
       const at = fromWallClock(date, time, timeZone);

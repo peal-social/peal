@@ -13,6 +13,9 @@ export class RecyclingEnded extends Domain.Event("RecyclingEnded", { reason: End
  */
 export class EndRecycling extends Domain.Command(
   "EndRecycling",
-  { input: { ruleId: RecyclingRuleId, occurrence: Schema.Int, reason: EndReason }, events: [RecyclingEnded] },
+  {
+    input: { ruleId: RecyclingRuleId, occurrence: Schema.Int, reason: EndReason },
+    events: [RecyclingEnded],
+  },
   { description: "Ends a recycling rule whose next occurrence could not be made." },
 ) {}

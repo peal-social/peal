@@ -8,6 +8,12 @@ import { Access } from "./Access.model.ts";
  */
 export class StaffApi extends Domain.Api(
   "access-staff",
-  { model: Access, commands: ["GrantPartner"], views: [], streams: [], queries: ["Oversight", "Belongings"] },
+  {
+    model: Access,
+    commands: ["GrantPartner"],
+    views: [],
+    streams: [],
+    queries: ["Oversight", "Belongings"],
+  },
   { description: "Workspaces and the people in them, as the server's staff read them." },
 ) {}

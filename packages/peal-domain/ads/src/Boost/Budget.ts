@@ -39,7 +39,11 @@ export const calendarDays = (from: DateTime.Utc, to: DateTime.Utc, timeZone: Tim
   Math.max(1, dayNumberOf(to, timeZone) - dayNumberOf(from, timeZone) + 1);
 
 // How many of the run's days fall in each week, Sunday to Saturday.
-const daysByWeek = (from: DateTime.Utc, to: DateTime.Utc, timeZone: TimeZone): ReadonlyArray<number> => {
+const daysByWeek = (
+  from: DateTime.Utc,
+  to: DateTime.Utc,
+  timeZone: TimeZone,
+): ReadonlyArray<number> => {
   const first = dayNumberOf(from, timeZone);
   const last = Math.max(first, dayNumberOf(to, timeZone));
   const weeks = new Map<number, number>();
@@ -58,7 +62,12 @@ const daysByWeek = (from: DateTime.Utc, to: DateTime.Utc, timeZone: TimeZone): R
  * budget for each day it touches there and never more than 7 days' worth,
  * rounded up.
  */
-export const commitmentOf = (budget: Budget, from: DateTime.Utc, to: DateTime.Utc, timeZone: TimeZone): number => {
+export const commitmentOf = (
+  budget: Budget,
+  from: DateTime.Utc,
+  to: DateTime.Utc,
+  timeZone: TimeZone,
+): number => {
   if (budget._tag === "Lifetime") return budget.amount;
   const percent = daysByWeek(from, to, timeZone).reduce(
     (sum, days) => sum + Math.min(days * (100 + dailyOverspendPercent), weeklySpendLimitDays * 100),

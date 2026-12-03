@@ -1,6 +1,6 @@
 import { RuntimeContext } from "alchemy";
-import { InvitationMail } from "peal-domain-access/Invitation/InvitationMail.external";
 import * as Effect from "effect/Effect";
+import { InvitationMail } from "peal-domain-access/Invitation/InvitationMail.external";
 import { AuthHandle } from "./AuthHandle.ts";
 import { localeOf } from "./AuthOptions.ts";
 
@@ -19,8 +19,12 @@ export const InvitationMailLive = InvitationMail.toLayer(
           const auth = yield* handle.auth;
           const instance = yield* auth.auth;
           const context = yield* Effect.promise(() => instance.$context);
-          const inviter = yield* Effect.promise(() => context.internalAdapter.findUserById(invitation.invitedBy));
-          const invitee = yield* Effect.promise(() => context.internalAdapter.findUserByEmail(invitation.email));
+          const inviter = yield* Effect.promise(() =>
+            context.internalAdapter.findUserById(invitation.invitedBy),
+          );
+          const invitee = yield* Effect.promise(() =>
+            context.internalAdapter.findUserByEmail(invitation.email),
+          );
           const locale = localeOf(invitee?.user ?? inviter ?? {});
           yield* auth.send({
             _tag: "Invitation",

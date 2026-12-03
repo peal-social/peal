@@ -33,16 +33,33 @@ export type Attempt = typeof Attempt.Type;
 export const PostAttemptsState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),
   // Each target's social account, as the post last named them.
-  accounts: Schema.Array(Schema.Struct({ targetId: PostTargetId, socialAccountId: SocialAccountId })),
+  accounts: Schema.Array(
+    Schema.Struct({ targetId: PostTargetId, socialAccountId: SocialAccountId }),
+  ),
   attempts: Schema.Array(Attempt),
 });
 export type PostAttemptsState = typeof PostAttemptsState.Type;
 
-const accountsOf = (targets: ReadonlyArray<{ readonly targetId: PostTargetId; readonly socialAccountId: SocialAccountId }>) =>
-  targets.map(({ targetId, socialAccountId }) => ({ targetId, socialAccountId }));
+const accountsOf = (
+  targets: ReadonlyArray<{
+    readonly targetId: PostTargetId;
+    readonly socialAccountId: SocialAccountId;
+  }>,
+) => targets.map(({ targetId, socialAccountId }) => ({ targetId, socialAccountId }));
 
-const same = (attempt: Attempt, e: { readonly targetId: string; readonly round: number; readonly part: number; readonly attempt: number }) =>
-  attempt.targetId === e.targetId && attempt.round === e.round && attempt.part === e.part && attempt.attempt === e.attempt;
+const same = (
+  attempt: Attempt,
+  e: {
+    readonly targetId: string;
+    readonly round: number;
+    readonly part: number;
+    readonly attempt: number;
+  },
+) =>
+  attempt.targetId === e.targetId &&
+  attempt.round === e.round &&
+  attempt.part === e.part &&
+  attempt.attempt === e.attempt;
 
 /**
  * Every call Peal made to a platform for a post, oldest first, every round
@@ -59,7 +76,11 @@ export class PostAttempts extends Domain.View(
     state: PostAttemptsState,
     initial: { workspaceId: null, accounts: [], attempts: [] },
     evolve: {
-      PostCreated: (s, e) => ({ ...s, workspaceId: e.workspaceId, accounts: accountsOf(e.targets) }),
+      PostCreated: (s, e) => ({
+        ...s,
+        workspaceId: e.workspaceId,
+        accounts: accountsOf(e.targets),
+      }),
       PostEdited: (s, e) => ({ ...s, accounts: accountsOf(e.targets) }),
       CallStarted: (s, e, { at }) =>
         s.attempts.some((attempt) => same(attempt, e))
@@ -70,7 +91,9 @@ export class PostAttempts extends Domain.View(
                 ...s.attempts,
                 {
                   targetId: e.targetId,
-                  socialAccountId: s.accounts.find((each) => each.targetId === e.targetId)?.socialAccountId ?? null,
+                  socialAccountId:
+                    s.accounts.find((each) => each.targetId === e.targetId)?.socialAccountId ??
+                    null,
                   round: e.round,
                   part: e.part,
                   attempt: e.attempt,
@@ -83,7 +106,9 @@ export class PostAttempts extends Domain.View(
       CallEnded: (s, e, { at }) => ({
         ...s,
         attempts: s.attempts.map((attempt) =>
-          same(attempt, e) && attempt.outcome === null ? { ...attempt, endedAt: at, outcome: e.outcome } : attempt,
+          same(attempt, e) && attempt.outcome === null
+            ? { ...attempt, endedAt: at, outcome: e.outcome }
+            : attempt,
         ),
       }),
       PostDeleted: () => ({ workspaceId: null, accounts: [], attempts: [] }),
@@ -99,7 +124,8 @@ export class PostAttempts extends Domain.View(
 export const PostAttemptsLive = PostAttempts.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state.workspaceId === null) return yield* new PostNotFound({ postId: request.key.id });
+      if (state === null || state.workspaceId === null)
+        return yield* PostNotFound.make({ postId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

@@ -10,7 +10,11 @@ import { ClaimTaken } from "./TrackSocialAccount.command.ts";
 export const ClaimState = Schema.Union([
   Schema.TaggedStruct("Free", {}),
   Schema.TaggedStruct("Held", { socialAccountId: SocialAccountId }),
-  Schema.TaggedStruct("Left", { socialAccountId: SocialAccountId, at: Schema.DateTimeUtc, returnable: Schema.Boolean }),
+  Schema.TaggedStruct("Left", {
+    socialAccountId: SocialAccountId,
+    at: Schema.DateTimeUtc,
+    returnable: Schema.Boolean,
+  }),
 ]);
 export type ClaimState = typeof ClaimState.Type;
 
@@ -32,15 +36,23 @@ export class Claim extends Domain.Aggregate(
     decide: {
       LeaveClaim: (s, cmd) =>
         s._tag === "Held" && s.socialAccountId === cmd.socialAccountId
-          ? [new ClaimLeft({ socialAccountId: cmd.socialAccountId, returnable: cmd.returnable })]
+          ? [ClaimLeft.make({ socialAccountId: cmd.socialAccountId, returnable: cmd.returnable })]
           : [],
     },
     evolve: {
       ClaimTaken: (_, e) => ({ _tag: "Held" as const, socialAccountId: e.socialAccountId }),
-      ClaimLeft: (_, e, { at }) => ({ _tag: "Left" as const, socialAccountId: e.socialAccountId, at, returnable: e.returnable }),
+      ClaimLeft: (_, e, { at }) => ({
+        _tag: "Left" as const,
+        socialAccountId: e.socialAccountId,
+        at,
+        returnable: e.returnable,
+      }),
     },
   },
-  { description: "One platform social account in one workspace: which tracked social account holds it, or left it." },
+  {
+    description:
+      "One platform social account in one workspace: which tracked social account holds it, or left it.",
+  },
 ) {}
 
 /** The social account a new one comes back as, at `now`: the one that left it less than a week ago, returnable. */

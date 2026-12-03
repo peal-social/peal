@@ -63,7 +63,13 @@ export class UpdateEndpoint extends Domain.Command(
       headers: Schema.optionalKey(HeadersChange),
     },
     events: [EndpointUpdated, EndpointListed],
-    rejects: [MissingPermission, EndpointNotFound, InvalidUrl, HeadersRefused, HeaderValuesRequired],
+    rejects: [
+      MissingPermission,
+      EndpointNotFound,
+      InvalidUrl,
+      HeadersRefused,
+      HeaderValuesRequired,
+    ],
     reply: { endpoint: Schema.NullOr(Listing) },
   },
   {

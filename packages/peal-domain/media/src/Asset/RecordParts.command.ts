@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import * as Schema from "effect/Schema";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { UploadId } from "./State.ts";
 
 /** The bucket opened the multipart upload a file's parts go to. */
@@ -19,5 +19,7 @@ export class RecordParts extends Domain.Command(
     events: [PartsOpened],
     reply: { uploadId: Schema.NullOr(UploadId) },
   },
-  { description: "Keeps the multipart upload the bucket opened for a pending file. Never refused." },
+  {
+    description: "Keeps the multipart upload the bucket opened for a pending file. Never refused.",
+  },
 ) {}

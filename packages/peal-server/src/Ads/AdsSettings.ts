@@ -1,19 +1,22 @@
-import { CurrentModes } from "peal-domain-ads/CurrentModes.context";
-import { allOff, Mode, type Modes } from "peal-domain-ads/Mode";
-import { Network } from "peal-domain-ads/Network";
-import { Operator } from "peal-domain-ads/Operator.middleware";
-import { Settings } from "peal-domain-ads/Placement/Settings";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { CurrentModes } from "peal-domain-ads/CurrentModes.context";
+import { allOff, Mode, type Modes } from "peal-domain-ads/Mode";
+import { Network } from "peal-domain-ads/Network";
+import { Operator } from "peal-domain-ads/Operator.middleware";
+import { Settings } from "peal-domain-ads/Placement/Settings";
 
 /** The operator's ads settings do not parse: the server does not start, as before. */
-export class InvalidAdsSettings extends Schema.TaggedError<InvalidAdsSettings>()("InvalidAdsSettings", {
-  reason: Schema.String,
-}) {}
+export class InvalidAdsSettings extends Schema.TaggedError<InvalidAdsSettings>()(
+  "InvalidAdsSettings",
+  {
+    reason: Schema.String,
+  },
+) {}
 
 const decodeMode = Schema.decodeUnknownOption(Mode);
 const decodeNetwork = Schema.decodeUnknownOption(Network);
@@ -30,9 +33,13 @@ const decodeNetwork = Schema.decodeUnknownOption(Network);
  * `read`. Anything else fails with {@link InvalidAdsSettings}.
  */
 export const modesConfig = Effect.gen(function* () {
-  const written = Option.getOrElse(yield* Config.option(Config.String("PEAL_ADS")), () => "").trim();
+  const written = Option.getOrElse(
+    yield* Config.option(Config.String("PEAL_ADS")),
+    () => "",
+  ).trim();
   const mode = written === "" ? Option.some<Mode>("off") : decodeMode(written);
-  if (Option.isNone(mode)) return yield* new InvalidAdsSettings({ reason: "PEAL_ADS is off, read or spend" });
+  if (Option.isNone(mode))
+    return yield* InvalidAdsSettings.make({ reason: "PEAL_ADS is off, read or spend" });
   const names = Option.getOrElse(yield* Config.option(Config.String("PEAL_ADS_NETWORKS")), () => "")
     .split(",")
     .map((name) => name.trim())
@@ -41,12 +48,17 @@ export const modesConfig = Effect.gen(function* () {
   for (const name of names.length === 0 ? ["meta"] : names) {
     const network = decodeNetwork(name);
     if (Option.isNone(network)) {
-      return yield* new InvalidAdsSettings({ reason: "PEAL_ADS_NETWORKS lists meta and google, separated by commas" });
+      return yield* InvalidAdsSettings.make({
+        reason: "PEAL_ADS_NETWORKS lists meta and google, separated by commas",
+      });
     }
     named.add(network.value);
   }
   const of = (network: Network): Mode => (named.has(network) ? mode.value : "off");
-  const modes: Modes = { meta: of("meta"), google: of("google") === "spend" ? "read" : of("google") };
+  const modes: Modes = {
+    meta: of("meta"),
+    google: of("google") === "spend" ? "read" : of("google"),
+  };
   return modes;
 });
 
@@ -54,15 +66,19 @@ export const modesConfig = Effect.gen(function* () {
  * The modes, read once when the server starts: a setting that does not
  * parse stops it. Every Layer below reads this one value.
  */
-export class AdsModes extends Context.Service<AdsModes, { readonly modes: Modes }>()("Peal/Ads/AdsModes") {}
+export class AdsModes extends Context.Service<AdsModes, { readonly modes: Modes }>()(
+  "Peal/Ads/AdsModes",
+) {}
 
 /** The modes from the settings; a setting that does not parse stops the server. */
-export const AdsModesFromConfig = Layer.effect(AdsModes, Effect.map(modesConfig, (modes) => AdsModes.of({ modes }))).pipe(
-  Layer.orDie,
-);
+export const AdsModesFromConfig = Layer.effect(
+  AdsModes,
+  Effect.map(modesConfig, (modes) => AdsModes.of({ modes })),
+).pipe(Layer.orDie);
 
 /** The modes as a test or the local entry gives them. */
-export const fixedModes = (modes: Modes = allOff) => Layer.succeed(AdsModes, AdsModes.of({ modes }));
+export const fixedModes = (modes: Modes = allOff) =>
+  Layer.succeed(AdsModes, AdsModes.of({ modes }));
 
 /** The model's `Settings`, which the placement reads before the step that spends. */
 export const SettingsLive = Layer.effect(
@@ -73,5 +89,10 @@ export const SettingsLive = Layer.effect(
 /** The model's `Operator` middleware: provides the operator's modes to every command that lists it. */
 export const OperatorLive = Layer.effect(
   Operator,
-  Effect.map(AdsModes, ({ modes }) => (effect) => Effect.provideService(effect, CurrentModes, modes)),
+  Effect.map(
+    AdsModes,
+    ({ modes }) =>
+      (effect) =>
+        Effect.provideService(effect, CurrentModes, modes),
+  ),
 );

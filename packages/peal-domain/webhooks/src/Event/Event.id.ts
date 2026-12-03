@@ -7,5 +7,7 @@ import * as Schema from "effect/Schema";
  * (`<stream>:<seq>`, as the envelope carries it), so telling twice is one
  * event. A test event's id is drawn by whoever sends `SendTest`.
  */
-export const EventId = Schema.NonEmptyString.check(Schema.isMaxLength(256)).pipe(Schema.brand("EventId"));
+export const EventId = Schema.NonEmptyString.check(Schema.isMaxLength(256)).pipe(
+  Schema.brand("EventId"),
+);
 export type EventId = typeof EventId.Type;

@@ -9,5 +9,8 @@ export const maxStaffReasonLength = 500;
  * without the spaces around it, at most {@link maxStaffReasonLength}
  * characters.
  */
-export const StaffReason = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxStaffReasonLength));
+export const StaffReason = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(maxStaffReasonLength),
+);
 export type StaffReason = typeof StaffReason.Type;

@@ -14,14 +14,24 @@ export const placeholders = ["title", "link", "summary"] as const;
 export type Placeholder = (typeof placeholders)[number];
 
 /** The most each placeholder may write: an item's title, link and summary are cut to these when read. */
-export const longest: Readonly<Record<Placeholder, number>> = { link: 2048, summary: 280, title: 300 };
+export const longest: Readonly<Record<Placeholder, number>> = {
+  link: 2048,
+  summary: 280,
+  title: 300,
+};
 
 // A word in braces: a placeholder, known or not. Anything else in braces is text.
 const placeholderPattern = /\{([A-Za-z_]\w*)\}/gu;
 
-const codePointsIn = (text: string): number => [...text].length;
+// A string iterates by code point: an emoji counts once.
+const codePointsIn = (text: string): number => {
+  let count = 0;
+  for (const _codePoint of text) count += 1;
+  return count;
+};
 
-const isPlaceholder = (name: string): name is Placeholder => placeholders.some((known) => known === name);
+const isPlaceholder = (name: string): name is Placeholder =>
+  placeholders.some((known) => known === name);
 
 /** Why a template writes no post, as the old server said it. */
 export type TemplateProblem =

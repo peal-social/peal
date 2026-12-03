@@ -1,12 +1,29 @@
-import { insertComments, listComments, listCommentThreads, setModerationStatusComments } from "@distilled.cloud/gcp/youtube_v3";
+import {
+  insertComments,
+  listComments,
+  listCommentThreads,
+  setModerationStatusComments,
+} from "@distilled.cloud/gcp/youtube_v3";
 import type { Comment } from "@distilled.cloud/gcp/youtube_v3";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { type InboxAdapter, InboxRefused, type ReadComment, type Sending, type CommentCalls } from "../../Inbox/InboxPlatforms.ts";
+import {
+  type InboxAdapter,
+  InboxRefused,
+  type ReadComment,
+  type Sending,
+  type CommentCalls,
+} from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
-import { exhaustToday, QuotaLedger, quotaBuckets, spendToday, untilQuotaReset } from "../Google/Quota.ts";
+import {
+  exhaustToday,
+  QuotaLedger,
+  quotaBuckets,
+  spendToday,
+  untilQuotaReset,
+} from "../Google/Quota.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { canComment } from "./YouTubeAdapter.ts";
 import { isTokenRefusal } from "./YouTubeErrors.ts";
@@ -43,9 +60,17 @@ const replyPages = 20;
 const resumePages = 10;
 const clockSkew = Duration.minutes(1);
 
-const threadsGone: ReadonlySet<string> = new Set(["videoNotFound", "commentThreadNotFound", "channelNotFound"]);
+const threadsGone: ReadonlySet<string> = new Set([
+  "videoNotFound",
+  "commentThreadNotFound",
+  "channelNotFound",
+]);
 const commentsGone: ReadonlySet<string> = new Set(["commentNotFound", "parentCommentNotFound"]);
-const rateReasons: ReadonlySet<string> = new Set(["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"]);
+const rateReasons: ReadonlySet<string> = new Set([
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+  "quotaExceeded",
+]);
 
 export interface YouTubeInboxSettings {
   /** The units comment reads may spend a Pacific day, across the server (`YOUTUBE_DAILY_COMMENT_UNITS`). */
@@ -53,13 +78,19 @@ export interface YouTubeInboxSettings {
 }
 
 /** The top-level comment a comment's reply goes under: itself, or the one a reply answers. */
-export const topLevelOf = (platformCommentId: string) => platformCommentId.split(".")[0] ?? platformCommentId;
+export const topLevelOf = (platformCommentId: string) =>
+  platformCommentId.split(".")[0] ?? platformCommentId;
 
 const permalinkOf = (videoId: string, commentId: string) =>
   `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&lc=${encodeURIComponent(commentId)}`;
 
 /** A comment as the inbox reads it; none when YouTube gave no id or no date. */
-const readingOf = (comment: Comment, videoId: string, ownChannel: string | undefined, parent: string | null): ReadonlyArray<ReadComment> => {
+const readingOf = (
+  comment: Comment,
+  videoId: string,
+  ownChannel: string | undefined,
+  parent: string | null,
+): ReadonlyArray<ReadComment> => {
   const snippet = comment.snippet;
   const writtenAt = DateTime.make(snippet?.publishedAt ?? "");
   if (comment.id === undefined || snippet === undefined || writtenAt._tag === "None") return [];
@@ -68,7 +99,8 @@ const readingOf = (comment: Comment, videoId: string, ownChannel: string | undef
   return [
     {
       platformCommentId: comment.id,
-      parentId: snippet.parentId !== undefined && snippet.parentId !== "" ? snippet.parentId : parent,
+      parentId:
+        snippet.parentId !== undefined && snippet.parentId !== "" ? snippet.parentId : parent,
       // A name YouTube gives as a handle (`@name`) is that handle; any other is a name.
       author:
         authorId === ""
@@ -96,10 +128,17 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
     const spend = spendToday(quota, quotaBuckets.comments, units);
 
     /** Until when a read waits for YouTube's quotas: the next Pacific midnight. */
-    const nextDay = Effect.map(DateTime.now, (now) => DateTime.addDuration(now, untilQuotaReset(now)));
+    const nextDay = Effect.map(DateTime.now, (now) =>
+      DateTime.addDuration(now, untilQuotaReset(now)),
+    );
 
     /** A page YouTube refused: the token's, a wait, the video gone, or nothing it can read now. */
-    type Stop = { readonly _tag: "Token" } | { readonly _tag: "Wait"; readonly until: DateTime.Utc | null } | { readonly _tag: "Gone" } | { readonly _tag: "Off" } | { readonly _tag: "Fail" };
+    type Stop =
+      | { readonly _tag: "Token" }
+      | { readonly _tag: "Wait"; readonly until: DateTime.Utc | null }
+      | { readonly _tag: "Gone" }
+      | { readonly _tag: "Off" }
+      | { readonly _tag: "Fail" };
     const stopOf = (failed: Failed, gone: ReadonlySet<string>) =>
       Effect.gen(function* () {
         if (failed._tag !== "Answered") return { _tag: "Wait", until: null } satisfies Stop;
@@ -108,17 +147,25 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           yield* exhaustToday(quota, quotaBuckets.comments, units);
           return { _tag: "Wait", until: yield* nextDay } satisfies Stop;
         }
-        if (failed.status === 429 || failed.status >= 500 || (failed.reason !== null && rateReasons.has(failed.reason))) {
+        if (
+          failed.status === 429 ||
+          failed.status >= 500 ||
+          (failed.reason !== null && rateReasons.has(failed.reason))
+        ) {
           const after = failed.retryAfterMillis;
           return {
             _tag: "Wait",
-            until: after === null ? null : DateTime.addDuration(yield* DateTime.now, Duration.millis(after)),
+            until:
+              after === null
+                ? null
+                : DateTime.addDuration(yield* DateTime.now, Duration.millis(after)),
           } satisfies Stop;
         }
         // Comments turned off on the video: nothing shown now, and nothing kept taken for deleted.
         if (failed.reason === "commentsDisabled") return { _tag: "Off" } satisfies Stop;
         // Only the reasons the method documents say the video or the comment is gone.
-        if (failed.reason !== null && gone.has(failed.reason)) return { _tag: "Gone" } satisfies Stop;
+        if (failed.reason !== null && gone.has(failed.reason))
+          return { _tag: "Gone" } satisfies Stop;
         return { _tag: "Fail" } satisfies Stop;
       });
 
@@ -133,13 +180,16 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
         const partial = () => ({ _tag: "Read", complete: false, comments, refreshBy }) as const;
         const halted = (stop: Stop) =>
           stop._tag === "Token"
-            ? Effect.fail(new InboxRefused({ reason: "reconnectNeeded" }))
+            ? Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }))
             : Effect.succeed(
                 stop._tag === "Gone" && comments.length === 0
                   ? ({ _tag: "Missing" } as const)
                   : comments.length > 0 || stop._tag === "Off"
                     ? partial()
-                    : ({ _tag: "PutOff", until: stop._tag === "Wait" ? stop.until : null } as const),
+                    : ({
+                        _tag: "PutOff",
+                        until: stop._tag === "Wait" ? stop.until : null,
+                      } as const),
               );
 
         let pageToken: string | undefined;
@@ -154,16 +204,20 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             textFormat: "plainText",
             ...(pageToken === undefined ? {} : { pageToken }),
           }).pipe(sdk(secret), Effect.result);
-          if (listed._tag === "Failure") return yield* halted(yield* stopOf(listed.failure, threadsGone));
+          if (listed._tag === "Failure")
+            return yield* halted(yield* stopOf(listed.failure, threadsGone));
           for (const thread of listed.success.items) {
             const top = thread.snippet?.topLevelComment;
             if (top === undefined) continue;
             const replies = thread.replies?.comments ?? [];
             comments.push(...readingOf(top, platformPostId, own, null));
-            for (const reply of replies) comments.push(...readingOf(reply, platformPostId, own, top.id ?? null));
-            if ((thread.snippet?.totalReplyCount ?? 0) > replies.length && top.id !== undefined) short.push(top.id);
+            for (const reply of replies)
+              comments.push(...readingOf(reply, platformPostId, own, top.id ?? null));
+            if ((thread.snippet?.totalReplyCount ?? 0) > replies.length && top.id !== undefined)
+              short.push(top.id);
           }
-          pageToken = listed.success.nextPageToken === "" ? undefined : listed.success.nextPageToken;
+          pageToken =
+            listed.success.nextPageToken === "" ? undefined : listed.success.nextPageToken;
           if (pageToken === undefined) {
             whole = true;
             break;
@@ -186,7 +240,8 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             }).pipe(sdk(secret), Effect.result);
             if (listed._tag === "Failure") {
               const stop = yield* stopOf(listed.failure, commentsGone);
-              if (stop._tag === "Token") return yield* new InboxRefused({ reason: "reconnectNeeded" });
+              if (stop._tag === "Token")
+                return yield* InboxRefused.make({ reason: "reconnectNeeded" });
               // This comment's replies stop here; the others are read, and the read is not whole.
               whole = false;
               if (stop._tag === "Wait") return partial();
@@ -194,7 +249,8 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             }
             const known = new Set(comments.map((each) => each.platformCommentId));
             for (const reply of listed.success.items) {
-              if (reply.id !== undefined && !known.has(reply.id)) comments.push(...readingOf(reply, platformPostId, own, parentId));
+              if (reply.id !== undefined && !known.has(reply.id))
+                comments.push(...readingOf(reply, platformPostId, own, parentId));
             }
             after = listed.success.nextPageToken === "" ? undefined : listed.success.nextPageToken;
           } while (after !== undefined);
@@ -207,32 +263,43 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
       Effect.gen(function* () {
         if (failed._tag === "NoAnswer") {
           return failed.noAnswer.sent === "unsent"
-            ? yield* new InboxRefused({ reason: "platformUnavailable" })
+            ? yield* InboxRefused.make({ reason: "platformUnavailable" })
             : ({ _tag: "Unconfirmed", reason: "noResponse" } as const);
         }
         // Made, and answered in a shape Peal cannot read, or YouTube failed on the reply itself.
-        if (failed._tag === "Unreadable" || failed.status >= 500) return { _tag: "Unconfirmed", reason: "noResponse" } as const;
-        if (isTokenRefusal(failed)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
-        if (failed.reason === "quotaExceeded" || failed.status === 429 || (failed.reason !== null && rateReasons.has(failed.reason))) {
-          return yield* new InboxRefused({ reason: "rateLimited" });
+        if (failed._tag === "Unreadable" || failed.status >= 500)
+          return { _tag: "Unconfirmed", reason: "noResponse" } as const;
+        if (isTokenRefusal(failed)) return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+        if (
+          failed.reason === "quotaExceeded" ||
+          failed.status === 429 ||
+          (failed.reason !== null && rateReasons.has(failed.reason))
+        ) {
+          return yield* InboxRefused.make({ reason: "rateLimited" });
         }
-        if (failed.reason === "commentTextTooLong") return yield* new InboxRefused({ reason: "tooLong" });
-        if (failed.reason !== null && commentsGone.has(failed.reason)) return yield* new InboxRefused({ reason: "commentGone" });
-        return yield* new InboxRefused({ reason: "refused" });
+        if (failed.reason === "commentTextTooLong")
+          return yield* InboxRefused.make({ reason: "tooLong" });
+        if (failed.reason !== null && commentsGone.has(failed.reason))
+          return yield* InboxRefused.make({ reason: "commentGone" });
+        return yield* InboxRefused.make({ reason: "refused" });
       });
 
     const reply: CommentCalls["reply"] = ({ secret, platformCommentId, text }) =>
       Effect.gen(function* () {
         const parentId = topLevelOf(platformCommentId);
-        const made = yield* insertComments({ part: ["snippet"], snippet: { parentId, textOriginal: text } }).pipe(
-          sdk(secret),
-          Effect.result,
-        );
+        const made = yield* insertComments({
+          part: ["snippet"],
+          snippet: { parentId, textOriginal: text },
+        }).pipe(sdk(secret), Effect.result);
         if (made._tag === "Failure") return yield* sendFailed(made.failure);
         const id = made.success.id;
         if (id === undefined) return { _tag: "Unconfirmed", reason: "noResponse" } as const;
         const videoId = made.success.snippet?.videoId;
-        return { _tag: "Sent", platformReplyId: id, permalink: videoId === undefined ? null : permalinkOf(videoId, id) } as const;
+        return {
+          _tag: "Sent",
+          platformReplyId: id,
+          permalink: videoId === undefined ? null : permalinkOf(videoId, id),
+        } as const;
       });
 
     /**
@@ -258,7 +325,8 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           }).pipe(sdk(secret), Effect.result);
           if (listed._tag === "Failure") {
             const failed = listed.failure;
-            if (failed._tag === "Answered" && isTokenRefusal(failed)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
+            if (failed._tag === "Answered" && isTokenRefusal(failed))
+              return yield* InboxRefused.make({ reason: "reconnectNeeded" });
             return { _tag: "Unconfirmed", reason: "interrupted" } as const;
           }
           matching.push(
@@ -289,22 +357,36 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
      * this refuses one. A comment gone is `commentGone`; no answer, or a
      * 5xx, is the platform unavailable (asking again is harmless).
      */
-    const moderate: NonNullable<InboxAdapter["moderate"]> = ({ secret, platformCommentId, action }) =>
+    const moderate: NonNullable<InboxAdapter["moderate"]> = ({
+      secret,
+      platformCommentId,
+      action,
+    }) =>
       action === "delete"
-        ? Effect.fail(new InboxRefused({ reason: "refused" }))
-        : setModerationStatusComments({ id: [platformCommentId], moderationStatus: action === "hide" ? "rejected" : "published" }).pipe(
+        ? Effect.fail(InboxRefused.make({ reason: "refused" }))
+        : setModerationStatusComments({
+            id: [platformCommentId],
+            moderationStatus: action === "hide" ? "rejected" : "published",
+          }).pipe(
             sdk(secret),
             Effect.asVoid,
             Effect.catch((failed: Failed) =>
               Effect.gen(function* () {
-                if (failed._tag === "NoAnswer" || failed._tag === "Unreadable" || failed.status >= 500) {
-                  return yield* new InboxRefused({ reason: "platformUnavailable" });
+                if (
+                  failed._tag === "NoAnswer" ||
+                  failed._tag === "Unreadable" ||
+                  failed.status >= 500
+                ) {
+                  return yield* InboxRefused.make({ reason: "platformUnavailable" });
                 }
                 yield* sendFailed(failed);
               }),
             ),
           );
 
-    const adapter = { comments: { read: readComments, reply, findReply }, moderate } satisfies InboxAdapter;
+    const adapter = {
+      comments: { read: readComments, reply, findReply },
+      moderate,
+    } satisfies InboxAdapter;
     return adapter;
   });

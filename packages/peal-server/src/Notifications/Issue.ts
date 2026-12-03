@@ -1,10 +1,10 @@
 import type * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { type Audience, nobodyNamed } from "peal-domain-notifications/Notice/Audience";
 import type { Kind } from "peal-domain-notifications/Notice/Kind";
 import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
-import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Effect from "effect/Effect";
 
 /** A notice another model asks for: its id made from the fact, the kind, who besides the kind's own readers. */
 export interface Asking {
@@ -24,7 +24,12 @@ export const issueNotice = Effect.fn("Notifications.issueNotice")(function* (ask
   const noticeId = NoticeId.make(asking.noticeId);
   yield* notifications
     .IssueNotice(
-      { noticeId, workspaceId: asking.workspaceId, kind: asking.kind, audience: asking.audience ?? nobodyNamed },
+      {
+        noticeId,
+        workspaceId: asking.workspaceId,
+        kind: asking.kind,
+        audience: asking.audience ?? nobodyNamed,
+      },
       { commandId: noticeId },
     )
     .pipe(Effect.orDie);

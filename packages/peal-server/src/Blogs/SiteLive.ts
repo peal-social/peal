@@ -23,14 +23,14 @@ const unusable = (reason: Unusable["reason"]): Refusal => {
   switch (reason) {
     case "disconnected":
     case "pending":
-      return new BadRequest({ code: refusalCodes.socialAccountDisconnected });
+      return BadRequest.make({ code: refusalCodes.socialAccountDisconnected });
     case "disabled":
-      return new BadRequest({ code: refusalCodes.socialAccountDisabled });
+      return BadRequest.make({ code: refusalCodes.socialAccountDisabled });
     case "reconnectNeeded":
-      return new TokenExpired();
+      return TokenExpired.make();
     case "noAdapter":
     case "noToken":
-      return new PlatformUnavailable({ code: reason });
+      return PlatformUnavailable.make({ code: reason });
   }
 };
 
@@ -68,16 +68,21 @@ export const SiteGateLive = Layer.effect(
     const adapters = yield* SiteAdapters;
     const files = yield* SiteFiles;
     return SiteGate.of({
-      through: <A>(socialAccountId: SocialAccountId, call: (granted: Granted, adapter: SiteAdapter) => Effect.Effect<A, Refusal>) =>
+      through: <A>(
+        socialAccountId: SocialAccountId,
+        call: (granted: Granted, adapter: SiteAdapter) => Effect.Effect<A, Refusal>,
+      ) =>
         calls
           .withToken<A, Refusal>(
             socialAccountId,
             (grant, access) =>
               Effect.gen(function* () {
                 const platform = access.platform;
-                if (!isSite(platform)) return yield* new BadRequest({ code: refusalCodes.socialAccountDisconnected });
+                if (!isSite(platform))
+                  return yield* BadRequest.make({ code: refusalCodes.socialAccountDisconnected });
                 const adapter = adapters.of(platform);
-                if (adapter === undefined) return yield* new PlatformUnavailable({ code: "noAdapter" });
+                if (adapter === undefined)
+                  return yield* PlatformUnavailable.make({ code: "noAdapter" });
                 return yield* call(
                   {
                     socialAccountId,
@@ -96,11 +101,15 @@ export const SiteGateLive = Layer.effect(
             (error) => error._tag === "TokenExpired",
           )
           .pipe(
-            Effect.catchTag("Unusable", ({ reason }) => Effect.fail(unusable(reason))),
-            // A renewal the site did not answer: nothing was sent.
-            Effect.catchTag("Unavailable", ({ code }) => Effect.fail(new PlatformUnavailable({ code: code ?? "renewal" }))),
-            Effect.catchTag("NotTaken", () => Effect.fail(new PlatformUnavailable({ code: refusalCodes.siteBusy }))),
-            Effect.catchTag("Lost", () => Effect.die(new Error("the gate lost the call"))),
+            Effect.catchTags({
+              Unusable: ({ reason }) => Effect.fail(unusable(reason)),
+              // A renewal the site did not answer: nothing was sent.
+              Unavailable: ({ code }) =>
+                Effect.fail(PlatformUnavailable.make({ code: code ?? "renewal" })),
+              NotTaken: () =>
+                Effect.fail(PlatformUnavailable.make({ code: refusalCodes.siteBusy })),
+              Lost: () => Effect.die(new Error("the gate lost the call")),
+            }),
           ),
     });
   }),
@@ -120,7 +129,9 @@ export const SiteLive = Site.toLayer(
     const reader = yield* ArticleReader;
     const contentOf = (articleId: Parameters<typeof reader.read>[0]) =>
       Effect.flatMap(reader.read(articleId), (state) =>
-        state._tag === "Created" ? Effect.succeed(state.content) : Effect.fail(new BadRequest({ code: "articleNotFound" })),
+        state._tag === "Created"
+          ? Effect.succeed(state.content)
+          : Effect.fail(BadRequest.make({ code: "articleNotFound" })),
       );
     // The article's time, where its status holds a schedule (a draft has none).
     const scheduledOf = (articleId: Parameters<typeof reader.read>[0]) =>
@@ -128,7 +139,11 @@ export const SiteLive = Site.toLayer(
         state._tag === "Created" && "schedule" in state.status ? state.status.schedule.at : null,
       );
     const calling =
-      <A>(run: (adapter: SiteAdapter) => (call: Parameters<SiteAdapter["publish"]>[0]) => Effect.Effect<A, Refusal>) =>
+      <A>(
+        run: (
+          adapter: SiteAdapter,
+        ) => (call: Parameters<SiteAdapter["publish"]>[0]) => Effect.Effect<A, Refusal>,
+      ) =>
       (args: (typeof Site)["Service"]["publish"] extends (a: infer I) => unknown ? I : never) =>
         Effect.gen(function* () {
           const content = yield* contentOf(args.articleId);
@@ -163,7 +178,7 @@ export const SiteLive = Site.toLayer(
           const state = yield* reader.read(args.articleId);
           const change = state._tag === "Created" ? state.change : null;
           if (change?._tag !== "Update" || change.change !== args.change) {
-            return yield* new BadRequest({ code: "noPendingUpdate" });
+            return yield* BadRequest.make({ code: "noPendingUpdate" });
           }
           return yield* changing(args, change.content, (adapter) => adapter.update);
         }),

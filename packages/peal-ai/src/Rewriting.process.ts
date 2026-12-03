@@ -4,7 +4,9 @@ import { draftIsData, role, textRules } from "./Writing.ts";
 /** A post's text again, in another tone: one session per request, keyed by its id. */
 export class Rewriting extends AI.Process<Rewriting>()("Rewriting", {}) {}
 
-export const RewritingLive = Rewriting.toLayer({ description: "Rewrite a post's text in another tone." })`
+export const RewritingLive = Rewriting.toLayer({
+  description: "Rewrite a post's text in another tone.",
+})`
   ${role}
 
   ${draftIsData}

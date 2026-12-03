@@ -9,7 +9,13 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { type InboxAdapter, InboxRefused, type ReadReview, type Sending, type ReviewCalls } from "../../Inbox/InboxPlatforms.ts";
+import {
+  type InboxAdapter,
+  InboxRefused,
+  type ReadReview,
+  type Sending,
+  type ReviewCalls,
+} from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
@@ -35,8 +41,13 @@ const ReviewJson = Schema.Struct({
   comment: Schema.optional(Schema.String),
   starRating: Schema.optional(Schema.String),
   updateTime: Schema.String,
-  reviewMediaItems: Schema.optional(Schema.Array(Schema.Unknown)),
-  reviewer: Schema.optional(Schema.Struct({ displayName: Schema.optional(Schema.String), isAnonymous: Schema.optional(Schema.Boolean) })),
+  reviewMediaItems: Schema.Unknown.pipe(Schema.Array, Schema.optional),
+  reviewer: Schema.optional(
+    Schema.Struct({
+      displayName: Schema.optional(Schema.String),
+      isAnonymous: Schema.optional(Schema.Boolean),
+    }),
+  ),
   reviewReply: Schema.optional(Schema.Struct({ comment: Schema.optional(Schema.String) })),
 });
 const decodeReview = Schema.decodeUnknownOption(ReviewJson);
@@ -46,10 +57,16 @@ const readingOf = (location: string, raw: unknown): Option.Option<ReadReview> =>
   Option.flatMap(decodeReview(raw), (review) => {
     const stars = ratings[review.starRating ?? ""];
     const updatedAt = DateTime.make(review.updateTime);
-    if (!review.name.startsWith(`${location}/reviews/`) || stars === undefined || Option.isNone(updatedAt)) return Option.none();
+    if (
+      !review.name.startsWith(`${location}/reviews/`) ||
+      stars === undefined ||
+      Option.isNone(updatedAt)
+    )
+      return Option.none();
     return Option.some({
       platformReviewId: review.name,
-      reviewer: review.reviewer?.isAnonymous === true ? null : (review.reviewer?.displayName ?? null),
+      reviewer:
+        review.reviewer?.isAnonymous === true ? null : (review.reviewer?.displayName ?? null),
       stars,
       text: review.comment ?? "",
       photos: review.reviewMediaItems?.length ?? 0,
@@ -61,10 +78,13 @@ const readingOf = (location: string, raw: unknown): Option.Option<ReadReview> =>
 /** Google's refusal, by status and its envelope's name: the token, a rate, the review or location gone, or another. */
 const kindOf = (failed: Extract<Failed, { readonly _tag: "Answered" }>) => {
   if (failed.status >= 500) return "unavailable" as const;
-  if ((failed.status === 401 && failed.own) || failed.name === "UNAUTHENTICATED") return "token" as const;
+  if ((failed.status === 401 && failed.own) || failed.name === "UNAUTHENTICATED")
+    return "token" as const;
   if (failed.status === 429 || failed.name === "RESOURCE_EXHAUSTED") return "rateLimited" as const;
   if (failed.status === 403 || failed.name === "PERMISSION_DENIED") return "permission" as const;
-  return failed.status === 404 || failed.name === "NOT_FOUND" ? ("gone" as const) : ("refused" as const);
+  return failed.status === 404 || failed.name === "NOT_FOUND"
+    ? ("gone" as const)
+    : ("refused" as const);
 };
 
 export const googleBusinessInbox = Effect.gen(function* () {
@@ -98,7 +118,7 @@ export const googleBusinessInbox = Effect.gen(function* () {
           const failed = listed.failure;
           if (failed._tag !== "Answered") return { _tag: "PutOff", until: null } as const;
           const kind = kindOf(failed);
-          if (kind === "token") return yield* new InboxRefused({ reason: "reconnectNeeded" });
+          if (kind === "token") return yield* InboxRefused.make({ reason: "reconnectNeeded" });
           const until =
             kind === "rateLimited" && failed.retryAfterMillis !== null
               ? DateTime.addDuration(yield* DateTime.now, Duration.millis(failed.retryAfterMillis))
@@ -117,7 +137,11 @@ export const googleBusinessInbox = Effect.gen(function* () {
         if (pageToken === undefined) {
           // An answer that lists none proves the location has none only when Google counts none:
           // otherwise it may be a passing fault, and a complete read would forget every review kept.
-          return { _tag: "Read", complete: !passedOver && (listedAny || counted === 0), reviews } as const;
+          return {
+            _tag: "Read",
+            complete: !passedOver && (listedAny || counted === 0),
+            reviews,
+          } as const;
         }
       }
       return { _tag: "Read", complete: false, reviews } as const;
@@ -128,31 +152,40 @@ export const googleBusinessInbox = Effect.gen(function* () {
     Effect.gen(function* () {
       const location = locationOf(secret);
       if (location === null || !platformReviewId.startsWith(`${location}/reviews/`)) {
-        return yield* new InboxRefused({ reason: "reviewGone" });
+        return yield* InboxRefused.make({ reason: "reviewGone" });
       }
-      const set = yield* updateReplyAccountsLocationsReviews({ name: platformReviewId, comment: text }).pipe(sdk(secret), Effect.result);
-      if (set._tag === "Success") return { _tag: "Sent", platformReplyId: `${platformReviewId}/reply`, permalink: null } satisfies Sending;
+      const set = yield* updateReplyAccountsLocationsReviews({
+        name: platformReviewId,
+        comment: text,
+      }).pipe(sdk(secret), Effect.result);
+      if (set._tag === "Success")
+        return {
+          _tag: "Sent",
+          platformReplyId: `${platformReviewId}/reply`,
+          permalink: null,
+        } satisfies Sending;
       const failed = set.failure;
       if (failed._tag === "NoAnswer") {
         return failed.noAnswer.sent === "unsent"
-          ? yield* new InboxRefused({ reason: "platformUnavailable" })
+          ? yield* InboxRefused.make({ reason: "platformUnavailable" })
           : ({ _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending);
       }
       // Set, and answered in a shape Peal cannot read, or Google failed on the reply itself: it may be set.
-      if (failed._tag === "Unreadable") return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
+      if (failed._tag === "Unreadable")
+        return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
       switch (kindOf(failed)) {
         case "unavailable":
           return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
         case "token":
-          return yield* new InboxRefused({ reason: "reconnectNeeded" });
+          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
         case "rateLimited":
-          return yield* new InboxRefused({ reason: "rateLimited" });
+          return yield* InboxRefused.make({ reason: "rateLimited" });
         case "gone":
-          return yield* new InboxRefused({ reason: "reviewGone" });
+          return yield* InboxRefused.make({ reason: "reviewGone" });
         // A location the user no longer manages, or one Google takes no reply for (unverified): never the token's.
         case "permission":
         case "refused":
-          return yield* new InboxRefused({ reason: "refused" });
+          return yield* InboxRefused.make({ reason: "refused" });
       }
     });
 
@@ -160,9 +193,17 @@ export const googleBusinessInbox = Effect.gen(function* () {
   const findReviewReply: ReviewCalls["findReply"] = ({ secret, platformReviewId, text }) =>
     getAccountsLocationsReviews({ name: platformReviewId }).pipe(
       sdk(secret),
-      Effect.map((review) => ((review.reviewReply?.comment ?? "").trim() === text.trim() ? ("Shown" as const) : ("NotShown" as const))),
+      Effect.map((review) =>
+        (review.reviewReply?.comment ?? "").trim() === text.trim()
+          ? ("Shown" as const)
+          : ("NotShown" as const),
+      ),
       Effect.catch((failed: Failed) =>
-        Effect.succeed(failed._tag === "Answered" && kindOf(failed) === "gone" ? ("NotShown" as const) : ("Unknown" as const)),
+        Effect.succeed(
+          failed._tag === "Answered" && kindOf(failed) === "gone"
+            ? ("NotShown" as const)
+            : ("Unknown" as const),
+        ),
       ),
     );
 
@@ -172,33 +213,45 @@ export const googleBusinessInbox = Effect.gen(function* () {
    * review, already gone is done. No answer is the platform unavailable;
    * asking again is harmless.
    */
-  const deleteReviewReply: NonNullable<ReviewCalls["deleteReply"]> = ({ secret, platformReviewId }) =>
+  const deleteReviewReply: NonNullable<ReviewCalls["deleteReply"]> = ({
+    secret,
+    platformReviewId,
+  }) =>
     Effect.gen(function* () {
       const location = locationOf(secret);
       if (location === null || !platformReviewId.startsWith(`${location}/reviews/`)) {
-        return yield* new InboxRefused({ reason: "reviewGone" });
+        return yield* InboxRefused.make({ reason: "reviewGone" });
       }
-      const removed = yield* deleteReplyAccountsLocationsReviews({ name: platformReviewId }).pipe(sdk(secret), Effect.result);
+      const removed = yield* deleteReplyAccountsLocationsReviews({ name: platformReviewId }).pipe(
+        sdk(secret),
+        Effect.result,
+      );
       if (removed._tag === "Success") return;
       const failed = removed.failure;
-      if (failed._tag === "NoAnswer" || failed._tag === "Unreadable") return yield* new InboxRefused({ reason: "platformUnavailable" });
+      if (failed._tag === "NoAnswer" || failed._tag === "Unreadable")
+        return yield* InboxRefused.make({ reason: "platformUnavailable" });
       switch (kindOf(failed)) {
         case "gone":
           return;
         case "unavailable":
-          return yield* new InboxRefused({ reason: "platformUnavailable" });
+          return yield* InboxRefused.make({ reason: "platformUnavailable" });
         case "token":
-          return yield* new InboxRefused({ reason: "reconnectNeeded" });
+          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
         case "rateLimited":
-          return yield* new InboxRefused({ reason: "rateLimited" });
+          return yield* InboxRefused.make({ reason: "rateLimited" });
         case "permission":
         case "refused":
-          return yield* new InboxRefused({ reason: "refused" });
+          return yield* InboxRefused.make({ reason: "refused" });
       }
     });
 
   const adapter = {
-    reviews: { read: readReviews, reply: replyToReview, findReply: findReviewReply, deleteReply: deleteReviewReply },
+    reviews: {
+      read: readReviews,
+      reply: replyToReview,
+      findReply: findReviewReply,
+      deleteReply: deleteReviewReply,
+    },
   } satisfies InboxAdapter;
   return adapter;
 });

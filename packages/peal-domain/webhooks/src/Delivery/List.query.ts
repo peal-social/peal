@@ -19,7 +19,10 @@ export const maxPageSize = 100;
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this log gave. Start again from the first page." },
+  {
+    httpApiStatus: 400,
+    description: "The cursor is not one this log gave. Start again from the first page.",
+  },
 ) {}
 
 /** The caller's workspace's deliveries, newest first. */
@@ -55,7 +58,7 @@ export const ListLive = List.toLayer(
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readWebhooks);
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
-      if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
+      if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       return yield* index.page(
         actor.workspaceId,
         {

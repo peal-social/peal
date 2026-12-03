@@ -20,7 +20,10 @@ import { Starting } from "./Starting.decision.ts";
 export const slotWait = Duration.seconds(10);
 
 /** How a call step ended: a call made and its ending, or nothing to call. */
-const Called = Schema.Union([Schema.TaggedStruct("Called", { ending: Ending }), Schema.TaggedStruct("Stopped", {})]);
+const Called = Schema.Union([
+  Schema.TaggedStruct("Called", { ending: Ending }),
+  Schema.TaggedStruct("Stopped", {}),
+]);
 type Called = typeof Called.Type;
 
 /**
@@ -45,7 +48,9 @@ export class Generate extends Domain.Saga(
     // `until`: the generation's deadline, which its slot frees by at the latest.
     input: { workspaceId: WorkspaceId, until: Schema.DateTimeUtc },
   },
-  { description: "Makes one video or slideshow with the workspace's provider, its call made once." },
+  {
+    description: "Makes one video or slideshow with the workspace's provider, its call made once.",
+  },
 ) {}
 
 export const GenerateLive = Generate.toLayer(
@@ -58,7 +63,9 @@ export const GenerateLive = Generate.toLayer(
     return Effect.fn(function* ({ key, workspaceId, until }) {
       const free = Activity.make({
         name: "free",
-        execute: slots.send(new FreeSlot({ slotsId: serverSlots, holder: key })).pipe(Effect.asVoid),
+        execute: slots
+          .send(FreeSlot.make({ slotsId: serverSlots, holder: key }))
+          .pipe(Effect.asVoid),
       });
 
       for (let attempt = 1; ; attempt++) {
@@ -69,14 +76,18 @@ export const GenerateLive = Generate.toLayer(
             const generation = yield* generations.get(key);
             if (generation._tag !== "Queued") return "stop" as const;
             const { reply } = yield* slots.send(
-              new TakeSlot({ slotsId: serverSlots, holder: key, lane: "generation", until }),
+              TakeSlot.make({ slotsId: serverSlots, holder: key, lane: "generation", until }),
             );
             return reply.taken ? ("taken" as const) : ("wait" as const);
           }),
         });
         if (taken === "stop") return;
         if (taken === "taken") break;
-        yield* DurableClock.sleep({ name: `wait/${attempt}`, duration: slotWait, inMemoryThreshold: Duration.zero });
+        yield* DurableClock.sleep({
+          name: `wait/${attempt}`,
+          duration: slotWait,
+          inMemoryThreshold: Duration.zero,
+        });
       }
 
       const called = yield* Activity.make({
@@ -87,31 +98,51 @@ export const GenerateLive = Generate.toLayer(
           if (generation._tag !== "Queued") {
             // Started by an earlier run of this step, or ended: record what that means, ask nothing.
             // Under an id of its own: the start's id would answer with the start's receipt, recording nothing.
-            yield* starting.send(new StartGeneration({ generationId: key, workspaceId }), { commandId: `${key}/start/again` });
+            yield* starting.send(StartGeneration.make({ generationId: key, workspaceId }), {
+              commandId: `${key}/start/again`,
+            });
             return { _tag: "Stopped" } as Called;
           }
-          const { reply } = yield* starting.send(new StartGeneration({ generationId: key, workspaceId }), {
-            commandId: `${key}/start`,
-          });
+          const { reply } = yield* starting.send(
+            StartGeneration.make({ generationId: key, workspaceId }),
+            {
+              commandId: `${key}/start`,
+            },
+          );
           if (reply.call._tag === "Stop") return { _tag: "Stopped" } as Called;
           const { _tag, ...caller } = reply.call;
           return yield* generators
-            .generate({ generationId: key, workspaceId, requestedBy: generation.requestedBy, brief: generation.brief, ...caller }).pipe(
-            Effect.map(({ assetId }): Called => ({ _tag: "Called", ending: { _tag: "Succeeded", assetId } })),
-            Effect.catchTag("GenerationRefused", ({ reason }) =>
-              Effect.succeed<Called>({ _tag: "Called", ending: { _tag: "Failed", reason } }),
-            ),
-            Effect.catchDefect(() =>
-              Effect.succeed<Called>({ _tag: "Called", ending: { _tag: "Failed", reason: "interrupted" } }),
-            ),
-          );
+            .generate({
+              generationId: key,
+              workspaceId,
+              requestedBy: generation.requestedBy,
+              brief: generation.brief,
+              ...caller,
+            })
+            .pipe(
+              Effect.map(({ assetId }): Called => ({
+                _tag: "Called",
+                ending: { _tag: "Succeeded", assetId },
+              })),
+              Effect.catchTag("GenerationRefused", ({ reason }) =>
+                Effect.succeed<Called>({ _tag: "Called", ending: { _tag: "Failed", reason } }),
+              ),
+              Effect.catchDefect(() =>
+                Effect.succeed<Called>({
+                  _tag: "Called",
+                  ending: { _tag: "Failed", reason: "interrupted" },
+                }),
+              ),
+            );
         }),
       });
 
       if (called._tag === "Called") {
         yield* Activity.make({
           name: "end",
-          execute: generations.send(new EndGeneration({ generationId: key, ending: called.ending })).pipe(Effect.asVoid),
+          execute: generations
+            .send(EndGeneration.make({ generationId: key, ending: called.ending }))
+            .pipe(Effect.asVoid),
         });
       }
       yield* free;

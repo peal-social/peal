@@ -1,9 +1,9 @@
 import { RuntimeContext } from "alchemy";
+import * as Effect from "effect/Effect";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { Holders } from "peal-domain-billing/Contract/Holders.external";
 import { manageBilling } from "peal-domain-billing/Grants";
 import { UserId } from "peal-domain-shared/User.id";
-import * as Effect from "effect/Effect";
 import { AuthHandle } from "../Auth/AuthHandle.ts";
 import { roleTable } from "../Auth/Roles.ts";
 
@@ -24,12 +24,18 @@ export const HoldersLive = Holders.toLayer(
           const auth = yield* handle.auth;
           const instance = yield* auth.auth;
           const context = yield* Effect.promise(() => instance.$context);
-          const found = yield* Effect.promise(() => context.internalAdapter.findUserByEmail(email.toLowerCase()));
+          const found = yield* Effect.promise(() =>
+            context.internalAdapter.findUserByEmail(email.toLowerCase()),
+          );
           if (found === null || found === undefined) return { workspaceIds: [] };
-          const { workspaces } = yield* access.WorkspacesOf({ userId: UserId.make(found.user.id) }).pipe(Effect.orDie);
+          const { workspaces } = yield* access
+            .WorkspacesOf({ userId: UserId.make(found.user.id) })
+            .pipe(Effect.orDie);
           return {
             workspaceIds: workspaces
-              .filter(({ role }) => (roleTable[role] as ReadonlyArray<string>).includes(manageBilling))
+              .filter(({ role }) =>
+                (roleTable[role] as ReadonlyArray<string>).includes(manageBilling),
+              )
               .map(({ workspaceId }) => workspaceId),
           };
         }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped),

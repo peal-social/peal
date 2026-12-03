@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
+import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ClaimKey } from "peal-domain-social-accounts/Account/Claim.id";
 import { ReconnectMismatch } from "peal-domain-social-accounts/Account/ReconnectAccount.command";
 import type { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { Login, Platform } from "peal-domain-social-accounts/Platform";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Effect from "effect/Effect";
-import type * as Headers from "effect/http/Headers";
 import type { Reached } from "../Platforms/Adapter.ts";
 import { type Secret, TokenVault } from "./TokenVault.ts";
 
@@ -19,11 +19,18 @@ export type SocialAccountsClient = typeof SocialAccountsInternalApi.Client.Servi
  * (`Claim.id.ts`): the SHA-256 of the workspace, the platform and the
  * platform's id of the account, joined by newlines, so no stream names it.
  */
-export const claimOf = (workspaceId: string, platform: string, platformAccountId: string): ClaimKey =>
-  ClaimKey.make(createHash("sha256").update(`${workspaceId}\n${platform}\n${platformAccountId}`).digest("hex"));
+export const claimOf = (
+  workspaceId: string,
+  platform: string,
+  platformAccountId: string,
+): ClaimKey =>
+  ClaimKey.make(
+    createHash("sha256").update(`${workspaceId}\n${platform}\n${platformAccountId}`).digest("hex"),
+  );
 
 /** A new account id: `acc_` and 32 random hex digits. */
-export const newSocialAccountId = () => SocialAccountId.make(`acc_${crypto.randomUUID().replaceAll("-", "")}`);
+export const newSocialAccountId = () =>
+  SocialAccountId.make(`acc_${crypto.randomUUID().replaceAll("-", "")}`);
 
 /** Where a sign-in connects what it reached: the workspace, the platform and way in, and the account it connects again, if any. */
 export interface Destination {
@@ -36,12 +43,17 @@ export interface Destination {
 /** The platform's answer as the model takes it: the profile, without empty names. */
 const profileOf = (reached: Reached) => ({
   handle: reached.handle,
-  displayName: reached.displayName === null || reached.displayName.trim() === "" ? null : reached.displayName,
+  displayName:
+    reached.displayName === null || reached.displayName.trim() === "" ? null : reached.displayName,
   avatarUrl: reached.avatarUrl,
 });
 
 /** The token set as the vault keeps it: the tokens, with how long they last and what they allow. */
-const secretOf = (reached: Reached) => ({ ...reached.secret, lifetime: reached.lifetime, scopes: [...reached.scopes] });
+const secretOf = (reached: Reached) => ({
+  ...reached.secret,
+  lifetime: reached.lifetime,
+  scopes: [...reached.scopes],
+});
 
 /**
  * Keeps a sign-in's set for an account that exists already, under the
@@ -89,7 +101,7 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
         (access?._tag === "Connected" || access?._tag === "Pending") &&
         access.claim !== claimOf(access.workspaceId, access.platform, reached.platformAccountId)
       ) {
-        return yield* new ReconnectMismatch({ accountId });
+        return yield* ReconnectMismatch.make({ accountId });
       }
       const generation = yield* saveSignIn(accountId, destination.platform, secretOf(reached)).pipe(
         Effect.provideService(TokenVault, vault),
@@ -112,7 +124,12 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
     });
   if (destination.accountId !== null) return yield* reconnect(destination.accountId);
   const accountId = newSocialAccountId();
-  const generation = yield* vault.save(accountId, destination.platform, secretOf(reached), "signIn");
+  const generation = yield* vault.save(
+    accountId,
+    destination.platform,
+    secretOf(reached),
+    "signIn",
+  );
   return yield* client
     .ConnectAccount(
       {

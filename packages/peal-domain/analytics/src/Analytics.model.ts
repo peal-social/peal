@@ -1,33 +1,48 @@
 import * as Domain from "@alchemy.run/domain";
-import { CountedPlatforms, CountedPlatformsLive } from "./Workspace/CountedPlatforms.query.ts";
-import { Engagement, EngagementLive } from "./Workspace/Engagement.query.ts";
 import * as Layer from "effect/Layer";
-import { SocialAccount } from "./SocialAccount/SocialAccount.aggregate.ts";
-import { SocialAccountDeadlines, SocialAccountDeadlinesLive } from "./SocialAccount/SocialAccountDeadlines.policy.ts";
-import { SocialAccountLedger, SocialAccountLedgerLive } from "./SocialAccount/SocialAccountLedger.projection.ts";
-import { SocialAccountRefresh, SocialAccountRefreshLive } from "./SocialAccount/SocialAccountRefresh.policy.ts";
-import { SocialAccountRemoval, SocialAccountRemovalLive } from "./SocialAccount/SocialAccountRemoval.policy.ts";
-import { SocialAccountSnapshots, SocialAccountSnapshotsLive } from "./SocialAccount/SocialAccountSnapshots.query.ts";
-import { SocialAccountTracking } from "./SocialAccount/SocialAccountTracking.decision.ts";
+import { DropPost } from "./Post/DropPost.rewrite.ts";
+import { Post } from "./Post/Post.aggregate.ts";
+import { PostDeadlines, PostDeadlinesLive } from "./Post/PostDeadlines.policy.ts";
+import { PostLedger, PostLedgerLive } from "./Post/PostLedger.projection.ts";
+import { PostLikes, PostLikesLive } from "./Post/PostLikes.query.ts";
+import { PostRefresh, PostRefreshLive } from "./Post/PostRefresh.policy.ts";
+import { PostSnapshots, PostSnapshotsLive } from "./Post/PostSnapshots.query.ts";
+import { Settling, SettlingLive } from "./Post/Settling.policy.ts";
+import { Tracking } from "./Post/Tracking.decision.ts";
+import { BestTimes, BestTimesLive } from "./SocialAccount/BestTimes.query.ts";
 import { Claim } from "./SocialAccount/Claim.aggregate.ts";
 import { Condense, CondenseLive } from "./SocialAccount/Condense.compaction.ts";
 import { Departure, DepartureLive } from "./SocialAccount/Departure.policy.ts";
 import { DropSocialAccount } from "./SocialAccount/DropSocialAccount.rewrite.ts";
 import { Return, ReturnLive } from "./SocialAccount/Return.policy.ts";
-import { DropPost } from "./Post/DropPost.rewrite.ts";
-import { Post } from "./Post/Post.aggregate.ts";
-import { PostDeadlines, PostDeadlinesLive } from "./Post/PostDeadlines.policy.ts";
-import { PostLedger, PostLedgerLive } from "./Post/PostLedger.projection.ts";
-import { PostRefresh, PostRefreshLive } from "./Post/PostRefresh.policy.ts";
-import { PostSnapshots, PostSnapshotsLive } from "./Post/PostSnapshots.query.ts";
-import { PostLikes, PostLikesLive } from "./Post/PostLikes.query.ts";
-import { BestTimes, BestTimesLive } from "./SocialAccount/BestTimes.query.ts";
+import { SocialAccount } from "./SocialAccount/SocialAccount.aggregate.ts";
+import {
+  SocialAccountDeadlines,
+  SocialAccountDeadlinesLive,
+} from "./SocialAccount/SocialAccountDeadlines.policy.ts";
+import {
+  SocialAccountLedger,
+  SocialAccountLedgerLive,
+} from "./SocialAccount/SocialAccountLedger.projection.ts";
+import {
+  SocialAccountRefresh,
+  SocialAccountRefreshLive,
+} from "./SocialAccount/SocialAccountRefresh.policy.ts";
+import {
+  SocialAccountRemoval,
+  SocialAccountRemovalLive,
+} from "./SocialAccount/SocialAccountRemoval.policy.ts";
+import {
+  SocialAccountSnapshots,
+  SocialAccountSnapshotsLive,
+} from "./SocialAccount/SocialAccountSnapshots.query.ts";
+import { SocialAccountTracking } from "./SocialAccount/SocialAccountTracking.decision.ts";
 import { Comparison, ComparisonLive } from "./Workspace/Comparison.query.ts";
+import { CountedPlatforms, CountedPlatformsLive } from "./Workspace/CountedPlatforms.query.ts";
 import { Days, DaysLive } from "./Workspace/Days.query.ts";
-import { Posts, PostsLive } from "./Workspace/Posts.query.ts";
-import { Settling, SettlingLive } from "./Post/Settling.policy.ts";
-import { Tracking } from "./Post/Tracking.decision.ts";
+import { Engagement, EngagementLive } from "./Workspace/Engagement.query.ts";
 import { Erasure, ErasureLive } from "./Workspace/Erasure.policy.ts";
+import { Posts, PostsLive } from "./Workspace/Posts.query.ts";
 import { Summary, SummaryLive } from "./Workspace/Summary.query.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 
@@ -55,11 +70,25 @@ export class Analytics extends Domain.Model(
       Erasure,
     ],
     projections: [PostLedger, SocialAccountLedger],
-    queries: [PostSnapshots, SocialAccountSnapshots, Summary, Comparison, BestTimes, Posts, Days, PostLikes, Engagement, CountedPlatforms],
+    queries: [
+      PostSnapshots,
+      SocialAccountSnapshots,
+      Summary,
+      Comparison,
+      BestTimes,
+      Posts,
+      Days,
+      PostLikes,
+      Engagement,
+      CountedPlatforms,
+    ],
     rewrites: [DropPost, DropSocialAccount],
     compactions: [Condense],
   },
-  { description: "The posts and social accounts Peal tracks, when each is refreshed, and what each refresh found." },
+  {
+    description:
+      "The posts and social accounts Peal tracks, when each is refreshed, and what each refresh found.",
+  },
 ) {}
 
 /**

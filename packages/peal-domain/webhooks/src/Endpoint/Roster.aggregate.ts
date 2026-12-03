@@ -25,12 +25,16 @@ export class Roster extends Domain.Aggregate(
     commands: [EraseWebhooks],
     keyOf: (command) => command.workspaceId,
     decide: {
-      EraseWebhooks: (s) => [new WebhooksErased({ endpointIds: Object.values(s.endpoints).map((e) => e.endpointId) })],
+      EraseWebhooks: (s) => [
+        WebhooksErased.make({ endpointIds: Object.values(s.endpoints).map((e) => e.endpointId) }),
+      ],
     },
     evolve: {
       EndpointListed: (s, e) => ({ endpoints: { ...s.endpoints, [e.endpointId]: e.listing } }),
       EndpointUnlisted: (s, e) => ({
-        endpoints: Object.fromEntries(Object.entries(s.endpoints).filter(([id]) => id !== e.endpointId)),
+        endpoints: Object.fromEntries(
+          Object.entries(s.endpoints).filter(([id]) => id !== e.endpointId),
+        ),
       }),
       WebhooksErased: () => ({ endpoints: {} }),
     },

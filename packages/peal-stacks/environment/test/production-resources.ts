@@ -1,12 +1,7 @@
 import type { Recorded } from "peal-stacks-account/Recording";
+import { cliDocs, cliReleaseDownloads, cliWorkerSource } from "../src/CliHost.ts";
 import { ingressRules } from "../src/Routes.ts";
 import { environmentSettings } from "../src/Settings.ts";
-
-import {
-  cliDocs,
-  cliReleaseDownloads,
-  cliWorkerSource,
-} from "../src/CliHost.ts";
 
 /**
  * Every resource production's stage makes, as the engine records it for the
@@ -232,8 +227,8 @@ export const productionResources: ReadonlyArray<Recorded> = [
     },
     removalPolicy: "protect",
   },
-  // The tunnel's routes, at Cloudflare since 2026-12-01 (`tunnelIngress`
-  // remote): the App stack's edge origins, which test/Routes.test.ts pins.
+  // The tunnel's routes, at Cloudflare since 2026-12-01: the App stack's
+  // edge origins, which test/Routes.test.ts pins.
   {
     type: "Cloudflare.Tunnel.Configuration",
     id: "TunnelRoutes",
@@ -356,8 +351,7 @@ export const productionResources: ReadonlyArray<Recorded> = [
             },
           ],
           resources: {
-            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-production-media":
-              "*",
+            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-production-media": "*",
           },
         },
       ],
@@ -378,8 +372,7 @@ export const productionResources: ReadonlyArray<Recorded> = [
             },
           ],
           resources: {
-            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-production-backups":
-              "*",
+            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-production-backups": "*",
           },
         },
       ],
@@ -400,8 +393,7 @@ export const productionResources: ReadonlyArray<Recorded> = [
             },
           ],
           resources: {
-            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-production-blog":
-              "*",
+            "com.cloudflare.edge.r2.bucket.account-synthetic_eu_peal-production-blog": "*",
           },
         },
       ],

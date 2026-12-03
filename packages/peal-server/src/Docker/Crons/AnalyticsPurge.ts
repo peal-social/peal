@@ -10,6 +10,10 @@ import { cronJob } from "../Peal.ts";
  * (`Crons.ts`).
  */
 export default AnalyticsPurge.make(
-  { main: import.meta.url, cron: jobs.analyticsPurge.cron, skipIfOlderThan: jobs.analyticsPurge.skipIfOlderThan },
+  {
+    main: import.meta.url,
+    cron: jobs.analyticsPurge.cron,
+    skipIfOlderThan: jobs.analyticsPurge.skipIfOlderThan,
+  },
   cronJob("analyticsPurge", jobs.analyticsPurge).pipe(Effect.orDie),
 );

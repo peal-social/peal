@@ -35,10 +35,11 @@ export const reader = Effect.fn(function* () {
   if (actor._tag === "Member") {
     return {
       userId: actor.userId,
-      only: actor.via?._tag === "Session" ? Option.none<WorkspaceId>() : Option.some(actor.workspaceId),
+      only:
+        actor.via?._tag === "Session" ? Option.none<WorkspaceId>() : Option.some(actor.workspaceId),
     };
   }
-  return yield* new NotSignedIn();
+  return yield* NotSignedIn.make();
 });
 
 type Workspaces = Context.Service.Shape<typeof Workspace>;
@@ -50,7 +51,13 @@ export const belongingOf = (workspaces: Workspaces, workspaceId: WorkspaceId, us
     const role = state.members[userId];
     return role === undefined
       ? Option.none()
-      : Option.some({ workspaceId, name: state.name, slug: state.slug, role, twoStepRequired: state.twoStepRequired });
+      : Option.some({
+          workspaceId,
+          name: state.name,
+          slug: state.slug,
+          role,
+          twoStepRequired: state.twoStepRequired,
+        });
   });
 
 /**
@@ -65,10 +72,12 @@ export const belongingsOf = (
 ) =>
   Effect.gen(function* () {
     const held = yield* memberships.get(userId).pipe(Effect.orDie);
-    const ids = Object.keys(Option.match(held, { onNone: () => ({}), onSome: (v) => v.workspaces })).map((id) =>
-      WorkspaceId.make(id),
-    );
-    const found = yield* Effect.forEach(ids, (id) => belongingOf(workspaces, id, userId), { concurrency: 8 });
+    const ids = Object.keys(
+      Option.match(held, { onNone: () => ({}), onSome: (v) => v.workspaces }),
+    ).map((id) => WorkspaceId.make(id));
+    const found = yield* Effect.forEach(ids, (id) => belongingOf(workspaces, id, userId), {
+      concurrency: 8,
+    });
     return found
       .flatMap((belonging) => (Option.isSome(belonging) ? [belonging.value] : []))
       .toSorted((a, b) => a.name.localeCompare(b.name) || (a.workspaceId < b.workspaceId ? -1 : 1));

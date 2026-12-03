@@ -5,7 +5,10 @@ import { FollowUpRuleId } from "./FollowUpRule.id.ts";
 import { Facts } from "./FollowUpState.ts";
 
 /** A rule armed a follow-up on a target that went live: due at `dueAt`, within its window. */
-export class FollowUpArmed extends Domain.Event("FollowUpArmed", { ...Facts, dueAt: Schema.DateTimeUtc }) {}
+export class FollowUpArmed extends Domain.Event("FollowUpArmed", {
+  ...Facts,
+  dueAt: Schema.DateTimeUtc,
+}) {}
 
 /**
  * Arm a follow-up on a published target. Sent by `FollowUpArming` and
@@ -18,7 +21,12 @@ export class FollowUpArmed extends Domain.Event("FollowUpArmed", { ...Facts, due
 export class ArmFollowUp extends Domain.Command(
   "ArmFollowUp",
   {
-    input: { followUpId: FollowUpId, ...Facts, dueAt: Schema.DateTimeUtc, replaces: Schema.optionalKey(FollowUpRuleId) },
+    input: {
+      followUpId: FollowUpId,
+      ...Facts,
+      dueAt: Schema.DateTimeUtc,
+      replaces: Schema.optionalKey(FollowUpRuleId),
+    },
     events: [FollowUpArmed],
   },
   { description: "Arms a follow-up on a target that went live, once a target and kind." },

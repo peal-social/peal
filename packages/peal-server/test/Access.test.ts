@@ -1,14 +1,14 @@
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { grants } from "peal-domain-access/Grants";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { type Actor, member, person } from "peal-domain-shared/Actor";
 import { joinGrants } from "peal-domain-shared/Grants";
-import { grants } from "peal-domain-access/Grants";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { pealInMemory } from "../src/PealLive.ts";
 import { slugOf } from "./accounts.ts";
 import { actingAs } from "./support.ts";
@@ -27,19 +27,31 @@ const world = () => {
 
 /** The access Api, called in process as `actor`. */
 const as = (actor: Actor) =>
-  Effect.flatMap(Layer.build(Domain.protocolInProcess(AccessApi)), (protocol) =>
-    Effect.provide(AccessApi.client, protocol),
-  ).pipe(Effect.provide(actingAs(actor)));
+  AccessApi.pipe(
+    Domain.protocolInProcess,
+    Layer.build,
+    Effect.flatMap((protocol) => Effect.provide(AccessApi.client, protocol)),
+    Effect.provide(actingAs(actor)),
+  );
 
 const setUp = Effect.gen(function* () {
   const founder = yield* as(person(owner, { _tag: "Session", secondFactor: false }));
-  yield* founder.CreateWorkspace({ workspaceId: ws, name: "Synthetic", slug: slugOf(ws) }, { consistency: "strong" });
+  yield* founder.CreateWorkspace(
+    { workspaceId: ws, name: "Synthetic", slug: slugOf(ws) },
+    { consistency: "strong" },
+  );
   const internal = yield* AccessInternalApi.Client;
-  yield* internal.AddMember({ workspaceId: ws, userId: viewer, role: "viewer" }, { consistency: "strong" });
+  yield* internal.AddMember(
+    { workspaceId: ws, userId: viewer, role: "viewer" },
+    { consistency: "strong" },
+  );
 });
 
 const flip = <A, E extends { readonly _tag: string }, R>(read: Effect.Effect<A, E, R>) =>
-  read.pipe(Effect.flip, Effect.map((error) => error._tag));
+  read.pipe(
+    Effect.flip,
+    Effect.map((error) => error._tag),
+  );
 
 describe("the access model's reads", () => {
   it.live("every member reads the members; someone else may not", () =>

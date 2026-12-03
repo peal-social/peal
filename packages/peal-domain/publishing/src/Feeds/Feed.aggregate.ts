@@ -44,7 +44,7 @@ export const templateRejection = (template: string): FeedTemplateInvalid | undef
   const problem = templateProblem(template);
   return problem === undefined
     ? undefined
-    : new FeedTemplateInvalid({
+    : FeedTemplateInvalid.make({
         reason: problem.reason,
         placeholder: problem.reason === "unknownPlaceholder" ? problem.placeholder : null,
       });
@@ -52,7 +52,7 @@ export const templateRejection = (template: string): FeedTemplateInvalid | undef
 
 /** The feed, or FeedNotFound. */
 export const followed = (s: FeedState, feedId: FeedId): Following | FeedNotFound =>
-  s._tag === "Following" ? s : new FeedNotFound({ feedId });
+  s._tag === "Following" ? s : FeedNotFound.make({ feedId });
 
 /**
  * A web feed a workspace follows: where it is read, how its items become
@@ -79,19 +79,25 @@ export class Feed extends Domain.Aggregate(
         yield* mayRun(feed.workspaceId, cmd.mode);
         const invalid = templateRejection(cmd.template);
         if (invalid !== undefined) return yield* invalid;
-        return [new FeedChanged({ mode: cmd.mode, socialAccounts: cmd.socialAccounts, template: cmd.template })];
+        return [
+          FeedChanged.make({
+            mode: cmd.mode,
+            socialAccounts: cmd.socialAccounts,
+            template: cmd.template,
+          }),
+        ];
       }),
       PauseFeed: Effect.fn(function* (s, cmd) {
         const feed = followed(s, cmd.feedId);
         if (feed._tag !== "Following") return yield* feed;
         yield* memberWith(createPosts, feed.workspaceId);
-        return feed.status._tag === "Active" ? [new FeedPaused()] : [];
+        return feed.status._tag === "Active" ? [FeedPaused.make()] : [];
       }),
       RemoveFeed: Effect.fn(function* (s, cmd) {
         const feed = followed(s, cmd.feedId);
         if (feed._tag !== "Following") return yield* feed;
         yield* memberWith(createPosts, feed.workspaceId);
-        return [new FeedRemoved()];
+        return [FeedRemoved.make()];
       }),
       ReadFeed: (s, _, { now }) =>
         s._tag === "Following" &&
@@ -99,10 +105,11 @@ export class Feed extends Domain.Aggregate(
         s.pendingRead === null &&
         s.nextReadAt !== null &&
         !DateTime.isGreaterThan(s.nextReadAt, now)
-          ? [new ReadDue({ read: s.reads + 1 })]
+          ? [ReadDue.make({ read: s.reads + 1 })]
           : [],
       RecordRead: (s, cmd, { now }) => {
-        if (s._tag !== "Following" || s.pendingRead === null || s.pendingRead !== cmd.read) return [];
+        if (s._tag !== "Following" || s.pendingRead === null || s.pendingRead !== cmd.read)
+          return [];
         const answer = cmd.answer;
         switch (answer._tag) {
           case "Failed": {
@@ -110,15 +117,34 @@ export class Feed extends Domain.Aggregate(
             const after = afterFailure(failingSince, answer.failure, answer.retryAfterMillis, now);
             return after._tag === "Stop"
               ? [
-                  new FeedFailed({ read: cmd.read, failure: answer.failure, failingSince, nextReadAt: null }),
-                  new FeedStopped({ reason: after.reason }),
+                  FeedFailed.make({
+                    read: cmd.read,
+                    failure: answer.failure,
+                    failingSince,
+                    nextReadAt: null,
+                  }),
+                  FeedStopped.make({ reason: after.reason }),
                 ]
-              : [new FeedFailed({ read: cmd.read, failure: answer.failure, failingSince, nextReadAt: after.until })];
+              : [
+                  FeedFailed.make({
+                    read: cmd.read,
+                    failure: answer.failure,
+                    failingSince,
+                    nextReadAt: after.until,
+                  }),
+                ];
           }
           case "NotModified":
-            return [new FeedRead({ read: cmd.read, title: null, validators: null, nextReadAt: nextReadAfter(cmd.feedId, now) })];
+            return [
+              FeedRead.make({
+                read: cmd.read,
+                title: null,
+                validators: null,
+                nextReadAt: nextReadAfter(cmd.feedId, now),
+              }),
+            ];
           case "Read": {
-            const read = new FeedRead({
+            const read = FeedRead.make({
               read: cmd.read,
               title: answer.title,
               validators: { etag: answer.etag, lastModified: answer.lastModified },
@@ -134,14 +160,24 @@ export class Feed extends Domain.Aggregate(
                 }
               : (() => {
                   const items = newItems(answer.items, s.seen, s.since, madeToday);
-                  return { make: items.make, skipped: items.tooMany.map((item) => ({ digest: item.digest, reason: "tooMany" as const })) };
+                  return {
+                    make: items.make,
+                    skipped: items.tooMany.map((item) => ({
+                      digest: item.digest,
+                      reason: "tooMany" as const,
+                    })),
+                  };
                 })();
-            return found.make.length === 0 && found.skipped.length === 0 ? [read] : [read, new ItemsFound(found)];
+            return found.make.length === 0 && found.skipped.length === 0
+              ? [read]
+              : [read, ItemsFound.make(found)];
           }
         }
       },
       StopFeed: (s, cmd) =>
-        s._tag === "Following" && s.status._tag !== "Stopped" ? [new FeedStopped({ reason: cmd.reason })] : [],
+        s._tag === "Following" && s.status._tag !== "Stopped"
+          ? [FeedStopped.make({ reason: cmd.reason })]
+          : [],
     },
     evolve: {
       FeedStarted: (s, e, { at }) => fold.FeedStarted(s, e, at),
@@ -161,5 +197,8 @@ export class Feed extends Domain.Aggregate(
       PauseFeed: standingOf,
     },
   },
-  { description: "A web feed a workspace follows: its address, how its items become posts, and what its reads gave." },
+  {
+    description:
+      "A web feed a workspace follows: its address, how its items become posts, and what its reads gave.",
+  },
 ) {}

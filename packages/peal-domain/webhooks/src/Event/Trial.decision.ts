@@ -17,11 +17,12 @@ export class Trial extends Domain.Decision(SendTest, {
     yield* memberWith(manageWebhooks, cmd.workspaceId);
     const target = registeredIn(endpoint.state, cmd.endpointId, cmd.workspaceId);
     if (target._tag !== "Registered") return yield* target;
-    if (target.listing.status._tag !== "Enabled") return yield* new EndpointNotEnabled({ endpointId: cmd.endpointId });
-    if (event.state._tag !== "Absent") return yield* new EventTaken();
+    if (target.listing.status._tag !== "Enabled")
+      return yield* EndpointNotEnabled.make({ endpointId: cmd.endpointId });
+    if (event.state._tag !== "Absent") return yield* EventTaken.make();
     return [
       event.record(
-        new EventPublished({
+        EventPublished.make({
           workspaceId: cmd.workspaceId,
           occurredAt: now,
           resourceId: cmd.endpointId,

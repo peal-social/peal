@@ -1,24 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Schema from "effect/Schema";
 import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
-import * as AnalyticsRange from "peal-domain-analytics/Range";
 import { retentionPeriods } from "peal-contract/data-processing";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
+import * as Webhooks from "peal-contract/WebhooksGroup";
+import * as AnalyticsRange from "peal-domain-analytics/Range";
 import * as AnalyticsRetention from "peal-domain-analytics/Retention";
-import * as LegalRetention from "peal-domain-legal/Retention";
 import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
+import * as LegalRetention from "peal-domain-legal/Retention";
 import { UserId } from "peal-domain-shared/User.id";
 import * as ClickRange from "peal-domain-short-links/Clicks/ClickRange";
 import * as ShortLinkList from "peal-domain-short-links/Clicks/List.query";
-import * as Schema from "effect/Schema";
-import * as Webhooks from "peal-contract/WebhooksGroup";
-import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
-import { DisabledReason } from "peal-domain-webhooks/Endpoint/Listing";
-import * as WebhookLimits from "peal-domain-webhooks/Limits";
 import { maxHeaderNameLength, maxHeaderValueLength } from "peal-domain-webhooks/Endpoint/Headers";
+import { DisabledReason } from "peal-domain-webhooks/Endpoint/Listing";
 import { maxUrlLength } from "peal-domain-webhooks/Endpoint/Url";
+import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
+import * as WebhookLimits from "peal-domain-webhooks/Limits";
 
 // peal-contract depends on no model, so what it promises repeats what
 // the models do. Each value here is declared in both: this file is where the
@@ -98,12 +98,14 @@ describe("the contract keeps the models' promises", () => {
     ];
     for (const actor of actors) {
       const encoded = Schema.encodeSync(EntryActor)(actor);
-      expect(Schema.decodeUnknownSync(AuditLogs.AuditLogActorSchema)(encoded)).toStrictEqual(encoded);
+      expect(Schema.decodeSync(AuditLogs.AuditLogActorSchema)(encoded)).toStrictEqual(encoded);
     }
   });
 
   it("the webhooks' event types, limits and reasons", () => {
-    expect(Webhooks.webhookEventTypes.map(({ type }) => type)).toStrictEqual(SubscribableType.literals);
+    expect(Webhooks.webhookEventTypes.map(({ type }) => type)).toStrictEqual(
+      SubscribableType.literals,
+    );
     expect(Webhooks.WebhookDisabledReasonSchema.literals).toStrictEqual(DisabledReason.literals);
     expect({
       maxWebhooks: Webhooks.maxWebhooks,

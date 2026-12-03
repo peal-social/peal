@@ -21,5 +21,8 @@ export class CountAnswer extends Domain.Command(
     input: { requestId: RequestId, accounts: Schema.Int, connections: Schema.NullOr(Schema.Int) },
     events: [AnswerCounted],
   },
-  { description: "Keeps how many closed accounts and connections an answer to an authority's request holds." },
+  {
+    description:
+      "Keeps how many closed accounts and connections an answer to an authority's request holds.",
+  },
 ) {}

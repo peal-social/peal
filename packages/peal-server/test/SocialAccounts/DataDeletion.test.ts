@@ -1,14 +1,8 @@
-import * as Domain from "@alchemy.run/domain";
+import { createHmac } from "node:crypto";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { createHmac } from "node:crypto";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import type { AccessState } from "peal-domain-social-accounts/Account/Access.view";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { Generation } from "peal-domain-social-accounts/Token/Generation";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -17,6 +11,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { AccessState } from "peal-domain-social-accounts/Account/Access.view";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { AuthLive, inMemorySecret } from "../../src/Auth/Auth.ts";
 import { servePeal } from "../../src/Http.ts";
 import { outsideInMemory } from "../../src/Outside.ts";
@@ -42,16 +42,37 @@ const signedRequestOf = (payload: object, secret = appSecret) => {
 describe("a signed request", () => {
   it("names its user when the app's secret signed it, and nobody otherwise", () => {
     const secret = Redacted.make(appSecret);
-    const signed = signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001", issued_at: 1_790_000_000 });
-    assert.deepStrictEqual(Option.map(signedUser(signed, secret), (read) => read.userId), Option.some("1001"));
-    assert.isTrue(Option.isNone(signedUser(signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001" }, "another"), secret)));
-    assert.isTrue(Option.isNone(signedUser(signedRequestOf({ algorithm: "plain", user_id: "1001" }), secret)));
+    const signed = signedRequestOf({
+      algorithm: "HMAC-SHA256",
+      user_id: "1001",
+      issued_at: 1_790_000_000,
+    });
+    assert.deepStrictEqual(
+      Option.map(signedUser(signed, secret), (read) => read.userId),
+      Option.some("1001"),
+    );
+    assert.isTrue(
+      Option.isNone(
+        signedUser(
+          signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001" }, "another"),
+          secret,
+        ),
+      ),
+    );
+    assert.isTrue(
+      Option.isNone(signedUser(signedRequestOf({ algorithm: "plain", user_id: "1001" }), secret)),
+    );
     assert.isTrue(Option.isNone(signedUser("not-a-signed-request", secret)));
   });
 });
 
 const served = () => {
-  const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outsideInMemory());
+  const host = hostPeal(
+    Domain.InMemory,
+    MemoryStores,
+    AuthLive(Memory(), { secret: inMemorySecret }),
+    outsideInMemory(),
+  );
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
@@ -71,7 +92,12 @@ const served = () => {
   );
 };
 
-const call = (method: "GET" | "POST", path: string, headers: Record<string, string>, body?: unknown) =>
+const call = (
+  method: "GET" | "POST",
+  path: string,
+  headers: Record<string, string>,
+  body?: unknown,
+) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
     const request =
@@ -82,7 +108,6 @@ const call = (method: "GET" | "POST", path: string, headers: Record<string, stri
           : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
-    // oxlint-disable-next-line typescript/no-explicit-any -- the tests read answers loosely, as a client's JSON
     const json: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body: json };
   }).pipe(Effect.orDie);
@@ -93,15 +118,26 @@ const pageOf = (name: string, user: string) =>
     const owner = yield* signUp(name);
     const workspaceId = WorkspaceId.make(`ws-${name}`);
     yield* (yield* AccessApi.Client)
-      .CreateWorkspace({ workspaceId, name: "Synthetic workspace", slug: slugOf(`deletion-${name}`) }, { headers: browser(owner), consistency: "strong" })
+      .CreateWorkspace(
+        { workspaceId, name: "Synthetic workspace", slug: slugOf(`deletion-${name}`) },
+        { headers: browser(owner), consistency: "strong" },
+      )
       .pipe(Effect.orDie);
-    const key = yield* secretOf(owner, workspaceId, ["social-accounts:read", "social-accounts:connect"]);
+    const key = yield* secretOf(owner, workspaceId, [
+      "social-accounts:read",
+      "social-accounts:connect",
+    ]);
     const headers = { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin };
-    const connected = yield* call("POST", "/api/v1/social-accounts/connect/facebook/secret", headers, {
-      workspaceId,
-      identifier: `synthetic-page-${name}`,
-      secret: "synthetic-secret",
-    });
+    const connected = yield* call(
+      "POST",
+      "/api/v1/social-accounts/connect/facebook/secret",
+      headers,
+      {
+        workspaceId,
+        identifier: `synthetic-page-${name}`,
+        secret: "synthetic-secret",
+      },
+    );
     assert.strictEqual(connected.status, 200, JSON.stringify(connected.body));
     const accountId = SocialAccountId.make(connected.body.socialAccountIds[0]);
     // What the Meta adapters keep with a set: the app-scoped user who signed in.
@@ -113,7 +149,12 @@ const pageOf = (name: string, user: string) =>
     );
     // The model holds the set the vault now has, as a renewal records it: a callback names that generation.
     yield* (yield* SocialAccountsInternalApi.Client)
-      .RecordRenewal({ accountId, generation: Generation.make(generation), lifetime: { _tag: "Lasting" }, scopes: [] })
+      .RecordRenewal({
+        accountId,
+        generation: Generation.make(generation),
+        lifetime: { _tag: "Lasting" },
+        scopes: [],
+      })
       .pipe(Effect.orDie);
     // The connect answers once the account waits for its place in the plan; billing's admission connects it later.
     yield* reached(accountId, (access) => access?._tag === "Connected");
@@ -141,44 +182,71 @@ const reached = (accountId: SocialAccountId, done: (access: AccessState | null) 
   }).pipe(Effect.orDie);
 
 describe("Meta's data deletion", () => {
-  it.live("removes the user's accounts, says where the status shows, and the status names nobody", () =>
-    Effect.gen(function* () {
-      const theirs = yield* pageOf("deletion-theirs", "2001");
-      const another = yield* pageOf("deletion-another", "2002");
-      const internal = yield* SocialAccountsInternalApi.Client;
-      const form = `signed_request=${encodeURIComponent(signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "2001" }))}`;
-      const answered = yield* call("POST", "/api/data-deletion/facebook", {}, form);
-      assert.strictEqual(answered.status, 200, JSON.stringify(answered.body));
-      const code: string = answered.body.confirmation_code;
-      assert.strictEqual(answered.body.url, `https://peal.example.test/data-deletion/${code}`);
-      yield* reached(theirs, (access) => access?._tag === "Gone");
-      assert.strictEqual((yield* internal.Access.get(another))?._tag, "Connected");
-      const status = yield* call("GET", `/api/data-deletion/requests/${code}`, {});
-      assert.deepInclude(status.body, { app: "facebook", accountsRemoved: 1, confirmationCode: code, status: "completed" });
-      assert.strictEqual((yield* call("GET", "/api/data-deletion/requests/synthetic-unknown", {})).status, 404);
-    }).pipe(Effect.provide(served())),
+  it.live(
+    "removes the user's accounts, says where the status shows, and the status names nobody",
+    () =>
+      Effect.gen(function* () {
+        const theirs = yield* pageOf("deletion-theirs", "2001");
+        const another = yield* pageOf("deletion-another", "2002");
+        const internal = yield* SocialAccountsInternalApi.Client;
+        const form = `signed_request=${encodeURIComponent(signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "2001" }))}`;
+        const answered = yield* call("POST", "/api/data-deletion/facebook", {}, form);
+        assert.strictEqual(answered.status, 200, JSON.stringify(answered.body));
+        const code: string = answered.body.confirmation_code;
+        assert.strictEqual(answered.body.url, `https://peal.example.test/data-deletion/${code}`);
+        yield* reached(theirs, (access) => access?._tag === "Gone");
+        assert.strictEqual((yield* internal.Access.get(another))?._tag, "Connected");
+        const status = yield* call("GET", `/api/data-deletion/requests/${code}`, {});
+        assert.deepInclude(status.body, {
+          app: "facebook",
+          accountsRemoved: 1,
+          confirmationCode: code,
+          status: "completed",
+        });
+        assert.strictEqual(
+          (yield* call("GET", "/api/data-deletion/requests/synthetic-unknown", {})).status,
+          404,
+        );
+      }).pipe(Effect.provide(served())),
     60_000,
   );
 
-  it.live("refuses a request another secret signed, and an app this server has not", () =>
-    Effect.gen(function* () {
-      const forged = `signed_request=${encodeURIComponent(signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "2001" }, "forged"))}`;
-      assert.strictEqual((yield* call("POST", "/api/data-deletion/facebook", {}, forged)).status, 400);
-      const threads = `signed_request=${encodeURIComponent(signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "2001" }))}`;
-      assert.strictEqual((yield* call("POST", "/api/data-deletion/threads", {}, threads)).status, 400);
-    }).pipe(Effect.provide(served())),
+  it.live(
+    "refuses a request another secret signed, and an app this server has not",
+    () =>
+      Effect.gen(function* () {
+        const forged = `signed_request=${encodeURIComponent(signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "2001" }, "forged"))}`;
+        assert.strictEqual(
+          (yield* call("POST", "/api/data-deletion/facebook", {}, forged)).status,
+          400,
+        );
+        const threads = `signed_request=${encodeURIComponent(signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "2001" }))}`;
+        assert.strictEqual(
+          (yield* call("POST", "/api/data-deletion/threads", {}, threads)).status,
+          400,
+        );
+      }).pipe(Effect.provide(served())),
     30_000,
   );
 
-  it.live("marks the user's accounts to reconnect when they remove Peal, and deletes nothing", () =>
-    Effect.gen(function* () {
-      const theirs = yield* pageOf("deauthorize-theirs", "3001");
-      const form = `signed_request=${encodeURIComponent(
-        signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "3001", issued_at: Math.floor(Date.now() / 1000) + 60 }),
-      )}`;
-      assert.strictEqual((yield* call("POST", "/api/data-deletion/facebook/deauthorize", {}, form)).status, 204);
-      yield* reached(theirs, (access) => access?._tag === "Connected" && access.reconnectNeeded);
-    }).pipe(Effect.provide(served())),
+  it.live(
+    "marks the user's accounts to reconnect when they remove Peal, and deletes nothing",
+    () =>
+      Effect.gen(function* () {
+        const theirs = yield* pageOf("deauthorize-theirs", "3001");
+        const form = `signed_request=${encodeURIComponent(
+          signedRequestOf({
+            algorithm: "HMAC-SHA256",
+            user_id: "3001",
+            issued_at: Math.floor(Date.now() / 1000) + 60,
+          }),
+        )}`;
+        assert.strictEqual(
+          (yield* call("POST", "/api/data-deletion/facebook/deauthorize", {}, form)).status,
+          204,
+        );
+        yield* reached(theirs, (access) => access?._tag === "Connected" && access.reconnectNeeded);
+      }).pipe(Effect.provide(served())),
     60_000,
   );
 });

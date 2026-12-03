@@ -16,7 +16,10 @@ export class Held extends Domain.Query(
     input: { userId: UserId },
     success: Schema.Struct({ held: Schema.Boolean, closedAt: Schema.NullOr(Schema.DateTimeUtc) }),
   },
-  { description: "Whether a legal hold keeps an account's identification, and when the account closed." },
+  {
+    description:
+      "Whether a legal hold keeps an account's identification, and when the account closed.",
+  },
 ) {}
 
 export const HeldLive = Held.toLayer(

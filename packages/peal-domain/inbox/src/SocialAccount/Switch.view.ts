@@ -30,5 +30,8 @@ export class Switch extends Domain.View(
       SocialAccountGone: () => off,
     },
   },
-  { description: "Whether a social account's messages are on, and in which workspace, in process only." },
+  {
+    description:
+      "Whether a social account's messages are on, and in which workspace, in process only.",
+  },
 ) {}

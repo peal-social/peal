@@ -1,15 +1,6 @@
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
-import type { Listing } from "peal-domain-webhooks/Endpoint/Listing";
-import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
-import { EventId } from "peal-domain-webhooks/Event/Event.id";
-import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
-import { manageWebhooks } from "peal-domain-webhooks/Permissions";
 import * as Effect from "effect/Effect";
-import type * as Headers from "effect/http/Headers";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import * as Option from "effect/Option";
+import type * as Headers from "effect/http/Headers";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
@@ -29,6 +20,14 @@ import {
 } from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
 import { defaultWebhookPageSize, webhookEventTypes } from "peal-contract/WebhooksGroup";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
+import type { Listing } from "peal-domain-webhooks/Endpoint/Listing";
+import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
+import { EventId } from "peal-domain-webhooks/Event/Event.id";
+import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
+import { manageWebhooks } from "peal-domain-webhooks/Permissions";
 import { createEndpoint, rotateSecret, updateEndpoint } from "../Webhooks/Issue.ts";
 import { answer, atSurface, callerOf, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 
@@ -47,7 +46,8 @@ const webhookOf = (listing: Listing) => ({
   updatedAt: listing.updatedAt,
 });
 
-const notFound = (rejection: { readonly endpointId: string }) => new WebhookNotFound({ webhookId: rejection.endpointId });
+const notFound = (rejection: { readonly endpointId: string }) =>
+  WebhookNotFound.make({ webhookId: rejection.endpointId });
 
 /** The model's rejections of what an address and its headers may be, as the contract writes them. */
 const addressRefusals = {
@@ -62,7 +62,7 @@ const SocialAccountIds = Schema.Array(SocialAccountId);
 
 // A page of the endpoints ends at an id; the next starts after it.
 const Cursor = Schema.StringFromBase64Url;
-const encodeCursor = Schema.encodeSync(Cursor);
+const encodeCursor = (id: string) => Schema.encodeEffect(Cursor)(id).pipe(Effect.orDie);
 const decodeCursor = Schema.decodeUnknownOption(Cursor);
 
 /**
@@ -100,17 +100,24 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
      * webhooks: Forbidden as the model answers it otherwise. The model's
      * own decision judges the call again. One authentication answers both.
      */
-    const managedWorkspace = Effect.fn(function* (requestHeaders: Headers.Headers, asked: string | undefined) {
+    const managedWorkspace = Effect.fn(function* (
+      requestHeaders: Headers.Headers,
+      asked: string | undefined,
+    ) {
       const { actor, workspaceId } = yield* callerOf(requestHeaders, asked, { write: true });
-      const allowed = actor._tag === "Member" && actor.workspaceId === workspaceId && actor.permissions.includes(manageWebhooks);
-      return yield* allowed ? Effect.succeed(workspaceId) : Effect.fail(new Forbidden({ reason: "missingPermission", permission: manageWebhooks }));
+      const allowed =
+        actor._tag === "Member" &&
+        actor.workspaceId === workspaceId &&
+        actor.permissions.includes(manageWebhooks);
+      return yield* allowed
+        ? Effect.succeed(workspaceId)
+        : Effect.fail(Forbidden.make({ reason: "missingPermission", permission: manageWebhooks }));
     });
 
     const endpointIdOf = (webhookId: string) =>
-      Option.match(Schema.decodeUnknownOption(EndpointId)(webhookId), {
-        onNone: () => Effect.fail(new WebhookNotFound({ webhookId })),
-        onSome: Effect.succeed,
-      });
+      Effect.fromOption(Schema.decodeOption(EndpointId)(webhookId), () =>
+        WebhookNotFound.make({ webhookId }),
+      );
 
     /** The endpoint a command answered; read from the workspace's endpoints when the reply holds none. */
     const answered = Effect.fn(function* (
@@ -121,7 +128,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
     ) {
       if (reply !== null) return webhookOf(reply);
       const listing = (yield* endpointsOf(workspaceId, headers))[endpointId];
-      if (listing === undefined) return yield* new WebhookNotFound({ webhookId: endpointId });
+      if (listing === undefined) return yield* WebhookNotFound.make({ webhookId: endpointId });
       return webhookOf(listing);
     });
 
@@ -130,7 +137,9 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         "eventTypes",
         Effect.fn(function* ({ headers, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          return { items: webhookEventTypes.map(({ type, description }) => ({ type, description })) };
+          return {
+            items: webhookEventTypes.map(({ type, description }) => ({ type, description })),
+          };
         }),
       )
       .handle(
@@ -138,7 +147,8 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         Effect.fn(function* ({ headers, query, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const decoded = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
-          if (decoded !== undefined && decoded._tag === "None") return yield* new InvalidCursor({});
+          if (decoded !== undefined && decoded._tag === "None")
+            return yield* InvalidCursor.make({});
           const after = decoded?._tag === "Some" ? decoded.value : undefined;
           const endpoints = yield* endpointsOf(workspaceId, request.headers);
           const take = query.limit ?? defaultWebhookPageSize;
@@ -149,7 +159,8 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
           const last = page.at(-1);
           return {
             items: page.map(([, listing]) => webhookOf(listing)),
-            nextCursor: all.length > take && last !== undefined ? encodeCursor(last[0]) : null,
+            nextCursor:
+              all.length > take && last !== undefined ? yield* encodeCursor(last[0]) : null,
           };
         }),
       )
@@ -157,10 +168,17 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         "create",
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* managedWorkspace(request.headers, headers["peal-workspace"]);
-          const eventTypes = yield* decodeWith(EventTypes, ["body", "eventTypes"])(payload.eventTypes);
-          const socialAccountIds = yield* decodeWith(SocialAccountIds, ["body", "socialAccountIds"])(payload.socialAccountIds ?? []);
+          const eventTypes = yield* decodeWith(EventTypes, ["body", "eventTypes"])(
+            payload.eventTypes,
+          );
+          const socialAccountIds = yield* decodeWith(SocialAccountIds, [
+            "body",
+            "socialAccountIds",
+          ])(payload.socialAccountIds ?? []);
           const key = headers["idempotency-key"];
-          const endpointId = EndpointId.make(idempotency(workspaceId, "webhooks.create", key, null).idOf("webhook"));
+          const endpointId = EndpointId.make(
+            idempotency(workspaceId, "webhooks.create", key, null).idOf("webhook"),
+          );
           const created = yield* createEndpoint(
             {
               ...(key === undefined ? {} : { endpointId }),
@@ -170,26 +188,33 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
               eventTypes,
               socialAccountIds,
               enabled: payload.enabled ?? true,
-              headers: (payload.headers ?? []).map(({ name, value }) => ({ name, value: Redacted.make(value) })),
+              headers: (payload.headers ?? []).map(({ name, value }) => ({
+                name,
+                value: Redacted.make(value),
+              })),
             },
             atSurface("api", request.headers),
           ).pipe(
             answer({
               ...addressRefusals,
               TooManyEndpoints: (rejection: { readonly allowed: number }) =>
-                new LimitReached({ kind: "webhook", maximum: rejection.allowed }),
+                LimitReached.make({ kind: "webhook", maximum: rejection.allowed }),
               EndpointTaken: (rejection: { readonly deleted?: boolean }) =>
                 rejection.deleted === true
-                  ? new IdempotencyKeyReused({
-                      message: "The endpoint this Idempotency-Key created was deleted. Send a new request under a new key.",
+                  ? IdempotencyKeyReused.make({
+                      message:
+                        "The endpoint this Idempotency-Key created was deleted. Send a new request under a new key.",
                     })
-                  : new WebhookAlreadyCreated({ webhookId: endpointId }),
+                  : WebhookAlreadyCreated.make({ webhookId: endpointId }),
             }),
           );
           // The endpoint was just made: one the workspace does not list is the server's fault.
-          const webhook = yield* answered(created.endpoint, workspaceId, created.endpointId, request.headers).pipe(
-            Effect.catchTag("WebhookNotFound", Effect.die),
-          );
+          const webhook = yield* answered(
+            created.endpoint,
+            workspaceId,
+            created.endpointId,
+            request.headers,
+          ).pipe(Effect.catchTag("WebhookNotFound", Effect.die));
           return { webhook, secret: Redacted.value(created.secret) };
         }),
       )
@@ -199,7 +224,8 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const endpointId = yield* endpointIdOf(params.webhookId);
           const listing = (yield* endpointsOf(workspaceId, request.headers))[endpointId];
-          if (listing === undefined) return yield* new WebhookNotFound({ webhookId: params.webhookId });
+          if (listing === undefined)
+            return yield* WebhookNotFound.make({ webhookId: params.webhookId });
           return webhookOf(listing);
         }),
       )
@@ -208,7 +234,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         Effect.fn(function* ({ headers, params, payload, request }) {
           // A change names a field at least: an empty one would only touch the endpoint's time and the audit log.
           if (Object.keys(payload).length === 0) {
-            return yield* new InvalidRequest({
+            return yield* InvalidRequest.make({
               message: "Send at least one field to change.",
               issues: [{ path: ["body"], message: "Send at least one field to change." }],
               field: "body",
@@ -220,11 +246,15 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
               : yield* managedWorkspace(request.headers, headers["peal-workspace"]);
           const endpointId = yield* endpointIdOf(params.webhookId);
           const eventTypes =
-            payload.eventTypes === undefined ? undefined : yield* decodeWith(EventTypes, ["body", "eventTypes"])(payload.eventTypes);
+            payload.eventTypes === undefined
+              ? undefined
+              : yield* decodeWith(EventTypes, ["body", "eventTypes"])(payload.eventTypes);
           const socialAccountIds =
             payload.socialAccountIds === undefined
               ? undefined
-              : yield* decodeWith(SocialAccountIds, ["body", "socialAccountIds"])(payload.socialAccountIds);
+              : yield* decodeWith(SocialAccountIds, ["body", "socialAccountIds"])(
+                  payload.socialAccountIds,
+                );
           const updated = yield* updateEndpoint(
             {
               workspaceId,
@@ -237,11 +267,20 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
               ...(payload.headers === undefined
                 ? {}
                 : {
-                    headers: payload.headers.map(({ name, value }) => ({ name, value: value === null ? null : Redacted.make(value) })),
+                    headers: payload.headers.map(({ name, value }) => ({
+                      name,
+                      value: value === null ? null : Redacted.make(value),
+                    })),
                   }),
             },
             atSurface("api", request.headers),
-          ).pipe(answer({ ...addressRefusals, HeaderValuesRequired: WebhookHeaderValuesRequired, EndpointNotFound: notFound }));
+          ).pipe(
+            answer({
+              ...addressRefusals,
+              HeaderValuesRequired: WebhookHeaderValuesRequired,
+              EndpointNotFound: notFound,
+            }),
+          );
           // The model took the change, so it answers the endpoint: none is the server's fault.
           return yield* answered(updated.endpoint, workspaceId, endpointId, request.headers).pipe(
             Effect.catchTag("WebhookNotFound", Effect.die),
@@ -253,11 +292,20 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         Effect.fn(function* ({ headers, params, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const endpointId = yield* endpointIdOf(params.webhookId);
-          const { commandId } = idempotency(workspaceId, "webhooks.delete", headers["idempotency-key"], params);
+          const { commandId } = idempotency(
+            workspaceId,
+            "webhooks.delete",
+            headers["idempotency-key"],
+            params,
+          );
           yield* webhooks
             .DeleteEndpoint(
               { endpointId, workspaceId },
-              { headers: atSurface("api", request.headers), consistency: "strong", ...(commandId === undefined ? {} : { commandId }) },
+              {
+                headers: atSurface("api", request.headers),
+                consistency: "strong",
+                ...(commandId === undefined ? {} : { commandId }),
+              },
             )
             .pipe(answer({ EndpointNotFound: notFound }));
         }),
@@ -267,8 +315,17 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         Effect.fn(function* ({ headers, params, query, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const endpointId = yield* endpointIdOf(params.webhookId);
-          const type = query.type === undefined ? undefined : yield* decodeWith(SubscribableType, ["query", "type"])(query.type);
-          const keys = idempotency(workspaceId, "webhooks.test", headers["idempotency-key"], { params, query }, endpointId);
+          const type =
+            query.type === undefined
+              ? undefined
+              : yield* decodeWith(SubscribableType, ["query", "type"])(query.type);
+          const keys = idempotency(
+            workspaceId,
+            "webhooks.test",
+            headers["idempotency-key"],
+            { params, query },
+            endpointId,
+          );
           const eventId = EventId.make(keys.idOf("event"));
           yield* webhooks
             .SendTest(
@@ -283,7 +340,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
               answer({
                 EndpointNotFound: notFound,
                 EndpointNotEnabled: (rejection: { readonly endpointId: string }) =>
-                  new WebhookNotEnabled({ webhookId: rejection.endpointId }),
+                  WebhookNotEnabled.make({ webhookId: rejection.endpointId }),
                 TooManySends: TooManyWebhookTests,
                 EventTaken: IdempotencyKeyReused,
               }),
@@ -296,12 +353,16 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         Effect.fn(function* ({ headers, params, request }) {
           const workspaceId = yield* managedWorkspace(request.headers, headers["peal-workspace"]);
           const endpointId = yield* endpointIdOf(params.webhookId);
-          const rotated = yield* rotateSecret({ workspaceId, endpointId }, atSurface("api", request.headers)).pipe(
-            answer({ EndpointNotFound: notFound }),
-          );
-          const webhook = yield* answered(rotated.endpoint, workspaceId, endpointId, request.headers).pipe(
-            Effect.catchTag("WebhookNotFound", Effect.die),
-          );
+          const rotated = yield* rotateSecret(
+            { workspaceId, endpointId },
+            atSurface("api", request.headers),
+          ).pipe(answer({ EndpointNotFound: notFound }));
+          const webhook = yield* answered(
+            rotated.endpoint,
+            workspaceId,
+            endpointId,
+            request.headers,
+          ).pipe(Effect.catchTag("WebhookNotFound", Effect.die));
           return { webhook, secret: Redacted.value(rotated.secret) };
         }),
       );

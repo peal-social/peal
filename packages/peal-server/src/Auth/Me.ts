@@ -1,6 +1,4 @@
 import { RuntimeContext } from "alchemy";
-import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { UserId } from "peal-domain-shared/User.id";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -9,9 +7,11 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import { UserId } from "peal-domain-shared/User.id";
 import { Auth } from "./Auth.ts";
-import { trustedOriginsOf } from "./AuthSettings.ts";
 import { localeOf } from "./AuthOptions.ts";
+import { trustedOriginsOf } from "./AuthSettings.ts";
 import { modelsData } from "./PersonalData.ts";
 
 /** The session's cookie a request came with: what a copy reads the models with, as the person. */
@@ -45,7 +45,8 @@ const personOf = (write: boolean) =>
     const request = yield* HttpServerRequest;
     if (write) {
       const origin = request.headers["origin"];
-      if (origin === undefined || !trustedOriginsOf(auth.settings).includes(origin)) return Option.none();
+      if (origin === undefined || !trustedOriginsOf(auth.settings).includes(origin))
+        return Option.none();
     }
     const session = yield* inAuth(
       auth.api.getSession({
@@ -53,7 +54,10 @@ const personOf = (write: boolean) =>
         query: { disableCookieCache: true },
       }),
     ).pipe(Effect.orElseSucceed(() => null));
-    if (session === null || (session.session as { readonly impersonatedBy?: string | null }).impersonatedBy) {
+    if (
+      session === null ||
+      (session.session as { readonly impersonatedBy?: string | null }).impersonatedBy
+    ) {
       return Option.none();
     }
     return Option.some(session);
@@ -71,8 +75,11 @@ export const choiceStandsFor = Duration.days(183);
 
 /** The two columns of the person's row the choice is kept in, as Better Auth gives them back. */
 const ChoiceRow = Schema.Struct({
-  measurement: Schema.optional(Schema.NullOr(MeasurementChoice)),
-  measurementAt: Schema.optional(Schema.NullOr(Schema.Union([Schema.DateTimeUtcFromDate, Schema.DateTimeUtcFromString]))),
+  measurement: MeasurementChoice.pipe(Schema.NullOr, Schema.optional),
+  measurementAt: Schema.Union([Schema.DateTimeUtcFromDate, Schema.DateTimeUtcFromString]).pipe(
+    Schema.NullOr,
+    Schema.optional,
+  ),
 });
 
 /** The choice that still stands at `now`: none once it is older than {@link choiceStandsFor}. */
@@ -89,14 +96,22 @@ export const standingChoice = (row: unknown, now: DateTime.Utc) => {
 const userRow = (userId: string) =>
   Effect.flatMap(authContext, (context) =>
     Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({ model: "user", where: [{ field: "id", value: userId }] }),
+      context.adapter.findOne<Record<string, unknown>>({
+        model: "user",
+        where: [{ field: "id", value: userId }],
+      }),
     ),
   );
 
 const signInMethodsOf = (userId: string) =>
   Effect.flatMap(authContext, (context) =>
     Effect.promise(() => context.internalAdapter.findAccounts(userId)).pipe(
-      Effect.map((accounts) => accounts.map((account) => ({ providerId: account.providerId, createdAt: account.createdAt }))),
+      Effect.map((accounts) =>
+        accounts.map((account) => ({
+          providerId: account.providerId,
+          createdAt: account.createdAt,
+        })),
+      ),
     ),
   );
 
@@ -130,8 +145,12 @@ const chooseMeasurement = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
   const person = yield* personOf(true);
   if (Option.isNone(person)) return answer(401, { _tag: "Unauthorized" });
-  const body = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(ChoiceBody)), Effect.option);
-  if (Option.isNone(body)) return answer(400, { _tag: "BadRequest", message: "Send { choice: granted | refused }." });
+  const body = yield* request.json.pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(ChoiceBody)),
+    Effect.option,
+  );
+  if (Option.isNone(body))
+    return answer(400, { _tag: "BadRequest", message: "Send { choice: granted | refused }." });
   const now = yield* DateTime.now;
   const context = yield* authContext;
   yield* Effect.promise(() =>
@@ -146,8 +165,8 @@ const chooseMeasurement = Effect.gen(function* () {
 const ConsentRow = Schema.Struct({
   id: Schema.String,
   clientId: Schema.String,
-  userId: Schema.optional(Schema.NullOr(Schema.String)),
-  referenceId: Schema.optional(Schema.NullOr(Schema.String)),
+  userId: Schema.String.pipe(Schema.NullOr, Schema.optional),
+  referenceId: Schema.String.pipe(Schema.NullOr, Schema.optional),
   scopes: Schema.optional(Schema.Unknown),
   createdAt: Schema.optional(Schema.Unknown),
 });
@@ -155,9 +174,16 @@ const ConsentRow = Schema.Struct({
 const consentsOf = (userId: string) =>
   Effect.flatMap(authContext, (context) =>
     Effect.promise(() =>
-      context.adapter.findMany<Record<string, unknown>>({ model: "oauthConsent", where: [{ field: "userId", value: userId }] }),
+      context.adapter.findMany<Record<string, unknown>>({
+        model: "oauthConsent",
+        where: [{ field: "userId", value: userId }],
+      }),
     ),
-  ).pipe(Effect.map((rows) => rows.flatMap((row) => Option.toArray(Schema.decodeUnknownOption(ConsentRow)(row)))));
+  ).pipe(
+    Effect.map((rows) =>
+      rows.flatMap((row) => Option.toArray(Schema.decodeUnknownOption(ConsentRow)(row))),
+    ),
+  );
 
 /**
  * `POST /api/me/applications/{consentId}/revoke`: stops an application
@@ -180,13 +206,36 @@ const revokeApplication = Effect.gen(function* () {
     { field: "clientId", value: consent.clientId },
   ];
   const ofReference = (rows: ReadonlyArray<Record<string, unknown>>) =>
-    rows.filter((row) => (row["referenceId"] ?? null) === (consent.referenceId ?? null)).map((row) => String(row["id"]));
+    rows
+      .filter((row) => (row["referenceId"] ?? null) === (consent.referenceId ?? null))
+      .map((row) => String(row["id"]));
   yield* Effect.promise(async () => {
-    const access = ofReference(await context.adapter.findMany<Record<string, unknown>>({ model: "oauthAccessToken", where: sameGrant }));
-    for (const id of access) await context.adapter.delete({ model: "oauthAccessToken", where: [{ field: "id", value: id }] });
-    const refresh = ofReference(await context.adapter.findMany<Record<string, unknown>>({ model: "oauthRefreshToken", where: sameGrant }));
-    for (const id of refresh) await context.adapter.delete({ model: "oauthRefreshToken", where: [{ field: "id", value: id }] });
-    await context.adapter.delete({ model: "oauthConsent", where: [{ field: "id", value: consent.id }] });
+    const access = ofReference(
+      await context.adapter.findMany<Record<string, unknown>>({
+        model: "oauthAccessToken",
+        where: sameGrant,
+      }),
+    );
+    for (const id of access)
+      await context.adapter.delete({
+        model: "oauthAccessToken",
+        where: [{ field: "id", value: id }],
+      });
+    const refresh = ofReference(
+      await context.adapter.findMany<Record<string, unknown>>({
+        model: "oauthRefreshToken",
+        where: sameGrant,
+      }),
+    );
+    for (const id of refresh)
+      await context.adapter.delete({
+        model: "oauthRefreshToken",
+        where: [{ field: "id", value: id }],
+      });
+    await context.adapter.delete({
+      model: "oauthConsent",
+      where: [{ field: "id", value: consent.id }],
+    });
   });
   return HttpServerResponse.empty({ status: 204 });
 });
@@ -222,7 +271,9 @@ const exportData = Effect.gen(function* () {
   const now = yield* DateTime.now;
   const sessions = yield* Effect.promise(() => context.internalAdapter.listSessions(userId));
   const access = yield* AccessInternalApi.Client;
-  const { workspaces } = yield* access.WorkspacesOf({ userId: UserId.make(userId) }).pipe(Effect.orDie);
+  const { workspaces } = yield* access
+    .WorkspacesOf({ userId: UserId.make(userId) })
+    .pipe(Effect.orDie);
   const body = {
     exportedAt: DateTime.formatIso(now),
     account: {
@@ -252,8 +303,17 @@ const exportData = Effect.gen(function* () {
       scopes: consent.scopes ?? [],
       authorizedAt: isoOf(consent.createdAt),
     })),
-    workspaces: workspaces.map(({ workspaceId, name, slug, role }) => ({ workspaceId, name, slug, role })),
-    ...(yield* modelsData(UserId.make(userId), workspaces.map(({ workspaceId }) => workspaceId), cookieOf(request))),
+    workspaces: workspaces.map(({ workspaceId, name, slug, role }) => ({
+      workspaceId,
+      name,
+      slug,
+      role,
+    })),
+    ...(yield* modelsData(
+      UserId.make(userId),
+      workspaces.map(({ workspaceId }) => workspaceId),
+      cookieOf(request),
+    )),
   };
   // Told at each copy, never awaited: a copy someone else took with a stolen session is noticed.
   if (typeof row["email"] === "string") {
@@ -289,4 +349,6 @@ export const MeRoutes = HttpRouter.addAll([
  * The person's copy of their data, which reads every model and the
  * stores (the audit logs' index): served with what `serving` holds.
  */
-export const MeExportRoutes = HttpRouter.addAll([HttpRouter.route("GET", "/api/me/export", exportData)]);
+export const MeExportRoutes = HttpRouter.addAll([
+  HttpRouter.route("GET", "/api/me/export", exportData),
+]);

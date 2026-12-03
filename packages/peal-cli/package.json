@@ -20,26 +20,25 @@
     "peal": "./src/bin.ts"
   },
   "dependencies": {
-    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/f35afe8",
-    "@effect/platform-bun": "4.1.7",
-    "effect": "4.1.7",
-    "peal-domain-social-accounts": "workspace:*",
+    "@alchemy.run/domain": "2.0.0-beta.88",
+    "@effect/platform-node": "4.2.0",
+    "effect": "4.2.0",
     "peal-domain-ads": "workspace:*",
     "peal-domain-analytics": "workspace:*",
     "peal-domain-assistant": "workspace:*",
     "peal-domain-audit-logs": "workspace:*",
+    "peal-domain-billing": "workspace:*",
     "peal-domain-blogs": "workspace:*",
     "peal-domain-inbox": "workspace:*",
-    "peal-domain-notifications": "workspace:*",
-    "peal-domain-webhooks": "workspace:*",
-    "peal-domain-billing": "workspace:*",
     "peal-domain-media": "workspace:*",
+    "peal-domain-notifications": "workspace:*",
     "peal-domain-publishing": "workspace:*",
-    "peal-domain-short-links": "workspace:*"
+    "peal-domain-short-links": "workspace:*",
+    "peal-domain-social-accounts": "workspace:*",
+    "peal-domain-webhooks": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.7",
-    "@effect/vitest": "4.1.7",
+    "@effect/vitest": "4.2.0",
     "@types/node": "26.6.6",
     "typescript": "7.0.2",
     "vitest": "5.1.1"

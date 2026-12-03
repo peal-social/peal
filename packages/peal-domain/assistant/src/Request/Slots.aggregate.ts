@@ -13,11 +13,14 @@ export type SlotsState = typeof SlotsState.Type;
 
 /** How many slots of a lane are held now, leaving out those past their time. */
 export const heldNow = (state: SlotsState, lane: Lane, now: DateTime.Utc): number =>
-  Object.values(state.held).filter((held) => held.lane === lane && DateTime.isGreaterThan(held.until, now)).length;
+  Object.values(state.held).filter(
+    (held) => held.lane === lane && DateTime.isGreaterThan(held.until, now),
+  ).length;
 
 /** Whether one more slot of the lane is free, for the whole server or one workspace. */
 export const freeIn = (id: SlotsId, state: SlotsState, lane: Lane, now: DateTime.Utc): boolean =>
-  heldNow(state, lane, now) < (id === serverSlots ? laneLimits[lane].server : laneLimits[lane].workspace);
+  heldNow(state, lane, now) <
+  (id === serverSlots ? laneLimits[lane].server : laneLimits[lane].workspace);
 
 /**
  * The slots a scope holds of each lane: the old server's in-memory
@@ -35,18 +38,23 @@ export class Slots extends Domain.Aggregate("Slots", {
     TakeSlot: (slots, cmd, { id, now }) =>
       slots.held[cmd.holder] !== undefined || !freeIn(id, slots, cmd.lane, now)
         ? []
-        : [new SlotTaken({ holder: cmd.holder, lane: cmd.lane, until: cmd.until })],
-    FreeSlot: (slots, cmd) => (slots.held[cmd.holder] === undefined ? [] : [new SlotFreed({ holder: cmd.holder })]),
+        : [SlotTaken.make({ holder: cmd.holder, lane: cmd.lane, until: cmd.until })],
+    FreeSlot: (slots, cmd) =>
+      slots.held[cmd.holder] === undefined ? [] : [SlotFreed.make({ holder: cmd.holder })],
   },
   evolve: {
     SlotTaken: (s, e, { at }) => ({
       held: {
         // Forget what is past its time, so the record stays small.
-        ...Object.fromEntries(Object.entries(s.held).filter(([, held]) => DateTime.isGreaterThan(held.until, at))),
+        ...Object.fromEntries(
+          Object.entries(s.held).filter(([, held]) => DateTime.isGreaterThan(held.until, at)),
+        ),
         [e.holder]: { lane: e.lane, until: e.until },
       },
     }),
-    SlotFreed: (s, e) => ({ held: Object.fromEntries(Object.entries(s.held).filter(([holder]) => holder !== e.holder)) }),
+    SlotFreed: (s, e) => ({
+      held: Object.fromEntries(Object.entries(s.held).filter(([holder]) => holder !== e.holder)),
+    }),
   },
   reply: {
     TakeSlot: (_, events) => ({ taken: events.length > 0 }),

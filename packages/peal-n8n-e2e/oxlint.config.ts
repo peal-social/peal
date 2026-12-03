@@ -7,5 +7,5 @@ import root from "../../oxlint.config.ts";
 export default defineConfig({
   env: root.env ?? {},
   extends: [root],
-  ignorePatterns: root.ignorePatterns ?? [],
+  ignorePatterns: [...(root.ignorePatterns ?? [])],
 });

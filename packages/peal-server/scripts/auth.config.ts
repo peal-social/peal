@@ -1,3 +1,4 @@
+import type { DatabaseInput } from "@alchemy.run/better-auth/Database";
 // The Better Auth instance the `auth` command line reads to generate
 // src/Auth/AuthSchema.ts (`nx run peal-server:auth:generate`): the server's
 // own options over the Drizzle adapter, in the Postgres schema `auth`. It
@@ -5,7 +6,6 @@
 // and the options that shape columns, never on these settings, which only
 // need to be valid.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
-import type { DatabaseInput } from "@alchemy.run/better-auth/Database";
 import { betterAuth } from "better-auth";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as Option from "effect/Option";
@@ -34,5 +34,8 @@ export const auth = betterAuth({
   ),
   secret: "synthetic-schema-generator-secret-0123456789",
   // As Alchemy's Drizzle layer passes it: the adapter is typed for the plain options.
-  database: drizzleAdapter(drizzle.mock(), { provider: "pg", schemaName: authSchemaName }) as unknown as DatabaseInput,
+  database: drizzleAdapter(drizzle.mock(), {
+    provider: "pg",
+    schemaName: authSchemaName,
+  }) as unknown as DatabaseInput,
 });

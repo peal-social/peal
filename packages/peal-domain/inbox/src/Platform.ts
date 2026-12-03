@@ -40,33 +40,36 @@ export type Platform = typeof Platform.Type;
  * policies forbid automated comments without each person's consent. Those
  * are `notAllowed`; the other platforms have no comments Peal reads.
  */
-export const automationSupport: { readonly [P in Platform]: "available" | "noApi" | "notAllowed" } = {
-  bluesky: "notAllowed",
-  discord: "noApi",
-  facebook: "available",
-  googleBusiness: "noApi",
-  instagram: "available",
-  linkedin: "notAllowed",
-  mastodon: "available",
-  pinterest: "noApi",
-  slack: "noApi",
-  snapchat: "noApi",
-  telegram: "noApi",
-  threads: "noApi",
-  tiktok: "noApi",
-  x: "notAllowed",
-  youtube: "notAllowed",
-};
+export const automationSupport: { readonly [P in Platform]: "available" | "noApi" | "notAllowed" } =
+  {
+    bluesky: "notAllowed",
+    discord: "noApi",
+    facebook: "available",
+    googleBusiness: "noApi",
+    instagram: "available",
+    linkedin: "notAllowed",
+    mastodon: "available",
+    pinterest: "noApi",
+    slack: "noApi",
+    snapchat: "noApi",
+    telegram: "noApi",
+    threads: "noApi",
+    tiktok: "noApi",
+    x: "notAllowed",
+    youtube: "notAllowed",
+  };
 
 /** Whether automations may answer comments on the platform. */
-export const automationAllowed = (platform: Platform): boolean => automationSupport[platform] === "available";
+export const automationAllowed = (platform: Platform): boolean =>
+  automationSupport[platform] === "available";
 
 /**
  * The platforms that bound how long what they give may be kept without
  * reading it again (`refresh-bounds.ts` on main: YouTube 29 days, LinkedIn
  * a day). A social account of one that leaves has its comments forgotten at once.
  */
-export const boundsKeeping = (platform: Platform): boolean => platform === "youtube" || platform === "linkedin";
+export const boundsKeeping = (platform: Platform): boolean =>
+  platform === "youtube" || platform === "linkedin";
 
 /**
  * The platforms whose direct messages the inbox may read and answer
@@ -76,10 +79,14 @@ export const boundsKeeping = (platform: Platform): boolean => platform === "yout
  * scopes (`AccountFacts.messaging`).
  */
 export const messagesAllowed = (platform: Platform): boolean =>
-  platform === "mastodon" || platform === "bluesky" || platform === "facebook" || platform === "instagram";
+  platform === "mastodon" ||
+  platform === "bluesky" ||
+  platform === "facebook" ||
+  platform === "instagram";
 
 /** Whether the platform takes a private reply to a comment's author: Meta's, on Facebook Pages and Instagram. */
-export const privateRepliesAllowed = (platform: Platform): boolean => platform === "facebook" || platform === "instagram";
+export const privateRepliesAllowed = (platform: Platform): boolean =>
+  platform === "facebook" || platform === "instagram";
 
 /**
  * Meta lets a Page or an Instagram account answer a person for 24 hours
@@ -109,17 +116,25 @@ export type Window =
  * person's last message, less a minute. A conversation nobody else wrote in
  * is shut: Peal never starts one.
  */
-export const windowOf = (platform: Platform, lastFromOthersAt: DateTime.Utc | null, humanAgent = false): Window => {
+export const windowOf = (
+  platform: Platform,
+  lastFromOthersAt: DateTime.Utc | null,
+  humanAgent = false,
+): Window => {
   if (lastFromOthersAt === null) return { _tag: "Shut" };
   if (platform === "facebook" || platform === "instagram") {
-    return { _tag: "Until", at: DateTime.addDuration(lastFromOthersAt, humanAgent ? humanAgentWindow : metaWindow) };
+    return {
+      _tag: "Until",
+      at: DateTime.addDuration(lastFromOthersAt, humanAgent ? humanAgentWindow : metaWindow),
+    };
   }
   return { _tag: "Open" };
 };
 
 /** Whether the window lets the social account write at `now`. */
 export const windowOpen = (window: Window, now: DateTime.Utc): boolean =>
-  window._tag === "Open" || (window._tag === "Until" && DateTime.toEpochMillis(now) < DateTime.toEpochMillis(window.at));
+  window._tag === "Open" ||
+  (window._tag === "Until" && DateTime.toEpochMillis(now) < DateTime.toEpochMillis(window.at));
 
 /**
  * How long after a comment was written Peal offers a private reply:

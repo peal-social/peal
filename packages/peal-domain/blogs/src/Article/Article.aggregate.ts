@@ -2,10 +2,15 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { memberWith, type Permission } from "peal-domain-shared/Permission";
-import { SiteSocialAccount } from "../Clearance/SiteSocialAccount.context.ts";
-import { ArticleUnpublished, ArticleUpdated, ChangeFailed, EndChange } from "../Change/EndChange.command.ts";
+import {
+  ArticleUnpublished,
+  ArticleUpdated,
+  ChangeFailed,
+  EndChange,
+} from "../Change/EndChange.command.ts";
 import { UnpublishArticle, UnpublishRequested } from "../Change/UnpublishArticle.command.ts";
 import { UpdateArticle, UpdateRequested } from "../Change/UpdateArticle.command.ts";
+import { SiteSocialAccount } from "../Clearance/SiteSocialAccount.context.ts";
 import {
   changeLiveArticles,
   createArticles,
@@ -21,7 +26,12 @@ import { ArticleId } from "./Article.id.ts";
 import { ArticleNotFound } from "./ArticleNotFound.rejection.ts";
 import { CallInFlight } from "./CallInFlight.rejection.ts";
 import { assetsShown } from "./Content.ts";
-import { ArticleCreated, ArticleExists, CreateArticle, SiteNotFound } from "./CreateArticle.command.ts";
+import {
+  ArticleCreated,
+  ArticleExists,
+  CreateArticle,
+  SiteNotFound,
+} from "./CreateArticle.command.ts";
 import { ArticleDeleted, DeleteArticle } from "./DeleteArticle.command.ts";
 import { ArticleEdited, EditArticle } from "./EditArticle.command.ts";
 import { EraseArticle } from "./EraseArticle.command.ts";
@@ -31,14 +41,22 @@ import { readiness } from "./Readiness.ts";
 import { RetryArticle } from "./RetryArticle.command.ts";
 import { ArticleScheduled, ScheduleArticle } from "./ScheduleArticle.command.ts";
 import { ArticleMissed, PublishingStarted, StartPublishing } from "./StartPublishing.command.ts";
-import { ArticleState, callOf, evolveAll, hasCallInFlight, standingOf, type Written } from "./State.ts";
+import {
+  ArticleState,
+  callOf,
+  evolveAll,
+  hasCallInFlight,
+  standingOf,
+  type Written,
+} from "./State.ts";
 import { ArticleUnscheduled, UnscheduleArticle } from "./UnscheduleArticle.command.ts";
 
 /** The article, or ArticleNotFound: deleted or never written. */
 const found = (s: ArticleState, articleId: ArticleId): Written | ArticleNotFound =>
-  s._tag === "Created" ? s : new ArticleNotFound({ articleId });
+  s._tag === "Created" ? s : ArticleNotFound.make({ articleId });
 
-const invalid = (s: Written, action: string) => new InvalidTransition({ status: s.status._tag, action });
+const invalid = (s: Written, action: string) =>
+  InvalidTransition.make({ status: s.status._tag, action });
 
 const memberOf = (s: Written, permission: Permission) => memberWith(permission, s.workspaceId);
 
@@ -87,15 +105,15 @@ export class Article extends Domain.Aggregate(
     decide: {
       CreateArticle: Effect.fn(function* (s, cmd) {
         const actor = yield* memberWith(createArticles, cmd.workspaceId);
-        if (s._tag !== "Absent") return yield* new ArticleExists({ articleId: cmd.articleId });
+        if (s._tag !== "Absent") return yield* ArticleExists.make({ articleId: cmd.articleId });
         const site = yield* SiteSocialAccount;
         if (site._tag !== "Found" || site.workspaceId !== cmd.workspaceId) {
-          return yield* new SiteNotFound({ socialAccountId: cmd.socialAccountId });
+          return yield* SiteNotFound.make({ socialAccountId: cmd.socialAccountId });
         }
         // An application's article has no author: no person wrote it.
         const person = actor.via === undefined || actor.via._tag === "Session";
         return [
-          new ArticleCreated({
+          ArticleCreated.make({
             workspaceId: cmd.workspaceId,
             socialAccountId: cmd.socialAccountId,
             platform: site.platform,
@@ -108,8 +126,9 @@ export class Article extends Domain.Aggregate(
         const article = found(s, cmd.articleId);
         if (article._tag !== "Created") return yield* article;
         yield* memberOf(article, updateArticles);
-        if (article.status._tag !== "Draft" && article.status._tag !== "Failed") return yield* invalid(article, "edit");
-        return [new ArticleEdited({ content: cmd.content })];
+        if (article.status._tag !== "Draft" && article.status._tag !== "Failed")
+          return yield* invalid(article, "edit");
+        return [ArticleEdited.make({ content: cmd.content })];
       }),
       ScheduleArticle: Effect.fn(function* (s, cmd, { now }) {
         const article = found(s, cmd.articleId);
@@ -125,12 +144,10 @@ export class Article extends Domain.Aggregate(
           extra: asked === undefined ? [{ _tag: "timeInPast" }] : [],
         });
         return [
-          new ArticleScheduled({
+          ArticleScheduled.make({
             schedule,
             sendAt: sendAtOf(article, schedule, now),
             revision: article.revision + 1,
-            // A round is never used twice: the journal keeps what each of its
-            // calls did, which a failed article's next try must not read as its own.
             round: status._tag === "Failed" ? article.round + 1 : article.round,
             held,
           }),
@@ -141,11 +158,18 @@ export class Article extends Domain.Aggregate(
         if (article._tag !== "Created") return yield* article;
         yield* memberOf(article, scheduleArticles);
         const { status } = article;
-        if (status._tag !== "Failed" && status._tag !== "Unconfirmed") return yield* invalid(article, "retry");
+        if (status._tag !== "Failed" && status._tag !== "Unconfirmed")
+          return yield* invalid(article, "retry");
         const schedule = { at: now, timeZone: status.schedule.timeZone };
         const held = yield* readiness(article.content, article.platform, schedule, now);
         return [
-          new ArticleScheduled({ schedule, sendAt: now, revision: article.revision + 1, round: article.round + 1, held }),
+          ArticleScheduled.make({
+            schedule,
+            sendAt: now,
+            revision: article.revision + 1,
+            round: article.round + 1,
+            held,
+          }),
         ];
       }),
       UnscheduleArticle: Effect.fn(function* (s, cmd) {
@@ -153,26 +177,28 @@ export class Article extends Domain.Aggregate(
         if (article._tag !== "Created") return yield* article;
         yield* memberOf(article, scheduleArticles);
         if (article.status._tag !== "Scheduled") return yield* invalid(article, "unschedule");
-        return [new ArticleUnscheduled({ revision: article.revision + 1, released: article.held })];
+        return [
+          ArticleUnscheduled.make({ revision: article.revision + 1, released: article.held }),
+        ];
       }),
       DeleteArticle: Effect.fn(function* (s, cmd) {
         const article = found(s, cmd.articleId);
         if (article._tag !== "Created") return yield* article;
         yield* memberOf(article, deleteArticles);
-        if (hasCallInFlight(article)) return yield* new CallInFlight();
-        return [new ArticleDeleted({ released: heldBy(article) })];
+        if (hasCallInFlight(article)) return yield* CallInFlight.make();
+        return [ArticleDeleted.make({ released: heldBy(article) })];
       }),
       EraseArticle: Effect.fn(function* (s) {
         if (s._tag !== "Created") return [];
-        if (hasCallInFlight(s)) return yield* new CallInFlight();
-        return [new ArticleDeleted({ released: heldBy(s) })];
+        if (hasCallInFlight(s)) return yield* CallInFlight.make();
+        return [ArticleDeleted.make({ released: heldBy(s) })];
       }),
       ForgetAsset: (s, cmd) => {
         if (s._tag !== "Created") return [];
         const { _tag } = s.status;
         const mayStillBeSent = _tag === "Draft" || _tag === "Failed" || _tag === "Unconfirmed";
         return mayStillBeSent && assetsShown(s.content).includes(cmd.assetId)
-          ? [new AssetForgotten({ assetId: cmd.assetId })]
+          ? [AssetForgotten.make({ assetId: cmd.assetId })]
           : [];
       },
       StartPublishing: (s, cmd, { now }) => {
@@ -181,16 +207,17 @@ export class Article extends Domain.Aggregate(
         const { sendAt } = s.status;
         if (DateTime.isLessThan(now, sendAt)) return [];
         return isTooLate(sendAt, now)
-          ? [new ArticleMissed({ revision: cmd.revision, round: cmd.round, released: s.held })]
-          : [new PublishingStarted({ revision: cmd.revision, round: cmd.round, dueAt: sendAt })];
+          ? [ArticleMissed.make({ revision: cmd.revision, round: cmd.round, released: s.held })]
+          : [PublishingStarted.make({ revision: cmd.revision, round: cmd.round, dueAt: sendAt })];
       },
       StartCall: (s, cmd, { now }) => {
-        if (s._tag !== "Created" || s.status._tag !== "Publishing" || s.round !== cmd.round) return [];
+        if (s._tag !== "Created" || s.status._tag !== "Publishing" || s.round !== cmd.round)
+          return [];
         if (callOf(s, cmd.round, cmd.attempt) !== undefined || hasCallInFlight(s)) return [];
         // While a post of an earlier round may be on the site unfound, the
         // call looks for it; it is sent only once a search found none.
         return [
-          new CallStarted({
+          CallStarted.make({
             round: cmd.round,
             attempt: cmd.attempt,
             kind: s.toCheck === null ? "publish" : "find",
@@ -204,30 +231,41 @@ export class Article extends Domain.Aggregate(
         if (article._tag !== "Created") return yield* article;
         yield* memberOf(article, changeLiveArticles);
         const { status } = article;
-        if (status._tag !== "Published" || status.unpublishedAt !== null || article.change !== null) {
+        if (
+          status._tag !== "Published" ||
+          status.unpublishedAt !== null ||
+          article.change !== null
+        ) {
           return yield* invalid(article, "unpublish");
         }
-        return [new UnpublishRequested({ change: article.changes + 1 })];
+        return [UnpublishRequested.make({ change: article.changes + 1 })];
       }),
       UpdateArticle: Effect.fn(function* (s, cmd, { now }) {
         const article = found(s, cmd.articleId);
         if (article._tag !== "Created") return yield* article;
         yield* memberOf(article, changeLiveArticles);
         const { status } = article;
-        if (status._tag !== "Published" || status.unpublishedAt !== null || article.change !== null) {
+        if (
+          status._tag !== "Published" ||
+          status.unpublishedAt !== null ||
+          article.change !== null
+        ) {
           return yield* invalid(article, "update");
         }
         // Already on the site: it keeps the time it went out at.
-        const held = yield* readiness(cmd.content, article.platform, status.schedule, now, { siteTime: false });
-        return [new UpdateRequested({ change: article.changes + 1, content: cmd.content, held })];
+        const held = yield* readiness(cmd.content, article.platform, status.schedule, now, {
+          siteTime: false,
+        });
+        return [UpdateRequested.make({ change: article.changes + 1, content: cmd.content, held })];
       }),
       EndChange: (s, cmd) => {
         if (s._tag !== "Created" || s.change === null || s.change.change !== cmd.change) return [];
         const released = s.change._tag === "Update" ? s.change.held : [];
-        if (cmd.outcome._tag !== "Done") return [new ChangeFailed({ change: cmd.change, outcome: cmd.outcome, released })];
+        if (cmd.outcome._tag !== "Done")
+          return [ChangeFailed.make({ change: cmd.change, outcome: cmd.outcome, released })];
         return s.change._tag === "Unpublish"
-          ? [new ArticleUnpublished({ change: cmd.change })]
-          : [new ArticleUpdated({ change: cmd.change, released })];
+          ? [ArticleUnpublished.make({ change: cmd.change })]
+          : [ArticleUpdated.make({ change: cmd.change, released })];
       },
     },
     evolve: evolveAll,
@@ -243,7 +281,8 @@ export class Article extends Domain.Aggregate(
       StartCall: (s, events) => {
         const started = events.find((event) => event._tag === "CallStarted");
         const stop = { call: { _tag: "Stop" as const } };
-        if (started === undefined || started._tag !== "CallStarted" || s._tag !== "Created") return stop;
+        if (started === undefined || started._tag !== "CallStarted" || s._tag !== "Created")
+          return stop;
         const call = callOf(s, started.round, started.attempt);
         return call === undefined
           ? stop

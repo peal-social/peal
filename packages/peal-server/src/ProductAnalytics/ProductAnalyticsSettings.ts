@@ -87,15 +87,23 @@ const erasure = Config.all({
     if (Option.isSome(personalKey) && Option.isSome(projectId)) {
       return host("PEAL_POSTHOG_APP_HOST", defaultAppHost).pipe(
         Config.map((appHost) =>
-          Option.some<Erasure>({ appHost, personalKey: Redacted.make(personalKey.value), projectId: projectId.value }),
+          Option.some<Erasure>({
+            appHost,
+            personalKey: Redacted.make(personalKey.value),
+            projectId: projectId.value,
+          }),
         ),
       );
     }
     if (Option.isSome(personalKey)) {
-      return Config.schema(ProjectId, "PEAL_POSTHOG_PROJECT_ID").pipe(Config.map(() => Option.none<Erasure>()));
+      return Config.schema(ProjectId, "PEAL_POSTHOG_PROJECT_ID").pipe(
+        Config.map(() => Option.none<Erasure>()),
+      );
     }
     if (Option.isSome(projectId)) {
-      return Config.NonEmptyString("PEAL_POSTHOG_PERSONAL_API_KEY").pipe(Config.map(() => Option.none<Erasure>()));
+      return Config.NonEmptyString("PEAL_POSTHOG_PERSONAL_API_KEY").pipe(
+        Config.map(() => Option.none<Erasure>()),
+      );
     }
     return Config.succeed(Option.none<Erasure>());
   }),
@@ -130,17 +138,22 @@ const excluded = optional("PEAL_POSTHOG_EXCLUDED_IDS").pipe(
  * | `PEAL_POSTHOG_APP_HOST` | where persons are deleted | `https://eu.posthog.com` |
  * | `PEAL_POSTHOG_EXCLUDED_IDS` | user and workspace ids, comma-separated, nothing is sent about | none |
  */
-export const ProductAnalyticsSettings: Config.Config<Option.Option<ProductAnalyticsSettings>> = optional("PEAL_POSTHOG_KEY").pipe(
-  Config.flatMap(
-    Option.match({
-      onNone: () => Config.succeed(Option.none<ProductAnalyticsSettings>()),
-      onSome: (key) =>
-        Config.all({
-          host: host("PEAL_POSTHOG_HOST", defaultHost),
-          environment,
-          erasure,
-          excluded,
-        }).pipe(Config.map((settings) => Option.some<ProductAnalyticsSettings>({ ...settings, key: Redacted.make(key) }))),
-    }),
-  ),
-);
+export const ProductAnalyticsSettings: Config.Config<Option.Option<ProductAnalyticsSettings>> =
+  optional("PEAL_POSTHOG_KEY").pipe(
+    Config.flatMap(
+      Option.match({
+        onNone: () => Config.succeed(Option.none<ProductAnalyticsSettings>()),
+        onSome: (key) =>
+          Config.all({
+            host: host("PEAL_POSTHOG_HOST", defaultHost),
+            environment,
+            erasure,
+            excluded,
+          }).pipe(
+            Config.map((settings) =>
+              Option.some<ProductAnalyticsSettings>({ ...settings, key: Redacted.make(key) }),
+            ),
+          ),
+      }),
+    ),
+  );

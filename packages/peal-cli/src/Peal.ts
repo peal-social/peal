@@ -1,19 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { toCli } from "@alchemy.run/domain/Cli";
 import type * as DomainCli from "@alchemy.run/domain/Cli";
-import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
-import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
-import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
-import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
-import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
-import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
-import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
-import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
-import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
-import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
-import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
-import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as Command from "effect/cli/Command";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -21,6 +8,19 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
 import { credential, defaultServerUrl, login, logout } from "./SignIn.ts";
 
 /**
@@ -37,7 +37,9 @@ export const shortLinksCommands = [
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof ShortLinksApi>>;
 
 /** What `peal audit-logs` gives: the list. */
-export const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AuditLogsApi>>;
+export const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<
+  DomainCli.Exposable<typeof AuditLogsApi>
+>;
 
 /**
  * What `peal billing` gives: where the paying workspace's customer stands,
@@ -329,7 +331,9 @@ const headers = Effect.all({
   Effect.map(({ key, workspace }) => ({
     ...Option.match(key, {
       onNone: () => ({}),
-      onSome: (secret): Record<string, string> => ({ authorization: `Bearer ${Redacted.value(secret)}` }),
+      onSome: (secret): Record<string, string> => ({
+        authorization: `Bearer ${Redacted.value(secret)}`,
+      }),
     }),
     ...Option.match(workspace, {
       onNone: () => ({}),
@@ -344,62 +348,86 @@ const url = Config.String("PEAL_URL").pipe(Config.withDefault(defaultServerUrl))
 /** Each domain's calls over that domain's Domain protocol URL. */
 const over = (path: string) =>
   Layer.unwrap(
-    Effect.map(url, (base) => Domain.protocolHttp(`${base}${path}`).pipe(Layer.provide(FetchHttpClient.layer))),
+    Effect.map(url, (base) =>
+      Domain.protocolHttp(`${base}${path}`).pipe(Layer.provide(FetchHttpClient.layer)),
+    ),
   );
 
-export const shortLinks = toCli(ShortLinksApi, { name: "short-links", expose: shortLinksCommands, headers }).pipe(
-  Command.provide(over(rpcPaths["short-links"])),
-);
+export const shortLinks = toCli(ShortLinksApi, {
+  name: "short-links",
+  expose: shortLinksCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths["short-links"])));
 
-export const auditLogs = toCli(AuditLogsApi, { name: "audit-logs", expose: auditLogsCommands, headers }).pipe(
-  Command.provide(over(rpcPaths["audit-logs"])),
-);
+export const auditLogs = toCli(AuditLogsApi, {
+  name: "audit-logs",
+  expose: auditLogsCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths["audit-logs"])));
 
-export const billing = toCli(BillingApi, { name: "billing", expose: billingCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.billing)),
-);
+export const billing = toCli(BillingApi, {
+  name: "billing",
+  expose: billingCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths.billing)));
 
-export const socialAccounts = toCli(SocialAccountsApi, { name: "social-accounts", expose: socialAccountsCommands, headers }).pipe(
-  Command.provide(over(rpcPaths["social-accounts"])),
-);
+export const socialAccounts = toCli(SocialAccountsApi, {
+  name: "social-accounts",
+  expose: socialAccountsCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths["social-accounts"])));
 
 export const media = toCli(MediaApi, { name: "media", expose: mediaCommands, headers }).pipe(
   Command.provide(over(rpcPaths.media)),
 );
 
-export const publishing = toCli(PublishingApi, { name: "publishing", expose: publishingCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.publishing)),
-);
+export const publishing = toCli(PublishingApi, {
+  name: "publishing",
+  expose: publishingCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths.publishing)));
 
 export const inbox = toCli(InboxApi, { name: "inbox", expose: inboxCommands, headers }).pipe(
   Command.provide(over(rpcPaths.inbox)),
 );
 
-export const analytics = toCli(AnalyticsApi, { name: "analytics", expose: analyticsCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.analytics)),
-);
+export const analytics = toCli(AnalyticsApi, {
+  name: "analytics",
+  expose: analyticsCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths.analytics)));
 
-export const ads = toCli(AdsApi, { name: "ads", expose: adsCommands, headers }).pipe(Command.provide(over(rpcPaths.ads)));
+export const ads = toCli(AdsApi, { name: "ads", expose: adsCommands, headers }).pipe(
+  Command.provide(over(rpcPaths.ads)),
+);
 
 export const blogs = toCli(BlogsApi, { name: "blogs", expose: blogsCommands, headers }).pipe(
   Command.provide(over(rpcPaths.blogs)),
 );
 
-export const webhooks = toCli(WebhooksApi, { name: "webhooks", expose: webhooksCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.webhooks)),
-);
+export const webhooks = toCli(WebhooksApi, {
+  name: "webhooks",
+  expose: webhooksCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths.webhooks)));
 
-export const notifications = toCli(NotificationsApi, { name: "notifications", expose: notificationsCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.notifications)),
-);
+export const notifications = toCli(NotificationsApi, {
+  name: "notifications",
+  expose: notificationsCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths.notifications)));
 
-export const assistant = toCli(AssistantApi, { name: "assistant", expose: assistantCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.assistant)),
-);
+export const assistant = toCli(AssistantApi, {
+  name: "assistant",
+  expose: assistantCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths.assistant)));
 
 /** `peal`: one subcommand per domain. */
 export const peal = Command.make("peal").pipe(
-  Command.withDescription("Peal from a terminal: one subcommand per domain, each calling that domain's Api on the server PEAL_URL names."),
+  Command.withDescription(
+    "Peal from a terminal: one subcommand per domain, each calling that domain's Api on the server PEAL_URL names.",
+  ),
   Command.withSubcommands([
     login,
     logout,

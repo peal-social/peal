@@ -13,7 +13,10 @@ export class Digest extends Domain.Aggregate(
   "Digest",
   {
     id: KeyDigest,
-    state: Schema.Union([Schema.TaggedStruct("Free", {}), Schema.TaggedStruct("Claimed", { keyId: KeyId })]),
+    state: Schema.Union([
+      Schema.TaggedStruct("Free", {}),
+      Schema.TaggedStruct("Claimed", { keyId: KeyId }),
+    ]),
     initial: { _tag: "Free" },
     events: [DigestClaimed],
     evolve: {

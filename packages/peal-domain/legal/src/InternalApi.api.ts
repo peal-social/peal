@@ -9,6 +9,12 @@ import { Legal } from "./Legal.model.ts";
  */
 export class InternalApi extends Domain.Api(
   "legal-internal",
-  { model: Legal, commands: ["PlaceHold", "OpenJournalDay"], views: [], streams: [], queries: ["Held"] },
+  {
+    model: Legal,
+    commands: ["PlaceHold", "OpenJournalDay"],
+    views: [],
+    streams: [],
+    queries: ["Held"],
+  },
   { description: "What the law has Peal keep, as the server records it, in process." },
 ) {}

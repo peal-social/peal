@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import type { Input } from "alchemy/Input";
 import * as Effect from "effect/Effect";
-
 import {
   adminRoutes,
   type Audiences,
@@ -41,10 +40,7 @@ export const uptimeTokenVersion = 2;
  * applies the application with the longer path, and the policies in their
  * order, the owner's first.
  */
-export const accessApplications = (
-  settings: EnvironmentSettings,
-  policies: AccountPolicies
-) =>
+export const accessApplications = (settings: EnvironmentSettings, policies: AccountPolicies) =>
   Effect.gen(function* () {
     const { hostnames } = settings;
     const host = (label: string) => hostOf(settings, label);
@@ -55,7 +51,7 @@ export const accessApplications = (
       id: string,
       name: string,
       uris: ReadonlyArray<string>,
-      policyIds: ReadonlyArray<Input<string>>
+      policyIds: ReadonlyArray<Input<string>>,
     ) =>
       Cloudflare.Access.Application(id, {
         type: "self_hosted",
@@ -70,15 +66,13 @@ export const accessApplications = (
       });
 
     const uris = (routes: ReadonlyArray<Route>) =>
-      routes.flatMap((route) =>
-        route.prefixes.map((prefix) => `${app}/${prefix}`)
-      );
+      routes.flatMap((route) => route.prefixes.map((prefix) => `${app}/${prefix}`));
 
     const ssh = yield* application(
       "AccessSsh",
       `${title} SSH`,
       [host(hostnames.ssh)],
-      [policies.ownerPolicyId]
+      [policies.ownerPolicyId],
     );
 
     if (settings.behindAccess) {
@@ -90,14 +84,11 @@ export const accessApplications = (
         duration: uptimeTokenDuration,
         clientSecretVersion: uptimeTokenVersion,
       });
-      const uptimePolicy = yield* Cloudflare.Access.Policy(
-        "UptimeServiceAuth",
-        {
-          name: `${title} uptime checks`,
-          decision: "non_identity",
-          include: [{ serviceToken: { tokenId: uptimeToken.serviceTokenId } }],
-        }
-      );
+      const uptimePolicy = yield* Cloudflare.Access.Policy("UptimeServiceAuth", {
+        name: `${title} uptime checks`,
+        decision: "non_identity",
+        include: [{ serviceToken: { tokenId: uptimeToken.serviceTokenId } }],
+      });
 
       const everything = yield* application(
         "AccessApp",
@@ -110,26 +101,20 @@ export const accessApplications = (
           // it: a tester signed in follows them.
           settings.shortLinkHost,
         ],
-        [policies.ownerPolicyId, uptimePolicy.policyId]
+        [policies.ownerPolicyId, uptimePolicy.policyId],
       );
-      yield* application(
-        "AccessCallbacks",
-        `${title} callbacks`,
-        uris(publicCallbackRoutes),
-        [policies.publicCallbacksPolicyId]
-      );
+      yield* application("AccessCallbacks", `${title} callbacks`, uris(publicCallbackRoutes), [
+        policies.publicCallbacksPolicyId,
+      ]);
       yield* application(
         "AccessClientErrors",
         `${title} client errors`,
         uris([clientErrorsRoute]),
-        [policies.publicCallbacksPolicyId]
+        [policies.publicCallbacksPolicyId],
       );
-      yield* application(
-        "AccessEmailAssets",
-        `${title} email assets`,
-        uris([emailAssetsRoute]),
-        [policies.publicCallbacksPolicyId]
-      );
+      yield* application("AccessEmailAssets", `${title} email assets`, uris([emailAssetsRoute]), [
+        policies.publicCallbacksPolicyId,
+      ]);
 
       return {
         audiences: {
@@ -146,12 +131,9 @@ export const accessApplications = (
 
     // Production: the app, the site, the docs and the short links are
     // public, and no application covers them.
-    const admin = yield* application(
-      "AccessAdmin",
-      `${title} admin`,
-      uris(adminRoutes),
-      [policies.ownerPolicyId]
-    );
+    const admin = yield* application("AccessAdmin", `${title} admin`, uris(adminRoutes), [
+      policies.ownerPolicyId,
+    ]);
     // The blog's admin, whose setup is first come, first served, for the
     // team only; its media files, which its pages show, for anyone.
     const site = host(hostnames.site);
@@ -159,13 +141,13 @@ export const accessApplications = (
       "AccessBlog",
       `${title} blog admin`,
       [`${site}/${blogAdminPath}`],
-      [policies.ownerPolicyId]
+      [policies.ownerPolicyId],
     );
     yield* application(
       "AccessBlogMedia",
       `${title} blog media`,
       [`${site}/${blogMediaPath}`],
-      [policies.publicCallbacksPolicyId]
+      [policies.publicCallbacksPolicyId],
     );
 
     return {

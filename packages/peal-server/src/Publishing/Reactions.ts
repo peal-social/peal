@@ -1,24 +1,24 @@
 import type * as Domain from "@alchemy.run/domain";
-import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
-import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
-import { Platform as InboxPlatform } from "peal-domain-inbox/Platform";
-import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
-import { Audience } from "peal-domain-notifications/Notice/Audience";
-import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
-import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
-import { Notices } from "peal-domain-publishing/Post/Notices";
-import type { Settlement } from "peal-domain-publishing/Post/Target";
-import { Watching } from "peal-domain-publishing/Post/Watching";
-import { type SettledRound, Webhooks } from "peal-domain-publishing/Post/Webhooks";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { EventId } from "peal-domain-webhooks/Event/Event.id";
-import { Told } from "peal-domain-webhooks/Event/Catalogue";
-import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
+import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
+import { Platform as InboxPlatform } from "peal-domain-inbox/Platform";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
+import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
+import { Audience } from "peal-domain-notifications/Notice/Audience";
+import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
+import { Notices } from "peal-domain-publishing/Post/Notices";
+import type { Settlement } from "peal-domain-publishing/Post/Target";
+import { Watching } from "peal-domain-publishing/Post/Watching";
+import { type SettledRound, Webhooks } from "peal-domain-publishing/Post/Webhooks";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { Told } from "peal-domain-webhooks/Event/Catalogue";
+import { EventId } from "peal-domain-webhooks/Event/Event.id";
+import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
 import { trackLive } from "../Analytics/Reactions.ts";
 
 /**
@@ -34,7 +34,9 @@ const platformOf = (socialAccountId: SocialAccountId) =>
   Effect.flatMap(SocialAccountsInternalApi.Client, (accounts) =>
     accounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
       Effect.orDie,
-      Effect.map((access) => (access === null || access._tag === "Unknown" ? null : access.platform)),
+      Effect.map((access) =>
+        access === null || access._tag === "Unknown" ? null : access.platform,
+      ),
     ),
   );
 
@@ -43,25 +45,46 @@ const decodeTold = Schema.decodeUnknownEffect(Told);
 /** The webhook event a settled round tells, as the catalogue spells it. */
 const toldOf = (round: SettledRound, platform: string | null) => {
   const target = { socialAccountId: round.socialAccountId, platform, targetId: round.targetId };
-  const onSocialAccount = { postId: round.postId, ...target, parts: round.parts, round: round.round };
+  const onSocialAccount = {
+    postId: round.postId,
+    ...target,
+    parts: round.parts,
+    round: round.round,
+  };
   const settlement: Settlement = round.settlement;
   switch (settlement._tag) {
     case "Published":
       return {
         type: "post.published",
-        data: { ...onSocialAccount, permalink: settlement.permalink, publishedAt: settlement.publishedAt },
+        data: {
+          ...onSocialAccount,
+          permalink: settlement.permalink,
+          publishedAt: settlement.publishedAt,
+        },
       };
     case "Failed":
-      return { type: "post.failed", data: { ...onSocialAccount, failedAt: round.occurredAt, reason: settlement.reason } };
+      return {
+        type: "post.failed",
+        data: { ...onSocialAccount, failedAt: round.occurredAt, reason: settlement.reason },
+      };
     case "Unconfirmed":
       return {
         type: "post.unconfirmed",
-        data: { ...onSocialAccount, attemptedAt: settlement.attemptedAt, reason: settlement.reason },
+        data: {
+          ...onSocialAccount,
+          attemptedAt: settlement.attemptedAt,
+          reason: settlement.reason,
+        },
       };
     case "Cancelled":
       return {
         type: "post.cancelled",
-        data: { postId: round.postId, cancelledAt: round.occurredAt, scope: "target", targets: [target] },
+        data: {
+          postId: round.postId,
+          cancelledAt: round.occurredAt,
+          scope: "target",
+          targets: [target],
+        },
       };
   }
 };
@@ -72,7 +95,9 @@ export const WebhooksLive = Layer.effect(
   Effect.gen(function* () {
     const webhooks = yield* WebhooksInternalApi.Client;
     const context = yield* Effect.context<
-      Domain.Api.ClientKey<"webhooks-internal"> | Domain.Api.ClientKey<"social-accounts-internal"> | typeof SocialAccountsInternalApi.Client.Identifier
+      | Domain.Api.ClientKey<"webhooks-internal">
+      | Domain.Api.ClientKey<"social-accounts-internal">
+      | typeof SocialAccountsInternalApi.Client.Identifier
     >();
     return Webhooks.of({
       settled: (round) =>
@@ -107,13 +132,23 @@ export const NoticesLive = Layer.effect(
     return Notices.of({
       failed: (round) => {
         const noticeId = NoticeId.make(round.noticeId);
-        const audience: Audience = { author: round.authorId, followers: [], except: null, everyoneWhoMayAct: false };
+        const audience: Audience = {
+          author: round.authorId,
+          followers: [],
+          except: null,
+          everyoneWhoMayAct: false,
+        };
         return notifications
           .IssueNotice(
             {
               noticeId,
               workspaceId: round.workspaceId,
-              kind: { _tag: "PostFailed", postId: round.postId, socialAccountId: round.socialAccountId, reason: round.reason },
+              kind: {
+                _tag: "PostFailed",
+                postId: round.postId,
+                socialAccountId: round.socialAccountId,
+                reason: round.reason,
+              },
               audience,
             },
             { commandId: noticeId },

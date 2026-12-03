@@ -53,7 +53,9 @@ export const captureBatch: API.OperationMethod<
     sdkInfo: S.String.pipe(T.Header("PostHog-Sdk-Info")),
     batch: S.Array(S.Unknown),
     created_at: S.String,
-  }).pipe(T.Http({ method: "POST", uri: "/i/v1/analytics/events", code: 200 })) as S.Schema<CaptureBatchRequest>,
+  }).pipe(
+    T.Http({ method: "POST", uri: "/i/v1/analytics/events", code: 200 }),
+  ) as S.Schema<CaptureBatchRequest>,
   output: S.Struct({
     results: S.optional(S.Record(S.String, S.Struct({ result: S.String }))),
   }) as S.Schema<CaptureBatchResponse>,

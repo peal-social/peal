@@ -2,10 +2,10 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Settings } from "../Approval/Settings.aggregate.ts";
-import { updatePosts } from "../Permissions.ts";
 import { digestOf } from "../Duplicates/Digest.ts";
 import { FingerprintKept } from "../Duplicates/FingerprintKept.event.ts";
 import { clashOf, Fingerprints } from "../Duplicates/Fingerprints.aggregate.ts";
+import { updatePosts } from "../Permissions.ts";
 import { Queue } from "../Queue/Queue.aggregate.ts";
 import { draftViolations, namedBy } from "../Rules/Check.ts";
 import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
@@ -16,12 +16,13 @@ import { place, queueAsked, standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 import type { Written } from "./PostState.ts";
-import type { Destination, Target } from "./Target.ts";
 import { RevisePost } from "./RevisePost.command.ts";
 import { DuplicatePost } from "./SendPost.command.ts";
+import type { Destination, Target } from "./Target.ts";
 
 /** Whether the post holds its files now: it has a time, or waits for an approval. */
-const holdsFiles = (post: Written): boolean => post.status._tag === "Scheduled" || post.status._tag === "PendingApproval";
+const holdsFiles = (post: Written): boolean =>
+  post.status._tag === "Scheduled" || post.status._tag === "PendingApproval";
 
 /**
  * Change a post and give it its time, as one decision across the post, the
@@ -49,14 +50,19 @@ export class Revising extends Domain.Decision(RevisePost, {
   }),
   decide: Effect.fn(function* ({ post, settings, queue, fingerprints }, cmd, { now }) {
     const s = post.state;
-    if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId) return yield* new PostNotFound({ postId: cmd.postId });
+    if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId)
+      return yield* PostNotFound.make({ postId: cmd.postId });
     yield* memberWith(updatePosts, s.workspaceId);
-    if (s.status._tag !== "Draft" && s.status._tag !== "Scheduled" && s.status._tag !== "PendingApproval") {
-      return yield* new InvalidTransition({ status: s.status._tag, action: "revise" });
+    if (
+      s.status._tag !== "Draft" &&
+      s.status._tag !== "Scheduled" &&
+      s.status._tag !== "PendingApproval"
+    ) {
+      return yield* InvalidTransition.make({ status: s.status._tag, action: "revise" });
     }
-    if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
+    if (repeats(cmd.targets)) return yield* DuplicateSocialAccount.make();
     const draft = draftViolations(cmd.content, cmd.targets);
-    if (draft.length > 0) return yield* new ContentRejected({ violations: draft });
+    if (draft.length > 0) return yield* ContentRejected.make({ violations: draft });
     const asked = queue[0];
     const placed = yield* place({
       postId: cmd.postId,
@@ -78,16 +84,26 @@ export class Revising extends Domain.Decision(RevisePost, {
     if (cmd.allowDuplicate !== true) {
       for (const socialAccount of fingerprints) {
         const clash = clashOf(socialAccount.state, cmd.postId, digest, placed.schedule.at);
-        if (clash !== undefined) return yield* new DuplicatePost({ socialAccountId: socialAccount.id, postId: clash.postId });
+        if (clash !== undefined)
+          return yield* DuplicatePost.make({
+            socialAccountId: socialAccount.id,
+            postId: clash.postId,
+          });
       }
     }
     const shown = new Set(namedBy(cmd.content, cmd.targets).assetIds);
-    const released = holdsFiles(s) ? namedBy(s.content, s.targets).assetIds.filter((id) => !shown.has(id)) : [];
+    const released = holdsFiles(s)
+      ? namedBy(s.content, s.targets).assetIds.filter((id) => !shown.has(id))
+      : [];
     const kept = new Set<string>(cmd.targets.map((target: Destination) => target.socialAccountId));
-    const left = holdsFiles(s) ? s.targets.map((target: Target) => target.socialAccountId).filter((id: string) => !kept.has(id)) : [];
+    const left = holdsFiles(s)
+      ? s.targets
+          .map((target: Target) => target.socialAccountId)
+          .filter((id: string) => !kept.has(id))
+      : [];
     return [
       post.record(
-        new PostEdited({
+        PostEdited.make({
           content: cmd.content,
           targets: cmd.targets,
           ...(released.length > 0 ? { released } : {}),
@@ -96,10 +112,14 @@ export class Revising extends Domain.Decision(RevisePost, {
         }),
       ),
       post.record(placed.postEvent),
-      ...(asked !== undefined && placed.slotEvent !== undefined ? [asked.record(placed.slotEvent)] : []),
+      ...(asked !== undefined && placed.slotEvent !== undefined
+        ? [asked.record(placed.slotEvent)]
+        : []),
       // Kept in the same step, so a post sent at once reads it: two such posts cannot both pass.
       ...fingerprints.map((socialAccount: (typeof fingerprints)[number]) =>
-        socialAccount.record(new FingerprintKept({ postId: cmd.postId, digest, at: placed.schedule.at })),
+        socialAccount.record(
+          FingerprintKept.make({ postId: cmd.postId, digest, at: placed.schedule.at }),
+        ),
       ),
     ];
   }),
@@ -107,6 +127,8 @@ export class Revising extends Domain.Decision(RevisePost, {
   transitions: {
     /** A post that gets its time again takes a revision no earlier deadline was armed for. */
     ARevisionNeverRepeats: ({ before, after }) =>
-      before.post._tag !== "Created" || after.post._tag !== "Created" || after.post.revision > before.post.revision,
+      before.post._tag !== "Created" ||
+      after.post._tag !== "Created" ||
+      after.post.revision > before.post.revision,
   },
 }) {}

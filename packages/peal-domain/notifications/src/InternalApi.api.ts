@@ -12,10 +12,20 @@ export class InternalApi extends Domain.Api(
   "notifications-internal",
   {
     model: Notifications,
-    commands: ["IssueNotice", "ResolveNotice", "StopDigest", "StartWelcome", "ForgetPerson", "EraseWorkspace"],
+    commands: [
+      "IssueNotice",
+      "ResolveNotice",
+      "StopDigest",
+      "StartWelcome",
+      "ForgetPerson",
+      "EraseWorkspace",
+    ],
     views: [],
     streams: [],
     queries: [],
   },
-  { description: "Notices as other models issue and resolve them, and the server's digest, welcome and erasure calls." },
+  {
+    description:
+      "Notices as other models issue and resolve them, and the server's digest, welcome and erasure calls.",
+  },
 ) {}

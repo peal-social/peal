@@ -32,7 +32,9 @@ const proves = (decision: Decision.Any, file: string) =>
     // Every other rule the decision must keep: the customer's.
     const rules = yield* Prove.decisionReport(decision, { source: at(file) });
     expect(
-      rules.rules.filter((rule) => !rule.name.startsWith("Period.") && rule.verdict._tag !== "Proved").map((rule) => rule.name),
+      rules.rules
+        .filter((rule) => !rule.name.startsWith("Period.") && rule.verdict._tag !== "Proved")
+        .map((rule) => rule.name),
     ).toEqual([]);
     expect(rules.schema._tag).toBe("Proved");
   }).pipe(Effect.provide(NodeServices.layer));

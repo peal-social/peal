@@ -12,7 +12,11 @@ import { ProviderId } from "./Catalogue.ts";
 export class AddressRejected extends Domain.Rejection(
   "AddressRejected",
   { problem: AddressProblem },
-  { httpApiStatus: 422, description: "The provider's address is refused: HTTPS on the default port, no credentials, query or fragment." },
+  {
+    httpApiStatus: 422,
+    description:
+      "The provider's address is refused: HTTPS on the default port, no credentials, query or fragment.",
+  },
 ) {}
 
 /**

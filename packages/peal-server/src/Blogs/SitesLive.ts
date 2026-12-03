@@ -4,8 +4,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SitePlatform } from "peal-domain-blogs/Article/SiteRules";
-import { SiteSocialAccount } from "peal-domain-blogs/Clearance/SiteSocialAccount.context";
 import { Sites } from "peal-domain-blogs/Clearance/Sites.middleware";
+import { SiteSocialAccount } from "peal-domain-blogs/Clearance/SiteSocialAccount.context";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 
@@ -29,11 +29,11 @@ export const SitesLive = Layer.effect(
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const named = namedOf(payload);
-        if (Option.isNone(named)) return yield* Effect.die(new Error("Sites needs the social account's id"));
-        const access = yield* socialAccounts.Access.get(named.value.input.socialAccountId, { atLeast: [] }).pipe(
-          Effect.orDie,
-          Effect.provide(context),
-        );
+        if (Option.isNone(named))
+          return yield* Effect.die(new Error("Sites needs the social account's id"));
+        const access = yield* socialAccounts.Access.get(named.value.input.socialAccountId, {
+          atLeast: [],
+        }).pipe(Effect.orDie, Effect.provide(context));
         const answer =
           access !== null && access._tag === "Connected" && isSite(access.platform)
             ? { _tag: "Found" as const, workspaceId: access.workspaceId, platform: access.platform }

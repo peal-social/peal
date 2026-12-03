@@ -7,20 +7,29 @@ import { StaffBook } from "./StaffBook.id.ts";
 export class BanHeld extends Domain.Event("BanHeld", { book: StaffBook }) {}
 
 /** The person's ban was lifted on `liftedOn`: the books that kept it are kept five years from then. */
-export class BanLifted extends Domain.Event("BanLifted", { books: Schema.Array(StaffBook), liftedOn: CalendarDay }) {}
+export class BanLifted extends Domain.Event("BanLifted", {
+  books: Schema.Array(StaffBook),
+  liftedOn: CalendarDay,
+}) {}
 
 /** Note that the staff's audit log keeps a ban until lifted of `userId` in `book`. Sent by `BanHolding`. */
 export class HoldBan extends Domain.Command(
   "HoldBan",
   { input: { userId: Schema.NonEmptyString, book: StaffBook }, events: [BanHeld] },
-  { description: "Notes the book of the staff's audit log that keeps a person's ban until lifted. Never refused." },
+  {
+    description:
+      "Notes the book of the staff's audit log that keeps a person's ban until lifted. Never refused.",
+  },
 ) {}
 
 /** Note that `userId`'s ban was lifted on `liftedOn`. Sent by `BanHolding`; records nothing while no ban until lifted is held. */
 export class LiftBan extends Domain.Command(
   "LiftBan",
   { input: { userId: Schema.NonEmptyString, liftedOn: CalendarDay }, events: [BanLifted] },
-  { description: "Notes that a person's ban was lifted, so the books that kept it may go in time. Never refused." },
+  {
+    description:
+      "Notes that a person's ban was lifted, so the books that kept it may go in time. Never refused.",
+  },
 ) {}
 
 /**
@@ -38,8 +47,9 @@ export class BanHold extends Domain.Aggregate(
     commands: [HoldBan, LiftBan],
     keyOf: (command) => command.userId,
     decide: {
-      HoldBan: (s, cmd) => (s.books.includes(cmd.book) ? [] : [new BanHeld({ book: cmd.book })]),
-      LiftBan: (s, cmd) => (s.books.length === 0 ? [] : [new BanLifted({ books: s.books, liftedOn: cmd.liftedOn })]),
+      HoldBan: (s, cmd) => (s.books.includes(cmd.book) ? [] : [BanHeld.make({ book: cmd.book })]),
+      LiftBan: (s, cmd) =>
+        s.books.length === 0 ? [] : [BanLifted.make({ books: s.books, liftedOn: cmd.liftedOn })],
     },
     evolve: {
       BanHeld: (s, e) => ({ books: [...s.books, e.book] }),

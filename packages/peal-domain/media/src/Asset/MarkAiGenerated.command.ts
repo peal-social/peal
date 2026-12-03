@@ -1,14 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import * as Schema from "effect/Schema";
 import { AssetNotFound } from "./AssetNotFound.rejection.ts";
 
 /** Whether a file was made or changed by AI changed. */
-export class AiGeneratedMarked extends Domain.Event("AiGeneratedMarked", { aiGenerated: Schema.Boolean }) {}
+export class AiGeneratedMarked extends Domain.Event("AiGeneratedMarked", {
+  aiGenerated: Schema.Boolean,
+}) {}
 
 /**
  * Say whether a file was made or changed by AI: what the platforms' AI

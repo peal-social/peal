@@ -1,7 +1,7 @@
-import { KeyId } from "peal-domain-access/Key/Key.id";
-import { partnerKeyPrefix, partnerStartLength } from "peal-domain-access/Partner/Scope";
 import * as Effect from "effect/Effect";
 import * as Encoding from "effect/encoding/Base64Url";
+import { KeyId } from "peal-domain-access/Key/Key.id";
+import { partnerKeyPrefix, partnerStartLength } from "peal-domain-access/Partner/Scope";
 
 // A partner key's secret, as the server draws it: `peal_partner_` and 32
 // random bytes, base64url, shown once and never stored. The model keeps
@@ -11,10 +11,14 @@ import * as Encoding from "effect/encoding/Base64Url";
 const random = (bytes: number) => crypto.getRandomValues(new Uint8Array(bytes));
 
 /** A new partner key's secret. */
-export const drawPartnerSecret = Effect.sync(() => `${partnerKeyPrefix}${Encoding.encode(random(32))}`);
+export const drawPartnerSecret = Effect.sync(
+  () => `${partnerKeyPrefix}${Encoding.encode(random(32))}`,
+);
 
 /** A new partner key's id, which the audit log names: not a secret. */
-export const drawPartnerKeyId = Effect.sync(() => KeyId.make(`key_p${Encoding.encode(random(12))}`));
+export const drawPartnerKeyId = Effect.sync(() =>
+  KeyId.make(`key_p${Encoding.encode(random(12))}`),
+);
 
 /** The first characters kept in clear, to tell keys apart in a list. */
 export const partnerStartOf = (secret: string) => secret.slice(0, partnerStartLength);

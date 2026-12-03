@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { FeedId } from "./Feed.id.ts";
 import { StopReason } from "./Entry.ts";
+import { FeedId } from "./Feed.id.ts";
 
 /** The feed stopped: it is read no more until a member resumes it. */
 export class FeedStopped extends Domain.Event("FeedStopped", { reason: StopReason }) {}

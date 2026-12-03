@@ -6,8 +6,12 @@ import { PostFinished } from "../Post/PostFinished.event.ts";
 import { TargetSettled } from "../Post/TargetSettled.event.ts";
 
 /** The key a call is made under, the same for every run of it: what the platform's idempotency rests on. */
-export const idempotencyKeyOf = (targetId: string, round: number, part: number, attempt: number): string =>
-  `${targetId}/${round}/${part}/${attempt}`;
+export const idempotencyKeyOf = (
+  targetId: string,
+  round: number,
+  part: number,
+  attempt: number,
+): string => `${targetId}/${round}/${part}/${attempt}`;
 
 /**
  * A call to the platform is about to be made, and nothing else of the
@@ -24,7 +28,10 @@ export class CallStarted extends Domain.Event("CallStarted", {
 }) {}
 
 /** Make the call, when it was started now and when, under which key. */
-const Go = Schema.TaggedStruct("Go", { startedAt: Schema.DateTimeUtc, idempotencyKey: Schema.String });
+const Go = Schema.TaggedStruct("Go", {
+  startedAt: Schema.DateTimeUtc,
+  idempotencyKey: Schema.String,
+});
 
 /** Make nothing: the target is no longer sending in this round, or a cancel was asked. */
 const Stop = Schema.TaggedStruct("Stop", {});
@@ -48,5 +55,8 @@ export class StartCall extends Domain.Command(
     events: [CallStarted, TargetSettled, PostFinished],
     reply: { call: Schema.Union([Go, Stop]) },
   },
-  { description: "Records that a call to the platform is about to be made, or answers that none must be." },
+  {
+    description:
+      "Records that a call to the platform is about to be made, or answers that none must be.",
+  },
 ) {}

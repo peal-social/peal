@@ -47,7 +47,13 @@ export type ReadFailure = typeof ReadFailure.Type;
  * is gone (`gone`), whoever started it is no longer a member
  * (`starterGone`), or the queue it puts posts on was removed (`queueGone`).
  */
-export const StopReason = Schema.Literals(["unreachable", "notAFeed", "gone", "starterGone", "queueGone"]);
+export const StopReason = Schema.Literals([
+  "unreachable",
+  "notAFeed",
+  "gone",
+  "starterGone",
+  "queueGone",
+]);
 export type StopReason = typeof StopReason.Type;
 
 /**

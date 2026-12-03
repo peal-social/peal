@@ -1,6 +1,6 @@
-import { Announcements } from "peal-domain-blogs/Announcements";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Announcements } from "peal-domain-blogs/Announcements";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
 
 /**
@@ -13,7 +13,11 @@ export const AnnouncementsLive = Layer.effect(
     const context = yield* Effect.context<Publishing>();
     return Announcements.of({
       announce: (fact) => {
-        const article = { articleId: fact.articleId, socialAccountId: fact.socialAccountId, platform: fact.platform };
+        const article = {
+          articleId: fact.articleId,
+          socialAccountId: fact.socialAccountId,
+          platform: fact.platform,
+        };
         return publishEvent({
           eventId: fact.eventId,
           workspaceId: fact.workspaceId,
@@ -33,7 +37,12 @@ export const AnnouncementsLive = Layer.effect(
               }
             : {
                 type: "article.failed",
-                data: { ...article, code: fact.code, failedAt: fact.occurredAt, reason: fact.reason },
+                data: {
+                  ...article,
+                  code: fact.code,
+                  failedAt: fact.occurredAt,
+                  reason: fact.reason,
+                },
               }),
         }).pipe(Effect.provide(context));
       },

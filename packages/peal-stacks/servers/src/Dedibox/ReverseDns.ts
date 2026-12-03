@@ -2,8 +2,8 @@ import * as Dedibox from "@distilled.cloud/scaleway/dedibox_v1";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
-import type { Providers } from "./Providers.ts";
 import * as Effect from "effect/Effect";
+import type { Providers } from "./Providers.ts";
 
 export interface ReverseDnsProps {
   /** The server the address belongs to, by the hosting company's id. */
@@ -30,7 +30,13 @@ export interface ReverseDnsAttributes {
  *
  * @resource
  */
-export interface ReverseDns extends Resource<"Peal.Dedibox.ReverseDns", ReverseDnsProps, ReverseDnsAttributes, never, Providers> {}
+export interface ReverseDns extends Resource<
+  "Peal.Dedibox.ReverseDns",
+  ReverseDnsProps,
+  ReverseDnsAttributes,
+  never,
+  Providers
+> {}
 
 export const ReverseDns = Resource<ReverseDns>("Peal.Dedibox.ReverseDns");
 
@@ -58,10 +64,16 @@ export const ReverseDnsProvider = () =>
       reconcile: Effect.fn(function* ({ news }) {
         const observed = yield* observedReverse(news.zone, news.serverId, news.ipId);
         if (observed === undefined) {
-          return yield* Effect.die(new Error(`Server ${news.serverId} has no address ${news.ipId}.`));
+          return yield* Effect.die(
+            new Error(`Server ${news.serverId} has no address ${news.ipId}.`),
+          );
         }
         if (observed !== news.reverse) {
-          yield* Dedibox.updateReverse({ zone: news.zone, ip_id: news.ipId, reverse: news.reverse });
+          yield* Dedibox.updateReverse({
+            zone: news.zone,
+            ip_id: news.ipId,
+            reverse: news.reverse,
+          });
         }
         return { serverId: news.serverId, zone: news.zone, ipId: news.ipId, reverse: news.reverse };
       }),

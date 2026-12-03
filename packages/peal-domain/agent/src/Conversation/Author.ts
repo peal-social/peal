@@ -14,7 +14,7 @@ const ownerOf = Effect.fn(function* (state: ConversationState) {
     actor.workspaceId !== state.workspaceId ||
     actor.userId !== state.userId
   ) {
-    return yield* new ConversationNotFound();
+    return yield* ConversationNotFound.make();
   }
   return state;
 });

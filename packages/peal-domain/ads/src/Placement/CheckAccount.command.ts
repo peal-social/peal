@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import { BoostId } from "../Boost/Boost.id.ts";
 import { BoostFailed } from "../Boost/BoostFailed.event.ts";
 import { Cap } from "../Boost/BoostState.ts";
-import { AccountFacts } from "./Network.external.ts";
 import { Next } from "./EndCall.command.ts";
+import { AccountFacts } from "./Network.external.ts";
 
 /** The account was read from the network just before the boost is made: its own spend cap, kept for the step that spends. */
 export class AccountChecked extends Domain.Event("AccountChecked", { cap: Cap }) {}

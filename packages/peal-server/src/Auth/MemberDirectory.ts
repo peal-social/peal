@@ -1,12 +1,12 @@
 import { RuntimeContext } from "alchemy";
-import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { workspaceHeader } from "peal-domain-shared/Session.middleware";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { workspaceHeader } from "peal-domain-shared/Session.middleware";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { personOf } from "../Notifications/People.ts";
 import { atSurface } from "../Public/Domain.ts";
 import { Auth } from "./Auth.ts";
@@ -48,11 +48,16 @@ export const MemberDirectoryRoutes = HttpRouter.add(
     const request = yield* HttpServerRequest;
     const named = request.headers[workspaceHeader];
     if (named === undefined || named === "") {
-      return answer(400, { _tag: "BadRequest", message: "Name the workspace in the Peal-Workspace header." });
+      return answer(400, {
+        _tag: "BadRequest",
+        message: "Name the workspace in the Peal-Workspace header.",
+      });
     }
     const access = yield* AccessApi.Client;
     const auth = yield* Auth;
-    const read = access.Members.get(WorkspaceId.make(named), { headers: atSurface("api", request.headers) });
+    const read = access.Members.get(WorkspaceId.make(named), {
+      headers: atSurface("api", request.headers),
+    });
     return yield* read.pipe(
       Effect.flatMap((roster) =>
         roster === null

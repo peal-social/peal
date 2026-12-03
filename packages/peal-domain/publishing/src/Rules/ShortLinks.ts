@@ -41,7 +41,10 @@ const ownHosts: Readonly<Record<string, ReadonlyArray<string>>> = {
 
 const isOwnLink = (address: string, platform: string): boolean => {
   const host = URL.parse(address)?.hostname.toLowerCase();
-  return host !== undefined && (ownHosts[platform] ?? []).some((own) => host === own || host.endsWith(`.${own}`));
+  return (
+    host !== undefined &&
+    (ownHosts[platform] ?? []).some((own) => host === own || host.endsWith(`.${own}`))
+  );
 };
 
 const hasScheme = (address: string) => /^https?:\/\//iu.test(address);
@@ -86,13 +89,22 @@ export interface LinkToShorten {
  * not keep links as written. One entry per distinct address, in the order
  * they first appear.
  */
-export const linksToShorten = (text: string, platform: string, addresses: ShortAddresses): ReadonlyArray<LinkToShorten> => {
+export const linksToShorten = (
+  text: string,
+  platform: string,
+  addresses: ShortAddresses,
+): ReadonlyArray<LinkToShorten> => {
   if (keepsLinksAsWritten(platform)) return [];
   const shortLength = addresses.base.length + addresses.codeLength;
   const found = new Map<string, Array<LinkPlace>>();
   for (const { start, end } of xLinksIn(text)) {
     const address = text.slice(start, end);
-    if (hasScheme(address) && address.length > shortLength && !isOwnLink(address, platform) && isShortenable(address, addresses.base)) {
+    if (
+      hasScheme(address) &&
+      address.length > shortLength &&
+      !isOwnLink(address, platform) &&
+      isShortenable(address, addresses.base)
+    ) {
       found.set(address, [...(found.get(address) ?? []), { start, end }]);
     }
   }
@@ -113,4 +125,7 @@ export const withShortLinks = (
     .filter(({ address, shortUrl }) => shortUrl.length <= address.length)
     .flatMap(({ places, shortUrl }) => places.map((place) => ({ ...place, shortUrl })))
     .toSorted((one, other) => other.start - one.start)
-    .reduce((sent, { start, end, shortUrl }) => `${sent.slice(0, start)}${shortUrl}${sent.slice(end)}`, text);
+    .reduce(
+      (sent, { start, end, shortUrl }) => `${sent.slice(0, start)}${shortUrl}${sent.slice(end)}`,
+      text,
+    );

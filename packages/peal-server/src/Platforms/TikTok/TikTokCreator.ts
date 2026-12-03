@@ -1,14 +1,25 @@
-import { TikTokPrivacyLevelSchema, type TikTokPrivacyLevel } from "peal-domain-publishing/Rules/TargetOptions";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import {
+  TikTokPrivacyLevelSchema,
+  type TikTokPrivacyLevel,
+} from "peal-domain-publishing/Rules/TargetOptions";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { bodyAs, unanswered } from "../Exchange.ts";
 import type { PlatformHttp } from "../PlatformHttp.ts";
 import type { RateLimited } from "../Refusal/RateLimited.ts";
 import type { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { codeOf, isOk, postJson, refusalOf, tiktokAnswer, type TikTokSettings } from "./TikTokApi.ts";
+import {
+  codeOf,
+  isOk,
+  postJson,
+  refusalOf,
+  tiktokAnswer,
+  type TikTokSettings,
+} from "./TikTokApi.ts";
 
 /**
  * A TikTok creator's posting settings, as "Query Creator Info" gives them
@@ -50,7 +61,7 @@ const CreatorInfo = tiktokAnswer(
     creator_username: Schema.optionalKey(Schema.String),
     duet_disabled: Schema.optionalKey(Schema.Boolean),
     max_video_post_duration_sec: Schema.optionalKey(Schema.Number),
-    privacy_level_options: Schema.optionalKey(Schema.Array(Schema.String)),
+    privacy_level_options: Schema.String.pipe(Schema.Array, Schema.optionalKey),
     stitch_disabled: Schema.optionalKey(Schema.Boolean),
   }),
 );
@@ -75,25 +86,40 @@ export const readCreator = (
   secret: Secret,
 ): Effect.Effect<TikTokPosting, TokenRefused | RateLimited | Unavailable> =>
   Effect.gen(function* () {
-    const answer = yield* postJson(http, settings, secret, "/v2/post/publish/creator_info/query/", {}).pipe(
-      Effect.mapError(unanswered),
+    const answer = yield* postJson(
+      http,
+      settings,
+      secret,
+      "/v2/post/publish/creator_info/query/",
+      {},
+    ).pipe(Effect.mapError(unanswered));
+    const blocked = Option.flatMap(codeOf(answer), (code) =>
+      Option.fromUndefinedOr(blocks.get(code)),
     );
-    const blocked = Option.flatMap(codeOf(answer), (code) => Option.fromUndefinedOr(blocks.get(code)));
-    if (Option.isSome(blocked)) return { _tag: "blocked", reason: blocked.value } satisfies TikTokPosting;
+    if (Option.isSome(blocked))
+      return { _tag: "blocked", reason: blocked.value } satisfies TikTokPosting;
     if (!isOk(answer)) {
-      const refusal = refusalOf(answer, Date.now());
-      return yield* refusal._tag === "ContentRefused" ? new Unavailable({ code: refusal.code }) : refusal;
+      const refusal = refusalOf(answer, yield* Clock.currentTimeMillis);
+      return yield* refusal._tag === "ContentRefused"
+        ? Unavailable.make({ code: refusal.code })
+        : refusal;
     }
-    const data = Option.flatMap(bodyAs(CreatorInfo)(answer), ({ data }) => Option.fromUndefinedOr(data));
-    if (Option.isNone(data)) return yield* new Unavailable({ code: "unreadableAnswer" });
+    const data = Option.flatMap(bodyAs(CreatorInfo)(answer), ({ data }) =>
+      Option.fromUndefinedOr(data),
+    );
+    if (Option.isNone(data)) return yield* Unavailable.make({ code: "unreadableAnswer" });
     const info = data.value;
     const seconds = info.max_video_post_duration_sec;
     const creator: TikTokCreator = {
-      avatarUrl: info.creator_avatar_url === undefined || info.creator_avatar_url === "" ? null : info.creator_avatar_url,
+      avatarUrl:
+        info.creator_avatar_url === undefined || info.creator_avatar_url === ""
+          ? null
+          : info.creator_avatar_url,
       commentDisabled: info.comment_disabled ?? false,
       duetDisabled: info.duet_disabled ?? false,
       stitchDisabled: info.stitch_disabled ?? false,
-      maxVideoDurationMs: seconds === undefined || !(seconds > 0) ? null : Math.round(seconds * 1000),
+      maxVideoDurationMs:
+        seconds === undefined || !(seconds > 0) ? null : Math.round(seconds * 1000),
       nickname: info.creator_nickname ?? info.creator_username ?? "",
       // Audiences Peal does not know are left out: it cannot offer them.
       privacyLevels: (info.privacy_level_options ?? []).filter(isPrivacyLevel),

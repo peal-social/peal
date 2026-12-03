@@ -36,9 +36,14 @@ export class Sending extends Domain.Decision(SendPost, {
     fingerprints: cmd.targets.map((target) => target.socialAccountId),
   }),
   decide: Effect.fn(function* ({ post, settings, saved, queue, fingerprints }, cmd, { now }) {
-    if (post.state._tag !== "Absent") return yield* new PostExists({ postId: cmd.postId });
-    if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
-    const content = yield* signedIfAsked(cmd.content, cmd.targets, saved.state, cmd.defaultSignatures);
+    if (post.state._tag !== "Absent") return yield* PostExists.make({ postId: cmd.postId });
+    if (repeats(cmd.targets)) return yield* DuplicateSocialAccount.make();
+    const content = yield* signedIfAsked(
+      cmd.content,
+      cmd.targets,
+      saved.state,
+      cmd.defaultSignatures,
+    );
     const asked = queue[0];
     const placed = yield* place({
       postId: cmd.postId,
@@ -60,12 +65,16 @@ export class Sending extends Domain.Decision(SendPost, {
     if (!cmd.allowDuplicate) {
       for (const socialAccount of fingerprints) {
         const clash = clashOf(socialAccount.state, cmd.postId, digest, placed.schedule.at);
-        if (clash !== undefined) return yield* new DuplicatePost({ socialAccountId: socialAccount.id, postId: clash.postId });
+        if (clash !== undefined)
+          return yield* DuplicatePost.make({
+            socialAccountId: socialAccount.id,
+            postId: clash.postId,
+          });
       }
     }
     return [
       post.record(
-        new PostCreated({
+        PostCreated.make({
           workspaceId: cmd.workspaceId,
           authorId: placed.actor.userId,
           content,
@@ -76,9 +85,13 @@ export class Sending extends Domain.Decision(SendPost, {
         }),
       ),
       post.record(placed.postEvent),
-      ...(asked !== undefined && placed.slotEvent !== undefined ? [asked.record(placed.slotEvent)] : []),
+      ...(asked !== undefined && placed.slotEvent !== undefined
+        ? [asked.record(placed.slotEvent)]
+        : []),
       ...fingerprints.map((socialAccount: (typeof fingerprints)[number]) =>
-        socialAccount.record(new FingerprintKept({ postId: cmd.postId, digest, at: placed.schedule.at })),
+        socialAccount.record(
+          FingerprintKept.make({ postId: cmd.postId, digest, at: placed.schedule.at }),
+        ),
       ),
     ];
   }),

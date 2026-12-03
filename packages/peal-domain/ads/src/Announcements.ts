@@ -27,7 +27,14 @@ interface Told {
 export type Fact =
   | (Told & {
       readonly _tag: "BoostChanged";
-      readonly change: "started" | "unconfirmed" | "failed" | "stopped" | "completed" | "paused" | "resumed";
+      readonly change:
+        | "started"
+        | "unconfirmed"
+        | "failed"
+        | "stopped"
+        | "completed"
+        | "paused"
+        | "resumed";
       readonly boostId: string;
       readonly postId: PostId;
       readonly adAccountId: string;
@@ -38,7 +45,11 @@ export type Fact =
       readonly reason: string | null;
       readonly requestedBy: string;
     })
-  | (Told & { readonly _tag: "ReconnectNeeded"; readonly network: Network; readonly userId: UserId });
+  | (Told & {
+      readonly _tag: "ReconnectNeeded";
+      readonly network: Network;
+      readonly userId: UserId;
+    });
 
 /**
  * The models that hear of the ads' facts: the workspace's webhook

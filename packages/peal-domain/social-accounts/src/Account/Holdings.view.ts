@@ -15,7 +15,8 @@ export class Holdings extends Domain.View(
     from: [Details],
     key: WorkspaceId,
     keyOf: {
-      Details: ({ state }) => (state === null || state._tag === "Unknown" ? undefined : state.workspaceId),
+      Details: ({ state }) =>
+        state === null || state._tag === "Unknown" ? undefined : state.workspaceId,
     },
     state: Schema.Struct({ accounts: Schema.Array(SocialAccountId) }),
     initial: { accounts: [] },

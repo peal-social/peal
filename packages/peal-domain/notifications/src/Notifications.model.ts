@@ -21,8 +21,8 @@ import { WorkspaceErasure, WorkspaceErasureLive } from "./Erasure/WorkspaceErasu
 import { Inbox } from "./Inbox/Inbox.aggregate.ts";
 import { List, ListLive } from "./Inbox/List.query.ts";
 import { NoticeLedger, NoticeLedgerLive } from "./Inbox/NoticeLedger.projection.ts";
-import { ReadLedger, ReadLedgerLive } from "./Inbox/ReadLedger.projection.ts";
 import { Reading } from "./Inbox/Reading.decision.ts";
+import { ReadLedger, ReadLedgerLive } from "./Inbox/ReadLedger.projection.ts";
 import { Unread, UnreadLive } from "./Inbox/Unread.query.ts";
 import { Addressing } from "./Notice/Addressing.decision.ts";
 import { Notice } from "./Notice/Notice.aggregate.ts";
@@ -32,8 +32,8 @@ import { Tombstone, TombstoneLive } from "./Notice/Tombstone.compaction.ts";
 import { Choices, ChoicesLive } from "./Preferences/Choices.view.ts";
 import { Preferences } from "./Preferences/Preferences.aggregate.ts";
 import { Welcome } from "./Welcome/Welcome.aggregate.ts";
-import { Welcoming, WelcomingLive } from "./Welcome/Welcoming.policy.ts";
 import { WelcomeTiming, WelcomeTimingLive } from "./Welcome/WelcomeTiming.policy.ts";
+import { Welcoming, WelcomingLive } from "./Welcome/Welcoming.policy.ts";
 
 /**
  * Peal's notifications: what a workspace's members are told of the facts

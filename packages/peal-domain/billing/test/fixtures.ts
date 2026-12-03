@@ -1,21 +1,21 @@
-import * as Layer from "effect/Layer";
-import * as Effect from "effect/Effect";
-import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { BillingHandlers, Billing } from "../src/Billing.model.ts";
+import { Contracts } from "../src/Contract/Contracts.external.ts";
+import { Holders } from "../src/Contract/Holders.external.ts";
+import { RequestMail } from "../src/Contract/RequestMail.external.ts";
 import { Customer } from "../src/Customer/Customer.aggregate.ts";
 import { SubscriptionChanged } from "../src/Customer/RecordSubscription.command.ts";
 import type { SubscriptionStatus } from "../src/Customer/Subscription.ts";
 import type { Meter } from "../src/Meter.ts";
 import { Payments } from "../src/Payments.external.ts";
-import { Contracts } from "../src/Contract/Contracts.external.ts";
-import { Holders } from "../src/Contract/Holders.external.ts";
-import { RequestMail } from "../src/Contract/RequestMail.external.ts";
+import { UsageClaimed } from "../src/Period/ClaimUsage.command.ts";
 import { Period } from "../src/Period/Period.aggregate.ts";
 import { CalendarMonth, periodId } from "../src/Period/Period.id.ts";
-import { UsageClaimed } from "../src/Period/ClaimUsage.command.ts";
 import type { PaidPlan } from "../src/Plan.ts";
 import type { RateCard, Terms } from "../src/RateCard.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
@@ -23,7 +23,14 @@ import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 // The figures of Peal Cloud's rate card as of this writing, as data: the
 // model never holds them. Synthetic ids only.
 
-const terms = (included: number, includedWithout: number, cents: number, per: number, spendCap: number | null, confirmed = true) => ({
+const terms = (
+  included: number,
+  includedWithout: number,
+  cents: number,
+  per: number,
+  spendCap: number | null,
+  confirmed = true,
+) => ({
   included,
   includedWithout,
   price: { cents, per },
@@ -42,13 +49,41 @@ export const card: RateCard = {
   freeSocialAccounts: 2,
   socialAccountsUntilPaid: 100,
   threshold: 10_000,
-  storage: { withoutPaymentMethod: 1_000_000_000, minimum: 5_000_000_000, perSocialAccount: 5_000_000_000 },
+  storage: {
+    withoutPaymentMethod: 1_000_000_000,
+    minimum: 5_000_000_000,
+    perSocialAccount: 5_000_000_000,
+  },
   payingAssistantRequests: 20,
   legacyPlans: {
-    starter: { socialAccounts: 5, members: 3, scheduledPosts: null, assistantRequests: 10, mediaStorage: 5_000_000_000 },
-    pro: { socialAccounts: 10, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 20_000_000_000 },
-    business: { socialAccounts: 30, members: null, scheduledPosts: null, assistantRequests: 40, mediaStorage: 75_000_000_000 },
-    agency: { socialAccounts: 100, members: null, scheduledPosts: null, assistantRequests: 80, mediaStorage: 250_000_000_000 },
+    starter: {
+      socialAccounts: 5,
+      members: 3,
+      scheduledPosts: null,
+      assistantRequests: 10,
+      mediaStorage: 5_000_000_000,
+    },
+    pro: {
+      socialAccounts: 10,
+      members: null,
+      scheduledPosts: null,
+      assistantRequests: 20,
+      mediaStorage: 20_000_000_000,
+    },
+    business: {
+      socialAccounts: 30,
+      members: null,
+      scheduledPosts: null,
+      assistantRequests: 40,
+      mediaStorage: 75_000_000_000,
+    },
+    agency: {
+      socialAccounts: 100,
+      members: null,
+      scheduledPosts: null,
+      assistantRequests: 80,
+      mediaStorage: 250_000_000_000,
+    },
   },
 };
 
@@ -77,7 +112,7 @@ export const subscription = (
   id = "sub_synthetic_1",
   when = "2026-11-01T00:00:00Z",
 ) =>
-  new SubscriptionChanged({
+  SubscriptionChanged.make({
     subscriptionId: id,
     plan,
     status,
@@ -88,7 +123,7 @@ export const subscription = (
 
 /** Usage already on the book, with nothing billed. */
 export const used = (meter: Meter, units: number) =>
-  new UsageClaimed({
+  UsageClaimed.make({
     workspaceId: payer,
     meter,
     units,
@@ -103,7 +138,12 @@ export const told: Array<Fact> = [];
 
 export const story = Story.make(Billing, {
   layer: BillingHandlers.pipe(
-    Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }))),
+    Layer.provide(
+      Layer.succeed(
+        Announcements,
+        Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }),
+      ),
+    ),
   ),
   stub: [Payments, Contracts, Holders, RequestMail],
 });

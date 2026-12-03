@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import * as Schema from "effect/Schema";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
+import * as Schema from "effect/Schema";
 
 /** The workspace sent all it may by hand this hour. */
 export class TooManySends extends Domain.Rejection(
@@ -8,7 +8,8 @@ export class TooManySends extends Domain.Rejection(
   { retryAfterSeconds: Schema.Int },
   {
     httpApiStatus: 429,
-    description: "The workspace sent all the test events and resends it may this hour. Try again after `retryAfterSeconds`.",
+    description:
+      "The workspace sent all the test events and resends it may this hour. Try again after `retryAfterSeconds`.",
   },
 ) {}
 

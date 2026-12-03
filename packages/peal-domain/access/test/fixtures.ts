@@ -29,27 +29,32 @@ export const table = joinGrants(grants);
 export const inSession = (secondFactor = false): Credential => ({ _tag: "Session", secondFactor });
 
 /** `userId` as a member of `workspaceId` in `role`, holding what the role holds. */
-export const as = (role: Role, userId: string, via: Credential = inSession(), workspaceId: string = ws): Actor =>
-  member(workspaceId, table[role], userId, via);
+export const as = (
+  role: Role,
+  userId: string,
+  via: Credential = inSession(),
+  workspaceId: string = ws,
+): Actor => member(workspaceId, table[role], userId, via);
 
-export const someone = (userId: string, via: Credential = inSession()): Actor => person(userId, via);
+export const someone = (userId: string, via: Credential = inSession()): Actor =>
+  person(userId, via);
 
 export const slug = Slug.make("studio");
 export const otherSlug = Slug.make("studio-two");
 
 /** The workspace `ws`, created by `owner` as "Studio", at `studio`. */
-export const created = new WorkspaceCreated({ owner, name: "Studio", slug });
+export const created = WorkspaceCreated.make({ owner, name: "Studio", slug });
 
 /** Asks for the workspace `ws`, as "Studio", at `studio`. */
 export const createWorkspace = (over: Partial<{ slug: Slug }> = {}) =>
-  new CreateWorkspace({ workspaceId: ws, name: "Studio", slug: over.slug ?? slug });
+  CreateWorkspace.make({ workspaceId: ws, name: "Studio", slug: over.slug ?? slug });
 
 /** A workspace with an owner, an admin, an editor and a viewer. */
 export const team = [
   created,
-  new MemberAdded({ userId: admin, role: "admin" }),
-  new MemberAdded({ userId: editor, role: "editor" }),
-  new MemberAdded({ userId: viewer, role: "viewer" }),
+  MemberAdded.make({ userId: admin, role: "admin" }),
+  MemberAdded.make({ userId: editor, role: "editor" }),
+  MemberAdded.make({ userId: viewer, role: "viewer" }),
 ] as const;
 
 export const keyId = KeyId.make("key_synthetic1");
@@ -58,9 +63,15 @@ export const digest = KeyDigest.make(`synthetic-digest-${"0".repeat(26)}`);
 export const otherDigest = KeyDigest.make(`synthetic-digest-${"1".repeat(26)}`);
 
 export const createKey = (
-  over: Partial<{ keyId: KeyId; digest: KeyDigest; permissions: ReadonlyArray<string>; expiresAt: DateTime.Utc | null; workspaceId: WorkspaceId }> = {},
+  over: Partial<{
+    keyId: KeyId;
+    digest: KeyDigest;
+    permissions: ReadonlyArray<string>;
+    expiresAt: DateTime.Utc | null;
+    workspaceId: WorkspaceId;
+  }> = {},
 ) =>
-  new CreateKey({
+  CreateKey.make({
     keyId: over.keyId ?? keyId,
     workspaceId: over.workspaceId ?? ws,
     name: "Publishing script",
@@ -70,8 +81,14 @@ export const createKey = (
     expiresAt: over.expiresAt === undefined ? null : over.expiresAt,
   });
 
-export const keyCreated = (over: Partial<{ permissions: ReadonlyArray<string>; makerId: UserId; expiresAt: DateTime.Utc | null }> = {}) =>
-  new KeyCreated({
+export const keyCreated = (
+  over: Partial<{
+    permissions: ReadonlyArray<string>;
+    makerId: UserId;
+    expiresAt: DateTime.Utc | null;
+  }> = {},
+) =>
+  KeyCreated.make({
     workspaceId: ws,
     name: "Publishing script",
     start: "peal_synt",
@@ -81,6 +98,6 @@ export const keyCreated = (over: Partial<{ permissions: ReadonlyArray<string>; m
     expiresAt: over.expiresAt ?? null,
   });
 
-export const claimed = new DigestClaimed({ keyId });
+export const claimed = DigestClaimed.make({ keyId });
 
 export const inDays = (days: number) => DateTime.add(DateTime.makeUnsafe(at), { days });

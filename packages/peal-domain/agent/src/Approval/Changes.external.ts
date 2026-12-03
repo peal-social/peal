@@ -44,10 +44,18 @@ export class Changes extends Domain.ExternalSystem(
       error: Unshowable,
     },
     apply: {
-      args: { change: Change, actor: Actor, digest: Schema.String, version: Schema.Int, commandId: Schema.String },
+      args: {
+        change: Change,
+        actor: Actor,
+        digest: Schema.String,
+        version: Schema.Int,
+        commandId: Schema.String,
+      },
       success: {},
       error: [SubjectChanged, ChangeRefused],
     },
   },
-  { description: "Shows the person what a change does, and makes it as them once they approved it." },
+  {
+    description: "Shows the person what a change does, and makes it as them once they approved it.",
+  },
 ) {}

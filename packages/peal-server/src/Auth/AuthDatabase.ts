@@ -37,7 +37,9 @@ export const PostgresAuthDatabase = <E, R>(url: Effect.Effect<Redacted.Redacted<
       yield* migrate(url);
       const resolved = yield* url;
       const pool = yield* Effect.acquireRelease(
-        Effect.sync(() => new pg.Pool({ connectionString: Redacted.value(resolved), max: poolSize })),
+        Effect.sync(
+          () => new pg.Pool({ connectionString: Redacted.value(resolved), max: poolSize }),
+        ),
         (opened) => Effect.promise(() => opened.end()),
       );
       const db = drizzle({ client: pool, relations: schema.authRelations });

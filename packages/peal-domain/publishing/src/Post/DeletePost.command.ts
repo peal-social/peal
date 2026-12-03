@@ -11,7 +11,10 @@ import { Standing } from "./Standing.ts";
 export class CallInFlight extends Domain.Rejection(
   "CallInFlight",
   {},
-  { httpApiStatus: 409, description: "A call to a platform is under way for this post. Try again in a moment." },
+  {
+    httpApiStatus: 409,
+    description: "A call to a platform is under way for this post. Try again in a moment.",
+  },
 ) {}
 
 /**

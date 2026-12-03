@@ -37,7 +37,11 @@ export class Usage extends Domain.ExternalSystem(
   {
     /** Count this read for today, or refuse. `fresh` when this claim counted it, not an earlier one that day. */
     claim: {
-      args: { claim: Schema.String, workspaceId: WorkspaceId, kind: Schema.Literals(["post", "socialAccount"]) },
+      args: {
+        claim: Schema.String,
+        workspaceId: WorkspaceId,
+        kind: Schema.Literals(["post", "socialAccount"]),
+      },
       success: { fresh: Schema.Boolean },
       error: [ReadsOff, NoRoom],
     },

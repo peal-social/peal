@@ -21,11 +21,15 @@ export class Unsharing extends Domain.Decision(UnshareSkill, {
     const skill = find(catalogue.state, cmd.skillId);
     if (skill === undefined) {
       if (find(shelf.state, cmd.skillId) !== undefined) return [];
-      return yield* new SkillNotFound();
+      return yield* SkillNotFound.make();
     }
-    if (!reader.configures) return yield* new MissingPermission({ permission: configureAssistant });
-    if (skill.authorId !== reader.userId) return yield* new SkillNotFound();
-    return [catalogue.record(new SkillRemoved({ skillId: cmd.skillId })), shelf.record(new SkillAdded(skill))];
+    if (!reader.configures)
+      return yield* MissingPermission.make({ permission: configureAssistant });
+    if (skill.authorId !== reader.userId) return yield* SkillNotFound.make();
+    return [
+      catalogue.record(SkillRemoved.make({ skillId: cmd.skillId })),
+      shelf.record(SkillAdded.make(skill)),
+    ];
   }),
   reply: replyOf,
 }) {}

@@ -7,5 +7,7 @@ import * as Schema from "effect/Schema";
  * invitation replaces a pending one to the same digest, an acceptance
  * must come from it, and what waits for a person is found by it.
  */
-export const AddressDigest = Schema.NonEmptyString.check(Schema.isMaxLength(128)).pipe(Schema.brand("AddressDigest"));
+export const AddressDigest = Schema.NonEmptyString.check(Schema.isMaxLength(128)).pipe(
+  Schema.brand("AddressDigest"),
+);
 export type AddressDigest = typeof AddressDigest.Type;

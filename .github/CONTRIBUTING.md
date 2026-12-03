@@ -90,8 +90,10 @@ you change before you change it. The ones contributors meet first:
   checks on its branch and push the follow-ups it cannot make: a Bun or
   Node image moves `.bun-version` or CI's `node-version` with it, a compose
   image moves CI's service image of the same name, TypeScript moves with
-  `@effect/tsgo` (one group), and Effect or Better Auth may need code
-  changes. Upgrade by hand what it is told to leave: Drizzle until 1.0 is npm's
+  `@effect/tsgo` (one group), and Better Auth may need code changes.
+  Alchemy's, distilled's and Effect's packages move together, in one
+  group's pull request, whose follow-ups are pushed the same way; a
+  distilled package pinned to a pull request's build moves by hand. Upgrade by hand what it is told to leave: Drizzle until 1.0 is npm's
   `latest`, and the majors of Postgres (its data needs `pg_upgrade`) and
   Node (kept on LTS). And what it does not read: CI's service images, Betterleaks, actionlint and zizmor, the Dockerfiles'
   `# syntax=` and ffmpeg images, pgBackRest's apt pin, and the images the
@@ -190,10 +192,10 @@ from which the SDK is generated, is shaped over them.
 | [`peal-cli`](../packages/peal-cli)           | The `peal` command line over the models' Apis                              |
 | [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI      |
 | [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                           |
-| [`peal-docker`](../packages/peal-docker)     | The development, production and self-hosting stacks, and the images        |
+| [`peal-docker`](../packages/peal-docker)     | Every image's Dockerfile, which the stacks build through Alchemy           |
 | [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build        |
 | [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts       |
-| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, frozen Pulumi                                    |
+| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, the development stack among them                 |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.
@@ -240,12 +242,12 @@ the checks, and say in the pull request when an agent wrote a large part of it.
 ## Set up
 
 You need Git, Bun (the version in [`.bun-version`](../.bun-version)), Node 26.13
-or later, and Docker (Engine 28 or later with Compose 2.35 or later).
+or later, and Docker (Engine 28 or later).
 
 ```sh
 bun install --frozen-lockfile
 bun run references                  # clone framework sources into .local/references
-bun nx run peal-docker:up           # start the development stack, wait until healthy
+bun nx run peal-stacks-dev:up       # start the development stack, wait until healthy
 ```
 
 `bun install` also patches the workspace's TypeScript with Effect's language
@@ -263,28 +265,24 @@ from the TypeScript version in the status bar, or put in your
 
 ## Development stack
 
-| Service                        | Address                                               | Credentials                                                       |
-| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------- |
-| Postgres 18                    | `postgres://peal:peal@127.0.0.1:15432/peal`           | user, password and database `peal`                                |
-| S3 API (SeaweedFS)             | <http://127.0.0.1:18333>                              | key `peal`, secret `peal-development-secret`, bucket `peal-media` |
-| SeaweedFS file browser         | <http://127.0.0.1:18888>                              |                                                                   |
-| SMTP (Mailpit)                 | `127.0.0.1:11025`                                     | any user and password                                             |
-| Mailpit inbox                  | <http://127.0.0.1:18025>                              |                                                                   |
-| Stripe API mock (stripe-mock)  | <http://127.0.0.1:12111>                              | any key that starts with `sk_test_`                               |
-| OTLP (OpenTelemetry Collector) | gRPC `127.0.0.1:14317`, HTTP <http://127.0.0.1:14318> |                                                                   |
-| Grafana                        | <http://127.0.0.1:13000>                              | anonymous admin                                                   |
-| Prometheus                     | <http://127.0.0.1:19090>                              |                                                                   |
-| Loki                           | <http://127.0.0.1:13100>                              |                                                                   |
-| Tempo                          | <http://127.0.0.1:13200>                              |                                                                   |
+| Service                       | Address                                     | Credentials                                                       |
+| ----------------------------- | ------------------------------------------- | ----------------------------------------------------------------- |
+| Postgres 18                   | `postgres://peal:peal@127.0.0.1:15432/peal` | user, password and database `peal`                                |
+| S3 API (SeaweedFS)            | <http://127.0.0.1:18333>                    | key `peal`, secret `peal-development-secret`, bucket `peal-media` |
+| SeaweedFS file browser        | <http://127.0.0.1:18888>                    |                                                                   |
+| SMTP (Mailpit)                | `127.0.0.1:11025`                           | any user and password                                             |
+| Mailpit inbox                 | <http://127.0.0.1:18025>                    |                                                                   |
+| Stripe API mock (stripe-mock) | <http://127.0.0.1:12111>                    | any key that starts with `sk_test_`                               |
 
-Every port listens on 127.0.0.1 only. To change one, copy
-`packages/peal-docker/.env.example` to `packages/peal-docker/.env`; to run a
-second stack beside the first, also set `COMPOSE_PROJECT_NAME`.
+It is an Alchemy stack on your Docker engine
+([`packages/peal-stacks/dev`](../packages/peal-stacks/dev/AGENTS.md)), one per
+machine. Every port listens on 127.0.0.1 only. To change one, copy
+`packages/peal-stacks/dev/.env.example` to `packages/peal-stacks/dev/.env`.
 
 ```sh
-bun nx run peal-docker:logs               # follow the logs
-bun nx run peal-docker:down               # stop
-bun nx run peal-docker:down -- --volumes  # stop and delete the data
+docker logs --follow peal-dev-postgres     # follow one service's logs
+bun nx run peal-stacks-dev:down            # stop, keeping the data
+docker volume rm peal-dev-postgres peal-dev-seaweedfs peal-dev-mailpit  # then delete the data
 ```
 
 The apps you run from source listen on these ports:
@@ -317,8 +315,8 @@ platforms, the inbox, websites, metrics, ad networks and webhook receivers
 are fakes. Email confirmation is off, and mail stays in memory unless
 `SMTP_URL` (the stack's Mailpit is `smtp://127.0.0.1:11025`) or
 `RESEND_API_KEY` is set. `PORT` changes the port, and
-`OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318` sends its telemetry to
-the development stack's Grafana.
+`OTEL_EXPORTER_OTLP_ENDPOINT` sends its telemetry to any OpenTelemetry
+collector you run.
 
 Run the web app beside it:
 
@@ -534,15 +532,11 @@ its production build under `/blog`.
 
 ## Deploy
 
-Until the cutover to the App stack
-([`CUTOVER.md`](../packages/peal-stacks/app/CUTOVER.md)), Peal's production
-server runs `main`'s images with
-[`compose.production.yaml`](../packages/peal-docker/compose.production.yaml),
-the whole stack: Postgres with pgBackRest, the server, the web app, the
-site and docs (profile `static`), the OpenTelemetry Collector, Loki, Tempo,
-Prometheus and Grafana with its alert rules and dashboards. Every port
-listens on 127.0.0.1, every service restarts when it stops and runs on a
-read-only file system, and the server gets 75 seconds to stop.
+Peal's production server runs the App stack's `production` stage
+([`app/AGENTS.md`](../packages/peal-stacks/app/AGENTS.md)): Postgres with
+pgBackRest and its backups' scheduler, the Api and the cluster's runners,
+the web app, the site and docs, the blog, and the collector that sends
+telemetry to Axiom.
 
 ### Production, behind Cloudflare
 

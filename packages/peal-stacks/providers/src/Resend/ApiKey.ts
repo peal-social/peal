@@ -109,7 +109,8 @@ export const ApiKeyProvider = () =>
       // replaced, its new id is unknown at plan time, so the change shows
       // here: a new key is made and the old one deleted.
       const fixedChanged =
-        output !== undefined && (output.permission !== permission || output.domainId !== news.domainId);
+        output !== undefined &&
+        (output.permission !== permission || output.domainId !== news.domainId);
 
       if (live === undefined || output === undefined || fixedChanged) {
         // Ensure: a new key, its token kept from the only answer that has it.

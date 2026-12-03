@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
-import { RequestId } from "./Request.id.ts";
-import { Outcome, Regime, Settlement } from "./Regime.ts";
 import * as Schema from "effect/Schema";
+import { Outcome, Regime, Settlement } from "./Regime.ts";
+import { RequestId } from "./Request.id.ts";
 
 /** A request ended, and what becomes of what it counted. */
 export class RequestClosed extends Domain.Event("RequestClosed", {
@@ -19,9 +19,15 @@ export class RequestClosed extends Domain.Event("RequestClosed", {
 export class CloseRequest extends Domain.Command(
   "CloseRequest",
   {
-    input: { requestId: RequestId, outcome: Schema.Literals(["produced", "unreachable", "failed"]) },
+    input: {
+      requestId: RequestId,
+      outcome: Schema.Literals(["produced", "unreachable", "failed"]),
+    },
     events: [RequestClosed],
     reply: { settlement: Schema.NullOr(Settlement) },
   },
-  { description: "Closes a request with how it ended: produced, never reached the provider, or failed." },
+  {
+    description:
+      "Closes a request with how it ended: produced, never reached the provider, or failed.",
+  },
 ) {}

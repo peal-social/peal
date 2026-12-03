@@ -1,8 +1,4 @@
 import * as S3 from "@distilled.cloud/s3";
-import { AssetIndex } from "peal-domain-media/Asset/AssetIndex";
-import { formats } from "peal-domain-media/Asset/Format";
-import { isKeySafe } from "peal-domain-media/Asset/Key";
-import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -10,6 +6,10 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { AssetIndex } from "peal-domain-media/Asset/AssetIndex";
+import { formats } from "peal-domain-media/Asset/Format";
+import { isKeySafe } from "peal-domain-media/Asset/Key";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { FolderRecord } from "./FolderRecord.ts";
 import { Ownership } from "./Ownership.ts";
 import { clientOf, type S3Services, type S3Settings } from "./S3Bucket.ts";
@@ -32,7 +32,10 @@ export class FolderListing extends Context.Service<
     readonly page: (
       after: Option.Option<string>,
       size: number,
-    ) => Effect.Effect<{ readonly objects: ReadonlyArray<Listed>; readonly next: Option.Option<string> }>;
+    ) => Effect.Effect<{
+      readonly objects: ReadonlyArray<Listed>;
+      readonly next: Option.Option<string>;
+    }>;
     readonly remove: (key: string) => Effect.Effect<void>;
   }
 >()("Peal/Media/FolderListing") {}
@@ -65,7 +68,9 @@ const pageSize = 1000;
 const pagesPerRun = 10;
 
 export const sweepSettings = Effect.gen(function* () {
-  const age = yield* Config.Duration("PEAL_MEDIA_SWEEP_ORPHANS_AFTER").pipe(Config.withDefault(Duration.days(1)));
+  const age = yield* Config.Duration("PEAL_MEDIA_SWEEP_ORPHANS_AFTER").pipe(
+    Config.withDefault(Duration.days(1)),
+  );
   return {
     enabled: (yield* Config.String("PEAL_MEDIA_SWEEPS").pipe(Config.withDefault("off"))) === "on",
     orphansAfter: Duration.isGreaterThanOrEqualTo(age, minimumOrphanAge) ? age : minimumOrphanAge,
@@ -78,16 +83,25 @@ export const sweepSettings = Effect.gen(function* () {
 export interface SweepReport {
   readonly swept: number;
   readonly bytes: number;
-  readonly stopped: Option.Option<"foreign" | "restored" | "rewound" | "unmarked" | "contended" | "breaker">;
+  readonly stopped: Option.Option<
+    "foreign" | "restored" | "rewound" | "unmarked" | "contended" | "breaker"
+  >;
 }
 
-const extensions: ReadonlySet<string> = new Set(Object.values(formats).map((format) => format.extension));
+const extensions: ReadonlySet<string> = new Set(
+  Object.values(formats).map((format) => format.extension),
+);
 const keyShape = /^media\/([^/]+)\/([^/.]+)\.([a-z\d]+)$/u;
 
 /** The asset a key names, when it is a key the model writes (`media/<workspace>/<asset>.<extension>`). */
 export const assetOfKey = (key: string): Option.Option<MediaAssetId> => {
   const [, workspace, asset, extension] = keyShape.exec(key) ?? [];
-  return workspace !== undefined && asset !== undefined && extension !== undefined && isKeySafe(workspace) && isKeySafe(asset) && extensions.has(extension)
+  return workspace !== undefined &&
+    asset !== undefined &&
+    extension !== undefined &&
+    isKeySafe(workspace) &&
+    isKeySafe(asset) &&
+    extensions.has(extension)
     ? Option.some(MediaAssetId.make(asset))
     : Option.none();
 };
@@ -105,9 +119,10 @@ export const assetOfKey = (key: string): Option.Option<MediaAssetId> => {
  * sees that much of the bucket as unknown is likely not its newest truth
  * (restored to an earlier time, or another's), and an operator looks.
  */
-export class OrphanSweep extends Context.Service<OrphanSweep, { readonly run: Effect.Effect<SweepReport> }>()(
-  "Peal/Media/OrphanSweep",
-) {}
+export class OrphanSweep extends Context.Service<
+  OrphanSweep,
+  { readonly run: Effect.Effect<SweepReport> }
+>()("Peal/Media/OrphanSweep") {}
 
 export const orphanSweep = (settings: SweepSettings) =>
   Layer.effect(
@@ -120,7 +135,12 @@ export const orphanSweep = (settings: SweepSettings) =>
 
       const unheld = (objects: ReadonlyArray<Listed>) =>
         Effect.gen(function* () {
-          const named = objects.flatMap((object) => Option.match(assetOfKey(object.key), { onNone: () => [], onSome: (assetId) => [{ object, assetId }] }));
+          const named = objects.flatMap((object) =>
+            Option.match(assetOfKey(object.key), {
+              onNone: () => [],
+              onSome: (assetId) => [{ object, assetId }],
+            }),
+          );
           const statuses = yield* index.statuses(named.map(({ assetId }) => assetId));
           return named.filter(({ assetId }) => {
             const status = statuses.get(assetId);
@@ -133,9 +153,9 @@ export const orphanSweep = (settings: SweepSettings) =>
         if (!settings.enabled) return nothing;
         const verdict = yield* ownership.hold;
         if (verdict._tag === "Refused") {
-          yield* Effect.logWarning("The orphan sweep did not run: the media folder is not this database's").pipe(
-            Effect.annotateLogs({ reason: verdict.reason }),
-          );
+          yield* Effect.logWarning(
+            "The orphan sweep did not run: the media folder is not this database's",
+          ).pipe(Effect.annotateLogs({ reason: verdict.reason }));
           return { ...nothing, stopped: Option.some(verdict.reason) };
         }
         const before = DateTime.subtractDuration(yield* DateTime.now, settings.orphansAfter);
@@ -143,11 +163,17 @@ export const orphanSweep = (settings: SweepSettings) =>
         let swept = 0;
         let bytes = 0;
         for (let pages = 0; pages < pagesPerRun && swept < settings.batch; pages++) {
-          if (!(yield* ownership.stillHeld(verdict.marker))) return { swept, bytes, stopped: Option.some("contended" as const) };
+          if (!(yield* ownership.stillHeld(verdict.marker)))
+            return { swept, bytes, stopped: Option.some("contended" as const) };
           const page = yield* listing.page(after, pageSize);
-          const old = page.objects.filter((object) => DateTime.isLessThan(object.modifiedAt, before));
+          const old = page.objects.filter((object) =>
+            DateTime.isLessThan(object.modifiedAt, before),
+          );
           const orphans = yield* unheld(old);
-          if (orphans.length > settings.orphansLimit || (old.length >= shareFloor && orphans.length > old.length * shareLimit)) {
+          if (
+            orphans.length > settings.orphansLimit ||
+            (old.length >= shareFloor && orphans.length > old.length * shareLimit)
+          ) {
             yield* Effect.logError(
               "The orphan sweep stopped: a page of the media folder holds more files this database does not know of than a sound one leaves",
             ).pipe(Effect.annotateLogs({ old: old.length, orphans: orphans.length }));
@@ -160,7 +186,9 @@ export const orphanSweep = (settings: SweepSettings) =>
               yield* listing.remove(object.key);
               swept += 1;
               bytes += object.byteSize;
-              yield* Effect.logDebug("Swept an orphan from the media folder").pipe(Effect.annotateLogs({ key: object.key }));
+              yield* Effect.logDebug("Swept an orphan from the media folder").pipe(
+                Effect.annotateLogs({ key: object.key }),
+              );
             }
           }
           // Where the next page, or the next run, starts: from the beginning once the folder ends.
@@ -183,7 +211,7 @@ export const s3FolderListing = (settings: S3Settings) =>
       const services = yield* Effect.context<S3Services>();
       const Bucket = settings.bucket;
       const run = <A, E, R>(call: Effect.Effect<A, E, R>) =>
-        call.pipe(Effect.provide(services), Effect.orDie) as Effect.Effect<A, never, never>;
+        call.pipe(Effect.provide(services), Effect.orDie);
       return FolderListing.of({
         page: (after, size) =>
           run(
@@ -191,7 +219,10 @@ export const s3FolderListing = (settings: S3Settings) =>
               Bucket,
               Prefix: `${settings.prefix}media/`,
               MaxKeys: size,
-              ...Option.match(after, { onNone: () => ({}), onSome: (key) => ({ StartAfter: `${settings.prefix}${key}` }) }),
+              ...Option.match(after, {
+                onNone: () => ({}),
+                onSome: (key) => ({ StartAfter: `${settings.prefix}${key}` }),
+              }),
             }),
           ).pipe(
             Effect.map((listed) => {
@@ -207,10 +238,17 @@ export const s3FolderListing = (settings: S3Settings) =>
                     ],
               );
               const last = objects.at(-1);
-              return { objects, next: listed.IsTruncated === true && last !== undefined ? Option.some(last.key) : Option.none() };
+              return {
+                objects,
+                next:
+                  listed.IsTruncated === true && last !== undefined
+                    ? Option.some(last.key)
+                    : Option.none(),
+              };
             }),
           ),
-        remove: (key) => run(S3.deleteObject({ Bucket, Key: `${settings.prefix}${key}` })).pipe(Effect.asVoid),
+        remove: (key) =>
+          run(S3.deleteObject({ Bucket, Key: `${settings.prefix}${key}` })).pipe(Effect.asVoid),
       });
     }),
   ).pipe(Layer.provide(clientOf(settings)));

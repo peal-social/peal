@@ -22,7 +22,7 @@ export const DayStartLive = DayStart.toLayer(
     const customers = yield* Customer;
     return Effect.fn(function* ({ source, event }) {
       const day = nextDay(event.day);
-      yield* customers.schedule(new StartDay({ customerId: source.id, day }), {
+      yield* customers.schedule(StartDay.make({ customerId: source.id, day }), {
         at: startOfDay(day),
         commandId: `day:${source.id}:${day}`,
       });

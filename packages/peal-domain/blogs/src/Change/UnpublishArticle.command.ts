@@ -9,7 +9,9 @@ import { InvalidTransition } from "../Article/InvalidTransition.rejection.ts";
 import { Standing } from "../Article/Standing.ts";
 
 /** A member asked for the article's post to be taken off its site: change `change` of the article. */
-export class UnpublishRequested extends Domain.Event("UnpublishRequested", { change: Schema.Int }) {}
+export class UnpublishRequested extends Domain.Event("UnpublishRequested", {
+  change: Schema.Int,
+}) {}
 
 /**
  * Take a published article's post off its site (WordPress's trash, DEV's

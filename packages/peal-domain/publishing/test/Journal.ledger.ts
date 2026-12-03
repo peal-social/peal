@@ -31,9 +31,18 @@ import { CallStarted, idempotencyKeyOf } from "../src/Send/StartCall.command.ts"
 // settles instead of starting) is in its stories and in
 // `CallJournal.prop.test.ts`.
 
-const key = { postTargetId: PostTargetId, round: Schema.Int, part: Schema.Int, attempt: Schema.Int };
+const key = {
+  postTargetId: PostTargetId,
+  round: Schema.Int,
+  part: Schema.Int,
+  attempt: Schema.Int,
+};
 
-export class Start extends Domain.Command("Start", { input: key, events: [CallStarted] }, { description: "StartCall on one target." }) {}
+export class Start extends Domain.Command(
+  "Start",
+  { input: key, events: [CallStarted] },
+  { description: "StartCall on one target." },
+) {}
 
 export class Dispatch extends Domain.Command(
   "Dispatch",
@@ -81,17 +90,38 @@ export class Journal extends Domain.Aggregate(
     decide: {
       Start: (t, cmd) =>
         mayCall(t, cmd) && !(t.status._tag === "Publishing" && t.status.cancelRequested)
-          ? [new CallStarted({ targetId: t.targetId, round: cmd.round, part: cmd.part, attempt: cmd.attempt, idempotencyKey: idempotencyKeyOf(t.targetId, cmd.round, cmd.part, cmd.attempt) })]
+          ? [
+              CallStarted.make({
+                targetId: t.targetId,
+                round: cmd.round,
+                part: cmd.part,
+                attempt: cmd.attempt,
+                idempotencyKey: idempotencyKeyOf(t.targetId, cmd.round, cmd.part, cmd.attempt),
+              }),
+            ]
           : [],
       Dispatch: (t, cmd) =>
         mayDispatch(t, cmd)
-          ? [new CallDispatched({ targetId: t.targetId, round: cmd.round, part: cmd.part, attempt: cmd.attempt })]
+          ? [
+              CallDispatched.make({
+                targetId: t.targetId,
+                round: cmd.round,
+                part: cmd.part,
+                attempt: cmd.attempt,
+              }),
+            ]
           : [],
       End: (t, cmd) =>
         t.status._tag === "Publishing" &&
-        t.calls.some((call) => call.round === cmd.round && call.part === cmd.part && call.attempt === cmd.attempt && call.outcome === null)
+        t.calls.some(
+          (call) =>
+            call.round === cmd.round &&
+            call.part === cmd.part &&
+            call.attempt === cmd.attempt &&
+            call.outcome === null,
+        )
           ? [
-              new CallEnded({
+              CallEnded.make({
                 targetId: t.targetId,
                 round: cmd.round,
                 part: cmd.part,
@@ -101,8 +131,9 @@ export class Journal extends Domain.Aggregate(
               }),
             ]
           : [],
-      Retry: (t) => (isRetryable(t) ? [new TargetRetried({ targetId: t.targetId, round: t.round + 1 })] : []),
-      Settle: (_, cmd) => [new Settled({ status: cmd.status })],
+      Retry: (t) =>
+        isRetryable(t) ? [TargetRetried.make({ targetId: t.targetId, round: t.round + 1 })] : [],
+      Settle: (_, cmd) => [Settled.make({ status: cmd.status })],
     },
     evolve: {
       CallStarted: (t, e, { at }) => started(t, e, at),

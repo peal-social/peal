@@ -18,5 +18,8 @@ export class ClearModel extends Domain.Command(
     events: [ModelCleared],
     rejects: [MissingPermission, ImpersonationRefused],
   },
-  { description: "Stops asking the workspace's own provider for one use. Needs assistant:configure." },
+  {
+    description:
+      "Stops asking the workspace's own provider for one use. Needs assistant:configure.",
+  },
 ) {}

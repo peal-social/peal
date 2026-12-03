@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Use } from "../Provider/Catalogue.ts";
-import { DayCounted } from "./DayCounted.event.ts";
 import { DayId } from "./Day.id.ts";
+import { DayCounted } from "./DayCounted.event.ts";
 import { ReturnUnits, UnitsReturned } from "./ReturnUnits.command.ts";
 
 const Counts = Schema.Record(Schema.String, Schema.Int);
@@ -21,16 +21,22 @@ export const DayState = Schema.Struct({
 });
 export type DayState = typeof DayState.Type;
 
-const add = (counts: Readonly<Record<string, number>>, key: string, units: number): Record<string, number> => ({
+const add = (
+  counts: Readonly<Record<string, number>>,
+  key: string,
+  units: number,
+): Record<string, number> => ({
   ...counts,
   [key]: Math.max(0, (counts[key] ?? 0) + units),
 });
 
 /** The pool's day quota used, across its workspaces. */
-export const dailyUsed = (day: DayState): number => Object.values(day.daily).reduce((sum, n) => sum + n, 0);
+export const dailyUsed = (day: DayState): number =>
+  Object.values(day.daily).reduce((sum, n) => sum + n, 0);
 
 /** What a workspace asked its own provider for a use today. */
-export const ownUsed = (day: DayState, workspaceId: WorkspaceId, use: Use): number => day.own[workspaceId]?.[use] ?? 0;
+export const ownUsed = (day: DayState, workspaceId: WorkspaceId, use: Use): number =>
+  day.own[workspaceId]?.[use] ?? 0;
 
 /**
  * One pool's day of requests: the old `daily_usage` and own-provider
@@ -50,7 +56,13 @@ export class Day extends Domain.Aggregate("Day", {
     ReturnUnits: (day, cmd) =>
       cmd.units <= 0 || (day.daily[cmd.workspaceId] ?? 0) === 0
         ? []
-        : [new UnitsReturned({ workspaceId: cmd.workspaceId, requestId: cmd.requestId, units: cmd.units })],
+        : [
+            UnitsReturned.make({
+              workspaceId: cmd.workspaceId,
+              requestId: cmd.requestId,
+              units: cmd.units,
+            }),
+          ],
   },
   evolve: {
     DayCounted: (s, e) =>
@@ -58,7 +70,10 @@ export class Day extends Domain.Aggregate("Day", {
         ? { ...s, daily: add(s.daily, e.workspaceId, e.units) }
         : e.regime === "metered"
           ? { ...s, metered: add(s.metered, e.workspaceId, e.units) }
-          : { ...s, own: { ...s.own, [e.workspaceId]: add(s.own[e.workspaceId] ?? {}, e.use, e.units) } },
+          : {
+              ...s,
+              own: { ...s.own, [e.workspaceId]: add(s.own[e.workspaceId] ?? {}, e.use, e.units) },
+            },
     UnitsReturned: (s, e) => ({ ...s, daily: add(s.daily, e.workspaceId, -e.units) }),
   },
 }) {}

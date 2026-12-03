@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { FollowUpId } from "./FollowUp.id.ts";
 import { FollowUpExpired } from "./CheckFollowUp.command.ts";
+import { FollowUpId } from "./FollowUp.id.ts";
 import { Hold } from "./FollowUpState.ts";
 
 /** The follow-up was not sent when it fell due, as `hold` says: due again at `dueAt`. */

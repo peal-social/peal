@@ -11,6 +11,7 @@ export class LimitReached extends Domain.Rejection(
   { reason: Schema.String, resetsAt: Schema.DateTimeUtc },
   {
     httpApiStatus: 402,
-    description: "The workspace's managed ads are paused this month: `reason` says what would give more, `resetsAt` when the month resets.",
+    description:
+      "The workspace's managed ads are paused this month: `reason` says what would give more, `resetsAt` when the month resets.",
   },
 ) {}

@@ -29,11 +29,17 @@ export const ReportLive = Report.toLayer(
         event._tag === "ApprovalSettled"
           ? event.outcome._tag === "Applied"
             ? { made: true }
-            : { made: false, why: event.outcome._tag === "Changed" ? "changedSinceShown" : event.outcome.reason }
+            : {
+                made: false,
+                why: event.outcome._tag === "Changed" ? "changedSinceShown" : event.outcome.reason,
+              }
           : event._tag === "ChangeRejected"
             ? { made: false, why: "rejectedByPerson" }
             : event._tag === "ApprovalExpired"
-              ? { made: false, why: event.why === "newMessage" ? "personWroteAgain" : "notAnsweredInTime" }
+              ? {
+                  made: false,
+                  why: event.why === "newMessage" ? "personWroteAgain" : "notAnsweredInTime",
+                }
               : { made: false, why: event.reason };
       yield* sessions.tell({
         conversationId: source.id,

@@ -24,7 +24,10 @@ export const checkAfter = Duration.hours(1);
 export class ReviewCheck extends Domain.Saga(
   "ReviewCheck",
   { key: ReplyId, input: { reviewId: ReviewId, replyId: ReplyId } },
-  { description: "Reads a review back an hour after a reply to it was left in doubt, and settles it." },
+  {
+    description:
+      "Reads a review back an hour after a reply to it was left in doubt, and settles it.",
+  },
 ) {}
 
 export const ReviewCheckLive = ReviewCheck.toLayer(
@@ -32,7 +35,11 @@ export const ReviewCheckLive = ReviewCheck.toLayer(
     const reviews = yield* Review;
     const gate = yield* Gate;
     return Effect.fn(function* ({ reviewId, replyId }) {
-      yield* DurableClock.sleep({ name: "wait", duration: checkAfter, inMemoryThreshold: Duration.zero });
+      yield* DurableClock.sleep({
+        name: "wait",
+        duration: checkAfter,
+        inMemoryThreshold: Duration.zero,
+      });
       const found = yield* Activity.make({
         name: "read",
         success: Schema.NullOr(Schema.Struct({ shown: Schema.Boolean, at: Schema.DateTimeUtc })),
@@ -43,7 +50,12 @@ export const ReviewCheckLive = ReviewCheck.toLayer(
           // It reads after its hour's wait, so no earlier than the doubt plus that hour.
           const at = DateTime.addDuration(reply.status.at, checkAfter);
           const answer = yield* gate
-            .findReviewReply({ socialAccountId: s.socialAccountId, reviewId, replyId, startedAt: reply.writtenAt })
+            .findReviewReply({
+              socialAccountId: s.socialAccountId,
+              reviewId,
+              replyId,
+              startedAt: reply.writtenAt,
+            })
             .pipe(Effect.catchDefect(() => Effect.succeed({ _tag: "Unknown" as const })));
           return answer._tag === "Unknown" ? null : { shown: answer._tag === "Shown", at };
         }),
@@ -51,7 +63,14 @@ export const ReviewCheckLive = ReviewCheck.toLayer(
       if (found === null) return;
       yield* Activity.make({
         name: "settle",
-        execute: reviews.send(new SettleReviewReply({ reviewId, replyId, shown: found.shown, readStartedAt: found.at })),
+        execute: reviews.send(
+          SettleReviewReply.make({
+            reviewId,
+            replyId,
+            shown: found.shown,
+            readStartedAt: found.at,
+          }),
+        ),
       });
     });
   }),

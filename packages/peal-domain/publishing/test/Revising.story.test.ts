@@ -22,8 +22,8 @@ import { InvalidTransition } from "../src/Post/InvalidTransition.rejection.ts";
 import { Post } from "../src/Post/Post.aggregate.ts";
 import { PostNotFound } from "../src/Post/PostNotFound.rejection.ts";
 import { RevisePost } from "../src/Post/RevisePost.command.ts";
-import { DuplicatePost } from "../src/Post/SendPost.command.ts";
 import { ApprovalRequested, EmptyPart, PostScheduled } from "../src/Post/SchedulePost.command.ts";
+import { DuplicatePost } from "../src/Post/SendPost.command.ts";
 import type { Destination } from "../src/Post/Target.ts";
 import { ContentRejected } from "../src/Rules/ContentRejected.rejection.ts";
 import type { When } from "../src/Schedule/Schedule.ts";
@@ -65,9 +65,14 @@ const eleven = "2026-11-30T11:00:00Z";
 const instant = (iso: string): When => ({ _tag: "Instant", at: at(iso), timeZone: paris });
 const revised = text("Hello again, revised");
 const revise = (
-  over: Partial<{ content: Content; targets: ReadonlyArray<Destination>; when: When; allowDuplicate: boolean }> = {},
+  over: Partial<{
+    content: Content;
+    targets: ReadonlyArray<Destination>;
+    when: When;
+    allowDuplicate: boolean;
+  }> = {},
 ) =>
-  new RevisePost({
+  RevisePost.make({
     postId,
     workspaceId: ws,
     content: over.content ?? revised,
@@ -77,30 +82,46 @@ const revise = (
     ...(over.allowDuplicate === undefined ? {} : { allowDuplicate: over.allowDuplicate }),
   });
 const rescheduled = (iso: string, revision: number, freedMonth: typeof november | null = null) =>
-  new PostScheduled({ scheduledBy: author, schedule: scheduleAt(iso), revision, slot: null, month: november, freed: { slot: null, month: freedMonth } });
+  PostScheduled.make({
+    scheduledBy: author,
+    schedule: scheduleAt(iso),
+    revision,
+    slot: null,
+    month: november,
+    freed: { slot: null, month: freedMonth },
+  });
 
 describe("changing a post with a time, in one step", () => {
-  it.effect("a scheduled post takes its new words and time and stays scheduled, under a new revision", () =>
-    story(
-      Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(post, created(), scheduled(ten)),
-      as(scheduler),
-      granted(),
-      known(),
-      Story.when(revise()),
-      Story.then(post, new PostEdited({ content: revised, targets: oneTarget }), rescheduled(eleven, 2)),
-      standing("Scheduled", 2),
-      Story.then(Fingerprints.ref(mastodon), new FingerprintKept({ postId, digest: digestOf(revised), at: at(eleven) })),
-      // The deadline armed for the first revision does nothing at its time.
-      Story.advance("1 hour"),
-      Story.then(post),
-    ),
+  it.effect(
+    "a scheduled post takes its new words and time and stays scheduled, under a new revision",
+    () =>
+      story(
+        Story.clock("2026-11-30T09:00:00Z"),
+        Story.given(post, created(), scheduled(ten)),
+        as(scheduler),
+        granted(),
+        known(),
+        Story.when(revise()),
+        Story.then(
+          post,
+          PostEdited.make({ content: revised, targets: oneTarget }),
+          rescheduled(eleven, 2),
+        ),
+        standing("Scheduled", 2),
+        Story.then(
+          Fingerprints.ref(mastodon),
+          FingerprintKept.make({ postId, digest: digestOf(revised), at: at(eleven) }),
+        ),
+        // The deadline armed for the first revision does nothing at its time.
+        Story.advance("1 hour"),
+        Story.then(post),
+      ),
   );
 
   it.effect("where posts wait for an approval, a new subject asks for one again", () =>
     story(
       Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(Settings.ref(ws), new ApprovalsChosen({ approvals: "always" })),
+      Story.given(Settings.ref(ws), ApprovalsChosen.make({ approvals: "always" })),
       Story.given(post, created(), scheduled(ten)),
       as(scheduler),
       granted(),
@@ -108,8 +129,8 @@ describe("changing a post with a time, in one step", () => {
       Story.when(revise({ when: instant(ten) })),
       Story.then(
         post,
-        new PostEdited({ content: revised, targets: oneTarget }),
-        new ApprovalRequested({
+        PostEdited.make({ content: revised, targets: oneTarget }),
+        ApprovalRequested.make({
           requestId: requestIdOf(postId, 1),
           subjectHash: subjectOf(revised, oneTarget),
           requestedBy: author,
@@ -122,7 +143,10 @@ describe("changing a post with a time, in one step", () => {
         }),
       ),
       standing("PendingApproval", 2),
-      Story.then(Fingerprints.ref(mastodon), new FingerprintKept({ postId, digest: digestOf(revised), at: at(ten) })),
+      Story.then(
+        Fingerprints.ref(mastodon),
+        FingerprintKept.make({ postId, digest: digestOf(revised), at: at(ten) }),
+      ),
     ),
   );
 
@@ -135,21 +159,32 @@ describe("changing a post with a time, in one step", () => {
     return story(
       Story.clock("2026-11-30T09:00:00Z"),
       Story.given(post, created(before, oneTarget), scheduled(ten)),
-      Story.given(Fingerprints.ref(mastodon), new FingerprintKept({ postId, digest: digestOf(before), at: at(ten) })),
+      Story.given(
+        Fingerprints.ref(mastodon),
+        FingerprintKept.make({ postId, digest: digestOf(before), at: at(ten) }),
+      ),
       as(scheduler),
       granted(),
       known({ files: [file("asset-clip")] }),
       Story.when(revise({ content: after, targets: onBluesky, when: instant(ten) })),
       Story.then(
         post,
-        new PostEdited({ content: after, targets: onBluesky, released: [photo], leftSocialAccounts: [mastodon] }),
+        PostEdited.make({
+          content: after,
+          targets: onBluesky,
+          released: [photo],
+          leftSocialAccounts: [mastodon],
+        }),
         rescheduled(ten, 2),
       ),
       standing("Scheduled", 2),
       Story.call(Files.release, { assetId: photo, postId }),
       Story.succeed(Files.release, undefined),
-      Story.then(Fingerprints.ref(mastodon), new FingerprintDropped({ postId })),
-      Story.then(Fingerprints.ref(bluesky), new FingerprintKept({ postId, digest: digestOf(after), at: at(ten) })),
+      Story.then(Fingerprints.ref(mastodon), FingerprintDropped.make({ postId })),
+      Story.then(
+        Fingerprints.ref(bluesky),
+        FingerprintKept.make({ postId, digest: digestOf(after), at: at(ten) }),
+      ),
       Story.call(Files.hold, { assetId: clip, postId }),
       Story.succeed(Files.hold, undefined),
     );
@@ -163,9 +198,16 @@ describe("changing a post with a time, in one step", () => {
       granted(),
       known(),
       Story.when(revise({ when: instant(ten) })),
-      Story.then(post, new PostEdited({ content: revised, targets: oneTarget }), rescheduled(ten, 1)),
+      Story.then(
+        post,
+        PostEdited.make({ content: revised, targets: oneTarget }),
+        rescheduled(ten, 1),
+      ),
       standing("Scheduled", 1),
-      Story.then(Fingerprints.ref(mastodon), new FingerprintKept({ postId, digest: digestOf(revised), at: at(ten) })),
+      Story.then(
+        Fingerprints.ref(mastodon),
+        FingerprintKept.make({ postId, digest: digestOf(revised), at: at(ten) }),
+      ),
     ),
   );
 
@@ -177,26 +219,37 @@ describe("changing a post with a time, in one step", () => {
       granted(),
       known(),
       Story.when(revise()),
-      Story.rejected(new InvalidTransition({ status: "Publishing", action: "revise" })),
+      Story.rejected(InvalidTransition.make({ status: "Publishing", action: "revise" })),
       Story.then(post),
     ),
   );
 
-  it.effect("what the platforms refuse is refused whole, and the post keeps its time and words", () =>
-    story(
-      Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(post, created(), scheduled(ten)),
-      as(scheduler),
-      granted(),
-      known(),
-      Story.when(revise({ content: text("x".repeat(501)) })),
-      Story.rejected(
-        new ContentRejected({
-          violations: [{ _tag: "textTooLong", socialAccountId: mastodon, platform: "mastodon", length: 501, maximum: 500, unit: "codePoints" }],
-        }),
+  it.effect(
+    "what the platforms refuse is refused whole, and the post keeps its time and words",
+    () =>
+      story(
+        Story.clock("2026-11-30T09:00:00Z"),
+        Story.given(post, created(), scheduled(ten)),
+        as(scheduler),
+        granted(),
+        known(),
+        Story.when(revise({ content: text("x".repeat(501)) })),
+        Story.rejected(
+          ContentRejected.make({
+            violations: [
+              {
+                _tag: "textTooLong",
+                socialAccountId: mastodon,
+                platform: "mastodon",
+                length: 501,
+                maximum: 500,
+                unit: "codePoints",
+              },
+            ],
+          }),
+        ),
+        Story.then(post),
       ),
-      Story.then(post),
-    ),
   );
 
   it.effect("a part with nothing in it is refused", () =>
@@ -207,48 +260,58 @@ describe("changing a post with a time, in one step", () => {
       granted(),
       known(),
       Story.when(revise({ content: text("  ") })),
-      Story.rejected(new EmptyPart({ part: 1 })),
+      Story.rejected(EmptyPart.make({ part: 1 })),
     ),
   );
 
-  it.effect("one who may not change posts is refused, and another workspace's post is not found", () =>
-    story(
-      Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(post, created(), scheduled(ten)),
-      as(["post:read", "post:schedule"]),
-      granted(),
-      known(),
-      Story.when(revise()),
-      Story.rejected(new MissingPermission({ permission: "post:update" })),
-      as(scheduler),
-      Story.when(new RevisePost({ ...revise(), workspaceId: otherWs })),
-      Story.rejected(new PostNotFound({ postId })),
-    ),
+  it.effect(
+    "one who may not change posts is refused, and another workspace's post is not found",
+    () =>
+      story(
+        Story.clock("2026-11-30T09:00:00Z"),
+        Story.given(post, created(), scheduled(ten)),
+        as(["post:read", "post:schedule"]),
+        granted(),
+        known(),
+        Story.when(revise()),
+        Story.rejected(MissingPermission.make({ permission: "post:update" })),
+        as(scheduler),
+        Story.when(RevisePost.make({ ...revise(), workspaceId: otherWs })),
+        Story.rejected(PostNotFound.make({ postId })),
+      ),
   );
 });
 
 describe("copying a post", () => {
   const copyId = PostId.make("post-copy");
   const copy = Post.ref(copyId);
-  const copied = (socialAccountId: typeof mastodon) => PostTargetId.make(`${copyId}/${socialAccountId}`);
+  const copied = (socialAccountId: typeof mastodon) =>
+    PostTargetId.make(`${copyId}/${socialAccountId}`);
 
-  it.effect("the copy is a draft of what the post says, on its social accounts but those dropped", () =>
-    story(
-      Story.given(post, created(hello, twoTargets), scheduled(ten), new TargetDropped({ targetId: t1 })),
-      as(scheduler),
-      Story.when(new CopyPost({ postId: copyId, fromPostId: postId, workspaceId: ws })),
-      Story.then(
-        copy,
-        new PostCreated({
-          workspaceId: ws,
-          authorId: author,
-          content: hello,
-          targets: [{ targetId: copied(bluesky), socialAccountId: bluesky }],
-        }),
+  it.effect(
+    "the copy is a draft of what the post says, on its social accounts but those dropped",
+    () =>
+      story(
+        Story.given(
+          post,
+          created(hello, twoTargets),
+          scheduled(ten),
+          TargetDropped.make({ targetId: t1 }),
+        ),
+        as(scheduler),
+        Story.when(CopyPost.make({ postId: copyId, fromPostId: postId, workspaceId: ws })),
+        Story.then(
+          copy,
+          PostCreated.make({
+            workspaceId: ws,
+            authorId: author,
+            content: hello,
+            targets: [{ targetId: copied(bluesky), socialAccountId: bluesky }],
+          }),
+        ),
+        standing("Draft", 0),
+        Story.then(post),
       ),
-      standing("Draft", 0),
-      Story.then(post),
-    ),
   );
 
   it.effect("a post of another workspace is not found, and a taken id is refused", () =>
@@ -256,10 +319,16 @@ describe("copying a post", () => {
       Story.given(post, created()),
       Story.given(copy, created()),
       as(scheduler),
-      Story.when(new CopyPost({ postId: PostId.make("post-copy-2"), fromPostId: postId, workspaceId: otherWs })),
-      Story.rejected(new PostNotFound({ postId })),
-      Story.when(new CopyPost({ postId: copyId, fromPostId: postId, workspaceId: ws })),
-      Story.rejected(new PostExists({ postId: copyId })),
+      Story.when(
+        CopyPost.make({
+          postId: PostId.make("post-copy-2"),
+          fromPostId: postId,
+          workspaceId: otherWs,
+        }),
+      ),
+      Story.rejected(PostNotFound.make({ postId })),
+      Story.when(CopyPost.make({ postId: copyId, fromPostId: postId, workspaceId: ws })),
+      Story.rejected(PostExists.make({ postId: copyId })),
     ),
   );
 
@@ -267,11 +336,19 @@ describe("copying a post", () => {
     story(
       Story.given(post, created()),
       as(["post:read"]),
-      Story.when(new CopyPost({ postId: copyId, fromPostId: postId, workspaceId: ws })),
-      Story.rejected(new MissingPermission({ permission: "post:create" })),
+      Story.when(CopyPost.make({ postId: copyId, fromPostId: postId, workspaceId: ws })),
+      Story.rejected(MissingPermission.make({ permission: "post:create" })),
       as(contributor),
-      Story.when(new CopyPost({ postId: copyId, fromPostId: postId, workspaceId: ws })),
-      Story.then(copy, new PostCreated({ workspaceId: ws, authorId: author, content: hello, targets: [{ targetId: copied(mastodon), socialAccountId: mastodon }] })),
+      Story.when(CopyPost.make({ postId: copyId, fromPostId: postId, workspaceId: ws })),
+      Story.then(
+        copy,
+        PostCreated.make({
+          workspaceId: ws,
+          authorId: author,
+          content: hello,
+          targets: [{ targetId: copied(mastodon), socialAccountId: mastodon }],
+        }),
+      ),
     ),
   );
 });
@@ -281,22 +358,28 @@ describe("the duplicate refusal, as SendPost has it", () => {
   // Another post of the workspace sends the revised words to the same social account at noon.
   const sentElsewhere = Story.given(
     Fingerprints.ref(mastodon),
-    new FingerprintKept({ postId: other, digest: digestOf(revised), at: at("2026-11-30T12:00:00Z") }),
+    FingerprintKept.make({
+      postId: other,
+      digest: digestOf(revised),
+      at: at("2026-11-30T12:00:00Z"),
+    }),
   );
 
-  it.effect("the same content to the same social account within 23 hours of its new time is refused, and nothing is recorded", () =>
-    story(
-      Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(post, created(), scheduled(ten)),
-      sentElsewhere,
-      as(scheduler),
-      granted(),
-      known(),
-      Story.when(revise()),
-      Story.rejected(new DuplicatePost({ socialAccountId: mastodon, postId: other })),
-      Story.then(post),
-      Story.then(Fingerprints.ref(mastodon)),
-    ),
+  it.effect(
+    "the same content to the same social account within 23 hours of its new time is refused, and nothing is recorded",
+    () =>
+      story(
+        Story.clock("2026-11-30T09:00:00Z"),
+        Story.given(post, created(), scheduled(ten)),
+        sentElsewhere,
+        as(scheduler),
+        granted(),
+        known(),
+        Story.when(revise()),
+        Story.rejected(DuplicatePost.make({ socialAccountId: mastodon, postId: other })),
+        Story.then(post),
+        Story.then(Fingerprints.ref(mastodon)),
+      ),
   );
 
   it.effect("allowed, it goes, and its fingerprint is kept beside the other", () =>
@@ -308,8 +391,15 @@ describe("the duplicate refusal, as SendPost has it", () => {
       granted(),
       known(),
       Story.when(revise({ allowDuplicate: true })),
-      Story.then(post, new PostEdited({ content: revised, targets: oneTarget }), rescheduled(eleven, 2)),
-      Story.then(Fingerprints.ref(mastodon), new FingerprintKept({ postId, digest: digestOf(revised), at: at(eleven) })),
+      Story.then(
+        post,
+        PostEdited.make({ content: revised, targets: oneTarget }),
+        rescheduled(eleven, 2),
+      ),
+      Story.then(
+        Fingerprints.ref(mastodon),
+        FingerprintKept.make({ postId, digest: digestOf(revised), at: at(eleven) }),
+      ),
     ),
   );
 
@@ -317,13 +407,23 @@ describe("the duplicate refusal, as SendPost has it", () => {
     story(
       Story.clock("2026-11-30T09:00:00Z"),
       Story.given(post, created(revised), scheduled(ten)),
-      Story.given(Fingerprints.ref(mastodon), new FingerprintKept({ postId, digest: digestOf(revised), at: at(ten) })),
+      Story.given(
+        Fingerprints.ref(mastodon),
+        FingerprintKept.make({ postId, digest: digestOf(revised), at: at(ten) }),
+      ),
       as(scheduler),
       granted(),
       known(),
       Story.when(revise()),
-      Story.then(post, new PostEdited({ content: revised, targets: oneTarget }), rescheduled(eleven, 2)),
-      Story.then(Fingerprints.ref(mastodon), new FingerprintKept({ postId, digest: digestOf(revised), at: at(eleven) })),
+      Story.then(
+        post,
+        PostEdited.make({ content: revised, targets: oneTarget }),
+        rescheduled(eleven, 2),
+      ),
+      Story.then(
+        Fingerprints.ref(mastodon),
+        FingerprintKept.make({ postId, digest: digestOf(revised), at: at(eleven) }),
+      ),
     ),
   );
 });

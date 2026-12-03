@@ -30,7 +30,7 @@ export const stillPlanned = (queue: Kept, moves: ReadonlyArray<Move>): ReadonlyA
  */
 export const stayingFrom = (moves: ReadonlyArray<Move>, stop: number): ReadonlyArray<Move> => {
   const staying = new Set(moves.slice(stop));
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false;
     for (const move of moves) {
       if (staying.has(move)) continue;
@@ -59,7 +59,10 @@ export const stayingFrom = (moves: ReadonlyArray<Move>, stop: number): ReadonlyA
 export class Reshuffling extends Domain.Policy(
   "Reshuffling",
   { from: Queue, on: [QueueReshuffled] },
-  { description: "Moves each post of a queue's reshuffle to its new time, claiming a new month first." },
+  {
+    description:
+      "Moves each post of a queue's reshuffle to its new time, claiming a new month first.",
+  },
 ) {}
 
 export const ReshufflingLive = Reshuffling.toLayer(
@@ -75,7 +78,9 @@ export const ReshufflingLive = Reshuffling.toLayer(
       const plan = stillPlanned(queue, event.moves);
       const claimOf = (move: Move) => {
         const month = monthOf(move.to);
-        return month === monthOf(move.from) ? undefined : { claimId: claimIdOf(move.postId, month), workspaceId: queue.workspaceId, month };
+        return month === monthOf(move.from)
+          ? undefined
+          : { claimId: claimIdOf(move.postId, month), workspaceId: queue.workspaceId, month };
       };
 
       // Each new month claimed, in order, until one is refused.
@@ -83,7 +88,10 @@ export const ReshufflingLive = Reshuffling.toLayer(
       let stop = plan.length;
       for (const [index, move] of plan.entries()) {
         const claim = claimOf(move);
-        const answer = claim === undefined ? { _tag: "Granted" as const, month: monthOf(move.to), fresh: false } : yield* allowance.claim(claim);
+        const answer =
+          claim === undefined
+            ? { _tag: "Granted" as const, month: monthOf(move.to), fresh: false }
+            : yield* allowance.claim(claim);
         if (answer._tag === "Refused") {
           stop = index;
           break;
@@ -94,7 +102,8 @@ export const ReshufflingLive = Reshuffling.toLayer(
       const staying = new Set(stayingFrom(plan, stop));
       const giveBack = Effect.fn(function* (move: Move) {
         const claim = claimOf(move);
-        if (claim !== undefined && granted.get(move)?.fresh === true) yield* allowance.release(claim);
+        if (claim !== undefined && granted.get(move)?.fresh === true)
+          yield* allowance.release(claim);
       });
       for (const move of staying) yield* giveBack(move);
 
@@ -103,7 +112,7 @@ export const ReshufflingLive = Reshuffling.toLayer(
         const month = granted.get(move)?.month ?? monthOf(move.to);
         const moved = yield* moving
           .send(
-            new MovePost({
+            MovePost.make({
               postId: move.postId,
               workspaceId: queue.workspaceId,
               queueId,
@@ -120,7 +129,7 @@ export const ReshufflingLive = Reshuffling.toLayer(
       }
 
       const back = plan.filter((move) => staying.has(move));
-      if (back.length > 0) yield* queues.send(new PutBack({ queueId, moves: back }));
+      if (back.length > 0) yield* queues.send(PutBack.make({ queueId, moves: back }));
     });
   }),
 );

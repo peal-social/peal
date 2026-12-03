@@ -1,7 +1,5 @@
 import type { HostedEntity } from "@alchemy.run/effect-cluster";
 import { RunnerHost } from "@alchemy.run/effect-cluster/Host";
-import { Gate, Lost, NotTaken } from "peal-domain-ads/Placement/Gate";
-import type { NetworkAccountId } from "peal-domain-ads/Network";
 import { ClusterSchema, Entity, Sharding } from "effect/cluster";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -16,6 +14,9 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import type { NetworkAccountId } from "peal-domain-ads/Network";
+import { Gate, Lost, NotTaken } from "peal-domain-ads/Placement/Gate";
+import { randomUuid } from "../RandomIds.ts";
 
 // The ads' gate on Effect Cluster: one instance per ad account at its
 // network (`meta:<id>`), taking one call at a time, in the order they
@@ -44,16 +45,28 @@ export const Hold = Rpc.make("Hold", {
 /** The entity, in the pool's own shard group. Persisted contract by name: `AdGate`. */
 export const AdGate = Entity.make("AdGate", [Hold]).annotate(
   ClusterSchema.ShardGroup,
-  () => (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env["CLUSTER_SHARD_GROUPS"] ?? "default",
+  () =>
+    (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env[
+      "CLUSTER_SHARD_GROUPS"
+    ] ?? "default",
 );
 
 /** An instance's handlers: a turn is `held`, then held until let go or `maxHold`. */
 export const holding = AdGate.of({
-  Hold: () => Stream.concat(Stream.make("held" as const), Stream.fromEffect(Effect.sleep(maxHold)).pipe(Stream.drain)),
+  Hold: () =>
+    Stream.concat(
+      Stream.make("held" as const),
+      maxHold.pipe(Effect.sleep, Stream.fromEffect, Stream.drain),
+    ),
 });
 
 /** One call at a time, idle after ten minutes, a defect answered to its caller. */
-export const gateOptions = { maxIdleTime, concurrency: 1, mailboxCapacity, disableFatalDefects: true } as const;
+export const gateOptions = {
+  maxIdleTime,
+  concurrency: 1,
+  mailboxCapacity,
+  disableFatalDefects: true,
+} as const;
 
 /** The entity's Layer on a cluster that has `Sharding` (a test's `TestRunner`, a runner). */
 export const AdGateEntity = AdGate.toLayer(holding, gateOptions);
@@ -79,7 +92,7 @@ export const adGateOver = (clientOf: Effect.Effect<GateClient>): Gate["Service"]
     serial: (account: NetworkAccountId, call) =>
       Effect.gen(function* () {
         const client = yield* clientOf;
-        const callId = crypto.randomUUID();
+        const callId = yield* randomUuid;
         const turn = Effect.gen(function* () {
           const scope = yield* Scope.make();
           const given = yield* Deferred.make<void>();
@@ -89,26 +102,32 @@ export const adGateOver = (clientOf: Effect.Effect<GateClient>): Gate["Service"]
               Stream.runForEach(() => Deferred.succeed(given, undefined)),
               Effect.forkIn(scope),
             );
-          const taken = yield* Effect.raceFirst(Deferred.await(given).pipe(Effect.as(true)), Fiber.await(holder).pipe(Effect.as(false)));
+          const taken = yield* Effect.raceFirst(
+            Deferred.await(given).pipe(Effect.as(true)),
+            Fiber.await(holder).pipe(Effect.as(false)),
+          );
           if (!taken) {
             yield* Scope.close(scope, Exit.void);
-            return yield* new NoTurn();
+            return yield* NoTurn.make();
           }
           return { holder, scope };
         });
         const held = yield* turn.pipe(
           Effect.retry(retries),
-          Effect.catchTag("NoTurn", () => Effect.fail(new NotTaken())),
+          Effect.catchTag("NoTurn", () => Effect.fail(NotTaken.make())),
         );
-        const ended = Fiber.await(held.holder).pipe(Effect.andThen(Effect.fail(new Lost())));
-        return yield* Effect.raceFirst(call, ended).pipe(Effect.ensuring(Scope.close(held.scope, Exit.void)));
+        const ended = Fiber.await(held.holder).pipe(Effect.andThen(Effect.fail(Lost.make())));
+        return yield* Effect.raceFirst(call, ended).pipe(
+          Effect.ensuring(Scope.close(held.scope, Exit.void)),
+        );
       }),
   });
 
-const hostable = (entity: typeof AdGate): HostedEntity["entity"] => entity as unknown as HostedEntity["entity"];
+const hostable = (entity: typeof AdGate): HostedEntity["entity"] =>
+  entity as unknown as HostedEntity["entity"];
 
 /** No instance to ask: every call is not taken, so nothing is ever sent. */
-const unhosted = Gate.of({ serial: () => Effect.fail(new NotTaken()) });
+const unhosted = Gate.of({ serial: () => Effect.fail(NotTaken.make()) });
 
 /**
  * The gate as a runner of the pool runs it: the entity hosted on the
@@ -138,8 +157,12 @@ export const AdGateLive = Layer.effect(
         }),
       ),
     );
-    return adGateOver(
-      Deferred.await(joined).pipe(Effect.flatMap((sharding) => Effect.provideService(AdGate.client, Sharding.Sharding, sharding))),
+    return joined.pipe(
+      Deferred.await,
+      Effect.flatMap((sharding) =>
+        Effect.provideService(AdGate.client, Sharding.Sharding, sharding),
+      ),
+      adGateOver,
     );
   }),
 );

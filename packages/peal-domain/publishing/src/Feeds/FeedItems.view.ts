@@ -30,16 +30,26 @@ export const ListedItem = Schema.Struct({
 });
 export type ListedItem = typeof ListedItem.Type;
 
-const FeedItemsState = Schema.Struct({ workspaceId: Schema.NullOr(WorkspaceId), items: Schema.Array(ListedItem) });
+const FeedItemsState = Schema.Struct({
+  workspaceId: Schema.NullOr(WorkspaceId),
+  items: Schema.Array(ListedItem),
+});
 type FeedItemsState = typeof FeedItemsState.Type;
 
 // An item's key is `<feedId>/<digest>`.
 const splitKey = (itemKey: string) => {
   const slash = itemKey.lastIndexOf("/");
-  return { feedId: FeedId.make(itemKey.slice(0, Math.max(0, slash))), digest: itemKey.slice(slash + 1) };
+  return {
+    feedId: FeedId.make(itemKey.slice(0, Math.max(0, slash))),
+    digest: itemKey.slice(slash + 1),
+  };
 };
 
-const withItem = (s: FeedItemsState, digest: string, change: Partial<ListedItem>): FeedItemsState => ({
+const withItem = (
+  s: FeedItemsState,
+  digest: string,
+  change: Partial<ListedItem>,
+): FeedItemsState => ({
   ...s,
   items: s.items.map((item) => (item.digest === digest ? { ...item, ...change } : item)),
 });
@@ -92,20 +102,30 @@ export class FeedItems extends Domain.View(
         ].filter((item) => !known.has(item.digest));
         return { ...s, items: [...found.toReversed(), ...s.items].slice(0, listedItems) };
       },
-      ItemClaimed: (s, _e: ItemClaimed, { source }) => withItem(s, splitKey(source.id).digest, { outcome: "claimed" }),
-      ItemAbandoned: (s, _e: ItemAbandoned, { source }) => withItem(s, splitKey(source.id).digest, { outcome: "abandoned" }),
+      ItemClaimed: (s, _e: ItemClaimed, { source }) =>
+        withItem(s, splitKey(source.id).digest, { outcome: "claimed" }),
+      ItemAbandoned: (s, _e: ItemAbandoned, { source }) =>
+        withItem(s, splitKey(source.id).digest, { outcome: "abandoned" }),
       ItemRecorded: (s, e: ItemRecorded, { source }) =>
-        withItem(s, splitKey(source.id).digest, { outcome: e.outcome, reason: e.reason, postId: e.postId }),
+        withItem(s, splitKey(source.id).digest, {
+          outcome: e.outcome,
+          reason: e.reason,
+          postId: e.postId,
+        }),
     },
   },
-  { description: "A feed's newest items, newest first, and what became of each: made, held back, skipped, with why. Needs post:read." },
+  {
+    description:
+      "A feed's newest items, newest first, and what became of each: made, held back, skipped, with why. Needs post:read.",
+  },
 ) {}
 
 /** A member of the feed's workspace with post:read; a feed never followed is not found. */
 export const FeedItemsLive = FeedItems.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state.workspaceId === null) return yield* new FeedNotFound({ feedId: request.key });
+      if (state === null || state.workspaceId === null)
+        return yield* FeedNotFound.make({ feedId: request.key });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

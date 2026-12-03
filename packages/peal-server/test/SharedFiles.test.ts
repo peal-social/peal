@@ -1,7 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { afterEach, assert, describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import { copyShared, sharedFolder, writeShared } from "../src/Docker/SharedFiles.ts";
 
 // Production's cutover deploy ran under `umask 077`: the data sources'
@@ -21,24 +23,26 @@ afterEach(() => {
 const modeOf = (path: string) => statSync(path).mode & 0o777;
 
 describe("a file a deploy writes for an image", () => {
-  it("is readable by every user under the most private umask", () => {
-    const root = mkdtempSync(join(tmpdir(), "peal-shared-files-"));
-    folders.push(root);
-    const source = join(root, "rules.yaml");
-    writeFileSync(source, "synthetic: rules\n");
-    umask = process.umask(0o077);
+  it.effect("is readable by every user under the most private umask", () =>
+    Effect.gen(function* () {
+      const root = mkdtempSync(join(tmpdir(), "peal-shared-files-"));
+      folders.push(root);
+      const source = join(root, "rules.yaml");
+      writeFileSync(source, "synthetic: rules\n");
+      umask = process.umask(0o077);
 
-    const folder = sharedFolder(join(root, "grafana", "production", "datasources"));
-    writeShared(join(folder, "datasources.yaml"), "apiVersion: 1\n");
-    copyShared(source, join(folder, "rules.yaml"));
+      const folder = yield* sharedFolder(join(root, "grafana", "production", "datasources"));
+      yield* writeShared(join(folder, "datasources.yaml"), "apiVersion: 1\n");
+      yield* copyShared(source, join(folder, "rules.yaml"));
 
-    expect(modeOf(join(root, "grafana"))).toBe(0o755);
-    expect(modeOf(join(root, "grafana", "production"))).toBe(0o755);
-    expect(modeOf(folder)).toBe(0o755);
-    expect(modeOf(join(folder, "datasources.yaml"))).toBe(0o644);
-    expect(modeOf(join(folder, "rules.yaml"))).toBe(0o644);
-    expect(readFileSync(join(folder, "rules.yaml"), "utf8")).toBe("synthetic: rules\n");
-  });
+      assert.strictEqual(modeOf(join(root, "grafana")), 0o755);
+      assert.strictEqual(modeOf(join(root, "grafana", "production")), 0o755);
+      assert.strictEqual(modeOf(folder), 0o755);
+      assert.strictEqual(modeOf(join(folder, "datasources.yaml")), 0o644);
+      assert.strictEqual(modeOf(join(folder, "rules.yaml")), 0o644);
+      assert.strictEqual(readFileSync(join(folder, "rules.yaml"), "utf8"), "synthetic: rules\n");
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it.each([
     "../peal-stacks/app/src/Collector.ts",
