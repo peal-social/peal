@@ -13,8 +13,7 @@
 // It also fails, before any job, a pull request that moves the public API's
 // document without generating the SDK again, and one that changes what npm
 // gets of the n8n node without a new version and its changelog entry.
-import { appendFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile } from "node:fs/promises";
 import path from "node:path";
 
 import { $ } from "bun";
@@ -203,38 +202,164 @@ export const n8nUnreleased = (
     : undefined;
 };
 
-const decodeNames = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Array(Schema.String))
-);
-
-const decodeGraph = Schema.decodeUnknownSync(
+const decodeProjectJson = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
-      graph: Schema.Struct({
-        nodes: Schema.Record(
-          Schema.String,
-          Schema.Struct({ data: Schema.Struct({ root: Schema.String }) })
-        ),
-      }),
+      implicitDependencies: Schema.optional(Schema.Array(Schema.String)),
+      name: Schema.String,
     })
   )
 );
 
+const DependencyMapSchema = Schema.optional(
+  Schema.Record(Schema.String, Schema.String)
+);
+
+const decodePackageJson = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      dependencies: DependencyMapSchema,
+      devDependencies: DependencyMapSchema,
+      name: Schema.optional(Schema.String),
+      optionalDependencies: DependencyMapSchema,
+      peerDependencies: DependencyMapSchema,
+    })
+  )
+);
+
+interface WorkspaceProject {
+  readonly deps: Set<string>;
+  readonly name: string;
+  readonly root: string;
+}
+
 const lines = (text: string): readonly string[] =>
   text.split("\n").filter((line) => line !== "");
 
-const projectRoots = async (): Promise<readonly string[]> => {
-  const folder = await mkdtemp(path.join(tmpdir(), "ci-plan-"));
+const repoRoot = path.join(import.meta.dirname, "..");
 
-  try {
-    const file = path.join(folder, "graph.json");
-    await $`bun nx graph --file=${file}`.quiet();
-    const { graph } = decodeGraph(await Bun.file(file).text());
+/**
+ * Loads the workspace project graph directly from `project.json` and
+ * `package.json` without starting Nx (~20 ms instead of ~3 s).
+ */
+export const loadWorkspaceGraph = async (): Promise<
+  ReadonlyMap<string, WorkspaceProject>
+> => {
+  const projects = new Map<string, WorkspaceProject>();
+  const byPackageName = new Map<string, string>();
 
-    return Object.values(graph.nodes).map((node) => node.data.root);
-  } finally {
-    await rm(folder, { force: true, recursive: true });
+  const packageManifests = new Map<
+    string,
+    ReturnType<typeof decodePackageJson>
+  >();
+
+  for await (const file of new Bun.Glob("packages/**/project.json").scan({
+    cwd: repoRoot,
+  })) {
+    if (file.includes("/node_modules/")) {
+      continue;
+    }
+
+    const root = path.dirname(file);
+
+    const project = decodeProjectJson(
+      await Bun.file(path.join(repoRoot, file)).text()
+    );
+
+    const deps = new Set(project.implicitDependencies);
+    projects.set(project.name, { deps, name: project.name, root });
+
+    const manifestPath = path.join(repoRoot, root, "package.json");
+    const manifestFile = Bun.file(manifestPath);
+
+    if (await manifestFile.exists()) {
+      const manifest = decodePackageJson(await manifestFile.text());
+      packageManifests.set(project.name, manifest);
+
+      if (manifest.name !== undefined) {
+        byPackageName.set(manifest.name, project.name);
+      }
+    }
   }
+
+  for (const [projectName, manifest] of packageManifests) {
+    const project = projects.get(projectName);
+
+    if (project === undefined) {
+      continue;
+    }
+
+    const depMaps = [
+      manifest.dependencies,
+      manifest.devDependencies,
+      manifest.peerDependencies,
+      manifest.optionalDependencies,
+    ];
+
+    for (const depMap of depMaps) {
+      if (depMap === undefined) {
+        continue;
+      }
+
+      for (const depName of Object.keys(depMap)) {
+        const target = byPackageName.get(depName);
+
+        if (target !== undefined && target !== projectName) {
+          project.deps.add(target);
+        }
+      }
+    }
+  }
+
+  return projects;
+};
+
+/**
+ * Projects directly touched by `files` plus every project that transitively
+ * depends on them in the workspace graph.
+ */
+export const affectedProjects = (
+  projects: ReadonlyMap<string, WorkspaceProject>,
+  files: readonly string[]
+): readonly string[] => {
+  const reverse = new Map<string, string[]>();
+
+  for (const project of projects.values()) {
+    for (const dep of project.deps) {
+      const dependents = reverse.get(dep) ?? [];
+      dependents.push(project.name);
+      reverse.set(dep, dependents);
+    }
+  }
+
+  const visited = new Set<string>();
+  const queue: string[] = [];
+
+  for (const project of projects.values()) {
+    const prefix = `${project.root}/`;
+
+    if (files.some((file) => file.startsWith(prefix))) {
+      visited.add(project.name);
+      queue.push(project.name);
+    }
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+
+    if (current === undefined) {
+      break;
+    }
+
+    for (const dependent of reverse.get(current) ?? []) {
+      if (!visited.has(dependent)) {
+        visited.add(dependent);
+        queue.push(dependent);
+      }
+    }
+  }
+
+  return [...visited].toSorted();
 };
 
 /**
@@ -288,11 +413,10 @@ const readChange = async (base: string, head: string): Promise<Change> => {
     await $`git diff --name-only ${mergeBase} ${head}`.text()
   );
 
-  const affected = decodeNames(
-    await $`bun nx show projects --affected --base=${mergeBase} --head=${head} --json`.text()
-  );
+  const projects = await loadWorkspaceGraph();
+  const roots = [...projects.values()].map((project) => project.root);
 
-  return { affected, files, roots: await projectRoots() };
+  return { affected: affectedProjects(projects, files), files, roots };
 };
 
 const decodeEnvironment = Schema.decodeUnknownSync(

@@ -32,19 +32,12 @@ env:
   NX_MAX_CACHE_SIZE: 1GB
 
 jobs:
-  # Which of the longer jobs a pull request needs (scripts/ci-plan.ts):
-  # the end-to-end run, the blog's smoke test and the n8n node's run in
-  # n8n. It also fails a change to the n8n node that npm would get without a
-  # new version and its changelog entry. The others
-  # run on every change, and every job runs outside pull requests, but for
-  # the parked ones (`parked` in scripts/ci-plan.ts), which never run.
+  # Root script tests and PR release/contract guards (SDK staleness, n8n
+  # version/changelog). Long jobs (e2e, blog, n8n) evaluate scripts/ci-plan.ts
+  # directly in parallel (~20 ms) so no job waits on plan.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      blog: ${{ steps.plan.outputs.blog }}
-      e2e: ${{ steps.plan.outputs.e2e }}
-      n8n: ${{ steps.plan.outputs.n8n }}
     steps:
       # Every commit, for the merge base, but no file's contents until Git
       # needs it: the plan reads which files changed, not what they hold.
@@ -54,6 +47,8 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          node: "false"
       # The root scripts' tests (the plan's among them).
       - run: bun test ./scripts/
       - id: plan
@@ -71,6 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
       # The check takes about two minutes; a few runs hung until the job's
@@ -94,6 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -123,6 +120,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -149,6 +147,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -184,6 +183,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
           sparse-checkout: packages/peal-cli/install
       - if: runner.os == 'Linux'
@@ -212,6 +212,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
       - name: Install actionlint and zizmor
         run: |
@@ -235,12 +236,9 @@ jobs:
   # server's local entry (every model in memory, the fakes standing in for
   # the platforms, the payment provider and the bucket) and the web app's
   # production build, each started by the run, its emails sent to the job's
-  # Mailpit. They need no model. Chromium's journeys run in three shards,
-  # contiguous slices of the suite that keep a serial journey's tests
-  # together (`e2e run --shard`).
+  # Mailpit. Starts immediately in parallel (no `needs: plan`), exiting early
+  # when a pull request does not reach peal-e2e.
   e2e:
-    needs: plan
-    if: needs.plan.outputs.e2e == 'true'
     name: e2e (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -268,53 +266,108 @@ jobs:
             save: false
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    services:
-      mailpit:
-        image: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
-        env:
-          MP_SMTP_DISABLE_RDNS: "true"
-        ports:
-          - 1025:1025
-          - 8025:8025
-        options: >-
-          --health-cmd "/mailpit readyz"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
+    env:
+      FFMPEG_IMAGE: mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822
+      FFMPEG_DIGEST: f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822
+      MAILPIT_IMAGE: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           nx-cache: e2e
+      - id: plan
+        run: bun scripts/ci-plan.ts
+        env:
+          CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
+          CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      # Start Mailpit in the background while browser/ffprobe caches restore.
+      - if: steps.plan.outputs.e2e == 'true'
+        name: Start Mailpit
+        run: |
+          docker run -d --rm --name mailpit \
+            -e MP_SMTP_DISABLE_RDNS=true \
+            -p 1025:1025 -p 8025:8025 \
+            "$MAILPIT_IMAGE"
       # The job's browser, for the Playwright version @e2e-dev/web pins, kept
-      # between runs (saved by main only, like Nx's cache), with the system
-      # libraries it needs, installed each time.
-      - id: playwright
+      # between runs (saved by main only, like Nx's cache). Only installs
+      # system packages via apt if ldd finds a missing shared library, avoiding
+      # multi-minute apt-get font installs on ubuntu-latest.
+      - if: steps.plan.outputs.e2e == 'true'
+        id: playwright
         run: >-
           echo "version=$(node --print 'require(require.resolve("playwright-core/package.json",
           { paths: [require("node:fs").realpathSync("node_modules/@e2e-dev/web")] })).version')"
           >> "$GITHUB_OUTPUT"
         working-directory: packages/peal-e2e
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: steps.plan.outputs.e2e == 'true'
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: ./node_modules/.bin/e2e-web install "$BROWSER" --with-deps
+      - if: steps.plan.outputs.e2e == 'true'
+        name: Ensure Chromium browser and shared libraries
         working-directory: packages/peal-e2e
         env:
           BROWSER: ${{ matrix.browser }}
-      - if: github.ref == 'refs/heads/main' && matrix.save
+          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          if [ "$PLAYWRIGHT_CACHE_HIT" != "true" ]; then
+            ./node_modules/.bin/e2e-web install "$BROWSER"
+          fi
+          shell_bin="$(find ~/.cache/ms-playwright -type f \( -name 'chrome-headless-shell' -o -name 'chrome' \) | head -n 1)"
+          if [ -z "$shell_bin" ]; then
+            ./node_modules/.bin/e2e-web install "$BROWSER" --with-deps
+          elif ldd "$shell_bin" 2>/dev/null | grep -q 'not found'; then
+            ./node_modules/.bin/e2e-web install "$BROWSER" --with-deps
+          fi
+      - if: steps.plan.outputs.e2e == 'true' && github.ref == 'refs/heads/main' && matrix.save && steps.playwright-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      # The server's media probe reads the journeys' videos with ffprobe, as
-      # the server's image ships it.
-      - run: command -v ffprobe || (sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg)
+      # Static ffprobe from Peal's pinned runtime image, cached across runs so
+      # e2e never waits on apt-get install ffmpeg.
+      - if: steps.plan.outputs.e2e == 'true'
+        id: ffprobe-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ffprobe
+          key: ffprobe-${{ runner.os }}-${{ runner.arch }}-${{ env.FFMPEG_DIGEST }}
+      - if: steps.plan.outputs.e2e == 'true'
+        name: Ensure ffprobe
+        run: |
+          if [ ! -x "$HOME/.cache/ffprobe/ffprobe" ]; then
+            mkdir -p "$HOME/.cache/ffprobe"
+            cid="$(docker create "$FFMPEG_IMAGE")"
+            docker cp "$cid:/ffprobe" "$HOME/.cache/ffprobe/ffprobe"
+            docker rm "$cid" >/dev/null
+            chmod +x "$HOME/.cache/ffprobe/ffprobe"
+          fi
+          echo "$HOME/.cache/ffprobe" >> "$GITHUB_PATH"
+      - if: steps.plan.outputs.e2e == 'true' && github.ref == 'refs/heads/main' && matrix.save && steps.ffprobe-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ffprobe
+          key: ffprobe-${{ runner.os }}-${{ runner.arch }}-${{ env.FFMPEG_DIGEST }}
+      - if: steps.plan.outputs.e2e == 'true'
+        name: Wait for Mailpit
+        run: |
+          for _ in $(seq 1 30); do
+            if docker exec mailpit /mailpit readyz >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "Mailpit did not become ready" >&2
+          exit 1
       # Chromium's shard of the suite.
-      - run: bun nx run "peal-e2e:$TARGET" ${SHARD:+"--shard=$SHARD"}
+      - if: steps.plan.outputs.e2e == 'true'
+        run: bun nx run "peal-e2e:$TARGET" ${SHARD:+"--shard=$SHARD"}
         env:
           MAILPIT_URL: http://localhost:8025
           SHARD: ${{ matrix.shard }}
@@ -323,7 +376,7 @@ jobs:
       # Only main saves Nx's cache, which every branch restores: a branch's
       # copy would be readable by that branch alone, and push main's out of
       # the repository's 10 GB.
-      - if: github.ref == 'refs/heads/main' && matrix.save && matrix.browser == 'chromium'
+      - if: steps.plan.outputs.e2e == 'true' && github.ref == 'refs/heads/main' && matrix.save && matrix.browser == 'chromium'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -332,7 +385,7 @@ jobs:
           key: nx-${{ runner.os }}-e2e-${{ github.sha }}
       # The report, a trace page and screenshots for each failed test, and the
       # server's and the web app's output. Every value in them is synthetic.
-      - if: ${{ failure() }}
+      - if: ${{ failure() && steps.plan.outputs.e2e == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-results-${{ matrix.artifact }}
@@ -343,36 +396,50 @@ jobs:
 
   # The blog's production build under /blog, run against Postgres and
   # SeaweedFS on a database and bucket of its own, checked over HTTP
-  # (packages/peal-blog/test/smoke/smoke.ts).
+  # (packages/peal-blog/test/smoke/smoke.ts). Starts in parallel (no `needs: plan`).
   blog:
-    needs: plan
-    if: needs.plan.outputs.blog == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - id: plan
+        run: bun scripts/ci-plan.ts
+        env:
+          CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
+          CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
       # Postgres and the blog's bucket: the development stack, an Alchemy
       # stack on the runner's engine (packages/peal-stacks/dev), on the
       # ports where the smoke test looks for them.
-      - run: bun nx run peal-stacks-dev:up
-      - run: bun nx run peal-blog:smoke
+      - if: steps.plan.outputs.blog == 'true'
+        run: bun nx run peal-stacks-dev:up
+      - if: steps.plan.outputs.blog == 'true'
+        run: bun nx run peal-blog:smoke
 
   # The n8n node in a real n8n (n8nio/n8n, pinned by digest, in Docker),
   # against the server's local entry: packages/peal-n8n-e2e/src/n8n.ts.
+  # Starts in parallel (no `needs: plan`).
   n8n:
-    needs: plan
-    if: needs.plan.outputs.n8n == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: bun nx run peal-n8n-e2e:e2e
+      - id: plan
+        run: bun scripts/ci-plan.ts
+        env:
+          CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
+          CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      - if: steps.plan.outputs.n8n == 'true'
+        run: bun nx run peal-n8n-e2e:e2e
 
   # The one check the main branch's ruleset requires: it passes when every
   # job above passed or was not needed, so a job can be split, skipped or

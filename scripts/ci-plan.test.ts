@@ -2,9 +2,11 @@ import { describe, expect, it } from "bun:test";
 import path from "node:path";
 
 import {
+  affectedProjects,
   contractDocument,
   everything,
   fileAt,
+  loadWorkspaceGraph,
   n8nUnreleased,
   outsideProjects,
   plan,
@@ -86,6 +88,32 @@ const none = {
 describe("the CI plan", () => {
   it("is tested with every project of the workspace", async () => {
     expect(await projectFolders()).toEqual(roots);
+  });
+
+  it("computes transitive affected projects from package.json and project.json without Nx", async () => {
+    const graph = await loadWorkspaceGraph();
+    expect(graph.size).toBe(roots.length);
+
+    expect(
+      affectedProjects(graph, ["packages/peal-ui/src/lib/site/navigation.ts"])
+    ).toContain("peal-blog");
+
+    const fromServer = affectedProjects(graph, [
+      "packages/peal-server/src/Dev.ts",
+    ]);
+
+    expect(fromServer).toContain("peal-server");
+    expect(fromServer).toContain("peal-e2e");
+    expect(fromServer).toContain("peal-n8n-e2e");
+
+    const fromContract = affectedProjects(graph, [
+      "packages/peal-contract/src/PostsGroup.ts",
+    ]);
+
+    expect(fromContract).toContain("peal-contract");
+    expect(fromContract).toContain("peal-sdk");
+    expect(fromContract).toContain("peal-n8n");
+    expect(fromContract).toContain("peal-n8n-e2e");
   });
 
   it("runs the end-to-end run for a change that reaches the pages it serves", () => {
