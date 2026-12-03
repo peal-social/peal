@@ -40,3 +40,22 @@ if (exitCode !== 0) {
   process.stderr.write(`\n${strict ? "error" : "warning"}: ${message}\n\n`);
   process.exitCode = strict ? 1 : 0;
 }
+
+// Install git hooks automatically on local `bun install` so both contributors
+// and coding agents run the `hk.pkl` pre-commit and pre-push checks without
+// relying on manual instructions.
+if (!strict && process.env["CI"] === undefined) {
+  const hk = Bun.which("hk");
+
+  if (hk === null) {
+    process.stderr.write(
+      "note: install `hk` (https://hk.jdx.dev) and run `hk install` to enable local pre-commit and pre-push hooks.\n"
+    );
+  } else {
+    Bun.spawnSync([hk, "install"], {
+      cwd: path.join(import.meta.dirname, ".."),
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+  }
+}

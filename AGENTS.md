@@ -84,15 +84,24 @@ Read the relevant package/context `AGENTS.md` before changing its code or tests:
   Oxlint and tsgolint (`prepare`, `typecheck`, `check`). Plugin options live in
   `tsconfig.base.json`; add newly used unstable/experimental Effect modules to
   `allowedUnstableApis` / `allowedExperimentalApis` there.
-- **Tests:** Run under Vitest on Node (no `Bun.*` in code under test). Server store/billing suites
-  need Docker (they start their own Postgres and stripe-mock, or use `PEAL_TEST_DATABASE_URL`, never
-  `DATABASE_URL`). Slow proofs (`*.prove.test.ts` behind `PEAL_PROVE_SLOW=1`) run nightly. Run
+- **Git hooks (`hk`):** [`hk.pkl`](hk.pkl) installs `pre-commit` (formats & lints staged files)
+  and `pre-push` (runs CI's diff-selected format, lint, typecheck, and unit tests in < 9s)
+  automatically on `bun install` when `hk` is installed.
+- **Tests:** Run under `bun test --parallel --isolate --randomize` (`bunfig.toml`, keeping `vitest`
+  imports; no `Bun.*` in code under test). Server store/billing suites need Docker (they start
+  their own Postgres and stripe-mock, or use `PEAL_TEST_DATABASE_URL`, never `DATABASE_URL`). Slow
+  proofs (`*.prove.test.ts` behind `PEAL_PROVE_SLOW=1`) run nightly. Run
   `bun nx run peal-e2e:e2e` when changing pages they visit.
   - Inside `it.effect`, assert with `assert` from `@effect/vitest`; in plain `it`, use `expect`.
   - `layer(...)` builds layers once per block (`Layer.fresh` only rebuilds the outer layer); put
     differently configured layers in their own `layer(...)` block.
-  - Packages with `isolate: false` (e.g. `peal-web`) share module state across test files in a
-    worker — keep no mutable module state across tests.
+  - Keep no mutable module state across tests (`--randomize` flushes out order leaks).
+  - **No change detectors:** Log every test failure you fix in
+    [`.github/test-failure-log.md`](.github/test-failure-log.md) (`caught-regression`, `test-bug`,
+    or `change-detector`). Never write tests that assert literal Tailwind/CSS utility strings
+    disconnected from `DESIGN.md`, engine-dependent `Intl`/ICU punctuation, static re-export
+    identity, or brittle full-DOM snapshots. Never delete tests for authorization, privacy,
+    migrations, or concurrency.
 - **Conventions:**
   - Parse unknown data with Effect `Schema`, never type assertions or ad-hoc `typeof` checks.
   - Name non-class schemas `XSchema` with `export type X = typeof XSchema.Type`; use `Schema.Class`

@@ -440,12 +440,24 @@ command line read. In development, these are the ones you may want:
 
 ## Verify
 
+Install [`hk`](https://hk.jdx.dev) (`brew install hk` or `mise use hk`) once:
+`bun install` runs `hk install` automatically via [`hk.pkl`](../hk.pkl) so
+`pre-commit` formats and lints staged files and `pre-push` runs CI's
+diff-selected format, lint, typecheck and unit checks locally in seconds.
+
 ```sh
-bun run check       # generated types, then oxlint and oxfmt, then Knip's unused files and dependencies
+bun run check       # generated types, bun fmt, oxlint, then Knip's unused files and dependencies
 bun run typecheck
 bun run test        # needs Docker: the server's store and billing suites start their own containers
 bun run build
 ```
+
+On pull requests, CI runs only the checks reachable from the diff
+(`scripts/ci-plan.ts`); the full suite always runs in the merge queue before
+anything reaches `main`. Any change to root toolchain/workflow/config files
+(`package.json`, `bun.lock`, `bunfig.toml`, `.bun-version`, `.bun-canary-version`,
+`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `knip.config.ts`,
+`hk.pkl`, `scripts/*`, `.github/*`) reruns the full suite on pull requests too.
 
 The server's store suites start a Postgres container for the run and
 remove it at the end (`PEAL_TEST_DATABASE_URL` names another; never the

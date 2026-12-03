@@ -32,12 +32,19 @@ afterEach(() => {
   }
 });
 
+const cleanGitEnv = (): NodeJS.ProcessEnv =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))
+  );
+
 const git = (folder: string, ...args: string[]): string =>
   execFileSync(
     "git",
     [
       "-C",
       folder,
+      "-c",
+      "core.hooksPath=/dev/null",
       "-c",
       "user.name=Synthetic",
       "-c",
@@ -48,7 +55,7 @@ const git = (folder: string, ...args: string[]): string =>
       "tag.gpgsign=false",
       ...args,
     ],
-    { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] }
+    { encoding: "utf-8", env: cleanGitEnv(), stdio: ["ignore", "pipe", "pipe"] }
   ).trim();
 
 const entriesFolder = "packages/peal-site/src/content/changelog";

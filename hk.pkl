@@ -1,0 +1,44 @@
+amends "package://github.com/jdx/hk/releases/download/v2.15.0/hk@2.15.0#/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    steps {
+      ["fmt-and-lint"] {
+        batch = true
+        check = "bun scripts/hk-staged.ts {{files}}"
+        fix = "bun scripts/hk-staged.ts --fix {{files}}"
+        stage = "**/*"
+      }
+    }
+  }
+
+  ["pre-push"] {
+    steps {
+      ["ci-local"] {
+        check = "bun scripts/local-pre-push.ts"
+      }
+    }
+  }
+
+  ["check"] {
+    steps {
+      ["fmt-and-lint"] {
+        batch = true
+        check = "bun scripts/hk-staged.ts {{files}}"
+      }
+    }
+  }
+
+  ["fix"] {
+    fix = true
+    steps {
+      ["fmt-and-lint"] {
+        batch = true
+        check = "bun scripts/hk-staged.ts {{files}}"
+        fix = "bun scripts/hk-staged.ts --fix {{files}}"
+      }
+    }
+  }
+}

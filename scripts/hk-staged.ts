@@ -1,0 +1,214 @@
+// Formats and lints a set of files (typically git-staged files invoked by
+// `hk.pkl` pre-commit, or changed files invoked by `scripts/local-pre-push.ts`),
+// routing each file to either the Ultracite or Effect lint/format regime.
+//
+// Usage:
+//   bun scripts/hk-staged.ts [--fix] <file...>
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+import { alchemyPackages, generated, parked } from "../oxfmt.config.ts";
+
+const repoRoot = path.join(import.meta.dirname, "..");
+
+const formattableExts = new Set([
+  ".cjs",
+  ".css",
+  ".html",
+  ".js",
+  ".json",
+  ".jsonc",
+  ".jsx",
+  ".md",
+  ".mdx",
+  ".mjs",
+  ".ts",
+  ".tsx",
+  ".yaml",
+  ".yml",
+]);
+
+const lintableExts = new Set([
+  ".cjs",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".mts",
+  ".ts",
+  ".tsx",
+]);
+
+const normalizePath = (file: string): string => {
+  const abs = path.isAbsolute(file) ? file : path.resolve(repoRoot, file);
+
+  return path.relative(repoRoot, abs).replaceAll("\\", "/");
+};
+
+const matchesGlob = (file: string, pattern: string): boolean => {
+  if (pattern.endsWith("/**")) {
+    const prefix = pattern.slice(0, -3);
+
+    return file === prefix || file.startsWith(`${prefix}/`);
+  }
+
+  return file === pattern;
+};
+
+const isIgnored = (file: string): boolean => {
+  if (file.startsWith("../") || file.startsWith("repos/") || file === "repos") {
+    return true;
+  }
+
+  for (const pattern of [...generated, ...parked]) {
+    if (matchesGlob(file, pattern)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const isAlchemyFile = (file: string): boolean =>
+  alchemyPackages.some((pattern) => matchesGlob(file, pattern));
+
+interface PartitionedFiles {
+  readonly effectFormat: readonly string[];
+  readonly effectLint: readonly string[];
+  readonly ultraciteFormat: readonly string[];
+  readonly ultraciteLint: readonly string[];
+}
+
+export const partitionStagedFiles = (
+  rawFiles: readonly string[]
+): PartitionedFiles => {
+  const effectFormat: string[] = [];
+  const effectLint: string[] = [];
+  const ultraciteFormat: string[] = [];
+  const ultraciteLint: string[] = [];
+
+  for (const raw of rawFiles) {
+    const file = normalizePath(raw);
+
+    if (isIgnored(file) || !existsSync(path.join(repoRoot, file))) {
+      continue;
+    }
+
+    const ext = path.extname(file).toLowerCase();
+    const isEffect = isAlchemyFile(file);
+
+    if (formattableExts.has(ext)) {
+      (isEffect ? effectFormat : ultraciteFormat).push(file);
+    }
+
+    if (lintableExts.has(ext)) {
+      (isEffect ? effectLint : ultraciteLint).push(file);
+    }
+  }
+
+  return { effectFormat, effectLint, ultraciteFormat, ultraciteLint };
+};
+
+const runStep = (cmd: readonly string[]): number =>
+  Bun.spawnSync([...cmd], {
+    cwd: repoRoot,
+    env: process.env,
+    stderr: "inherit",
+    stdout: "inherit",
+  }).exitCode;
+
+const main = (): void => {
+  const args = process.argv.slice(2);
+  const fix = args.includes("--fix");
+  const files = args.filter((arg) => arg !== "--fix");
+
+  if (files.length === 0) {
+    return;
+  }
+
+  const buckets = partitionStagedFiles(files);
+  const fmtFlag = fix ? [] : ["--check"];
+  const lintFlag = fix ? ["--fix"] : [];
+  const oxlintBin = path.join(repoRoot, "node_modules", ".bin", "oxlint");
+  const failures: string[] = [];
+
+  const steps: readonly {
+    readonly cmd: readonly string[];
+    readonly label: string;
+  }[] = [
+    ...(buckets.ultraciteFormat.length > 0
+      ? [
+          {
+            cmd: [
+              "bun",
+              "fmt",
+              "--no-script",
+              "--config=oxfmt.config.ts",
+              ...fmtFlag,
+              ...buckets.ultraciteFormat,
+            ],
+            label: "format (ultracite)",
+          },
+        ]
+      : []),
+    ...(buckets.effectFormat.length > 0
+      ? [
+          {
+            cmd: [
+              "bun",
+              "fmt",
+              "--no-script",
+              "--config=oxfmt.effect.config.ts",
+              ...fmtFlag,
+              ...buckets.effectFormat,
+            ],
+            label: "format (effect)",
+          },
+        ]
+      : []),
+    ...(buckets.ultraciteLint.length > 0
+      ? [
+          {
+            cmd: [
+              oxlintBin,
+              "--deny-warnings",
+              ...lintFlag,
+              ...buckets.ultraciteLint,
+            ],
+            label: "lint (ultracite)",
+          },
+        ]
+      : []),
+    ...(buckets.effectLint.length > 0
+      ? [
+          {
+            cmd: [
+              oxlintBin,
+              "--deny-warnings",
+              "--config",
+              "oxlint.effect.config.ts",
+              "--type-aware",
+              ...lintFlag,
+              ...buckets.effectLint,
+            ],
+            label: "lint (effect)",
+          },
+        ]
+      : []),
+  ];
+
+  for (const step of steps) {
+    if (runStep(step.cmd) !== 0) {
+      failures.push(step.label);
+    }
+  }
+
+  if (failures.length > 0) {
+    process.stderr.write(`hk-staged failed: ${failures.join(", ")}\n`);
+    process.exitCode = 1;
+  }
+};
+
+if (import.meta.main) {
+  main();
+}
