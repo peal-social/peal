@@ -1,13 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -68,14 +60,13 @@ describe("a deploy waiting for a server's engine", () => {
   it("never removes the lock another deploy took while it was finding the last holder dead", async () => {
     const { folder, held } = scratch();
     const next = aliveHolder();
-    mkdirSync(held);
-    writeFileSync(join(held, "pid"), "4194000\n");
+    writeFileSync(held, "4194000\n");
     const swapped = join(folder, "swapped");
     const taken = join(folder, "taken");
     // The holder gives the lock back and dies, and another deploy takes the
     // lock, between the waiter reading the holder's id and finding it dead.
     const handOver = [
-      'kill() { if [ ! -e "$SWAPPED" ]; then touch "$SWAPPED"; rm -rf "$lock"; mkdir "$lock"; echo "$NEXT" > "$lock/pid"; return 1; fi; builtin kill "$@"; }',
+      'kill() { if [ ! -e "$SWAPPED" ]; then touch "$SWAPPED"; rm -f "$lock"; printf \'%s\\n\' "$NEXT" > "$lock"; return 1; fi; builtin kill "$@"; }',
     ];
     const waiting = waiter(folder, handOver, ['echo "$$" > "$TAKEN"'], {
       SWAPPED: swapped,
@@ -86,7 +77,7 @@ describe("a deploy waiting for a server's engine", () => {
     await waitFor(() => existsSync(swapped));
     await sleep(1500);
     expect(existsSync(taken)).toBe(false);
-    expect(readFileSync(join(held, "pid"), "utf8").trim()).toBe(String(next.pid));
+    expect(readFileSync(held, "utf8").trim()).toBe(String(next.pid));
 
     // Once that deploy ends without giving the lock back, the waiter takes it over.
     next.kill();
@@ -99,13 +90,12 @@ describe("a deploy waiting for a server's engine", () => {
 
   it("is the only one of two waiters to take over a dead holder's lock", async () => {
     const { folder, held } = scratch();
-    mkdirSync(held);
-    writeFileSync(join(held, "pid"), "4194000\n");
+    writeFileSync(held, "4194000\n");
     const log = join(folder, "log");
     const busy = join(folder, "busy");
     // Both waiters reach the removal of the dead holder's lock together,
     // after every check before it; the second removes only once the first
-    // has taken the lock it found free. Without the takeover folder, or
+    // has taken the lock it found free. Without the takeover lock, or
     // without the second read of the holder's id, the second removes the
     // first's lock and both load.
     const together = [
@@ -117,8 +107,8 @@ describe("a deploy waiting for a server's engine", () => {
       'rm() { if [ "${2:-}" != "$lock" ] || [ -e "$HOLDS.$$" ]; then command rm "$@"; return; fi',
       '  touch "$ARRIVED.$$"',
       '  for _ in $(seq 30); do [ "$(ls "$ARRIVED".* 2>/dev/null | wc -l)" -ge 2 ] && break; sleep 0.1; done',
-      '  if ! mkdir "$ARRIVED.first" 2>/dev/null; then',
-      '    for _ in $(seq 30); do [ -n "$(cat "$lock/pid" 2>/dev/null || true)" ] && [ "$(cat "$lock/pid" 2>/dev/null || true)" != 4194000 ] && break; sleep 0.1; done',
+      '  if ! (set -C; : > "$ARRIVED.first") 2>/dev/null; then',
+      '    for _ in $(seq 30); do [ -n "$(cat "$lock" 2>/dev/null || true)" ] && [ "$(cat "$lock" 2>/dev/null || true)" != 4194000 ] && break; sleep 0.1; done',
       "  fi",
       '  command rm "$@"; }',
     ];
