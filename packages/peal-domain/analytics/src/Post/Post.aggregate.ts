@@ -128,6 +128,7 @@ export class Post extends Domain.Aggregate(
         platformPostId: e.platformPostId,
         permalink: e.permalink,
         publishedAt: e.publishedAt,
+        source: e.source,
         refreshedAt: null,
         next: e.next,
       }),

@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { PutOff, type PostFound } from "peal-domain-analytics/Reader.external";
-import type { MetricsAdapter } from "../Analytics/MetricsAdapters.ts";
+import type { ExternalPlatformPost, MetricsAdapter } from "../Analytics/MetricsAdapters.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
 import type { PlatformAdapter, ReadRefusal } from "./Adapter.ts";
 import { blueskyAdapter } from "./Bluesky/BlueskyAdapter.ts";
@@ -25,7 +25,7 @@ const putOff = (refusal: ReadRefusal): Effect.Effect<never, PutOff | TokenRefuse
 
 /** The metrics reader over an adapter that reads counts; none for one that does not. */
 export const metricsOf = (adapter: PlatformAdapter): MetricsAdapter | undefined => {
-  const { postCounts, accountCounts } = adapter;
+  const { postCounts, accountCounts, recentPosts } = adapter;
   if (postCounts === undefined || accountCounts === undefined) return undefined;
   return {
     post: ({ socialAccountId, secret, platformPostId }) =>
@@ -45,6 +45,25 @@ export const metricsOf = (adapter: PlatformAdapter): MetricsAdapter | undefined 
         Effect.map((counters) => ({ counters, days: [] })),
         Effect.catch(putOff),
       ),
+    ...(recentPosts === undefined
+      ? {}
+      : {
+          listPosts: ({ socialAccountId, secret, limit }) =>
+            recentPosts({ socialAccountId, secret }, limit).pipe(
+              Effect.map((posts): ReadonlyArray<ExternalPlatformPost> =>
+                posts.map((post) => ({
+                  platformPostId: post.platformPostId,
+                  permalink: post.permalink,
+                  publishedAt: post.publishedAt,
+                  metrics:
+                    post.counts === null
+                      ? null
+                      : { ...post.counts, clicks: null, reach: null, saves: null, views: null },
+                })),
+              ),
+              Effect.catch(putOff),
+            ),
+        }),
   };
 };
 

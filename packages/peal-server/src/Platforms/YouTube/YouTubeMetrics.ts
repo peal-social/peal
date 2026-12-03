@@ -1,8 +1,9 @@
-import { listChannels, listVideos } from "@distilled.cloud/gcp/youtube_v3";
+import { listChannels, listPlaylistItems, listVideos } from "@distilled.cloud/gcp/youtube_v3";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import { PutOff } from "peal-domain-analytics/Reader.external";
-import type { MetricsAdapter } from "../../Analytics/MetricsAdapters.ts";
+import type { ExternalPlatformPost, MetricsAdapter } from "../../Analytics/MetricsAdapters.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
@@ -96,6 +97,60 @@ export const youtubeMetrics = Effect.gen(function* () {
             days: [],
           };
         }),
+        Effect.catch((failed: Failed): Effect.Effect<never, PutOff | TokenRefused> =>
+          tokenRefused(failed) ? Effect.fail(TokenRefused.make()) : Effect.fail(PutOff.make()),
+        ),
+      ),
+    listPosts: ({ secret, limit }) =>
+      Effect.gen(function* () {
+        const channels = yield* listChannels({
+          id: [secret.account?.id ?? ""],
+          part: ["contentDetails"],
+        }).pipe(sdk(secret));
+        const uploads = channels.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+        if (uploads === undefined || uploads === "") return [];
+        const playlist = yield* listPlaylistItems({
+          playlistId: uploads,
+          part: ["contentDetails", "snippet"],
+          maxResults: Math.min(limit, 50),
+        }).pipe(sdk(secret));
+        const items = (playlist.items ?? []).flatMap((item) => {
+          const id = item.contentDetails?.videoId ?? item.snippet?.resourceId?.videoId;
+          const published = item.contentDetails?.videoPublishedAt ?? item.snippet?.publishedAt;
+          if (id === undefined || published === undefined) return [];
+          const millis = Date.parse(published);
+          return Number.isNaN(millis) ? [] : [{ id, publishedAt: DateTime.makeUnsafe(millis) }];
+        });
+        if (items.length === 0) return [];
+        const stats = yield* listVideos({
+          id: items.map((item) => item.id),
+          part: ["statistics"],
+        }).pipe(sdk(secret));
+        const byId = new Map((stats.items ?? []).map((video) => [video.id, video.statistics]));
+        return items.map((item): ExternalPlatformPost => {
+          const statistics = byId.get(item.id);
+          const views = countOf(statistics?.viewCount);
+          return {
+            platformPostId: item.id,
+            permalink: `https://www.youtube.com/watch?v=${encodeURIComponent(item.id)}`,
+            publishedAt: item.publishedAt,
+            metrics:
+              statistics === undefined
+                ? null
+                : {
+                    likes: countOf(statistics.likeCount) ?? 0,
+                    comments: countOf(statistics.commentCount) ?? 0,
+                    shares: 0,
+                    quotes: null,
+                    impressions: views,
+                    clicks: null,
+                    reach: null,
+                    saves: null,
+                    views,
+                  },
+          };
+        });
+      }).pipe(
         Effect.catch((failed: Failed): Effect.Effect<never, PutOff | TokenRefused> =>
           tokenRefused(failed) ? Effect.fail(TokenRefused.make()) : Effect.fail(PutOff.make()),
         ),

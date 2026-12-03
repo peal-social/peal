@@ -28,6 +28,7 @@ import type {
   PublishCall,
   Reached,
   ReadRefusal,
+  RecentPost,
   Renewed,
   ReplyCall,
 } from "../Adapter.ts";
@@ -1063,6 +1064,39 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         return counts;
       });
 
+    const recentPosts = (grant: Grant, limit: number) =>
+      Effect.gen(function* () {
+        const { did } = yield* accountOf(grant.secret);
+        const answer = yield* read(
+          grant,
+          Feed.getAuthorFeed({
+            actor: did,
+            limit: Math.min(Math.max(1, limit), 100),
+            filter: "posts_no_replies",
+          }),
+        );
+        return answer.feed.flatMap((entry): ReadonlyArray<RecentPost> => {
+          if (entry.reason !== undefined || entry.post.author.did !== did) return [];
+          const created = postValueOf(entry.post.record).createdAt ?? entry.post.indexedAt;
+          const publishedAt = DateTime.make(created);
+          if (Option.isNone(publishedAt)) return [];
+          return [
+            {
+              platformPostId: entry.post.uri,
+              permalink: permalinkOf(did, keyOf(entry.post.uri)),
+              publishedAt: publishedAt.value,
+              counts: {
+                likes: entry.post.likeCount ?? 0,
+                comments: entry.post.replyCount ?? 0,
+                shares: entry.post.repostCount ?? 0,
+                quotes: entry.post.quoteCount ?? null,
+                impressions: null,
+              },
+            },
+          ];
+        });
+      });
+
     /**
      * The replies under a post, every part of a thread included: the whole
      * reply tree to `threadDepth` (a post of many parts is a chain of the
@@ -1356,6 +1390,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       findReply,
       postCounts,
       accountCounts,
+      recentPosts,
       comments,
       listPosts,
     };

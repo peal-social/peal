@@ -1396,6 +1396,195 @@ export type SocialAccountNotFoundEncoded = {
     socialAccountId?: string;
 };
 /**
+ * Summary of a live external-post sync across one or all workspace accounts.
+ */
+export type AnalyticsSyncExternalResult = {
+    /**
+     * Per-account sync outcomes.
+     */
+    accounts: Array<AnalyticsExternalSyncAccount>;
+    totals: AnalyticsExternalSyncTotals;
+};
+/**
+ * Aggregate counts across every account processed by an external-post sync.
+ */
+export type AnalyticsExternalSyncTotals = {
+    /**
+     * Total newly imported external posts.
+     */
+    imported: number;
+    /**
+     * Total existing external posts updated.
+     */
+    updated: number;
+    /**
+     * Total posts skipped as already tracked.
+     */
+    skippedExisting: number;
+    /**
+     * Total posts skipped as past platform retention.
+     */
+    skippedExpired: number;
+};
+/**
+ * External-post sync outcome for one connected social account.
+ */
+export type AnalyticsExternalSyncAccount = {
+    /**
+     * Connected social account id.
+     */
+    socialAccountId: string;
+    platform: Platform;
+    status: AnalyticsExternalSyncStatus;
+    /**
+     * Newly discovered external posts imported.
+     */
+    imported: number;
+    /**
+     * Previously imported external posts whose inline metrics were refreshed.
+     */
+    updated: number;
+    /**
+     * Platform posts already tracked (Peal-published posts or external posts without inline metric updates).
+     */
+    skippedExisting: number;
+    /**
+     * Platform posts older than the platform's retention period.
+     */
+    skippedExpired: number;
+};
+/**
+ * Outcome of syncing external posts for one social account (`synced`, `unsupported`, `paused`, `rateLimited`, `quotaBlocked`, or `unavailable`).
+ */
+export type AnalyticsExternalSyncStatus = 'synced' | 'unsupported' | 'paused' | 'rateLimited' | 'quotaBlocked' | 'unavailable';
+/**
+ * Optional filters for a live external-post sync request.
+ */
+export type AnalyticsSyncExternalRequest = {
+    /**
+     * Sync only this connected social account id. Omit to sync active connected accounts in the workspace.
+     */
+    socialAccountId?: string;
+    /**
+     * Maximum recent platform posts to inspect per account, 1 to 100 (default 50).
+     */
+    maxPosts?: number;
+};
+/**
+ * One page of tracked posts with their latest metrics.
+ */
+export type AnalyticsPostPage = {
+    /**
+     * Tracked posts matching the requested filters and sort order.
+     */
+    items: Array<AnalyticsPost>;
+    nextCursor: string | null;
+    period: AnalyticsPeriod;
+};
+/**
+ * UTC calendar day range, both `from` and `to` included.
+ */
+export type AnalyticsPeriod = {
+    from: string;
+    to: string;
+};
+/**
+ * A tracked post with its latest synced metrics.
+ */
+export type AnalyticsPost = {
+    /**
+     * Unique tracked post target identifier in Peal analytics.
+     */
+    targetId: string;
+    /**
+     * Peal publishing post id, or null for posts synced from outside Peal.
+     */
+    postId: string | null;
+    /**
+     * Connected social account id where this post lives.
+     */
+    socialAccountId: string;
+    platform: Platform;
+    /**
+     * Native post identifier assigned by the social platform.
+     */
+    platformPostId: string;
+    /**
+     * Public URL of the post on the platform, when known.
+     */
+    permalink: string | null;
+    source: AnalyticsPostSource;
+    publishedAt: string;
+    untracked: AnalyticsUntrackReason | null;
+    refreshedAt: string | null;
+    metrics: AnalyticsPostMetrics | null;
+};
+/**
+ * Platform metrics for one post at a point in time. Null indicates the platform does not report that metric (distinct from 0).
+ */
+export type AnalyticsPostMetrics = {
+    /**
+     * Likes, reactions, or favourites reported by the platform.
+     */
+    likes: number;
+    /**
+     * Comments or replies reported by the platform.
+     */
+    comments: number;
+    /**
+     * Shares, reposts, retweets, or boosts reported by the platform.
+     */
+    shares: number;
+    /**
+     * Quote posts counted by the platform, or null when unsupported.
+     */
+    quotes: number | null;
+    /**
+     * Total impressions reported by the platform, or null when unsupported.
+     */
+    impressions: number | null;
+    /**
+     * Post or link clicks reported by the platform, or null when unsupported.
+     */
+    clicks: number | null;
+    /**
+     * Unique accounts reached as reported by the platform, or null when unsupported.
+     */
+    reach: number | null;
+    /**
+     * Saves or bookmarks reported by the platform, or null when unsupported.
+     */
+    saves: number | null;
+    /**
+     * Video, reel, or post views reported by the platform, or null when unsupported.
+     */
+    views: number | null;
+    /**
+     * Total interactions: `likes + comments + shares + (quotes ?? 0) + (saves ?? 0)`.
+     */
+    engagement: number;
+    /**
+     * Engagement rate as a percentage (e.g. `5.25` means 5.25%), computed as `(engagement / exposure) * 100` where `exposure` is the first positive count in `[impressions, reach, views]`. Null when no positive exposure count is reported.
+     */
+    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+};
+/**
+ * Why Peal stopped refreshing this post: `window` (past 30-day refresh window), `removed` (deleted), `disconnected` (account left), or `unsupported` (platform gives no post metrics).
+ */
+export type AnalyticsUntrackReason = 'window' | 'disconnected' | 'unsupported' | 'removed';
+/**
+ * Whether the post was published through Peal (`peal`) or synced from outside Peal (`external`).
+ */
+export type AnalyticsPostSource = 'peal' | 'external';
+/**
+ * Sort direction: `desc` (highest or newest first) or `asc` (lowest or oldest first).
+ */
+export type AnalyticsSortOrder = 'asc' | 'desc';
+/**
+ * Field to sort analytics posts by. Posts with null metric values sort last.
+ */
+export type AnalyticsPostSort = 'publishedAt' | 'likes' | 'comments' | 'shares' | 'impressions' | 'reach' | 'views' | 'engagementRate';
+/**
  * Follower statistics across one or all connected social accounts at daily, weekly, or monthly granularity.
  */
 export type AnalyticsFollowerStats = {
@@ -1491,13 +1680,6 @@ export type AnalyticsFollowerPoint = {
  * Time bucket granularity for follower statistics: `daily`, `weekly`, or `monthly`.
  */
 export type AnalyticsGranularity = 'daily' | 'weekly' | 'monthly';
-/**
- * UTC calendar day range, both `from` and `to` included.
- */
-export type AnalyticsPeriod = {
-    from: string;
-    to: string;
-};
 /**
  * Best posting times for a connected social account based on historical engagement.
  */
@@ -1667,94 +1849,6 @@ export type AnalyticsDashboard = {
     recentPosts: Array<AnalyticsPost>;
 };
 /**
- * A tracked post with its latest synced metrics.
- */
-export type AnalyticsPost = {
-    /**
-     * Unique tracked post target identifier in Peal analytics.
-     */
-    targetId: string;
-    /**
-     * Peal publishing post id, or null for posts synced from outside Peal.
-     */
-    postId: string | null;
-    /**
-     * Connected social account id where this post lives.
-     */
-    socialAccountId: string;
-    platform: Platform;
-    /**
-     * Native post identifier assigned by the social platform.
-     */
-    platformPostId: string;
-    /**
-     * Public URL of the post on the platform, when known.
-     */
-    permalink: string | null;
-    source: AnalyticsPostSource;
-    publishedAt: string;
-    untracked: AnalyticsUntrackReason | null;
-    refreshedAt: string | null;
-    metrics: AnalyticsPostMetrics | null;
-};
-/**
- * Platform metrics for one post at a point in time. Null indicates the platform does not report that metric (distinct from 0).
- */
-export type AnalyticsPostMetrics = {
-    /**
-     * Likes, reactions, or favourites reported by the platform.
-     */
-    likes: number;
-    /**
-     * Comments or replies reported by the platform.
-     */
-    comments: number;
-    /**
-     * Shares, reposts, retweets, or boosts reported by the platform.
-     */
-    shares: number;
-    /**
-     * Quote posts counted by the platform, or null when unsupported.
-     */
-    quotes: number | null;
-    /**
-     * Total impressions reported by the platform, or null when unsupported.
-     */
-    impressions: number | null;
-    /**
-     * Post or link clicks reported by the platform, or null when unsupported.
-     */
-    clicks: number | null;
-    /**
-     * Unique accounts reached as reported by the platform, or null when unsupported.
-     */
-    reach: number | null;
-    /**
-     * Saves or bookmarks reported by the platform, or null when unsupported.
-     */
-    saves: number | null;
-    /**
-     * Video, reel, or post views reported by the platform, or null when unsupported.
-     */
-    views: number | null;
-    /**
-     * Total interactions: `likes + comments + shares + (quotes ?? 0) + (saves ?? 0)`.
-     */
-    engagement: number;
-    /**
-     * Engagement rate as a percentage (e.g. `5.25` means 5.25%), computed as `(engagement / exposure) * 100` where `exposure` is the first positive count in `[impressions, reach, views]`. Null when no positive exposure count is reported.
-     */
-    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
-};
-/**
- * Why Peal stopped refreshing this post: `window` (past 30-day refresh window), `removed` (deleted), `disconnected` (account left), or `unsupported` (platform gives no post metrics).
- */
-export type AnalyticsUntrackReason = 'window' | 'disconnected' | 'unsupported' | 'removed';
-/**
- * Whether the post was published through Peal (`peal`) or synced from outside Peal (`external`).
- */
-export type AnalyticsPostSource = 'peal' | 'external';
-/**
  * One social account's current and prior-period analytics totals.
  */
 export type AnalyticsAccountSummary = {
@@ -1872,25 +1966,6 @@ export type AnalyticsPostSnapshot = {
     at: string;
     metrics: AnalyticsPostMetrics;
 };
-/**
- * One page of tracked posts with their latest metrics.
- */
-export type AnalyticsPostPage = {
-    /**
-     * Tracked posts matching the requested filters and sort order.
-     */
-    items: Array<AnalyticsPost>;
-    nextCursor: string | null;
-    period: AnalyticsPeriod;
-};
-/**
- * Sort direction: `desc` (highest or newest first) or `asc` (lowest or oldest first).
- */
-export type AnalyticsSortOrder = 'asc' | 'desc';
-/**
- * Field to sort analytics posts by. Posts with null metric values sort last.
- */
-export type AnalyticsPostSort = 'publishedAt' | 'likes' | 'comments' | 'shares' | 'impressions' | 'reach' | 'views' | 'engagementRate';
 /**
  * Filter posts by origin: `all`, `peal` (published via Peal), or `external`.
  */
@@ -8585,6 +8660,109 @@ export type AnalyticsFollowerStatsResponses = {
     200: AnalyticsFollowerStats;
 };
 export type AnalyticsFollowerStatsResponse = AnalyticsFollowerStatsResponses[keyof AnalyticsFollowerStatsResponses];
+export type AnalyticsExternalPostsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        from?: string;
+        to?: string;
+        /**
+         * Limit results to one connected social account id.
+         */
+        socialAccountId?: string;
+        platform?: Platform;
+        sort?: AnalyticsPostSort;
+        order?: AnalyticsSortOrder;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/analytics/external-posts';
+};
+export type AnalyticsExternalPostsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AnalyticsExternalPostsError = AnalyticsExternalPostsErrors[keyof AnalyticsExternalPostsErrors];
+export type AnalyticsExternalPostsResponses = {
+    /**
+     * One page of tracked posts with their latest metrics.
+     */
+    200: AnalyticsPostPage;
+};
+export type AnalyticsExternalPostsResponse = AnalyticsExternalPostsResponses[keyof AnalyticsExternalPostsResponses];
+export type AnalyticsSyncExternalPostsData = {
+    body: AnalyticsSyncExternalRequest;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/analytics/posts/sync-external';
+};
+export type AnalyticsSyncExternalPostsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AnalyticsSyncExternalPostsError = AnalyticsSyncExternalPostsErrors[keyof AnalyticsSyncExternalPostsErrors];
+export type AnalyticsSyncExternalPostsResponses = {
+    /**
+     * Summary of a live external-post sync across one or all workspace accounts.
+     */
+    200: AnalyticsSyncExternalResult;
+};
+export type AnalyticsSyncExternalPostsResponse = AnalyticsSyncExternalPostsResponses[keyof AnalyticsSyncExternalPostsResponses];
 export type AdsListNetworksData = {
     body?: never;
     headers?: {

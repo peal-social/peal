@@ -217,6 +217,14 @@ export interface AccountCounts {
   readonly posts: number | null;
 }
 
+/** One recent post returned by a platform's feed/timeline endpoint for external-post syncing. */
+export interface RecentPost {
+  readonly platformPostId: string;
+  readonly permalink: string | null;
+  readonly publishedAt: DateTime.Utc;
+  readonly counts: PostCounts | null;
+}
+
 /** One comment under a post, as the platform gives it: facts for the inbox's store, never an event. */
 export interface PlatformComment {
   readonly platformCommentId: string;
@@ -335,6 +343,10 @@ export interface PlatformAdapter {
     platformPostId: string,
   ) => Effect.Effect<PostRead, ReadRefusal>;
   readonly accountCounts?: (grant: Grant) => Effect.Effect<AccountCounts, ReadRefusal>;
+  readonly recentPosts?: (
+    grant: Grant,
+    limit: number,
+  ) => Effect.Effect<ReadonlyArray<RecentPost>, ReadRefusal>;
   readonly comments?: (
     grant: Grant,
     platformPostId: string,

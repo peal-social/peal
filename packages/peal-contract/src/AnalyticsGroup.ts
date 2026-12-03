@@ -6,9 +6,11 @@ import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { docsLink } from "./docs-link.ts";
 import {
+  commandHeaders,
   InvalidCursor,
   InvalidDateRange,
   PostNotFound,
+  RateLimited,
   SocialAccountNotFound,
   workspaceErrors,
   workspaceHeaders,
@@ -37,6 +39,11 @@ export const maxAnalyticsTagFilter = 50;
 export const bestTimePeriods = [30, 90, 180] as const;
 export const bestTimeMinimumPosts = 20;
 export const bestTimeMinimumPostsPerHour = 3;
+/** Live external-post sync bounds repeated for documentation and contract tests. */
+export const externalSyncLimitPerMinute = 1;
+export const defaultExternalSyncMaxPosts = 50;
+export const maxExternalSyncMaxPosts = 100;
+export const maxAccountsPerManualSync = 25;
 
 const nullableInt = (description: string) => Schema.NullOr(Schema.Int).annotate({ description });
 
@@ -500,6 +507,88 @@ export const AnalyticsFollowerStatsSchema = Schema.Struct({
 });
 export type AnalyticsFollowerStats = typeof AnalyticsFollowerStatsSchema.Type;
 
+/** Outcome of syncing external posts for one social account. */
+export const AnalyticsExternalSyncStatusSchema = Schema.Literals([
+  "synced",
+  "unsupported",
+  "paused",
+  "rateLimited",
+  "quotaBlocked",
+  "unavailable",
+]).annotate({
+  identifier: "AnalyticsExternalSyncStatus",
+  description:
+    "Outcome of syncing external posts for one social account (`synced`, `unsupported`, `paused`, `rateLimited`, `quotaBlocked`, or `unavailable`).",
+});
+export type AnalyticsExternalSyncStatus = typeof AnalyticsExternalSyncStatusSchema.Type;
+
+/** Request body for `POST /api/v1/analytics/posts/sync-external`. */
+export const AnalyticsSyncExternalRequestSchema = Schema.Struct({
+  socialAccountId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Sync only this connected social account id. Omit to sync active connected accounts in the workspace.",
+    }),
+  ),
+  maxPosts: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxExternalSyncMaxPosts })).annotate({
+      description: `Maximum recent platform posts to inspect per account, 1 to ${maxExternalSyncMaxPosts} (default ${defaultExternalSyncMaxPosts}).`,
+    }),
+  ),
+}).annotate({
+  identifier: "AnalyticsSyncExternalRequest",
+  description: "Optional filters for a live external-post sync request.",
+});
+export type AnalyticsSyncExternalRequest = typeof AnalyticsSyncExternalRequestSchema.Type;
+
+/** Per-account summary returned by `POST /api/v1/analytics/posts/sync-external`. */
+export const AnalyticsExternalSyncAccountSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
+  platform: PlatformSchema,
+  status: AnalyticsExternalSyncStatusSchema,
+  imported: Schema.Int.annotate({ description: "Newly discovered external posts imported." }),
+  updated: Schema.Int.annotate({
+    description: "Previously imported external posts whose inline metrics were refreshed.",
+  }),
+  skippedExisting: Schema.Int.annotate({
+    description:
+      "Platform posts already tracked (Peal-published posts or external posts without inline metric updates).",
+  }),
+  skippedExpired: Schema.Int.annotate({
+    description: "Platform posts older than the platform's retention period.",
+  }),
+}).annotate({
+  identifier: "AnalyticsExternalSyncAccount",
+  description: "External-post sync outcome for one connected social account.",
+});
+export type AnalyticsExternalSyncAccount = typeof AnalyticsExternalSyncAccountSchema.Type;
+
+/** Aggregate counts returned by `POST /api/v1/analytics/posts/sync-external`. */
+export const AnalyticsExternalSyncTotalsSchema = Schema.Struct({
+  imported: Schema.Int.annotate({ description: "Total newly imported external posts." }),
+  updated: Schema.Int.annotate({ description: "Total existing external posts updated." }),
+  skippedExisting: Schema.Int.annotate({ description: "Total posts skipped as already tracked." }),
+  skippedExpired: Schema.Int.annotate({
+    description: "Total posts skipped as past platform retention.",
+  }),
+}).annotate({
+  identifier: "AnalyticsExternalSyncTotals",
+  description: "Aggregate counts across every account processed by an external-post sync.",
+});
+export type AnalyticsExternalSyncTotals = typeof AnalyticsExternalSyncTotalsSchema.Type;
+
+/** Response for `POST /api/v1/analytics/posts/sync-external`. */
+export const AnalyticsSyncExternalResultSchema = Schema.Struct({
+  accounts: Schema.Array(AnalyticsExternalSyncAccountSchema).annotate({
+    description: "Per-account sync outcomes.",
+  }),
+  totals: AnalyticsExternalSyncTotalsSchema,
+}).annotate({
+  identifier: "AnalyticsSyncExternalResult",
+  description: "Summary of a live external-post sync across one or all workspace accounts.",
+});
+export type AnalyticsSyncExternalResult = typeof AnalyticsSyncExternalResultSchema.Type;
+
 const optionalRangeQuery = {
   from: Schema.optionalKey(CalendarDay),
   to: Schema.optionalKey(CalendarDay),
@@ -675,6 +764,38 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
       OpenApi.annotations({
         summary: "Get follower statistics",
         description: `Returns current follower counts, absolute growth, growth percentage, and bucketed time series (\`daily\`, \`weekly\`, or \`monthly\`) from Peal's synced social account snapshots. Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}) at \`daily\` granularity. Preserves null where a platform does not report followers or when baseline is 0. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("externalPosts", "/external-posts", {
+      headers: workspaceHeaders,
+      query: {
+        ...optionalRangeQuery,
+        ...optionalScopeQuery,
+        sort: Schema.optionalKey(AnalyticsPostSortSchema),
+        order: Schema.optionalKey(AnalyticsSortOrderSchema),
+        ...pageQuery(maxAnalyticsPostsPageSize),
+      },
+      success: AnalyticsPostPageSchema,
+      error: [...workspaceErrors, InvalidCursor, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List synced external posts",
+        description: `Lists posts published outside Peal that have been synced into Peal's snapshot store (never burns platform API quotas), ${defaultAnalyticsPostsPageSize} per page up to ${maxAnalyticsPostsPageSize}. Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}), sorted by \`publishedAt\` descending. Equivalent to \`GET /api/v1/analytics/posts?source=external\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("syncExternalPosts", "/posts/sync-external", {
+      headers: commandHeaders,
+      payload: AnalyticsSyncExternalRequestSchema,
+      success: AnalyticsSyncExternalResultSchema,
+      error: [...workspaceErrors, SocialAccountNotFound, RateLimited],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Sync external posts from connected platforms (live)",
+        description: `**Live platform call.** Fetches recent posts published outside Peal from connected accounts (Instagram, Facebook Pages, LinkedIn Pages, TikTok, YouTube, X, Threads, Pinterest, Bluesky, Mastodon) and imports them into Peal's snapshot store, deduplicating against existing Peal and external posts and respecting platform retention. Guarded by per-account rate limiting (${externalSyncLimitPerMinute} live sync per account per minute) and \`SocialAccountGate\` (token serialization and renewal); up to ${maxAccountsPerManualSync} accounts per workspace-wide request. Needs analytics:read.`,
       }),
     ),
   )

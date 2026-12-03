@@ -45,6 +45,7 @@ const history = (fields: Partial<PostHistory> = {}): PostHistory => ({
   refreshedAt: ago(Duration.hours(1)),
   snapshots: [{ at: ago(Duration.hours(1)), metrics }],
   socialAccountId: SocialAccountId.make("a1"),
+  source: "peal",
   targetId: PostTargetId.make("t1"),
   untracked: null,
   workspaceId: WorkspaceId.make("ws_synthetic"),

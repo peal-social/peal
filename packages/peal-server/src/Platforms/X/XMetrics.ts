@@ -1,13 +1,18 @@
 import * as Config from "effect/Config";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
-import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
+import type {
+  ExternalPlatformPost,
+  MetricsAdapter,
+  ReadCall,
+} from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { getX, isXProblem, notFoundProblem, OnePost, OneUser } from "./XRest.ts";
+import { getX, isXProblem, notFoundProblem, OnePost, OneUser, PostList } from "./XRest.ts";
 import { type XSettings, xSettings } from "./XSettings.ts";
 
 // X's metrics: a post's public metrics (`GET /2/tweets/{id}`) and the
@@ -127,7 +132,71 @@ export const xMetrics = (settings: XSettings) =>
         };
       });
 
-    const adapter: MetricsAdapter = { post, socialAccount };
+    const listPosts = (call: ReadCall & { readonly limit: number }) =>
+      Effect.gen(function* () {
+        const userId = call.secret.account?.id;
+        if (userId === undefined || userId === "")
+          return yield* Unreadable.make({ reason: "paused" });
+        const answer = yield* read(call, `/2/users/${encodeURIComponent(userId)}/tweets`, {
+          "tweet.fields": "created_at,public_metrics,attachments",
+          expansions: "attachments.media_keys",
+          "media.fields": "public_metrics",
+          exclude: "retweets,replies",
+          max_results: String(Math.max(5, Math.min(call.limit, 100))),
+        });
+        if (answer.status !== 200) return yield* PutOff.make();
+        const found = bodyAs(PostList)(answer);
+        if (Option.isNone(found)) return yield* PutOff.make();
+        const mediaByKey = new Map(
+          (found.value.includes?.media ?? []).flatMap((item) =>
+            item.media_key === undefined
+              ? []
+              : [[item.media_key, countOf(item.public_metrics?.view_count)]],
+          ),
+        );
+        return (found.value.data ?? []).flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+          const millis = item.created_at === undefined ? Number.NaN : Date.parse(item.created_at);
+          if (Number.isNaN(millis)) return [];
+          const metrics = item.public_metrics;
+          const likes = countOf(metrics?.like_count);
+          const comments = countOf(metrics?.reply_count);
+          const shares = countOf(metrics?.repost_count ?? metrics?.retweet_count);
+          const mediaViews = (item.attachments?.media_keys ?? []).flatMap((key) => {
+            const count = mediaByKey.get(key);
+            return count === undefined || count === null ? [] : [count];
+          });
+          const views =
+            mediaViews.length > 0
+              ? Math.min(
+                  mediaViews.reduce((sum, value) => sum + value, 0),
+                  maxCount,
+                )
+              : null;
+          return [
+            {
+              platformPostId: item.id,
+              permalink: `https://x.com/i/status/${item.id}`,
+              publishedAt: DateTime.makeUnsafe(millis),
+              metrics:
+                likes === null || comments === null || shares === null
+                  ? null
+                  : {
+                      likes,
+                      comments,
+                      shares,
+                      quotes: countOf(metrics?.quote_count),
+                      impressions: countOf(metrics?.impression_count),
+                      clicks: null,
+                      reach: null,
+                      saves: countOf(metrics?.bookmark_count),
+                      views,
+                    },
+            },
+          ];
+        });
+      });
+
+    const adapter: MetricsAdapter = { post, socialAccount, listPosts };
     return adapter;
   });
 

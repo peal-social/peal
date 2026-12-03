@@ -50,69 +50,81 @@ const dayOfClaim = (claim: string): string => claim.slice(claim.lastIndexOf("@")
  * Billing's internal commands carry no session: the port acts as the
  * system.
  */
-export const UsageLive = Usage.toLayer(
-  Effect.gen(function* () {
-    const settings = yield* XReadSettings;
-    const billing = yield* BillingInternalApi.Client;
-    const ledger = yield* ReadClaims;
-    const context = yield* Effect.context<PayerClients>();
-    const book = (workspaceId: WorkspaceId, month: string) =>
-      Effect.map(payerOf(workspaceId), (customerId) => ({
-        workspaceId,
-        customerId,
-        month: CalendarMonth.make(month),
-        meter: "xApi" as const,
-        units: 1,
-      }));
+export const makeXUsage = Effect.gen(function* () {
+  const settings = yield* XReadSettings;
+  const billing = yield* BillingInternalApi.Client;
+  const ledger = yield* ReadClaims;
+  const context = yield* Effect.context<PayerClients>();
+  const book = (workspaceId: WorkspaceId, month: string) =>
+    Effect.map(payerOf(workspaceId), (customerId) => ({
+      workspaceId,
+      customerId,
+      month: CalendarMonth.make(month),
+      meter: "xApi" as const,
+      units: 1,
+    }));
 
-    return {
-      claim: ({ claim, workspaceId }) =>
-        Effect.gen(function* () {
-          if (!settings.on) return yield* ReadsOff.make();
-          const row = yield* ledger.get(claim);
-          if (Option.isSome(row) && row.value.held) return { fresh: false };
-          const round = Option.match(row, { onNone: () => 1, onSome: (held) => held.round + 1 });
-          const day = dayOfClaim(claim);
-          const month = DateTime.formatIsoDateUtc(yield* DateTime.now).slice(0, 7);
-          const answer = yield* billing
-            .ClaimUsage(yield* book(workspaceId, month), { commandId: `xApi:${claim}#${round}` })
-            .pipe(
-              Effect.map(({ reply }) =>
-                reply.metered ? ("metered" as const) : ("unmetered" as const),
-              ),
-              Effect.catchTag("LimitReached", () => Effect.succeed("refused" as const)),
-              Effect.orDie,
-            );
-          if (answer === "refused") return yield* NoRoom.make();
-          if (
-            answer === "unmetered" &&
-            (yield* ledger.allowanceUsed(workspaceId, day)) >= settings.daily
-          ) {
-            return yield* NoRoom.make();
-          }
-          yield* ledger.put({
-            claim,
-            workspaceId,
-            day,
-            month,
-            round,
-            held: true,
-            metered: answer === "metered",
-          });
-          return { fresh: true };
-        }).pipe(Effect.provide(context)),
-      giveBack: ({ claim, workspaceId }) =>
-        Effect.gen(function* () {
-          const row = yield* ledger.get(claim);
-          if (Option.isNone(row) || !row.value.held || !row.value.metered) return {};
-          yield* billing
-            .ReturnUsage(yield* book(workspaceId, row.value.month), {
-              commandId: `xApi:${claim}#${row.value.round}:return`,
-            })
-            .pipe(Effect.orDie);
-          yield* ledger.put({ ...row.value, held: false });
-          return {};
-        }).pipe(Effect.provide(context)),
-    };
-  }),
-);
+  return {
+    claim: ({
+      claim,
+      workspaceId,
+    }: {
+      readonly claim: string;
+      readonly workspaceId: WorkspaceId;
+    }) =>
+      Effect.gen(function* () {
+        if (!settings.on) return yield* ReadsOff.make();
+        const row = yield* ledger.get(claim);
+        if (Option.isSome(row) && row.value.held) return { fresh: false };
+        const round = Option.match(row, { onNone: () => 1, onSome: (held) => held.round + 1 });
+        const day = dayOfClaim(claim);
+        const month = DateTime.formatIsoDateUtc(yield* DateTime.now).slice(0, 7);
+        const answer = yield* billing
+          .ClaimUsage(yield* book(workspaceId, month), { commandId: `xApi:${claim}#${round}` })
+          .pipe(
+            Effect.map(({ reply }) =>
+              reply.metered ? ("metered" as const) : ("unmetered" as const),
+            ),
+            Effect.catchTag("LimitReached", () => Effect.succeed("refused" as const)),
+            Effect.orDie,
+          );
+        if (answer === "refused") return yield* NoRoom.make();
+        if (
+          answer === "unmetered" &&
+          (yield* ledger.allowanceUsed(workspaceId, day)) >= settings.daily
+        ) {
+          return yield* NoRoom.make();
+        }
+        yield* ledger.put({
+          claim,
+          workspaceId,
+          day,
+          month,
+          round,
+          held: true,
+          metered: answer === "metered",
+        });
+        return { fresh: true };
+      }).pipe(Effect.provide(context)),
+    giveBack: ({
+      claim,
+      workspaceId,
+    }: {
+      readonly claim: string;
+      readonly workspaceId: WorkspaceId;
+    }) =>
+      Effect.gen(function* () {
+        const row = yield* ledger.get(claim);
+        if (Option.isNone(row) || !row.value.held || !row.value.metered) return {};
+        yield* billing
+          .ReturnUsage(yield* book(workspaceId, row.value.month), {
+            commandId: `xApi:${claim}#${row.value.round}:return`,
+          })
+          .pipe(Effect.orDie);
+        yield* ledger.put({ ...row.value, held: false });
+        return {};
+      }).pipe(Effect.provide(context)),
+  };
+});
+
+export const UsageLive = Usage.toLayer(makeXUsage);

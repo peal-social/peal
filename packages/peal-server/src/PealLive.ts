@@ -71,6 +71,7 @@ import { PromotedPostsLive as AdsPromotedPostsLive } from "./Ads/PromotedPostsLi
 import { AdsSignInLive } from "./Ads/SignIn.ts";
 import { agentApis, hostAgent, ServerHarness } from "./Agent/Host.ts";
 import { hostAnalytics, MemoryAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
+import { ExternalSyncLive } from "./Analytics/ExternalSync.ts";
 import type { ReadClaims } from "./Analytics/ReadClaims.ts";
 import { announcingSlot } from "./Announcing.ts";
 import { assistantApis, hostAssistant } from "./Assistant/Host.ts";
@@ -648,6 +649,9 @@ export const hostPeal = <RP = never, RS = never>(
 
   const oauthApps = OAuthAppsStoreLive.pipe(Layer.provide(shared));
   const connectFlow = ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault, oauthApps)));
+  const externalSync = ExternalSyncLive.pipe(
+    Layer.provide(Layer.mergeAll(analyticsHost.clients, platformCalls, billingClient, shared)),
+  );
   const clients = Layer.mergeAll(
     Layer.mergeAll(
       ShortLinksInternalApi.layerClientInProcess,
@@ -685,6 +689,7 @@ export const hostPeal = <RP = never, RS = never>(
     onlyThe(WebhookVault, webhooks),
     notificationsHost.clients,
     analyticsHost.clients,
+    externalSync,
     inboxClient,
     blogsHost.clients,
     adsHost.clients,
@@ -739,6 +744,7 @@ export const hostPeal = <RP = never, RS = never>(
     onlyThe(InboxMeter, inbox),
     onlyThe(QuotaLedger, inbox),
     adsHost.sweeping,
+    externalSync,
     webhooksClient,
     onlyThe(WebhookVault, webhooks),
   );

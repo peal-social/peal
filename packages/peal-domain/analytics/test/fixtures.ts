@@ -88,6 +88,7 @@ const liveOf = (over: Live) => ({
   platformPostId: `status-${over.targetId ?? t1}`,
   permalink: null,
   publishedAt: time(over.publishedAt ?? "2026-11-20T10:15:00Z"),
+  source: "peal" as const,
 });
 
 export const track = (over: Live = {}) =>

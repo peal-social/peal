@@ -106,7 +106,7 @@ export const toPublicTotals = (totals: Totals): AnalyticsTotals => ({
 /** Converts a domain `PostRow` to public contract `AnalyticsPost`. */
 export const toPublicPost = (
   row: PostRow,
-  source: AnalyticsPostSource = "peal",
+  source: AnalyticsPostSource = row.source,
 ): AnalyticsPost => ({
   targetId: row.targetId,
   postId: row.postId,
@@ -124,7 +124,7 @@ export const toPublicPost = (
 /** Converts a domain `PostHistory` to public contract `AnalyticsPostTimeline`. */
 export const toPublicTimeline = (
   history: PostHistory,
-  source: AnalyticsPostSource = "peal",
+  source: AnalyticsPostSource = history.source,
 ): AnalyticsPostTimeline => ({
   targetId: history.targetId,
   postId: history.postId,

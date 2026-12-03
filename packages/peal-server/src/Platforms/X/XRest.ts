@@ -64,15 +64,6 @@ export const ListedUser = Schema.Struct({
   ),
 });
 
-/** A list of posts: none in `data` when X found none, the authors in `includes`, the next page's token in `meta`. */
-export const PostList = Schema.Struct({
-  data: ListedPost.pipe(Schema.Array, Schema.optional),
-  includes: Schema.optional(
-    Schema.Struct({ users: ListedUser.pipe(Schema.Array, Schema.optional) }),
-  ),
-  meta: Schema.optional(Schema.Struct({ next_token: Schema.optional(Schema.String) })),
-});
-
 /** A media object in X's `includes.media`, read for its video view count. */
 export const IncludedMedia = Schema.Struct({
   media_key: Schema.optional(Schema.String),
@@ -82,6 +73,18 @@ export const IncludedMedia = Schema.Struct({
       view_count: Schema.optional(Schema.Number),
     }),
   ),
+});
+
+/** A list of posts: none in `data` when X found none, the authors in `includes`, the next page's token in `meta`. */
+export const PostList = Schema.Struct({
+  data: ListedPost.pipe(Schema.Array, Schema.optional),
+  includes: Schema.optional(
+    Schema.Struct({
+      users: ListedUser.pipe(Schema.Array, Schema.optional),
+      media: IncludedMedia.pipe(Schema.Array, Schema.optional),
+    }),
+  ),
+  meta: Schema.optional(Schema.Struct({ next_token: Schema.optional(Schema.String) })),
 });
 
 /** One post, or the problem X answered beside it (a post it no longer shows answers 200 with `errors`). */

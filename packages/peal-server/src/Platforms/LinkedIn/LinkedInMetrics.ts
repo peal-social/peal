@@ -1,13 +1,19 @@
 import {
   findOrganizationalEntityShareStatisticsByOrganizationalEntity,
+  findPostsByAuthor,
   getNetworkSize,
 } from "@distilled.cloud/linkedin/linkedin";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
-import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
+import type {
+  ExternalPlatformPost,
+  MetricsAdapter,
+  ReadCall,
+} from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
@@ -47,6 +53,14 @@ const Statistics = Schema.Struct({
       shareCount: Schema.optional(Schema.Number),
       uniqueImpressionsCount: Schema.optional(Schema.Number),
     }),
+  }).pipe(Schema.Array, Schema.optional),
+});
+
+const AuthoredPosts = Schema.Struct({
+  elements: Schema.Struct({
+    id: Schema.String,
+    publishedAt: Schema.optional(Schema.Number),
+    createdAt: Schema.optional(Schema.Number),
   }).pipe(Schema.Array, Schema.optional),
 });
 
@@ -154,7 +168,33 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
         };
       });
 
-    const adapter: MetricsAdapter = { post, socialAccount };
+    const listPosts = (call: ReadCall & { readonly limit: number }) =>
+      Effect.gen(function* () {
+        const page = yield* pageOf(call);
+        const found = yield* findPostsByAuthor({
+          author: page,
+          count: Math.min(call.limit, 50),
+          sortBy: "LAST_MODIFIED",
+        }).pipe(
+          answerAs(AuthoredPosts),
+          onLinkedIn(http, settings, call.secret.accessToken),
+          Effect.catch(refused),
+        );
+        return (found.elements ?? []).flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+          const millis = item.publishedAt ?? item.createdAt;
+          if (millis === undefined || !Number.isFinite(millis)) return [];
+          return [
+            {
+              platformPostId: item.id,
+              permalink: `https://www.linkedin.com/feed/update/${encodeURIComponent(item.id)}/`,
+              publishedAt: DateTime.makeUnsafe(millis),
+              metrics: null,
+            },
+          ];
+        });
+      });
+
+    const adapter: MetricsAdapter = { post, socialAccount, listPosts };
     return adapter;
   });
 

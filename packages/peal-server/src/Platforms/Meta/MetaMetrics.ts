@@ -5,25 +5,34 @@ import {
   getPagePost,
   listIGMediaInsights,
   listIGUserForIGOnlyAPIInsights,
+  listIGUserForIGOnlyAPIMedia,
   listIGUserInsights,
+  listIGUserMedia,
   listPageInsights,
   listPagePostInsights,
+  listPagePublishedPosts,
 } from "@distilled.cloud/meta-business/meta-business";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import {
   getMediaInsights,
   getUserThreadsInsights,
+  listUserThreads,
 } from "@distilled.cloud/meta-threads/meta-threads";
 import type { MetaThreadsOpContext } from "@distilled.cloud/meta-threads/Protocol";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { maxCount, type SocialAccountDay } from "peal-domain-analytics/Metrics";
 import type { Platform } from "peal-domain-analytics/Platform";
 import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
-import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
+import type {
+  ExternalPlatformPost,
+  MetricsAdapter,
+  ReadCall,
+} from "../../Analytics/MetricsAdapters.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
@@ -90,6 +99,44 @@ const InstagramUser = Schema.Struct({
   follows_count: Schema.optional(Schema.Number),
   media_count: Schema.optional(Schema.Number),
 });
+const FacebookPostList = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: Schema.NonEmptyString,
+      created_time: Schema.optional(Schema.String),
+      permalink_url: Schema.optional(Schema.String),
+      reactions: Summary,
+      comments: Summary,
+      shares: Schema.optional(Schema.Struct({ count: Schema.optional(Schema.Number) })),
+    }),
+  ),
+});
+const InstagramMediaList = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: Schema.NonEmptyString,
+      timestamp: Schema.optional(Schema.String),
+      permalink: Schema.optional(Schema.String),
+      media_product_type: Schema.optional(Schema.String),
+      like_count: Schema.optional(Schema.Number),
+      comments_count: Schema.optional(Schema.Number),
+    }),
+  ),
+});
+const ThreadsList = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: Schema.NonEmptyString,
+      timestamp: Schema.optional(Schema.String),
+      permalink: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
+const metaInstant = (raw: string | undefined): DateTime.Utc | null => {
+  const at = instantOf(raw);
+  return at === null ? null : Option.getOrNull(DateTime.make(at));
+};
 
 /** A count Meta gave, bounded; null where it gave none. */
 const countOf = (value: unknown): number | null =>
@@ -286,6 +333,49 @@ export const metaMetrics = (settings: {
             failed._tag === "TokenRefused" ? failed : refusedRead(failed),
           ),
         ),
+      listPosts: (call) =>
+        onGraph(
+          facebookAs(call.secret),
+          listPagePublishedPosts({
+            page_id: call.secret.account?.id ?? "me",
+            limit: Math.min(Math.max(1, call.limit), 100),
+            fields: [
+              "id",
+              "created_time",
+              "permalink_url",
+              "reactions.summary(total_count).limit(0)",
+              "comments.summary(total_count).limit(0)",
+              "shares",
+            ],
+          }),
+        ).pipe(
+          Effect.flatMap(decoded(FacebookPostList)),
+          Effect.map((listed): ReadonlyArray<ExternalPlatformPost> =>
+            listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+              const publishedAt = metaInstant(item.created_time);
+              if (publishedAt === null) return [];
+              return [
+                {
+                  platformPostId: item.id,
+                  permalink: item.permalink_url ?? null,
+                  publishedAt,
+                  metrics: {
+                    likes: countOf(item.reactions?.summary?.total_count) ?? 0,
+                    comments: countOf(item.comments?.summary?.total_count) ?? 0,
+                    shares: countOf(item.shares?.count) ?? 0,
+                    quotes: null,
+                    impressions: null,
+                    clicks: null,
+                    reach: null,
+                    saves: null,
+                    views: null,
+                  },
+                },
+              ];
+            }),
+          ),
+          Effect.mapError(refusedRead),
+        ),
     };
 
     const instagram: MetricsAdapter = {
@@ -365,6 +455,59 @@ export const metaMetrics = (settings: {
             failed._tag === "TokenRefused" ? failed : refusedRead(failed),
           ),
         ),
+      listPosts: (call) => {
+        const as = instagramAs(call.secret);
+        const accountId = call.secret.account?.id ?? "me";
+        const limit = Math.min(Math.max(1, call.limit), 100);
+        const fields = [
+          "id",
+          "timestamp",
+          "permalink",
+          "media_product_type",
+          "like_count",
+          "comments_count",
+        ];
+        const read: Effect.Effect<unknown, Failed> =
+          call.secret.account?.server === "instagramLogin"
+            ? onGraph(
+                as,
+                listIGUserForIGOnlyAPIMedia({
+                  ig_user_for_ig_only_api_id: accountId,
+                  limit,
+                  fields,
+                }),
+              )
+            : onGraph(as, listIGUserMedia({ ig_user_id: accountId, limit, fields }));
+        return read.pipe(
+          Effect.flatMap(decoded(InstagramMediaList)),
+          Effect.map((listed): ReadonlyArray<ExternalPlatformPost> =>
+            listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+              if (item.media_product_type === "STORY") return [];
+              const publishedAt = metaInstant(item.timestamp);
+              if (publishedAt === null) return [];
+              return [
+                {
+                  platformPostId: item.id,
+                  permalink: item.permalink ?? null,
+                  publishedAt,
+                  metrics: {
+                    likes: countOf(item.like_count) ?? 0,
+                    comments: countOf(item.comments_count) ?? 0,
+                    shares: 0,
+                    quotes: null,
+                    impressions: null,
+                    clicks: null,
+                    reach: null,
+                    saves: null,
+                    views: null,
+                  },
+                },
+              ];
+            }),
+          ),
+          Effect.mapError(refusedRead),
+        );
+      },
     };
 
     const threadsReader: MetricsAdapter = {
@@ -415,6 +558,32 @@ export const metaMetrics = (settings: {
             days: daysOf(insights, "views", null),
           };
         }).pipe(Effect.mapError(refusedRead)),
+      listPosts: (call) =>
+        onThreads(
+          call.secret,
+          listUserThreads({
+            threads_user_id: call.secret.account?.id ?? "me",
+            limit: Math.min(Math.max(1, call.limit), 100),
+            fields: ["id", "timestamp", "permalink"],
+          }),
+        ).pipe(
+          Effect.flatMap(decoded(ThreadsList)),
+          Effect.map((listed): ReadonlyArray<ExternalPlatformPost> =>
+            listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+              const publishedAt = metaInstant(item.timestamp);
+              if (publishedAt === null) return [];
+              return [
+                {
+                  platformPostId: item.id,
+                  permalink: item.permalink ?? null,
+                  publishedAt,
+                  metrics: null,
+                },
+              ];
+            }),
+          ),
+          Effect.mapError(refusedRead),
+        ),
     };
 
     return { facebook, instagram, threads: threadsReader };

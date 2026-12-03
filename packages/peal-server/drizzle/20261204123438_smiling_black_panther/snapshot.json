@@ -1,0 +1,72 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "558b153e-67fc-410f-9ebf-6e4b251c02be",
+  "prevIds": [
+    "e185f835-9f37-43c4-8b02-03681f7cc7fd"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "analytics",
+        "posts",
+        "source"
+      ],
+      "writes": [
+        "s|col|analytics.posts.source",
+        "n|col|analytics.posts.source",
+        "e|col|analytics.posts.source"
+      ],
+      "reads": [
+        "n|tbl|analytics.posts",
+        "n|sch|analytics"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "analytics",
+        "posts",
+        "post_id"
+      ],
+      "writes": [
+        "s|colprop|analytics.posts.post_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|analytics.posts",
+        "n|sch|analytics",
+        "n|col|analytics.posts.post_id"
+      ],
+      "sqlHash": "438503992d75a771"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "posts",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'peal'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"analytics\",\"posts\",\"post_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

@@ -9,8 +9,10 @@ import {
   adsListNetworks,
   analyticsDailyMetrics,
   analyticsDashboard,
+  analyticsExternalPosts,
   analyticsFollowerStats,
   analyticsPosts,
+  analyticsSyncExternalPosts,
   commentsList,
   connectPlatforms,
   connectSecret,
@@ -388,6 +390,30 @@ describe("the TypeScript SDK", () => {
         assert.strictEqual(followersRes.response?.status, 200);
         assert.strictEqual(followersRes.data?.granularity, "weekly");
         assert.isNull(followersRes.data?.currentFollowers);
+
+        const externalRes = yield* Effect.promise(() =>
+          analyticsExternalPosts({
+            client,
+            query: { from: "2026-11-01", to: "2026-11-10" },
+          }),
+        );
+        assert.strictEqual(externalRes.response?.status, 200);
+        assert.deepStrictEqual(externalRes.data?.items, []);
+
+        const syncRes = yield* Effect.promise(() =>
+          analyticsSyncExternalPosts({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-sync-external" },
+            body: {},
+          }),
+        );
+        assert.strictEqual(syncRes.response?.status, 200);
+        assert.deepStrictEqual(syncRes.data?.totals, {
+          imported: 0,
+          updated: 0,
+          skippedExisting: 0,
+          skippedExpired: 0,
+        });
       }).pipe(Effect.provide(served())),
     60_000,
   );

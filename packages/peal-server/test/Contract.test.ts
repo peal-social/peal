@@ -22,6 +22,7 @@ import { maxCampaigns } from "peal-domain-ads/Reads/CampaignInsights.query";
 import { ObjectStatus } from "peal-domain-ads/Reads/Insights";
 import { maxBoosts } from "peal-domain-ads/Reads/PostInsights.query";
 import { maxRangeDays as maxAdsInsightsRangeDays } from "peal-domain-ads/Reads/Totals";
+import { PostSource } from "peal-domain-analytics/Metrics";
 import { UntrackReason } from "peal-domain-analytics/Post/UntrackPost.command";
 import * as AnalyticsRange from "peal-domain-analytics/Range";
 import * as AnalyticsRetention from "peal-domain-analytics/Retention";
@@ -43,6 +44,12 @@ import { DisabledReason } from "peal-domain-webhooks/Endpoint/Listing";
 import { maxUrlLength } from "peal-domain-webhooks/Endpoint/Url";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import * as WebhookLimits from "peal-domain-webhooks/Limits";
+import {
+  defaultExternalSyncMaxPosts,
+  externalSyncLimitPerMinute,
+  maxAccountsPerManualSync,
+  maxExternalSyncMaxPosts,
+} from "../src/Analytics/ExternalSync.ts";
 
 // peal-contract depends on no model, so what it promises repeats what
 // the models do. Each value here is declared in both: this file is where the
@@ -76,7 +83,12 @@ describe("the contract keeps the models' promises", () => {
     expect(AnalyticsExport.AnalyticsUntrackReasonSchema.literals).toStrictEqual(
       UntrackReason.literals,
     );
+    expect(AnalyticsExport.AnalyticsPostSourceSchema.literals).toStrictEqual(PostSource.literals);
     expect(AnalyticsExport.maxAnalyticsTagFilter).toBe(maxFilterIds);
+    expect(AnalyticsExport.externalSyncLimitPerMinute).toBe(externalSyncLimitPerMinute);
+    expect(AnalyticsExport.defaultExternalSyncMaxPosts).toBe(defaultExternalSyncMaxPosts);
+    expect(AnalyticsExport.maxExternalSyncMaxPosts).toBe(maxExternalSyncMaxPosts);
+    expect(AnalyticsExport.maxAccountsPerManualSync).toBe(maxAccountsPerManualSync);
   });
 
   it("the audit logs' limits and retention", () => {

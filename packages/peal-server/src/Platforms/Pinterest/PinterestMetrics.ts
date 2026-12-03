@@ -1,4 +1,4 @@
-import { getUserAccount } from "@distilled.cloud/pinterest";
+import { getUserAccount, listPins } from "@distilled.cloud/pinterest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,11 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import { type PostFound, PutOff } from "peal-domain-analytics/Reader.external";
-import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
+import type {
+  ExternalPlatformPost,
+  MetricsAdapter,
+  ReadCall,
+} from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
@@ -46,6 +50,14 @@ const Counters = Schema.Struct({
   follower_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
   following_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
   pin_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
+});
+const PinList = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      created_at: Schema.optional(Schema.String),
+    }),
+  ),
 });
 
 const countOf = (
@@ -133,7 +145,29 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
         };
       });
 
-    const adapter: MetricsAdapter = { post, socialAccount };
+    const listPosts = (call: ReadCall & { readonly limit: number }) =>
+      listPins({ page_size: Math.min(call.limit, 50) }).pipe(
+        answerAs(PinList),
+        onPinterest(settings, call.secret.accessToken),
+        Effect.map((list): ReadonlyArray<ExternalPlatformPost> =>
+          list.items.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+            const millis = item.created_at === undefined ? Number.NaN : Date.parse(item.created_at);
+            if (!pinId.test(item.id) || Number.isNaN(millis)) return [];
+            return [
+              {
+                platformPostId: item.id,
+                permalink: `https://www.pinterest.com/pin/${item.id}/`,
+                publishedAt: DateTime.makeUnsafe(millis),
+                metrics: null,
+              },
+            ];
+          }),
+        ),
+        Effect.mapError(putOff),
+        Effect.provideService(PlatformHttp, http),
+      );
+
+    const adapter: MetricsAdapter = { post, socialAccount, listPosts };
     return adapter;
   });
 

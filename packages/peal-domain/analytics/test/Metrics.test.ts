@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { engagementOf, engagementRateOf, PostMetrics } from "../src/Metrics.ts";
-import { Totals, totalsOf } from "../src/Snapshots.ts";
+import { PostRow, Totals, totalsOf } from "../src/Snapshots.ts";
 
 describe("PostMetrics backward-compatible decoding and engagementRate", () => {
   it("decodes legacy snapshots without a views field as views: null", () => {
@@ -121,5 +122,35 @@ describe("PostMetrics backward-compatible decoding and engagementRate", () => {
     expect(engagementRateOf({ ...base, impressions: null, reach: null, views: 1000 })).toBe(2);
     // Rounds to 4 decimal places.
     expect(engagementRateOf({ ...base, impressions: 300 })).toBe(6.6667);
+  });
+
+  it("decodes legacy PostRow without source as source: 'peal' and supports external rows with null postId", () => {
+    const legacyRow = {
+      targetId: "t-1",
+      postId: "p-1",
+      workspaceId: "ws-1",
+      socialAccountId: "acc-1",
+      platform: "instagram" as const,
+      platformPostId: "ig-1",
+      permalink: "https://instagram.test/p/1",
+      publishedAt: DateTime.makeUnsafe("2026-11-01T10:00:00Z"),
+      untracked: null,
+      refreshedAt: null,
+      latest: null,
+    };
+    const decodedLegacy = Schema.decodeSync(PostRow)(legacyRow);
+    expect(decodedLegacy.source).toBe("peal");
+    expect(decodedLegacy.postId).toBe("p-1");
+
+    const externalRow = {
+      ...legacyRow,
+      targetId: "ext_abc",
+      postId: null,
+      source: "external" as const,
+      publishedAt: DateTime.makeUnsafe("2026-11-02T10:00:00Z"),
+    };
+    const decodedExternal = Schema.decodeSync(PostRow)(externalRow);
+    expect(decodedExternal.source).toBe("external");
+    expect(decodedExternal.postId).toBeNull();
   });
 });

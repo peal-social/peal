@@ -1,7 +1,8 @@
 import * as Context from "effect/Context";
+import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { SocialAccountMetrics } from "peal-domain-analytics/Metrics";
+import type { PostMetrics, SocialAccountMetrics } from "peal-domain-analytics/Metrics";
 import type { Platform } from "peal-domain-analytics/Platform";
 import type { PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -15,18 +16,19 @@ export interface ReadCall {
   readonly scopes: ReadonlyArray<string>;
 }
 
+/** A recent post discovered on a platform for external-post syncing. */
+export interface ExternalPlatformPost {
+  readonly platformPostId: string;
+  readonly permalink: string | null;
+  readonly publishedAt: DateTime.Utc;
+  /** Inline metrics returned by the platform's list endpoint, if any. */
+  readonly metrics: PostMetrics | null;
+}
+
 /**
  * One platform's metrics, read inside the social account's gate: a post's
- * metrics now, and an account's counters and the days the platform dated
- * itself. Ids only. A platform that asks to slow down, does not answer, or
- * answers with a page from something on the way puts the read off; one
- * that refuses for a lack of scope, or an account it reads nothing on,
- * makes it unreadable. A refused token never marks the account here:
- * only the platform's own JSON error does, which the reader answers as
- * `TokenRefused`; the gate then renews the token, or marks the account.
- *
- * Until the shared platform contract gains these reads (the report names
- * them), analytics keeps this registry of its own, with a fake.
+ * metrics now, an account's counters and platform-dated days, and optionally
+ * recent posts published on the account for external post syncing.
  */
 export interface MetricsAdapter {
   readonly post: (
@@ -35,6 +37,9 @@ export interface MetricsAdapter {
   readonly socialAccount: (
     call: ReadCall,
   ) => Effect.Effect<SocialAccountMetrics, PutOff | Unreadable | TokenRefused>;
+  readonly listPosts?: (
+    call: ReadCall & { readonly limit: number },
+  ) => Effect.Effect<ReadonlyArray<ExternalPlatformPost>, PutOff | Unreadable | TokenRefused>;
 }
 
 /** The metrics readers the server has, by platform: a platform without one is read as `unsupported`. */

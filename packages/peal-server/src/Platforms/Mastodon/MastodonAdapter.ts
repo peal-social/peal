@@ -20,6 +20,7 @@ import type {
   PostRead,
   PublishCall,
   Reached,
+  RecentPost,
   ReplyCall,
 } from "../Adapter.ts";
 import { bodyAs, form, json, outage, readAs, unanswered, unknownOutcome } from "../Exchange.ts";
@@ -692,6 +693,42 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         return counts;
       });
 
+    const recentPosts = (grant: Grant, limit: number) =>
+      Effect.gen(function* () {
+        let accountId = grant.secret.account?.id ?? "";
+        if (accountId === "") {
+          const verify = yield* read(grant.secret, "/api/v1/accounts/verify_credentials");
+          if (verify.status !== 200) return yield* readRefusal(verify);
+          accountId = (yield* readAs(Account)(verify)).id;
+        }
+        const capped = Math.min(Math.max(1, limit), 40);
+        const answer = yield* read(
+          grant.secret,
+          `/api/v1/accounts/${encodeURIComponent(accountId)}/statuses?exclude_reblogs=true&exclude_replies=true&limit=${capped}`,
+        );
+        if (answer.status !== 200) return yield* readRefusal(answer);
+        const statuses = yield* readAs(Schema.Array(Status))(answer);
+        return statuses.flatMap((status): ReadonlyArray<RecentPost> => {
+          if (status.visibility === "direct") return [];
+          const publishedAt = DateTime.make(status.created_at ?? "");
+          if (Option.isNone(publishedAt)) return [];
+          return [
+            {
+              platformPostId: status.id,
+              permalink: status.url ?? status.uri ?? null,
+              publishedAt: publishedAt.value,
+              counts: {
+                likes: status.favourites_count ?? 0,
+                comments: status.replies_count ?? 0,
+                shares: status.reblogs_count ?? 0,
+                quotes: status.quotes_count ?? null,
+                impressions: null,
+              },
+            },
+          ];
+        });
+      });
+
     /** An account as the instance names it: `acct` is `user` for its own, `user@host` for another's. */
     const handleOf = (acct: string, host: string) =>
       `@${acct.includes("@") ? acct : `${acct}@${host}`}`;
@@ -1137,6 +1174,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
       findReply,
       postCounts,
       accountCounts,
+      recentPosts,
       comments,
       listPosts,
     };

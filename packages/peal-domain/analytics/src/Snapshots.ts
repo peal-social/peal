@@ -16,6 +16,8 @@ import {
   Count,
   Given,
   PostMetrics,
+  type PostSource,
+  PostSourceAddedLater,
 } from "./Metrics.ts";
 import { Platform } from "./Platform.ts";
 import { UntrackReason } from "./Post/UntrackPost.command.ts";
@@ -25,13 +27,14 @@ import { retentionDaysOf } from "./Retention.ts";
 /** A tracked post as the store keeps it: ids, where it lives, and its latest metrics. */
 export const PostRow = Schema.Struct({
   targetId: PostTargetId,
-  postId: PostId,
+  postId: Schema.NullOr(PostId),
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
   platform: Platform,
   platformPostId: Schema.String,
   permalink: Schema.NullOr(Schema.String),
   publishedAt: Schema.DateTimeUtc,
+  source: PostSourceAddedLater,
   untracked: Schema.NullOr(UntrackReason),
   refreshedAt: Schema.NullOr(Schema.DateTimeUtc),
   latest: Schema.NullOr(PostMetrics),
@@ -187,7 +190,9 @@ export class Snapshots extends Context.Service<
   Snapshots,
   {
     readonly putPost: (
-      row: Omit<PostRow, "untracked" | "refreshedAt" | "latest">,
+      row: Omit<PostRow, "untracked" | "refreshedAt" | "latest" | "source"> & {
+        readonly source?: PostSource;
+      },
     ) => Effect.Effect<void>;
     readonly untrackPost: (targetId: PostTargetId, reason: UntrackReason) => Effect.Effect<void>;
     readonly movePost: (
@@ -233,6 +238,14 @@ export class Snapshots extends Context.Service<
     readonly socialAccountsIn: (
       workspaceId: WorkspaceId,
     ) => Effect.Effect<ReadonlyArray<SocialAccountId>>;
+    /** Active (non-left) social accounts tracked by analytics, for one workspace or across all workspaces. */
+    readonly activeSocialAccounts: (workspaceId?: WorkspaceId) => Effect.Effect<
+      ReadonlyArray<{
+        readonly socialAccountId: SocialAccountId;
+        readonly workspaceId: WorkspaceId;
+        readonly platform: Platform;
+      }>
+    >;
     readonly post: (
       workspaceId: WorkspaceId,
       targetId: PostTargetId,
@@ -243,6 +256,13 @@ export class Snapshots extends Context.Service<
       postId: PostId,
       socialAccountId: SocialAccountId | null,
     ) => Effect.Effect<Option.Option<PostHistory>>;
+    /** Finds an already-tracked post by its social account and native platform post id. */
+    readonly findByPlatformPost: (
+      socialAccountId: SocialAccountId,
+      platformPostId: string,
+    ) => Effect.Effect<
+      Option.Option<{ readonly targetId: PostTargetId; readonly source: PostSource }>
+    >;
     /** The likes last counted of a post, found by its social account and its id on the platform. */
     readonly likesOf: (
       socialAccountId: SocialAccountId,
@@ -330,7 +350,13 @@ export const memorySnapshots = () => {
     putPost: (row) =>
       Effect.sync(() => {
         if (erased.has(row.workspaceId) || posts.has(row.targetId)) return;
-        posts.set(row.targetId, { ...row, untracked: null, refreshedAt: null, latest: null });
+        posts.set(row.targetId, {
+          ...row,
+          source: row.source ?? "peal",
+          untracked: null,
+          refreshedAt: null,
+          latest: null,
+        });
         held.add(row.targetId);
       }),
     untrackPost: (targetId, reason) =>
@@ -483,6 +509,19 @@ export const memorySnapshots = () => {
           .filter((entry) => entry.workspaceId === workspaceId)
           .map((entry) => entry.socialAccountId),
       ),
+    activeSocialAccounts: (workspaceId) =>
+      Effect.sync(() =>
+        [...socialAccounts.values()]
+          .filter(
+            (entry) =>
+              !entry.left && (workspaceId === undefined || entry.workspaceId === workspaceId),
+          )
+          .map(({ socialAccountId, workspaceId: wsId, platform }) => ({
+            socialAccountId,
+            workspaceId: wsId,
+            platform,
+          })),
+      ),
     post: (workspaceId, targetId) =>
       Effect.sync(() => {
         const row = posts.get(targetId);
@@ -508,6 +547,16 @@ export const memorySnapshots = () => {
           (a, b) => millis(a.at) - millis(b.at),
         );
         return Option.some({ ...row, snapshots: series });
+      }),
+    findByPlatformPost: (socialAccountId, platformPostId) =>
+      Effect.sync(() => {
+        const row = [...posts.values()].find(
+          (each) =>
+            each.socialAccountId === socialAccountId && each.platformPostId === platformPostId,
+        );
+        return row === undefined
+          ? Option.none()
+          : Option.some({ targetId: row.targetId, source: row.source });
       }),
     likesOf: (socialAccountId, platformPostId) =>
       Effect.sync(() => {

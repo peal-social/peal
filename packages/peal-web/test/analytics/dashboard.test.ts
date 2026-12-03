@@ -72,6 +72,7 @@ const post = (
   publishedAt: DateTime.makeUnsafe(publishedAt),
   refreshedAt: null,
   socialAccountId,
+  source: "peal",
   targetId: PostTargetId.make(`t-${id}`),
   untracked: null,
   workspaceId: WorkspaceId.make("ws_synthetic"),

@@ -8,6 +8,10 @@ import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
 import { purge as adsPurge, sweep as adsSweep } from "./Ads/Sweep.ts";
 import {
+  ExternalSync,
+  externalSyncSchedule as analyticsExternalSyncSchedule,
+} from "./Analytics/ExternalSync.ts";
+import {
   purgeAt as analyticsPurge,
   purgeSchedule as analyticsPurgeSchedule,
 } from "./Analytics/Purge.ts";
@@ -96,6 +100,11 @@ export const jobs = {
     cron: analyticsPurgeSchedule,
     skipIfOlderThan: "1 day",
     run: analyticsPurge,
+  }),
+  analyticsExternalSync: job({
+    cron: analyticsExternalSyncSchedule,
+    skipIfOlderThan: "6 hours",
+    run: (now) => Effect.flatMap(ExternalSync, (sync) => sync.syncAll(now)),
   }),
   adsSweep: job({
     cron: "*/10 * * * *",

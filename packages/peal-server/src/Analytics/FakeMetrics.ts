@@ -6,6 +6,7 @@ import type { PostMetrics, SocialAccountMetrics } from "peal-domain-analytics/Me
 import { Platform } from "peal-domain-analytics/Platform";
 import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
 import {
+  type ExternalPlatformPost,
   type MetricsAdapter,
   MetricsAdapters,
   metricsAdaptersOf,
@@ -32,6 +33,11 @@ export class FakeMetrics extends Context.Service<
       socialAccountId: string,
       metrics: SocialAccountMetrics,
     ) => Effect.Effect<void>;
+    /** External posts returned by `listPosts` for an account. */
+    readonly setExternalPosts: (
+      socialAccountId: string,
+      posts: ReadonlyArray<ExternalPlatformPost>,
+    ) => Effect.Effect<void>;
     /** How many reads reached it, posts and accounts, answered or not. */
     readonly reads: Effect.Effect<{ readonly posts: number; readonly socialAccounts: number }>;
   }
@@ -53,6 +59,7 @@ export const fakeMetrics = (registered: boolean) =>
       const mode = yield* Ref.make<FakeReadMode>("answer");
       const postMetrics = yield* Ref.make(new Map<string, PostMetrics>());
       const accountMetrics = yield* Ref.make(new Map<string, SocialAccountMetrics>());
+      const externalPosts = yield* Ref.make(new Map<string, ReadonlyArray<ExternalPlatformPost>>());
       const counts = yield* Ref.make({ posts: 0, socialAccounts: 0 });
       const refused: Effect.Effect<void, PutOff | Unreadable> = Effect.flatMap(
         Ref.get(mode),
@@ -84,6 +91,11 @@ export const fakeMetrics = (registered: boolean) =>
             yield* refused;
             return (yield* Ref.get(accountMetrics)).get(socialAccountId) ?? nothing;
           }),
+        listPosts: ({ socialAccountId, limit }) =>
+          Effect.gen(function* () {
+            yield* refused;
+            return ((yield* Ref.get(externalPosts)).get(socialAccountId) ?? []).slice(0, limit);
+          }),
       };
       const controls = FakeMetrics.of({
         set: (next) => Ref.set(mode, next),
@@ -91,6 +103,8 @@ export const fakeMetrics = (registered: boolean) =>
           Ref.update(postMetrics, (held) => new Map(held).set(platformPostId, metrics)),
         setSocialAccount: (socialAccountId, metrics) =>
           Ref.update(accountMetrics, (held) => new Map(held).set(socialAccountId, metrics)),
+        setExternalPosts: (socialAccountId, posts) =>
+          Ref.update(externalPosts, (held) => new Map(held).set(socialAccountId, posts)),
         reads: Ref.get(counts),
       });
       const registry = registered

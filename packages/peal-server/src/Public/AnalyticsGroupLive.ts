@@ -38,6 +38,7 @@ import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { contentTypes, exportLines } from "../Analytics/Export.ts";
+import { ExternalSync } from "../Analytics/ExternalSync.ts";
 import {
   buildDailyMetrics,
   buildDashboard,
@@ -120,6 +121,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
   Effect.gen(function* () {
     const analytics = yield* AnalyticsApi.Client;
     const postIndex = yield* PostIndex;
+    const externalSync = yield* ExternalSync;
 
     return handlers
       .handle(
@@ -188,7 +190,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
           const sourceFilter = query.source ?? "all";
           let filtered = rows
             .filter((row) => query.platform === undefined || row.platform === query.platform)
-            .map((row) => toPublicPost(row, "peal"))
+            .map((row) => toPublicPost(row))
             .filter((post) => sourceFilter === "all" || post.source === sourceFilter);
 
           if (rawTags !== undefined) {
@@ -234,7 +236,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
                 PostNotFound: () => PostNotFound.make({ postId: params.postId }),
               }),
             );
-          return toPublicTimeline(history, "peal");
+          return toPublicTimeline(history);
         }),
       )
       .handle(
@@ -402,6 +404,64 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             if (history !== null) histories.push(history);
           }
           return buildFollowerStats(range, granularity, histories);
+        }),
+      )
+      .handle(
+        "externalPosts",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+
+          const sort = query.sort ?? "publishedAt";
+          const order = query.order ?? "desc";
+          const limit = query.limit ?? defaultAnalyticsPostsPageSize;
+          const cursor =
+            query.cursor === undefined ? undefined : decodePostsCursor(query.cursor, sort, order);
+          if (query.cursor !== undefined && cursor === undefined) {
+            return yield* InvalidCursor.make({});
+          }
+
+          const rows = yield* allPostsInRange(
+            analytics,
+            apiHeaders,
+            range,
+            query.socialAccountId === undefined
+              ? undefined
+              : SocialAccountId.make(query.socialAccountId),
+          );
+          const filtered = rows
+            .filter(
+              (row) =>
+                row.source === "external" &&
+                (query.platform === undefined || row.platform === query.platform),
+            )
+            .map((row) => toPublicPost(row));
+          const page = paginatePosts(filtered, { sort, order, cursor, limit });
+          return {
+            items: page.items,
+            nextCursor: page.nextCursor,
+            period: range,
+          };
+        }),
+      )
+      .handle(
+        "syncExternalPosts",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          // Enforce analytics:read membership permission via the member API before triggering live sync.
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          return yield* externalSync.syncWorkspace({
+            workspaceId,
+            ...(payload.socialAccountId === undefined
+              ? {}
+              : { socialAccountId: SocialAccountId.make(payload.socialAccountId) }),
+            ...(payload.maxPosts === undefined ? {} : { maxPosts: payload.maxPosts }),
+            respectRateLimit: true,
+          });
         }),
       );
   }),

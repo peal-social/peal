@@ -32,6 +32,7 @@ export class Tracking extends Domain.Decision(TrackPost, {
               platformPostId: cmd.platformPostId,
               permalink: cmd.permalink,
               publishedAt: cmd.publishedAt,
+              source: cmd.source,
               next: firstPostRefresh(cmd.publishedAt, cmd.socialAccountId),
             }),
           ),

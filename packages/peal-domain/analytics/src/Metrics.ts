@@ -23,6 +23,15 @@ export const Given = Schema.NullOr(Count);
 /** A nullable count added after earlier snapshots were stored: absent keys decode as null. */
 const GivenAddedLater = Given.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)));
 
+/** Origin of a tracked post: published through Peal or synced externally from the platform. */
+export const PostSource = Schema.Literals(["peal", "external"]);
+export type PostSource = typeof PostSource.Type;
+
+/** Backward-compatible source field: rows stored before external syncing decode as `"peal"`. */
+export const PostSourceAddedLater = PostSource.pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed("peal" as const)),
+);
+
 /**
  * A post's metrics on its platform at one moment. Likes are Mastodon's
  * favourites and Bluesky's likes, shares its boosts and reposts, comments

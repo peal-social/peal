@@ -59,6 +59,7 @@ export const trackLive = Effect.fn("Analytics.trackLive")(function* (target: Liv
         platformPostId: target.platformPostId,
         permalink: target.permalink,
         publishedAt: target.publishedAt,
+        source: "peal",
       },
       { commandId: `track:${target.targetId}` },
     )

@@ -4,17 +4,19 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { PostSourceAddedLater } from "../Metrics.ts";
 import { Platform } from "../Platform.ts";
 
 /** Where a post lives and when it went live: what tracking it needs, ids only. */
 export const Live = {
-  postId: PostId,
+  postId: Schema.NullOr(PostId),
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
   platform: Platform,
   platformPostId: Schema.NonEmptyString,
   permalink: Schema.NullOr(Schema.String),
   publishedAt: Schema.DateTimeUtc,
+  source: PostSourceAddedLater,
 };
 
 /** Peal tracks a post that went live: refreshed first at `next`, its social account's first slot. */

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import MediaOrphanSweepLive from "../Media/OrphanSweepCron.ts";
 import AdsPurgeLive from "./Crons/AdsPurge.ts";
 import AdsSweepLive from "./Crons/AdsSweep.ts";
+import AnalyticsExternalSyncLive from "./Crons/AnalyticsExternalSync.ts";
 import AnalyticsPurgeLive from "./Crons/AnalyticsPurge.ts";
 import InboxCommentsSweepLive from "./Crons/InboxCommentsSweep.ts";
 import InboxMessagesSweepLive from "./Crons/InboxMessagesSweep.ts";
@@ -25,6 +26,7 @@ export const crons = [
   InboxMessagesSweepLive,
   InboxRetentionLive,
   AnalyticsPurgeLive,
+  AnalyticsExternalSyncLive,
   AdsSweepLive,
   AdsPurgeLive,
   SignInsPurgeLive,

@@ -38,6 +38,7 @@ export const PostLedgerLive = PostLedger.toLayer(
                 platformPostId: event.platformPostId,
                 permalink: event.permalink,
                 publishedAt: event.publishedAt,
+                source: event.source,
               });
               break;
             case "PostUntracked":

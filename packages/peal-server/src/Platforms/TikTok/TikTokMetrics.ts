@@ -1,9 +1,10 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Count } from "peal-domain-analytics/Metrics";
 import { PutOff, Unreadable } from "peal-domain-analytics/Reader.external";
-import type { MetricsAdapter } from "../../Analytics/MetricsAdapters.ts";
+import type { ExternalPlatformPost, MetricsAdapter } from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
@@ -36,6 +37,8 @@ const Videos = tiktokAnswer(
   Schema.Struct({
     videos: Schema.Struct({
       id: Schema.String,
+      create_time: Schema.optionalKey(Schema.Number),
+      share_url: Schema.optionalKey(Schema.String),
       like_count: Schema.optionalKey(Count),
       comment_count: Schema.optionalKey(Count),
       share_count: Schema.optionalKey(Count),
@@ -136,6 +139,49 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
             },
             days: [],
           };
+        }),
+      listPosts: ({ secret, scopes, limit }) =>
+        Effect.gen(function* () {
+          if (!scopes.includes(videoListScope)) return yield* Unreadable.make({ reason: "paused" });
+          const answer = yield* postJson(
+            http,
+            settings,
+            secret,
+            "/v2/video/list/",
+            { max_count: Math.min(limit, 20) },
+            {
+              query: {
+                fields: "id,create_time,share_url,like_count,comment_count,share_count,view_count",
+              },
+            },
+          ).pipe(Effect.mapError(() => PutOff.make()));
+          if (!isOk(answer)) return yield* refusedRead(answer);
+          const read = bodyAs(Videos)(answer);
+          if (Option.isNone(read)) return yield* PutOff.make();
+          return (read.value.data?.videos ?? []).flatMap(
+            (video): ReadonlyArray<ExternalPlatformPost> => {
+              if (!videoId.test(video.id) || video.create_time === undefined) return [];
+              const views = video.view_count ?? null;
+              return [
+                {
+                  platformPostId: video.id,
+                  permalink: video.share_url ?? null,
+                  publishedAt: DateTime.makeUnsafe(video.create_time * 1000),
+                  metrics: {
+                    likes: video.like_count ?? 0,
+                    comments: video.comment_count ?? 0,
+                    shares: video.share_count ?? 0,
+                    quotes: null,
+                    impressions: views,
+                    clicks: null,
+                    reach: null,
+                    saves: null,
+                    views,
+                  },
+                },
+              ];
+            },
+          );
         }),
     };
     return reader;

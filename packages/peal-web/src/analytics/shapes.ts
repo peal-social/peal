@@ -104,7 +104,7 @@ export interface TopPost {
   readonly engagement: number;
   readonly metrics: PostMetrics;
   readonly permalink: string | null;
-  readonly postId: string;
+  readonly postId: string | null;
   readonly publishedAt: DateTime.Utc;
   readonly targetId: string;
 }

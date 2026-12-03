@@ -2,17 +2,19 @@ import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { PostSourceAddedLater } from "../Metrics.ts";
 import { Platform } from "../Platform.ts";
 import { UntrackReason } from "./UntrackPost.command.ts";
 
 const held = {
   workspaceId: WorkspaceId,
-  postId: PostId,
+  postId: Schema.NullOr(PostId),
   socialAccountId: SocialAccountId,
   platform: Platform,
   platformPostId: Schema.String,
   permalink: Schema.NullOr(Schema.String),
   publishedAt: Schema.DateTimeUtc,
+  source: PostSourceAddedLater,
   // When its metrics were last counted: the due time of that turn.
   refreshedAt: Schema.NullOr(Schema.DateTimeUtc),
 };
@@ -73,5 +75,6 @@ export const fieldsOf = (s: Tracked | Untracked) => ({
   platformPostId: s.platformPostId,
   permalink: s.permalink,
   publishedAt: s.publishedAt,
+  source: s.source,
   refreshedAt: s.refreshedAt,
 });

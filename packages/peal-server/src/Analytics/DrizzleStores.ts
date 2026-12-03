@@ -7,7 +7,11 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import type { SocialAccountMetrics, PostMetrics } from "peal-domain-analytics/Metrics";
+import {
+  type PostMetrics,
+  PostSource,
+  type SocialAccountMetrics,
+} from "peal-domain-analytics/Metrics";
 import { Platform } from "peal-domain-analytics/Platform";
 import { capDays, keptForDays } from "peal-domain-analytics/Retention";
 import {
@@ -25,7 +29,7 @@ import {
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
 import { ReadClaims } from "./ReadClaims.ts";
 import { days, erasedWorkspaces, posts, reads, snapshots, socialAccounts } from "./schema.ts";
@@ -35,10 +39,14 @@ const decodeDay = Schema.decodeUnknownEffect(DayRow);
 const decodeDayRow = Schema.decodeUnknownEffect(SocialAccountDayRow);
 const decodeAccountId = (value: unknown) =>
   Schema.decodeUnknownEffect(SocialAccountId)(value).pipe(Effect.orDie);
+const decodeWorkspaceId = (value: unknown) =>
+  Schema.decodeUnknownEffect(WorkspaceId)(value).pipe(Effect.orDie);
 const decodeTargetId = (value: unknown) =>
   Schema.decodeUnknownEffect(PostTargetId)(value).pipe(Effect.orDie);
 const decodePlatform = (value: unknown) =>
   Schema.decodeUnknownEffect(Platform)(value).pipe(Effect.orDie);
+const decodeSource = (value: unknown) =>
+  Schema.decodeUnknownEffect(PostSource)(value).pipe(Effect.orDie);
 
 const dayMillis = 24 * 60 * 60_000;
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
@@ -97,6 +105,7 @@ const postRowOf = (row: PostSelect) =>
     platformPostId: row.platformPostId,
     permalink: row.permalink,
     publishedAt: utcOf(row.publishedAt),
+    source: row.source,
     untracked: row.untracked,
     refreshedAt: row.refreshedAt === null ? null : utcOf(row.refreshedAt),
     latest: metricsOf(row),
@@ -207,9 +216,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
       return Snapshots.of({
         putPost: (row) =>
           execute(sql`
-            INSERT INTO ${posts} (target_id, post_id, workspace_id, social_account_id, platform, platform_post_id, permalink, published_at)
+            INSERT INTO ${posts} (target_id, post_id, workspace_id, social_account_id, platform, platform_post_id, permalink, published_at, source)
             SELECT ${row.targetId}, ${row.postId}, ${row.workspaceId}, ${row.socialAccountId}, ${row.platform},
-                   ${row.platformPostId}, ${row.permalink}, ${toDate(row.publishedAt)}::timestamptz
+                   ${row.platformPostId}, ${row.permalink}, ${toDate(row.publishedAt)}::timestamptz, ${row.source ?? "peal"}
             WHERE ${notErased(row.workspaceId)}
             ON CONFLICT (target_id) DO NOTHING`).pipe(Effect.asVoid),
         untrackPost: (targetId, reason) =>
@@ -411,6 +420,34 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               Effect.forEach(rows, (row) => decodeAccountId(row.socialAccountId)),
             ),
           ),
+        activeSocialAccounts: (workspaceId) =>
+          run(
+            db
+              .select({
+                socialAccountId: socialAccounts.socialAccountId,
+                workspaceId: socialAccounts.workspaceId,
+                platform: socialAccounts.platform,
+              })
+              .from(socialAccounts)
+              .where(
+                workspaceId === undefined
+                  ? eq(socialAccounts.left, false)
+                  : and(
+                      eq(socialAccounts.workspaceId, workspaceId),
+                      eq(socialAccounts.left, false),
+                    ),
+              ),
+          ).pipe(
+            Effect.flatMap((rows) =>
+              Effect.forEach(rows, (row) =>
+                Effect.all({
+                  socialAccountId: decodeAccountId(row.socialAccountId),
+                  workspaceId: decodeWorkspaceId(row.workspaceId),
+                  platform: decodePlatform(row.platform),
+                }),
+              ),
+            ),
+          ),
         post: (workspaceId, targetId) =>
           Effect.gen(function* () {
             const rows = yield* run(
@@ -471,6 +508,27 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             }
             return Option.some({ ...kept, snapshots: taken });
           }),
+        findByPlatformPost: (socialAccountId, platformPostId) =>
+          run(
+            db
+              .select({ targetId: posts.targetId, source: posts.source })
+              .from(posts)
+              .where(
+                and(
+                  eq(posts.socialAccountId, socialAccountId),
+                  eq(posts.platformPostId, platformPostId),
+                ),
+              )
+              .limit(1),
+          ).pipe(
+            Effect.flatMap((rows) => {
+              const found = rows[0];
+              if (found === undefined) return Effect.succeedNone;
+              return Effect.all([decodeTargetId(found.targetId), decodeSource(found.source)]).pipe(
+                Effect.map(([targetId, source]) => Option.some({ targetId, source })),
+              );
+            }),
+          ),
         likesOf: (socialAccountId, platformPostId) =>
           run(
             db
