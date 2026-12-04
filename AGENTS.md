@@ -150,6 +150,9 @@ Environments: `dev` (local), `sandbox` (pre-production), `production`. See
 [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md) and each stack's guide.
 
 - Change servers **only through stack code**, with a `plan` before every `deploy`. SSH is read-only.
+- **Observability (`peal-obs`):** Follow [`.agents/skills/peal-obs/SKILL.md`](.agents/skills/peal-obs/SKILL.md)
+  (also linked at `.claude/skills/peal-obs`) whenever touching telemetry, HTTP routes/probes, crons,
+  domain/platform/AI metrics, Axiom monitors/dashboards, PostHog EU source maps, or live deploys.
 - Secrets live in Alchemy's encrypted state (backed up in Proton Pass) or enter deploys from Proton
   Pass via Varlock. Never print secrets, write them to files, or send them to GitHub/other systems.
 - Resizing a server or adding any paid resource requires explicit owner approval.

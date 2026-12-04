@@ -24,9 +24,11 @@ __pycache__/
 .e2e/
 .cache/
 # Claude Code's local state and worktrees; its shared settings (Trail-code's
-# SessionStart hook) are committed
+# SessionStart hook) and workspace skill symlinks are committed
 /.claude/*
 !/.claude/settings.json
+!/.claude/skills/
+!/.claude/skills/**
 *.log
 .idea/
 # Exclude vendored subtrees from editor search/auto-imports in shared settings
