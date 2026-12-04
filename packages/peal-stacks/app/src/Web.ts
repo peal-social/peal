@@ -1,6 +1,9 @@
 import * as Docker from "@alchemy.run/docker";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Swarm } from "peal-server/Docker/Engine";
@@ -49,8 +52,29 @@ export const Web = Effect.gen(function* () {
   const network = yield* EdgeNetwork(edgeOrigins.web.network);
   const exportsTelemetry = yield* CollectorRuns;
   const telemetry = exportsTelemetry ? yield* TelemetryNetwork : undefined;
-  const image = yield* RepositoryImage("WebImage", "web");
   const release = yield* releaseOf;
+  const posthogProjectId = yield* Config.option(Config.String("PEAL_POSTHOG_PROJECT_ID")).pipe(
+    Effect.orDie,
+  );
+  const posthogCliKey = yield* Config.option(Config.Redacted("POSTHOG_CLI_API_KEY")).pipe(
+    Effect.orDie,
+  );
+  const projectId = Option.isSome(posthogProjectId) ? posthogProjectId.value.trim() : "";
+  const hasCliKey =
+    Option.isSome(posthogCliKey) && Redacted.value(posthogCliKey.value).trim() !== "";
+  const uploadsSourceMaps = projectId !== "" && hasCliKey;
+  const image = yield* RepositoryImage(
+    "WebImage",
+    "web",
+    uploadsSourceMaps
+      ? {
+          POSTHOG_CLI_HOST: "https://eu.i.posthog.com",
+          POSTHOG_CLI_PROJECT_ID: projectId,
+        }
+      : {},
+    uploadsSourceMaps ? { OTEL_SERVICE_VERSION: release } : {},
+    uploadsSourceMaps ? ["--secret", "id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY"] : undefined,
+  );
   return yield* Docker.Service("Web", {
     context: swarm,
     image: image.imageRef,

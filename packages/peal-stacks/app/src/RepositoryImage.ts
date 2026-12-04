@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import * as Output from "alchemy/Output";
+import type { Input } from "alchemy/Input";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -140,9 +140,11 @@ export const RepositoryImage = (
   id: string,
   name: string,
   args: Readonly<Record<string, string>> = {},
-  // Arguments known only once the deploy runs (another stack's outputs):
-  // given to the build, outside the tag.
-  lateArgs: Readonly<Record<string, Output.Output<string>>> = {},
+  // Arguments known only once the deploy runs (another stack's outputs, or
+  // per-deploy release labels): given to the build, outside the tag.
+  lateArgs: Readonly<Record<string, Input<string>>> = {},
+  // Extra `docker build` options (for instance BuildKit `--secret` mounts).
+  options?: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
     const sources = yield* imageSources(name);
@@ -160,6 +162,7 @@ export const RepositoryImage = (
         context: repositoryRoot,
         dockerfile: `${repositoryRoot}packages/peal-docker/${name}.Dockerfile`,
         args: { ...args, ...lateArgs },
+        ...(options === undefined ? {} : { options }),
       },
     });
   });
