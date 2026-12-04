@@ -13,6 +13,7 @@ import { Stopping } from "./Automation/Stopping.decision.ts";
 import { RuleTelling, RuleTellingLive } from "./Automation/Telling.policy.ts";
 import { Triggering, TriggeringLive } from "./Automation/Triggering.policy.ts";
 import { Comment } from "./Comment/Comment.aggregate.ts";
+import { CommentPin, CommentPinLive } from "./Comment/CommentPin.policy.ts";
 import { CommentReaction, CommentReactionLive } from "./Comment/CommentReaction.policy.ts";
 import { Comments, CommentsLive } from "./Comment/Comments.query.ts";
 import { Delivery, DeliveryLive } from "./Comment/Delivery.saga.ts";
@@ -157,6 +158,7 @@ export class Inbox extends Domain.Model(
       Enlisting,
       Moderation,
       CommentReaction,
+      CommentPin,
       PostReaction,
       Withdrawal,
     ],
@@ -260,6 +262,7 @@ export const InboxHandlers = Layer.mergeAll(
   MessageDeliveryLive,
   ModerationLive,
   CommentReactionLive,
+  CommentPinLive,
   PostReactionLive,
   WithdrawalLive,
   AutomationsLive,

@@ -15,6 +15,8 @@ import {
   ModerationPending,
   ModerationUnavailable,
   NotUnconfirmed,
+  PinPending,
+  PinUnavailable,
   PrivateReplyExists,
   PrivateReplyNotPossible,
   PrivateReplyUnavailable,
@@ -214,6 +216,8 @@ const commentItemFields = {
   isHidden: Schema.Boolean,
   /** Whether the connected social account currently likes this comment. */
   isLiked: Schema.Boolean,
+  /** Whether the comment is currently pinned to the top of the post (TikTok Business). */
+  isPinned: Schema.Boolean,
   /** Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise. */
   moderationStatus: Schema.NullOr(YouTubeModerationStatusSchema).annotateKey({
     description:
@@ -227,6 +231,8 @@ const commentItemFields = {
   canDelete: Schema.Boolean,
   /** Whether the connected account can currently like or unlike this comment. */
   canLike: Schema.Boolean,
+  /** Whether the connected account can currently pin or unpin this top-level comment (TikTok Business). */
+  canPin: Schema.Boolean,
   /** Whether the connected account can currently send a one-time private reply to this comment's author. */
   canPrivateReply: Schema.Boolean,
   /** Public replies initiated through Peal for this comment. */
@@ -391,6 +397,27 @@ export const PostReactionResultSchema = Schema.Struct({
 }).annotate({
   identifier: "PostReactionResult",
   description: "Result of liking or unliking a post.",
+});
+
+export const PinActionSchema = Schema.Literals(["pin", "unpin"]).annotate({
+  identifier: "PinAction",
+  description: "Pin action requested on a comment: `pin` or `unpin`.",
+});
+
+export const CommentPinResultSchema = Schema.Struct({
+  /** The URL-safe comment identifier. */
+  commentId: Schema.String,
+  /** The thread identifier. */
+  threadId: Schema.String,
+  action: PinActionSchema.annotateKey({
+    description: "The pin action applied or requested.",
+  }),
+  status: CommentModerationStatusSchema.annotateKey({
+    description: "Whether the pin request is pending, done, or failed.",
+  }),
+}).annotate({
+  identifier: "CommentPinResult",
+  description: "Result of pinning or unpinning a comment.",
 });
 
 export const CreatePrivateReplySchema = Schema.Struct({
@@ -698,6 +725,52 @@ export class CommentsGroup extends HttpApiGroup.make("comments")
         summary: "Unlike a comment",
         description:
           "Removes the connected social account's like from a comment. Idempotent if not liked. Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("pin", "/:postId/:commentId/pin", {
+      headers: commandHeaders,
+      params: commentParams,
+      query: postScopeQuery,
+      success: CommentPinResultSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        CommentNotFound,
+        CommentGone,
+        PinUnavailable,
+        PinPending,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Pin a comment",
+        description:
+          "Pins a top-level comment to the top of a post on TikTok Business. Idempotent if already pinned. Returns `pin_unavailable` (409) on platforms without a pin API. Needs `inbox:reply`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("unpin", "/:postId/:commentId/pin", {
+      headers: commandHeaders,
+      params: commentParams,
+      query: postScopeQuery,
+      success: CommentPinResultSchema,
+      error: [
+        ...workspaceErrors,
+        ThreadNotFound,
+        CommentNotFound,
+        CommentGone,
+        PinUnavailable,
+        PinPending,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Unpin a comment",
+        description:
+          "Unpins a previously pinned comment on TikTok Business. Idempotent if not pinned. Needs `inbox:reply`.",
       }),
     ),
   )

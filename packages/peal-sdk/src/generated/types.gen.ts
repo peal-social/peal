@@ -451,6 +451,7 @@ export type Comment = {
     archived: boolean;
     isHidden: boolean;
     isLiked: boolean;
+    isPinned: boolean;
     /**
      * Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise.
      */
@@ -459,6 +460,7 @@ export type Comment = {
     canHide: boolean;
     canDelete: boolean;
     canLike: boolean;
+    canPin: boolean;
     canPrivateReply: boolean;
     outgoingReplies: Array<OutgoingReply>;
     replies: Array<CommentReply>;
@@ -482,6 +484,7 @@ export type CommentReply = {
     archived: boolean;
     isHidden: boolean;
     isLiked: boolean;
+    isPinned: boolean;
     /**
      * Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise.
      */
@@ -490,6 +493,7 @@ export type CommentReply = {
     canHide: boolean;
     canDelete: boolean;
     canLike: boolean;
+    canPin: boolean;
     canPrivateReply: boolean;
     outgoingReplies: Array<OutgoingReply>;
 };
@@ -695,6 +699,37 @@ export type SetCommentModerationStatus = {
     socialAccountId?: string;
     platformPostId?: string;
 };
+
+export type PinPendingEncoded = {
+    _tag: 'PinPending';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    action?: string;
+};
+
+export type PinUnavailableEncoded = {
+    _tag: 'PinUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    standing?: 'available' | 'reconnect' | 'unsupported';
+};
+
+/**
+ * Result of pinning or unpinning a comment.
+ */
+export type CommentPinResult = {
+    commentId: string;
+    threadId: string;
+    action: PinAction & unknown;
+    status: CommentModerationStatus & unknown;
+};
+
+/**
+ * Pin action requested on a comment: `pin` or `unpin`.
+ */
+export type PinAction = 'pin' | 'unpin';
 
 /**
  * Result of liking or unliking a comment.
@@ -10048,6 +10083,152 @@ export type CommentsLikeResponses = {
 };
 
 export type CommentsLikeResponse = CommentsLikeResponses[keyof CommentsLikeResponses];
+
+export type CommentsUnpinData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: {
+        /**
+         * Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.
+         */
+        socialAccountId?: string;
+        /**
+         * Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).
+         */
+        platformPostId?: string;
+    };
+    url: '/api/v1/inbox/comments/{postId}/{commentId}/pin';
+};
+
+export type CommentsUnpinErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: CommentGoneEncoded | PinUnavailableEncoded | PinPendingEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsUnpinError = CommentsUnpinErrors[keyof CommentsUnpinErrors];
+
+export type CommentsUnpinResponses = {
+    /**
+     * Result of pinning or unpinning a comment.
+     */
+    200: CommentPinResult;
+};
+
+export type CommentsUnpinResponse = CommentsUnpinResponses[keyof CommentsUnpinResponses];
+
+export type CommentsPinData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body.
+         */
+        postId: string;
+        /**
+         * The URL-safe comment id (`id` from list post comments) or platform comment id.
+         */
+        commentId: string;
+    };
+    query?: {
+        /**
+         * Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal.
+         */
+        socialAccountId?: string;
+        /**
+         * Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs).
+         */
+        platformPostId?: string;
+    };
+    url: '/api/v1/inbox/comments/{postId}/{commentId}/pin';
+};
+
+export type CommentsPinErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ThreadNotFoundEncoded | CommentNotFoundEncoded;
+    /**
+     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: CommentGoneEncoded | PinUnavailableEncoded | PinPendingEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentsPinError = CommentsPinErrors[keyof CommentsPinErrors];
+
+export type CommentsPinResponses = {
+    /**
+     * Result of pinning or unpinning a comment.
+     */
+    200: CommentPinResult;
+};
+
+export type CommentsPinResponse = CommentsPinResponses[keyof CommentsPinResponses];
 
 export type CommentsSetModerationStatusData = {
     body: SetCommentModerationStatus;

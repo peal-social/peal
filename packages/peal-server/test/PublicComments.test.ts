@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
@@ -27,6 +28,7 @@ import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { ConnectionTokens } from "../src/Ads/ConnectionTokens.ts";
 import { FakeNetwork } from "../src/Ads/FakeNetwork.ts";
 import { servePeal } from "../src/Http.ts";
+import { AccountDirectory } from "../src/Inbox/AccountDirectory.ts";
 import { FakeInbox, plantComments } from "../src/Inbox/FakeInbox.ts";
 import { sweepComments } from "../src/Inbox/Sweeps.ts";
 import { pealInMemory } from "../src/PealLive.ts";
@@ -856,6 +858,157 @@ describe("the public comments API (/api/v1/inbox/comments)", () => {
         );
         assert.strictEqual(delOwn.status, 200, JSON.stringify(delOwn.body));
         assert.strictEqual(delOwn.body.action, "delete");
+      }).pipe(Effect.provide(served())),
+    60_000,
+  );
+
+  it.live(
+    "pins/unpins TikTok Business comments, rejects pin on other platforms, and ingests signed TikTok comment webhooks",
+    () =>
+      Effect.gen(function* () {
+        const ttWs = WorkspaceId.make("ws-public-comments-tiktok");
+        const ownerSession = yield* openWorkspace(ttWs);
+        const ownerHeaders = browser(ownerSession, ttWs);
+        const fullKey = yield* keyOf(ownerSession, ttWs, ["inbox:read", "inbox:reply"]);
+
+        const ttAccount = yield* connectAccount(ttWs, "tiktok", "tt-biz-1", ownerHeaders);
+        const fbAccount = yield* connectAccount(ttWs, "facebook", "fb-nopin", ownerHeaders);
+
+        const fake = yield* FakeInbox;
+        const now = yield* DateTime.now;
+        const ttVideoId = "tt-video-555";
+        const fbPostId = "fb-nopin-post-1";
+
+        yield* fake.change(
+          plantComments(ttVideoId, [
+            {
+              platformCommentId: "tt-top-1",
+              parentId: null,
+              author: { platformId: "tt-u1", handle: "@ttfan", displayName: "TT Fan" },
+              fromSocialAccount: false,
+              text: "Pin me please!",
+              permalink: null,
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(5)),
+            },
+            {
+              platformCommentId: "tt-rep-1",
+              parentId: "tt-top-1",
+              author: { platformId: "tt-u2", handle: "@ttfan2", displayName: "TT Fan 2" },
+              fromSocialAccount: false,
+              text: "Nested reply",
+              permalink: null,
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(2)),
+            },
+          ]),
+        );
+        yield* fake.change(
+          plantComments(fbPostId, [
+            {
+              platformCommentId: "fb-np-1",
+              parentId: null,
+              author: { platformId: "fb-u1", handle: "fb-u1", displayName: "FB User" },
+              fromSocialAccount: false,
+              text: "Cannot pin on FB",
+              permalink: null,
+              writtenAt: DateTime.subtractDuration(now, Duration.minutes(5)),
+            },
+          ]),
+        );
+
+        const directory = yield* AccountDirectory;
+        yield* directory.remember("tiktok", "platform-account-tt-biz-1", ttAccount);
+
+        // 1. Unsigned TikTok webhook is rejected with 401.
+        const webhookBody = JSON.stringify({
+          event: "comment.update",
+          business_id: "platform-account-tt-biz-1",
+          create_time: Math.floor(DateTime.toEpochMillis(now) / 1000),
+          content: JSON.stringify({ video_id: ttVideoId, comment_id: "tt-top-1" }),
+        });
+        const unsignedWebhook = yield* call(
+          HttpClientRequest.post("/api/platform-events/tiktok").pipe(
+            HttpClientRequest.bodyText(webhookBody, "application/json"),
+          ),
+          {},
+        );
+        assert.strictEqual(unsignedWebhook.status, 401);
+
+        // 2. Signed TikTok webhook attaches and refreshes the TikTok video thread on demand.
+        const ts = Math.floor(DateTime.toEpochMillis(now) / 1000);
+        const sig = createHmac("sha256", "synthetic-tiktok-webhook-secret")
+          .update(`${ts}.${webhookBody}`)
+          .digest("hex");
+        const signedWebhook = yield* call(
+          HttpClientRequest.post("/api/platform-events/tiktok").pipe(
+            HttpClientRequest.bodyText(webhookBody, "application/json"),
+          ),
+          { "tiktok-signature": `t=${ts},s=${sig}` },
+        );
+        assert.strictEqual(signedWebhook.status, 200);
+
+        // Thread is now listed automatically without any explicit attach call!
+        const listed = yield* eventually(
+          call(
+            HttpClientRequest.get(
+              `/api/v1/inbox/comments?platform=tiktok&socialAccountId=${ttAccount}`,
+            ),
+            fullKey,
+          ),
+          (res) => res.status === 200 && res.body.items.length === 1,
+        );
+        assert.strictEqual(listed.status, 200, JSON.stringify(listed.body));
+        assert.strictEqual(listed.body.items.length, 1);
+        const ttThreadId = listed.body.items[0].id;
+
+        // Inspect capabilities: top-level canPin=true, nested reply canPin=false.
+        const ttGet = yield* call(
+          HttpClientRequest.get(`/api/v1/inbox/comments/${ttThreadId}`),
+          fullKey,
+        );
+        assert.strictEqual(ttGet.status, 200, JSON.stringify(ttGet.body));
+        const topComment = ttGet.body.items[0];
+        assert.strictEqual(topComment.canPin, true);
+        assert.strictEqual(topComment.isPinned, false);
+        assert.strictEqual(topComment.replies[0].canPin, false);
+
+        // 3. Pin & unpin the TikTok top-level comment.
+        const pinRes = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/comments/${ttThreadId}/${topComment.id}/pin`),
+          { ...fullKey, "idempotency-key": "pin-tt-1" },
+        );
+        assert.strictEqual(pinRes.status, 200, JSON.stringify(pinRes.body));
+        assert.strictEqual(pinRes.body.action, "pin");
+        yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/inbox/comments/${ttThreadId}`), fullKey),
+          (res) => res.body.items[0]?.isPinned === true,
+        );
+
+        const unpinRes = yield* call(
+          HttpClientRequest.delete(`/api/v1/inbox/comments/${ttThreadId}/${topComment.id}/pin`),
+          fullKey,
+        );
+        assert.strictEqual(unpinRes.status, 200, JSON.stringify(unpinRes.body));
+        assert.strictEqual(unpinRes.body.action, "unpin");
+        yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/inbox/comments/${ttThreadId}`), fullKey),
+          (res) => res.body.items[0]?.isPinned === false,
+        );
+
+        // 4. Pinning on Facebook returns 409 pin_unavailable.
+        const fbGet = yield* call(
+          HttpClientRequest.get(`/api/v1/inbox/comments/${fbPostId}?socialAccountId=${fbAccount}`),
+          fullKey,
+        );
+        assert.strictEqual(fbGet.status, 200);
+        assert.strictEqual(fbGet.body.items[0].canPin, false);
+        const fbPin = yield* call(
+          HttpClientRequest.post(
+            `/api/v1/inbox/comments/${fbGet.body.thread.id}/${fbGet.body.items[0].id}/pin`,
+          ),
+          fullKey,
+        );
+        assert.strictEqual(fbPin.status, 409, JSON.stringify(fbPin.body));
+        assert.strictEqual(fbPin.body.code, "pin_unavailable");
       }).pipe(Effect.provide(served())),
     60_000,
   );

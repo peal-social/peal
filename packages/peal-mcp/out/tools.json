@@ -33403,6 +33403,153 @@
     }
   },
   {
+    "name": "inbox_PinComment_send",
+    "description": "Pins or unpins a comment on platforms that support pinning (TikTok Business). Needs inbox:reply.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "commandId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "commentId": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "pin",
+                "unpin"
+              ]
+            }
+          },
+          "required": [
+            "commentId",
+            "action"
+          ],
+          "additionalProperties": true
+        },
+        "consistency": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "strong",
+                "eventual"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "reply": {
+          "type": "null"
+        },
+        "stream": {
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stream": {
+                "type": "string"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "sig": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "stream",
+              "version"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "sig": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "reply",
+        "stream",
+        "version",
+        "commits"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
     "name": "inbox_ArchiveReview_send",
     "description": "Sets a review aside: it needs no answer. Needs inbox:reply.",
     "annotations": {
@@ -34521,6 +34668,101 @@
                       "enum": [
                         "like",
                         "unlike"
+                      ]
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Pending"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "_tag"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Done"
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "_tag",
+                            "at"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Failed"
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "socialAccountUnavailable",
+                                "reconnectNeeded",
+                                "rateLimited",
+                                "platformUnavailable",
+                                "commentGone",
+                                "reviewGone",
+                                "refused",
+                                "tooLong",
+                                "notSent",
+                                "limitReached",
+                                "stranded",
+                                "messagesOff",
+                                "windowClosed",
+                                "conversationGone",
+                                "alreadyAnswered"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "_tag",
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": true
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "status"
+                  ],
+                  "additionalProperties": true
+                },
+                "pin": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "pin",
+                        "unpin"
                       ]
                     },
                     "status": {
@@ -37785,6 +38027,14 @@
           ]
         },
         "likePost": {
+          "type": "string",
+          "enum": [
+            "available",
+            "reconnect",
+            "unsupported"
+          ]
+        },
+        "pin": {
           "type": "string",
           "enum": [
             "available",

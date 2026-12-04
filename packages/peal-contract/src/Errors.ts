@@ -1075,3 +1075,25 @@ export class ReactionPending extends Schema.TaggedError<ReactionPending>()(
     description: "Another like or unlike action on this target is already in progress.",
   },
 ) {}
+
+export class PinUnavailable extends Schema.TaggedError<PinUnavailable>()(
+  "PinUnavailable",
+  {
+    ...errorEnvelope,
+    standing: Schema.optionalKey(Schema.Literals(["available", "reconnect", "unsupported"])),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning).",
+  },
+) {}
+
+export class PinPending extends Schema.TaggedError<PinPending>()(
+  "PinPending",
+  { ...errorEnvelope, action: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "Another pin or unpin action on this comment is already in progress.",
+  },
+) {}

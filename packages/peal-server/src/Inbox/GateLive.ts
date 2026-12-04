@@ -13,6 +13,7 @@ import {
   likeCommentAllowed,
   likePostAllowed,
   moderationAllowed,
+  pinAllowed,
   Platform as InboxPlatform,
 } from "peal-domain-inbox/Platform";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
@@ -190,9 +191,11 @@ export const GateLive = Gate.toLayer(
             if (on._tag !== "On" || on.workspaceId !== workspaceId)
               return yield* refused("messagesOff");
           }
+          const threadRow = yield* threads.get(fact.threadId);
           return yield* run({
             secret,
             platformCommentId: fact.platformCommentId,
+            ...(Option.isSome(threadRow) ? { platformPostId: threadRow.value.platformPostId } : {}),
             text: item?.text ?? "",
             idempotencyKey: args.replyId,
             startedAt: args.startedAt,
@@ -345,9 +348,13 @@ export const GateLive = Gate.toLayer(
               if (!moderationAllowed(platform, args.action, fact.fromSocialAccount)) {
                 return yield* refused("platformUnavailable");
               }
+              const threadRow = yield* threads.get(fact.threadId);
               yield* adapter.moderate({
                 secret,
                 platformCommentId: fact.platformCommentId,
+                ...(Option.isSome(threadRow)
+                  ? { platformPostId: threadRow.value.platformPostId }
+                  : {}),
                 action: args.action,
               });
               return {};
@@ -384,6 +391,28 @@ export const GateLive = Gate.toLayer(
               yield* adapter.likePost({
                 secret,
                 platformPostId: row.value.platformPostId,
+                action: args.action,
+              });
+              return {};
+            }),
+          ),
+        ),
+      pinComment: (args) =>
+        asGate(
+          inbox.through(args.socialAccountId, ({ adapter, secret, platform }) =>
+            Effect.gen(function* () {
+              if (adapter.pinComment === undefined || !pinAllowed(platform)) {
+                return yield* refused("platformUnavailable");
+              }
+              const [fact] = yield* comments.facts([args.commentId]);
+              if (fact === undefined) return yield* refused("commentGone");
+              const threadRow = yield* threads.get(fact.threadId);
+              yield* adapter.pinComment({
+                secret,
+                platformCommentId: fact.platformCommentId,
+                ...(Option.isSome(threadRow)
+                  ? { platformPostId: threadRow.value.platformPostId }
+                  : {}),
                 action: args.action,
               });
               return {};

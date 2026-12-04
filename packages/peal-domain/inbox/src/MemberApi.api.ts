@@ -37,6 +37,7 @@ export class MemberApi extends Domain.Api(
       "ModerateComment",
       "ReactToComment",
       "ReactToPost",
+      "PinComment",
       "ArchiveReview",
       "OpenReview",
       "WithdrawReviewReply",

@@ -8,6 +8,7 @@ import { mastodonInboxEntry } from "../Platforms/Mastodon/MastodonInbox.ts";
 import type { MediaFiles } from "../Platforms/MediaFiles.ts";
 import { metaInboxEntry } from "../Platforms/Meta/MetaInboxEntry.ts";
 import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
+import { tiktokInboxEntry } from "../Platforms/TikTok/TikTokInbox.ts";
 import { xInboxEntry } from "../Platforms/X/XInbox.ts";
 import { type InboxAdapter, InboxPlatforms } from "./InboxPlatforms.ts";
 
@@ -34,6 +35,8 @@ export const RealInboxPlatforms: Layer.Layer<InboxPlatforms, never, PlatformHttp
       Object.assign(adapters, yield* xInboxEntry, yield* linkedinInboxEntry);
       // YouTube's comments and Google Business Profile's reviews, where their Google clients are set.
       Object.assign(adapters, yield* googleInbox);
+      // TikTok Business comments, where the TikTok app is set.
+      Object.assign(adapters, yield* tiktokInboxEntry);
       return InboxPlatforms.of({ of: (platform) => adapters[platform] });
     }),
   );

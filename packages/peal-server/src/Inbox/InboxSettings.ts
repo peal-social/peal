@@ -40,6 +40,10 @@ export class InboxSettings extends Context.Service<
       /** Instagram Login's app secret (`INSTAGRAM_APP_SECRET`), which may sign Instagram's events too. */
       readonly instagramSecret?: Redacted.Redacted<string> | null;
     } | null;
+    /** TikTok webhook signing secret (`TIKTOK_WEBHOOK_SECRET`, or fallback `TIKTOK_CLIENT_SECRET`). */
+    readonly tiktok?: {
+      readonly webhookSecret: Redacted.Redacted<string>;
+    } | null;
     /** Whether the server holds Meta's Human Agent feature (`PEAL_META_HUMAN_AGENT`): a person's late answer, in person, may go out tagged. */
     readonly humanAgent?: boolean;
   }
@@ -86,6 +90,9 @@ export const InboxSettingsLive = Layer.effect(
     const appSecret = yield* Config.option(Config.Redacted("META_APP_SECRET"));
     const verifyToken = yield* Config.option(Config.Redacted("META_WEBHOOK_VERIFY_TOKEN"));
     const instagramSecret = yield* Config.option(Config.Redacted("INSTAGRAM_APP_SECRET"));
+    const tiktokWebhookSecret = yield* Config.option(Config.Redacted("TIKTOK_WEBHOOK_SECRET"));
+    const tiktokClientSecret = yield* Config.option(Config.Redacted("TIKTOK_CLIENT_SECRET"));
+    const tiktokSecret = Option.orElse(tiktokWebhookSecret, () => tiktokClientSecret);
     return InboxSettings.of({
       platforms,
       messages,
@@ -99,6 +106,7 @@ export const InboxSettingsLive = Layer.effect(
               instagramSecret: Option.getOrNull(instagramSecret),
             }
           : null,
+      tiktok: Option.isSome(tiktokSecret) ? { webhookSecret: tiktokSecret.value } : null,
     });
   }),
 ).pipe(Layer.orDie);
@@ -119,6 +127,9 @@ export const inboxSettingsFor = (
       meta: {
         appSecret: Redacted.make("synthetic-meta-app-secret"),
         verifyToken: Redacted.make("synthetic-verify-token"),
+      },
+      tiktok: {
+        webhookSecret: Redacted.make("synthetic-tiktok-webhook-secret"),
       },
     }),
   );

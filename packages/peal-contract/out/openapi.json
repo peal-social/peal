@@ -15827,6 +15827,340 @@
         "summary": "Unlike a comment"
       }
     },
+    "/api/v1/inbox/comments/{postId}/{commentId}/pin": {
+      "post": {
+        "tags": [
+          "Comments"
+        ],
+        "operationId": "comments.pin",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
+            },
+            "required": true
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The URL-safe comment id (`id` from list post comments) or platform comment id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of pinning or unpinning a comment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentPinResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommentNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommentGoneEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PinUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PinPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Pins a top-level comment to the top of a post on TikTok Business. Idempotent if already pinned. Returns `pin_unavailable` (409) on platforms without a pin API. Needs `inbox:reply`.",
+        "summary": "Pin a comment"
+      },
+      "delete": {
+        "tags": [
+          "Comments"
+        ],
+        "operationId": "comments.unpin",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "A thread id (`id` from list comments), Peal post id, platform post id (with `socialAccountId`), or `external` when `platformPostId` is passed in the query/body."
+            },
+            "required": true
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The URL-safe comment id (`id` from list post comments) or platform comment id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Disambiguates a multi-channel Peal post, or names the connected social account when reading/acting on an external post published outside Peal."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Optional platform post identifier for posts published outside Peal (use with `socialAccountId`, e.g. with `{postId}=external` for slash-bearing ids like Bluesky AT-URIs)."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of pinning or unpinning a comment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentPinResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment thread of the workspace matches this post. | No comment of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThreadNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommentNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommentGoneEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PinUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PinPendingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Unpins a previously pinned comment on TikTok Business. Idempotent if not pinned. Needs `inbox:reply`.",
+        "summary": "Unpin a comment"
+      }
+    },
     "/api/v1/inbox/comments/{postId}/{commentId}/moderation": {
       "post": {
         "tags": [
@@ -20095,6 +20429,9 @@
           "isLiked": {
             "type": "boolean"
           },
+          "isPinned": {
+            "type": "boolean"
+          },
           "moderationStatus": {
             "anyOf": [
               {
@@ -20120,6 +20457,9 @@
             "type": "boolean"
           },
           "canLike": {
+            "type": "boolean"
+          },
+          "canPin": {
             "type": "boolean"
           },
           "canPrivateReply": {
@@ -20153,11 +20493,13 @@
           "archived",
           "isHidden",
           "isLiked",
+          "isPinned",
           "moderationStatus",
           "canReply",
           "canHide",
           "canDelete",
           "canLike",
+          "canPin",
           "canPrivateReply",
           "outgoingReplies",
           "replies"
@@ -20231,6 +20573,9 @@
           "isLiked": {
             "type": "boolean"
           },
+          "isPinned": {
+            "type": "boolean"
+          },
           "moderationStatus": {
             "anyOf": [
               {
@@ -20258,6 +20603,9 @@
           "canLike": {
             "type": "boolean"
           },
+          "canPin": {
+            "type": "boolean"
+          },
           "canPrivateReply": {
             "type": "boolean"
           },
@@ -20283,11 +20631,13 @@
           "archived",
           "isHidden",
           "isLiked",
+          "isPinned",
           "moderationStatus",
           "canReply",
           "canHide",
           "canDelete",
           "canLike",
+          "canPin",
           "canPrivateReply",
           "outgoingReplies"
         ],
@@ -20968,6 +21318,112 @@
         ],
         "additionalProperties": false,
         "description": "Request body for setting a YouTube comment's explicit moderation status."
+      },
+      "PinPendingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PinPending"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PinUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PinUnavailable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "available",
+              "reconnect",
+              "unsupported"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CommentPinResult": {
+        "type": "object",
+        "properties": {
+          "commentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PinAction"
+              },
+              {
+                "description": "The pin action applied or requested."
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentModerationStatus"
+              },
+              {
+                "description": "Whether the pin request is pending, done, or failed."
+              }
+            ]
+          }
+        },
+        "required": [
+          "commentId",
+          "threadId",
+          "action",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Result of pinning or unpinning a comment."
+      },
+      "PinAction": {
+        "type": "string",
+        "enum": [
+          "pin",
+          "unpin"
+        ],
+        "description": "Pin action requested on a comment: `pin` or `unpin`."
       },
       "CommentReactionResult": {
         "type": "object",

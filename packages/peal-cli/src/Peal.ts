@@ -170,6 +170,7 @@ export const inboxCommands = [
   "ModerateComment",
   "ReactToComment",
   "ReactToPost",
+  "PinComment",
   "ArchiveReview",
   "OpenReview",
   "WithdrawReviewReply",

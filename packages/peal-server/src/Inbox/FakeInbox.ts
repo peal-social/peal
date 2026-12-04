@@ -385,6 +385,10 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
       sending("moderate", `like:post:${platformPostId}`, action, (state) => state).pipe(
         Effect.asVoid,
       ),
+    pinComment: ({ platformCommentId, action }) =>
+      sending("moderate", `pin:comment:${platformCommentId}`, action, (state) => state).pipe(
+        Effect.asVoid,
+      ),
   } satisfies InboxAdapter;
   return {
     adapter,

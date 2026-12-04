@@ -6,7 +6,7 @@ import { ReplyId } from "./Comment/Reply.id.ts";
 import { FailureReason } from "./Comment/Reply.ts";
 import { ConversationId } from "./Conversation/Conversation.id.ts";
 import { MessageId } from "./Conversation/Message.id.ts";
-import { ModerationAction, ReactionAction } from "./Platform.ts";
+import { ModerationAction, PinAction, ReactionAction } from "./Platform.ts";
 import { ReviewId } from "./Review/Review.id.ts";
 import { ThreadId } from "./Thread/Thread.id.ts";
 
@@ -168,6 +168,11 @@ export class Gate extends Domain.ExternalSystem(
     },
     reactPost: {
       args: { socialAccountId: SocialAccountId, threadId: ThreadId, action: ReactionAction },
+      success: {},
+      error: ReplyRefused,
+    },
+    pinComment: {
+      args: { socialAccountId: SocialAccountId, commentId: CommentId, action: PinAction },
       success: {},
       error: ReplyRefused,
     },

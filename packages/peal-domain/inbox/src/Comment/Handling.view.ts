@@ -36,6 +36,9 @@ export class Handling extends Domain.View(
       CommentReactionRequested: (s, e) => fold.CommentReactionRequested(s, e),
       CommentReacted: (s, e, { at }) => fold.CommentReacted(s, e, at),
       CommentReactionFailed: (s, e, { at }) => fold.CommentReactionFailed(s, e, at),
+      CommentPinRequested: (s, e) => fold.CommentPinRequested(s, e),
+      CommentPinned: (s, e, { at }) => fold.CommentPinned(s, e, at),
+      CommentPinFailed: (s, e, { at }) => fold.CommentPinFailed(s, e, at),
     },
   },
   {

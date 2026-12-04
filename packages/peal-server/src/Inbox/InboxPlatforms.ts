@@ -6,7 +6,12 @@ import * as Schema from "effect/Schema";
 import type { Author } from "peal-domain-inbox/Comment/CommentStore";
 import { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
-import type { ModerationAction, Platform, ReactionAction } from "peal-domain-inbox/Platform";
+import type {
+  ModerationAction,
+  PinAction,
+  Platform,
+  ReactionAction,
+} from "peal-domain-inbox/Platform";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 
 /**
@@ -109,9 +114,10 @@ export interface Keyed extends Granted {
   readonly startedAt: DateTime.Utc;
 }
 
-/** A comment's id on the platform. */
+/** A comment's id on the platform (plus optional parent post id for platforms that require it, e.g. TikTok). */
 interface OnComment {
   readonly platformCommentId: string;
+  readonly platformPostId?: string;
 }
 
 /** Comments under the social account's posts, and the account's public replies to them. */
@@ -210,6 +216,10 @@ export interface InboxAdapter {
   /** Likes or unlikes a post (idempotent). Absent where the platform does not support it. */
   readonly likePost?: (
     call: Granted & { readonly platformPostId: string; readonly action: ReactionAction },
+  ) => Effect.Effect<void, InboxRefused>;
+  /** Pins or unpins a top-level comment (TikTok Business). Absent where the platform does not support it. */
+  readonly pinComment?: (
+    call: Granted & OnComment & { readonly action: PinAction },
   ) => Effect.Effect<void, InboxRefused>;
 }
 

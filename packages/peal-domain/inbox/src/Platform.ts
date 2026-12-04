@@ -255,3 +255,29 @@ export const likeCommentAllowed = (platform: Platform): boolean => likeCommentSu
 
 /** Whether the platform supports liking/unliking posts. */
 export const likePostAllowed = (platform: Platform): boolean => likePostSupport[platform];
+
+/** Pin or unpin action on a top-level comment. */
+export const PinAction = Schema.Literals(["pin", "unpin"]);
+export type PinAction = typeof PinAction.Type;
+
+/** Platforms that support pinning/unpinning comments via API (TikTok Business). */
+export const pinSupport: { readonly [P in Platform]: boolean } = {
+  bluesky: false,
+  discord: false,
+  facebook: false,
+  googleBusiness: false,
+  instagram: false,
+  linkedin: false,
+  mastodon: false,
+  pinterest: false,
+  slack: false,
+  snapchat: false,
+  telegram: false,
+  threads: false,
+  tiktok: true,
+  x: false,
+  youtube: false,
+};
+
+/** Whether the platform supports pinning/unpinning comments. */
+export const pinAllowed = (platform: Platform): boolean => pinSupport[platform];

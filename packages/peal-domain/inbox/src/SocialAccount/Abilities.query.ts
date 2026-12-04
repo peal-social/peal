@@ -13,6 +13,7 @@ import {
   likePostAllowed,
   messagesAllowed,
   moderationAllowed,
+  pinAllowed,
   Platform,
   privateRepliesAllowed,
 } from "../Platform.ts";
@@ -37,6 +38,7 @@ export const AbilitiesRow = Schema.Struct({
   deleteOwn: Schema.optionalKey(Standing),
   likeComment: Schema.optionalKey(Standing),
   likePost: Schema.optionalKey(Standing),
+  pin: Schema.optionalKey(Standing),
   privateReply: Standing,
   messages: Standing,
   automations: Standing,
@@ -84,6 +86,7 @@ export const AbilitiesLive = Abilities.toLayer(
         deleteOwn: when(moderationAllowed(platform, "delete", true), moderating),
         likeComment: when(likeCommentAllowed(platform), liking),
         likePost: when(likePostAllowed(platform), liking),
+        pin: when(pinAllowed(platform), moderating),
         privateReply: when(privateRepliesAllowed(platform), messaging),
         messages: when(messagesAllowed(platform), messaging),
         automations: when(automationAllowed(platform), replying),

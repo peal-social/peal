@@ -55,6 +55,7 @@ describe("the MCP tools", () => {
         "inbox_ModerateComment_send",
         "inbox_OpenComment_send",
         "inbox_OpenReview_send",
+        "inbox_PinComment_send",
         "inbox_ReactToComment_send",
         "inbox_ReactToPost_send",
         "inbox_ReplyPrivately_send",

@@ -12,6 +12,8 @@ import {
   likeCommentAllowed,
   moderationAllowed,
   ModerationAction,
+  PinAction,
+  pinAllowed,
   privateRepliesAllowed,
   privateReplyWindow,
   ReactionAction,
@@ -35,6 +37,7 @@ import {
   EndCommentReaction,
 } from "./EndCommentReaction.command.ts";
 import { CommentModerated, EndModeration, ModerationFailed } from "./EndModeration.command.ts";
+import { CommentPinFailed, CommentPinned, EndPin } from "./EndPin.command.ts";
 import {
   EndPrivateReply,
   PrivateReplySent,
@@ -51,6 +54,9 @@ import {
   ModerationUnavailable,
 } from "./ModerateComment.command.ts";
 import { CommentOpened, OpenComment } from "./OpenComment.command.ts";
+import { CommentPinRequested, PinComment } from "./PinComment.command.ts";
+import { PinPending } from "./PinPending.rejection.ts";
+import { PinUnavailable } from "./PinUnavailable.rejection.ts";
 import { PrivateReplyFailed } from "./PrivateReplyFailed.event.ts";
 import { ReactionPending } from "./ReactionPending.rejection.ts";
 import { ReactionUnavailable } from "./ReactionUnavailable.rejection.ts";
@@ -106,6 +112,12 @@ export const Reaction = Schema.Struct({
 });
 export type Reaction = typeof Reaction.Type;
 
+export const Pin = Schema.Struct({
+  action: PinAction,
+  status: ActionStatus,
+});
+export type Pin = typeof Pin.Type;
+
 /**
  * What the workspace decided about one comment: whether it is archived,
  * the replies it sent, the last moderation action, and the last like/unlike action.
@@ -124,6 +136,8 @@ export const CommentState = Schema.Union([
     moderation: Schema.optionalKey(Moderation),
     /** The last like or unlike a member asked for; absent until one did. */
     reaction: Schema.optionalKey(Reaction),
+    /** The last pin or unpin a member asked for; absent until one did. */
+    pin: Schema.optionalKey(Pin),
   }),
 ]);
 export type CommentState = typeof CommentState.Type;
@@ -272,6 +286,25 @@ export const fold = {
     s._tag === "Known"
       ? { ...s, reaction: { action: e.action, status: { _tag: "Failed", at, reason: e.reason } } }
       : s,
+  CommentPinRequested: (s: CommentState, e: CommentPinRequested): CommentState =>
+    s._tag === "Known"
+      ? { ...s, pin: { action: e.action, status: { _tag: "Pending" } } }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          threadId: e.threadId,
+          archived: false,
+          replies: [],
+          privateReplies: [],
+          pin: { action: e.action, status: { _tag: "Pending" } },
+        },
+  CommentPinned: (s: CommentState, e: CommentPinned, at: DateTime.Utc): CommentState =>
+    s._tag === "Known" ? { ...s, pin: { action: e.action, status: { _tag: "Done", at } } } : s,
+  CommentPinFailed: (s: CommentState, e: CommentPinFailed, at: DateTime.Utc): CommentState =>
+    s._tag === "Known"
+      ? { ...s, pin: { action: e.action, status: { _tag: "Failed", at, reason: e.reason } } }
+      : s,
 };
 
 /** Whether the platform shows the comment as the members last left it: hidden, or deleted. */
@@ -310,6 +343,13 @@ export const likedAs = (s: CommentState): boolean =>
   s.reaction !== undefined &&
   s.reaction.status._tag === "Done" &&
   s.reaction.action === "like";
+
+/** Whether the comment is currently pinned (based on completed pin events). */
+export const pinnedAs = (s: CommentState): boolean =>
+  s._tag === "Known" &&
+  s.pin !== undefined &&
+  s.pin.status._tag === "Done" &&
+  s.pin.action === "pin";
 
 const withPrivateStatus = (s: CommentState, replyId: ReplyId, status: ReplyStatus): CommentState =>
   s._tag === "Known"
@@ -438,6 +478,8 @@ export class Comment extends Domain.Aggregate(
       EndModeration,
       ReactToComment,
       EndCommentReaction,
+      PinComment,
+      EndPin,
     ],
     keyOf: (command) => command.commentId,
     decide: {
@@ -678,6 +720,45 @@ export class Comment extends Domain.Aggregate(
           ? [CommentReacted.make({ action: cmd.action })]
           : [CommentReactionFailed.make({ action: cmd.action, reason: cmd.outcome.reason })];
       },
+      PinComment: Effect.fn(function* (s, cmd) {
+        const facts = yield* Facts;
+        yield* memberActing(replyInInbox);
+        if (facts._tag !== "Known")
+          return yield* CommentNotFound.make({ commentId: cmd.commentId });
+        yield* ownComment(facts.workspaceId, cmd.commentId);
+        if (!facts.shown || moderatedAs(s) === "deleted")
+          return yield* CommentGone.make({ commentId: cmd.commentId });
+        if (!pinAllowed(facts.platform))
+          return yield* PinUnavailable.make({ standing: "unsupported" });
+        if (facts.moderating !== "available")
+          return yield* PinUnavailable.make({ standing: facts.moderating });
+        const last = s._tag === "Known" ? s.pin : undefined;
+        if (last?.status._tag === "Pending") {
+          return last.action === cmd.action ? [] : yield* PinPending.make({ action: last.action });
+        }
+        if (
+          (cmd.action === "pin" && last?.action === "pin" && last.status._tag === "Done") ||
+          (cmd.action === "unpin" &&
+            (last === undefined || (last.action === "unpin" && last.status._tag === "Done")))
+        ) {
+          return [];
+        }
+        return [
+          CommentPinRequested.make({
+            action: cmd.action,
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+            threadId: facts.threadId,
+          }),
+        ];
+      }),
+      EndPin: (s, cmd) => {
+        const last = s._tag === "Known" ? s.pin : undefined;
+        if (last?.status._tag !== "Pending" || last.action !== cmd.action) return [];
+        return cmd.outcome._tag === "Done"
+          ? [CommentPinned.make({ action: cmd.action })]
+          : [CommentPinFailed.make({ action: cmd.action, reason: cmd.outcome.reason })];
+      },
       StartPrivateReply: (s, cmd) => {
         const status = privatePending(s, cmd.replyId);
         return status !== undefined && status.attemptedAt === null
@@ -733,6 +814,9 @@ export class Comment extends Domain.Aggregate(
       CommentReactionRequested: (s, e) => fold.CommentReactionRequested(s, e),
       CommentReacted: (s, e, { at }) => fold.CommentReacted(s, e, at),
       CommentReactionFailed: (s, e, { at }) => fold.CommentReactionFailed(s, e, at),
+      CommentPinRequested: (s, e) => fold.CommentPinRequested(s, e),
+      CommentPinned: (s, e, { at }) => fold.CommentPinned(s, e, at),
+      CommentPinFailed: (s, e, { at }) => fold.CommentPinFailed(s, e, at),
       ReplyWritten: (s, e, { at }) => fold.ReplyWritten(s, e, at),
       ReplyAttempted: (s, e, { at }) => fold.ReplyAttempted(s, e, at),
       ReplySent: (s, e, { at }) => fold.ReplySent(s, e, at),

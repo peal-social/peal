@@ -21,6 +21,8 @@ import {
   ModerationPending,
   ModerationUnavailable,
   NotUnconfirmed,
+  PinPending,
+  PinUnavailable,
   PrivateReplyExists,
   PrivateReplyNotPossible,
   PrivateReplyUnavailable,
@@ -39,6 +41,7 @@ import {
   type CommentState,
   likedAs,
   moderatedAs,
+  pinnedAs,
   youtubeModerationStatusOf,
 } from "peal-domain-inbox/Comment/Comment.aggregate";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
@@ -160,6 +163,7 @@ const buildCommentItem = (
     archived: handling._tag === "Known" ? handling.archived : row.archived,
     isHidden: mod === "hidden",
     isLiked: likedAs(handling),
+    isPinned: pinnedAs(handling),
     moderationStatus: youtubeModerationStatusOf(handling),
     canReply: active && abilities?.reply === "available",
     canHide: active && abilities?.hide === "available",
@@ -168,6 +172,7 @@ const buildCommentItem = (
       (abilities?.delete === "available" ||
         (row.fromSocialAccount && abilities?.deleteOwn === "available")),
     canLike: active && abilities?.likeComment === "available",
+    canPin: active && row.parentId === null && abilities?.pin === "available",
     canPrivateReply:
       active &&
       !row.fromSocialAccount &&
@@ -564,6 +569,73 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         };
       });
 
+    const pinCommentAction = (
+      action: "pin" | "unpin",
+      operation: string,
+      {
+        headers,
+        params,
+        query,
+        request,
+      }: {
+        readonly headers: {
+          readonly "peal-workspace"?: string;
+          readonly "idempotency-key"?: string;
+        };
+        readonly params: { readonly postId: string; readonly commentId: string };
+        readonly query: {
+          readonly socialAccountId?: string;
+          readonly platformPostId?: string;
+        };
+        readonly request: { readonly headers: Headers.Headers };
+      },
+    ) =>
+      Effect.gen(function* () {
+        const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+        const threadId = yield* resolveThreadIdForWrite(
+          workspaceId,
+          params.postId,
+          query.socialAccountId,
+          query.platformPostId,
+          request.headers,
+        );
+        const commentId = resolveCommentId(threadId, params.commentId);
+        yield* inbox
+          .PinComment(
+            { commentId, action },
+            commandOptions(workspaceId, operation, headers["idempotency-key"], request.headers, {
+              threadId,
+              commentId,
+              action,
+            }),
+          )
+          .pipe(
+            answer({
+              CommentNotFound,
+              CommentGone,
+              PinUnavailable,
+              PinPending,
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
+        const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+        const pin = state._tag === "Known" ? state.pin : undefined;
+        const status: "pending" | "done" | "failed" =
+          pin?.action === action
+            ? pin.status._tag === "Done"
+              ? "done"
+              : pin.status._tag === "Failed"
+                ? "failed"
+                : "pending"
+            : "pending";
+        return {
+          commentId: encodePublicCommentId(commentId),
+          threadId,
+          action,
+          status,
+        };
+      });
+
     return handlers
       .handle(
         "list",
@@ -758,6 +830,8 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
       .handle("remove", (input) => moderateComment("delete", "comments.remove", input))
       .handle("like", (input) => reactToComment("like", "comments.like", input))
       .handle("unlike", (input) => reactToComment("unlike", "comments.unlike", input))
+      .handle("pin", (input) => pinCommentAction("pin", "comments.pin", input))
+      .handle("unpin", (input) => pinCommentAction("unpin", "comments.unpin", input))
       .handle(
         "setModerationStatus",
         Effect.fn(function* ({ headers, params, payload, request }) {
