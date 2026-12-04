@@ -375,10 +375,10 @@ describe("the CI plan", () => {
     expect(emailsOnly.e2e).toBe(false);
     expect(emailsOnly.installers).toBe(false);
 
-    // Cross-package disk reads: DESIGN.md reaches peal-emails & peal-ui tests.
+    // Cross-package reads: design-tokens.ts reaches peal-emails & peal-ui tests.
     const designChange = selectionFor({
       affected: [],
-      files: ["DESIGN.md"],
+      files: ["packages/peal-ui/src/lib/design-tokens.ts"],
       roots,
     });
 

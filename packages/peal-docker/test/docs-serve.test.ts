@@ -2,11 +2,31 @@
 // puts in X-Forwarded-For. One IPv6 network (a /64) is one reader there,
 // as anyone holding it can pick any address in it for every question.
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { readerAddressOf } from "../config/docs/serve.ts";
+
+describe("config/docs/serve.ts runtime dependencies", () => {
+  it("imports only Node built-in modules (node:*)", () => {
+    const source = readFileSync(
+      path.join(import.meta.dirname, "../config/docs/serve.ts"),
+      "utf-8"
+    );
+
+    const specifiers = [
+      ...source.matchAll(/from\s+["'](?<spec>[^"']+)["']/gu),
+    ].map((match) => match.groups?.["spec"] ?? "");
+
+    expect(specifiers.length).toBeGreaterThan(0);
+    expect(
+      specifiers.filter((spec) => !spec.startsWith("node:"))
+    ).toStrictEqual([]);
+  });
+});
 
 describe(readerAddressOf, () => {
   it.each([

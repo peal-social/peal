@@ -137,12 +137,55 @@ describe.each(repositoryImages)("%s", (file) => {
 });
 
 describe("web.Dockerfile", () => {
+  const webDockerfile = read("..", "web.Dockerfile");
+
   it("copies the Vite client bundle beside the server", () => {
     expect(
-      instructionsOf(read("..", "web.Dockerfile"))("COPY").some((copy) =>
+      instructionsOf(webDockerfile)("COPY").some((copy) =>
         copy.endsWith(" packages/peal-web/dist/client")
       )
     ).toBeTruthy();
+  });
+
+  it("uploads PostHog EU source maps only via BuildKit secret and deletes all .map files", () => {
+    expect(webDockerfile).toContain(
+      "--mount=type=secret,id=posthog_cli_api_key,required=false"
+    );
+    expect(webDockerfile).toContain(
+      "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"
+    );
+    expect(webDockerfile).toContain(
+      "find packages/peal-web/dist/client -name '*.map' -delete"
+    );
+    expect(webDockerfile).not.toMatch(/^(?:ARG|ENV)\s+POSTHOG_CLI_API_KEY\b/mu);
+
+    const viteConfig = read("..", "..", "peal-web", "vite.config.ts");
+
+    expect(viteConfig).toContain('sourcemap: "hidden"');
+  });
+});
+
+describe("blog.Dockerfile and static.Dockerfile", () => {
+  it("runs blog.Dockerfile through server/serve.ts and never bakes DB or S3 settings", () => {
+    const blogDockerfile = read("..", "blog.Dockerfile");
+
+    expect(instructionsOf(blogDockerfile)("CMD")).toStrictEqual([
+      '["node", "packages/peal-blog/server/serve.ts"]',
+    ]);
+    expect(blogDockerfile).not.toMatch(
+      /^(?:ARG|ENV)\s+(?:PG[A-Z_]*|S3_[A-Z_]*)\b/mu
+    );
+  });
+
+  it("never passes DOCS_ASSISTANT_MODEL into static.Dockerfile", () => {
+    const staticDockerfile = read("..", "static.Dockerfile");
+
+    expect(
+      [
+        ...instructionsOf(staticDockerfile)("ARG"),
+        ...instructionsOf(staticDockerfile)("ENV"),
+      ].filter((line) => line.startsWith("DOCS_ASSISTANT_MODEL"))
+    ).toStrictEqual([]);
   });
 });
 

@@ -184,12 +184,20 @@ const extraAffectedForFiles = (files: readonly string[]): readonly string[] => {
   const extra = new Set<string>();
 
   for (const file of files) {
-    if (file === "DESIGN.md") {
+    if (file === "packages/peal-ui/src/lib/design-tokens.ts") {
       extra.add("peal-emails");
       extra.add("peal-ui");
     }
 
-    if (file.startsWith("packages/peal-stacks/app/")) {
+    if (file === "packages/peal-web/vite.config.ts") {
+      extra.add("peal-docker");
+    }
+
+    if (
+      file.startsWith("packages/peal-stacks/app/") ||
+      file === "packages/peal-web/src/instrumentation.ts" ||
+      file === "packages/peal-stacks/telemetry/src/Dashboards.ts"
+    ) {
       extra.add("peal-server");
     }
 

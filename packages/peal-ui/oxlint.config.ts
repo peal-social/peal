@@ -11,6 +11,24 @@ export default defineConfig({
   extends: [root, react, shadcn],
   ignorePatterns: root.ignorePatterns ?? [],
   jsPlugins: shadcn.jsPlugins ?? [],
+  rules: {
+    "no-restricted-imports": [
+      "error",
+      {
+        paths: [
+          {
+            name: "@base-ui/react",
+            message: "Use @ui-sdk/react primitives, not @base-ui/react.",
+          },
+          {
+            name: "@ui-sdk/core/web.css",
+            message:
+              "Do not import @ui-sdk/core/web.css; peal-ui styles come from tokens.css and recipes.",
+          },
+        ],
+      },
+    ],
+  },
   overrides: [
     {
       // The shadcn preset frees `components/ui/**`; here the components sit
@@ -22,6 +40,44 @@ export default defineConfig({
         "shadcn/no-arbitrary-values": "off",
         "shadcn/no-restyle": "off",
         "shadcn/require-static-classes": "off",
+      },
+    },
+    {
+      // Recipes stay framework-agnostic so both React and Effect UI consume them.
+      files: ["src/recipes/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              {
+                name: "react",
+                message:
+                  "src/recipes/* must stay framework-agnostic (no React).",
+              },
+              {
+                name: "react-dom",
+                message:
+                  "src/recipes/* must stay framework-agnostic (no React DOM).",
+              },
+              {
+                name: "@base-ui/react",
+                message: "Use @ui-sdk/react primitives, not @base-ui/react.",
+              },
+              {
+                name: "@ui-sdk/core/web.css",
+                message: "Do not import @ui-sdk/core/web.css.",
+              },
+            ],
+            patterns: [
+              {
+                group: ["effect/ui", "effect/ui/*"],
+                message:
+                  "src/recipes/* must stay framework-agnostic (no effect/ui).",
+              },
+            ],
+          },
+        ],
       },
     },
   ],

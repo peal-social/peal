@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -68,5 +68,33 @@ describe("the legal documents", () => {
       "Dernière mise à jour : 25 novembre 2026",
     ]);
     expect(legalDates(messages("en").legalPage, "en", {})).toStrictEqual([]);
+  });
+
+  it("names the consumer mediator in EN and FR terms and legal notice with no draft placeholders", () => {
+    for (const locale of locales) {
+      for (const doc of ["terms.md", "legal-notice.md"]) {
+        const content = readFileSync(
+          path.join(import.meta.dirname, "../src/content/legal", locale, doc),
+          "utf-8"
+        );
+
+        expect(content).toContain("Médiation Solution");
+        expect(content).toContain("MS/26/F10D6096");
+      }
+
+      for (const name of legalDocuments) {
+        const content = readFileSync(
+          path.join(
+            import.meta.dirname,
+            "../src/content/legal",
+            locale,
+            `${name}.md`
+          ),
+          "utf-8"
+        );
+
+        expect(content).not.toMatch(/\[(?:TODO|TBD|INSERT|PLACEHOLDER)\b/iu);
+      }
+    }
   });
 });

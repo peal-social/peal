@@ -5,7 +5,7 @@
 // the API answers, every MCP tool it names is one the server offers
 // (peal-mcp/out/tools.json), and the three manifests say the same.
 import { describe, expect, it } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
@@ -256,6 +256,28 @@ describe("the peal skill", () => {
         tools.has(tool) || tool.includes("*") ? [] : [`${file}: ${tool}`]
       )
     ).toEqual([]);
+  });
+
+  it("keeps skills/peal/SKILL.md concise (<= 500 lines) and includes a LICENSE in every skill folder", () => {
+    const skillText =
+      texts.find(({ file }) => file.endsWith("SKILL.md"))?.text ?? "";
+
+    expect(skillText.split("\n").length).toBeLessThanOrEqual(500);
+
+    const skillDirs = readdirSync(path.join(root, "skills"), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+
+    expect(skillDirs.length).toBeGreaterThan(0);
+
+    for (const dir of skillDirs) {
+      expect(
+        existsSync(path.join(root, "skills", dir, "LICENSE")),
+        `Missing LICENSE in skills/${dir}`
+      ).toBe(true);
+    }
   });
 });
 

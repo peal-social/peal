@@ -9,13 +9,13 @@ describe("hk-staged file routing", () => {
       "packages/peal-server/src/Dates.ts",
       "packages/peal-domain/shared/src/Workspace.id.ts",
       "packages/peal-emails/src/assets.ts",
-      "DESIGN.md",
+      "README.md",
     ]);
 
     expect(result.ultraciteFormat).toEqual([
       "scripts/hk-staged.ts",
       "packages/peal-emails/src/assets.ts",
-      "DESIGN.md",
+      "README.md",
     ]);
     expect(result.ultraciteLint).toEqual([
       "scripts/hk-staged.ts",

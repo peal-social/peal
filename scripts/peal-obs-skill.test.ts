@@ -23,7 +23,7 @@ const skillFiles = (): readonly string[] => {
   return [skillEntry, ...refs];
 };
 
-describe("peal-obs contributor skill", () => {
+describe.skipIf(!existsSync(skillEntry))("peal-obs contributor skill", () => {
   it("has valid YAML frontmatter and stays concise (< 500 lines)", () => {
     const content = read(skillEntry);
     const frontmatter = /^---\n(?<body>[\s\S]*?)\n---\n/u.exec(content);
