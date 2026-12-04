@@ -19,7 +19,7 @@
 
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS build
 
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
@@ -70,7 +70,7 @@ RUN cd packages/peal-docs && ./node_modules/.bin/blume build && test -f dist/ser
 
 # The server resolves its packages through the project's node_modules: the
 # production dependencies alone, installed again without the build's tools.
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS dependencies
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS dependencies
 
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
@@ -88,7 +88,7 @@ COPY packages/peal-ui/package.json packages/peal-ui/
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --production --filter peal-docs
 
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 WORKDIR /app
 
