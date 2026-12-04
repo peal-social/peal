@@ -275,9 +275,14 @@ updates:
   # (`open-pull-requests-limit: 0`) and security update pull requests
   # (`ignore` with `dependency-name: "*"`) for every ecosystem whose manifests
   # appear inside `.repos/`.
+  #
+  # Use `/.repos/**/*` (not `/.repos/**`): Dependabot matches `directories`
+  # globs with `File::FNM_PATHNAME`, where a trailing `/**` only matches one
+  # level deep (`/.repos/<repo>`) and misses nested manifests like
+  # `/.repos/distilled/benches/schema-lab`.
   - package-ecosystem: npm
     directories:
-      - "/.repos/**"
+      - "/.repos/**/*"
     schedule:
       interval: monthly
     cooldown:
@@ -288,7 +293,7 @@ updates:
 
   - package-ecosystem: bun
     directories:
-      - "/.repos/**"
+      - "/.repos/**/*"
     schedule:
       interval: monthly
     cooldown:
@@ -299,7 +304,7 @@ updates:
 
   - package-ecosystem: cargo
     directories:
-      - "/.repos/**"
+      - "/.repos/**/*"
     schedule:
       interval: monthly
     cooldown:
@@ -310,7 +315,7 @@ updates:
 
   - package-ecosystem: gomod
     directories:
-      - "/.repos/**"
+      - "/.repos/**/*"
     schedule:
       interval: monthly
     cooldown:
@@ -321,7 +326,40 @@ updates:
 
   - package-ecosystem: pip
     directories:
-      - "/.repos/**"
+      - "/.repos/**/*"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: uv
+    directories:
+      - "/.repos/**/*"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: gradle
+    directories:
+      - "/.repos/**/*"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: deno
+    directories:
+      - "/.repos/**/*"
     schedule:
       interval: monthly
     cooldown:

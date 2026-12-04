@@ -1,12 +1,40 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 
+import { Schema } from "effect";
+
 import {
   parseRemoteTagCommit,
   parseSubtreeSplit,
   pinnedVersion,
   subtrees,
 } from "./subtrees.ts";
+
+const DependabotConfigSchema = Schema.Struct({
+  updates: Schema.Array(
+    Schema.Struct({
+      cooldown: Schema.optional(
+        Schema.Struct({
+          "default-days": Schema.optional(Schema.Number),
+        })
+      ),
+      directories: Schema.optional(Schema.Array(Schema.String)),
+      ignore: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            "dependency-name": Schema.String,
+            "update-types": Schema.optional(Schema.Array(Schema.String)),
+            versions: Schema.optional(Schema.Array(Schema.String)),
+          })
+        )
+      ),
+      "open-pull-requests-limit": Schema.optional(Schema.Number),
+      "package-ecosystem": Schema.String,
+    })
+  ),
+});
+
+const decodeDependabotConfig = Schema.decodeUnknownSync(DependabotConfigSchema);
 
 describe("subtrees", () => {
   it("extracts the split commit SHA from a git-subtree commit body", () => {
@@ -79,6 +107,46 @@ describe("subtrees", () => {
 
     for (const version of versions) {
       expect(version).not.toBeNull();
+    }
+  });
+
+  it("ignores nested .repos directories in Dependabot for every vendored ecosystem", async () => {
+    const root = path.join(import.meta.dir, "..");
+
+    const raw = await Bun.file(
+      path.join(root, ".github/dependabot.yml")
+    ).text();
+
+    const config = decodeDependabotConfig(Bun.YAML.parse(raw));
+
+    const reposEntries = config.updates.filter(
+      (entry) =>
+        entry.directories?.some((dir) => dir.startsWith("/.repos")) === true
+    );
+
+    const expectedEcosystems = [
+      "npm",
+      "bun",
+      "cargo",
+      "gomod",
+      "pip",
+      "uv",
+      "gradle",
+      "deno",
+    ];
+
+    expect(
+      reposEntries.map((entry) => entry["package-ecosystem"]).toSorted()
+    ).toEqual(expectedEcosystems.toSorted());
+
+    for (const entry of reposEntries) {
+      // Dependabot matches `directories` globs with Ruby `File::FNM_PATHNAME`,
+      // where `/.repos/**` only matches one level deep and misses nested
+      // manifests such as `/.repos/distilled/benches/schema-lab`.
+      expect(entry.directories).toEqual(["/.repos/**/*"]);
+      expect(entry["open-pull-requests-limit"]).toBe(0);
+      expect(entry.cooldown?.["default-days"]).toBeGreaterThanOrEqual(3);
+      expect(entry.ignore).toContainEqual({ "dependency-name": "*" });
     }
   });
 });
