@@ -123,4 +123,22 @@ describe("peal-web i18n message parity", () => {
 
     expect(mismatches).toStrictEqual([]);
   });
+
+  it("never hardcodes currency prices in en.json or fr.json (read from peal-contract/rate-card)", () => {
+    const pricePattern = /(?:[$€]\s*\d+|\d+\s*(?:€|EUR|USD)\b)/u;
+    const violations: Array<string> = [];
+
+    for (const [locale, dict] of [
+      ["en", en],
+      ["fr", fr],
+    ] as const) {
+      for (const [key, value] of Object.entries(dict)) {
+        if (pricePattern.test(value)) {
+          violations.push(`${locale}:${key} = ${value}`);
+        }
+      }
+    }
+
+    expect(violations).toStrictEqual([]);
+  });
 });

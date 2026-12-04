@@ -197,9 +197,6 @@ bun nx run peal-n8n:build
 bun nx run peal-n8n-e2e:e2e    # the nodes in a real n8n, in Docker
 ```
 
-[AGENTS.md](AGENTS.md) lists the rules the code follows, and how a release
-is published.
-
 ## Resources
 
 - [Peal's API reference](https://docs.peal.social/reference)

@@ -1,11 +1,14 @@
-// Executable enforcement of server and observability invariants previously
-// documented only in AGENTS.md files and .agents/skills/peal-obs:
-// Drizzle schema registration, cron registration, no stage branching outside
-// Settings.ts, layerOtlp encapsulation, server/web untraced path parity,
-// Dashboard MPL metric verification, and telemetry PII/cardinality guardrails.
+// Executable enforcement of server, domain, and observability invariants:
+// Drizzle schema registration, no ad-hoc CREATE TABLE, cron registration,
+// no stage branching outside Settings.ts, layerOtlp encapsulation, Billing
+// Retry.none, QuotaLedger prune parity, cross-model notification permissions,
+// blogs/publishing retry parity, uptime container hardening, server/web
+// untraced path parity, Route token normalization, Dashboard MPL metric
+// verification, and telemetry PII/cardinality guardrails.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
+import { jobs } from "../src/Jobs.ts";
 import { normalizeHttpRoute } from "../src/Route.ts";
 import { untracedExactPaths, untracedPathPrefixes } from "../src/Telemetry.ts";
 
@@ -39,19 +42,132 @@ describe("server structural invariants", () => {
     }
   });
 
-  it("registers every src/Docker/Crons/*.ts module in src/Docker/Crons.ts", () => {
+  it("registers every src/Docker/Crons/*.ts module in src/Docker/Crons.ts and pairs 1:1 with src/Jobs.ts", () => {
     const cronsIndex = readFileSync(path.join(serverRoot, "src/Docker/Crons.ts"), "utf8");
-    const cronFiles = readdirSync(path.join(serverRoot, "src/Docker/Crons"))
+    const cronDir = path.join(serverRoot, "src/Docker/Crons");
+    const cronFiles = readdirSync(cronDir)
       .filter((name) => name.endsWith(".ts"))
       .toSorted();
 
     expect(cronFiles.length).toBeGreaterThan(0);
 
+    const wiredJobNames: Array<string> = [];
     for (const file of cronFiles) {
       expect(cronsIndex, `Cron ./Crons/${file} is not imported in src/Docker/Crons.ts`).toContain(
         `./Crons/${file}`,
       );
+      const source = readFileSync(path.join(cronDir, file), "utf8");
+      const match = /cronJob\(\s*"(?<job>[^"]+)"/u.exec(source);
+      expect(match?.groups?.["job"], `${file} must wire a named job via cronJob(...)`).toBeTruthy();
+      if (match?.groups?.["job"] !== undefined) wiredJobNames.push(match.groups["job"]);
     }
+
+    expect(wiredJobNames.toSorted()).toStrictEqual(Object.keys(jobs).toSorted());
+  });
+
+  it("forbids ad-hoc CREATE TABLE statements in src/ outside Migrations.generated.ts and SharedFakeState.ts", () => {
+    const allowed = new Set(["src/Migrations.generated.ts", "src/SharedFakeState.ts"]);
+    const violations = walkTs(path.join(serverRoot, "src"))
+      .filter((file) => !allowed.has(path.relative(serverRoot, file)))
+      .filter((file) => /\bCREATE\s+TABLE\b/iu.test(readFileSync(file, "utf8")))
+      .map((file) => path.relative(serverRoot, file));
+
+    expect(violations).toStrictEqual([]);
+  });
+
+  it("disables SDK retries (Retry.none) in Stripe policy, payment, and webhook modules", () => {
+    for (const rel of [
+      "src/Billing/StripeContracts.ts",
+      "src/Billing/StripeEvents.ts",
+      "src/Billing/StripePayments.ts",
+    ]) {
+      const source = readFileSync(path.join(serverRoot, rel), "utf8");
+      expect(source, `${rel} must apply Retry.none so policies/webhooks control retries`).toContain(
+        "Retry.none",
+      );
+    }
+  });
+
+  it("prunes every QuotaLedger bucket prefix in src/Jobs.ts pruneQuotas", () => {
+    const jobsSource = readFileSync(path.join(serverRoot, "src/Jobs.ts"), "utf8");
+    const pruneBody = jobsSource.split("const pruneQuotas")[1]?.split("/**")[0] ?? "";
+
+    for (const expected of [
+      "conversationsBucket",
+      '"connect.secret:"',
+      '"linkedin."',
+      '"youtube."',
+      '"inbox.follow:"',
+    ]) {
+      expect(pruneBody, `pruneQuotas must prune ${expected}`).toContain(expected);
+    }
+  });
+
+  it("keeps every cross-model permission in notifications/Audience.ts defined by an owning domain model", () => {
+    const audience = readFileSync(
+      path.join(repoRoot, "packages/peal-domain/notifications/src/Notice/Audience.ts"),
+      "utf8",
+    );
+    const referenced = [
+      ...new Set(
+        [...audience.matchAll(/const\s+\w+\s*=\s*"(?<perm>[a-z-]+:[a-z-]+)"/gu)].map(
+          (m) => m.groups?.["perm"] ?? "",
+        ),
+      ),
+    ];
+
+    expect(referenced.length).toBeGreaterThan(0);
+
+    const domainRoot = path.join(repoRoot, "packages/peal-domain");
+    const declaredSources = readdirSync(domainRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name !== "notifications")
+      .flatMap((entry) =>
+        ["src/Grants.ts", "src/Permissions.ts"]
+          .map((rel) => path.join(domainRoot, entry.name, rel))
+          .filter((full) => existsSync(full)),
+      )
+      .map((full) => readFileSync(full, "utf8"))
+      .join("\n");
+
+    for (const perm of referenced) {
+      expect(
+        declaredSources,
+        `Notification permission "${perm}" not found in any owning domain model Grants/Permissions`,
+      ).toContain(`"${perm}"`);
+    }
+  });
+
+  it("keeps blogs retry backoff and rateLimit figures equal to publishing", () => {
+    const blogsRetries = readFileSync(
+      path.join(repoRoot, "packages/peal-domain/blogs/src/Send/Retries.ts"),
+      "utf8",
+    );
+    const publishingRetries = readFileSync(
+      path.join(repoRoot, "packages/peal-domain/publishing/src/Send/Retries.ts"),
+      "utf8",
+    );
+    const extractBlock = (src: string, name: string) =>
+      new RegExp(`export const ${name}[^=]*=\\s*(?<body>[\\s\\S]*?);`, "u")
+        .exec(src)
+        ?.groups?.["body"]?.replaceAll(/\s+/gu, " ")
+        .trim();
+
+    expect(extractBlock(blogsRetries, "unavailableBackoff")).toBe(
+      extractBlock(publishingRetries, "unavailableBackoff"),
+    );
+    expect(extractBlock(blogsRetries, "rateLimit")).toBe(
+      extractBlock(publishingRetries, "rateLimit"),
+    );
+  });
+
+  it("keeps container hardening enabled on the Uptime stack container", () => {
+    const uptime = readFileSync(
+      path.join(repoRoot, "packages/peal-stacks/uptime/src/Uptime.ts"),
+      "utf8",
+    );
+    expect(uptime).toContain("readOnlyRootFilesystem: true");
+    expect(uptime).toContain("noNewPrivileges: true");
+    expect(uptime).toContain('capDrop: ["ALL"]');
   });
 
   it("keeps stage literal branching inside src/Docker/Settings.ts only", () => {

@@ -14,5 +14,3 @@ Each release is a set of executables for macOS, Linux and Windows on [Peal's Git
 | Container      | `docker run ghcr.io/peal-social/peal-cli`            | the [CLI image stack](../peal-stacks/cli-image), from the release's Linux executables       |
 
 How to install it is in the [docs](https://docs.peal.social/developers/cli#install), and what changed in each release in [`CHANGELOG.md`](CHANGELOG.md).
-
-The layout, the dependency rule and how to run it are in [`packages/peal-domain/README.md`](../peal-domain/README.md).

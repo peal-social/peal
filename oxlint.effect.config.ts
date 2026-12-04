@@ -509,5 +509,94 @@ export default defineConfig({
         ],
       },
     },
+    {
+      // AccessVault seals invitation addresses and is restricted to Access, Notifications, and PealLive.
+      files: ["packages/peal-server/src/**"],
+      excludeFiles: [
+        "packages/peal-server/src/Access/**",
+        "packages/peal-server/src/Notifications/**",
+        "packages/peal-server/src/PealLive.ts",
+        "packages/peal-server/src/Auth/AuthDatabase.ts",
+        "packages/peal-server/src/Platforms/**",
+        "packages/peal-server/src/Webhooks/**",
+        "packages/peal-server/src/Publishing/**",
+        "packages/peal-server/src/Blogs/**",
+      ],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: effectFirstPaths,
+            patterns: [
+              ...replacedScopes,
+              {
+                group: ["**/AccessVault*", "**/Access/AccessVault*"],
+                message:
+                  "AccessVault is restricted to Access, Notifications, and PealLive wiring.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // WebhookVault and Webhooks/Issue seal webhook signing secrets and are restricted to Webhooks, Public/WebhooksGroupLive, Jobs, and PealLive.
+      files: ["packages/peal-server/src/**"],
+      excludeFiles: [
+        "packages/peal-server/src/Webhooks/**",
+        "packages/peal-server/src/Public/WebhooksGroupLive.ts",
+        "packages/peal-server/src/Jobs.ts",
+        "packages/peal-server/src/PealLive.ts",
+        "packages/peal-server/src/Auth/AuthDatabase.ts",
+        "packages/peal-server/src/Platforms/**",
+        "packages/peal-server/src/Publishing/**",
+        "packages/peal-server/src/Blogs/**",
+      ],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: effectFirstPaths,
+            patterns: [
+              ...replacedScopes,
+              {
+                group: [
+                  "**/WebhookVault*",
+                  "**/Webhooks/WebhookVault*",
+                  "**/Webhooks/Issue*",
+                ],
+                message:
+                  "WebhookVault and Webhooks/Issue are restricted to Webhooks, Public/WebhooksGroupLive, Jobs, and PealLive.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // Stack providers wrap distilled SDKs rather than making ad-hoc raw HttpClient requests.
+      files: ["packages/peal-stacks/providers/src/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...effectFirstPaths,
+              {
+                name: "effect/unstable/http",
+                message:
+                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
+              },
+              {
+                name: "effect/http/HttpClient",
+                message:
+                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
+              },
+            ],
+            patterns: replacedScopes,
+          },
+        ],
+      },
+    },
   ],
 });

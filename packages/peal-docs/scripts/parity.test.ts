@@ -55,4 +55,53 @@ describe("peal-docs EN/FR parity and theme hygiene", () => {
 
     expect(rawHex).toStrictEqual([]);
   });
+
+  it("keeps redirects centralized in redirects.ts rather than inline in blume.config.ts", () => {
+    const config = readFileSync(
+      path.join(docsPkgRoot, "blume.config.ts"),
+      "utf-8"
+    );
+
+    expect(config).toContain('from "./redirects.ts"');
+    expect(config).not.toMatch(/redirects\s*:\s*\[/u);
+  });
+
+  it("orders API <CodeGroup> tabs consistently (TypeScript -> curl -> CLI -> MCP)", () => {
+    const canonicalOrder = ["TypeScript", "curl", "CLI", "MCP"];
+    const violations: string[] = [];
+
+    for (const file of walkMdx(docsRoot, false)) {
+      const content = readFileSync(file, "utf-8");
+
+      for (const group of content.matchAll(
+        /<CodeGroup>(?<body>[\s\S]*?)<\/CodeGroup>/gu
+      )) {
+        const body = group.groups?.["body"] ?? "";
+
+        const labels = [
+          ...body.matchAll(/^```[^\n]*\s+(?<label>[^\n]+)$/gmu),
+        ].flatMap((match) => {
+          const label = match.groups?.["label"]?.trim() ?? "";
+
+          return canonicalOrder.includes(label) ? [label] : [];
+        });
+
+        if (labels.length < 2) {
+          continue;
+        }
+
+        const expected = [...labels].toSorted(
+          (a, b) => canonicalOrder.indexOf(a) - canonicalOrder.indexOf(b)
+        );
+
+        if (labels.join(",") !== expected.join(",")) {
+          violations.push(
+            `${path.relative(docsRoot, file)}: [${labels.join(", ")}] expected [${expected.join(", ")}]`
+          );
+        }
+      }
+    }
+
+    expect(violations).toStrictEqual([]);
+  });
 });

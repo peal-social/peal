@@ -2,7 +2,7 @@
 // thing: every colour, glow, syntax hue (with WCAG >= 4.5:1 contrast), and
 // radius is verified against the CSS custom properties consumed by the web app,
 // docs, and site.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -136,5 +136,22 @@ describe("design-tokens.ts and tokens.css", () => {
   it("bakes tabular-nums into notice and badge recipes so numeric figures align by default", () => {
     expect(alertDescriptionClass).toContain("tabular-nums");
     expect(badgeVariants()).toContain("tabular-nums");
+  });
+
+  it("documents every SVG file under src/brand-marks/ in src/brand-marks/README.md", () => {
+    const marksDir = path.join(import.meta.dirname, "../src/brand-marks");
+    const readme = readFileSync(path.join(marksDir, "README.md"), "utf-8");
+
+    const svgs = readdirSync(marksDir)
+      .filter((name) => name.endsWith(".svg"))
+      .toSorted();
+
+    expect(svgs.length).toBeGreaterThan(0);
+
+    for (const svg of svgs) {
+      expect(readme, `Undocumented brand mark SVG: ${svg}`).toContain(
+        `\`${svg}\``
+      );
+    }
   });
 });

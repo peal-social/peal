@@ -58,9 +58,10 @@ change, the rules every change follows, and how to run Peal from source.
 
 ## Ground rules
 
-[AGENTS.md](../AGENTS.md) holds the rules that apply everywhere, and each
-package's and server context's `AGENTS.md` its own: read the guide of the code
-you change before you change it. The ones contributors meet first:
+[AGENTS.md](../AGENTS.md) holds the rules that apply everywhere (with
+[`packages/peal-web/AGENTS.md`](../packages/peal-web/AGENTS.md) for the web
+app), and automated lints and invariant tests enforce the rest. The ones
+contributors meet first:
 
 - **Everything committed is public.** Use synthetic data in tests and
   fixtures. No secrets, tokens, real accounts or customer content in code,
@@ -176,39 +177,42 @@ Alchemy's domain library: the server hosts them, the web app, the command
 line and the MCP tools call their Apis, and the public HTTP API's contract,
 from which the SDK is generated, is shaped over them.
 
-| Package                                      | What it is                                                                 |
-| -------------------------------------------- | -------------------------------------------------------------------------- |
-| [`peal-domain`](../packages/peal-domain)     | The domain models on Alchemy's domain library, one package each            |
-| [`peal-contract`](../packages/peal-contract) | The public HTTP API over the models (Effect `HttpApi`) and its OpenAPI     |
-| [`peal-server`](../packages/peal-server)     | Hosts every model on Effect Cluster: stores, public API, MCP, deployment   |
-| [`peal-sdk`](../packages/peal-sdk)           | The TypeScript SDK, generated from the contract's OpenAPI                  |
-| [`peal-ai`](../packages/peal-ai)             | The AI processes (the agent, the writing tasks) on Alchemy's AI library    |
-| [`peal-mcp`](../packages/peal-mcp)           | The MCP tools over the models' Apis                                        |
-| [`peal-web`](../packages/peal-web)           | The web app: Next.js App Router, next-intl, Tiptap                         |
-| [`peal-ui`](../packages/peal-ui)             | The design system: shadcn/ui's look on ui-sdk, Tailwind CSS v4, as sources |
-| [`peal-emails`](../packages/peal-emails)     | The emails the server sends, their words and previews, with React Email    |
-| [`peal-cli`](../packages/peal-cli)           | The `peal` command line over the models' Apis                              |
-| [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI      |
-| [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                           |
-| [`peal-docker`](../packages/peal-docker)     | Every image's Dockerfile, which the stacks build through Alchemy           |
-| [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build        |
-| [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts       |
-| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, the development stack among them                 |
+| Package                                      | What it is                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------- |
+| [`peal-domain`](../packages/peal-domain)     | The domain models on Alchemy's domain library, one package each              |
+| [`peal-contract`](../packages/peal-contract) | The public HTTP API over the models (Effect `HttpApi`) and its OpenAPI       |
+| [`peal-server`](../packages/peal-server)     | Hosts every model on Effect Cluster: stores, public API, MCP, deployment     |
+| [`peal-sdk`](../packages/peal-sdk)           | The TypeScript SDK, generated from the contract's OpenAPI                    |
+| [`peal-ai`](../packages/peal-ai)             | The AI processes (the agent, the writing tasks) on Alchemy's AI library      |
+| [`peal-mcp`](../packages/peal-mcp)           | The MCP tools over the models' Apis                                          |
+| [`peal-web`](../packages/peal-web)           | The web app: Effect UI (`effect/ui/*`), Vite 8, Node `src/server.ts`, Tiptap |
+| [`peal-ui`](../packages/peal-ui)             | The design system: shadcn/ui's look on ui-sdk, Tailwind CSS v4, as sources   |
+| [`peal-emails`](../packages/peal-emails)     | The emails the server sends, their words and previews, with React Email      |
+| [`peal-cli`](../packages/peal-cli)           | The `peal` command line over the models' Apis                                |
+| [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI        |
+| [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                             |
+| [`peal-docker`](../packages/peal-docker)     | Every image's Dockerfile, which the stacks build through Alchemy             |
+| [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build          |
+| [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts         |
+| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, the development stack among them                   |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.
 How the code is organised, and the rules it follows, are in
-[AGENTS.md](../AGENTS.md) and each package's own guide.
+[AGENTS.md](../AGENTS.md),
+[`packages/peal-web/AGENTS.md`](../packages/peal-web/AGENTS.md), and the
+repository's lints and invariant tests (`scripts/repo-invariants.test.ts`).
 
 ## Working with AI agents
 
-The repository is set up for coding agents: `AGENTS.md` files hold the rules,
-with a `CLAUDE.md` beside each that includes it. Core stack sources (Effect,
-Alchemy and distilled) are vendored as read-only git subtrees under `.repos/` at
-their pinned release tags, and `bun run references` clones the remaining
-fast-moving frameworks Peal uses (Drizzle, Better Auth, ui-sdk and others) into
-`.local/references/` at the installed versions: read them, not memory, before
-using an API.
+The repository is set up for coding agents: [AGENTS.md](../AGENTS.md) and
+[`packages/peal-web/AGENTS.md`](../packages/peal-web/AGENTS.md) (each paired
+with a `CLAUDE.md` shim) hold the concise rules that automated checks cannot
+enforce. Core stack sources (Effect, Alchemy and distilled) are vendored as
+read-only git subtrees under `.repos/` at their pinned release tags, and
+`bun run references` clones the remaining fast-moving frameworks Peal uses
+(Drizzle, Better Auth, ui-sdk and others) into `.local/references/` at the
+installed versions: read them, not memory, before using an API.
 
 Claude Code also gets Trail-code, a map of the code and the learnings past
 sessions saved in `.trail/learnings/`. `.claude/settings.json` runs its hook
@@ -267,7 +271,7 @@ what `bunx effect-tsgo setup --vscode` proposes: `"js/ts.experimental.useTsgo": 
 | Stripe API mock (stripe-mock) | <http://127.0.0.1:12111>                    | any key that starts with `sk_test_`                               |
 
 It is an Alchemy stack on your Docker engine
-([`packages/peal-stacks/dev`](../packages/peal-stacks/AGENTS.md)), one per
+([`packages/peal-stacks/dev`](../packages/peal-stacks/dev)), one per
 machine. Every port listens on 127.0.0.1 only. To change one, copy
 `packages/peal-stacks/dev/.env.example` to `packages/peal-stacks/dev/.env`.
 
@@ -290,10 +294,9 @@ The apps you run from source listen on these ports:
 
 ## Develop
 
-This branch is migrating Peal to Alchemy (the root `AGENTS.md`, "Migration
-to Alchemy"). The server hosts the domain models
-([`packages/peal-domain/README.md`](../packages/peal-domain/README.md) is the
-map). `main` keeps the former server and its guide.
+The server (`packages/peal-server`) hosts the domain models under
+[`packages/peal-domain`](../packages/peal-domain) on Effect Cluster and
+Alchemy.
 
 ### The local entry
 
@@ -320,8 +323,7 @@ bun nx run peal-web:dev      # http://localhost:3001, French under /fr
 The web app forwards `/api/*` and the OAuth discovery documents to
 `PEAL_API_URL` (`http://localhost:8787` by default). `PUBLIC_URL` makes the
 server trust the web app's origin and put it in the emails' links. Open it
-on `localhost`: Next's dev server serves its scripts to that hostname only.
-Every page of the web app is ported to the domain models' Apis.
+on `localhost`.
 
 ### Check a flow end to end
 
@@ -364,8 +366,8 @@ bun nx run peal-stacks-app:destroy    # before you delete the checkout
 ```
 
 The stage is named after the checkout and has its own Mailpit, S3 store and
-payment mock. The App stack's [guide](../packages/peal-stacks/app/AGENTS.md)
-says more.
+payment mock. [`DEPLOYMENT.md`](../packages/peal-stacks/DEPLOYMENT.md) says
+more.
 
 ### Database
 
@@ -503,14 +505,12 @@ other checks.
 ## Build for production
 
 `bun run build` writes `packages/peal-docs/dist`, `packages/peal-site/dist`
-and the web app's `.next`.
+and the web app's `packages/peal-web/dist/{client,server}`.
 
-To run the web app, copy `packages/peal-web/.next/static` to
-`packages/peal-web/.next/standalone/packages/peal-web/.next/static`, then, from
-`packages/peal-web/.next/standalone`:
+To run the web app from its build:
 
 ```sh
-PORT=3001 PEAL_API_URL=http://localhost:3000 node packages/peal-web/server.js
+PORT=3001 PEAL_API_URL=http://localhost:8787 node packages/peal-web/src/server.ts
 ```
 
 It listens on `HOSTNAME`, `0.0.0.0` by default. In a container, where Docker
@@ -518,13 +518,13 @@ sets `HOSTNAME` to the container id, set `HOSTNAME=0.0.0.0`.
 
 The server runs as the App stack's Api service and the cluster's runners,
 whose images the stack builds itself
-([`packages/peal-stacks/app`](../packages/peal-stacks/app/AGENTS.md)).
+([`packages/peal-stacks/app`](../packages/peal-stacks/app)).
 The other production images build from the repository root:
-`build-web-image` (Next's standalone server on Node, as the `node` user, on
-port 3001), `build-static-image` (the marketing site and the docs, served by
-nginx on ports 8080 and 8081; pass their build-time variables with
-`--build-arg`), `build-blog-image` (Peal's blog on Node, as the `node` user,
-on port 4324; pass `BLOG_SITE_URL` with `--build-arg`) and
+`build-web-image` (the Effect UI SSR server and Vite assets on Node, as the
+`node` user, on port 3001), `build-static-image` (the marketing site and the
+docs, served by nginx on ports 8080 and 8081; pass their build-time variables
+with `--build-arg`), `build-blog-image` (Peal's blog on Node, as the `node`
+user, on port 4324; pass `BLOG_SITE_URL` with `--build-arg`) and
 `build-postgres-image` (Postgres 18 with pgBackRest), each a target of
 `peal-docker`.
 
@@ -537,7 +537,7 @@ its production build under `/blog`.
 ## Deploy
 
 Peal's production server runs the App stack's `production` stage
-([`app/AGENTS.md`](../packages/peal-stacks/app/AGENTS.md)): Postgres with
+([`packages/peal-stacks/app`](../packages/peal-stacks/app)): Postgres with
 pgBackRest and its backups' scheduler, the Api and the cluster's runners,
 the web app, the site and docs, the blog, and the collector that sends
 telemetry to Axiom.
@@ -552,14 +552,13 @@ telemetry goes to Axiom, whose monitors alert a Telegram chat and a Slack
 channel per environment; Postgres is backed up to R2. The Uptime stack,
 on the sandbox's server, checks their public endpoints from outside with
 Gatus and serves the public status page, [status.peal.social](https://status.peal.social).
-The stacks in [`packages/peal-stacks`](../packages/peal-stacks/README.md)
+The stacks in [`packages/peal-stacks`](../packages/peal-stacks)
 set the servers up and deploy a commit: the App stack builds the images on
 the operator's machine, sends them over SSH, and starts the new server,
 which migrates the database. Each production deploy
 publishes a GitHub release of the app, `vYYYY.MM.DD` (`.2` for a second
 that day), with the operator's `gh`, and posts its changelog entries on
-Peal's own accounts through Peal's API
-([The release](../packages/peal-stacks/app/AGENTS.md#the-release)).
+Peal's own accounts through Peal's API (`app/scripts/production.sh`).
 `bun packages/peal-site/scripts/changelog.ts notes` shows what the next one
 would hold.
 

@@ -97,4 +97,17 @@ describe("the legal documents", () => {
       }
     }
   });
+
+  it("serves a valid .well-known/security.txt with Contact, Expires, and Canonical fields", () => {
+    const securityTxt = readFileSync(
+      path.join(import.meta.dirname, "../public/.well-known/security.txt"),
+      "utf-8"
+    );
+
+    expect(securityTxt).toMatch(/^Contact:\s*mailto:security@peal\.social$/mu);
+    expect(securityTxt).toMatch(/^Expires:\s*\d{4}-\d{2}-\d{2}T/mu);
+    expect(securityTxt).toMatch(
+      /^Canonical:\s*https:\/\/peal\.social\/\.well-known\/security\.txt$/mu
+    );
+  });
 });

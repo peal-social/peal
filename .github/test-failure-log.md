@@ -34,7 +34,7 @@ anti-patterns are banned in [`AGENTS.md`](../AGENTS.md). Never delete tests for
 
 ## Banned change-detector patterns
 
-1. **Literal Tailwind/CSS utility assertions** disconnected from `DESIGN.md` (e.g. `expect(cls).toContain("h-7.5")`). Derive expected tokens from `DESIGN.md` or test user-visible behavior.
+1. **Literal Tailwind/CSS utility assertions** disconnected from `packages/peal-ui/src/lib/design-tokens.ts` (e.g. `expect(cls).toContain("h-7.5")`). Derive expected tokens from `design-tokens.ts` or test user-visible behavior.
 2. **Exact engine-dependent `Intl`/ICU formatting strings** (e.g. narrow no-break spaces or `at` vs `,` between V8 and JSC CLDR builds). Assert semantic parts or normalize whitespace/punctuation.
 3. **Static re-export identity checks** (`expect(a).toBe(b)` when `a` is a re-export of `b` already checked by TypeScript).
 4. **Full DOM/HTML markup snapshots** that break on harmless wrapper or attribute edits. Assert semantic roles, text, links, and state transitions.

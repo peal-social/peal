@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { listing } from "../src/PealMcp.ts";
 
@@ -137,5 +139,29 @@ describe("the MCP tools", () => {
   it("describe each call in the model's own words", () => {
     const auditLogs = listing().find((tool) => tool.name === "audit-logs_List_ask");
     assert.include(auditLogs?.description ?? "", "Needs audit-logs:read");
+  });
+
+  it("gives every tool annotations and never imports StaffApi, InternalApi, or peal-domain-agent", () => {
+    const tools = listing();
+    for (const tool of tools) {
+      assert.isDefined(tool.annotations, `${tool.name} must declare MCP annotations`);
+      assert.isTrue(
+        (tool.description ?? "").trim().length > 0,
+        `${tool.name} must have a description`,
+      );
+    }
+
+    const srcDir = path.join(import.meta.dirname, "../src");
+    const walk = (dir: string): ReadonlyArray<string> =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) return walk(full);
+        return entry.name.endsWith(".ts") ? [full] : [];
+      });
+
+    for (const file of walk(srcDir)) {
+      const source = readFileSync(file, "utf8");
+      assert.notMatch(source, /\b(?:StaffApi|InternalApi|peal-domain-agent)\b/u, file);
+    }
   });
 });

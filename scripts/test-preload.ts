@@ -512,6 +512,10 @@ plugin({
           "const runHook = (fn, run) => withFixturesOf(fn, () => { const args = [];"
         )
         .replace(
+          "withFixturesOf(self, ctx => run(ctx, [ctx], self))",
+          "withFixturesOf(self, () => run(undefined, [undefined], self))"
+        )
+        .replace(
           `  return Object.assign(register(it), {\n    skip: register(it.skip),\n    skipIf: condition => register(it.skipIf(condition)),\n    runIf: condition => register(it.runIf(condition)),\n    only: register(it.only),\n    each,\n    fails: register(it.fails),\n    prop\n  });`,
           `  return Object.defineProperty(Object.assign(register(it), { skip: register(it.skip), skipIf: condition => register(it.skipIf(condition)), runIf: condition => register(it.runIf(condition)), each, fails: register(it.fails), prop }), "only", { get() { return register(it.only); } });`
         )

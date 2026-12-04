@@ -1,8 +1,7 @@
-// Executable enforcement of repository-wide invariants previously documented
-// only in unstructured prose (AGENTS.md files, DESIGN.md, and learnings):
+// Executable enforcement of repository-wide invariants:
 // package metadata & exact version pins, workspace dependency boundaries,
-// light-only UI, no placeholder "acme", raw-HTML ban, Varlock hygiene, and
-// sibling CLAUDE.md shims.
+// light-only UI, no placeholder "acme", raw-HTML ban, Varlock hygiene,
+// sibling CLAUDE.md shims, and zero broken relative markdown links.
 import { describe, expect, it } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -408,5 +407,48 @@ describe("Varlock and agent guide invariants", () => {
       ).toBe(true);
       expect(readFileSync(sibling, "utf-8").trim()).toBe("@AGENTS.md");
     }
+  });
+
+  it("has no broken relative markdown links in repository guides and READMEs", () => {
+    const markdownFiles = walkFiles(repoRoot, [".md"]).filter((file) => {
+      const rel = path.relative(repoRoot, file);
+
+      return (
+        !rel.startsWith("packages/peal-docs/docs/") &&
+        !rel.startsWith("packages/peal-blog/") &&
+        !rel.startsWith("packages/peal-site/src/content/")
+      );
+    });
+
+    const broken: string[] = [];
+
+    for (const file of markdownFiles) {
+      const content = readFileSync(file, "utf-8").replaceAll(
+        /```[\s\S]*?```/gu,
+        ""
+      );
+
+      for (const match of content.matchAll(
+        /\[[^\]]*\]\((?<target>[^)#\s]+)(?:#[^)\s]*)?\)/gu
+      )) {
+        const target = match.groups?.["target"] ?? "";
+
+        if (
+          target === "" ||
+          /^(?:https?:|mailto:)/iu.test(target) ||
+          target.startsWith("/")
+        ) {
+          continue;
+        }
+
+        const resolved = path.resolve(path.dirname(file), target);
+
+        if (!existsSync(resolved)) {
+          broken.push(`${path.relative(repoRoot, file)} -> ${target}`);
+        }
+      }
+    }
+
+    expect(broken).toStrictEqual([]);
   });
 });

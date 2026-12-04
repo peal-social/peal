@@ -279,6 +279,31 @@ describe("the peal skill", () => {
       ).toBe(true);
     }
   });
+
+  it("ships a valid PNG icon under skills/*/assets/icon.png (<=512 KB, <=2048px) unreferenced in manifests", () => {
+    const iconPath = path.join(root, "skills", "peal", "assets", "icon.png");
+    const bytes = readFileSync(iconPath);
+
+    // PNG signature: 89 50 4E 47 0D 0A 1A 0A, IHDR width/height at offsets 16..24.
+    expect([...bytes.subarray(0, 8)]).toStrictEqual([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    expect(bytes.byteLength).toBeLessThanOrEqual(512 * 1024);
+    const width = bytes.readUInt32BE(16);
+    const height = bytes.readUInt32BE(20);
+    expect(width).toBeGreaterThan(0);
+    expect(width).toBeLessThanOrEqual(2048);
+    expect(height).toBeGreaterThan(0);
+    expect(height).toBeLessThanOrEqual(2048);
+
+    for (const manifestPath of [
+      path.join(root, "plugin.json"),
+      path.join(root, ".claude-plugin", "plugin.json"),
+      path.join(root, ".cursor-plugin", "plugin.json"),
+    ]) {
+      expect(read(manifestPath)).not.toContain("icon.png");
+    }
+  });
 });
 
 describe("the plugin's manifests", () => {

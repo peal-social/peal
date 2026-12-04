@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -150,6 +150,15 @@ describe.each(["en", "fr"] as const)("every email, in %s", (locale) => {
       expect(html).toContain(`href="${url.replaceAll("&", "&amp;")}"`);
       expect(html).toMatch(new RegExp(`<html [^>]*lang="${locale}"`, "u"));
       expect(Buffer.byteLength(html)).toBeLessThan(kilobytes * 1024);
+    }
+  );
+
+  it.each(samplesIn(locale))(
+    "$name emits at most one <style> block",
+    async ({ render }) => {
+      const { html } = await render();
+
+      expect((html.match(/<style\b/giu) ?? []).length).toBeLessThanOrEqual(1);
     }
   );
 
@@ -415,5 +424,14 @@ describe("the samples", () => {
         .map(([name]) => fileNameOf(name))
         .toSorted()
     );
+  });
+
+  it("eagerly imports react-dom/server in src/render.tsx so missing peer deps fail at load time", () => {
+    const renderSource = readFileSync(
+      path.join(import.meta.dirname, "../src/render.tsx"),
+      "utf-8"
+    );
+
+    expect(renderSource).toContain('import "react-dom/server";');
   });
 });

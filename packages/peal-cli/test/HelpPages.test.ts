@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -44,6 +45,23 @@ layer(NodeServices.layer)("peal --help", (it) => {
         "outgoing",
       ]) {
         assert.notInclude(pages, left);
+      }
+
+      // Source boundary: CLI never imports StaffApi, InternalApi, peal-domain-agent, or peal-domain-legal.
+      const srcDir = path.join(import.meta.dirname, "../src");
+      const walk = (dir: string): ReadonlyArray<string> =>
+        readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) return walk(full);
+          return entry.name.endsWith(".ts") ? [full] : [];
+        });
+      for (const file of walk(srcDir)) {
+        const source = readFileSync(file, "utf8");
+        assert.notMatch(
+          source,
+          /\b(?:StaffApi|InternalApi|peal-domain-agent|peal-domain-legal)\b/u,
+          file,
+        );
       }
     }),
   );

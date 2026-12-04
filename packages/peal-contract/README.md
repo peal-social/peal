@@ -30,4 +30,4 @@ bun nx run peal-sdk:generate        # then the SDK from it
 
 It also carries the plain value modules of the former contract that the site, the docs and peal-ui read: the rate card (`peal-contract/rate-card`, with `billing-plans` and `int64`), the data-processing registry (`peal-contract/data-processing`), the docs' address (`peal-contract/docs-link`), the platforms (`peal-contract/platform`), the media content types (`peal-contract/media-content-type`) and the ad networks (`peal-contract/ad-network`).
 
-Apache-2.0, in `LICENSE`, with its `NOTICE`. The layout, the dependency rule and how to run it all are in [`packages/peal-domain/README.md`](../peal-domain/README.md).
+Apache-2.0, in `LICENSE`, with its `NOTICE`.
