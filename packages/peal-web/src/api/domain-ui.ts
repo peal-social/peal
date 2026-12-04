@@ -520,12 +520,19 @@ export const commandHeadersFor = (workspaceId: string | null) =>
 /**
  * Workspace-scoped Domain EffectUI services + isolated `Query.Cache`.
  *
- * Provided inside `WorkspaceBoundary` keyed by `workspaceId`, so switching
- * workspaces tears down the old cache/receipts/headers and mounts fresh ones
- * with zero cross-workspace cache collisions.
+ * Provided inside `WorkspaceBoundary` keyed by `workspaceId`, wrapped in
+ * `Layer.fresh` so the child `Component.provide` gets a fresh `MemoMap` and
+ * never reuses the root's `commandHeadersFor(null)` memoized UI layers.
+ * Switching workspaces tears down the old cache/receipts/headers and mounts
+ * fresh ones with zero cross-workspace cache collisions.
  */
 export const workspaceDomainLayer = (workspaceId: string) =>
-  Layer.merge(AllDomainUILayers.pipe(Layer.provide(commandHeadersFor(workspaceId))), Query.layer());
+  Layer.fresh(
+    Layer.merge(
+      AllDomainUILayers.pipe(Layer.provide(commandHeadersFor(workspaceId))),
+      Query.layer(),
+    ),
+  );
 
 const browserProtocol = (name: DomainApiName) =>
   Layer.unwrap(

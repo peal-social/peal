@@ -279,18 +279,18 @@ const handleRequest = async (
       return;
     }
 
-    if (pathname.length > 1 && pathname.endsWith("/")) {
-      const location = `${pathname.replace(/\/+$/u, "") || "/"}${url.search}`;
-
-      await respond(new Response(null, { headers: { Location: location }, status: 308 }), false);
-
-      return;
-    }
-
     if (servedByApi(pathname)) {
       const proxied = await proxyToApi(webRequest);
 
       await respond(proxied, true);
+
+      return;
+    }
+
+    if (pathname.length > 1 && pathname.endsWith("/")) {
+      const location = `${pathname.replace(/\/+$/u, "") || "/"}${url.search}`;
+
+      await respond(new Response(null, { headers: { Location: location }, status: 308 }), false);
 
       return;
     }

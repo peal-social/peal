@@ -15,6 +15,8 @@ describe("server API forwarding", () => {
 
   it("rewrites /api/rpc/* and /api/staff/* to /rpc/* and /staff/*", () => {
     expect(serverPathOf("/api/rpc/publishing")).toBe("/rpc/publishing");
+    expect(serverPathOf("/api/rpc/publishing/")).toBe("/rpc/publishing");
+    expect(serverPathOf("/api/rpc/access-staff/")).toBe("/rpc/access-staff");
     expect(serverPathOf("/api/staff/users")).toBe("/staff/users");
     expect(serverPathOf("/api/auth/get-session")).toBe("/api/auth/get-session");
   });

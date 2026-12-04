@@ -30,6 +30,7 @@ import {
   StaffIndex,
 } from "peal-domain-audit-logs/Staff/StaffIndex";
 import { StaffApi as AuditLogsStaffApi } from "peal-domain-audit-logs/StaffApi.api";
+import { retention } from "peal-domain-legal/Retention";
 import { member, person, staff } from "peal-domain-shared/Actor";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
@@ -930,7 +931,9 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
       );
 
       yield* play.expect(Locator.text(tr.t("Staff.legal.recordedTitle"))).toExist();
-      yield* play.expect(Locator.text(tr.t("Staff.legal.recorded"))).toExist();
+      yield* play
+        .expect(Locator.text(tr.t("Staff.legal.recorded", { years: retention.requests.years })))
+        .toExist();
     }),
   );
 
@@ -1014,5 +1017,68 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
         yield* play.expect(Locator.text("Beta Studio")).toExist();
       }).pipe(Effect.provide(Layer.merge(uiLayer, clientLayer)));
     }),
+  );
+
+  // -------------------------------------------------------------------------
+  // 12. Regression: nested workspace Layer.fresh overrides root commandHeadersFor(null)
+  // -------------------------------------------------------------------------
+
+  it.live(
+    "sends peal-workspace from nested Layer.fresh workspace boundary even when root memoized commandHeadersFor(null)",
+    () =>
+      Effect.gen(function* () {
+        const seenWorkspaces: Array<string | undefined> = [];
+
+        const clientLayer = hostAccessInMemory((headers) => {
+          const ws = headers[workspaceHeader];
+
+          seenWorkspaces.push(ws);
+
+          return Effect.succeed(
+            ws === undefined
+              ? person(ownerId, sessionCred)
+              : member(ws, allOwnerPerms, ownerId, sessionCred),
+          );
+        });
+
+        // Root layer pre-builds AccessUI.layer with commandHeadersFor(null), matching BrowserDomainLayer
+        const rootLayer = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          clientLayer,
+          AccessUI.layer.pipe(Layer.provide(Layer.merge(clientLayer, commandHeadersFor(null)))),
+          ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
+        );
+
+        const ScopedSecurity = Component.provide(SecuritySettingsPage, {
+          key: (props) => props.workspaceId,
+          layer: (wsId) =>
+            Layer.fresh(
+              Layer.merge(
+                AccessUI.layer.pipe(Layer.provide(commandHeadersFor(wsId))),
+                Query.layer(),
+              ),
+            ),
+        });
+
+        yield* Effect.gen(function* () {
+          const access = yield* AccessApi.Client;
+
+          yield* access.CreateWorkspace(
+            { name: "Alpha Fresh", slug: Slug.make("alpha-fresh"), workspaceId: wsAlpha },
+            { commandId: "seed-ws-fresh", consistency: "strong" },
+          );
+
+          seenWorkspaces.length = 0;
+
+          const play = yield* HtmlPlay.make(ScopedSecurity, {
+            locale: "en",
+            workspaceId: wsAlpha,
+          });
+
+          yield* play.expect(HtmlLocator.role("button", { name: "Optional (require)" })).toExist();
+          assert.include(seenWorkspaces, wsAlpha);
+        }).pipe(Effect.provide(rootLayer));
+      }),
   );
 });

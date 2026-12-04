@@ -379,13 +379,19 @@ export const renderSetupChannelsPage = <Msg>(
         })
         .class("rounded-lg border border-border bg-muted/30 p-4 text-xs text-muted-foreground")
         .children(
-          h.p.children(
-            tr.t("SetupCard.otherWays").replace(/<link>.*<\/link>/u, ""),
-            h.a
-              .attr("href", localizePath(`/${options.workspaceId}/channels/new`, options.locale))
-              .class("font-medium text-brand underline underline-offset-4")
-              .children(tr.t("WorkspaceShell.pages.newChannel")),
-          ),
+          (() => {
+            const raw = tr.t("SetupCard.otherWays");
+            const match = /^(?<before>.*?)<link>(?<label>.*?)<\/link>(?<after>.*)$/u.exec(raw);
+
+            return h.p.children(
+              match?.groups?.["before"] ?? raw,
+              h.a
+                .attr("href", localizePath(`/${options.workspaceId}/channels/new`, options.locale))
+                .class("font-medium text-brand underline underline-offset-4")
+                .children(match?.groups?.["label"] ?? tr.t("WorkspaceShell.pages.newChannel")),
+              match?.groups?.["after"] ?? "",
+            );
+          })(),
         ),
       h.div.class("flex items-center justify-between gap-2 pt-2").children(
         h.a

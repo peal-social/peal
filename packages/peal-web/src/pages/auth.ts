@@ -462,6 +462,7 @@ export const SignupPage = Html.component({
       h,
       {
         locale: h.props.locale,
+        path: "/signup",
         title: tr.t("SignUpPage.title"),
       },
       model.confirmedPrompt
@@ -759,7 +760,7 @@ export const ForgotPasswordPage = Html.component({
       { locale: h.props.locale, title: tr.t("ForgotPasswordPage.title") },
       model.sent
         ? uiAlert(h, {
-            description: tr.t("ForgotPasswordPage.sent"),
+            description: tr.t("ForgotPasswordPage.sent", { email: model.email }),
           })
         : h.form
             .on("submit", () => ForgotMsg.Submitted(), { preventDefault: true })

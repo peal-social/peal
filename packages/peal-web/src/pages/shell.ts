@@ -48,6 +48,7 @@ export const plainFrame = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly locale: Locale;
+    readonly path?: string;
     readonly title?: string;
     readonly subtitle?: string;
     readonly wide?: boolean;
@@ -81,7 +82,7 @@ export const plainFrame = <Msg, R = never>(
           .class("mt-5 flex items-center justify-center gap-3 text-xs text-muted-foreground")
           .children(
             h.a
-              .attr("href", localizePath("/login", "en"))
+              .attr("href", localizePath(options.path ?? "/login", "en"))
               .class(
                 Html.classNames(
                   "hover:text-foreground",
@@ -91,7 +92,7 @@ export const plainFrame = <Msg, R = never>(
               .children("English"),
             h.span.attr("aria-hidden", "true").children("·"),
             h.a
-              .attr("href", localizePath("/login", "fr"))
+              .attr("href", localizePath(options.path ?? "/login", "fr"))
               .class(
                 Html.classNames(
                   "hover:text-foreground",

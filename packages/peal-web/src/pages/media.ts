@@ -108,7 +108,9 @@ export const MediaPage = Html.component({
       h.div
         .class("flex flex-wrap items-center justify-between gap-2")
         .children(
-          h.p.class("text-xs text-muted-foreground").children(tr.t("Media.page.description")),
+          h.p
+            .class("text-xs text-muted-foreground")
+            .children(tr.t("Media.page.description", { workspace: h.props.workspaceId })),
           h.label
             .class(
               "inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/80",

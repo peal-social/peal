@@ -570,7 +570,7 @@ export const ArticleEditorPage = Html.component({
               ),
               size: "xs",
               variant: "outline",
-            }).children(tr.t("Articles.list.open")),
+            }).children(tr.t("CommandPalette.footer.open")),
           ),
       model.failure !== null &&
         commandFailureAlert(h, model.failure.error, {

@@ -3,6 +3,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { CheckCheck, Film, Plus, Trash2 } from "lucide";
+import { freeAccountsOf, rateCard } from "peal-contract/rate-card";
 import { Aspect } from "peal-domain-assistant/Generation/Brief";
 import { GenerationId } from "peal-domain-assistant/Generation/Generation.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -93,13 +94,14 @@ export const BillingPage = Html.component({
                 .children(
                   value._tag === "Metered" ? tr.t("Billing.title") : tr.t("Billing.off.title"),
                 ),
-              h.p
-                .class("text-sm text-muted-foreground")
-                .children(
-                  value._tag === "Metered"
-                    ? tr.t("Billing.payment.description")
-                    : tr.t("Billing.off.description"),
-                ),
+              h.p.class("text-sm text-muted-foreground").children(
+                value._tag === "Metered"
+                  ? tr.t("Billing.payment.description", {
+                      ceiling: rateCard.unverifiedCeiling,
+                      free: freeAccountsOf(),
+                    })
+                  : tr.t("Billing.off.description"),
+              ),
             ),
           ),
       }),

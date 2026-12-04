@@ -89,8 +89,10 @@ const parseSessionUser = (raw: unknown): SessionUser | null => {
 };
 
 const originOfRequest = (req: HttpServerRequest.HttpServerRequest): string => {
-  const proto = req.headers["x-forwarded-proto"]?.split(",")[0]?.trim() || "https";
   const host = req.headers["x-forwarded-host"]?.split(",")[0]?.trim() || req.headers["host"];
+  const isLocal = host !== undefined && /^(?:localhost|127\.0\.0\.1)(?::|$)/u.test(host);
+  const proto =
+    req.headers["x-forwarded-proto"]?.split(",")[0]?.trim() || (isLocal ? "http" : "https");
 
   return host === undefined ? "https://app.peal.social" : `${proto}://${host}`;
 };

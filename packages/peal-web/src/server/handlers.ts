@@ -21,10 +21,17 @@ const discoveryDocuments = [
 
 const serverDocuments: ReadonlySet<string> = new Set(["/.well-known/api-catalog", "/llms.txt"]);
 
-export const serverPathOf = (pathname: string): string =>
-  pathname.startsWith(browserRpcPrefix) || pathname.startsWith(browserStaffPrefix)
-    ? pathname.slice("/api".length)
-    : pathname;
+export const serverPathOf = (pathname: string): string => {
+  if (pathname.startsWith(browserRpcPrefix)) {
+    return pathname.slice("/api".length).replace(/\/+$/u, "");
+  }
+
+  if (pathname.startsWith(browserStaffPrefix)) {
+    return pathname.slice("/api".length);
+  }
+
+  return pathname;
+};
 
 export const servedByApi = (pathname: string): boolean =>
   pathname.startsWith(apiPrefix) ||

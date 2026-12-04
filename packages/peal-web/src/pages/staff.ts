@@ -10,6 +10,7 @@ import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { ContractRequestId } from "peal-domain-billing/Contract/ContractRequest.id";
 import { RequestId } from "peal-domain-legal/Request/Request.id";
 import { Cover, Covers, Subject } from "peal-domain-legal/Request/Scope";
+import { retention } from "peal-domain-legal/Retention";
 import { StaffReason } from "peal-domain-shared/StaffReason";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
@@ -642,7 +643,7 @@ export const StaffLegalPage = Html.component({
     return h.div.class("flex flex-col gap-4").children(
       // Mandatory employee monitoring notice (Code du travail art. L1222-4).
       uiAlert(h, {
-        description: tr.t("Staff.legal.recorded"),
+        description: tr.t("Staff.legal.recorded", { years: retention.requests.years }),
         title: tr.t("Staff.legal.recordedTitle"),
       }),
       model.validationError !== null &&

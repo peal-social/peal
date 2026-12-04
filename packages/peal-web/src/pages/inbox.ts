@@ -1,7 +1,9 @@
-import { Option, Schema } from "effect";
+import { Duration, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { reviewKeptFor } from "peal-domain-inbox/Review/ExpireReview.command";
+import { conversationsKeptForDays } from "peal-domain-inbox/SocialAccount/Mailbox";
 import { uiTabs } from "peal-ui/effect/overlays";
 import {
   uiBadge,
@@ -126,7 +128,9 @@ export const InboxPage = Html.component({
                       }),
                     page.items.length === 0
                       ? uiEmptyState(h, {
-                          description: tr.t("InboxList.reviewsKept"),
+                          description: tr.t("InboxList.reviewsKept", {
+                            days: Math.round(Duration.toDays(reviewKeptFor)),
+                          }),
                           title: tr.t("InboxList.noReviews"),
                         })
                       : uiListFrame(
@@ -188,7 +192,9 @@ export const InboxPage = Html.component({
                       }),
                     page.items.length === 0
                       ? uiEmptyState(h, {
-                          description: tr.t("InboxList.messagesKept"),
+                          description: tr.t("InboxList.messagesKept", {
+                            days: conversationsKeptForDays,
+                          }),
                           title: tr.t("InboxList.noMessages"),
                         })
                       : uiListFrame(
