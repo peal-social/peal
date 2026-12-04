@@ -51,6 +51,15 @@ on **Effect 4**, **Alchemy** (`alchemy`, `@alchemy.run/*`) and **distilled**
   open PR preview URL (`https://pkg.distilled.cloud/<pkg>/pr:<n>:<sha>`) when needed; move it back
   to a release once merged. `typescript`, `oxlint`, `oxlint-tsgolint` and `@effect/tsgo` move
   together.
+- **Contributing upstream (`distilled` & `alchemy`):** Never open an upstream PR or issue from a
+  scratch/`/tmp` clone inside a Peal feature thread. Work from a dedicated `distilled` or `alchemy`
+  checkout off `origin/main` (so the upstream repo's own `AGENTS.md` and `.agents/skills/*` load
+  automatically), read `CONTRIBUTING.md`, `AGENTS.md` and the matching skill in full before editing,
+  open a PR **or** an issue (never both), back `distilled` patches with a real failing call and
+  response (keep a workaround in `packages/peal-server/src/Platforms/` until verified rather than
+  opening speculative draft PRs for preview URLs), run the target repo's full CI checks
+  (`tsrs -b --noCheck false`, lint, Latin-1 check, no per-patch tests on `distilled`), and pass PR
+  bodies via `--body-file`.
 
 ## Workspace & guides
 
