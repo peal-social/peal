@@ -3,15 +3,19 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import { payerOf } from "../src/Billing/Payers.ts";
-import { servePeal } from "../src/Http.ts";
+import { rpcPaths, servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
 import { create } from "../src/ShortLinks/Create.ts";
@@ -225,5 +229,37 @@ describe("the staff console's calls", () => {
         403,
       );
     }).pipe(Effect.provide(served())),
+  );
+
+  it.live("serves StaffApi over the Domain RPC protocol at /rpc/*-staff and /api/rpc/*-staff", () =>
+    Effect.gen(function* () {
+      const workspace = WorkspaceId.make(`ws-staff-rpc-${unique()}`);
+      const owner = yield* openWorkspace(workspace);
+      const desk = yield* staffMember;
+      const server = yield* HttpServer.HttpServer;
+      const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
+
+      const accessStaff = yield* AccessStaffApi.client.pipe(
+        Effect.provide(
+          Domain.protocolHttp(`http://127.0.0.1:${port}/api${rpcPaths["access-staff"]}`).pipe(
+            Layer.provide(FetchHttpClient.layer),
+          ),
+        ),
+      );
+
+      const found = yield* accessStaff.Oversight(
+        { slug: Slug.make(slugOf(workspace)) },
+        { headers: readingAs(desk) },
+      );
+      assert.strictEqual(found._tag, "Active");
+      if (found._tag === "Active") {
+        assert.strictEqual(found.workspaceId, workspace);
+      }
+
+      const refused = yield* accessStaff
+        .Oversight({ workspaceId: workspace }, { headers: browser(owner) })
+        .pipe(Effect.flip);
+      assert.strictEqual(refused._tag, "StaffOnly");
+    }).pipe(Effect.scoped, Effect.provide(served())),
   );
 });

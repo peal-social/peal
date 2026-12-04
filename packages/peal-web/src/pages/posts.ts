@@ -1,8 +1,10 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Calendar, List, PenSquare, Plus, Send, Trash2 } from "lucide";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -24,6 +26,8 @@ import {
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { NewEntitySuffix } from "#api/entity-ids.ts";
+import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizePath } from "#routes.ts";
@@ -35,7 +39,13 @@ import { AppRoute, localizePath } from "#routes.ts";
 const PostsListMsg = UiSchema.TaggedEnum({
   ChangedLayout: { layout: Schema.Literals(["calendar", "list"]) },
   ChangedTab: { tab: Schema.String },
+  ClickedMore: {},
+  ClickedRetryLoad: {},
 });
+
+const retryPostsListCmd = Command.make("PostsPage/RetryList", {}, () =>
+  PublishingUI.List.invalidate(),
+);
 
 export const PostsPage = Html.component({
   message: PostsListMsg,
@@ -64,6 +74,8 @@ export const PostsPage = Html.component({
   update: {
     ChangedLayout: ($, { layout }) => $.evolve({ layout }),
     ChangedTab: ($, { tab }) => $.evolve({ tab }),
+    ClickedMore: ($) => $.loadMore("posts"),
+    ClickedRetryLoad: ($) => $.run(retryPostsListCmd.make().pipe(Command.asNoop)),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -89,17 +101,22 @@ export const PostsPage = Html.component({
           tr.t("Posts.List.newPost"),
         ),
       ),
-      AsyncResult.match(h.queries.posts, {
-        onFailure: () =>
-          uiAlert(h, {
-            description: tr.t("Posts.List.loadFailed"),
-            variant: "destructive",
-          }),
-        onInitial: () =>
-          h.div
-            .class("flex flex-col gap-2")
-            .children(uiSkeleton(h, "h-16 w-full"), uiSkeleton(h, "h-16 w-full")),
-        onSuccess: ({ value }) => {
+      AsyncResult.isFailure(h.queries.posts) &&
+        readFailureAlert(h, readFailureOf(h.queries.posts), {
+          fallbackKey: "Posts.List.loadFailed",
+          locale: h.props.locale,
+          onRetry: PostsListMsg.ClickedRetryLoad(),
+          tr,
+          workspaceId: ws,
+        }),
+      Option.match(AsyncResult.value(h.queries.posts), {
+        onNone: () =>
+          AsyncResult.isFailure(h.queries.posts)
+            ? null
+            : h.div
+                .class("flex flex-col gap-2")
+                .children(uiSkeleton(h, "h-16 w-full"), uiSkeleton(h, "h-16 w-full")),
+        onSome: (value) => {
           const all = value.items;
           const drafts = all.filter((p) => p.status === "draft");
           const approvals = all.filter((p) => p.status === "pendingApproval");
@@ -107,66 +124,76 @@ export const PostsPage = Html.component({
           const filterFor = (tab: string) =>
             tab === "drafts" ? drafts : tab === "approvals" ? approvals : all;
 
-          return uiTabs(h, {
-            key: "posts-tabs",
-            onChange: (tab) => PostsListMsg.ChangedTab({ tab }),
-            panel: (active) => {
-              const items = filterFor(active);
+          return h.div.class("flex flex-col gap-3").children(
+            uiTabs(h, {
+              key: "posts-tabs",
+              onChange: (tab) => PostsListMsg.ChangedTab({ tab }),
+              panel: (active) => {
+                const items = filterFor(active);
 
-              if (items.length === 0) {
-                return uiEmptyState(h, {
-                  action: uiLinkButton(h, {
-                    href: newPostHref,
-                    size: "sm",
-                  }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
-                  description: tr.t("Posts.List.empty"),
-                  title: tr.t("Posts.List.emptyTitle"),
-                });
-              }
+                if (items.length === 0) {
+                  return uiEmptyState(h, {
+                    action: uiLinkButton(h, {
+                      href: newPostHref,
+                      size: "sm",
+                    }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
+                    description: tr.t("Posts.List.empty"),
+                    title: tr.t("Posts.List.emptyTitle"),
+                  });
+                }
 
-              return uiListFrame(
-                h,
-                ...items.map((post) =>
-                  h.a
-                    .key(post.postId)
-                    .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
-                    .class(
-                      "flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted/40",
-                    )
-                    .children(
-                      h.div
-                        .class("min-w-0 flex-1")
-                        .children(
-                          h.p.class("truncate font-medium text-foreground").children(post.postId),
-                          post.scheduledAt !== null &&
-                            h.p
-                              .class("mt-0.5 text-xs text-muted-foreground")
-                              .children(String(post.scheduledAt)),
-                        ),
-                      uiBadge(h, post.status, "secondary"),
-                    ),
-                ),
-              );
-            },
-            tabs: [
-              {
-                count: all.length,
-                label: tr.t("Posts.List.title"),
-                value: "all",
+                return uiListFrame(
+                  h,
+                  ...items.map((post) =>
+                    h.a
+                      .key(post.postId)
+                      .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
+                      .class(
+                        "flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted/40",
+                      )
+                      .children(
+                        h.div
+                          .class("min-w-0 flex-1")
+                          .children(
+                            h.p.class("truncate font-medium text-foreground").children(post.postId),
+                            post.scheduledAt !== null &&
+                              h.p
+                                .class("mt-0.5 text-xs text-muted-foreground")
+                                .children(String(post.scheduledAt)),
+                          ),
+                        uiBadge(h, post.status, "secondary"),
+                      ),
+                  ),
+                );
               },
-              {
-                count: drafts.length,
-                label: tr.t("Posts.List.view", { view: "drafts" }),
-                value: "drafts",
-              },
-              {
-                count: approvals.length,
-                label: tr.t("Posts.List.view", { view: "approval" }),
-                value: "approvals",
-              },
-            ],
-            value: model.tab,
-          });
+              tabs: [
+                {
+                  count: all.length,
+                  label: tr.t("Posts.List.title"),
+                  value: "all",
+                },
+                {
+                  count: drafts.length,
+                  label: tr.t("Posts.List.view", { view: "drafts" }),
+                  value: "drafts",
+                },
+                {
+                  count: approvals.length,
+                  label: tr.t("Posts.List.view", { view: "approval" }),
+                  value: "approvals",
+                },
+              ],
+              value: model.tab,
+            }),
+            value.more._tag === "Available" &&
+              h.div.class("flex justify-center").children(
+                uiButton(h, {
+                  onPress: PostsListMsg.ClickedMore(),
+                  size: "sm",
+                  variant: "outline",
+                }).children(tr.t("Posts.List.loadMore")),
+              ),
+          );
         },
       }),
     );
@@ -177,28 +204,160 @@ export const PostsPage = Html.component({
 // Post Composer Page (/posts/new)
 // ---------------------------------------------------------------------------
 
+const ComposerActionKind = Schema.Literals(["draft", "publishNow", "schedule"]);
+
+const PendingTarget = Schema.Struct({
+  socialAccountId: Schema.String,
+  targetId: Schema.String,
+});
+
+const ComposerFailure = Schema.Union([PublishingUI.CreatePost.error, PublishingUI.SendPost.error]);
+
 const ComposerMsg = UiSchema.TaggedEnum({
+  Allocated: {
+    action: ComposerActionKind,
+    postId: Schema.String,
+    targets: Schema.Array(PendingTarget),
+  },
   ChangedScheduledAt: { value: Schema.String },
   ChangedText: { value: Schema.String },
   ChangedTitle: { value: Schema.String },
   ClickedPublishNow: {},
+  ClickedRetry: { commandId: Schema.String },
   ClickedSaveDraft: {},
   ClickedSchedule: {},
-  Failed: { message: Schema.String },
+  Failed: { failure: ComposerFailure },
   Saved: { postId: Schema.String },
   ToggledChannel: { accountId: Schema.String, checked: Schema.Boolean },
 });
 
-const newPostId = (): PostId =>
-  PostId.make(`post_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`);
+const allocatePostIdsCmd = Command.make(
+  "PostComposer/AllocateIds",
+  {
+    args: Schema.Struct({
+      action: ComposerActionKind,
+      channels: Schema.Array(Schema.String),
+    }),
+  },
+  ({ action, channels }) =>
+    Effect.gen(function* allocate() {
+      const next = yield* NewEntitySuffix;
+      const postSuffix = yield* next;
+      const targets: { readonly socialAccountId: string; readonly targetId: string }[] = [];
 
-const newTargetId = (): PostTargetId =>
-  PostTargetId.make(`tgt_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`);
+      for (const socialAccountId of channels) {
+        const suffix = yield* next;
+
+        targets.push({ socialAccountId, targetId: `tgt_${suffix}` });
+      }
+
+      return ComposerMsg.Allocated({
+        action,
+        postId: `post_${postSuffix}`,
+        targets,
+      });
+    }),
+);
+
+const parseWallClock = (raw: string) => {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/u.exec(raw.trim());
+
+  if (match === null) {
+    return Option.none();
+  }
+
+  const datePart = match[1];
+  const timePart = match[2];
+
+  if (datePart === undefined || timePart === undefined) {
+    return Option.none();
+  }
+
+  const date = Schema.decodeUnknownOption(LocalDate)(datePart);
+  const time = Schema.decodeUnknownOption(LocalTime)(timePart);
+
+  if (Option.isNone(date) || Option.isNone(time)) {
+    return Option.none();
+  }
+
+  return Option.some({
+    _tag: "WallClock" as const,
+    date: date.value,
+    time: time.value,
+    timeZone: TimeZone.make("UTC"),
+  });
+};
+
+const issueComposerCommand = (
+  action: typeof ComposerActionKind.Type,
+  options: {
+    readonly commandId?: string | undefined;
+    readonly postId: string;
+    readonly scheduledAt: string;
+    readonly targets: readonly (typeof PendingTarget.Type)[];
+    readonly text: string;
+    readonly workspaceId: string;
+  },
+) => {
+  const typedPostId = PostId.make(options.postId);
+  const typedWorkspaceId = WorkspaceId.make(options.workspaceId);
+  const typedTargets = options.targets.map((t) => ({
+    socialAccountId: SocialAccountId.make(t.socialAccountId),
+    targetId: PostTargetId.make(t.targetId),
+  }));
+  const content = {
+    parts: [{ delaySeconds: 0, media: [], text: options.text }],
+  };
+
+  if (action === "draft") {
+    return PublishingUI.CreatePost.make({
+      commandId: options.commandId,
+      input: {
+        content,
+        postId: typedPostId,
+        targets: typedTargets,
+        workspaceId: typedWorkspaceId,
+      },
+    }).pipe(
+      Command.match({
+        onFailure: (failure) => ComposerMsg.Failed({ failure }),
+        onSuccess: () => ComposerMsg.Saved({ postId: options.postId }),
+      }),
+    );
+  }
+
+  const wallClock = action === "schedule" ? parseWallClock(options.scheduledAt) : Option.none();
+  const when = Option.getOrElse(wallClock, () => ({
+    _tag: "Now" as const,
+    timeZone: TimeZone.make("UTC"),
+  }));
+
+  return PublishingUI.SendPost.make({
+    commandId: options.commandId,
+    input: {
+      allowDuplicate: false,
+      content,
+      postId: typedPostId,
+      queueId: null,
+      targets: typedTargets,
+      when,
+      workspaceId: typedWorkspaceId,
+    },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => ComposerMsg.Failed({ failure }),
+      onSuccess: () => ComposerMsg.Saved({ postId: options.postId }),
+    }),
+  );
+};
 
 export const PostComposerPage = Html.component({
   message: ComposerMsg,
   model: Schema.Struct({
-    error: Schema.NullOr(Schema.String),
+    failure: Schema.NullOr(ComposerFailure),
+    pendingAction: Schema.NullOr(ComposerActionKind),
+    pendingPostId: Schema.NullOr(Schema.String),
+    pendingTargets: Schema.Array(PendingTarget),
     scheduledAt: Schema.String,
     selectedChannels: Schema.Array(Schema.String),
     submitting: Schema.Boolean,
@@ -218,7 +377,10 @@ export const PostComposerPage = Html.component({
   },
 }).make({
   init: () => ({
-    error: null,
+    failure: null,
+    pendingAction: null,
+    pendingPostId: null,
+    pendingTargets: [],
     scheduledAt: "",
     selectedChannels: [],
     submitting: false,
@@ -226,71 +388,77 @@ export const PostComposerPage = Html.component({
     title: "",
   }),
   update: {
-    ChangedScheduledAt: ($, { value }) => $.evolve({ error: null, scheduledAt: value }),
-    ChangedText: ($, { value }) => $.evolve({ error: null, text: value }),
-    ChangedTitle: ($, { value }) => $.evolve({ error: null, title: value }),
-    ClickedPublishNow: ($) => {
-      if ($.model.submitting) {
+    Allocated: ($, { action, postId, targets }) =>
+      $.evolve({
+        pendingAction: action,
+        pendingPostId: postId,
+        pendingTargets: targets,
+      }).run(
+        issueComposerCommand(action, {
+          postId,
+          scheduledAt: $.model.scheduledAt,
+          targets,
+          text: $.model.text,
+          workspaceId: $.props.workspaceId,
+        }),
+      ),
+    ChangedScheduledAt: ($, { value }) => $.evolve({ failure: null, scheduledAt: value }),
+    ChangedText: ($, { value }) => $.evolve({ failure: null, text: value }),
+    ChangedTitle: ($, { value }) => $.evolve({ failure: null, title: value }),
+    ClickedPublishNow: ($) =>
+      $.model.submitting
+        ? $.model
+        : $.evolve({ failure: null, submitting: true }).run(
+            allocatePostIdsCmd.make({
+              action: "publishNow",
+              channels: $.model.selectedChannels,
+            }),
+          ),
+    ClickedRetry: ($, { commandId }) => {
+      if ($.model.submitting || $.model.pendingAction === null || $.model.pendingPostId === null) {
         return $.model;
       }
 
-      const postId = newPostId();
-
-      return $.evolve({ error: null, submitting: true }).run(
-        PublishingUI.CreatePost.make({
-          input: {
-            content: {
-              parts: [{ delaySeconds: 0, media: [], text: $.model.text }],
-            },
-            postId,
-            targets: $.model.selectedChannels.map((id) => ({
-              socialAccountId: SocialAccountId.make(id),
-              targetId: newTargetId(),
-            })),
-            workspaceId: WorkspaceId.make($.props.workspaceId),
-          },
-        }).pipe(
-          Command.match({
-            onFailure: (f) => ComposerMsg.Failed({ message: f._tag }),
-            onSuccess: () => ComposerMsg.Saved({ postId }),
-          }),
-        ),
+      return $.evolve({ failure: null, submitting: true }).run(
+        issueComposerCommand($.model.pendingAction, {
+          commandId,
+          postId: $.model.pendingPostId,
+          scheduledAt: $.model.scheduledAt,
+          targets: $.model.pendingTargets,
+          text: $.model.text,
+          workspaceId: $.props.workspaceId,
+        }),
       );
     },
-    ClickedSaveDraft: ($) => {
-      if ($.model.submitting) {
-        return $.model;
-      }
-
-      const postId = newPostId();
-
-      return $.evolve({ error: null, submitting: true }).run(
-        PublishingUI.CreatePost.make({
-          input: {
-            content: {
-              parts: [{ delaySeconds: 0, media: [], text: $.model.text }],
-            },
-            postId,
-            targets: $.model.selectedChannels.map((id) => ({
-              socialAccountId: SocialAccountId.make(id),
-              targetId: newTargetId(),
-            })),
-            workspaceId: WorkspaceId.make($.props.workspaceId),
-          },
-        }).pipe(
-          Command.match({
-            onFailure: (f) => ComposerMsg.Failed({ message: f._tag }),
-            onSuccess: () => ComposerMsg.Saved({ postId }),
-          }),
-        ),
-      );
-    },
-    ClickedSchedule: ($) => $.evolve({ error: null }),
-    Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    ClickedSaveDraft: ($) =>
+      $.model.submitting
+        ? $.model
+        : $.evolve({ failure: null, submitting: true }).run(
+            allocatePostIdsCmd.make({
+              action: "draft",
+              channels: $.model.selectedChannels,
+            }),
+          ),
+    ClickedSchedule: ($) =>
+      $.model.submitting || Option.isNone(parseWallClock($.model.scheduledAt))
+        ? $.model
+        : $.evolve({ failure: null, submitting: true }).run(
+            allocatePostIdsCmd.make({
+              action: "schedule",
+              channels: $.model.selectedChannels,
+            }),
+          ),
+    Failed: ($, { failure }) => $.evolve({ failure, submitting: false }),
     Saved: ($, { postId }) => {
       const tr = createTranslator($.props.locale);
 
-      return $.evolve({ submitting: false }).run(
+      return $.evolve({
+        failure: null,
+        pendingAction: null,
+        pendingPostId: null,
+        pendingTargets: [],
+        submitting: false,
+      }).run(
         ShowToastCommand.make({
           id: `draft-saved-${postId}`,
           title: tr.t("Posts.Composer.saved"),
@@ -314,11 +482,10 @@ export const PostComposerPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    const channels = AsyncResult.match(h.queries.roster, {
-      onFailure: () => [],
-      onInitial: () => [],
-      onSuccess: ({ value }) =>
-        Option.match(value.state, {
+    const channels = Option.match(AsyncResult.value(h.queries.roster), {
+      onNone: () => [],
+      onSome: ({ state }) =>
+        Option.match(state, {
           onNone: () => [],
           onSome: (s) =>
             Object.entries(s.accounts)
@@ -327,8 +494,16 @@ export const PostComposerPage = Html.component({
         }),
     });
 
+    const hasScheduleTime = Option.isSome(parseWallClock(model.scheduledAt));
+
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-5 p-6").children(
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure, {
+          locale: h.props.locale,
+          onRetry: (commandId) => ComposerMsg.ClickedRetry({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
       // Channel selection
       h.div.class("flex flex-col gap-2").children(
         h.p
@@ -405,6 +580,12 @@ export const PostComposerPage = Html.component({
             onPress: ComposerMsg.ClickedSaveDraft(),
             variant: "outline",
           }).children(tr.t("Posts.Composer.saveDraft")),
+          hasScheduleTime &&
+            uiButton(h, {
+              disabled: model.submitting,
+              onPress: ComposerMsg.ClickedSchedule(),
+              variant: "secondary",
+            }).children(tr.t("Posts.Composer.schedule")),
           uiButton(h, {
             disabled: model.submitting,
             onPress: ComposerMsg.ClickedPublishNow(),
@@ -419,18 +600,61 @@ export const PostComposerPage = Html.component({
 // Post Detail Page (/posts/:postId)
 // ---------------------------------------------------------------------------
 
+const PostDetailAction = Schema.Literals(["delete", "scheduleNow"]);
+
+const PostDetailFailure = Schema.Union([
+  PublishingUI.DeletePost.error,
+  PublishingUI.SchedulePost.error,
+]);
+
 const PostDetailMsg = UiSchema.TaggedEnum({
   ClickedDelete: {},
+  ClickedRetryCommand: { commandId: Schema.String },
+  ClickedRetryRead: {},
   ClickedSendNow: {},
   Deleted: {},
-  Failed: { message: Schema.String },
+  Failed: { action: PostDetailAction, failure: PostDetailFailure },
   Sent: {},
 });
+
+const retryPostDetailsCmd = Command.make(
+  "PostDetail/RetryRead",
+  { args: Schema.Struct({ postId: Schema.String }) },
+  ({ postId }) => PublishingUI.Details.invalidate({ key: PostId.make(postId) }),
+);
+
+const runDeletePost = (postId: string, commandId?: string) =>
+  PublishingUI.DeletePost.make({
+    commandId,
+    input: { postId: PostId.make(postId) },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => PostDetailMsg.Failed({ action: "delete", failure }),
+      onSuccess: () => PostDetailMsg.Deleted(),
+    }),
+  );
+
+const runScheduleNow = (postId: string, workspaceId: string, commandId?: string) =>
+  PublishingUI.SchedulePost.make({
+    commandId,
+    input: {
+      postId: PostId.make(postId),
+      queueId: null,
+      when: { _tag: "Now", timeZone: TimeZone.make("UTC") },
+      workspaceId: WorkspaceId.make(workspaceId),
+    },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => PostDetailMsg.Failed({ action: "scheduleNow", failure }),
+      onSuccess: () => PostDetailMsg.Sent(),
+    }),
+  );
 
 export const PostDetailPage = Html.component({
   message: PostDetailMsg,
   model: Schema.Struct({
-    error: Schema.NullOr(Schema.String),
+    failedAction: Schema.NullOr(PostDetailAction),
+    failure: Schema.NullOr(PostDetailFailure),
   }),
   name: "PostDetailPage",
   props: Schema.Struct({
@@ -445,29 +669,30 @@ export const PostDetailPage = Html.component({
     },
   },
 }).make({
-  init: () => ({ error: null }),
+  init: () => ({ failedAction: null, failure: null }),
   update: {
     ClickedDelete: ($) =>
-      $.evolve({ error: null }).run(
-        PublishingUI.DeletePost.make({
-          input: { postId: PostId.make($.props.postId) },
-        }).pipe(
-          Command.match({
-            onFailure: (f) => PostDetailMsg.Failed({ message: f._tag }),
-            onSuccess: () => PostDetailMsg.Deleted(),
-          }),
-        ),
-      ),
+      $.evolve({ failedAction: null, failure: null }).run(runDeletePost($.props.postId)),
+    ClickedRetryCommand: ($, { commandId }) => {
+      if ($.model.failedAction === "delete") {
+        return $.evolve({ failedAction: null, failure: null }).run(
+          runDeletePost($.props.postId, commandId),
+        );
+      }
+
+      if ($.model.failedAction === "scheduleNow") {
+        return $.evolve({ failedAction: null, failure: null }).run(
+          runScheduleNow($.props.postId, $.props.workspaceId, commandId),
+        );
+      }
+
+      return $.model;
+    },
+    ClickedRetryRead: ($) =>
+      $.run(retryPostDetailsCmd.make({ postId: $.props.postId }).pipe(Command.asNoop)),
     ClickedSendNow: ($) =>
-      $.evolve({ error: null }).run(
-        PublishingUI.SendPost.make({
-          input: { postId: PostId.make($.props.postId) } as never,
-        }).pipe(
-          Command.match({
-            onFailure: (f) => PostDetailMsg.Failed({ message: f._tag }),
-            onSuccess: () => PostDetailMsg.Sent(),
-          }),
-        ),
+      $.evolve({ failedAction: null, failure: null }).run(
+        runScheduleNow($.props.postId, $.props.workspaceId),
       ),
     Deleted: ($) =>
       $.run(
@@ -479,64 +704,91 @@ export const PostDetailPage = Html.component({
           }),
         ).pipe(Command.asNoop),
       ),
-    Failed: ($, { message }) => $.evolve({ error: message }),
-    Sent: ($) => $.evolve({ error: null }),
+    Failed: ($, { action, failure }) => $.evolve({ failedAction: action, failure }),
+    Sent: ($) => $.evolve({ failedAction: null, failure: null }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const snapshot = AsyncResult.value(h.queries.details);
+    const readFailure = readFailureOf(h.queries.details);
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-      AsyncResult.match(h.queries.details, {
-        onFailure: () =>
-          uiAlert(h, {
-            description: tr.t("Posts.Composer.loadFailed"),
-            variant: "destructive",
-          }),
-        onInitial: () => uiSkeleton(h, "h-40 w-full"),
-        onSuccess: ({ value }) =>
-          Option.match(value.state, {
-            onNone: () =>
-              uiAlert(h, {
-                description: tr.t("PostDetail.errors.notFound"),
-                variant: "destructive",
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure, {
+          locale: h.props.locale,
+          onRetry: (commandId) => PostDetailMsg.ClickedRetryCommand({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
+      Option.match(snapshot, {
+        onNone: () =>
+          AsyncResult.isFailure(h.queries.details)
+            ? readFailureAlert(h, readFailure, {
+                fallbackKey: "Posts.Composer.loadFailed",
+                locale: h.props.locale,
+                onRetry: PostDetailMsg.ClickedRetryRead(),
+                tr,
+                workspaceId: h.props.workspaceId,
+              })
+            : uiSkeleton(h, "h-40 w-full"),
+        onSome: ({ state }) =>
+          h.div.class("flex flex-col gap-3").children(
+            AsyncResult.isFailure(h.queries.details) &&
+              readFailureAlert(h, readFailure, {
+                fallbackKey: "Posts.Composer.loadFailed",
+                locale: h.props.locale,
+                onRetry: PostDetailMsg.ClickedRetryRead(),
+                tr,
+                workspaceId: h.props.workspaceId,
               }),
-            onSome: (post) =>
-              post._tag === "Absent"
-                ? uiAlert(h, {
-                    description: tr.t("PostDetail.errors.notFound"),
-                    variant: "destructive",
-                  })
-                : h.div.class("flex flex-col gap-4").children(
-                    h.div.class("flex items-center justify-between gap-2").children(
-                      h.div
-                        .class("flex items-center gap-2")
-                        .children(
-                          h.h2.class("text-base font-semibold").children(h.props.postId),
-                          uiBadge(h, post._tag, "secondary"),
-                        ),
-                      h.div.class("flex items-center gap-2").children(
-                        post._tag === "Created" &&
+            Option.match(state, {
+              onNone: () =>
+                uiAlert(h, {
+                  description: tr.t("PostDetail.errors.notFound"),
+                  variant: "destructive",
+                }),
+              onSome: (post) =>
+                post._tag === "Absent"
+                  ? uiAlert(h, {
+                      description: tr.t("PostDetail.errors.notFound"),
+                      variant: "destructive",
+                    })
+                  : h.div.class("flex flex-col gap-4").children(
+                      h.div.class("flex items-center justify-between gap-2").children(
+                        h.div
+                          .class("flex items-center gap-2")
+                          .children(
+                            h.h2.class("text-base font-semibold").children(h.props.postId),
+                            uiBadge(h, post._tag, "secondary"),
+                            h.queries.details.waiting &&
+                              uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline"),
+                          ),
+                        h.div.class("flex items-center gap-2").children(
+                          post._tag === "Created" &&
+                            uiButton(h, {
+                              onPress: PostDetailMsg.ClickedSendNow(),
+                              size: "sm",
+                            }).children(
+                              icon(h, Send, "size-3.5"),
+                              tr.t("Posts.Composer.publishNow"),
+                            ),
                           uiButton(h, {
-                            onPress: PostDetailMsg.ClickedSendNow(),
+                            onPress: PostDetailMsg.ClickedDelete(),
                             size: "sm",
-                          }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
-                        uiButton(h, {
-                          onPress: PostDetailMsg.ClickedDelete(),
-                          size: "sm",
-                          variant: "destructive",
-                        }).children(icon(h, Trash2, "size-3.5"), tr.t("Posts.Composer.discard")),
+                            variant: "destructive",
+                          }).children(icon(h, Trash2, "size-3.5"), tr.t("Posts.Composer.discard")),
+                        ),
                       ),
+                      "content" in post &&
+                        post.content.parts.length > 0 &&
+                        h.div
+                          .class(
+                            "rounded-xl border border-border bg-card p-4 text-sm text-foreground",
+                          )
+                          .children(post.content.parts[0]?.text ?? ""),
                     ),
-                    "content" in post &&
-                      post.content.parts.length > 0 &&
-                      h.div
-                        .class(
-                          "rounded-xl border border-border bg-card p-4 text-sm text-foreground",
-                        )
-                        .children(post.content.parts[0]?.text ?? ""),
-                  ),
-          }),
+            }),
+          ),
       }),
     );
   },
@@ -546,8 +798,18 @@ export const PostDetailPage = Html.component({
 // CSV Post Import Page (/posts/import)
 // ---------------------------------------------------------------------------
 
+const PostImportMsg = UiSchema.TaggedEnum({
+  ClickedRetryRead: {},
+});
+
+const retryImportRosterCmd = Command.make(
+  "PostImport/RetryRoster",
+  { args: Schema.Struct({ workspaceId: Schema.String }) },
+  ({ workspaceId }) => SocialAccountsUI.Roster.invalidate({ key: WorkspaceId.make(workspaceId) }),
+);
+
 export const PostImportPage = Html.component({
-  message: UiSchema.TaggedEnum({}),
+  message: PostImportMsg,
   model: Schema.Struct({}),
   name: "PostImportPage",
   props: Schema.Struct({
@@ -562,16 +824,28 @@ export const PostImportPage = Html.component({
   },
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    ClickedRetryRead: ($) =>
+      $.run(retryImportRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+  },
   view: (h) => {
     const tr = createTranslator(h.props.locale);
+    const snapshot = AsyncResult.value(h.queries.roster);
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
-      AsyncResult.match(h.queries.roster, {
-        onFailure: () => null,
-        onInitial: () => uiSkeleton(h, "h-24 w-full"),
-        onSuccess: ({ value }) => {
-          const accounts = Option.match(value.state, {
+      Option.match(snapshot, {
+        onNone: () =>
+          AsyncResult.isFailure(h.queries.roster)
+            ? readFailureAlert(h, readFailureOf(h.queries.roster), {
+                fallbackKey: "ChannelsPage.loadFailed",
+                locale: h.props.locale,
+                onRetry: PostImportMsg.ClickedRetryRead(),
+                tr,
+                workspaceId: h.props.workspaceId,
+              })
+            : uiSkeleton(h, "h-24 w-full"),
+        onSome: ({ state }) => {
+          const accounts = Option.match(state, {
             onNone: () => [],
             onSome: (s) => Object.values(s.accounts),
           });

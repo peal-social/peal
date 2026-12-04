@@ -1,12 +1,15 @@
 # peal-web
 
-Workspace web app built on **Effect UI (`effect/ui/*`) + Vite 8 + Node `src/server.ts`** (no Next.js, no React). Use `#…` subpath imports. Key/ICU parity (`test/i18n-parity.test.ts`), security headers (`test/security-headers.test.ts`), no `dark:`, no raw HTML injection, and Shotstack `VideoExporter`/`./internal` bans are enforced by lints/tests.
+Workspace web app built on **Effect UI (`effect/ui/*`) + `@alchemy.run/domain/EffectUI` + Vite 8 + Node `src/server.ts`** (no Next.js, no React). Use `#…` subpath imports. Key/ICU parity (`test/i18n-parity.test.ts`), security headers (`test/security-headers.test.ts`), no `dark:`, no raw HTML injection, and Shotstack `VideoExporter`/`./internal` bans are enforced by lints/tests.
 
 ## Runtime & API boundaries
 
+- All 24 Domain APIs (17 Member/Visitor + 7 Staff) are wrapped with `DomainEffectUI.make` in `#api/domain-ui.ts`, with all 19 paged queries declaring `{ take, key }` for `$.loadMore(...)`. Never cast Domain calls with `as never` or `as unknown`.
 - Browser domain calls use WebSocket RPC (`/api/rpc/<api>`) routed through `byWorkspace` (`src/api/workspace-protocol.ts`) because WebSockets carry no `Peal-Workspace` header.
-- Plain server routes go through `callRoute` (`src/api/server-route.ts`); staff routes through `src/api/staff.ts`. Never expose `/api/internal/*` or staff endpoints to member views.
-- Draw a fresh idempotency key per user intent (never regenerate inside an automatic retry).
+- **Zero mutable globals & isolation:** `WorkspaceBoundary` (`src/App.ts`) wraps `workspaceDomainLayer(wsId)` in `Layer.fresh(...)` so nested `Component.provide` gets a fresh `MemoMap`, `CommandHeaders` (`peal-workspace`), and `Query.Cache` per workspace. On SSR (`src/entry.server.ts`), `Query.layer()` runs per request via `Component.provide(..., { local: true })`.
+- Read live Views via `Option.match(AsyncResult.value(...))` (never `AsyncResult.match`) so `previousSuccess` survives transient drops. Wrap user-typed secrets (`password`, `code`, `token`, `secret`) in `Schema.Redacted(Schema.String)`.
+- Plain server routes go through `callRoute` (`src/api/server-route.ts`); Staff Console uses the 7 Staff `DomainEffectUI.make` wrappers over `/api/rpc/*-staff` plus `StaffHttpQueriesLayer` (`#api/staff-queries.ts`) for `/api/health`, `/api/staff/users`, and `/api/staff/rate-limits`. Never expose `/api/internal/*` or staff endpoints to member views.
+- Draw a fresh idempotency / entity ID once per user intent (`AllocateIdCommand` / `DomainEffectUI.NewCommandId`), preserving `commandId` on `Unknown` retry backed by `PEAL_RECEIPT_KEY` (`Domain.SecretReceiptKey`).
 - Single sign-out path (`signOutAndLoad` / `app-context.ts`): clear Better Auth session, Crisp conversation state (`forgetConversation`), and per-person browser storage (`person-storage.ts`). Always namespace per-person `localStorage` keys via `personKeyOf` so switching accounts leaks nothing.
 
 ## Product, privacy & compliance judgment

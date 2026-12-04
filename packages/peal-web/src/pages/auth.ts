@@ -1,4 +1,5 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Redacted, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
@@ -13,14 +14,31 @@ import { plainFrame } from "#pages/shell.ts";
 import { localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
 
+const SignInDataSchema = Schema.Struct({
+  twoFactorRedirect: Schema.optionalKey(Schema.Boolean),
+  user: Schema.Struct({
+    id: Schema.optionalKey(Schema.String),
+  }).pipe(Schema.NullOr, Schema.optionalKey),
+});
+
+const SignUpDataSchema = Schema.Struct({
+  token: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  user: Schema.Struct({
+    id: Schema.optionalKey(Schema.String),
+  }).pipe(Schema.NullOr, Schema.optionalKey),
+});
+
+const decodeSignInData = Schema.decodeUnknownOption(SignInDataSchema);
+const decodeSignUpData = Schema.decodeUnknownOption(SignUpDataSchema);
+
 // ---------------------------------------------------------------------------
 // Login Page
 // ---------------------------------------------------------------------------
 
 const LoginMsg = UiSchema.TaggedEnum({
-  ChangedCode: { value: Schema.String },
+  ChangedCode: { value: Schema.Redacted(Schema.String) },
   ChangedEmail: { value: Schema.String },
-  ChangedPassword: { value: Schema.String },
+  ChangedPassword: { value: Schema.Redacted(Schema.String) },
   Failed: { message: Schema.String },
   NeedsTwoFactor: {},
   Submitted: {},
@@ -34,14 +52,17 @@ const signInPasswordCmd = Command.make(
       email: Schema.String,
       locale: Schema.Literals(["en", "fr"]),
       next: Schema.NullOr(Schema.String),
-      password: Schema.String,
+      password: Schema.Redacted(Schema.String),
     }),
   },
   ({ email, locale, next, password }) =>
     Effect.tryPromise({
       catch: () => "unexpected",
       try: async () => {
-        const res = await authClient.signIn.email({ email, password });
+        const res = await authClient.signIn.email({
+          email,
+          password: Redacted.value(password),
+        });
 
         if (res.error) {
           return {
@@ -50,16 +71,16 @@ const signInPasswordCmd = Command.make(
           };
         }
 
-        const data = res.data as Record<string, unknown> | null;
+        const data = Option.getOrUndefined(decodeSignInData(res.data));
 
-        if (data && data["twoFactorRedirect"] === true) {
+        if (data?.twoFactorRedirect === true) {
           return { kind: "twoFactor" as const };
         }
 
-        const user = (data?.["user"] ?? null) as Record<string, unknown> | null;
+        const userId = data?.user?.id;
 
-        if (user && typeof user["id"] === "string") {
-          tellOtherTabs({ kind: "signedIn", userId: user["id"] });
+        if (userId !== undefined) {
+          tellOtherTabs({ kind: "signedIn", userId });
         }
 
         const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
@@ -91,7 +112,7 @@ const verifyTwoFactorCmd = Command.make(
   "Login/VerifyTwoFactor",
   {
     args: Schema.Struct({
-      code: Schema.String,
+      code: Schema.Redacted(Schema.String),
       locale: Schema.Literals(["en", "fr"]),
       next: Schema.NullOr(Schema.String),
     }),
@@ -100,7 +121,7 @@ const verifyTwoFactorCmd = Command.make(
     Effect.tryPromise({
       catch: () => "INVALID_TWO_FACTOR_CODE",
       try: async () => {
-        const res = await authClient.twoFactor.verifyTotp({ code });
+        const res = await authClient.twoFactor.verifyTotp({ code: Redacted.value(code).trim() });
 
         if (res.error) {
           return {
@@ -129,10 +150,10 @@ const verifyTwoFactorCmd = Command.make(
 export const LoginPage = Html.component({
   message: LoginMsg,
   model: Schema.Struct({
-    code: Schema.String,
+    code: Schema.Redacted(Schema.String),
     email: Schema.String,
     error: Schema.NullOr(Schema.String),
-    password: Schema.String,
+    password: Schema.Redacted(Schema.String),
     step: Schema.Literals(["credentials", "twoFactor"]),
     submitting: Schema.Boolean,
   }),
@@ -144,10 +165,10 @@ export const LoginPage = Html.component({
   }),
 }).make({
   init: ($) => ({
-    code: "",
+    code: Redacted.make(""),
     email: "",
     error: $.props.initialError,
-    password: "",
+    password: Redacted.make(""),
     step: "credentials" as const,
     submitting: false,
   }),
@@ -177,7 +198,7 @@ export const LoginPage = Html.component({
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
             verifyTwoFactorCmd.make({
-              code: $.model.code.trim(),
+              code: $.model.code,
               locale: $.props.locale,
               next: $.props.next,
             }),
@@ -200,9 +221,7 @@ export const LoginPage = Html.component({
       },
       model.step === "twoFactor"
         ? h.form
-            .on("submit", () => LoginMsg.SubmittedTwoFactor(), {
-              preventDefault: true,
-            })
+            .on("submit", () => LoginMsg.SubmittedTwoFactor(), { preventDefault: true })
             .class("flex flex-col gap-4")
             .children(
               errorText !== null &&
@@ -222,8 +241,10 @@ export const LoginPage = Html.component({
                     type: "text",
                   })
                   .class(inputClasses)
-                  .value(model.code)
-                  .on("input", ({ value }) => LoginMsg.ChangedCode({ value })),
+                  .value(Redacted.value(model.code))
+                  .on("input", ({ value }) =>
+                    LoginMsg.ChangedCode({ value: Redacted.make(value) }),
+                  ),
               ),
               uiButton(h, {
                 className: "w-full",
@@ -276,8 +297,10 @@ export const LoginPage = Html.component({
                     type: "password",
                   })
                   .class(inputClasses)
-                  .value(model.password)
-                  .on("input", ({ value }) => LoginMsg.ChangedPassword({ value })),
+                  .value(Redacted.value(model.password))
+                  .on("input", ({ value }) =>
+                    LoginMsg.ChangedPassword({ value: Redacted.make(value) }),
+                  ),
               ),
               uiButton(h, {
                 className: "w-full",
@@ -308,7 +331,7 @@ export const LoginPage = Html.component({
 const SignupMsg = UiSchema.TaggedEnum({
   ChangedEmail: { value: Schema.String },
   ChangedName: { value: Schema.String },
-  ChangedPassword: { value: Schema.String },
+  ChangedPassword: { value: Schema.Redacted(Schema.String) },
   Failed: { message: Schema.String },
   NeedsConfirmation: {},
   Submitted: {},
@@ -322,7 +345,7 @@ const signUpCmd = Command.make(
       locale: Schema.Literals(["en", "fr"]),
       name: Schema.String,
       next: Schema.NullOr(Schema.String),
-      password: Schema.String,
+      password: Schema.Redacted(Schema.String),
     }),
   },
   ({ email, locale, name, next, password }) =>
@@ -335,7 +358,7 @@ const signUpCmd = Command.make(
           callbackURL,
           email,
           name,
-          password,
+          password: Redacted.value(password),
         });
 
         if (res.error) {
@@ -345,13 +368,13 @@ const signUpCmd = Command.make(
           };
         }
 
-        const data = res.data as Record<string, unknown> | null;
+        const data = Option.getOrUndefined(decodeSignUpData(res.data));
 
-        if (data && typeof data["token"] === "string" && data["token"] !== "") {
-          const user = (data["user"] ?? null) as Record<string, unknown> | null;
+        if (data?.token !== undefined && data.token !== null && data.token !== "") {
+          const userId = data.user?.id;
 
-          if (user && typeof user["id"] === "string") {
-            tellOtherTabs({ kind: "signedIn", userId: user["id"] });
+          if (userId !== undefined) {
+            tellOtherTabs({ kind: "signedIn", userId });
           }
 
           const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
@@ -388,7 +411,7 @@ export const SignupPage = Html.component({
     email: Schema.String,
     error: Schema.NullOr(Schema.String),
     name: Schema.String,
-    password: Schema.String,
+    password: Schema.Redacted(Schema.String),
     submitting: Schema.Boolean,
   }),
   name: "SignupPage",
@@ -403,7 +426,7 @@ export const SignupPage = Html.component({
     email: $.props.initialEmail ?? "",
     error: null,
     name: "",
-    password: "",
+    password: Redacted.make(""),
     submitting: false,
   }),
   update: {
@@ -503,8 +526,10 @@ export const SignupPage = Html.component({
                     type: "password",
                   })
                   .class(inputClasses)
-                  .value(model.password)
-                  .on("input", ({ value }) => SignupMsg.ChangedPassword({ value })),
+                  .value(Redacted.value(model.password))
+                  .on("input", ({ value }) =>
+                    SignupMsg.ChangedPassword({ value: Redacted.make(value) }),
+                  ),
                 h.p.class("text-xs text-muted-foreground").children(tr.t("Auth.passwordHint")),
               ),
               uiButton(h, {
@@ -554,7 +579,7 @@ const confirmEmailCmd = Command.make(
   "ConfirmEmail/Verify",
   {
     args: Schema.Struct({
-      token: Schema.String,
+      token: Schema.Redacted(Schema.String),
     }),
   },
   ({ token }) =>
@@ -562,7 +587,7 @@ const confirmEmailCmd = Command.make(
       catch: () => "failed" as const,
       try: async () => {
         const res = await authClient.$fetch("/confirm-email", {
-          body: { token },
+          body: { token: Redacted.value(token) },
           method: "POST",
         });
 
@@ -583,14 +608,14 @@ export const ConfirmEmailPage = Html.component({
     confirmed: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
-    token: Schema.NullOr(Schema.String),
+    token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   }),
   name: "ConfirmEmailPage",
   props: Schema.Struct({
     email: Schema.NullOr(Schema.String),
     locale: Schema.Literals(["en", "fr"]),
     next: Schema.NullOr(Schema.String),
-    token: Schema.NullOr(Schema.String),
+    token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   }),
 }).make({
   init: ($) =>
@@ -674,15 +699,6 @@ const ForgotMsg = UiSchema.TaggedEnum({
   Submitted: {},
 });
 
-const postPasswordReset = async (email: string, redirectTo: string): Promise<void> => {
-  await fetch("/api/auth/request-password-reset", {
-    body: JSON.stringify({ email, redirectTo }),
-    credentials: "include",
-    headers: { "content-type": "application/json" },
-    method: "POST",
-  });
-};
-
 const forgotPasswordCmd = Command.make(
   "ForgotPassword/Request",
   {
@@ -692,10 +708,18 @@ const forgotPasswordCmd = Command.make(
     }),
   },
   ({ email, locale }) =>
-    Effect.tryPromise({
-      catch: () => {},
-      try: () => postPasswordReset(email, localizePath("/reset-password", locale)),
+    Effect.gen(function* requestReset() {
+      const client = yield* HttpClient.HttpClient;
+      const req = HttpClientRequest.post("/api/auth/request-password-reset").pipe(
+        HttpClientRequest.bodyJsonUnsafe({
+          email,
+          redirectTo: localizePath("/reset-password", locale),
+        }),
+      );
+
+      yield* client.execute(req);
     }).pipe(
+      Effect.provide(FetchHttpClient.layer),
       Effect.match({
         onFailure: () => ForgotMsg.Sent(),
         onSuccess: () => ForgotMsg.Sent(),
@@ -768,7 +792,7 @@ export const ForgotPasswordPage = Html.component({
 });
 
 const ResetMsg = UiSchema.TaggedEnum({
-  ChangedPassword: { value: Schema.String },
+  ChangedPassword: { value: Schema.Redacted(Schema.String) },
   Failed: { message: Schema.String },
   Submitted: {},
   Succeeded: {},
@@ -779,8 +803,8 @@ const resetPasswordCmd = Command.make(
   {
     args: Schema.Struct({
       locale: Schema.Literals(["en", "fr"]),
-      newPassword: Schema.String,
-      token: Schema.String,
+      newPassword: Schema.Redacted(Schema.String),
+      token: Schema.Redacted(Schema.String),
     }),
   },
   ({ locale, newPassword, token }) =>
@@ -788,7 +812,10 @@ const resetPasswordCmd = Command.make(
       const ok = yield* Effect.tryPromise({
         catch: () => "RESET_FAILED",
         try: async () => {
-          const res = await authClient.resetPassword({ newPassword, token });
+          const res = await authClient.resetPassword({
+            newPassword: Redacted.value(newPassword),
+            token: Redacted.value(token),
+          });
 
           return !res.error;
         },
@@ -817,16 +844,16 @@ export const ResetPasswordPage = Html.component({
   message: ResetMsg,
   model: Schema.Struct({
     error: Schema.NullOr(Schema.String),
-    password: Schema.String,
+    password: Schema.Redacted(Schema.String),
     submitting: Schema.Boolean,
   }),
   name: "ResetPasswordPage",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
-    token: Schema.NullOr(Schema.String),
+    token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   }),
 }).make({
-  init: () => ({ error: null, password: "", submitting: false }),
+  init: () => ({ error: null, password: Redacted.make(""), submitting: false }),
   update: {
     ChangedPassword: ($, { value }) => $.evolve({ error: null, password: value }),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
@@ -873,12 +900,15 @@ export const ResetPasswordPage = Html.component({
                     autocomplete: "new-password",
                     id: "reset-password",
                     minlength: "12",
+                    name: "newPassword",
                     required: "",
                     type: "password",
                   })
                   .class(inputClasses)
-                  .value(model.password)
-                  .on("input", ({ value }) => ResetMsg.ChangedPassword({ value })),
+                  .value(Redacted.value(model.password))
+                  .on("input", ({ value }) =>
+                    ResetMsg.ChangedPassword({ value: Redacted.make(value) }),
+                  ),
               ),
               uiButton(h, {
                 className: "w-full",
@@ -900,21 +930,6 @@ const InviteMsg = UiSchema.TaggedEnum({
   Succeeded: {},
 });
 
-const postAcceptInvite = async (id: string, locale: Locale): Promise<boolean> => {
-  const res = await fetch(`/api/invitations/${encodeURIComponent(id)}/accept`, {
-    credentials: "include",
-    method: "POST",
-  });
-
-  if (!res.ok) {
-    return false;
-  }
-
-  loadAnew(localizePath("/", locale));
-
-  return true;
-};
-
 const acceptInviteCmd = Command.make(
   "Invitation/Accept",
   {
@@ -924,12 +939,23 @@ const acceptInviteCmd = Command.make(
     }),
   },
   ({ id, locale }) =>
-    Effect.tryPromise({
-      catch: () => "ACCEPT_FAILED",
-      try: () => postAcceptInvite(id, locale),
+    Effect.gen(function* acceptInvite() {
+      const client = yield* HttpClient.HttpClient;
+      const res = yield* client.execute(
+        HttpClientRequest.post(`/api/invitations/${encodeURIComponent(id)}/accept`),
+      );
+
+      if (res.status < 200 || res.status >= 300) {
+        return false;
+      }
+
+      loadAnew(localizePath("/", locale));
+
+      return true;
     }).pipe(
+      Effect.provide(FetchHttpClient.layer),
       Effect.match({
-        onFailure: (message) => InviteMsg.Failed({ message }),
+        onFailure: () => InviteMsg.Failed({ message: "ACCEPT_FAILED" }),
         onSuccess: (ok) =>
           ok ? InviteMsg.Succeeded() : InviteMsg.Failed({ message: "ACCEPT_FAILED" }),
       }),

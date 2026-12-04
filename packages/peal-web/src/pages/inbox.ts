@@ -1,17 +1,43 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { uiTabs } from "peal-ui/effect/overlays";
-import { uiAlert, uiBadge, uiEmptyState, uiListFrame, uiSkeleton } from "peal-ui/effect/primitives";
+import {
+  uiBadge,
+  uiButton,
+  uiEmptyState,
+  uiListFrame,
+  uiSkeleton,
+} from "peal-ui/effect/primitives";
 import { InboxUI } from "#api/domain-ui.ts";
+import { readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
 
+const InboxTab = Schema.Literals(["comments", "messages", "reviews"]);
+
 const InboxMsg = UiSchema.TaggedEnum({
   ChangedTab: { tab: Schema.String },
+  ClickedLoadMore: { tab: InboxTab },
+  ClickedRetry: { tab: InboxTab },
 });
+
+const retryInboxCmd = Command.make(
+  "Inbox/Retry",
+  { args: Schema.Struct({ tab: InboxTab }) },
+  ({ tab }) => {
+    if (tab === "reviews") {
+      return InboxUI.Reviews.invalidate({ input: {} });
+    }
+
+    if (tab === "messages") {
+      return InboxUI.Conversations.invalidate({ input: {} });
+    }
+
+    return InboxUI.Threads.invalidate({ input: {} });
+  },
+);
 
 export const InboxPage = Html.component({
   message: InboxMsg,
@@ -27,21 +53,15 @@ export const InboxPage = Html.component({
   }),
   queries: {
     conversations: {
-      args: ({ props }) => ({
-        input: { workspaceId: WorkspaceId.make(props.workspaceId) } as never,
-      }),
+      args: () => ({ input: {} }),
       query: InboxUI.Conversations,
     },
     reviews: {
-      args: ({ props }) => ({
-        input: { workspaceId: WorkspaceId.make(props.workspaceId) } as never,
-      }),
+      args: () => ({ input: {} }),
       query: InboxUI.Reviews,
     },
     threads: {
-      args: ({ props }) => ({
-        input: { workspaceId: WorkspaceId.make(props.workspaceId) } as never,
-      }),
+      args: () => ({ input: {} }),
       query: InboxUI.Threads,
     },
   },
@@ -56,6 +76,18 @@ export const InboxPage = Html.component({
   }),
   update: {
     ChangedTab: ($, { tab }) => $.evolve({ tab }),
+    ClickedLoadMore: ($, { tab }) => {
+      if (tab === "reviews") {
+        return $.loadMore("reviews");
+      }
+
+      if (tab === "messages") {
+        return $.loadMore("conversations");
+      }
+
+      return $.loadMore("threads");
+    },
+    ClickedRetry: ($, { tab }) => $.run(retryInboxCmd.make({ tab }).pipe(Command.asNoop)),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -69,116 +101,179 @@ export const InboxPage = Html.component({
           onChange: (tab) => InboxMsg.ChangedTab({ tab }),
           panel: (active) => {
             if (active === "reviews") {
-              return AsyncResult.match(h.queries.reviews, {
-                onFailure: () =>
-                  uiAlert(h, {
-                    description: tr.t("InboxReviews.loadFailed"),
-                    variant: "destructive",
-                  }),
-                onInitial: () => uiSkeleton(h, "h-24 w-full"),
-                onSuccess: ({ value }) => {
-                  const { items } = value;
+              const failure = readFailureOf(h.queries.reviews);
 
-                  return items.length === 0
-                    ? uiEmptyState(h, {
-                        description: tr.t("InboxList.reviewsKept"),
-                        title: tr.t("InboxList.noReviews"),
+              return Option.match(AsyncResult.value(h.queries.reviews), {
+                onNone: () =>
+                  AsyncResult.isFailure(h.queries.reviews)
+                    ? readFailureAlert(h, failure, {
+                        fallbackKey: "InboxReviews.loadFailed",
+                        locale: h.props.locale,
+                        onRetry: InboxMsg.ClickedRetry({ tab: "reviews" }),
+                        tr,
+                        workspaceId: ws,
                       })
-                    : uiListFrame(
-                        h,
-                        ...items.map((rev) =>
-                          h.a
-                            .key(rev.reviewId)
-                            .attr(
-                              "href",
-                              localizePath(`/${ws}/inbox/reviews/${rev.reviewId}`, h.props.locale),
-                            )
-                            .class("flex flex-col gap-1 px-3 py-2.5 text-sm hover:bg-muted/40")
-                            .children(
-                              h.span.class("font-medium").children(rev.reviewer ?? rev.reviewId),
-                              rev.stars !== null &&
-                                h.p
-                                  .class("text-xs text-muted-foreground")
-                                  .children(`${String(rev.stars)} / 5`),
-                            ),
+                    : uiSkeleton(h, "h-24 w-full"),
+                onSome: (page) =>
+                  h.div.class("flex flex-col gap-3").children(
+                    AsyncResult.isFailure(h.queries.reviews) &&
+                      readFailureAlert(h, failure, {
+                        fallbackKey: "InboxReviews.loadFailed",
+                        locale: h.props.locale,
+                        onRetry: InboxMsg.ClickedRetry({ tab: "reviews" }),
+                        tr,
+                        workspaceId: ws,
+                      }),
+                    page.items.length === 0
+                      ? uiEmptyState(h, {
+                          description: tr.t("InboxList.reviewsKept"),
+                          title: tr.t("InboxList.noReviews"),
+                        })
+                      : uiListFrame(
+                          h,
+                          ...page.items.map((rev) =>
+                            h.a
+                              .key(rev.reviewId)
+                              .attr(
+                                "href",
+                                localizePath(
+                                  `/${ws}/inbox/reviews/${rev.reviewId}`,
+                                  h.props.locale,
+                                ),
+                              )
+                              .class("flex flex-col gap-1 px-3 py-2.5 text-sm hover:bg-muted/40")
+                              .children(
+                                h.span.class("font-medium").children(rev.reviewer ?? rev.reviewId),
+                                rev.stars !== null &&
+                                  h.p
+                                    .class("text-xs text-muted-foreground")
+                                    .children(`${String(rev.stars)} / 5`),
+                              ),
+                          ),
                         ),
-                      );
-                },
+                    page.more._tag === "Available" &&
+                      uiButton(h, {
+                        disabled: h.queries.reviews.waiting,
+                        onPress: InboxMsg.ClickedLoadMore({ tab: "reviews" }),
+                        size: "sm",
+                        variant: "outline",
+                      }).children(tr.t("InboxList.showMore")),
+                  ),
               });
             }
 
             if (active === "messages") {
-              return AsyncResult.match(h.queries.conversations, {
-                onFailure: () =>
-                  uiAlert(h, {
-                    description: tr.t("InboxMessages.loadFailed"),
-                    variant: "destructive",
-                  }),
-                onInitial: () => uiSkeleton(h, "h-24 w-full"),
-                onSuccess: ({ value }) => {
-                  const { items } = value;
+              const failure = readFailureOf(h.queries.conversations);
 
-                  return items.length === 0
-                    ? uiEmptyState(h, {
-                        description: tr.t("InboxList.messagesKept"),
-                        title: tr.t("InboxList.noMessages"),
+              return Option.match(AsyncResult.value(h.queries.conversations), {
+                onNone: () =>
+                  AsyncResult.isFailure(h.queries.conversations)
+                    ? readFailureAlert(h, failure, {
+                        fallbackKey: "InboxMessages.loadFailed",
+                        locale: h.props.locale,
+                        onRetry: InboxMsg.ClickedRetry({ tab: "messages" }),
+                        tr,
+                        workspaceId: ws,
                       })
+                    : uiSkeleton(h, "h-24 w-full"),
+                onSome: (page) =>
+                  h.div.class("flex flex-col gap-3").children(
+                    AsyncResult.isFailure(h.queries.conversations) &&
+                      readFailureAlert(h, failure, {
+                        fallbackKey: "InboxMessages.loadFailed",
+                        locale: h.props.locale,
+                        onRetry: InboxMsg.ClickedRetry({ tab: "messages" }),
+                        tr,
+                        workspaceId: ws,
+                      }),
+                    page.items.length === 0
+                      ? uiEmptyState(h, {
+                          description: tr.t("InboxList.messagesKept"),
+                          title: tr.t("InboxList.noMessages"),
+                        })
+                      : uiListFrame(
+                          h,
+                          ...page.items.map((conv) =>
+                            h.a
+                              .key(conv.conversationId)
+                              .attr(
+                                "href",
+                                localizePath(
+                                  `/${ws}/inbox/messages/${conv.conversationId}`,
+                                  h.props.locale,
+                                ),
+                              )
+                              .class(
+                                "flex items-center justify-between px-3 py-2.5 text-sm hover:bg-muted/40",
+                              )
+                              .children(
+                                h.span.class("truncate font-medium").children(conv.conversationId),
+                                conv.unread && uiBadge(h, "1", "default"),
+                              ),
+                          ),
+                        ),
+                    page.more._tag === "Available" &&
+                      uiButton(h, {
+                        disabled: h.queries.conversations.waiting,
+                        onPress: InboxMsg.ClickedLoadMore({ tab: "messages" }),
+                        size: "sm",
+                        variant: "outline",
+                      }).children(tr.t("InboxList.showMore")),
+                  ),
+              });
+            }
+
+            const failure = readFailureOf(h.queries.threads);
+
+            return Option.match(AsyncResult.value(h.queries.threads), {
+              onNone: () =>
+                AsyncResult.isFailure(h.queries.threads)
+                  ? readFailureAlert(h, failure, {
+                      fallbackKey: "InboxList.loadFailed",
+                      locale: h.props.locale,
+                      onRetry: InboxMsg.ClickedRetry({ tab: "comments" }),
+                      tr,
+                      workspaceId: ws,
+                    })
+                  : uiSkeleton(h, "h-24 w-full"),
+              onSome: (page) =>
+                h.div.class("flex flex-col gap-3").children(
+                  AsyncResult.isFailure(h.queries.threads) &&
+                    readFailureAlert(h, failure, {
+                      fallbackKey: "InboxList.loadFailed",
+                      locale: h.props.locale,
+                      onRetry: InboxMsg.ClickedRetry({ tab: "comments" }),
+                      tr,
+                      workspaceId: ws,
+                    }),
+                  page.items.length === 0
+                    ? uiEmptyState(h, { title: tr.t("InboxList.noComments") })
                     : uiListFrame(
                         h,
-                        ...items.map((conv) =>
+                        ...page.items.map((thread) =>
                           h.a
-                            .key(conv.conversationId)
+                            .key(thread.threadId)
                             .attr(
                               "href",
-                              localizePath(
-                                `/${ws}/inbox/messages/${conv.conversationId}`,
-                                h.props.locale,
-                              ),
+                              localizePath(`/${ws}/inbox/${thread.threadId}`, h.props.locale),
                             )
                             .class(
                               "flex items-center justify-between px-3 py-2.5 text-sm hover:bg-muted/40",
                             )
                             .children(
-                              h.span.class("truncate font-medium").children(conv.conversationId),
-                              conv.unread && uiBadge(h, "1", "default"),
+                              h.span.class("truncate font-medium").children(thread.threadId),
+                              uiBadge(h, thread.platform, "secondary"),
                             ),
                         ),
-                      );
-                },
-              });
-            }
-
-            return AsyncResult.match(h.queries.threads, {
-              onFailure: () =>
-                uiAlert(h, {
-                  description: tr.t("InboxList.loadFailed"),
-                  variant: "destructive",
-                }),
-              onInitial: () => uiSkeleton(h, "h-24 w-full"),
-              onSuccess: ({ value }) => {
-                const { items } = value;
-
-                return items.length === 0
-                  ? uiEmptyState(h, { title: tr.t("InboxList.noComments") })
-                  : uiListFrame(
-                      h,
-                      ...items.map((thread) =>
-                        h.a
-                          .key(thread.threadId)
-                          .attr(
-                            "href",
-                            localizePath(`/${ws}/inbox/${thread.threadId}`, h.props.locale),
-                          )
-                          .class(
-                            "flex items-center justify-between px-3 py-2.5 text-sm hover:bg-muted/40",
-                          )
-                          .children(
-                            h.span.class("truncate font-medium").children(thread.threadId),
-                            uiBadge(h, thread.platform, "secondary"),
-                          ),
                       ),
-                    );
-              },
+                  page.more._tag === "Available" &&
+                    uiButton(h, {
+                      disabled: h.queries.threads.waiting,
+                      onPress: InboxMsg.ClickedLoadMore({ tab: "comments" }),
+                      size: "sm",
+                      variant: "outline",
+                    }).children(tr.t("InboxList.showMore")),
+                ),
             });
           },
           tabs: [

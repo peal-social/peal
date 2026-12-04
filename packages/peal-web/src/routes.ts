@@ -361,9 +361,7 @@ export const unwrapLocaleRoute = (
 
   if (route._tag === "FrPath") {
     const rest = route.params["*"] ?? "";
-    const search =
-      typeof globalThis.location === "object" ? (globalThis.location.search ?? "") : "";
-    const inner = AppRoute.resolve(`/${rest}${search}`);
+    const inner = AppRoute.resolve(`/${rest}`);
 
     if (Option.isSome(inner)) {
       return { locale: "fr", route: inner.value.route };

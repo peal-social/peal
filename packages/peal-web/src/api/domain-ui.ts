@@ -1,168 +1,531 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DomainEffectUI from "@alchemy.run/domain/EffectUI";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { FetchHttpClient, HttpServerRequest } from "effect/http";
 import { Socket } from "effect/socket";
+import { Command, Query } from "effect/ui";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import {
   AccessApi,
+  AccessStaffApi,
   AdsApi,
   AgentApi,
   AnalyticsApi,
   AssistantApi,
   AuditLogsApi,
+  AuditLogsStaffApi,
   BillingApi,
+  BillingStaffApi,
   BlogsApi,
   browserRpcPath,
   clientsAt,
   InboxApi,
   LegalApi,
+  LegalStaffApi,
   MediaApi,
   NotificationsApi,
   PublishingApi,
+  PublishingStaffApi,
   ReviewVisitorApi,
   serverRpcPath,
   ShortLinksApi,
+  ShortLinksStaffApi,
   SocialAccountsApi,
   WebhooksApi,
+  WebhooksStaffApi,
 } from "#api/domain.ts";
-import type { DomainApiName } from "#api/domain.ts";
+import type { DomainApiName, DomainClients } from "#api/domain.ts";
 import { noticingRefusals } from "#api/noticing-refusals.ts";
 import { serverUrl } from "#api/server-url.ts";
 import { byWorkspace } from "#api/workspace-protocol.ts";
 import { generateTraceparent, rememberTraceId } from "#errors/trace-context.ts";
 import { namedSession, sessionHeader } from "#measurement/session-header.ts";
 
+const viewIdle = { idleTimeToLive: "30 seconds" } as const;
+
 // Effect UI Command, Query, View stream query, and Subscription services
 // derived from every Peal Domain Api via `@alchemy.run/domain/EffectUI`.
+// Every paged query declares `{ take, key }` for deduplicated infinite paging,
+// critical write commands configure `consistency` / `invalidates` / set-style
+// `optimistic` patches, and Views tighten `idleTimeToLive` from the 5-minute default.
 
-export const AccessUI = DomainEffectUI.make(AccessApi);
-export const AdsUI = DomainEffectUI.make(AdsApi);
+export const AccessUI = DomainEffectUI.make(AccessApi, {
+  commands: {
+    ChangeSlug: {
+      consistency: "strong",
+      invalidates: (_, q) => [q.Workspaces],
+    },
+    CreateWorkspace: {
+      consistency: "strong",
+      invalidates: (_, q) => [q.Workspaces],
+    },
+    DeleteWorkspace: {
+      consistency: "strong",
+      invalidates: (_, q) => [q.Workspaces],
+    },
+    RenameWorkspace: {
+      consistency: "strong",
+      invalidates: (_, q) => [q.Workspaces],
+    },
+    RequireTwoStep: {
+      consistency: "strong",
+      invalidates: (_, q) => [q.Workspaces],
+      optimistic: ({ input }, q) => [
+        q.Members.patch({ key: input.workspaceId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (roster) => ({
+            ...roster,
+            twoStepRequired: input.required,
+          })),
+        })),
+      ],
+    },
+  },
+  views: {
+    Closure: viewIdle,
+    Keys: viewIdle,
+    Members: viewIdle,
+    PartnerKeys: viewIdle,
+    Partnership: viewIdle,
+  },
+});
+
+export const AdsUI = DomainEffectUI.make(AdsApi, {
+  commands: {
+    PauseBoost: { consistency: "strong" },
+    RequestBoost: { consistency: "strong" },
+    ResumeBoost: { consistency: "strong" },
+    StopBoost: { consistency: "strong" },
+  },
+  queries: {
+    Accounts: { key: (row) => row.adAccountId, take: 50 },
+    Boosts: { key: (row) => row.boostId, take: 30 },
+    Campaigns: { key: (row) => row.campaignId, take: 50 },
+  },
+  views: {
+    Account: viewIdle,
+    Details: viewIdle,
+    SignIns: viewIdle,
+    Spending: viewIdle,
+  },
+});
+
 export const AnalyticsUI = DomainEffectUI.make(AnalyticsApi);
-export const AgentUI = DomainEffectUI.make(AgentApi);
-export const AssistantUI = DomainEffectUI.make(AssistantApi);
-export const AuditLogsUI = DomainEffectUI.make(AuditLogsApi);
-export const BillingUI = DomainEffectUI.make(BillingApi);
-export const BlogsUI = DomainEffectUI.make(BlogsApi);
-export const InboxUI = DomainEffectUI.make(InboxApi);
-export const LegalUI = DomainEffectUI.make(LegalApi);
-export const MediaUI = DomainEffectUI.make(MediaApi);
-export const NotificationsUI = DomainEffectUI.make(NotificationsApi);
-export const PublishingUI = DomainEffectUI.make(PublishingApi);
-export const ReviewVisitorUI = DomainEffectUI.make(ReviewVisitorApi);
-export const ShortLinksUI = DomainEffectUI.make(ShortLinksApi);
-export const SocialAccountsUI = DomainEffectUI.make(SocialAccountsApi);
-export const WebhooksUI = DomainEffectUI.make(WebhooksApi);
 
-/** All 17 Domain EffectUI layers merged. */
-export const AllDomainUILayers = Layer.mergeAll(
+export const AgentUI = DomainEffectUI.make(AgentApi, {
+  commands: {
+    DeleteConversation: { consistency: "strong" },
+    SendMessage: { consistency: "strong" },
+    StartConversation: { consistency: "strong" },
+  },
+  views: {
+    Details: viewIdle,
+    History: viewIdle,
+    PersonalSkills: viewIdle,
+    WorkspaceSkills: viewIdle,
+  },
+});
+
+export const AssistantUI = DomainEffectUI.make(AssistantApi, {
+  views: {
+    Progress: viewIdle,
+    Providers: viewIdle,
+  },
+});
+
+export const AuditLogsUI = DomainEffectUI.make(AuditLogsApi, {
+  queries: {
+    List: { key: (row) => row.id, take: 50 },
+  },
+});
+
+export const BillingUI = DomainEffectUI.make(BillingApi, {
+  views: {
+    AccountDays: viewIdle,
+    Billed: viewIdle,
+    ContractRequests: viewIdle,
+    Standing: viewIdle,
+    Usage: viewIdle,
+  },
+});
+
+export const BlogsUI = DomainEffectUI.make(BlogsApi, {
+  commands: {
+    CreateArticle: { consistency: "strong" },
+    DeleteArticle: { consistency: "strong" },
+    EditArticle: { consistency: "strong" },
+    ScheduleArticle: { consistency: "strong" },
+  },
+  queries: {
+    List: { key: (row) => row.articleId, take: 30 },
+  },
+  views: {
+    Details: viewIdle,
+  },
+});
+
+export const InboxUI = DomainEffectUI.make(InboxApi, {
+  queries: {
+    Comments: { key: (row) => row.commentId, take: 50 },
+    Conversations: { key: (row) => row.conversationId, take: 30 },
+    Messages: { key: (row) => row.platformMessageId, take: 50 },
+    Reviews: { key: (row) => row.reviewId, take: 30 },
+    Threads: { key: (row) => row.threadId, take: 30 },
+  },
+  views: {
+    Applications: viewIdle,
+    Details: viewIdle,
+    Handling: viewIdle,
+    Messaging: viewIdle,
+    Outbox: viewIdle,
+    PrivateReplies: viewIdle,
+    ThreadHandling: viewIdle,
+  },
+});
+
+export const LegalUI = DomainEffectUI.make(LegalApi, {
+  queries: {
+    Connections: { key: (row) => row.id, take: 50 },
+  },
+});
+
+export const MediaUI = DomainEffectUI.make(MediaApi, {
+  commands: {
+    CompleteUpload: { consistency: "strong" },
+    DeleteAsset: { consistency: "strong" },
+  },
+  queries: {
+    List: { key: (row) => row.assetId, take: 40 },
+  },
+  views: {
+    Details: viewIdle,
+    Usage: viewIdle,
+  },
+});
+
+export const NotificationsUI = DomainEffectUI.make(NotificationsApi, {
+  commands: {
+    ChoosePreferences: {
+      optimistic: ({ input }, q) => [
+        q.Choices.patch({ key: input.userId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (choice) => ({
+            email: input.email === undefined ? choice.email : { ...choice.email, ...input.email },
+            everyPost: input.everyPost ?? choice.everyPost,
+          })),
+        })),
+      ],
+    },
+    MarkAllRead: {
+      invalidates: ({ input }, q) => [
+        q.List.entry({ input: { userId: input.userId } }),
+        q.Unread.entry({ input: { userId: input.userId } }),
+      ],
+    },
+    MarkRead: {
+      invalidates: ({ input }, q) => [
+        q.List.entry({ input: { userId: input.userId } }),
+        q.Unread.entry({ input: { userId: input.userId } }),
+      ],
+    },
+  },
+  queries: {
+    List: { key: (row) => row.noticeId, take: 30 },
+  },
+  views: {
+    Choices: viewIdle,
+  },
+});
+
+export const PublishingUI = DomainEffectUI.make(PublishingApi, {
+  commands: {
+    CreatePost: { consistency: "strong" },
+    DeletePost: { consistency: "strong" },
+    ImportPosts: { consistency: "strong" },
+    SchedulePost: { consistency: "strong" },
+    SendPost: { consistency: "strong" },
+  },
+  queries: {
+    List: { key: (row) => row.postId, take: 30 },
+  },
+  views: {
+    ApprovalHistory: viewIdle,
+    Approvals: viewIdle,
+    DefaultOptions: viewIdle,
+    Details: viewIdle,
+    Discussion: viewIdle,
+    FeedCard: viewIdle,
+    FeedItems: viewIdle,
+    FollowUpDetails: viewIdle,
+    ImportProgress: viewIdle,
+    Maker: viewIdle,
+    PostAttempts: viewIdle,
+    PostChanges: viewIdle,
+    PostLinkList: viewIdle,
+    PostTagList: viewIdle,
+    RecyclingCard: viewIdle,
+    ReviewThreads: viewIdle,
+    RuleDetails: viewIdle,
+    RuleFollowUps: viewIdle,
+    SetCard: viewIdle,
+    Shelf: viewIdle,
+    SignatureCard: viewIdle,
+    TagCard: viewIdle,
+    Timetable: viewIdle,
+  },
+});
+
+export const ReviewVisitorUI = DomainEffectUI.make(ReviewVisitorApi, {
+  views: {
+    LinkPage: viewIdle,
+  },
+});
+
+export const ShortLinksUI = DomainEffectUI.make(ShortLinksApi, {
+  queries: {
+    List: { key: (row) => row.code, take: 50 },
+  },
+  views: {
+    Clicks: viewIdle,
+    Default: viewIdle,
+  },
+});
+
+export const SocialAccountsUI = DomainEffectUI.make(SocialAccountsApi, {
+  commands: {
+    DisableAccount: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.Details.patch({ key: input.accountId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (details) =>
+            details._tag === "Present" ? { ...details, status: "disabled" as const } : details,
+          ),
+        })),
+      ],
+    },
+    DisconnectAccount: { consistency: "strong" },
+    EnableAccount: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.Details.patch({ key: input.accountId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (details) =>
+            details._tag === "Present" ? { ...details, status: "active" as const } : details,
+          ),
+        })),
+      ],
+    },
+  },
+  views: {
+    Details: viewIdle,
+    LinkStatus: viewIdle,
+    Offer: viewIdle,
+    PendingLinks: viewIdle,
+    Roster: viewIdle,
+  },
+});
+
+export const WebhooksUI = DomainEffectUI.make(WebhooksApi, {
+  queries: {
+    List: { key: (row) => row.deliveryId, take: 30 },
+  },
+  views: {
+    Endpoints: viewIdle,
+    Standing: viewIdle,
+  },
+});
+
+// Staff Console Domain EffectUI wrappers (all 7 StaffApis, including the 3 paged Staff queries).
+export const AccessStaffUI = DomainEffectUI.make(AccessStaffApi, {
+  commands: {
+    GrantPartner: { consistency: "strong" },
+  },
+});
+
+export const AuditLogsStaffUI = DomainEffectUI.make(AuditLogsStaffApi, {
+  queries: {
+    StaffEntries: { key: (row) => row.id, take: 30 },
+  },
+});
+
+export const BillingStaffUI = DomainEffectUI.make(BillingStaffApi, {
+  commands: {
+    ApplyRequest: { consistency: "strong" },
+    CloseRequest: { consistency: "strong" },
+    RequirePaymentMethod: { consistency: "strong" },
+    RestoreFreeTier: { consistency: "strong" },
+    SettleCreditProblem: { consistency: "strong" },
+  },
+  views: {
+    CreditProblems: viewIdle,
+    OpenRequests: viewIdle,
+    Oversight: viewIdle,
+  },
+});
+
+export const LegalStaffUI = DomainEffectUI.make(LegalStaffApi, {
+  commands: {
+    AnswerRequest: {
+      consistency: "strong",
+      invalidates: (_, q) => [q.Requests],
+    },
+  },
+  queries: {
+    Requests: { key: (row) => row.requestId, take: 25 },
+  },
+});
+
+export const PublishingStaffUI = DomainEffectUI.make(PublishingStaffApi);
+
+export const ShortLinksStaffUI = DomainEffectUI.make(ShortLinksStaffApi, {
+  commands: {
+    DisableLink: { consistency: "strong" },
+    EnableLink: { consistency: "strong" },
+  },
+  views: {
+    Oversight: viewIdle,
+  },
+});
+
+export const WebhooksStaffUI = DomainEffectUI.make(WebhooksStaffApi, {
+  queries: {
+    Deliveries: { key: (row) => row.deliveryId, take: 30 },
+  },
+  views: {
+    Oversight: viewIdle,
+  },
+});
+
+/** Checks whether the signed-in user already belongs to a workspace (for `/` auto-open). */
+export class CheckExistingWorkspaceCommand extends Command.Service<CheckExistingWorkspaceCommand>()(
+  "peal/CheckExistingWorkspace",
+  {
+    args: Schema.Struct({}),
+    success: Schema.NullOr(Schema.String),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* checkExistingLayer() {
+      const workspaces = yield* AccessUI.Workspaces;
+
+      return () =>
+        workspaces({ input: {} }).pipe(
+          Effect.map((response) => response.workspaces[0]?.workspaceId ?? null),
+          Effect.orElseSucceed(() => null),
+        );
+    }),
+  );
+}
+
+const BaseDomainUILayers = Layer.mergeAll(
   AccessUI.layer,
+  AccessStaffUI.layer,
   AdsUI.layer,
   AnalyticsUI.layer,
   AgentUI.layer,
   AssistantUI.layer,
   AuditLogsUI.layer,
+  AuditLogsStaffUI.layer,
   BillingUI.layer,
+  BillingStaffUI.layer,
   BlogsUI.layer,
   InboxUI.layer,
   LegalUI.layer,
+  LegalStaffUI.layer,
   MediaUI.layer,
   NotificationsUI.layer,
   PublishingUI.layer,
+  PublishingStaffUI.layer,
   ReviewVisitorUI.layer,
   ShortLinksUI.layer,
+  ShortLinksStaffUI.layer,
   SocialAccountsUI.layer,
   WebhooksUI.layer,
+  WebhooksStaffUI.layer,
 );
 
-// Current workspace id for browser-side CommandHeaders (set by the active
-// workspace layout so every View/Query/Command carries `peal-workspace`).
-let activeWorkspaceHeader: string | null = null;
-
-export const setActiveWorkspaceHeader = (workspaceId: string | null): void => {
-  activeWorkspaceHeader = workspaceId;
-};
-
-export const getActiveWorkspaceHeader = (): string | null => activeWorkspaceHeader;
+/** All 24 Domain EffectUI layers (17 Member/Visitor + 7 Staff) + derived domain commands. */
+export const AllDomainUILayers = Layer.provideMerge(
+  CheckExistingWorkspaceCommand.layer,
+  BaseDomainUILayers,
+);
 
 /**
- * Browser CommandHeaders: attaches the active workspace header and PostHog
- * session tracing header when present.
+ * Concurrency-safe `CommandHeaders` scoped to a single workspace (or `null`
+ * outside workspace routes).
+ *
+ * - On SSR (`HttpServerRequest` present): forwards that request's `cookie`,
+ *   `traceparent`, and `tracestate` headers plus `peal-workspace` only when
+ *   `workspaceId !== null`. Zero mutable globals are read or written.
+ * - In the browser (`HttpServerRequest` absent): attaches `peal-workspace`
+ *   only when `workspaceId !== null`, plus PostHog session header and W3C
+ *   `traceparent`.
  */
-export const BrowserCommandHeaders = Layer.succeed(DomainEffectUI.CommandHeaders, {
-  get: () =>
-    Effect.sync(() => {
-      const headers: Record<string, string> = {};
+export const commandHeadersFor = (workspaceId: string | null) =>
+  Layer.succeed(DomainEffectUI.CommandHeaders, {
+    get: () =>
+      Effect.serviceOption(HttpServerRequest.HttpServerRequest).pipe(
+        Effect.flatMap(
+          Option.match({
+            onNone: () =>
+              Effect.sync(() => {
+                const headers: Record<string, string> = {};
 
-      if (activeWorkspaceHeader !== null) {
-        headers[workspaceHeader] = activeWorkspaceHeader;
-      }
+                if (workspaceId !== null) {
+                  headers[workspaceHeader] = workspaceId;
+                }
 
-      const sessionId = namedSession();
+                const sessionId = namedSession();
 
-      if (sessionId !== null) {
-        headers[sessionHeader] = sessionId;
-      }
+                if (sessionId !== null) {
+                  headers[sessionHeader] = sessionId;
+                }
 
-      const { traceId, traceparent } = generateTraceparent();
+                const { traceId, traceparent } = generateTraceparent();
 
-      rememberTraceId(traceId);
-      headers["traceparent"] = traceparent;
+                rememberTraceId(traceId);
+                headers["traceparent"] = traceparent;
 
-      return headers;
-    }),
-});
+                return headers;
+              }),
+            onSome: (request) =>
+              Effect.sync(() => {
+                const headers: Record<string, string> = {};
+                const { cookie, traceparent, tracestate } = request.headers;
 
-/**
- * Server CommandHeaders: forwards the incoming HttpServerRequest's cookie
- * header so SSR queries run as the request's signed-in user.
- */
-export const ServerCommandHeaders = Layer.succeed(DomainEffectUI.CommandHeaders, {
-  get: () =>
-    Effect.serviceOption(HttpServerRequest.HttpServerRequest).pipe(
-      Effect.map(
-        Option.match({
-          onNone: () => {
-            const headers: Record<string, string> = {};
+                if (cookie !== undefined) {
+                  headers["cookie"] = cookie;
+                }
 
-            if (activeWorkspaceHeader !== null) {
-              headers[workspaceHeader] = activeWorkspaceHeader;
-            }
+                if (traceparent !== undefined) {
+                  headers["traceparent"] = traceparent;
+                }
 
-            return headers;
-          },
-          onSome: (request) => {
-            const headers: Record<string, string> = {};
-            const { cookie, traceparent, tracestate } = request.headers;
+                if (tracestate !== undefined) {
+                  headers["tracestate"] = tracestate;
+                }
 
-            if (cookie !== undefined) {
-              headers["cookie"] = cookie;
-            }
+                if (workspaceId !== null) {
+                  headers[workspaceHeader] = workspaceId;
+                }
 
-            if (traceparent !== undefined) {
-              headers["traceparent"] = traceparent;
-            }
-
-            if (tracestate !== undefined) {
-              headers["tracestate"] = tracestate;
-            }
-
-            const rawPath = request.url.split("?")[0] ?? "";
-            const stripped = rawPath.startsWith("/fr/") ? rawPath.slice(3) : rawPath;
-            const firstSegment = stripped.split("/").find((s) => s !== "") ?? null;
-
-            const ws = activeWorkspaceHeader ?? firstSegment;
-
-            if (ws !== null) {
-              headers[workspaceHeader] = ws;
-            }
-
-            return headers;
-          },
-        }),
+                return headers;
+              }),
+          }),
+        ),
       ),
-    ),
-});
+  });
+
+/**
+ * Workspace-scoped Domain EffectUI services + isolated `Query.Cache`.
+ *
+ * Provided inside `WorkspaceBoundary` keyed by `workspaceId`, so switching
+ * workspaces tears down the old cache/receipts/headers and mounts fresh ones
+ * with zero cross-workspace cache collisions.
+ */
+export const workspaceDomainLayer = (workspaceId: string) =>
+  Layer.merge(AllDomainUILayers.pipe(Layer.provide(commandHeadersFor(workspaceId))), Query.layer());
 
 const browserProtocol = (name: DomainApiName) =>
   Layer.unwrap(
@@ -186,18 +549,32 @@ const serverProtocol = (name: DomainApiName) =>
     ),
   );
 
-/** Full Domain EffectUI layer for the browser. */
-export const BrowserDomainLayer = AllDomainUILayers.pipe(
-  Layer.provide(BrowserCommandHeaders),
-  Layer.provide(
-    clientsAt(browserProtocol).pipe(
-      Layer.provide(Layer.mergeAll(FetchHttpClient.layer, Socket.layerWebSocketConstructorGlobal)),
-    ),
-  ),
+/** Shared Domain RPC clients in the browser (one set per tab). */
+export const BrowserClientsLayer: Layer.Layer<DomainClients> = clientsAt(browserProtocol).pipe(
+  Layer.provide(Layer.mergeAll(FetchHttpClient.layer, Socket.layerWebSocketConstructorGlobal)),
 );
 
-/** Full Domain EffectUI layer for SSR on the server. */
-export const ServerDomainLayer = AllDomainUILayers.pipe(
-  Layer.provide(ServerCommandHeaders),
-  Layer.provide(clientsAt(serverProtocol).pipe(Layer.provide(FetchHttpClient.layer))),
+/** Shared Domain RPC clients on the SSR server. */
+export const ServerClientsLayer: Layer.Layer<DomainClients> = clientsAt(serverProtocol).pipe(
+  Layer.provide(FetchHttpClient.layer),
+);
+
+/**
+ * Root Domain EffectUI layer for the browser: provides both non-workspace
+ * EffectUI services (`workspaceId = null`) and `DomainClients` for nested
+ * workspace boundaries.
+ */
+export const BrowserDomainLayer = Layer.provideMerge(
+  AllDomainUILayers.pipe(Layer.provide(commandHeadersFor(null))),
+  BrowserClientsLayer,
+);
+
+/**
+ * Root Domain EffectUI layer for SSR on the server: provides both
+ * non-workspace EffectUI services (`workspaceId = null`) and `DomainClients`
+ * for nested workspace boundaries.
+ */
+export const ServerDomainLayer = Layer.provideMerge(
+  AllDomainUILayers.pipe(Layer.provide(commandHeadersFor(null))),
+  ServerClientsLayer,
 );

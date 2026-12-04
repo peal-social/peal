@@ -2,6 +2,9 @@ import { Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { defaultEmail } from "peal-domain-notifications/Preferences/Email";
+import { TagId } from "peal-domain-publishing/Tag/Tag.id";
+import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
   inputClasses,
@@ -27,6 +30,7 @@ import {
   ShortLinksUI,
   WebhooksUI,
 } from "#api/domain-ui.ts";
+import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew, ShowToastCommand } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
 import { authClient } from "#auth/client.ts";
@@ -39,15 +43,16 @@ import { localizePath } from "#routes.ts";
 
 const GeneralSettingsMsg = UiSchema.TaggedEnum({
   ChangedName: { value: Schema.String },
+  ClickedRetry: { commandId: Schema.String },
   ClickedSave: {},
   Done: {},
-  Failed: { message: Schema.String },
+  Failed: { failure: AccessUI.RenameWorkspace.error },
 });
 
 export const GeneralSettingsPage = Html.component({
   message: GeneralSettingsMsg,
   model: Schema.Struct({
-    error: Schema.NullOr(Schema.String),
+    failure: Schema.NullOr(AccessUI.RenameWorkspace.error),
     name: Schema.String,
     saving: Schema.Boolean,
   }),
@@ -59,16 +64,33 @@ export const GeneralSettingsPage = Html.component({
   }),
 }).make({
   init: ($) => ({
-    error: null,
+    failure: null,
     name: $.props.workspaceName,
     saving: false,
   }),
   update: {
-    ChangedName: ($, { value }) => $.evolve({ error: null, name: value }),
+    ChangedName: ($, { value }) => $.evolve({ failure: null, name: value }),
+    ClickedRetry: ($, { commandId }) =>
+      $.model.saving
+        ? $.model
+        : $.evolve({ failure: null, saving: true }).run(
+            AccessUI.RenameWorkspace.make({
+              commandId,
+              input: {
+                name: $.model.name.trim(),
+                workspaceId: WorkspaceId.make($.props.workspaceId),
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => GeneralSettingsMsg.Failed({ failure }),
+                onSuccess: () => GeneralSettingsMsg.Done(),
+              }),
+            ),
+          ),
     ClickedSave: ($) =>
       $.model.saving
         ? $.model
-        : $.evolve({ error: null, saving: true }).run(
+        : $.evolve({ failure: null, saving: true }).run(
             AccessUI.RenameWorkspace.make({
               input: {
                 name: $.model.name.trim(),
@@ -76,20 +98,26 @@ export const GeneralSettingsPage = Html.component({
               },
             }).pipe(
               Command.match({
-                onFailure: (f) => GeneralSettingsMsg.Failed({ message: f._tag }),
+                onFailure: (failure) => GeneralSettingsMsg.Failed({ failure }),
                 onSuccess: () => GeneralSettingsMsg.Done(),
               }),
             ),
           ),
-    Done: ($) => $.evolve({ saving: false }),
-    Failed: ($, { message }) => $.evolve({ error: message, saving: false }),
+    Done: ($) => $.evolve({ failure: null, saving: false }),
+    Failed: ($, { failure }) => $.evolve({ failure, saving: false }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
     return uiSettingsPage(
       h,
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure, {
+          locale: h.props.locale,
+          onRetry: (commandId) => GeneralSettingsMsg.ClickedRetry({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceSettings.general.title") },
@@ -121,8 +149,44 @@ export const GeneralSettingsPage = Html.component({
 // Workspace Members Settings (/settings/members)
 // ---------------------------------------------------------------------------
 
+const retryMembersCmd = Command.make(
+  "Settings/RetryMembers",
+  { args: Schema.Struct({ workspaceId: Schema.String }) },
+  ({ workspaceId }) => AccessUI.Members.invalidate({ key: WorkspaceId.make(workspaceId) }),
+);
+
+const retryAuditLogsCmd = Command.make("Settings/RetryAuditLogs", {}, () =>
+  AuditLogsUI.List.invalidate({ input: {} }),
+);
+
+const retryShortLinksCmd = Command.make("Settings/RetryShortLinks", {}, () =>
+  ShortLinksUI.List.invalidate({ input: {} }),
+);
+
+const retryWebhooksCmd = Command.make(
+  "Settings/RetryWebhooks",
+  { args: Schema.Struct({ workspaceId: Schema.String }) },
+  ({ workspaceId }) => WebhooksUI.Endpoints.invalidate({ key: WorkspaceId.make(workspaceId) }),
+);
+
+const retryShelfCmd = Command.make(
+  "Settings/RetryShelf",
+  { args: Schema.Struct({ workspaceId: Schema.String }) },
+  ({ workspaceId }) => PublishingUI.Shelf.invalidate({ key: WorkspaceId.make(workspaceId) }),
+);
+
+const retryChoicesCmd = Command.make(
+  "Settings/RetryChoices",
+  { args: Schema.Struct({ userId: Schema.String }) },
+  ({ userId }) => NotificationsUI.Choices.invalidate({ key: UserId.make(userId) }),
+);
+
+const MembersSettingsMsg = UiSchema.TaggedEnum({
+  ClickedRetry: {},
+});
+
 export const MembersSettingsPage = Html.component({
-  message: UiSchema.TaggedEnum({}),
+  message: MembersSettingsMsg,
   model: Schema.Struct({}),
   name: "MembersSettingsPage",
   props: Schema.Struct({
@@ -137,24 +201,32 @@ export const MembersSettingsPage = Html.component({
   },
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    ClickedRetry: ($) =>
+      $.run(retryMembersCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+  },
   view: (h) => {
     const tr = createTranslator(h.props.locale);
+    const failure = readFailureOf(h.queries.members);
 
     return uiSettingsPage(
       h,
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceShell.pages.members") },
-        AsyncResult.match(h.queries.members, {
-          onFailure: () =>
-            uiAlert(h, {
-              description: tr.t("Auth.errors.UNKNOWN"),
-              variant: "destructive",
-            }),
-          onInitial: () => uiSkeleton(h, "h-24 w-full"),
-          onSuccess: ({ value }) => {
-            const list = Option.match(value.state, {
+        Option.match(AsyncResult.value(h.queries.members), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.members)
+              ? readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: MembersSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                })
+              : uiSkeleton(h, "h-24 w-full"),
+          onSome: (snapshot) => {
+            const list = Option.match(snapshot.state, {
               onNone: () => [],
               onSome: (s) =>
                 Object.entries(s.members).map(([userId, role]) => ({
@@ -163,20 +235,30 @@ export const MembersSettingsPage = Html.component({
                 })),
             });
 
-            return list.length === 0
-              ? uiEmptyState(h, { title: tr.t("WorkspaceSettings.members.description") })
-              : uiListFrame(
-                  h,
-                  ...list.map((m) =>
-                    h.div
-                      .key(m.userId)
-                      .class("flex items-center justify-between px-4 py-3 text-sm")
-                      .children(
-                        h.span.class("font-mono text-xs").children(m.userId),
-                        uiBadge(h, m.role, "secondary"),
-                      ),
+            return h.div.class("flex flex-col gap-3").children(
+              AsyncResult.isFailure(h.queries.members) &&
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: MembersSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              list.length === 0
+                ? uiEmptyState(h, { title: tr.t("WorkspaceSettings.members.description") })
+                : uiListFrame(
+                    h,
+                    ...list.map((m) =>
+                      h.div
+                        .key(m.userId)
+                        .class("flex items-center justify-between px-4 py-3 text-sm")
+                        .children(
+                          h.span.class("font-mono text-xs").children(m.userId),
+                          uiBadge(h, m.role, "secondary"),
+                        ),
+                    ),
                   ),
-                );
+            );
           },
         }),
       ),
@@ -188,8 +270,13 @@ export const MembersSettingsPage = Html.component({
 // Audit Log Settings (/settings/audit-log)
 // ---------------------------------------------------------------------------
 
+const AuditLogSettingsMsg = UiSchema.TaggedEnum({
+  ClickedLoadMore: {},
+  ClickedRetry: {},
+});
+
 export const AuditLogSettingsPage = Html.component({
-  message: UiSchema.TaggedEnum({}),
+  message: AuditLogSettingsMsg,
   model: Schema.Struct({}),
   name: "AuditLogSettingsPage",
   props: Schema.Struct({
@@ -198,48 +285,72 @@ export const AuditLogSettingsPage = Html.component({
   }),
   queries: {
     entries: {
-      args: () => ({ input: {} as never }),
+      args: () => ({ input: {} }),
       query: AuditLogsUI.List,
     },
   },
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    ClickedLoadMore: ($) => $.loadMore("entries"),
+    ClickedRetry: ($) => $.run(retryAuditLogsCmd.make().pipe(Command.asNoop)),
+  },
   view: (h) => {
     const tr = createTranslator(h.props.locale);
+    const failure = readFailureOf(h.queries.entries);
 
     return uiSettingsPage(
       h,
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceShell.pages.auditLog") },
-        AsyncResult.match(h.queries.entries, {
-          onFailure: () =>
-            uiAlert(h, {
-              description: tr.t("Auth.errors.UNKNOWN"),
-              variant: "destructive",
-            }),
-          onInitial: () => uiSkeleton(h, "h-24 w-full"),
-          onSuccess: ({ value }) => {
-            const items = value.items ?? [];
-
-            return items.length === 0
-              ? uiEmptyState(h, { title: tr.t("AuditLog.empty") })
-              : uiListFrame(
-                  h,
-                  ...items.map((entry, idx) =>
-                    h.div
-                      .key(String(idx))
-                      .class("flex items-center justify-between px-4 py-3 text-sm")
-                      .children(
-                        h.span.class("font-medium").children(entry.action),
-                        h.span
-                          .class("text-xs text-muted-foreground")
-                          .children(String(entry.occurredAt)),
-                      ),
+        Option.match(AsyncResult.value(h.queries.entries), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.entries)
+              ? readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: AuditLogSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                })
+              : uiSkeleton(h, "h-24 w-full"),
+          onSome: (page) =>
+            h.div.class("flex flex-col gap-3").children(
+              AsyncResult.isFailure(h.queries.entries) &&
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: AuditLogSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              page.items.length === 0
+                ? uiEmptyState(h, { title: tr.t("AuditLog.empty") })
+                : uiListFrame(
+                    h,
+                    ...page.items.map((entry) =>
+                      h.div
+                        .key(entry.id)
+                        .class("flex items-center justify-between px-4 py-3 text-sm")
+                        .children(
+                          h.span.class("font-medium").children(entry.action),
+                          h.span
+                            .class("text-xs text-muted-foreground")
+                            .children(String(entry.occurredAt)),
+                        ),
+                    ),
                   ),
-                );
-          },
+              page.more._tag === "Available" &&
+                h.div.class("flex justify-center").children(
+                  uiButton(h, {
+                    disabled: h.queries.entries.waiting,
+                    onPress: AuditLogSettingsMsg.ClickedLoadMore(),
+                    size: "sm",
+                    variant: "outline",
+                  }).children(tr.t("InboxList.showMore")),
+                ),
+            ),
         }),
       ),
     );
@@ -250,8 +361,13 @@ export const AuditLogSettingsPage = Html.component({
 // Short Links, Tags, Webhooks, Notification Preferences
 // ---------------------------------------------------------------------------
 
+const ShortLinksSettingsMsg = UiSchema.TaggedEnum({
+  ClickedLoadMore: {},
+  ClickedRetry: {},
+});
+
 export const ShortLinksSettingsPage = Html.component({
-  message: UiSchema.TaggedEnum({}),
+  message: ShortLinksSettingsMsg,
   model: Schema.Struct({}),
   name: "ShortLinksSettingsPage",
   props: Schema.Struct({
@@ -260,58 +376,84 @@ export const ShortLinksSettingsPage = Html.component({
   }),
   queries: {
     links: {
-      args: ({ props }) => ({
-        input: { workspaceId: WorkspaceId.make(props.workspaceId) } as never,
-      }),
+      args: () => ({ input: {} }),
       query: ShortLinksUI.List,
     },
   },
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    ClickedLoadMore: ($) => $.loadMore("links"),
+    ClickedRetry: ($) => $.run(retryShortLinksCmd.make().pipe(Command.asNoop)),
+  },
   view: (h) => {
     const tr = createTranslator(h.props.locale);
+    const failure = readFailureOf(h.queries.links);
 
     return uiSettingsPage(
       h,
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceShell.pages.shortLinks") },
-        AsyncResult.match(h.queries.links, {
-          onFailure: () =>
-            uiAlert(h, {
-              description: tr.t("Auth.errors.UNKNOWN"),
-              variant: "destructive",
-            }),
-          onInitial: () => uiSkeleton(h, "h-20 w-full"),
-          onSuccess: ({ value }) => {
-            const items = value.items ?? [];
-
-            return items.length === 0
-              ? uiEmptyState(h, { title: tr.t("ShortLinks.post.empty") })
-              : uiListFrame(
-                  h,
-                  ...items.map((link) =>
-                    h.div
-                      .key(link.code)
-                      .class("flex items-center justify-between px-4 py-3 text-sm")
-                      .children(
-                        h.span.class("font-mono text-xs").children(link.code),
-                        h.span
-                          .class("truncate text-xs text-muted-foreground")
-                          .children(link.destination),
-                      ),
+        Option.match(AsyncResult.value(h.queries.links), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.links)
+              ? readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: ShortLinksSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                })
+              : uiSkeleton(h, "h-20 w-full"),
+          onSome: (page) =>
+            h.div.class("flex flex-col gap-3").children(
+              AsyncResult.isFailure(h.queries.links) &&
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: ShortLinksSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              page.items.length === 0
+                ? uiEmptyState(h, { title: tr.t("ShortLinks.post.empty") })
+                : uiListFrame(
+                    h,
+                    ...page.items.map((link) =>
+                      h.div
+                        .key(link.code)
+                        .class("flex items-center justify-between px-4 py-3 text-sm")
+                        .children(
+                          h.span.class("font-mono text-xs").children(link.code),
+                          h.span
+                            .class("truncate text-xs text-muted-foreground")
+                            .children(link.destination),
+                        ),
+                    ),
                   ),
-                );
-          },
+              page.more._tag === "Available" &&
+                h.div.class("flex justify-center").children(
+                  uiButton(h, {
+                    disabled: h.queries.links.waiting,
+                    onPress: ShortLinksSettingsMsg.ClickedLoadMore(),
+                    size: "sm",
+                    variant: "outline",
+                  }).children(tr.t("InboxList.showMore")),
+                ),
+            ),
         }),
       ),
     );
   },
 });
 
+const WebhooksSettingsMsg = UiSchema.TaggedEnum({
+  ClickedRetry: {},
+});
+
 export const WebhooksSettingsPage = Html.component({
-  message: UiSchema.TaggedEnum({}),
+  message: WebhooksSettingsMsg,
   model: Schema.Struct({}),
   name: "WebhooksSettingsPage",
   props: Schema.Struct({
@@ -326,24 +468,32 @@ export const WebhooksSettingsPage = Html.component({
   },
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    ClickedRetry: ($) =>
+      $.run(retryWebhooksCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+  },
   view: (h) => {
     const tr = createTranslator(h.props.locale);
+    const failure = readFailureOf(h.queries.endpoints);
 
     return uiSettingsPage(
       h,
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceShell.pages.webhooks") },
-        AsyncResult.match(h.queries.endpoints, {
-          onFailure: () =>
-            uiAlert(h, {
-              description: tr.t("Auth.errors.UNKNOWN"),
-              variant: "destructive",
-            }),
-          onInitial: () => uiSkeleton(h, "h-20 w-full"),
-          onSuccess: ({ value }) => {
-            const items = Option.match(value.state, {
+        Option.match(AsyncResult.value(h.queries.endpoints), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.endpoints)
+              ? readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: WebhooksSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                })
+              : uiSkeleton(h, "h-20 w-full"),
+          onSome: (snapshot) => {
+            const items = Option.match(snapshot.state, {
               onNone: () => [],
               onSome: (s) =>
                 Object.entries(s.endpoints).map(([endpointId, info]) => ({
@@ -352,20 +502,30 @@ export const WebhooksSettingsPage = Html.component({
                 })),
             });
 
-            return items.length === 0
-              ? uiEmptyState(h, { title: tr.t("Webhooks.empty") })
-              : uiListFrame(
-                  h,
-                  ...items.map((ep) =>
-                    h.div
-                      .key(ep.endpointId)
-                      .class("flex items-center justify-between px-4 py-3 text-sm")
-                      .children(
-                        h.span.class("truncate font-mono text-xs").children(ep.url),
-                        uiBadge(h, "active", "secondary"),
-                      ),
+            return h.div.class("flex flex-col gap-3").children(
+              AsyncResult.isFailure(h.queries.endpoints) &&
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: WebhooksSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              items.length === 0
+                ? uiEmptyState(h, { title: tr.t("Webhooks.empty") })
+                : uiListFrame(
+                    h,
+                    ...items.map((ep) =>
+                      h.div
+                        .key(ep.endpointId)
+                        .class("flex items-center justify-between px-4 py-3 text-sm")
+                        .children(
+                          h.span.class("truncate font-mono text-xs").children(ep.url),
+                          uiBadge(h, "active", "secondary"),
+                        ),
+                    ),
                   ),
-                );
+            );
           },
         }),
       ),
@@ -373,17 +533,16 @@ export const WebhooksSettingsPage = Html.component({
   },
 });
 
-export const TagsSettingsPage = Html.component({
+const TagCardRow = Html.component({
   message: UiSchema.TaggedEnum({}),
   model: Schema.Struct({}),
-  name: "TagsSettingsPage",
+  name: "TagCardRow",
   props: Schema.Struct({
-    locale: Schema.Literals(["en", "fr"]),
-    workspaceId: Schema.String,
+    tagId: Schema.String,
   }),
   queries: {
-    tags: {
-      args: ({ props }) => ({ key: props.workspaceId as never }),
+    card: {
+      args: ({ props }) => ({ key: TagId.make(props.tagId) }),
       query: PublishingUI.TagCard,
     },
   },
@@ -391,51 +550,90 @@ export const TagsSettingsPage = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
+    const kept = Option.flatMap(AsyncResult.value(h.queries.card), (snapshot) =>
+      Option.filter(snapshot.state, (s) => s._tag === "Kept"),
+    );
+
+    const name = Option.isSome(kept) ? kept.value.name : h.props.tagId;
+    const colour = Option.isSome(kept) ? kept.value.colour : "gray";
+
+    return h.div
+      .class("flex items-center justify-between px-4 py-3 text-sm")
+      .children(h.span.class("font-medium").children(name), uiBadge(h, colour, "secondary"));
+  },
+});
+
+const TagsSettingsMsg = UiSchema.TaggedEnum({
+  ClickedRetry: {},
+});
+
+export const TagsSettingsPage = Html.component({
+  message: TagsSettingsMsg,
+  model: Schema.Struct({}),
+  name: "TagsSettingsPage",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    workspaceId: Schema.String,
+  }),
+  queries: {
+    shelf: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: PublishingUI.Shelf,
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: {
+    ClickedRetry: ($) =>
+      $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+  },
+  view: (h) => {
     const tr = createTranslator(h.props.locale);
+    const failure = readFailureOf(h.queries.shelf);
 
     return uiSettingsPage(
       h,
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceShell.pages.tags") },
-        AsyncResult.match(h.queries.tags, {
-          onFailure: () =>
-            uiAlert(h, {
-              description: tr.t("Auth.errors.UNKNOWN"),
-              variant: "destructive",
-            }),
-          onInitial: () => uiSkeleton(h, "h-20 w-full"),
-          onSuccess: ({ value }) => {
-            const items = Option.match(value.state, {
+        Option.match(AsyncResult.value(h.queries.shelf), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.shelf)
+              ? readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: TagsSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                })
+              : uiSkeleton(h, "h-20 w-full"),
+          onSome: (snapshot) => {
+            const tagIds = Option.match(snapshot.state, {
               onNone: () => [],
-              onSome: (s) =>
-                Object.entries(
-                  (
-                    s as unknown as {
-                      tags?: Record<string, { color?: string; name?: string }>;
-                    }
-                  ).tags ?? {},
-                ).map(([tagId, info]) => ({
-                  color: info?.color ?? "gray",
-                  name: info?.name ?? tagId,
-                  tagId,
-                })),
+              onSome: (s) => s.tag,
             });
 
-            return items.length === 0
-              ? uiEmptyState(h, { title: tr.t("Tags.empty") })
-              : uiListFrame(
-                  h,
-                  ...items.map((tag) =>
-                    h.div
-                      .key(tag.tagId)
-                      .class("flex items-center justify-between px-4 py-3 text-sm")
-                      .children(
-                        h.span.class("font-medium").children(tag.name),
-                        uiBadge(h, tag.color, "secondary"),
-                      ),
+            return h.div.class("flex flex-col gap-3").children(
+              AsyncResult.isFailure(h.queries.shelf) &&
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Auth.errors.UNKNOWN",
+                  locale: h.props.locale,
+                  onRetry: TagsSettingsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              tagIds.length === 0
+                ? uiEmptyState(h, { title: tr.t("Tags.empty") })
+                : uiListFrame(
+                    h,
+                    ...tagIds.map((tagId) =>
+                      TagCardRow(h, {
+                        key: tagId,
+                        props: { tagId },
+                      }),
+                    ),
                   ),
-                );
+            );
           },
         }),
       ),
@@ -443,32 +641,109 @@ export const TagsSettingsPage = Html.component({
   },
 });
 
+const NotificationSettingsMsg = UiSchema.TaggedEnum({
+  ClickedRetryCommand: { commandId: Schema.String },
+  ClickedRetryRead: {},
+  Failed: { failure: NotificationsUI.ChoosePreferences.error },
+  Saved: {},
+  ToggledDigest: { enabled: Schema.Boolean },
+});
+
 export const NotificationSettingsPage = Html.component({
-  message: UiSchema.TaggedEnum({
-    ToggledDigest: { enabled: Schema.Boolean },
+  message: NotificationSettingsMsg,
+  model: Schema.Struct({
+    failure: Schema.NullOr(NotificationsUI.ChoosePreferences.error),
+    pendingDigest: Schema.NullOr(Schema.Boolean),
+    saving: Schema.Boolean,
   }),
-  model: Schema.Struct({ digest: Schema.Boolean }),
   name: "NotificationSettingsPage",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
     userId: Schema.String,
+    workspaceId: Schema.String,
   }),
   queries: {
     choices: {
-      args: ({ props }) => ({ key: props.userId as never }),
+      args: ({ props }) => ({ key: UserId.make(props.userId) }),
       query: NotificationsUI.Choices,
     },
   },
 }).make({
-  init: () => ({ digest: false }),
+  init: () => ({ failure: null, pendingDigest: null, saving: false }),
   update: {
-    ToggledDigest: ($, { enabled }) => $.evolve({ digest: enabled }),
+    ClickedRetryCommand: ($, { commandId }) => {
+      if ($.model.saving || $.model.pendingDigest === null) {
+        return $.model;
+      }
+
+      const enabled = $.model.pendingDigest;
+
+      return $.evolve({ failure: null, saving: true }).run(
+        NotificationsUI.ChoosePreferences.make({
+          commandId,
+          input: {
+            email: { weeklyDigest: enabled },
+            userId: UserId.make($.props.userId),
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => NotificationSettingsMsg.Failed({ failure }),
+            onSuccess: () => NotificationSettingsMsg.Saved(),
+          }),
+        ),
+      );
+    },
+    ClickedRetryRead: ($) =>
+      $.run(retryChoicesCmd.make({ userId: $.props.userId }).pipe(Command.asNoop)),
+    Failed: ($, { failure }) => $.evolve({ failure, saving: false }),
+    Saved: ($) => $.evolve({ failure: null, pendingDigest: null, saving: false }),
+    ToggledDigest: ($, { enabled }) =>
+      $.model.saving
+        ? $.model
+        : $.evolve({ failure: null, pendingDigest: enabled, saving: true }).run(
+            NotificationsUI.ChoosePreferences.make({
+              input: {
+                email: { weeklyDigest: enabled },
+                userId: UserId.make($.props.userId),
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => NotificationSettingsMsg.Failed({ failure }),
+                onSuccess: () => NotificationSettingsMsg.Saved(),
+              }),
+            ),
+          ),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const readFailure = readFailureOf(h.queries.choices);
+
+    const digestEnabled = Option.match(AsyncResult.value(h.queries.choices), {
+      onNone: () => model.pendingDigest ?? defaultEmail.weeklyDigest,
+      onSome: (snapshot) =>
+        Option.match(snapshot.state, {
+          onNone: () => defaultEmail.weeklyDigest,
+          onSome: (choice) => choice.email.weeklyDigest,
+        }),
+    });
 
     return uiSettingsPage(
       h,
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure, {
+          locale: h.props.locale,
+          onRetry: (commandId) => NotificationSettingsMsg.ClickedRetryCommand({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
+      AsyncResult.isFailure(h.queries.choices) &&
+        readFailureAlert(h, readFailure, {
+          fallbackKey: "Auth.errors.UNKNOWN",
+          locale: h.props.locale,
+          onRetry: NotificationSettingsMsg.ClickedRetryRead(),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceShell.pages.notificationSettings") },
@@ -478,11 +753,9 @@ export const NotificationSettingsPage = Html.component({
             h,
             { label: tr.t("Notices.preferences.weeklyDigest") },
             uiSwitch(h, {
-              checked: model.digest,
-              onToggle: (enabled) => ({
-                _tag: "ToggledDigest" as const,
-                enabled,
-              }),
+              checked: digestEnabled,
+              disabled: model.saving,
+              onToggle: (enabled) => NotificationSettingsMsg.ToggledDigest({ enabled }),
             }),
           ),
         ),
@@ -509,7 +782,7 @@ const saveLanguageCmd = Command.make(
   },
   ({ language, pathname }) =>
     Effect.promise(async () => {
-      await authClient.updateUser({ language } as never).catch(() => {});
+      await authClient.updateUser({ locale: language }).catch(() => {});
       loadAnew(localizePath(pathname, language));
     }).pipe(Effect.as(PreferencesMsg.ChangedLanguage({ language }))),
 );
@@ -764,30 +1037,3 @@ export const AccountSecurityPage = Html.component({
     );
   },
 });
-
-export const renderGenericSettingsPage = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly locale: "en" | "fr";
-    readonly pageKey: string;
-  },
-) => {
-  const tr = createTranslator(options.locale);
-
-  return uiSettingsPage(
-    h,
-    uiSettingsGroup(
-      h,
-      { title: tr.t(`WorkspaceShell.pages.${options.pageKey}`) },
-      uiSettingsCard(
-        h,
-        uiSettingsCardBody(
-          h,
-          h.p
-            .class("text-sm text-muted-foreground")
-            .children(tr.t(`WorkspaceShell.pages.${options.pageKey}`)),
-        ),
-      ),
-    ),
-  );
-};

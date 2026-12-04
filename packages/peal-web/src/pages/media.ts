@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -8,7 +8,6 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { icon } from "peal-ui/effect/icon";
 import {
   inputClasses,
-  uiAlert,
   uiBadge,
   uiButton,
   uiEmptyState,
@@ -16,6 +15,7 @@ import {
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { MediaUI } from "#api/domain-ui.ts";
+import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
 
 const MediaKindFilter = Schema.Literals(["", "image", "video"]);
@@ -25,14 +25,34 @@ const MediaMsg = UiSchema.TaggedEnum({
   ChangedSearch: { value: Schema.String },
   ClearedSearch: {},
   ClickedDelete: { assetId: Schema.String },
+  ClickedMore: {},
+  ClickedRetryCommand: { commandId: Schema.String },
+  ClickedRetryRead: {},
   Done: {},
-  Failed: { message: Schema.String },
+  Failed: { assetId: Schema.String, failure: MediaUI.DeleteAsset.error },
 });
+
+const retryMediaListCmd = Command.make("MediaPage/RetryList", {}, () => MediaUI.List.invalidate());
+
+const runDeleteAsset = (assetId: string, workspaceId: string, commandId?: string) =>
+  MediaUI.DeleteAsset.make({
+    commandId,
+    input: {
+      assetId: MediaAssetId.make(assetId),
+      workspaceId: WorkspaceId.make(workspaceId),
+    },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => MediaMsg.Failed({ assetId, failure }),
+      onSuccess: () => MediaMsg.Done(),
+    }),
+  );
 
 export const MediaPage = Html.component({
   message: MediaMsg,
   model: Schema.Struct({
-    error: Schema.NullOr(Schema.String),
+    failedAssetId: Schema.NullOr(Schema.String),
+    failure: Schema.NullOr(MediaUI.DeleteAsset.error),
     kind: MediaKindFilter,
     search: Schema.String,
   }),
@@ -53,34 +73,38 @@ export const MediaPage = Html.component({
     },
   },
 }).make({
-  init: () => ({ error: null, kind: "", search: "" }),
+  init: () => ({ failedAssetId: null, failure: null, kind: "", search: "" }),
   update: {
     ChangedKind: ($, { kind }) => $.evolve({ kind }),
     ChangedSearch: ($, { value }) => $.evolve({ search: value }),
     ClearedSearch: ($) => $.evolve({ kind: "", search: "" }),
     ClickedDelete: ($, { assetId }) =>
-      $.evolve({ error: null }).run(
-        MediaUI.DeleteAsset.make({
-          input: {
-            assetId: MediaAssetId.make(assetId),
-            workspaceId: WorkspaceId.make($.props.workspaceId),
-          },
-        }).pipe(
-          Command.match({
-            onFailure: (f) => MediaMsg.Failed({ message: f._tag }),
-            onSuccess: () => MediaMsg.Done(),
-          }),
-        ),
+      $.evolve({ failedAssetId: null, failure: null }).run(
+        runDeleteAsset(assetId, $.props.workspaceId),
       ),
-    Done: ($) => $.evolve({ error: null }),
-    Failed: ($, { message }) => $.evolve({ error: message }),
+    ClickedMore: ($) => $.loadMore("assets"),
+    ClickedRetryCommand: ($, { commandId }) =>
+      $.model.failedAssetId === null
+        ? $.model
+        : $.evolve({ failedAssetId: null, failure: null }).run(
+            runDeleteAsset($.model.failedAssetId, $.props.workspaceId, commandId),
+          ),
+    ClickedRetryRead: ($) => $.run(retryMediaListCmd.make().pipe(Command.asNoop)),
+    Done: ($) => $.evolve({ failedAssetId: null, failure: null }),
+    Failed: ($, { assetId, failure }) => $.evolve({ failedAssetId: assetId, failure }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const hasFilter = model.search.trim() !== "" || model.kind !== "";
 
     return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure, {
+          locale: h.props.locale,
+          onRetry: (commandId) => MediaMsg.ClickedRetryCommand({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
       h.div
         .class("flex flex-wrap items-center justify-between gap-2")
         .children(
@@ -123,17 +147,22 @@ export const MediaPage = Html.component({
           }).children("Video"),
         ),
       ),
-      AsyncResult.match(h.queries.assets, {
-        onFailure: () =>
-          uiAlert(h, {
-            description: tr.t("Media.library.loadFailed"),
-            variant: "destructive",
-          }),
-        onInitial: () =>
-          h.div
-            .class("flex flex-col gap-2")
-            .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
-        onSuccess: ({ value }) => {
+      AsyncResult.isFailure(h.queries.assets) &&
+        readFailureAlert(h, readFailureOf(h.queries.assets), {
+          fallbackKey: "Media.library.loadFailed",
+          locale: h.props.locale,
+          onRetry: MediaMsg.ClickedRetryRead(),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
+      Option.match(AsyncResult.value(h.queries.assets), {
+        onNone: () =>
+          AsyncResult.isFailure(h.queries.assets)
+            ? null
+            : h.div
+                .class("flex flex-col gap-2")
+                .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
+        onSome: (value) => {
           const { items } = value;
 
           if (items.length === 0) {
@@ -154,7 +183,7 @@ export const MediaPage = Html.component({
             });
           }
 
-          return h.div.class("flex flex-col gap-2").children(
+          return h.div.class("flex flex-col gap-3").children(
             h.p
               .class("text-xs text-muted-foreground")
               .children(items.length === 1 ? "1 file shown." : `${items.length} files shown.`),
@@ -182,6 +211,14 @@ export const MediaPage = Html.component({
                   ),
               ),
             ),
+            value.more._tag === "Available" &&
+              h.div.class("flex justify-center").children(
+                uiButton(h, {
+                  onPress: MediaMsg.ClickedMore(),
+                  size: "sm",
+                  variant: "outline",
+                }).children(tr.t("Media.library.loadMore")),
+              ),
           );
         },
       }),

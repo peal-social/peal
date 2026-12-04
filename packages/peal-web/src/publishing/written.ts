@@ -1,13 +1,5 @@
-import { Effect, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { flow } from "effect/Function";
-import { Atom } from "effect/reactivity";
-
-// The posts' lists read the publishing model's index, which follows each
-// command a moment later: a list read right after a write (the calendar
-// the composer opens once a post is scheduled) showed it without the post,
-// and never read again. Each of this tab's writes keeps its receipt, by
-// stream, and the lists pass them as `atLeast`, so the index holds the
-// write before they read it.
 
 /** Where a write landed: its stream and the stream's version after it. */
 export interface Write {
@@ -66,28 +58,6 @@ export const withWrites = (kept: readonly Write[], added: readonly Write[]): rea
   ].slice(-keptWrites);
 };
 
-/**
- * This tab's last writes on each workspace's posts, which their lists wait
- * for. Kept alive: the composer writes them while no list reads them, and
- * the registry drops what nothing reads.
- */
-export const lastWrites = Atom.family((_workspaceId: string) =>
-  Atom.make<readonly Write[]>([]).pipe(Atom.keepAlive),
-);
-
 /** A list's options once it waits for `writes`: nothing added while there are none. */
 export const waitingFor = (writes: readonly Write[]): { readonly atLeast?: readonly Write[] } =>
   writes.length === 0 ? {} : { atLeast: writes };
-
-/**
- * Keeps what a command's answer says it wrote, for `workspaceId`'s lists:
- * `send(...).pipe(Effect.tap(keepWrites(get, workspaceId)))`.
- */
-export const keepWrites = (get: Atom.FnContext, workspaceId: string) =>
-  flow(writtenOf, (written) =>
-    Effect.sync(() => {
-      const kept = lastWrites(workspaceId);
-
-      get.set(kept, withWrites(get(kept), written));
-    }),
-  );

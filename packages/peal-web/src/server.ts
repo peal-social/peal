@@ -2,7 +2,8 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { isRefusedPath } from "#api/path-spelling.ts";
 import { serverUrl } from "#api/server-url.ts";
 import {
@@ -51,6 +52,42 @@ interface SsrModule {
   readonly dispose: () => Promise<void>;
   readonly handler: (request: Request) => Promise<Response>;
 }
+
+const AdminSessionSchema = Schema.Struct({
+  user: Schema.Struct({
+    role: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  }).pipe(Schema.NullOr, Schema.optionalKey),
+});
+
+const decodeAdminSession = Schema.decodeUnknownOption(AdminSessionSchema);
+
+const checkAdminSession = (base: string, cookie: string | null, traceparent: string) =>
+  Effect.gen(function* checkAdmin() {
+    const client = yield* HttpClient.HttpClient;
+    let request = HttpClientRequest.get(`${base}/api/auth/get-session`).pipe(
+      HttpClientRequest.setHeader("traceparent", traceparent),
+    );
+
+    if (cookie !== null) {
+      request = request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+    }
+
+    const res = yield* client.execute(request);
+
+    if (res.status < 200 || res.status >= 300) {
+      return false;
+    }
+
+    const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+
+    return Option.match(decodeAdminSession(raw), {
+      onNone: () => false,
+      onSome: (data) => data.user?.role?.split(",").some((r) => r.trim() === "admin") ?? false,
+    });
+  }).pipe(
+    Effect.provide(FetchHttpClient.layer),
+    Effect.orElseSucceed(() => false),
+  );
 
 const ssrModule = (await import(serverEntryPath)) as SsrModule;
 
@@ -267,25 +304,7 @@ const handleRequest = async (
     if (/^(?:\/fr)?\/admin(?:\/|$)/u.test(pathname)) {
       const base = Effect.runSync(serverUrl).replace(/\/+$/u, "");
       const cookie = webRequest.headers.get("cookie");
-      const sessionHeaders: Record<string, string> = { traceparent: span.traceparent };
-
-      if (cookie !== null) {
-        sessionHeaders["cookie"] = cookie;
-      }
-
-      const sessionRes = await fetch(`${base}/api/auth/get-session`, {
-        headers: sessionHeaders,
-      }).catch(() => null);
-
-      const sessionData =
-        sessionRes !== null && sessionRes.ok
-          ? ((await sessionRes.json().catch(() => null)) as {
-              readonly user?: { readonly role?: string | null };
-            } | null)
-          : null;
-
-      const isAdmin =
-        sessionData?.user?.role?.split(",").some((r) => r.trim() === "admin") ?? false;
+      const isAdmin = await Effect.runPromise(checkAdminSession(base, cookie, span.traceparent));
 
       if (!isAdmin) {
         const rendered404 = await ssrModule.handler(webRequest);

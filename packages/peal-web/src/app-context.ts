@@ -1,13 +1,18 @@
-import { Effect, Layer, Option, Schema } from "effect";
-import { HttpServerRequest } from "effect/http";
+import { DateTime, Effect, Layer, Option, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpServerRequest } from "effect/http";
 import { Command, Query } from "effect/ui";
 import { Toaster } from "effect/ui/kit";
+import { CalendarDay, calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { serverUrl } from "#api/server-url.ts";
+import { SessionLoadError } from "#api/session-load-error.ts";
+import { StaffHttpQueriesLayer } from "#api/staff-queries.ts";
 import { authClient } from "#auth/client.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
 import { keepSignedOutNotice, SignedOutNoticeSchema, tabStorage } from "#auth/signed-out-notice.ts";
 import { markLeaving } from "#auth/tab-person.ts";
 import type { Locale } from "#routes.ts";
+
+export { SessionLoadError } from "#api/session-load-error.ts";
 
 export const SessionUserSchema = Schema.Struct({
   activeWorkspaceId: Schema.NullOr(Schema.String),
@@ -25,139 +30,166 @@ export type SessionUser = typeof SessionUserSchema.Type;
 
 export const SessionStateSchema = Schema.Struct({
   hasPassword: Schema.Boolean,
+  origin: Schema.String,
   user: Schema.NullOr(SessionUserSchema),
 });
 
 export type SessionState = typeof SessionStateSchema.Type;
 
-const emptySession: SessionState = { hasPassword: false, user: null };
+const OptionalNullString = Schema.String.pipe(Schema.NullOr, Schema.optionalKey);
 
-const fetchSessionUser = async (
-  base: string,
-  headers: Record<string, string>,
-): Promise<SessionUser | null> => {
-  const res = await fetch(`${base}/api/auth/get-session?disableCookieCache=true`, {
-    credentials: "include",
-    headers,
-  });
+const RawSessionSchema = Schema.Struct({
+  session: Schema.Struct({
+    activeWorkspaceId: OptionalNullString,
+    impersonatedBy: OptionalNullString,
+  }).pipe(Schema.NullOr, Schema.optionalKey),
+  user: Schema.Struct({
+    email: Schema.optionalKey(Schema.String),
+    emailVerified: Schema.optionalKey(Schema.Boolean),
+    id: Schema.String,
+    language: OptionalNullString,
+    locale: OptionalNullString,
+    name: Schema.optionalKey(Schema.String),
+    role: OptionalNullString,
+    twoFactorEnabled: Schema.optionalKey(Schema.Boolean),
+  }).pipe(Schema.NullOr, Schema.optionalKey),
+});
 
-  if (!res.ok) {
-    return null;
-  }
+const RawMeSchema = Schema.Struct({
+  hasPassword: Schema.optionalKey(Schema.Boolean),
+});
 
-  return parseSessionUser(await res.json());
-};
-
-const fetchHasPassword = async (
-  base: string,
-  headers: Record<string, string>,
-): Promise<boolean> => {
-  const res = await fetch(`${base}/api/me`, {
-    credentials: "include",
-    headers,
-  });
-
-  if (!res.ok) {
-    return true;
-  }
-
-  const body = (await res.json()) as Record<string, unknown>;
-
-  return typeof body["hasPassword"] === "boolean" ? body["hasPassword"] : true;
-};
+const decodeRawSession = Schema.decodeUnknownOption(RawSessionSchema);
+const decodeRawMe = Schema.decodeUnknownOption(RawMeSchema);
 
 const parseSessionUser = (raw: unknown): SessionUser | null => {
-  if (typeof raw !== "object" || raw === null) {
+  const decoded = decodeRawSession(raw);
+
+  if (Option.isNone(decoded)) {
     return null;
   }
 
-  const record = raw as Record<string, unknown>;
+  const { session, user } = decoded.value;
 
-  const userObj = (
-    typeof record["user"] === "object" && record["user"] !== null ? record["user"] : null
-  ) as Record<string, unknown> | null;
-
-  const sessionObj = (
-    typeof record["session"] === "object" && record["session"] !== null ? record["session"] : null
-  ) as Record<string, unknown> | null;
-
-  if (userObj === null || typeof userObj["id"] !== "string") {
+  if (user === undefined || user === null) {
     return null;
   }
 
   return {
-    activeWorkspaceId:
-      typeof sessionObj?.["activeWorkspaceId"] === "string"
-        ? sessionObj["activeWorkspaceId"]
-        : null,
-    email: typeof userObj["email"] === "string" ? userObj["email"] : "",
-    emailVerified: Boolean(userObj["emailVerified"]),
-    id: userObj["id"],
-    impersonatedBy:
-      typeof sessionObj?.["impersonatedBy"] === "string" ? sessionObj["impersonatedBy"] : null,
-    language:
-      typeof userObj["locale"] === "string"
-        ? userObj["locale"]
-        : typeof userObj["language"] === "string"
-          ? userObj["language"]
-          : null,
-    name: typeof userObj["name"] === "string" ? userObj["name"] : "",
-    role: typeof userObj["role"] === "string" ? userObj["role"] : null,
-    twoFactorEnabled: Boolean(userObj["twoFactorEnabled"]),
+    activeWorkspaceId: session?.activeWorkspaceId ?? null,
+    email: user.email ?? "",
+    emailVerified: user.emailVerified ?? false,
+    id: user.id,
+    impersonatedBy: session?.impersonatedBy ?? null,
+    language: user.locale ?? user.language ?? null,
+    name: user.name ?? "",
+    role: user.role ?? null,
+    twoFactorEnabled: user.twoFactorEnabled ?? false,
   };
 };
 
+const originOfRequest = (req: HttpServerRequest.HttpServerRequest): string => {
+  const proto = req.headers["x-forwarded-proto"]?.split(",")[0]?.trim() || "https";
+  const host = req.headers["x-forwarded-host"]?.split(",")[0]?.trim() || req.headers["host"];
+
+  return host === undefined ? "https://app.peal.social" : `${proto}://${host}`;
+};
+
+const withOptionalCookie = (
+  req: HttpClientRequest.HttpClientRequest,
+  cookie: string | undefined,
+): HttpClientRequest.HttpClientRequest =>
+  cookie === undefined ? req : req.pipe(HttpClientRequest.setHeader("cookie", cookie));
+
 /**
  * Effect UI Query service that loads the current Better Auth session + `/api/me`
- * facts on both server (forwarding the request cookie) and browser.
+ * facts on both server (forwarding the request cookie) and browser via Effect
+ * `HttpClient` + `Schema`. Fails with `SessionLoadError` when the server is
+ * unreachable or returns a 5xx so outages never look like a signed-out state.
  */
 export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
   "peal/CurrentSession",
   {
     args: Schema.Struct({}),
-    error: Schema.Never,
+    error: SessionLoadError,
     staleTime: "10 seconds",
     success: SessionStateSchema,
   },
 ) {
   static readonly layer = this.toLayer(
     Effect.succeed(() =>
-      Effect.gen(function* layer() {
+      Effect.gen(function* loadSession() {
         const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
+        const client = yield* HttpClient.HttpClient;
 
         const isServer = Option.isSome(request);
 
-        const cookie = Option.match(request, {
-          onNone: () => {},
+        const cookie: string | undefined = Option.match(request, {
+          onNone: () => undefined,
           onSome: (req) => req.headers["cookie"],
         });
 
-        const base = isServer
-          ? (yield* serverUrl.pipe(Effect.orDie)).replace(/\/+$/u, "")
-          : globalThis.location.origin;
+        const origin = Option.match(request, {
+          onNone: () =>
+            globalThis.location === undefined
+              ? "https://app.peal.social"
+              : globalThis.location.origin,
+          onSome: originOfRequest,
+        });
 
-        const headers: Record<string, string> = {};
+        const base = isServer ? (yield* serverUrl.pipe(Effect.orDie)).replace(/\/+$/u, "") : origin;
 
-        if (cookie !== undefined) {
-          headers["cookie"] = cookie;
+        const sessionReq = withOptionalCookie(
+          HttpClientRequest.get(`${base}/api/auth/get-session?disableCookieCache=true`),
+          cookie,
+        );
+
+        const sessionRes = yield* client
+          .execute(sessionReq)
+          .pipe(
+            Effect.mapError(() =>
+              SessionLoadError.make({ message: "Could not reach the session endpoint." }),
+            ),
+          );
+
+        if (sessionRes.status >= 500) {
+          return yield* SessionLoadError.make({
+            message: `Session endpoint returned ${String(sessionRes.status)}.`,
+          });
         }
 
-        const session = yield* Effect.tryPromise({
-          catch: () => null,
-          try: () => fetchSessionUser(base, headers),
-        }).pipe(Effect.orElseSucceed(() => null));
-
-        if (session === null) {
-          return emptySession;
+        if (sessionRes.status < 200 || sessionRes.status >= 300) {
+          return { hasPassword: false, origin, user: null };
         }
 
-        const hasPassword = yield* Effect.tryPromise({
-          catch: () => true,
-          try: () => fetchHasPassword(base, headers),
-        }).pipe(Effect.orElseSucceed(() => true));
+        const rawSession: unknown = yield* sessionRes.json.pipe(Effect.orElseSucceed(() => null));
+        const user = parseSessionUser(rawSession);
 
-        return { hasPassword, user: session };
-      }),
+        if (user === null) {
+          return { hasPassword: false, origin, user: null };
+        }
+
+        const meReq = withOptionalCookie(HttpClientRequest.get(`${base}/api/me`), cookie);
+
+        const hasPassword = yield* client.execute(meReq).pipe(
+          Effect.flatMap((res) =>
+            res.status >= 200 && res.status < 300
+              ? res.json.pipe(
+                  Effect.map((body) =>
+                    Option.match(decodeRawMe(body), {
+                      onNone: () => true,
+                      onSome: (me) => me.hasPassword ?? true,
+                    }),
+                  ),
+                  Effect.orElseSucceed(() => true),
+                )
+              : Effect.succeed(true),
+          ),
+          Effect.orElseSucceed(() => true),
+        );
+
+        return { hasPassword, origin, user };
+      }).pipe(Effect.provide(FetchHttpClient.layer)),
     ),
   );
 }
@@ -225,9 +257,26 @@ export const loadAnew = (href: string): void => {
   }
 };
 
+/** Resolves the current UTC calendar day through Effect's `DateTime.now` (testable with `TestClock`). */
+export class CurrentCalendarDayQuery extends Query.Service<CurrentCalendarDayQuery>()(
+  "peal/CurrentCalendarDay",
+  {
+    args: Schema.Struct({}),
+    error: Schema.Never,
+    staleTime: "1 minute",
+    success: CalendarDay,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(() => DateTime.now.pipe(Effect.map(calendarDayOf))),
+  );
+}
+
 export const AppRuntimeServicesLayer = Layer.mergeAll(
+  CurrentCalendarDayQuery.layer,
   CurrentSessionQuery.layer,
   SignOutCommand.layer,
+  StaffHttpQueriesLayer,
 );
 
 export const effectiveLocale = (urlLocale: Locale, user: SessionUser | null): Locale => {

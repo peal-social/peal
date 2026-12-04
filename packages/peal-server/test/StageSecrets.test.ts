@@ -34,6 +34,7 @@ describe("a server's stage's own secrets", () => {
         "PEAL_BILLING_ROOT_KEY",
         "PEAL_INBOX_DIGEST_KEY",
         "PEAL_LEGAL_ROOT_KEY",
+        "PEAL_RECEIPT_KEY",
         "PEAL_TOKEN_KEYS",
         "PEAL_VISITOR_SALT",
       ].toSorted(),

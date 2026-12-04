@@ -237,6 +237,14 @@ export const rpcPaths = {
   legal: "/rpc/legal",
   assistant: "/rpc/assistant",
   agent: "/rpc/agent",
+  /** Staff-only Domain protocol endpoints (authenticated as staff; never exposed to members). */
+  "access-staff": "/rpc/access-staff",
+  "audit-logs-staff": "/rpc/audit-logs-staff",
+  "billing-staff": "/rpc/billing-staff",
+  "legal-staff": "/rpc/legal-staff",
+  "publishing-staff": "/rpc/publishing-staff",
+  "short-links-staff": "/rpc/short-links-staff",
+  "webhooks-staff": "/rpc/webhooks-staff",
 } as const;
 
 type Host = Layer.Layer<any, any, never>;
@@ -457,6 +465,40 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
     whenHosted(
       host.agent,
       Layer.unwrap(Effect.map(AgentApi, (api) => servedAt(rpcPaths.agent, api.fetch))),
+    ),
+    // The Domain protocol for each staff-facing Api, built over its own model.
+    Layer.unwrap(
+      Effect.map(ShortLinksStaffApi, (api) => servedAt(rpcPaths["short-links-staff"], api.fetch)),
+    ).pipe(Layer.provide(host.shortLinks)),
+    Layer.unwrap(
+      Effect.map(AuditLogsStaffApi, (api) => servedAt(rpcPaths["audit-logs-staff"], api.fetch)),
+    ).pipe(Layer.provide(host.auditLogs)),
+    Layer.unwrap(
+      Effect.map(AccessStaffApi, (api) => servedAt(rpcPaths["access-staff"], api.fetch)),
+    ).pipe(Layer.provide(host.access)),
+    whenHosted(
+      host.billing,
+      Layer.unwrap(
+        Effect.map(BillingStaffApi, (api) => servedAt(rpcPaths["billing-staff"], api.fetch)),
+      ),
+    ),
+    whenHosted(
+      host.publishing,
+      Layer.unwrap(
+        Effect.map(PublishingStaffApi, (api) => servedAt(rpcPaths["publishing-staff"], api.fetch)),
+      ),
+    ),
+    whenHosted(
+      host.webhooks,
+      Layer.unwrap(
+        Effect.map(WebhooksStaffApi, (api) => servedAt(rpcPaths["webhooks-staff"], api.fetch)),
+      ),
+    ),
+    whenHosted(
+      host.legal,
+      Layer.unwrap(
+        Effect.map(LegalStaffApi, (api) => servedAt(rpcPaths["legal-staff"], api.fetch)),
+      ),
     ),
     // The assistant's suggestions and provider keys, and a conversation's transcript, over the agent's processes.
     whenHosted(host.agent, AiRoutes),

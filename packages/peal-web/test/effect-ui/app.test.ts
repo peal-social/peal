@@ -5,7 +5,14 @@ import { HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { TestHost } from "effect/ui/testing";
-import { CurrentSessionQuery, SignOutCommand } from "#app-context.ts";
+import { ServerDomainLayer } from "#api/domain-ui.ts";
+import { StaffHttpQueriesLayer } from "#api/staff-queries.ts";
+import {
+  CurrentCalendarDayQuery,
+  CurrentSessionQuery,
+  ShowToastCommand,
+  SignOutCommand,
+} from "#app-context.ts";
 import { App } from "#App.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { LoginPage } from "#pages/auth.ts";
@@ -46,15 +53,17 @@ describe("Effect UI routes and i18n", () => {
 
 describe("Effect UI SSR and component play tests", () => {
   const SignedOutSession = CurrentSessionQuery.toLayer(
-    Effect.succeed(() => Effect.succeed({ hasPassword: false, user: null })),
+    Effect.succeed(() =>
+      Effect.succeed({ hasPassword: false, origin: "http://127.0.0.1:3001", user: null }),
+    ),
   );
 
   const NoopSignOut = SignOutCommand.toLayer(Effect.succeed(() => Effect.void));
 
+  const Root = Component.provide(App, Layer.provideMerge(ShowToastCommand.layer, Toaster.layer));
+
   it.effect("renders /login on the server with HtmlServer.renderToHtml", () =>
     Effect.gen(function* () {
-      const Root = Component.provide(App, Toaster.layer);
-
       const rendered = yield* HtmlServer.renderToHtml(Root, Router.props(AppRoute));
 
       assert.include(rendered.html, "Sign in to Peal");
@@ -67,6 +76,9 @@ describe("Effect UI SSR and component play tests", () => {
       Effect.provide(
         Layer.mergeAll(
           Router.static({ routes: AppRoute, url: "/login" }),
+          ServerDomainLayer,
+          CurrentCalendarDayQuery.layer,
+          StaffHttpQueriesLayer,
           SignedOutSession,
           NoopSignOut,
         ).pipe(Layer.provideMerge(Query.layer())),
@@ -76,7 +88,6 @@ describe("Effect UI SSR and component play tests", () => {
 
   it.effect("renders /fr/login in French on the server", () =>
     Effect.gen(function* () {
-      const Root = Component.provide(App, Toaster.layer);
       const fr = createTranslator("fr");
 
       const rendered = yield* HtmlServer.renderToHtml(Root, Router.props(AppRoute));
@@ -88,6 +99,9 @@ describe("Effect UI SSR and component play tests", () => {
       Effect.provide(
         Layer.mergeAll(
           Router.static({ routes: AppRoute, url: "/fr/login" }),
+          ServerDomainLayer,
+          CurrentCalendarDayQuery.layer,
+          StaffHttpQueriesLayer,
           SignedOutSession,
           NoopSignOut,
         ).pipe(Layer.provideMerge(Query.layer())),

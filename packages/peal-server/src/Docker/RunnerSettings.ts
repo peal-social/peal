@@ -73,6 +73,8 @@ export const optionalSettings = [
   "PEAL_BILLING_ROOT_KEY",
   // What the access model's keys are wrapped under (an invitee's address, sealed per invitation).
   "PEAL_ACCESS_ROOT_KEY",
+  // HMAC secret that signs Domain command receipts so refused reads can wait on `atLeast`.
+  "PEAL_RECEIPT_KEY",
   "PEAL_LEGAL_RETENTION",
   // The platforms, the inbox and analytics.
   "BLUESKY_SERVICE",

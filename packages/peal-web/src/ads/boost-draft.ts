@@ -1,16 +1,34 @@
 import { Option, Schema } from "effect";
 import type { DateTime } from "effect";
+import type { Budget } from "peal-domain-ads/Boost/Budget";
 import {
   maxAge as maxBoostAge,
   maxCountries as maxBoostCountries,
   euCountries as modelEuCountries,
   minAge as minBoostAge,
 } from "peal-domain-ads/Boost/Targeting";
+import type { SpecialAdCategory, Targeting } from "peal-domain-ads/Boost/Targeting";
 import { dateKey, DateKeySchema, instantOf, parseDate } from "#posts/zoned-time.ts";
 import type { CalendarDate } from "#posts/zoned-time.ts";
-import type { NewBoost } from "./api.ts";
 import { parseAmount } from "./money.ts";
 import type { AdAccount } from "./shapes.ts";
+
+/** What asking for a boost carries. */
+export interface NewBoost {
+  /** Made once, when the review opens: a retry asks for the same boost. */
+  readonly boostId: string;
+  readonly accountId: string;
+  readonly postId: string;
+  readonly targetId: string;
+  readonly budget: Budget;
+  readonly currency: string;
+  readonly startsAt: DateTime.Utc | null;
+  readonly endsAt: DateTime.Utc;
+  readonly targeting: Targeting;
+  readonly specialAdCategory: SpecialAdCategory;
+  readonly beneficiary: string | null;
+  readonly payer: string | null;
+}
 
 /** The longest name of who benefits from an ad or pays for it. */
 const maxBoostPartyLength = 512;

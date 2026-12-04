@@ -65,6 +65,7 @@ export const stageSecrets: ReadonlyArray<StageSecret> = [
   { name: "PEAL_LEGAL_ROOT_KEY", random: "LegalRootKey", format: asText },
   { name: "PEAL_BILLING_ROOT_KEY", random: "BillingRootKey", format: asText },
   { name: "PEAL_ACCESS_ROOT_KEY", random: "AccessRootKey", format: asText },
+  { name: "PEAL_RECEIPT_KEY", random: "ReceiptKey", format: asText },
   { name: "BLUESKY_CLIENT_KEYS", random: "BlueskyClientKey", format: blueskyClientKeysOf },
 ];
 

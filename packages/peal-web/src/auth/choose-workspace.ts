@@ -1,6 +1,4 @@
-import { setActiveWorkspace } from "#auth/active-workspace.ts";
 import type { SetActiveAnswer } from "#auth/active-workspace.ts";
-import { reportBrowserError } from "#errors/browser.ts";
 
 export type { SetActiveAnswer } from "#auth/active-workspace.ts";
 
@@ -33,18 +31,3 @@ export const makeChooseWorkspace =
       report(error);
     }
   };
-
-const chooseActiveWorkspace = makeChooseWorkspace({
-  report: (cause) => {
-    reportBrowserError(cause, "unhandledRejection");
-  },
-  setActive: setActiveWorkspace,
-});
-
-/**
- * Makes `workspaceId` the session's active workspace, for a link that opens
- * it: the request goes on while the link does.
- */
-export const chooseWorkspace = (workspaceId: string): void => {
-  void chooseActiveWorkspace(workspaceId);
-};

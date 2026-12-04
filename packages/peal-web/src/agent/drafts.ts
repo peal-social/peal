@@ -1,13 +1,5 @@
-import { Atom } from "effect/reactivity";
 import type { PickedSkill } from "#agent/timeline.ts";
 import type { Refusal } from "#api/refusals.ts";
-
-// What the person is writing in a conversation, and the message on its
-// way: kept while the tab lives (`Atom.keepAlive`), so the page and the
-// panel show the same draft, and a message sent in one goes on when the
-// other closes. A message whose answer was lost keeps its id for its next
-// try with the same words (`retry`, `messageIdFor`), so the model writes
-// it once.
 
 /** A message whose answer was lost, by its id and its words. */
 export interface Retry {
@@ -33,14 +25,6 @@ export const emptyDraft: Draft = {
   skills: [],
   text: "",
 };
-
-/** The key of a conversation not started yet, one a workspace. */
-export const newChatKey = (workspaceId: string): string => `new:${workspaceId}`;
-
-/** A conversation's draft, by its id (or `newChatKey`). */
-export const draftAtom = Atom.family((_key: string) =>
-  Atom.make<Draft>(emptyDraft).pipe(Atom.keepAlive),
-);
 
 /** The draft once its message is on its way: the field empties. */
 export const sendingFrom = (draft: Draft): Draft => ({

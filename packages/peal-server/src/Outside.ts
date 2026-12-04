@@ -45,6 +45,7 @@ import { SocialAccountGateLive } from "./Platforms/Gate/SocialAccountGate.ts";
 import { MemoryMastodonApps } from "./Platforms/Mastodon/MastodonApps.ts";
 import { BucketBytes, MediaFilesSlot, MemoryBytes } from "./Platforms/MediaFiles.ts";
 import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
+import { ReceiptKeyInMemory, ReceiptKeyLive } from "./ReceiptKey.ts";
 import { fakeStateOnPostgres } from "./SharedFakeState.ts";
 import { DrizzleMastodonApps } from "./SocialAccounts/DrizzleStores.ts";
 import { fakePlatform, fakePlatformOver } from "./SocialAccounts/FakePlatform.ts";
@@ -114,6 +115,7 @@ const inMemory = () => {
     FakeMakers,
     MemoryReadiness,
     MemoryClusterHealth,
+    ReceiptKeyInMemory,
   );
 };
 
@@ -295,6 +297,7 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
       fake ? FakeMakers : MakersLive.pipe(Layer.provide(outbound)),
       readiness,
       clusterHealth,
+      ReceiptKeyLive,
     );
   }),
 ).pipe(Layer.orDie);

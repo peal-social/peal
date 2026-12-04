@@ -1,14 +1,5 @@
-import { Effect, Option, Schedule } from "effect";
+import { Option } from "effect";
 import type { ClosureState } from "peal-domain-access/Account/Closure.view";
-import { UserId } from "peal-domain-shared/User.id";
-import { domainRuntime, sendOnce } from "#api/atoms.ts";
-import { AccessApi } from "#api/domain.ts";
-
-// Closing one's own account, as the access model does it: `CloseAccount`
-// starts it and answers at once; the account is then forgotten in every
-// model, or the closing is refused while the person is the only owner of
-// a workspace others use. The model's `Closure` view says how it ended,
-// and which workspaces held it: the page reads it after sending.
 
 /** A workspace the closing was refused for. */
 export interface Held {
@@ -45,46 +36,3 @@ export const closingOf = (
       })
     : Option.some({ _tag: "Closing" });
 };
-
-/** How long the page waits for the model to say how the closing went: the refusal comes within a moment. */
-const waitFor = Schedule.spaced("250 millis");
-
-/**
- * Closes the person's account, sent once, then reads how it went: refused
- * with the workspaces that hold it, or under way (the person is signed
- * out then). A closing the model has not taken up after a few seconds is
- * taken as under way.
- */
-export const closeAccount = domainRuntime.fn((userId: string) =>
-  AccessApi.Client.pipe(
-    Effect.flatMap((access) =>
-      sendOnce((commandId) =>
-        access.CloseAccount({ userId: UserId.make(userId) }, { commandId }),
-      ).pipe(
-        Effect.andThen(
-          access.Closure.get(UserId.make(userId)).pipe(
-            Effect.repeat({
-              schedule: waitFor,
-              times: 24,
-              until: (state) => Option.isSome(closingOf(state, {})),
-            }),
-          ),
-        ),
-        Effect.flatMap((state) =>
-          state?._tag === "Refused"
-            ? access.Workspaces({}).pipe(
-                Effect.map(({ workspaces }) =>
-                  Object.fromEntries(
-                    workspaces.map(({ name, workspaceId }) => [workspaceId, name]),
-                  ),
-                ),
-                Effect.orElseSucceed(() => ({})),
-                Effect.map((names) => closingOf(state, names)),
-              )
-            : Effect.succeed(closingOf(state, {})),
-        ),
-        Effect.map(Option.getOrElse((): Closing => ({ _tag: "Closing" }))),
-      ),
-    ),
-  ),
-);
