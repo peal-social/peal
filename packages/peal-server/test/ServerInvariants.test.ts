@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
+import { normalizeHttpRoute } from "../src/Route.ts";
 import { untracedExactPaths, untracedPathPrefixes } from "../src/Telemetry.ts";
 
 const serverRoot = path.join(import.meta.dirname, "..");
@@ -91,6 +92,16 @@ describe("observability privacy, parity, and dashboard signal invariants", () =>
       expect(fnBody, `peal-web isUntracedWebPath must include prefix "${prefix}"`).toContain(
         `"${prefix}"`,
       );
+    }
+  });
+
+  it("normalizes every untraced capability prefix in Route.ts so secret tokens never survive", () => {
+    for (const prefix of untracedPathPrefixes) {
+      const normalized = normalizeHttpRoute(`${prefix}short-tok`);
+      expect(
+        normalized,
+        `normalizeHttpRoute("${prefix}short-tok") leaked capability token: ${normalized}`,
+      ).not.toContain("short-tok");
     }
   });
 

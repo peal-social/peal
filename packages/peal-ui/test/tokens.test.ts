@@ -8,6 +8,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { designTokens } from "../src/lib/design-tokens.ts";
+import { alertDescriptionClass } from "../src/recipes/alert.ts";
+import { badgeVariants } from "../src/recipes/badge.ts";
 
 const tokensFile = readFileSync(
   path.join(import.meta.dirname, "../src/styles/tokens.css"),
@@ -129,5 +131,10 @@ describe("design-tokens.ts and tokens.css", () => {
 
   it("declares light-only color-scheme", () => {
     expect(tokensFile).toContain("color-scheme: light;");
+  });
+
+  it("bakes tabular-nums into notice and badge recipes so numeric figures align by default", () => {
+    expect(alertDescriptionClass).toContain("tabular-nums");
+    expect(badgeVariants()).toContain("tabular-nums");
   });
 });

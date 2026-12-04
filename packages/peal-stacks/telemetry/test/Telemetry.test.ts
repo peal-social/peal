@@ -423,6 +423,23 @@ describe("the Telemetry stack", () => {
         threshold: 0.1,
         triggerFromNRuns: 3,
       });
+
+      // Every `map increase` monitor aligns to its own `rangeMinutes` window (never a mismatched `align to <N>m using sum`).
+      for (const monitor of productionMonitors) {
+        if (!("mpl" in monitor.query)) continue;
+        const mpl = Array.isArray(monitor.query.mpl)
+          ? monitor.query.mpl.join("\n")
+          : monitor.query.mpl;
+        if (!mpl.includes("map increase")) continue;
+        const match = /align to (?<mins>\d+)m using sum/u.exec(mpl);
+        if (match?.groups?.["mins"] !== undefined) {
+          assert.strictEqual(
+            Number(match.groups["mins"]),
+            monitor.rangeMinutes,
+            `${monitor.id}: align to ${match.groups["mins"]}m mismatches rangeMinutes=${monitor.rangeMinutes}`,
+          );
+        }
+      }
     }),
   );
 });

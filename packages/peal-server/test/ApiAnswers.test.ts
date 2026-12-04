@@ -7,6 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Logger from "effect/Logger";
 import * as References from "effect/References";
 import { answering } from "../src/Docker/Answers.ts";
+import { untracedExactPaths, untracedPathPrefixes } from "../src/Telemetry.ts";
 
 // The Api's answers reach the collector, and the monitors "The Api fails requests"
 // and "The server logs errors" read them. The bootstrap gives the server's
@@ -93,13 +94,12 @@ describe("the Api's answers", () => {
       const collector = Logger.make(({ message }) => {
         exported.push(message);
       });
+      const untracedPaths = [
+        ...untracedExactPaths,
+        ...untracedPathPrefixes.map((prefix) => `${prefix}synthetic-secret-token`),
+      ];
       const tracerStates: Array<boolean> = [];
-      for (const path of [
-        "/api/l/0000000",
-        "/api/health",
-        "/api/ready",
-        "/api/notifications/weekly-digest/unsubscribe/secret-token",
-      ]) {
+      for (const path of untracedPaths) {
         yield* Effect.gen(function* () {
           tracerStates.push(yield* References.TracerEnabled);
           return HttpServerResponse.empty({ status: 204 });
@@ -113,7 +113,10 @@ describe("the Api's answers", () => {
         );
       }
       assert.deepStrictEqual(exported, []);
-      assert.deepStrictEqual(tracerStates, [false, false, false, false]);
+      assert.deepStrictEqual(
+        tracerStates,
+        untracedPaths.map(() => false),
+      );
     }),
   );
 

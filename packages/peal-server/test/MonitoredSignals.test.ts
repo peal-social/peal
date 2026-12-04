@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { schedulerScript } from "../src/Docker/Backups.ts";
@@ -47,6 +47,29 @@ const listIn = (name: string): ReadonlyArray<string> => {
   return [...(list ?? "").matchAll(/"(?<item>[^"]+)"/gu)].map(
     (match) => match.groups?.["item"] ?? "",
   );
+};
+
+const collectServerEmittedMetrics = (dir: string): ReadonlySet<string> => {
+  const names = new Set<string>();
+  const walk = (current: string) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && entry.name.endsWith(".ts")) {
+        const source = readFileSync(full, "utf8");
+        for (const match of source.matchAll(
+          /Metric\.(?:counter|gauge|histogram|summary|frequency)\(\s*"(?<name>[^"]+)"/gu,
+        )) {
+          const metricName = match.groups?.["name"];
+          if (metricName !== undefined) names.add(metricName);
+        }
+      }
+    }
+  };
+  walk(dir);
+  return names;
 };
 
 describe("the signals the monitors read", () => {
@@ -208,16 +231,11 @@ describe("the signals the monitors read", () => {
     const referenced = new Set(
       [...monitors.matchAll(/metric\("(?<name>[^"]+)"\)/gu)].map((m) => m.groups?.["name"] ?? ""),
     );
-    const knownSources = new Set([
-      "http.server.request.duration",
-      "peal.client_errors",
-      "peal.client_errors.dropped",
-      "peal.product_analytics.events",
+    const serverMetrics = collectServerEmittedMetrics(join(root, "src"));
+    // Non-server emitters (collector scrapers, host timers, backup cron, Alchemy domain runtime).
+    const externalSources = new Set([
       "domain.lag",
       "domain.runs",
-      "peal.webhooks.delivery.duration",
-      "peal.webhooks.deliveries",
-      "peal.cron.runs",
       "otelcol_exporter_send_failed_spans",
       "otelcol_exporter_send_failed_log_records",
       "otelcol_exporter_send_failed_metric_points",
@@ -227,7 +245,6 @@ describe("the signals the monitors read", () => {
       "postgresql.connection.max",
       "postgresql.deadlocks",
       "peal_container_oom_killed",
-      "peal.process.starts",
       "system.filesystem.usage",
       "system.memory.usage",
       "peal_host_raid_degraded",
@@ -236,7 +253,10 @@ describe("the signals the monitors read", () => {
       "peal_backup_last_failure_timestamp",
     ]);
     for (const name of referenced) {
-      expect(knownSources.has(name), `Unverified monitor metric: ${name}`).toBe(true);
+      expect(
+        serverMetrics.has(name) || externalSources.has(name),
+        `Unverified monitor metric: ${name}`,
+      ).toBe(true);
     }
   });
 });
