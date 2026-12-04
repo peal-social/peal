@@ -52,7 +52,12 @@ const walkFiles = (
   extensions: readonly string[],
   skipDirs: ReadonlySet<string> = new Set([
     ".astro",
+    ".blume",
+    ".blume-verify",
+    ".cache",
+    ".emdash",
     ".git",
+    ".local",
     ".next",
     ".repos",
     ".trail",
