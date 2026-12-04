@@ -1,10 +1,9 @@
-# peal-sdk (`@peal-social/sdk` on npm)
+# peal-sdk
 
-The TypeScript SDK generated from `peal-contract`'s OpenAPI document by hey api (usage in [README](README.md)).
+Generated TypeScript SDK (`@peal-social/sdk`). Never edit `src/generated/*` or `types/*`; regenerate with `bun nx run peal-sdk:generate`. Digest drift (`test/generated.test.ts`), zero runtime dependencies, published manifest, and TypeScript 6 pin (`scripts/repo-invariants.test.ts`) are enforced by tests.
 
-- **Never edit generated files:** change `packages/peal-contract`, then run `bun nx run peal-sdk:generate` (regenerates `openapi.json`, `src/generated/`, `types/`, and `src/generated/openapi.sha256`). Commit all of it together; `test/generated.test.ts` and CI fail on digest drift.
-- **Hand-written files:** only `src/index.ts` (`createPeal`), `openapi-ts.config.ts`, and `scripts/*` (`generate.ts`, `build.ts`, `manifest.ts`, `smoke.ts`).
-- **TypeScript 6 pin:** codegen uses this package's own TypeScript 6 because hey api calls the TS JavaScript API, which TypeScript 7 removes (fails on `ts.SyntaxKind`). Keep it on TS 6 until hey api supports 7; Dependabot ignores TS majors here.
-- **Zero dependencies & standalone tsconfig:** depends on no workspace packages or runtime deps (fetch client is generated inline); tests read the contract's `openapi.json` as a file. `tsconfig.json` stands alone (DOM lib, no `exactOptionalPropertyTypes`) because generated code does not pass root options; root lint/format skip generated folders.
-- **Build & smoke test:** workspace consumers use `src/` and `types/`; npm receives `dist/` built by `bun nx run peal-sdk:build` (`scripts/build.ts` compiles `tsconfig.build.json`, `scripts/manifest.ts` derives the published `package.json` checked by `test/published.test.ts`, plus README, changelog, license and notice). `bun scripts/smoke.ts <tarball>` installs a packed `dist/` outside the workspace and imports it under Node.js.
-- **Independent release:** published as `@peal-social/sdk` (legacy `peal-sdk` deprecated since 1.0.0) with its own version and `CHANGELOG.md`. On a branch, run `bun scripts/release.ts version peal-sdk <patch|minor|major>`, edit the changelog for SDK users, and open a PR. Merging to `main` triggers `.github/workflows/release.yml`, which builds, smoke-tests, publishes via npm trusted publishing with provenance, and tags `peal-sdk-v<version>`. Breaking caller changes require a major bump.
+## Judgment
+
+- Keep `devDependencies.typescript` pinned to `6.x` until `@hey-api/openapi-ts` supports TypeScript 7 (it uses TS JS APIs removed in TS 7).
+- Keep `tsconfig.json` standalone (DOM lib, no `exactOptionalPropertyTypes`) so generated code matches consumer environments.
+- Breaking caller changes require a major version bump (legacy `peal-sdk` is deprecated).

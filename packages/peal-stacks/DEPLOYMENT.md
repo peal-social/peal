@@ -73,10 +73,10 @@ Cloudflare, a tunnel or a server is down:
 | Each host name        | Its certificate is valid for two more weeks, and it resolves through Quad9 |
 
 A redirect fails a check. The sandbox, behind Cloudflare Access, is
-checked with a service token that Access lets in. It runs on the
-sandbox's server, so an outage of that server silences it
-([`uptime/AGENTS.md`](uptime/AGENTS.md), "What it can no longer tell
-apart").
+checked with a service token that Access lets in. An external Cloudflare
+Worker canary (`CanaryWorker.ts` in `peal-stacks/uptime`) probes
+production and the Gatus status page every 5 minutes as a dead-man's
+switch so a sandbox outage cannot silence alerts.
 
 The same dashboard is Peal's public status page, at
 [status.peal.social](https://status.peal.social): read-only, it shows

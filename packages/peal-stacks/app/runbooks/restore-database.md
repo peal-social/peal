@@ -109,8 +109,12 @@ stage). `<stage>` is `production`, `sandbox` or the developer's stage.
    (`peal-server/src/Media/AGENTS.md`: `bun src/Media/ClaimFolder.ts`,
    checked first, then with `--yes`) and deploy again without the setting.
 
-9. **Check from outside**: `/api/ready` answers, then CUTOVER.md's "Check
-   from outside" list.
+9. **Check from outside**: verify `https://app.peal.social/api/ready`
+   returns `204`, `/login` returns `200`, `https://peal.social`, `/blog/`,
+   `https://docs.peal.social` answer, and `https://peal.link/0000000` returns
+   `404` with `{"code":"not_found"}`. Confirm the uptime monitor's production
+   group is green and run `bun scripts/smoke.ts https://app.peal.social` from
+   `packages/peal-server`.
 
 10. **Take a full backup**: a restore to a time starts a new timeline,
     which the next backups build on.
