@@ -72,7 +72,9 @@ monitors, dashboards, source maps, or deploying to `sandbox` / `production`.
   unsubscribe, magic links), add it to `untracedExactPaths` /
   `untracedPathPrefixes` in `packages/peal-server/src/Telemetry.ts` (and
   `isUntracedWebPath` in `packages/peal-web/src/instrumentation.ts` if served by
-  web) so both app and collector drop it.
+  web). Apply `HttpMiddleware.TracerDisabledWhen` at the outer HTTP server
+  boundary (never inside `fetch` after the server span is already open) and
+  mirror it in collector `filter/untraced`.
 - Verify `normalizeHttpRoute` and `surfaceOfPath` in
   `packages/peal-server/src/Route.ts` collapse every dynamic segment (`:id`,
   `:workspace`, `:code`, `:token`) so cardinality stays bounded.
@@ -127,6 +129,9 @@ monitors, dashboards, source maps, or deploying to `sandbox` / `production`.
   Telegram, and the `Peal · Axiom alert` Claude Code routine.
 - Update `packages/peal-server/test/MonitoredSignals.test.ts` and
   `packages/peal-stacks/telemetry/test/Telemetry.test.ts` in the same PR.
+- Any new observability environment variable must be documented in English and
+  French in `packages/peal-docs/` and, if read by runners, added to
+  `packages/peal-server/src/Docker/RunnerSettings.ts`.
 
 ### Auditing, deploying, or verifying live telemetry
 

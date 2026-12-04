@@ -108,7 +108,11 @@ Run all five checks on `sandbox`, then on `production` (replace `<stage>` with
 ## Local development telemetry (opt-in)
 
 Local telemetry is off by default so `peal-stacks-dev` stays fast and light in
-CI. Opt in locally when developing or debugging OTel instrumentation:
+CI. Keep `peal-dev-otel-lgtm` strictly opt-in in both
+`packages/peal-stacks/dev/src/Services.ts` and
+`packages/peal-stacks/dev/scripts/wait.ts` so default `peal-stacks-dev:up`
+never starts or waits on it. Opt in locally when developing or debugging OTel
+instrumentation:
 
 ```sh
 PEAL_DEV_TELEMETRY=on bun nx run peal-stacks-dev:up
