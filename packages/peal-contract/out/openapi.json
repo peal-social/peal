@@ -29849,6 +29849,2266 @@
         "summary": "Get ad granular analytics"
       }
     },
+    "/api/v1/ads/interests": {
+      "get": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.searchInterests",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": true
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching targeting options from an ad network.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdTargetingSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Searches available interest targeting options for a connected ad account. Needs ads:read.",
+        "summary": "Search targeting interests"
+      }
+    },
+    "/api/v1/ads/targeting/search": {
+      "get": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.searchTargeting",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": true
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AdTargetingOptionType"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching targeting options from an ad network.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdTargetingSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Searches interests, behaviors, demographics, employers, job titles, locations, or keywords on a connected ad account. Needs ads:read.",
+        "summary": "Search targeting options"
+      }
+    },
+    "/api/v1/ads/targeting/browse": {
+      "get": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.browseTargeting",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AdTargetingOptionType"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching targeting options from an ad network.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdTargetingSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Browses the ad network's hierarchical targeting categories for a connected ad account. Needs ads:read.",
+        "summary": "Browse targeting taxonomy"
+      }
+    },
+    "/api/v1/ads/targeting/reach-estimate": {
+      "post": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.estimateReach",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estimated reachable users for a targeting specification.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReachEstimate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Estimates the reachable audience size for a targeting specification before spending. Needs ads:read.",
+        "summary": "Estimate audience reach",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateAdReach"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/ads/targeting/bid-pricing": {
+      "post": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.estimateBidPricing",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suggested bid guidance in integer minor units and estimated reach bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdBidPricing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Estimates suggested bid ranges (in integer minor units) and daily reach bounds for a targeting spec and optimization goal. Needs ads:read.",
+        "summary": "Estimate suggested bid pricing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateAdBidPricing"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/ads/audiences": {
+      "get": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.listAudiences",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AdAudiencePage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAudiencePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists custom and lookalike audiences on a connected ad account, 50 a page unless `limit` says otherwise. Needs ads:read.",
+        "summary": "List custom audiences"
+      },
+      "post": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.createAudience",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A custom audience on a connected ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAudience"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Creates a custom or lookalike audience. Customer-list audiences require explicit `customerFileSource` and `consentConfirmed: true`. Needs ads:manage or ads:spend.",
+        "summary": "Create a custom audience",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdAudience"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/ads/audiences/{audienceId}": {
+      "get": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.getAudience",
+        "parameters": [
+          {
+            "name": "audienceId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The custom audience id at the ad network."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A custom audience on a connected ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAudience"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Reads one custom audience from its ad network. Needs ads:read.",
+        "summary": "Get a custom audience"
+      },
+      "put": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.updateAudience",
+        "parameters": [
+          {
+            "name": "audienceId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The custom audience id at the ad network."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A custom audience on a connected ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAudience"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Updates a custom audience's name or description. Needs ads:manage or ads:spend.",
+        "summary": "Update a custom audience",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdAudience"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.deleteAudience",
+        "parameters": [
+          {
+            "name": "audienceId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The custom audience id at the ad network."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Deletes a custom audience at its ad network. Needs ads:manage or ads:spend.",
+        "summary": "Delete a custom audience"
+      }
+    },
+    "/api/v1/ads/audiences/{audienceId}/users": {
+      "post": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.addAudienceUsers",
+        "parameters": [
+          {
+            "name": "audienceId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The custom audience id at the ad network."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Summary of a SHA-256 hashed custom audience user upload or removal (contains no PII).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAudienceUsersResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Normalizes and SHA-256 hashes user identifiers server-side before forwarding to the ad network. Raw PII is never stored or logged. Requires `consentConfirmed: true` and `customerFileSource`. Needs ads:manage or ads:spend.",
+        "summary": "Add users to a custom audience",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifyAdAudienceUsers"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.removeAudienceUsers",
+        "parameters": [
+          {
+            "name": "audienceId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The custom audience id at the ad network."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Summary of a SHA-256 hashed custom audience user upload or removal (contains no PII).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAudienceUsersResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Normalizes and SHA-256 hashes user identifiers server-side and removes matching members from the custom audience. Raw PII is never stored or logged. Needs ads:manage or ads:spend.",
+        "summary": "Remove users from a custom audience",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifyAdAudienceUsers"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/ads/audiences/{audienceId}/companies": {
+      "post": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.addAudienceCompanies",
+        "parameters": [
+          {
+            "name": "audienceId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The custom audience id at the ad network."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Summary of a company audience upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdAudienceCompaniesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Uploads B2B company identifiers (name, domain, LinkedIn org URN, stock symbol, country) into a matched company audience. Needs ads:manage or ads:spend.",
+        "summary": "Upload companies to a matched company audience",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadAdAudienceCompanies"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/ads/saved-audiences": {
+      "get": {
+        "tags": [
+          "adsTargeting"
+        ],
+        "operationId": "adsTargeting.listSavedAudiences",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The connected ad account id (`<network>:<id>@<workspaceId>`)."
+            },
+            "required": true
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AdSavedAudiencePage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdSavedAudiencePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdObjectNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdReconnectNeededEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdNetworkRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdOperationUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdNetworkUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists reusable saved targeting audiences on a connected ad account. Needs ads:read.",
+        "summary": "List saved audiences"
+      }
+    },
     "/api/v1/inbox/comments": {
       "get": {
         "tags": [
@@ -43606,30 +45866,6 @@
         ],
         "description": "Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off)."
       },
-      "InvalidDateRangeEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidDateRange"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
       "AdReconnectNeededEncoded": {
         "type": "object",
         "properties": {
@@ -43798,6 +46034,1055 @@
             "type": "string"
           },
           "adAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdSavedAudiencePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdSavedAudience"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "AdSavedAudience": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "adAccountId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approximateCountLowerBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approximateCountUpperBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targeting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdTargetingSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "adAccountId",
+          "name",
+          "description",
+          "approximateCountLowerBound",
+          "approximateCountUpperBound",
+          "targeting",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "A reusable saved targeting audience on a connected ad account."
+      },
+      "AdTargetingSpec": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            },
+            "minItems": 1,
+            "maxItems": 25
+          },
+          "ageMin": {
+            "type": "integer",
+            "minimum": 18,
+            "maximum": 65
+          },
+          "ageMax": {
+            "type": "integer",
+            "minimum": 18,
+            "maximum": 65
+          },
+          "genders": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "all",
+                "male",
+                "female"
+              ]
+            }
+          },
+          "locales": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50
+          },
+          "interestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200
+          },
+          "behaviorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200
+          },
+          "customAudienceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          },
+          "excludedCustomAudienceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          },
+          "publisherPlatforms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "facebook",
+                "instagram",
+                "audience_network",
+                "messenger",
+                "search",
+                "display",
+                "youtube",
+                "linkedin",
+                "tiktok",
+                "pinterest",
+                "x",
+                "reddit",
+                "snapchat",
+                "microsoft"
+              ]
+            }
+          },
+          "devicePlatforms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "mobile",
+                "desktop"
+              ]
+            }
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200
+          },
+          "negativeKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200
+          },
+          "communities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          },
+          "jobTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          },
+          "industries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          },
+          "companySizes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "seniorities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "countries"
+        ],
+        "additionalProperties": false,
+        "description": "Cross-network audience targeting: countries, age bounds, genders, interests, custom audiences, placements, keywords, communities, and B2B firmographics."
+      },
+      "AdAudienceCompaniesResult": {
+        "type": "object",
+        "properties": {
+          "audienceId": {
+            "type": "string"
+          },
+          "adAccountId": {
+            "type": "string"
+          },
+          "receivedCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "audienceId",
+          "adAccountId",
+          "receivedCount"
+        ],
+        "additionalProperties": false,
+        "description": "Summary of a company audience upload."
+      },
+      "UploadAdAudienceCompanies": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "consentConfirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdAudienceCompanyInput"
+            },
+            "minItems": 1,
+            "maxItems": 10000
+          }
+        },
+        "required": [
+          "adAccountId",
+          "consentConfirmed",
+          "companies"
+        ],
+        "additionalProperties": false,
+        "description": "Upload companies into a B2B matched company audience (LinkedIn)."
+      },
+      "AdAudienceCompanyInput": {
+        "type": "object",
+        "properties": {
+          "companyName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "companyDomain": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "linkedinOrgUrn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "stockSymbol": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          }
+        },
+        "additionalProperties": false,
+        "description": "One company entry for B2B matched company audiences (e.g. LinkedIn)."
+      },
+      "AdAudienceUsersResult": {
+        "type": "object",
+        "properties": {
+          "audienceId": {
+            "type": "string"
+          },
+          "adAccountId": {
+            "type": "string"
+          },
+          "receivedCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "invalidCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "hashedServerSide": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "sessionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "audienceId",
+          "adAccountId",
+          "receivedCount",
+          "invalidCount",
+          "hashedServerSide",
+          "sessionId"
+        ],
+        "additionalProperties": false,
+        "description": "Summary of a SHA-256 hashed custom audience user upload or removal (contains no PII)."
+      },
+      "ModifyAdAudienceUsers": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "customerFileSource": {
+            "$ref": "#/components/schemas/AdCustomerFileSource"
+          },
+          "consentConfirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Must be `true`, confirming lawful collection and consent for custom audience matching."
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdAudienceUserInput"
+            },
+            "minItems": 1,
+            "maxItems": 10000
+          }
+        },
+        "required": [
+          "adAccountId",
+          "customerFileSource",
+          "consentConfirmed",
+          "users"
+        ],
+        "additionalProperties": false,
+        "description": "Add or remove users in a custom audience. All PII is normalized and SHA-256 hashed server-side before leaving Peal."
+      },
+      "AdAudienceUserInput": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "lastName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "postalCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "externalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "additionalProperties": false,
+        "description": "One user record for custom audience matching. Normalized and SHA-256 hashed server-side before leaving Peal; never stored or logged in plaintext."
+      },
+      "AdCustomerFileSource": {
+        "type": "string",
+        "enum": [
+          "USER_PROVIDED_ONLY",
+          "PARTNER_PROVIDED_ONLY",
+          "BOTH_USER_AND_PARTNER_PROVIDED"
+        ],
+        "description": "Explicit declaration of how customer-list records were sourced (`USER_PROVIDED_ONLY`, `PARTNER_PROVIDED_ONLY`, or `BOTH_USER_AND_PARTNER_PROVIDED`)."
+      },
+      "AdAudience": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "adAccountId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subtype": {
+            "$ref": "#/components/schemas/AdAudienceSubtype"
+          },
+          "approximateCountLowerBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approximateCountUpperBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customerFileSource": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "adAccountId",
+          "name",
+          "description",
+          "subtype",
+          "approximateCountLowerBound",
+          "approximateCountUpperBound",
+          "customerFileSource",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "A custom audience on a connected ad account."
+      },
+      "AdAudienceSubtype": {
+        "type": "string",
+        "enum": [
+          "custom",
+          "website",
+          "app",
+          "engagement",
+          "lookalike",
+          "companyList",
+          "other"
+        ],
+        "description": "Type of custom audience."
+      },
+      "UpdateAdAudience": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "adAccountId"
+        ],
+        "additionalProperties": false,
+        "description": "Update a custom audience's name or description."
+      },
+      "CreateAdAudience": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "subtype": {
+            "$ref": "#/components/schemas/AdAudienceSubtype"
+          },
+          "customerFileSource": {
+            "$ref": "#/components/schemas/AdCustomerFileSource"
+          },
+          "consentConfirmed": {
+            "type": "boolean"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 540
+          },
+          "pixelId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lookalikeOriginAudienceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lookalikeCountry": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "lookalikeRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "adAccountId",
+          "name",
+          "subtype"
+        ],
+        "additionalProperties": false,
+        "description": "Create a custom or lookalike audience. Customer-list audiences (`subtype: 'custom'`) require `customerFileSource` and `consentConfirmed: true`."
+      },
+      "AdAudiencePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdAudience"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "AdBidPricing": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "estimateReady": {
+            "type": "boolean"
+          },
+          "suggestedBidMin": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestedBidMedian": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestedBidMax": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimatedDailyReachLowerBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimatedDailyReachUpperBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "adAccountId",
+          "currency",
+          "estimateReady",
+          "suggestedBidMin",
+          "suggestedBidMedian",
+          "suggestedBidMax",
+          "estimatedDailyReachLowerBound",
+          "estimatedDailyReachUpperBound"
+        ],
+        "additionalProperties": false,
+        "description": "Suggested bid guidance in integer minor units and estimated reach bounds."
+      },
+      "EstimateAdBidPricing": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "targeting": {
+            "$ref": "#/components/schemas/AdTargetingSpec"
+          },
+          "optimizationGoal": {
+            "$ref": "#/components/schemas/AdOptimizationGoal"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "required": [
+          "adAccountId",
+          "targeting",
+          "optimizationGoal"
+        ],
+        "additionalProperties": false,
+        "description": "Request suggested bid pricing and estimated monthly active reach for targeting."
+      },
+      "AdOptimizationGoal": {
+        "type": "string",
+        "enum": [
+          "impressions",
+          "reach",
+          "linkClicks",
+          "landingPageViews",
+          "postEngagement",
+          "leadGeneration",
+          "conversions",
+          "videoViews",
+          "conversations",
+          "qualityCall",
+          "appInstalls"
+        ],
+        "description": "What delivery optimizes for on an ad set."
+      },
+      "AdReachEstimate": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "estimateReady": {
+            "type": "boolean"
+          },
+          "usersLowerBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usersUpperBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "adAccountId",
+          "estimateReady",
+          "usersLowerBound",
+          "usersUpperBound"
+        ],
+        "additionalProperties": false,
+        "description": "Estimated reachable users for a targeting specification."
+      },
+      "EstimateAdReach": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "targeting": {
+            "$ref": "#/components/schemas/AdTargetingSpec"
+          },
+          "optimizationGoal": {
+            "$ref": "#/components/schemas/AdOptimizationGoal"
+          }
+        },
+        "required": [
+          "adAccountId",
+          "targeting"
+        ],
+        "additionalProperties": false,
+        "description": "Request an estimated audience size for a targeting specification."
+      },
+      "AdTargetingSearchResult": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdTargetingOption"
+            }
+          }
+        },
+        "required": [
+          "adAccountId",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Matching targeting options from an ad network."
+      },
+      "AdTargetingOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AdTargetingOptionType"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audienceSizeLowerBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audienceSizeUpperBound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "path",
+          "description",
+          "audienceSizeLowerBound",
+          "audienceSizeUpperBound"
+        ],
+        "additionalProperties": false,
+        "description": "A targeting option returned by interest search, targeting search, or browse."
+      },
+      "AdTargetingOptionType": {
+        "type": "string",
+        "enum": [
+          "interest",
+          "behavior",
+          "demographic",
+          "employer",
+          "jobTitle",
+          "industry",
+          "location",
+          "locale",
+          "keyword",
+          "community",
+          "other"
+        ],
+        "description": "Category of a discoverable targeting option."
+      },
+      "InvalidDateRangeEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidDateRange"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
             "type": "string"
           }
         },
@@ -46038,162 +49323,6 @@
         "additionalProperties": false,
         "description": "An ad set / ad group on a connected ad account."
       },
-      "AdTargetingSpec": {
-        "type": "object",
-        "properties": {
-          "countries": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[A-Z]{2}$"
-            },
-            "minItems": 1,
-            "maxItems": 25
-          },
-          "ageMin": {
-            "type": "integer",
-            "minimum": 18,
-            "maximum": 65
-          },
-          "ageMax": {
-            "type": "integer",
-            "minimum": 18,
-            "maximum": 65
-          },
-          "genders": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "all",
-                "male",
-                "female"
-              ]
-            }
-          },
-          "locales": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 50
-          },
-          "interestIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200
-          },
-          "behaviorIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200
-          },
-          "customAudienceIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100
-          },
-          "excludedCustomAudienceIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100
-          },
-          "publisherPlatforms": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "facebook",
-                "instagram",
-                "audience_network",
-                "messenger",
-                "search",
-                "display",
-                "youtube",
-                "linkedin",
-                "tiktok",
-                "pinterest",
-                "x",
-                "reddit",
-                "snapchat",
-                "microsoft"
-              ]
-            }
-          },
-          "devicePlatforms": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "mobile",
-                "desktop"
-              ]
-            }
-          },
-          "keywords": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200
-          },
-          "negativeKeywords": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200
-          },
-          "communities": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100
-          },
-          "jobTitles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100
-          },
-          "industries": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100
-          },
-          "companySizes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20
-          },
-          "seniorities": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20
-          }
-        },
-        "required": [
-          "countries"
-        ],
-        "additionalProperties": false,
-        "description": "Cross-network audience targeting: countries, age bounds, genders, interests, custom audiences, placements, keywords, communities, and B2B firmographics."
-      },
       "UpdateAdSet": {
         "type": "object",
         "properties": {
@@ -46413,23 +49542,6 @@
           "manualCpc"
         ],
         "description": "Bidding strategy for an ad set or campaign."
-      },
-      "AdOptimizationGoal": {
-        "type": "string",
-        "enum": [
-          "impressions",
-          "reach",
-          "linkClicks",
-          "landingPageViews",
-          "postEngagement",
-          "leadGeneration",
-          "conversions",
-          "videoViews",
-          "conversations",
-          "qualityCall",
-          "appInstalls"
-        ],
-        "description": "What delivery optimizes for on an ad set."
       },
       "AdSetPage": {
         "type": "object",
@@ -61900,6 +65012,13 @@
       "externalDocs": {
         "description": "Ads Creatives, Insights & Staged Changes",
         "url": "https://docs.peal.social/developers/ads#creatives-and-insights"
+      }
+    },
+    {
+      "name": "adsTargeting",
+      "externalDocs": {
+        "description": "Ads Targeting & Audiences",
+        "url": "https://docs.peal.social/developers/ads#targeting-and-audiences"
       }
     },
     {

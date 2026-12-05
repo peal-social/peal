@@ -1381,12 +1381,6 @@ export type AccountPartialFailure = {
  * Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).
  */
 export type AccountPartialFailureReason = 'reconnectNeeded' | 'disabled';
-export type InvalidDateRangeEncoded = {
-    _tag: 'InvalidDateRange';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
 export type AdReconnectNeededEncoded = {
     _tag: 'AdReconnectNeeded';
     code?: string;
@@ -1432,6 +1426,234 @@ export type AdAccountNotFoundEncoded = {
     message?: string;
     requestId?: string;
     adAccountId?: string;
+};
+export type AdSavedAudiencePage = {
+    items: Array<AdSavedAudience>;
+    nextCursor: string | null;
+};
+/**
+ * A reusable saved targeting audience on a connected ad account.
+ */
+export type AdSavedAudience = {
+    id: string;
+    adAccountId: string;
+    name: string;
+    description: string | null;
+    approximateCountLowerBound: number | null;
+    approximateCountUpperBound: number | null;
+    targeting: AdTargetingSpec | null;
+    createdAt: string | null;
+    updatedAt: string | null;
+};
+/**
+ * Cross-network audience targeting: countries, age bounds, genders, interests, custom audiences, placements, keywords, communities, and B2B firmographics.
+ */
+export type AdTargetingSpec = {
+    countries: Array<string>;
+    ageMin?: number;
+    ageMax?: number;
+    genders?: Array<'all' | 'male' | 'female'>;
+    locales?: Array<string>;
+    interestIds?: Array<string>;
+    behaviorIds?: Array<string>;
+    customAudienceIds?: Array<string>;
+    excludedCustomAudienceIds?: Array<string>;
+    publisherPlatforms?: Array<'facebook' | 'instagram' | 'audience_network' | 'messenger' | 'search' | 'display' | 'youtube' | 'linkedin' | 'tiktok' | 'pinterest' | 'x' | 'reddit' | 'snapchat' | 'microsoft'>;
+    devicePlatforms?: Array<'mobile' | 'desktop'>;
+    keywords?: Array<string>;
+    negativeKeywords?: Array<string>;
+    communities?: Array<string>;
+    jobTitles?: Array<string>;
+    industries?: Array<string>;
+    companySizes?: Array<string>;
+    seniorities?: Array<string>;
+};
+/**
+ * Summary of a company audience upload.
+ */
+export type AdAudienceCompaniesResult = {
+    audienceId: string;
+    adAccountId: string;
+    receivedCount: number;
+};
+/**
+ * Upload companies into a B2B matched company audience (LinkedIn).
+ */
+export type UploadAdAudienceCompanies = {
+    adAccountId: string;
+    consentConfirmed: true;
+    companies: Array<AdAudienceCompanyInput>;
+};
+/**
+ * One company entry for B2B matched company audiences (e.g. LinkedIn).
+ */
+export type AdAudienceCompanyInput = {
+    companyName?: string;
+    companyDomain?: string;
+    linkedinOrgUrn?: string;
+    stockSymbol?: string;
+    country?: string;
+};
+/**
+ * Summary of a SHA-256 hashed custom audience user upload or removal (contains no PII).
+ */
+export type AdAudienceUsersResult = {
+    audienceId: string;
+    adAccountId: string;
+    receivedCount: number;
+    invalidCount: number;
+    hashedServerSide: true;
+    sessionId: string | null;
+};
+/**
+ * Add or remove users in a custom audience. All PII is normalized and SHA-256 hashed server-side before leaving Peal.
+ */
+export type ModifyAdAudienceUsers = {
+    adAccountId: string;
+    customerFileSource: AdCustomerFileSource;
+    /**
+     * Must be `true`, confirming lawful collection and consent for custom audience matching.
+     */
+    consentConfirmed: true;
+    users: Array<AdAudienceUserInput>;
+};
+/**
+ * One user record for custom audience matching. Normalized and SHA-256 hashed server-side before leaving Peal; never stored or logged in plaintext.
+ */
+export type AdAudienceUserInput = {
+    email?: string;
+    phone?: string;
+    firstName?: string;
+    lastName?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    postalCode?: string;
+    externalId?: string;
+};
+/**
+ * Explicit declaration of how customer-list records were sourced (`USER_PROVIDED_ONLY`, `PARTNER_PROVIDED_ONLY`, or `BOTH_USER_AND_PARTNER_PROVIDED`).
+ */
+export type AdCustomerFileSource = 'USER_PROVIDED_ONLY' | 'PARTNER_PROVIDED_ONLY' | 'BOTH_USER_AND_PARTNER_PROVIDED';
+/**
+ * A custom audience on a connected ad account.
+ */
+export type AdAudience = {
+    id: string;
+    adAccountId: string;
+    name: string;
+    description: string | null;
+    subtype: AdAudienceSubtype;
+    approximateCountLowerBound: number | null;
+    approximateCountUpperBound: number | null;
+    customerFileSource: string | null;
+    status: string | null;
+    createdAt: string | null;
+    updatedAt: string | null;
+};
+/**
+ * Type of custom audience.
+ */
+export type AdAudienceSubtype = 'custom' | 'website' | 'app' | 'engagement' | 'lookalike' | 'companyList' | 'other';
+/**
+ * Update a custom audience's name or description.
+ */
+export type UpdateAdAudience = {
+    adAccountId: string;
+    name?: string;
+    description?: string;
+};
+/**
+ * Create a custom or lookalike audience. Customer-list audiences (`subtype: 'custom'`) require `customerFileSource` and `consentConfirmed: true`.
+ */
+export type CreateAdAudience = {
+    adAccountId: string;
+    name: string;
+    description?: string;
+    subtype: AdAudienceSubtype;
+    customerFileSource?: AdCustomerFileSource;
+    consentConfirmed?: boolean;
+    retentionDays?: number;
+    pixelId?: string;
+    lookalikeOriginAudienceId?: string;
+    lookalikeCountry?: string;
+    lookalikeRatio?: number | 'Infinity' | '-Infinity' | 'NaN';
+};
+export type AdAudiencePage = {
+    items: Array<AdAudience>;
+    nextCursor: string | null;
+};
+/**
+ * Suggested bid guidance in integer minor units and estimated reach bounds.
+ */
+export type AdBidPricing = {
+    adAccountId: string;
+    currency: string;
+    estimateReady: boolean;
+    suggestedBidMin: number | null;
+    suggestedBidMedian: number | null;
+    suggestedBidMax: number | null;
+    estimatedDailyReachLowerBound: number | null;
+    estimatedDailyReachUpperBound: number | null;
+};
+/**
+ * Request suggested bid pricing and estimated monthly active reach for targeting.
+ */
+export type EstimateAdBidPricing = {
+    adAccountId: string;
+    targeting: AdTargetingSpec;
+    optimizationGoal: AdOptimizationGoal;
+    currency?: string;
+};
+/**
+ * What delivery optimizes for on an ad set.
+ */
+export type AdOptimizationGoal = 'impressions' | 'reach' | 'linkClicks' | 'landingPageViews' | 'postEngagement' | 'leadGeneration' | 'conversions' | 'videoViews' | 'conversations' | 'qualityCall' | 'appInstalls';
+/**
+ * Estimated reachable users for a targeting specification.
+ */
+export type AdReachEstimate = {
+    adAccountId: string;
+    estimateReady: boolean;
+    usersLowerBound: number | null;
+    usersUpperBound: number | null;
+};
+/**
+ * Request an estimated audience size for a targeting specification.
+ */
+export type EstimateAdReach = {
+    adAccountId: string;
+    targeting: AdTargetingSpec;
+    optimizationGoal?: AdOptimizationGoal;
+};
+/**
+ * Matching targeting options from an ad network.
+ */
+export type AdTargetingSearchResult = {
+    adAccountId: string;
+    items: Array<AdTargetingOption>;
+};
+/**
+ * A targeting option returned by interest search, targeting search, or browse.
+ */
+export type AdTargetingOption = {
+    id: string;
+    name: string;
+    type: AdTargetingOptionType;
+    path: Array<string>;
+    description: string | null;
+    audienceSizeLowerBound: number | null;
+    audienceSizeUpperBound: number | null;
+};
+/**
+ * Category of a discoverable targeting option.
+ */
+export type AdTargetingOptionType = 'interest' | 'behavior' | 'demographic' | 'employer' | 'jobTitle' | 'industry' | 'location' | 'locale' | 'keyword' | 'community' | 'other';
+export type InvalidDateRangeEncoded = {
+    _tag: 'InvalidDateRange';
+    code?: string;
+    message?: string;
+    requestId?: string;
 };
 /**
  * Granular analytics with optional demographic or placement breakdowns.
@@ -1930,29 +2152,6 @@ export type AdSet = {
     targeting: AdTargetingSpec | null;
 };
 /**
- * Cross-network audience targeting: countries, age bounds, genders, interests, custom audiences, placements, keywords, communities, and B2B firmographics.
- */
-export type AdTargetingSpec = {
-    countries: Array<string>;
-    ageMin?: number;
-    ageMax?: number;
-    genders?: Array<'all' | 'male' | 'female'>;
-    locales?: Array<string>;
-    interestIds?: Array<string>;
-    behaviorIds?: Array<string>;
-    customAudienceIds?: Array<string>;
-    excludedCustomAudienceIds?: Array<string>;
-    publisherPlatforms?: Array<'facebook' | 'instagram' | 'audience_network' | 'messenger' | 'search' | 'display' | 'youtube' | 'linkedin' | 'tiktok' | 'pinterest' | 'x' | 'reddit' | 'snapchat' | 'microsoft'>;
-    devicePlatforms?: Array<'mobile' | 'desktop'>;
-    keywords?: Array<string>;
-    negativeKeywords?: Array<string>;
-    communities?: Array<string>;
-    jobTitles?: Array<string>;
-    industries?: Array<string>;
-    companySizes?: Array<string>;
-    seniorities?: Array<string>;
-};
-/**
  * Update mutable fields of an existing ad set.
  */
 export type UpdateAdSet = {
@@ -2000,10 +2199,6 @@ export type CreateAdSet = {
  * Bidding strategy for an ad set or campaign.
  */
 export type AdBidStrategy = 'lowestCost' | 'costCap' | 'bidCap' | 'targetRoas' | 'manualCpc';
-/**
- * What delivery optimizes for on an ad set.
- */
-export type AdOptimizationGoal = 'impressions' | 'reach' | 'linkClicks' | 'landingPageViews' | 'postEngagement' | 'leadGeneration' | 'conversions' | 'videoViews' | 'conversations' | 'qualityCall' | 'appInstalls';
 export type AdSetPage = {
     items: Array<AdSet>;
     nextCursor: string | null;
@@ -17903,6 +18098,876 @@ export type AdsCreativesGetAdAnalyticsResponses = {
     200: AdAnalytics;
 };
 export type AdsCreativesGetAdAnalyticsResponse = AdsCreativesGetAdAnalyticsResponses[keyof AdsCreativesGetAdAnalyticsResponses];
+export type AdsTargetingSearchInterestsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        q: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/interests';
+};
+export type AdsTargetingSearchInterestsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingSearchInterestsError = AdsTargetingSearchInterestsErrors[keyof AdsTargetingSearchInterestsErrors];
+export type AdsTargetingSearchInterestsResponses = {
+    /**
+     * Matching targeting options from an ad network.
+     */
+    200: AdTargetingSearchResult;
+};
+export type AdsTargetingSearchInterestsResponse = AdsTargetingSearchInterestsResponses[keyof AdsTargetingSearchInterestsResponses];
+export type AdsTargetingSearchTargetingData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        q: string;
+        type?: AdTargetingOptionType;
+        limit?: string;
+    };
+    url: '/api/v1/ads/targeting/search';
+};
+export type AdsTargetingSearchTargetingErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingSearchTargetingError = AdsTargetingSearchTargetingErrors[keyof AdsTargetingSearchTargetingErrors];
+export type AdsTargetingSearchTargetingResponses = {
+    /**
+     * Matching targeting options from an ad network.
+     */
+    200: AdTargetingSearchResult;
+};
+export type AdsTargetingSearchTargetingResponse = AdsTargetingSearchTargetingResponses[keyof AdsTargetingSearchTargetingResponses];
+export type AdsTargetingBrowseTargetingData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        type?: AdTargetingOptionType;
+        limit?: string;
+    };
+    url: '/api/v1/ads/targeting/browse';
+};
+export type AdsTargetingBrowseTargetingErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingBrowseTargetingError = AdsTargetingBrowseTargetingErrors[keyof AdsTargetingBrowseTargetingErrors];
+export type AdsTargetingBrowseTargetingResponses = {
+    /**
+     * Matching targeting options from an ad network.
+     */
+    200: AdTargetingSearchResult;
+};
+export type AdsTargetingBrowseTargetingResponse = AdsTargetingBrowseTargetingResponses[keyof AdsTargetingBrowseTargetingResponses];
+export type AdsTargetingEstimateReachData = {
+    body: EstimateAdReach;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/targeting/reach-estimate';
+};
+export type AdsTargetingEstimateReachErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingEstimateReachError = AdsTargetingEstimateReachErrors[keyof AdsTargetingEstimateReachErrors];
+export type AdsTargetingEstimateReachResponses = {
+    /**
+     * Estimated reachable users for a targeting specification.
+     */
+    200: AdReachEstimate;
+};
+export type AdsTargetingEstimateReachResponse = AdsTargetingEstimateReachResponses[keyof AdsTargetingEstimateReachResponses];
+export type AdsTargetingEstimateBidPricingData = {
+    body: EstimateAdBidPricing;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/targeting/bid-pricing';
+};
+export type AdsTargetingEstimateBidPricingErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingEstimateBidPricingError = AdsTargetingEstimateBidPricingErrors[keyof AdsTargetingEstimateBidPricingErrors];
+export type AdsTargetingEstimateBidPricingResponses = {
+    /**
+     * Suggested bid guidance in integer minor units and estimated reach bounds.
+     */
+    200: AdBidPricing;
+};
+export type AdsTargetingEstimateBidPricingResponse = AdsTargetingEstimateBidPricingResponses[keyof AdsTargetingEstimateBidPricingResponses];
+export type AdsTargetingListAudiencesData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/audiences';
+};
+export type AdsTargetingListAudiencesErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingListAudiencesError = AdsTargetingListAudiencesErrors[keyof AdsTargetingListAudiencesErrors];
+export type AdsTargetingListAudiencesResponses = {
+    /**
+     * AdAudiencePage
+     */
+    200: AdAudiencePage;
+};
+export type AdsTargetingListAudiencesResponse = AdsTargetingListAudiencesResponses[keyof AdsTargetingListAudiencesResponses];
+export type AdsTargetingCreateAudienceData = {
+    body: CreateAdAudience;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/audiences';
+};
+export type AdsTargetingCreateAudienceErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingCreateAudienceError = AdsTargetingCreateAudienceErrors[keyof AdsTargetingCreateAudienceErrors];
+export type AdsTargetingCreateAudienceResponses = {
+    /**
+     * A custom audience on a connected ad account.
+     */
+    200: AdAudience;
+};
+export type AdsTargetingCreateAudienceResponse = AdsTargetingCreateAudienceResponses[keyof AdsTargetingCreateAudienceResponses];
+export type AdsTargetingDeleteAudienceData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The custom audience id at the ad network.
+         */
+        audienceId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/ads/audiences/{audienceId}';
+};
+export type AdsTargetingDeleteAudienceErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingDeleteAudienceError = AdsTargetingDeleteAudienceErrors[keyof AdsTargetingDeleteAudienceErrors];
+export type AdsTargetingDeleteAudienceResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type AdsTargetingDeleteAudienceResponse = AdsTargetingDeleteAudienceResponses[keyof AdsTargetingDeleteAudienceResponses];
+export type AdsTargetingGetAudienceData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The custom audience id at the ad network.
+         */
+        audienceId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/ads/audiences/{audienceId}';
+};
+export type AdsTargetingGetAudienceErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingGetAudienceError = AdsTargetingGetAudienceErrors[keyof AdsTargetingGetAudienceErrors];
+export type AdsTargetingGetAudienceResponses = {
+    /**
+     * A custom audience on a connected ad account.
+     */
+    200: AdAudience;
+};
+export type AdsTargetingGetAudienceResponse = AdsTargetingGetAudienceResponses[keyof AdsTargetingGetAudienceResponses];
+export type AdsTargetingUpdateAudienceData = {
+    body: UpdateAdAudience;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The custom audience id at the ad network.
+         */
+        audienceId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/audiences/{audienceId}';
+};
+export type AdsTargetingUpdateAudienceErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingUpdateAudienceError = AdsTargetingUpdateAudienceErrors[keyof AdsTargetingUpdateAudienceErrors];
+export type AdsTargetingUpdateAudienceResponses = {
+    /**
+     * A custom audience on a connected ad account.
+     */
+    200: AdAudience;
+};
+export type AdsTargetingUpdateAudienceResponse = AdsTargetingUpdateAudienceResponses[keyof AdsTargetingUpdateAudienceResponses];
+export type AdsTargetingRemoveAudienceUsersData = {
+    body: ModifyAdAudienceUsers;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The custom audience id at the ad network.
+         */
+        audienceId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/audiences/{audienceId}/users';
+};
+export type AdsTargetingRemoveAudienceUsersErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingRemoveAudienceUsersError = AdsTargetingRemoveAudienceUsersErrors[keyof AdsTargetingRemoveAudienceUsersErrors];
+export type AdsTargetingRemoveAudienceUsersResponses = {
+    /**
+     * Summary of a SHA-256 hashed custom audience user upload or removal (contains no PII).
+     */
+    200: AdAudienceUsersResult;
+};
+export type AdsTargetingRemoveAudienceUsersResponse = AdsTargetingRemoveAudienceUsersResponses[keyof AdsTargetingRemoveAudienceUsersResponses];
+export type AdsTargetingAddAudienceUsersData = {
+    body: ModifyAdAudienceUsers;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The custom audience id at the ad network.
+         */
+        audienceId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/audiences/{audienceId}/users';
+};
+export type AdsTargetingAddAudienceUsersErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingAddAudienceUsersError = AdsTargetingAddAudienceUsersErrors[keyof AdsTargetingAddAudienceUsersErrors];
+export type AdsTargetingAddAudienceUsersResponses = {
+    /**
+     * Summary of a SHA-256 hashed custom audience user upload or removal (contains no PII).
+     */
+    200: AdAudienceUsersResult;
+};
+export type AdsTargetingAddAudienceUsersResponse = AdsTargetingAddAudienceUsersResponses[keyof AdsTargetingAddAudienceUsersResponses];
+export type AdsTargetingAddAudienceCompaniesData = {
+    body: UploadAdAudienceCompanies;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The custom audience id at the ad network.
+         */
+        audienceId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/audiences/{audienceId}/companies';
+};
+export type AdsTargetingAddAudienceCompaniesErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingAddAudienceCompaniesError = AdsTargetingAddAudienceCompaniesErrors[keyof AdsTargetingAddAudienceCompaniesErrors];
+export type AdsTargetingAddAudienceCompaniesResponses = {
+    /**
+     * Summary of a company audience upload.
+     */
+    200: AdAudienceCompaniesResult;
+};
+export type AdsTargetingAddAudienceCompaniesResponse = AdsTargetingAddAudienceCompaniesResponses[keyof AdsTargetingAddAudienceCompaniesResponses];
+export type AdsTargetingListSavedAudiencesData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/saved-audiences';
+};
+export type AdsTargetingListSavedAudiencesErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+export type AdsTargetingListSavedAudiencesError = AdsTargetingListSavedAudiencesErrors[keyof AdsTargetingListSavedAudiencesErrors];
+export type AdsTargetingListSavedAudiencesResponses = {
+    /**
+     * AdSavedAudiencePage
+     */
+    200: AdSavedAudiencePage;
+};
+export type AdsTargetingListSavedAudiencesResponse = AdsTargetingListSavedAudiencesResponses[keyof AdsTargetingListSavedAudiencesResponses];
 export type CommentsListData = {
     body?: never;
     headers?: {

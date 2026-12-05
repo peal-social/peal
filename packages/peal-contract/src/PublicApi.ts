@@ -2,6 +2,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as OpenApi from "effect/http-api/OpenApi";
 import { AdsCreativesGroup } from "./AdsCreativesGroup.ts";
 import { AdsGroup } from "./AdsGroup.ts";
+import { AdsTargetingGroup } from "./AdsTargetingGroup.ts";
 import { AnalyticsGroup } from "./AnalyticsGroup.ts";
 import { AuditLogsGroup } from "./AuditLogsGroup.ts";
 import { Authentication, RateLimit, RequestValidation } from "./Authentication.ts";
@@ -61,6 +62,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(AnalyticsGroup)
   .add(AdsGroup)
   .add(AdsCreativesGroup)
+  .add(AdsTargetingGroup)
   .add(CommentsGroup)
   .add(CommentAutomationsGroup)
   .add(InboxPostsGroup)
