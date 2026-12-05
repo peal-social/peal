@@ -547,7 +547,7 @@ export const threads =
 export const exchange = <A>(
   request: {
     readonly url: URL;
-    readonly method: "GET" | "POST";
+    readonly method: "GET" | "POST" | "DELETE";
     readonly headers?: Readonly<Record<string, string>>;
     readonly body?: Uint8Array | null;
   },

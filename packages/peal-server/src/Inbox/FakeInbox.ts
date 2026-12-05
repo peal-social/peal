@@ -77,6 +77,13 @@ export const FakeMention = Schema.Struct({
 });
 export type FakeMention = typeof FakeMention.Type;
 
+/** A Messenger custom label the fake platform holds (`ReadLabel`). */
+export const FakeLabel = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+});
+export type FakeLabel = typeof FakeLabel.Type;
+
 /** A conversation the fake platform shows (`ReadConversation`). */
 export const FakeConversation = Schema.Struct({
   platformConversationId: Schema.String,
@@ -121,6 +128,10 @@ export const FakeInboxState = Schema.Struct({
   comments: Schema.Record(Schema.String, Schema.Array(FakeComment)),
   reviews: Schema.Array(FakeReview),
   mentions: FakeMention.pipe(Schema.Array, Schema.optionalKey),
+  labels: FakeLabel.pipe(Schema.Array, Schema.optionalKey),
+  conversationLabels: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
+    Schema.optionalKey,
+  ),
   /** Conversations, by their id on the platform. */
   conversations: Schema.Record(Schema.String, FakeConversation),
   /**
@@ -153,6 +164,8 @@ export const emptyFakeInbox: FakeInboxState = {
   comments: {},
   reviews: [],
   mentions: [],
+  labels: [],
+  conversationLabels: {},
   conversations: {},
   sent: [],
   reads: [],
@@ -176,6 +189,7 @@ export class FakeInbox extends Context.Service<
           | "comments"
           | "reviews"
           | "mentions"
+          | "labels"
           | "messages"
           | "privateReplies"
           | "moderate"
@@ -407,6 +421,63 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
           ] as const;
         }),
       reply: ({ idempotencyKey, text }) => sending("mention", idempotencyKey, text, (s) => s),
+    },
+    labels: {
+      listLabels: () => read((state) => [...(state.labels ?? [])]),
+      createLabel: ({ name }) =>
+        store.update((state) => {
+          const existing = state.labels ?? [];
+          const created = { id: `fake-label-${existing.length + 1}`, name };
+          return [created, { ...state, labels: [...existing, created] }] as const;
+        }),
+      deleteLabel: ({ labelId }) =>
+        store
+          .update((state) => {
+            const labels = (state.labels ?? []).filter((l) => l.id !== labelId);
+            const conversationLabels = Object.fromEntries(
+              Object.entries(state.conversationLabels ?? {}).map(([psid, ids]) => [
+                psid,
+                ids.filter((id) => id !== labelId),
+              ]),
+            );
+            return [undefined, { ...state, labels, conversationLabels }] as const;
+          })
+          .pipe(Effect.asVoid),
+      listConversationLabels: ({ psid }) =>
+        read((state) => {
+          const assigned = new Set(state.conversationLabels?.[psid] ?? []);
+          return (state.labels ?? []).filter((l) => assigned.has(l.id));
+        }),
+      assignLabel: ({ labelId, psid }) =>
+        store
+          .update((state) => {
+            const current = state.conversationLabels?.[psid] ?? [];
+            const next = current.includes(labelId) ? current : [...current, labelId];
+            return [
+              undefined,
+              {
+                ...state,
+                conversationLabels: { ...state.conversationLabels, [psid]: next },
+              },
+            ] as const;
+          })
+          .pipe(Effect.asVoid),
+      removeLabel: ({ labelId, psid }) =>
+        store
+          .update((state) => {
+            const current = state.conversationLabels?.[psid] ?? [];
+            return [
+              undefined,
+              {
+                ...state,
+                conversationLabels: {
+                  ...state.conversationLabels,
+                  [psid]: current.filter((id) => id !== labelId),
+                },
+              },
+            ] as const;
+          })
+          .pipe(Effect.asVoid),
     },
     messages: {
       read: () =>
