@@ -5,6 +5,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { AdRuleActivityId, AdRuleId } from "peal-domain-automations/AdRule/AdRule.id";
 import { AdRuleStore, MemoryAdRuleStore } from "peal-domain-automations/AdRule/AdRuleStore";
+import { ApprovalId } from "peal-domain-automations/Approval/Approval.id";
+import { ApprovalStore, MemoryApprovalStore } from "peal-domain-automations/Approval/ApprovalStore";
 import { AutomationId } from "peal-domain-automations/Automation/Automation.id";
 import {
   AutomationIndex,
@@ -15,6 +17,8 @@ import { RunId } from "peal-domain-automations/Run/Run.id";
 import { MemoryRunStore, RunStore } from "peal-domain-automations/Run/RunStore";
 import { enrollmentIdOf, SequenceId } from "peal-domain-automations/Sequence/Sequence.id";
 import { MemorySequenceStore, SequenceStore } from "peal-domain-automations/Sequence/SequenceStore";
+import { TemplateId } from "peal-domain-automations/Template/Template.id";
+import { MemoryTemplateStore, TemplateStore } from "peal-domain-automations/Template/TemplateStore";
 import { ExecutionId, WorkflowId } from "peal-domain-automations/Workflow/Workflow.id";
 import { MemoryWorkflowStore, WorkflowStore } from "peal-domain-automations/Workflow/WorkflowStore";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -24,7 +28,15 @@ import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.t
 // Every automations store port run against both memory and Postgres (Drizzle).
 // Synthetic ids and data only.
 
-type Stores = AutomationIndex | SequenceStore | WorkflowStore | AdRuleStore | RunStore | Contacts;
+type Stores =
+  | AutomationIndex
+  | SequenceStore
+  | WorkflowStore
+  | AdRuleStore
+  | ApprovalStore
+  | TemplateStore
+  | RunStore
+  | Contacts;
 
 const implementations: ReadonlyArray<readonly [string, Layer.Layer<Stores>, boolean]> = [
   [
@@ -35,6 +47,8 @@ const implementations: ReadonlyArray<readonly [string, Layer.Layer<Stores>, bool
         MemorySequenceStore,
         MemoryWorkflowStore,
         MemoryAdRuleStore,
+        MemoryApprovalStore,
+        MemoryTemplateStore,
         MemoryRunStore,
         MemoryContacts,
       ),
@@ -506,6 +520,72 @@ for (const [name, stores, available] of implementations) {
               yield* store.removeWorkspace(ws);
               assert.isNull(yield* store.getRule(ruleId));
               assert.isNull(yield* store.getActivity(actId));
+            }),
+        );
+
+        it.effect(
+          "ApprovalStore and TemplateStore manage approvals, expirations, built-in/custom templates, and workspace erasure",
+          () =>
+            Effect.gen(function* () {
+              const apprStore = yield* ApprovalStore;
+              const tplStore = yield* TemplateStore;
+              const n = unique();
+              const ws = WorkspaceId.make(`ws-at-${n}`);
+              const apprId = ApprovalId.make(`appr-${n}`);
+              const tplId = TemplateId.make(`tpl-${n}`);
+              const now = at("2026-12-05T16:00:00Z");
+
+              yield* apprStore.putApproval({
+                approvalId: apprId,
+                workspaceId: ws,
+                automationId: AutomationId.make(`auto-${n}`),
+                runId: RunId.make(`run-${n}`),
+                stepIndex: 0,
+                actionType: "ads.boost_post",
+                title: "Approve boost",
+                summary: null,
+                status: "pending",
+                decidedBy: null,
+                decisionReason: null,
+                remainingSteps: [],
+                facts: {},
+                subjectId: "post-1",
+                expiresAt: at("2026-12-05T17:00:00Z"),
+                decidedAt: null,
+                createdAt: now,
+              });
+
+              const expired = yield* apprStore.listExpiredPending(at("2026-12-05T18:00:00Z"), 50);
+              assert.isTrue(expired.some((a) => a.approvalId === apprId));
+
+              yield* tplStore.putTemplate({
+                templateId: tplId,
+                workspaceId: ws,
+                builtIn: false,
+                name: "Custom alert",
+                description: null,
+                category: "alerts",
+                kind: "event",
+                spec: { name: "Alert" },
+                tags: ["ops"],
+                createdAt: now,
+                updatedAt: now,
+              });
+              const page = yield* tplStore.pageTemplates({
+                workspaceId: ws,
+                kind: Option.none(),
+                category: Option.none(),
+                includeBuiltIn: true,
+                after: Option.none(),
+                take: 20,
+              });
+              assert.isTrue(page.entries.some((t) => t.templateId === tplId));
+              assert.isTrue(page.entries.some((t) => t.builtIn));
+
+              yield* apprStore.removeWorkspace(ws);
+              yield* tplStore.removeWorkspace(ws);
+              assert.isNull(yield* apprStore.getApproval(apprId));
+              assert.isNull(yield* tplStore.getTemplate(ws, tplId));
             }),
         );
       });

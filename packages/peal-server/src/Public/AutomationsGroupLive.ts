@@ -1,15 +1,25 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type {
-  AutomationActionLogSchema,
-  AutomationCheckSchema,
-  AutomationRunSchema,
-  AutomationSummarySchema,
+import {
+  type AutomationActionLogSchema,
+  type AutomationApprovalSummarySchema,
+  type AutomationCheckSchema,
+  type AutomationRunSchema,
+  type AutomationSummarySchema,
+  type AutomationTemplateSummarySchema,
+  defaultAutomationsPageSize,
 } from "peal-contract/AutomationsGroup";
 import {
+  AutomationApprovalAlreadyDecided,
+  AutomationApprovalExpired,
+  AutomationApprovalNotFound,
   AutomationNotFound,
   AutomationRunNotFound,
+  AutomationTemplateNotFound,
+  BuiltInTemplateImmutable,
   IdempotencyKeyReused,
   InvalidAdRuleSpec,
   InvalidAutomationSpec,
@@ -20,10 +30,13 @@ import { PublicApi } from "peal-contract/PublicApi";
 import { AdRuleId } from "peal-domain-automations/AdRule/AdRule.id";
 import { AdRuleSpec, validateAdRuleSpec } from "peal-domain-automations/AdRule/AdRuleSpec";
 import { backtestAdRule } from "peal-domain-automations/AdRuleEngine";
+import { ApprovalId } from "peal-domain-automations/Approval/Approval.id";
+import { type ApprovalRow, ApprovalStore } from "peal-domain-automations/Approval/ApprovalStore";
 import { AutomationId } from "peal-domain-automations/Automation/Automation.id";
 import type { AutomationRow } from "peal-domain-automations/Automation/AutomationIndex";
 import { automationCatalog } from "peal-domain-automations/Catalog";
 import { initialControls } from "peal-domain-automations/Controls/Controls.aggregate";
+import { finalizeRejectedApproval, resumeApprovedRun } from "peal-domain-automations/Engine";
 import {
   sampleFactsForEvent,
   sampleFactsForScheduledPost,
@@ -35,15 +48,29 @@ import { Triggers } from "peal-domain-automations/Ports/Triggers";
 import { AutomationSpec } from "peal-domain-automations/RuleSpec";
 import { RunId } from "peal-domain-automations/Run/Run.id";
 import type { ActionRow, CheckRow, RunRow } from "peal-domain-automations/Run/RunStore";
+import { SequenceId } from "peal-domain-automations/Sequence/Sequence.id";
+import { SequenceSpec } from "peal-domain-automations/Sequence/SequenceSpec";
+import { TemplateId } from "peal-domain-automations/Template/Template.id";
+import {
+  materializeTemplateSpec,
+  type TemplateRow,
+  TemplateStore,
+} from "peal-domain-automations/Template/TemplateStore";
+import { WorkflowId } from "peal-domain-automations/Workflow/Workflow.id";
+import { WorkflowSpec } from "peal-domain-automations/Workflow/WorkflowGraph";
 import { answer, atSurface, idempotency, workspaceOf } from "./Domain.ts";
 
 type PublicSummary = typeof AutomationSummarySchema.Type;
 type PublicRun = typeof AutomationRunSchema.Type;
 type PublicCheck = typeof AutomationCheckSchema.Type;
 type PublicAction = typeof AutomationActionLogSchema.Type;
+type PublicApproval = typeof AutomationApprovalSummarySchema.Type;
+type PublicTemplate = typeof AutomationTemplateSummarySchema.Type;
 
 const decodeSpec = Schema.decodeUnknownEffect(AutomationSpec);
 const decodeAdRuleSpec = Schema.decodeUnknownEffect(AdRuleSpec);
+const decodeSequenceSpec = Schema.decodeUnknownEffect(SequenceSpec);
+const decodeWorkflowSpec = Schema.decodeUnknownEffect(WorkflowSpec);
 
 /** Parses an `If-Match` version header such as `3`, `"3"`, or `W/"3"` into a positive integer. */
 const parseIfMatchVersion = (
@@ -143,11 +170,42 @@ const toPublicAction = (row: ActionRow): PublicAction => ({
   executedAt: row.executedAt,
 });
 
+const toPublicApproval = (row: ApprovalRow): PublicApproval => ({
+  id: row.approvalId,
+  automationId: row.automationId,
+  runId: row.runId,
+  stepIndex: row.stepIndex,
+  actionType: row.actionType,
+  title: row.title,
+  summary: row.summary,
+  status: row.status,
+  decidedBy: row.decidedBy,
+  decisionReason: row.decisionReason,
+  expiresAt: row.expiresAt,
+  decidedAt: row.decidedAt,
+  createdAt: row.createdAt,
+});
+
+const toPublicTemplate = (row: TemplateRow): PublicTemplate => ({
+  id: row.templateId,
+  builtIn: row.builtIn,
+  name: row.name,
+  description: row.description,
+  category: row.category,
+  kind: row.kind,
+  spec: row.spec,
+  tags: [...row.tags],
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+});
+
 /** Public HTTP handlers for `/api/v1/automations`. */
 export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations", (handlers) =>
   Effect.gen(function* () {
     const automations = yield* AutomationsApi.Client;
     const triggers = yield* Triggers;
+    const approvalStore = yield* ApprovalStore;
+    const templateStore = yield* TemplateStore;
 
     const readDetails = (
       automationId: string,
@@ -195,6 +253,449 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
       });
 
     return handlers
+      .handle(
+        "listTemplates",
+        Effect.fn(function* ({ headers, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          yield* automations.ListAutomations({}, { ...asCaller, take: 1 }).pipe(answer({}));
+          const page = yield* templateStore.pageTemplates({
+            workspaceId,
+            kind: Option.fromNullishOr(query.kind),
+            category: Option.fromNullishOr(query.category),
+            includeBuiltIn: query.includeBuiltIn ?? true,
+            after: Option.fromNullishOr(query.cursor),
+            take: query.limit ?? defaultAutomationsPageSize,
+          });
+          return {
+            items: page.entries.map(toPublicTemplate),
+            nextCursor: page.cursor,
+          };
+        }),
+      )
+      .handle(
+        "createTemplate",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          // Verify caller is authorized to manage automations in this workspace
+          yield* automations.ListAutomations({}, { ...asCaller, take: 1 }).pipe(answer({}));
+          const { idOf } = idempotency(
+            workspaceId,
+            "automations.templates.create",
+            headers["idempotency-key"],
+            payload,
+          );
+          const templateId = TemplateId.make(`tpl_${idOf("template")}`);
+          const existing = yield* templateStore.getTemplate(workspaceId, templateId);
+          if (existing !== null) {
+            return yield* IdempotencyKeyReused.make({});
+          }
+          const now = yield* DateTime.now;
+          const row: TemplateRow = {
+            templateId,
+            workspaceId,
+            builtIn: false,
+            name: payload.name,
+            description: payload.description ?? null,
+            category: payload.category,
+            kind: payload.kind,
+            spec: payload.spec,
+            tags: payload.tags === undefined ? [] : [...payload.tags],
+            createdAt: now,
+            updatedAt: now,
+          };
+          yield* templateStore.putTemplate(row);
+          return toPublicTemplate(row);
+        }),
+      )
+      .handle(
+        "getTemplate",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          yield* automations.ListAutomations({}, { ...asCaller, take: 1 }).pipe(answer({}));
+          const found = yield* templateStore.getTemplate(
+            workspaceId,
+            TemplateId.make(params.templateId),
+          );
+          if (found === null) {
+            return yield* AutomationTemplateNotFound.make({ templateId: params.templateId });
+          }
+          return toPublicTemplate(found);
+        }),
+      )
+      .handle(
+        "updateTemplate",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          yield* automations.ListAutomations({}, { ...asCaller, take: 1 }).pipe(answer({}));
+          const templateId = TemplateId.make(params.templateId);
+          const found = yield* templateStore.getTemplate(workspaceId, templateId);
+          if (found === null) {
+            return yield* AutomationTemplateNotFound.make({ templateId });
+          }
+          if (found.builtIn) {
+            return yield* BuiltInTemplateImmutable.make({ templateId });
+          }
+          const now = yield* DateTime.now;
+          const updated: TemplateRow = {
+            ...found,
+            name: payload.name ?? found.name,
+            description:
+              payload.description === undefined ? found.description : payload.description,
+            category: payload.category ?? found.category,
+            spec: payload.spec ?? found.spec,
+            tags: payload.tags === undefined ? found.tags : [...payload.tags],
+            updatedAt: now,
+          };
+          yield* templateStore.putTemplate(updated);
+          return toPublicTemplate(updated);
+        }),
+      )
+      .handle(
+        "removeTemplate",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          yield* automations.ListAutomations({}, { ...asCaller, take: 1 }).pipe(answer({}));
+          const templateId = TemplateId.make(params.templateId);
+          const found = yield* templateStore.getTemplate(workspaceId, templateId);
+          if (found === null) {
+            return yield* AutomationTemplateNotFound.make({ templateId });
+          }
+          if (found.builtIn) {
+            return yield* BuiltInTemplateImmutable.make({ templateId });
+          }
+          yield* templateStore.removeTemplate(workspaceId, templateId);
+        }),
+      )
+      .handle(
+        "installTemplate",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          const templateId = TemplateId.make(params.templateId);
+          const found = yield* templateStore.getTemplate(workspaceId, templateId);
+          if (found === null) {
+            return yield* AutomationTemplateNotFound.make({ templateId });
+          }
+          const now = yield* DateTime.now;
+          const results: Array<{
+            readonly index: number;
+            readonly ok: boolean;
+            readonly id: string | null;
+            readonly kind: TemplateRow["kind"];
+            readonly errorCode: string | null;
+            readonly violations: Array<string>;
+          }> = [];
+
+          for (let index = 0; index < payload.targets.length; index += 1) {
+            const target = payload.targets[index]!;
+            const overrides = target.overrides ?? {};
+            const materialized = materializeTemplateSpec(found.spec, overrides) as Record<
+              string,
+              unknown
+            >;
+            const candidate: Record<string, unknown> = {
+              ...materialized,
+              ...(target.name === undefined ? {} : { name: target.name }),
+            };
+            const { commandId, idOf } = idempotency(
+              workspaceId,
+              `automations.templates.install.${index}`,
+              headers["idempotency-key"],
+              { templateId, index, candidate, at: DateTime.toEpochMillis(now) },
+            );
+
+            switch (found.kind) {
+              case "event":
+              case "schedule": {
+                const decoded = yield* decodeSpec(candidate).pipe(
+                  Effect.map((spec) => ({ ok: true as const, spec })),
+                  Effect.orElseSucceed(() => ({ ok: false as const })),
+                );
+                if (!decoded.ok) {
+                  results.push({
+                    index,
+                    ok: false,
+                    id: null,
+                    kind: found.kind,
+                    errorCode: "invalid_automation_spec",
+                    violations: ["Template overrides produced an invalid automation spec."],
+                  });
+                  break;
+                }
+                const automationId = AutomationId.make(`auto_${idOf(`t${index}`)}`);
+                const created = yield* automations
+                  .CreateAutomation(
+                    {
+                      automationId,
+                      workspaceId,
+                      spec: decoded.spec,
+                      ...(target.activate === undefined ? {} : { activate: target.activate }),
+                    },
+                    {
+                      ...asCaller,
+                      ...(commandId === undefined ? {} : { commandId }),
+                      consistency: "strong",
+                    },
+                  )
+                  .pipe(
+                    Effect.as({ ok: true as const, id: automationId }),
+                    Effect.catch((err) =>
+                      Effect.succeed({
+                        ok: false as const,
+                        code: err._tag,
+                        violations:
+                          "violations" in err && Array.isArray(err.violations)
+                            ? [...(err.violations as ReadonlyArray<string>)]
+                            : [],
+                      }),
+                    ),
+                  );
+                results.push(
+                  created.ok
+                    ? {
+                        index,
+                        ok: true,
+                        id: created.id,
+                        kind: found.kind,
+                        errorCode: null,
+                        violations: [],
+                      }
+                    : {
+                        index,
+                        ok: false,
+                        id: null,
+                        kind: found.kind,
+                        errorCode: created.code,
+                        violations: created.violations,
+                      },
+                );
+                break;
+              }
+              case "sequence": {
+                const decoded = yield* decodeSequenceSpec(candidate).pipe(
+                  Effect.map((spec) => ({ ok: true as const, spec })),
+                  Effect.orElseSucceed(() => ({ ok: false as const })),
+                );
+                if (!decoded.ok) {
+                  results.push({
+                    index,
+                    ok: false,
+                    id: null,
+                    kind: found.kind,
+                    errorCode: "invalid_sequence_spec",
+                    violations: ["Template overrides produced an invalid sequence spec."],
+                  });
+                  break;
+                }
+                const sequenceId = SequenceId.make(`seq_${idOf(`t${index}`)}`);
+                const created = yield* automations
+                  .CreateSequence(
+                    {
+                      sequenceId,
+                      workspaceId,
+                      spec: decoded.spec,
+                      ...(target.activate === undefined ? {} : { activate: target.activate }),
+                    },
+                    {
+                      ...asCaller,
+                      ...(commandId === undefined ? {} : { commandId }),
+                      consistency: "strong",
+                    },
+                  )
+                  .pipe(
+                    Effect.as({ ok: true as const, id: sequenceId }),
+                    Effect.catch((err) =>
+                      Effect.succeed({
+                        ok: false as const,
+                        code: err._tag,
+                        violations:
+                          "violations" in err && Array.isArray(err.violations)
+                            ? [...(err.violations as ReadonlyArray<string>)]
+                            : [],
+                      }),
+                    ),
+                  );
+                results.push(
+                  created.ok
+                    ? {
+                        index,
+                        ok: true,
+                        id: created.id,
+                        kind: found.kind,
+                        errorCode: null,
+                        violations: [],
+                      }
+                    : {
+                        index,
+                        ok: false,
+                        id: null,
+                        kind: found.kind,
+                        errorCode: created.code,
+                        violations: created.violations,
+                      },
+                );
+                break;
+              }
+              case "workflow": {
+                const decoded = yield* decodeWorkflowSpec(candidate).pipe(
+                  Effect.map((spec) => ({ ok: true as const, spec })),
+                  Effect.orElseSucceed(() => ({ ok: false as const })),
+                );
+                if (!decoded.ok) {
+                  results.push({
+                    index,
+                    ok: false,
+                    id: null,
+                    kind: found.kind,
+                    errorCode: "invalid_workflow_graph",
+                    violations: ["Template overrides produced an invalid workflow graph."],
+                  });
+                  break;
+                }
+                const workflowId = WorkflowId.make(`wf_${idOf(`t${index}`)}`);
+                const created = yield* automations
+                  .CreateWorkflow(
+                    {
+                      workflowId,
+                      workspaceId,
+                      spec: decoded.spec,
+                      ...(target.activate === undefined ? {} : { activate: target.activate }),
+                    },
+                    {
+                      ...asCaller,
+                      ...(commandId === undefined ? {} : { commandId }),
+                      consistency: "strong",
+                    },
+                  )
+                  .pipe(
+                    Effect.as({ ok: true as const, id: workflowId }),
+                    Effect.catch((err) =>
+                      Effect.succeed({
+                        ok: false as const,
+                        code: err._tag,
+                        violations:
+                          "violations" in err && Array.isArray(err.violations)
+                            ? [...(err.violations as ReadonlyArray<string>)]
+                            : [],
+                      }),
+                    ),
+                  );
+                results.push(
+                  created.ok
+                    ? {
+                        index,
+                        ok: true,
+                        id: created.id,
+                        kind: found.kind,
+                        errorCode: null,
+                        violations: [],
+                      }
+                    : {
+                        index,
+                        ok: false,
+                        id: null,
+                        kind: found.kind,
+                        errorCode: created.code,
+                        violations: created.violations,
+                      },
+                );
+                break;
+              }
+              case "ad_rule": {
+                const decoded = yield* decodeAdRuleSpec(candidate).pipe(
+                  Effect.map((spec) => ({ ok: true as const, spec })),
+                  Effect.orElseSucceed(() => ({ ok: false as const })),
+                );
+                if (!decoded.ok) {
+                  results.push({
+                    index,
+                    ok: false,
+                    id: null,
+                    kind: found.kind,
+                    errorCode: "invalid_ad_rule_spec",
+                    violations: ["Template overrides produced an invalid ad rule spec."],
+                  });
+                  break;
+                }
+                const ruleId = AdRuleId.make(`adr_${idOf(`t${index}`)}`);
+                const created = yield* automations
+                  .CreateAdRule(
+                    {
+                      ruleId,
+                      workspaceId,
+                      spec: decoded.spec,
+                      ...(target.activate === undefined ? {} : { activate: target.activate }),
+                    },
+                    {
+                      ...asCaller,
+                      ...(commandId === undefined ? {} : { commandId }),
+                      consistency: "strong",
+                    },
+                  )
+                  .pipe(
+                    Effect.as({ ok: true as const, id: ruleId }),
+                    Effect.catch((err) =>
+                      Effect.succeed({
+                        ok: false as const,
+                        code: err._tag,
+                        violations:
+                          "violations" in err && Array.isArray(err.violations)
+                            ? [...(err.violations as ReadonlyArray<string>)]
+                            : [],
+                      }),
+                    ),
+                  );
+                results.push(
+                  created.ok
+                    ? {
+                        index,
+                        ok: true,
+                        id: created.id,
+                        kind: found.kind,
+                        errorCode: null,
+                        violations: [],
+                      }
+                    : {
+                        index,
+                        ok: false,
+                        id: null,
+                        kind: found.kind,
+                        errorCode: created.code,
+                        violations: created.violations,
+                      },
+                );
+                break;
+              }
+            }
+          }
+
+          const succeededCount = results.filter((r) => r.ok).length;
+          const failedCount = results.length - succeededCount;
+          if (failedCount === 0) {
+            return {
+              outcome: "created" as const,
+              templateId,
+              kind: found.kind,
+              succeededCount,
+              failedCount,
+              results,
+            };
+          }
+          return {
+            outcome: "partial" as const,
+            templateId,
+            kind: found.kind,
+            succeededCount,
+            failedCount,
+            results,
+          };
+        }),
+      )
       .handle(
         "controls",
         Effect.fn(function* ({ headers, request }) {
@@ -682,6 +1183,164 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             dailyRaiseLimitPercent: limitPct,
             dailyRaiseLimitAmount: limitAmt,
           });
+        }),
+      )
+      .handle(
+        "listApprovals",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          yield* readDetails(params.automationId, asCaller);
+          const page = yield* automations
+            .ListApprovals(
+              {
+                automationId: AutomationId.make(params.automationId),
+                ...(query.status === undefined ? {} : { status: query.status }),
+              },
+              {
+                ...asCaller,
+                ...(query.cursor === undefined ? {} : { after: query.cursor }),
+                ...(query.limit === undefined ? {} : { take: query.limit }),
+              },
+            )
+            .pipe(answer({}));
+          return {
+            items: page.entries.map(toPublicApproval),
+            nextCursor: page.cursor,
+          };
+        }),
+      )
+      .handle(
+        "getApproval",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          yield* readDetails(params.automationId, asCaller);
+          const approvalId = ApprovalId.make(params.approvalId);
+          const found = yield* approvalStore.getApproval(approvalId);
+          if (
+            found === null ||
+            found.workspaceId !== workspaceId ||
+            found.automationId !== params.automationId
+          ) {
+            return yield* AutomationApprovalNotFound.make({ approvalId });
+          }
+          return toPublicApproval(found);
+        }),
+      )
+      .handle(
+        "approveRequest",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          yield* readDetails(params.automationId, asCaller);
+          const approvalId = ApprovalId.make(params.approvalId);
+          const automationId = AutomationId.make(params.automationId);
+          const { commandId } = idempotency(
+            workspaceId,
+            "automations.approvals.approve",
+            headers["idempotency-key"],
+            { automationId, approvalId, payload },
+          );
+          yield* automations
+            .ApproveRequest(
+              {
+                approvalId,
+                workspaceId,
+                automationId,
+                ...(payload.note === undefined ? {} : { note: payload.note }),
+              },
+              {
+                ...asCaller,
+                ...(commandId === undefined ? {} : { commandId }),
+                consistency: "strong",
+              },
+            )
+            .pipe(
+              answer({
+                ApprovalNotFound: (err) =>
+                  AutomationApprovalNotFound.make({ approvalId: err.approvalId }),
+                ApprovalAlreadyDecided: (err) =>
+                  AutomationApprovalAlreadyDecided.make({
+                    approvalId: err.approvalId,
+                    status: err.status,
+                  }),
+                ApprovalExpired: (err) =>
+                  AutomationApprovalExpired.make({
+                    approvalId: err.approvalId,
+                    expiresAt: err.expiresAt,
+                  }),
+              }),
+            );
+          const now = yield* DateTime.now;
+          const existing = yield* approvalStore.getApproval(approvalId);
+          if (existing === null) {
+            return yield* AutomationApprovalNotFound.make({ approvalId });
+          }
+          const updated: ApprovalRow = {
+            ...existing,
+            status: "approved",
+            decisionReason: payload.note ?? existing.decisionReason,
+            decidedAt: existing.decidedAt ?? now,
+          };
+          yield* approvalStore.putApproval(updated);
+          yield* resumeApprovedRun({ approval: updated, now });
+          return toPublicApproval(updated);
+        }),
+      )
+      .handle(
+        "rejectRequest",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          yield* readDetails(params.automationId, asCaller);
+          const approvalId = ApprovalId.make(params.approvalId);
+          const automationId = AutomationId.make(params.automationId);
+          const { commandId } = idempotency(
+            workspaceId,
+            "automations.approvals.reject",
+            headers["idempotency-key"],
+            { automationId, approvalId, payload },
+          );
+          yield* automations
+            .RejectRequest(
+              {
+                approvalId,
+                workspaceId,
+                automationId,
+                ...(payload.reason === undefined ? {} : { reason: payload.reason }),
+              },
+              {
+                ...asCaller,
+                ...(commandId === undefined ? {} : { commandId }),
+                consistency: "strong",
+              },
+            )
+            .pipe(
+              answer({
+                ApprovalNotFound: (err) =>
+                  AutomationApprovalNotFound.make({ approvalId: err.approvalId }),
+                ApprovalAlreadyDecided: (err) =>
+                  AutomationApprovalAlreadyDecided.make({
+                    approvalId: err.approvalId,
+                    status: err.status,
+                  }),
+              }),
+            );
+          const now = yield* DateTime.now;
+          const existing = yield* approvalStore.getApproval(approvalId);
+          if (existing === null) {
+            return yield* AutomationApprovalNotFound.make({ approvalId });
+          }
+          const updated: ApprovalRow = {
+            ...existing,
+            status: "rejected",
+            decisionReason: payload.reason ?? existing.decisionReason,
+            decidedAt: existing.decidedAt ?? now,
+          };
+          yield* approvalStore.putApproval(updated);
+          yield* finalizeRejectedApproval({ approval: updated, now });
+          return toPublicApproval(updated);
         }),
       );
   }),

@@ -12,6 +12,7 @@ import {
   AdRuleRow,
   AdRuleStore,
 } from "peal-domain-automations/AdRule/AdRuleStore";
+import { ApprovalRow, ApprovalStore } from "peal-domain-automations/Approval/ApprovalStore";
 import { AutomationIndex, AutomationRow } from "peal-domain-automations/Automation/AutomationIndex";
 import { type ContactRecord, Contacts } from "peal-domain-automations/Ports/Contacts";
 import { ActionRow, CheckRow, RunRow, RunStore } from "peal-domain-automations/Run/RunStore";
@@ -20,6 +21,11 @@ import {
   SequenceRow,
   SequenceStore,
 } from "peal-domain-automations/Sequence/SequenceStore";
+import {
+  builtInTemplates,
+  TemplateRow,
+  TemplateStore,
+} from "peal-domain-automations/Template/TemplateStore";
 import {
   WorkflowExecutionEventRow,
   WorkflowExecutionRow,
@@ -30,6 +36,7 @@ import {
   actions,
   adRuleActivity,
   adRules,
+  approvals,
   automatedOutputs,
   checks,
   contacts,
@@ -39,6 +46,7 @@ import {
   runs,
   scheduleTicks,
   sequences,
+  templates,
   workflowExecutionEvents,
   workflowExecutions,
   workflowReferrals,
@@ -1526,6 +1534,268 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
     }),
   );
 
+const decodeApprovalRow = Schema.decodeUnknownEffect(ApprovalRow);
+const decodeTemplateRow = Schema.decodeUnknownEffect(TemplateRow);
+
+const toApprovalRow = (row: typeof approvals.$inferSelect) =>
+  decodeApprovalRow({
+    approvalId: row.approvalId,
+    workspaceId: row.workspaceId,
+    automationId: row.automationId,
+    runId: row.runId,
+    stepIndex: row.stepIndex,
+    actionType: row.actionType,
+    title: row.title,
+    summary: row.summary,
+    status: row.status,
+    decidedBy: row.decidedBy,
+    decisionReason: row.decisionReason,
+    remainingSteps: row.remainingSteps,
+    facts: row.facts,
+    subjectId: row.subjectId,
+    expiresAt: DateTime.makeUnsafe(row.expiresAt),
+    decidedAt: row.decidedAt === null ? null : DateTime.makeUnsafe(row.decidedAt),
+    createdAt: DateTime.makeUnsafe(row.createdAt),
+  }).pipe(Effect.orDie);
+
+const toTemplateRow = (row: typeof templates.$inferSelect) =>
+  decodeTemplateRow({
+    templateId: row.templateId,
+    workspaceId: row.workspaceId,
+    builtIn: false,
+    name: row.name,
+    description: row.description,
+    category: row.category,
+    kind: row.kind,
+    spec: row.spec,
+    tags: row.tags,
+    createdAt: DateTime.makeUnsafe(row.createdAt),
+    updatedAt: DateTime.makeUnsafe(row.updatedAt),
+  }).pipe(Effect.orDie);
+
+/** Postgres implementation of `ApprovalStore` (`automations.approvals`). */
+export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    ApprovalStore,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return ApprovalStore.of({
+        putApproval: (row) =>
+          run(
+            db
+              .insert(approvals)
+              .values({
+                approvalId: row.approvalId,
+                workspaceId: row.workspaceId,
+                automationId: row.automationId,
+                runId: row.runId,
+                stepIndex: row.stepIndex,
+                actionType: row.actionType,
+                title: row.title,
+                summary: row.summary,
+                status: row.status,
+                decidedBy: row.decidedBy,
+                decisionReason: row.decisionReason,
+                remainingSteps: row.remainingSteps,
+                facts: row.facts,
+                subjectId: row.subjectId,
+                expiresAt: toDate(row.expiresAt),
+                decidedAt: row.decidedAt === null ? null : toDate(row.decidedAt),
+                createdAt: toDate(row.createdAt),
+              })
+              .onConflictDoUpdate({
+                target: approvals.approvalId,
+                set: {
+                  status: row.status,
+                  decidedBy: row.decidedBy,
+                  decisionReason: row.decisionReason,
+                  decidedAt: row.decidedAt === null ? null : toDate(row.decidedAt),
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        getApproval: (approvalId) =>
+          Effect.flatMap(
+            run(db.select().from(approvals).where(eq(approvals.approvalId, approvalId)).limit(1)),
+            (rows) => (rows[0] === undefined ? Effect.succeed(null) : toApprovalRow(rows[0])),
+          ),
+        pageApprovals: ({ workspaceId, automationId, status, after, take }) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(approvals)
+                .where(
+                  and(
+                    eq(approvals.workspaceId, workspaceId),
+                    eq(approvals.automationId, automationId),
+                    ...Option.match(status, {
+                      onNone: () => [],
+                      onSome: (s) => [eq(approvals.status, s)],
+                    }),
+                  ),
+                )
+                .orderBy(desc(approvals.createdAt), desc(approvals.approvalId)),
+            );
+            const all = yield* Effect.forEach(rows, toApprovalRow);
+            const start = Option.match(after, {
+              onNone: () => 0,
+              onSome: (cursor) => {
+                const idx = all.findIndex((a) => a.approvalId === cursor);
+                return idx === -1 ? all.length : idx + 1;
+              },
+            });
+            const slice = all.slice(start, start + take + 1);
+            const entries = slice.slice(0, take);
+            return {
+              entries,
+              cursor: slice.length > take ? (entries.at(-1)?.approvalId ?? null) : null,
+            };
+          }),
+        listExpiredPending: (now, limit) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(approvals)
+                .where(and(eq(approvals.status, "pending"), lte(approvals.expiresAt, toDate(now))))
+                .orderBy(asc(approvals.expiresAt))
+                .limit(limit),
+            ),
+            (rows) => Effect.forEach(rows, toApprovalRow),
+          ),
+        ofWorkspace: (workspaceId) =>
+          Effect.flatMap(
+            run(db.select().from(approvals).where(eq(approvals.workspaceId, workspaceId))),
+            (rows) => Effect.forEach(rows, toApprovalRow),
+          ),
+        removeWorkspace: (workspaceId) =>
+          run(db.delete(approvals).where(eq(approvals.workspaceId, workspaceId))).pipe(
+            Effect.asVoid,
+          ),
+      });
+    }),
+  );
+
+/** Postgres implementation of `TemplateStore` (`automations.templates` merged with built-in templates). */
+export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    TemplateStore,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      const builtInMap = new Map(builtInTemplates.map((t) => [t.templateId, t]));
+      return TemplateStore.of({
+        putTemplate: (row) =>
+          row.workspaceId === null
+            ? Effect.void
+            : run(
+                db
+                  .insert(templates)
+                  .values({
+                    templateId: row.templateId,
+                    workspaceId: row.workspaceId,
+                    name: row.name,
+                    description: row.description,
+                    category: row.category,
+                    kind: row.kind,
+                    spec: row.spec,
+                    tags: [...row.tags],
+                    createdAt: toDate(row.createdAt),
+                    updatedAt: toDate(row.updatedAt),
+                  })
+                  .onConflictDoUpdate({
+                    target: templates.templateId,
+                    set: {
+                      name: row.name,
+                      description: row.description,
+                      category: row.category,
+                      spec: row.spec,
+                      tags: [...row.tags],
+                      updatedAt: toDate(row.updatedAt),
+                    },
+                  }),
+              ).pipe(Effect.asVoid),
+        getTemplate: (workspaceId, templateId) => {
+          const bi = builtInMap.get(templateId);
+          if (bi !== undefined) return Effect.succeed(bi);
+          return Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(templates)
+                .where(
+                  and(eq(templates.workspaceId, workspaceId), eq(templates.templateId, templateId)),
+                )
+                .limit(1),
+            ),
+            (rows) => (rows[0] === undefined ? Effect.succeed(null) : toTemplateRow(rows[0])),
+          );
+        },
+        removeTemplate: (workspaceId, templateId) =>
+          Effect.map(
+            run(
+              db
+                .delete(templates)
+                .where(
+                  and(eq(templates.workspaceId, workspaceId), eq(templates.templateId, templateId)),
+                )
+                .returning({ id: templates.templateId }),
+            ),
+            (rows) => rows.length > 0,
+          ),
+        pageTemplates: ({ workspaceId, kind, category, includeBuiltIn, after, take }) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(templates)
+                .where(
+                  and(
+                    eq(templates.workspaceId, workspaceId),
+                    ...Option.match(kind, {
+                      onNone: () => [],
+                      onSome: (k) => [eq(templates.kind, k)],
+                    }),
+                    ...Option.match(category, {
+                      onNone: () => [],
+                      onSome: (c) => [eq(templates.category, c)],
+                    }),
+                  ),
+                )
+                .orderBy(desc(templates.createdAt), desc(templates.templateId)),
+            );
+            const wsTemplates = yield* Effect.forEach(rows, toTemplateRow);
+            const biFiltered = includeBuiltIn
+              ? builtInTemplates.filter(
+                  (t) =>
+                    Option.match(kind, { onNone: () => true, onSome: (k) => t.kind === k }) &&
+                    Option.match(category, { onNone: () => true, onSome: (c) => t.category === c }),
+                )
+              : [];
+            const all = [...wsTemplates, ...biFiltered];
+            const start = Option.match(after, {
+              onNone: () => 0,
+              onSome: (cursor) => {
+                const idx = all.findIndex((t) => t.templateId === cursor);
+                return idx === -1 ? all.length : idx + 1;
+              },
+            });
+            const slice = all.slice(start, start + take + 1);
+            const entries = slice.slice(0, take);
+            return {
+              entries,
+              cursor: slice.length > take ? (entries.at(-1)?.templateId ?? null) : null,
+            };
+          }),
+        removeWorkspace: (workspaceId) =>
+          run(db.delete(templates).where(eq(templates.workspaceId, workspaceId))).pipe(
+            Effect.asVoid,
+          ),
+      });
+    }),
+  );
+
 /** Every automations store on Postgres. */
 export const DrizzleAutomationsStores = <E, R>(url: Url<E, R>) =>
   Layer.mergeAll(
@@ -1533,6 +1803,8 @@ export const DrizzleAutomationsStores = <E, R>(url: Url<E, R>) =>
     DrizzleSequenceStore(url),
     DrizzleWorkflowStore(url),
     DrizzleAdRuleStore(url),
+    DrizzleApprovalStore(url),
+    DrizzleTemplateStore(url),
     DrizzleRunStore(url),
     DrizzleContacts(url),
   );
