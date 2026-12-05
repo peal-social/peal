@@ -8,6 +8,7 @@ import { mastodonInboxEntry } from "../Platforms/Mastodon/MastodonInbox.ts";
 import type { MediaFiles } from "../Platforms/MediaFiles.ts";
 import { metaInboxEntry } from "../Platforms/Meta/MetaInboxEntry.ts";
 import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
+import { telegramInboxEntry } from "../Platforms/Telegram/TelegramInbox.ts";
 import { tiktokInboxEntry } from "../Platforms/TikTok/TikTokInbox.ts";
 import { whatsappInboxEntry } from "../Platforms/WhatsApp/WhatsAppInbox.ts";
 import { xInboxEntry } from "../Platforms/X/XInbox.ts";
@@ -40,6 +41,8 @@ export const RealInboxPlatforms: Layer.Layer<InboxPlatforms, never, PlatformHttp
       Object.assign(adapters, yield* tiktokInboxEntry);
       // WhatsApp Business Cloud API direct messages, where WhatsApp/Meta app settings are set.
       Object.assign(adapters, yield* whatsappInboxEntry);
+      // Telegram Bot direct messages.
+      Object.assign(adapters, yield* telegramInboxEntry);
       return InboxPlatforms.of({ of: (platform) => adapters[platform] });
     }),
   );

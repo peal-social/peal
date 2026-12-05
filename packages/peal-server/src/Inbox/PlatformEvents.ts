@@ -19,7 +19,9 @@ import type {
 } from "peal-domain-inbox/Conversation/RichPayload";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { telegramWebhookSecret } from "../Platforms/Telegram/TelegramInbox.ts";
 import { AccountDirectory } from "./AccountDirectory.ts";
 import { attachExternalThread } from "./ExternalThreads.ts";
 import { InboxSettings } from "./InboxSettings.ts";
@@ -33,6 +35,9 @@ export const tiktokEventsPath = "/api/platform-events/tiktok";
 
 /** The path WhatsApp Business Cloud API posts its webhook events to. */
 export const whatsappEventsPath = "/api/platform-events/whatsapp";
+
+/** The path Telegram bots post webhook updates to (`:accountId` identifies the connected Peal social account). */
+export const telegramEventsPath = "/api/platform-events/telegram/:accountId";
 
 const MetaId = Schema.Union([Schema.String, Schema.Number]);
 
@@ -772,6 +777,179 @@ export const receiveWhatsAppEvents = Effect.fn("Peal.Inbox.receiveWhatsAppEvents
   return processed;
 });
 
+/** Constant-time check of Telegram's `X-Telegram-Bot-Api-Secret-Token` header. */
+export const signedByTelegram = (expected: string, given: string | undefined): boolean => {
+  if (given === undefined || given === "") return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(given, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+const TelegramUser = Schema.Struct({
+  id: Schema.Number,
+  is_bot: Schema.optionalKey(Schema.Boolean),
+  username: Schema.optionalKey(Schema.String),
+  first_name: Schema.optionalKey(Schema.String),
+  last_name: Schema.optionalKey(Schema.String),
+});
+
+const TelegramFile = Schema.Struct({
+  file_id: Schema.String,
+  file_size: Schema.optionalKey(Schema.Number),
+  mime_type: Schema.optionalKey(Schema.String),
+  file_name: Schema.optionalKey(Schema.String),
+});
+
+const TelegramIncomingMessage = Schema.Struct({
+  message_id: Schema.Number,
+  date: Schema.Number,
+  chat: Schema.Struct({
+    id: Schema.Number,
+    type: Schema.optionalKey(Schema.String),
+    username: Schema.optionalKey(Schema.String),
+    first_name: Schema.optionalKey(Schema.String),
+    title: Schema.optionalKey(Schema.String),
+  }),
+  from: Schema.optionalKey(TelegramUser),
+  text: Schema.optionalKey(Schema.String),
+  caption: Schema.optionalKey(Schema.String),
+  photo: TelegramFile.pipe(Schema.Array, Schema.optionalKey),
+  video: Schema.optionalKey(TelegramFile),
+  audio: Schema.optionalKey(TelegramFile),
+  voice: Schema.optionalKey(TelegramFile),
+  document: Schema.optionalKey(TelegramFile),
+});
+
+const TelegramUpdate = Schema.Struct({
+  update_id: Schema.Number,
+  message: Schema.optionalKey(TelegramIncomingMessage),
+  edited_message: Schema.optionalKey(TelegramIncomingMessage),
+});
+const decodeTelegramUpdate = Schema.decodeUnknownOption(Schema.fromJsonString(TelegramUpdate));
+
+/**
+ * Ingests one signed Telegram Bot API webhook update for `socialAccountId`:
+ * writes the incoming DM into `ConversationStore` (`listedWhole: false`,
+ * `complete: false`) and announces `message.received` with IDs and timestamp
+ * ONLY (never message text or file URLs).
+ */
+export const receiveTelegramEvents = Effect.fn("Peal.Inbox.receiveTelegramEvents")(function* (
+  socialAccountId: SocialAccountId,
+  body: string,
+  now: DateTime.Utc,
+) {
+  const decoded = decodeTelegramUpdate(body);
+  if (Option.isNone(decoded)) return 0;
+  const msg = decoded.value.message ?? decoded.value.edited_message;
+  if (msg === undefined || msg.from?.is_bot === true) return 0;
+
+  const store = yield* ConversationStore;
+  const announcementsOption = yield* Effect.serviceOption(Announcements);
+  const socialAccountsOption = yield* Effect.serviceOption(SocialAccountsInternalApi.Client);
+  const access = Option.isSome(socialAccountsOption)
+    ? yield* socialAccountsOption.value.Access.get(socialAccountId, { atLeast: [] }).pipe(
+        Effect.orElseSucceed(() => null),
+      )
+    : null;
+  if (access === null || access._tag !== "Connected" || access.platform !== "telegram") return 0;
+
+  const attachments: Array<InboundAttachment> = [];
+  const largestPhoto = msg.photo?.at(-1);
+  if (largestPhoto !== undefined) {
+    attachments.push({
+      index: attachments.length,
+      type: "image",
+      platformAttachmentId: largestPhoto.file_id,
+      url: null,
+      mimeType: "image/jpeg",
+      filename: null,
+      size: largestPhoto.file_size ?? null,
+    });
+  }
+  const mediaEntries: ReadonlyArray<
+    readonly [MessageAttachmentType, typeof TelegramFile.Type | undefined]
+  > = [
+    ["video", msg.video],
+    ["audio", msg.audio ?? msg.voice],
+    ["file", msg.document],
+  ];
+  for (const [kind, file] of mediaEntries) {
+    if (file === undefined) continue;
+    attachments.push({
+      index: attachments.length,
+      type: kind,
+      platformAttachmentId: file.file_id,
+      url: null,
+      mimeType: file.mime_type ?? null,
+      filename: file.file_name ?? null,
+      size: file.file_size ?? null,
+    });
+  }
+
+  const chatId = String(msg.chat.id);
+  const conversationId = ConversationId.make(`${socialAccountId}/${chatId}`);
+  const sentAt = DateTime.makeUnsafe(msg.date * 1000);
+  const displayName =
+    [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") ||
+    msg.chat.title ||
+    msg.chat.first_name ||
+    null;
+  const username = msg.from?.username ?? msg.chat.username;
+
+  yield* store.write({
+    socialAccountId,
+    at: now,
+    since: DateTime.makeUnsafe(0),
+    listedWhole: false,
+    conversations: [
+      {
+        conversation: {
+          conversationId,
+          workspaceId: access.workspaceId,
+          socialAccountId,
+          platform: "telegram",
+          platformConversationId: chatId,
+          participants: [
+            {
+              platformId: String(msg.from?.id ?? msg.chat.id),
+              handle: username === undefined ? "" : `@${username}`,
+              displayName,
+            },
+          ],
+          request: false,
+          revision: String(decoded.value.update_id),
+        },
+        complete: false,
+        messages: [
+          {
+            platformMessageId: String(msg.message_id),
+            fromSocialAccount: false,
+            senderId: String(msg.from?.id ?? msg.chat.id),
+            text: msg.text ?? msg.caption ?? "",
+            sentAt,
+            files: attachments.length,
+            ...(attachments.length === 0 ? {} : { attachments }),
+          },
+        ],
+        deleted: [],
+      },
+    ],
+  });
+
+  if (Option.isSome(announcementsOption)) {
+    yield* announcementsOption.value.announce({
+      _tag: "MessageReceived",
+      eventId: `tg-in:${socialAccountId}:${decoded.value.update_id}`,
+      workspaceId: access.workspaceId,
+      occurredAt: sentAt,
+      socialAccountId,
+      conversationId,
+      messageId: String(msg.message_id),
+    });
+  }
+  return 1;
+});
+
 const notFound = HttpServerResponse.empty({ status: 404 });
 
 /**
@@ -865,6 +1043,24 @@ export const PlatformEventRoutes = Layer.unwrap(
             return HttpServerResponse.empty({ status: 401 });
           }
           yield* receiveWhatsAppEvents(body, yield* DateTime.now);
+          return HttpServerResponse.empty({ status: 200 });
+        }),
+      ),
+      HttpRouter.add(
+        "POST",
+        telegramEventsPath,
+        Effect.gen(function* () {
+          if (!settings.messages.has("telegram")) return notFound;
+          const request = yield* HttpServerRequest;
+          const accountId = new URL(request.url, "http://localhost").pathname.split("/").at(-1);
+          if (accountId === undefined || accountId === "") return notFound;
+          const expected = telegramWebhookSecret(settings.digestKey, accountId);
+          const token = request.headers["x-telegram-bot-api-secret-token"];
+          if (!signedByTelegram(expected, token)) {
+            return HttpServerResponse.empty({ status: 401 });
+          }
+          const body = yield* Effect.orDie(request.text);
+          yield* receiveTelegramEvents(SocialAccountId.make(accountId), body, yield* DateTime.now);
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),

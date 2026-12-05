@@ -1060,7 +1060,8 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           }
           if (Option.isSome(inboxGateOption)) {
             const lookupMessageId =
-              row.platform === "whatsapp" && cached?.platformAttachmentId != null
+              (row.platform === "whatsapp" || row.platform === "telegram") &&
+              cached?.platformAttachmentId != null
                 ? cached.platformAttachmentId
                 : params.messageId;
             const live = yield* inboxGateOption.value

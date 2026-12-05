@@ -21,6 +21,7 @@ import type {
   Platform,
   ReactionAction,
 } from "peal-domain-inbox/Platform";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 
 /**
@@ -261,7 +262,9 @@ export interface MessageCalls {
    * webhook subscription), which it may drop: the messages sweep asks once
    * a day per account. Absent where the platform tells nothing.
    */
-  readonly follow?: (call: Granted) => Effect.Effect<void, InboxRefused>;
+  readonly follow?: (
+    call: Granted & { readonly socialAccountId?: SocialAccountId },
+  ) => Effect.Effect<void, InboxRefused>;
   /** Asks the platform to stop telling: once the account's messages are off. A state; done twice changes nothing. */
   readonly unfollow?: (call: Granted) => Effect.Effect<void, InboxRefused>;
 }

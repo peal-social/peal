@@ -348,7 +348,9 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
                   allowance: 1,
                 }),
                 (due) =>
-                  due ? (adapter.messages?.follow?.({ secret }) ?? Effect.void) : Effect.void,
+                  due
+                    ? (adapter.messages?.follow?.({ secret, socialAccountId }) ?? Effect.void)
+                    : Effect.void,
               ),
         )
         .pipe(Effect.ignore);

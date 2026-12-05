@@ -140,7 +140,14 @@ export const inboxSettingsFor = (
     InboxSettings.of({
       platforms: new Set(options.platforms ?? Platform.literals),
       messages: new Set(
-        options.messages ?? ["mastodon", "bluesky", "facebook", "instagram", "whatsapp"],
+        options.messages ?? [
+          "mastodon",
+          "bluesky",
+          "facebook",
+          "instagram",
+          "whatsapp",
+          "telegram",
+        ],
       ),
       digestKey: Redacted.make("synthetic-inbox-digest-key"),
       meta: {
