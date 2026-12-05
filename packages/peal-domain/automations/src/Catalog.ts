@@ -417,6 +417,14 @@ export const automationCatalog: AutomationCatalog = {
       requiredFields: ["adAccountId", "budgetAmount", "budgetKind", "currency", "durationDays"],
       optionalFields: [],
     },
+    {
+      type: "enroll_sequence",
+      description:
+        "Enroll the matching contact into an active timed drip sequence (idempotent per active contact).",
+      mutatesExternal: false,
+      requiredFields: ["sequenceId"],
+      optionalFields: ["contactIdPath"],
+    },
   ],
 };
 
