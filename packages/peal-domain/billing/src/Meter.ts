@@ -12,6 +12,7 @@ export const BilledMeter = Schema.Literals([
   "assistantImages",
   "outboundMessages",
   "managedAds",
+  "automationRuns",
   "xApi",
 ]);
 export type BilledMeter = typeof BilledMeter.Type;

@@ -613,6 +613,7 @@ export const french: EmailCatalog = {
   meters: {
     assistantImages: "images de l’assistant de rédaction",
     assistantRequests: "demandes à l’assistant de rédaction",
+    automationRuns: "exécutions d’automatisations",
     managedAds: "publicités gérées",
     outboundMessages: "messages envoyés depuis la boîte de réception",
     xApi: "utilisations de l’API de X",

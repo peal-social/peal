@@ -35,6 +35,7 @@ export const lines = [
   { line: "accounts", name: "Connected accounts" },
   { line: "outboundMessages", name: "Inbox messages sent" },
   { line: "managedAds", name: "Managed ads" },
+  { line: "automationRuns", name: "Automation runs" },
   { line: "assistantRequests", name: "Writing assistant requests" },
   { line: "assistantImages", name: "Writing assistant images" },
   { line: "xApi", name: "X API usage at X's rates" },

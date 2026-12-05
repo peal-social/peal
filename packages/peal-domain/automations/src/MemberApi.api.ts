@@ -1,0 +1,26 @@
+import * as Domain from "@alchemy.run/domain";
+import { Automations } from "./Automations.model.ts";
+
+/** Member-facing Api for Peal's automations model. */
+export class MemberApi extends Domain.Api(
+  "automations",
+  {
+    model: Automations,
+    commands: [
+      "CreateAutomation",
+      "UpdateAutomation",
+      "ActivateAutomation",
+      "PauseAutomation",
+      "DeleteAutomation",
+      "UpdateControls",
+      "UpdateAdAccountControl",
+    ],
+    views: ["AutomationDetails", "RunDetails", "WorkspaceControls"],
+    streams: [],
+    queries: ["ListAutomations", "ListRuns", "ListChecks", "ListActions"],
+  },
+  {
+    description:
+      "Create, update, activate, pause, delete, and inspect workspace automations, runs, checks, actions, and safety controls.",
+  },
+) {}

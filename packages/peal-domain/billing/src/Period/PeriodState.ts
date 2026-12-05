@@ -27,6 +27,7 @@ export const PeriodState = Schema.Struct({
     assistantImages: MeterCount,
     outboundMessages: MeterCount,
     managedAds: MeterCount,
+    automationRuns: MeterCount,
     xApi: MeterCount,
     posts: MeterCount,
   }),
@@ -41,6 +42,7 @@ export const initialPeriod: PeriodState = {
     assistantImages: zero,
     outboundMessages: zero,
     managedAds: zero,
+    automationRuns: zero,
     xApi: zero,
     posts: zero,
   },
@@ -58,4 +60,5 @@ export const chargeOf = (s: PeriodState): number =>
   s.meters.assistantImages.charge +
   s.meters.outboundMessages.charge +
   s.meters.managedAds.charge +
+  s.meters.automationRuns.charge +
   s.meters.xApi.charge;

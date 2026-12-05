@@ -44,6 +44,7 @@ export const card: RateCard = {
     assistantImages: terms(10, 0, 5, 1, 0, false),
     outboundMessages: terms(10_000, 10_000, 100, 10_000, null),
     managedAds: terms(500, 500, 1, 1, null),
+    automationRuns: terms(10_000, 500, 100, 10_000, null, false),
     xApi: terms(0, 0, 1, 10, 2_500),
   },
   freeSocialAccounts: 2,

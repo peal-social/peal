@@ -53,6 +53,7 @@ export const RateCard = Schema.Struct({
     assistantImages: MeterTerms,
     outboundMessages: MeterTerms,
     managedAds: MeterTerms,
+    automationRuns: MeterTerms,
     xApi: MeterTerms,
   }),
   /** The social accounts a customer connects for nothing, without a payment method. */

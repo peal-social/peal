@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
  * its own keys. Persisted: add, never rename.
  */
 export const WorkspaceStep = Schema.Literals([
+  "automations",
   "publishing",
   "blogs",
   "ads",

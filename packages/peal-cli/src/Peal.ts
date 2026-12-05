@@ -12,6 +12,7 @@ import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { MemberApi as AutomationsApi } from "peal-domain-automations/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
@@ -235,6 +236,24 @@ export const adsCommands = [
   "Networks",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AdsApi>>;
 
+/** What `peal automations` gives: managing automation rules, inspecting runs/checks/actions, and updating controls. */
+export const automationsCommands = [
+  "CreateAutomation",
+  "UpdateAutomation",
+  "ActivateAutomation",
+  "PauseAutomation",
+  "DeleteAutomation",
+  "UpdateControls",
+  "UpdateAdAccountControl",
+  "AutomationDetails.get",
+  "RunDetails.get",
+  "WorkspaceControls.get",
+  "ListAutomations",
+  "ListRuns",
+  "ListChecks",
+  "ListActions",
+] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AutomationsApi>>;
+
 /** What `peal blogs` gives: every command on articles, one article's details and the list. */
 export const blogsCommands = [
   "CreateArticle",
@@ -303,6 +322,7 @@ export const exposed = {
   inbox: inboxCommands,
   analytics: analyticsCommands,
   ads: adsCommands,
+  automations: automationsCommands,
   blogs: blogsCommands,
   webhooks: webhooksCommands,
   notifications: notificationsCommands,
@@ -324,6 +344,7 @@ export const rpcPaths = {
   inbox: "/api/rpc/inbox",
   analytics: "/api/rpc/analytics",
   ads: "/api/rpc/ads",
+  automations: "/api/rpc/automations",
   blogs: "/api/rpc/blogs",
   webhooks: "/api/rpc/webhooks",
   notifications: "/api/rpc/notifications",
@@ -415,6 +436,12 @@ export const ads = toCli(AdsApi, { name: "ads", expose: adsCommands, headers }).
   Command.provide(over(rpcPaths.ads)),
 );
 
+export const automations = toCli(AutomationsApi, {
+  name: "automations",
+  expose: automationsCommands,
+  headers,
+}).pipe(Command.provide(over(rpcPaths.automations)));
+
 export const blogs = toCli(BlogsApi, { name: "blogs", expose: blogsCommands, headers }).pipe(
   Command.provide(over(rpcPaths.blogs)),
 );
@@ -454,6 +481,7 @@ export const peal = Command.make("peal").pipe(
     inbox,
     analytics,
     ads,
+    automations,
     blogs,
     webhooks,
     notifications,
