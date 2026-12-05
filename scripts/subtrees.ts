@@ -1,5 +1,8 @@
-// Syncs the vendored upstream repositories under .repos/ (git subtrees) to the
-// exact release tags pinned in this workspace's package.json files.
+// Syncs the vendored upstream repositories under .repos/vendor/ (git subtrees)
+// to the exact release tags pinned in this workspace's package.json files.
+// Placing subtrees under a `vendor/` segment matches GitHub's dependency graph
+// exclusion regex `(^|/)vendors?/`, preventing Dependabot security alerts and
+// keeping vendored manifests out of GitHub's 150-manifest repository cap.
 // Run `bun run subtrees` to pull any out-of-date subtree, or
 // `bun run subtrees -- --check` to report drift without modifying git.
 import path from "node:path";
@@ -8,7 +11,7 @@ import { $, Glob } from "bun";
 import { Schema } from "effect";
 
 export interface Subtree {
-  /** Short name and folder under .repos/. */
+  /** Short name and folder under .repos/vendor/. */
   readonly name: string;
   /** Workspace dependency whose pinned version chooses the upstream tag. */
   readonly packageName: string;
@@ -24,21 +27,21 @@ export const subtrees: readonly Subtree[] = [
   {
     name: "alchemy",
     packageName: "alchemy",
-    prefix: ".repos/alchemy",
+    prefix: ".repos/vendor/alchemy",
     repository: "https://github.com/alchemy-run/alchemy.git",
     tag: (version) => `v${version}`,
   },
   {
     name: "effect",
     packageName: "effect",
-    prefix: ".repos/effect",
+    prefix: ".repos/vendor/effect",
     repository: "https://github.com/Effect-TS/effect.git",
     tag: (version) => `effect@${version}`,
   },
   {
     name: "distilled",
     packageName: "@distilled.cloud/core",
-    prefix: ".repos/distilled",
+    prefix: ".repos/vendor/distilled",
     repository: "https://github.com/alchemy-run/distilled.git",
     tag: (version) => `v${version}`,
   },

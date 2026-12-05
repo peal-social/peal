@@ -36,7 +36,7 @@ describe("hk-staged file routing", () => {
       "LICENSE.md",
       "packages/peal-sdk/src/generated/client.gen.ts",
       "packages/peal-load/src/index.ts",
-      ".repos/effect/README.md",
+      ".repos/vendor/effect/README.md",
       "does-not-exist.ts",
     ]);
 

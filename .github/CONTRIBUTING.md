@@ -209,7 +209,7 @@ The repository is set up for coding agents: [AGENTS.md](../AGENTS.md) and
 [`packages/peal-web/AGENTS.md`](../packages/peal-web/AGENTS.md) (each paired
 with a `CLAUDE.md` shim) hold the concise rules that automated checks cannot
 enforce. Core stack sources (Effect, Alchemy and distilled) are vendored as
-read-only git subtrees under `.repos/` at their pinned release tags, and
+read-only git subtrees under `.repos/vendor/` at their pinned release tags, and
 `bun run references` clones the remaining fast-moving frameworks Peal uses
 (Drizzle, Better Auth, ui-sdk and others) into `.local/references/` at the
 installed versions: read them, not memory, before using an API.

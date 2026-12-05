@@ -277,9 +277,9 @@ describe("the CI plan", () => {
       plan({
         affected: [],
         files: [
-          ".repos/effect/packages/effect/src/Effect.ts",
-          ".repos/alchemy/packages/alchemy/src/index.ts",
-          ".repos/distilled/packages/core/src/index.ts",
+          ".repos/vendor/effect/packages/effect/src/Effect.ts",
+          ".repos/vendor/alchemy/packages/alchemy/src/index.ts",
+          ".repos/vendor/distilled/packages/core/src/index.ts",
         ],
         roots,
       })

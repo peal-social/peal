@@ -101,7 +101,7 @@ updates:
       # upstream's packages are released at one version. @effect/tsgo is in
       # the typescript group above, which comes first.
       # `.github/workflows/subtrees.yml` runs `bun run subtrees` on Dependabot
-      # branches to pull the matching tags into `.repos/`.
+      # branches to pull the matching tags into `.repos/vendor/`.
       alchemy-effect:
         patterns:
           - alchemy
@@ -270,16 +270,18 @@ updates:
           - "*"
         update-types: [minor, patch]
 
-  # Vendored upstream reference repositories under `.repos/` (git subtrees
-  # synced by `.github/workflows/subtrees.yml`). Disable both version updates
-  # (`open-pull-requests-limit: 0`) and security update pull requests
-  # (`ignore` with `dependency-name: "*"`) for every ecosystem whose manifests
-  # appear inside `.repos/`.
+  # Vendored upstream reference repositories under `.repos/vendor/` (git
+  # subtrees synced by `.github/workflows/subtrees.yml`). The `vendor/` path
+  # segment causes GitHub's dependency graph to skip these manifests so no
+  # Dependabot security alerts are generated for them. As defense in depth,
+  # also disable both version updates (`open-pull-requests-limit: 0`) and
+  # security update pull requests (`ignore` with `dependency-name: "*"`) for
+  # every ecosystem whose manifests appear inside `.repos/`.
   #
   # Use `/.repos/**/*` (not `/.repos/**`): Dependabot matches `directories`
   # globs with `File::FNM_PATHNAME`, where a trailing `/**` only matches one
-  # level deep (`/.repos/<repo>`) and misses nested manifests like
-  # `/.repos/distilled/benches/schema-lab`.
+  # level deep (`/.repos/<dir>`) and misses nested manifests like
+  # `/.repos/vendor/distilled/benches/schema-lab`.
   - package-ecosystem: npm
     directories:
       - "/.repos/**/*"

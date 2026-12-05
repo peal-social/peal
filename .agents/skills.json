@@ -1,11 +1,11 @@
 {
   "entries": [
     {
-      "path": ".repos/distilled/.agents/skills",
+      "path": ".repos/vendor/distilled/.agents/skills",
       "include_only": ["distilled-sdk", "distilled-sdk-patch", "distilled-sdk-update"]
     },
     {
-      "path": ".repos/alchemy/.agents/skills",
+      "path": ".repos/vendor/alchemy/.agents/skills",
       "include_only": ["alchemy-provider", "alchemy-domain"]
     }
   ]

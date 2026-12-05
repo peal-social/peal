@@ -39,39 +39,39 @@ const decodeDependabotConfig = Schema.decodeUnknownSync(DependabotConfigSchema);
 describe("subtrees", () => {
   it("extracts the split commit SHA from a git-subtree commit body", () => {
     const body = [
-      "Squashed '.repos/alchemy/' content from commit 2de9f7785a",
+      "Squashed '.repos/vendor/alchemy/' content from commit 2de9f7785a",
       "",
-      "git-subtree-dir: .repos/alchemy",
+      "git-subtree-dir: .repos/vendor/alchemy",
       "git-subtree-split: 2de9f7785a9089e270d93730e3172e7e50094e6c",
     ].join("\n");
 
     expect(parseSubtreeSplit(body)).toBe(
       "2de9f7785a9089e270d93730e3172e7e50094e6c"
     );
-    expect(parseSubtreeSplit(body, ".repos/alchemy")).toBe(
+    expect(parseSubtreeSplit(body, ".repos/vendor/alchemy")).toBe(
       "2de9f7785a9089e270d93730e3172e7e50094e6c"
     );
-    expect(parseSubtreeSplit(body, ".repos/effect")).toBeNull();
+    expect(parseSubtreeSplit(body, ".repos/vendor/effect")).toBeNull();
     expect(parseSubtreeSplit("")).toBeNull();
   });
 
   it("matches the split commit SHA for a specific prefix in a squash-merged commit", () => {
     const squashed = [
-      "* Squashed '.repos/alchemy/' content from commit 2de9f7785a",
+      "* Squashed '.repos/vendor/alchemy/' content from commit 2de9f7785a",
       "",
-      "git-subtree-dir: .repos/alchemy",
+      "git-subtree-dir: .repos/vendor/alchemy",
       "git-subtree-split: 2de9f7785a9089e270d93730e3172e7e50094e6c",
       "",
-      "* Squashed '.repos/effect/' content from commit b16fde22dd",
+      "* Squashed '.repos/vendor/effect/' content from commit b16fde22dd",
       "",
-      "git-subtree-dir: .repos/effect",
+      "git-subtree-dir: .repos/vendor/effect",
       "git-subtree-split: b16fde22dd9ade441a56c0b05006b171cf3a31a8",
     ].join("\n");
 
-    expect(parseSubtreeSplit(squashed, ".repos/alchemy")).toBe(
+    expect(parseSubtreeSplit(squashed, ".repos/vendor/alchemy")).toBe(
       "2de9f7785a9089e270d93730e3172e7e50094e6c"
     );
-    expect(parseSubtreeSplit(squashed, ".repos/effect")).toBe(
+    expect(parseSubtreeSplit(squashed, ".repos/vendor/effect")).toBe(
       "b16fde22dd9ade441a56c0b05006b171cf3a31a8"
     );
   });
@@ -110,6 +110,16 @@ describe("subtrees", () => {
     }
   });
 
+  it("places every subtree under a path ignored by GitHub's dependency graph", () => {
+    // GitHub's dependency graph skips manifest files under directories matching
+    // `(^|/)vendors?/` so Dependabot does not emit security alerts for them.
+    const githubVendoredDir = /(?:^|\/)vendors?\//u;
+
+    for (const subtree of subtrees) {
+      expect(`${subtree.prefix}/package.json`).toMatch(githubVendoredDir);
+    }
+  });
+
   it("ignores nested .repos directories in Dependabot for every vendored ecosystem", async () => {
     const root = path.join(import.meta.dir, "..");
 
@@ -142,7 +152,7 @@ describe("subtrees", () => {
     for (const entry of reposEntries) {
       // Dependabot matches `directories` globs with Ruby `File::FNM_PATHNAME`,
       // where `/.repos/**` only matches one level deep and misses nested
-      // manifests such as `/.repos/distilled/benches/schema-lab`.
+      // manifests such as `/.repos/vendor/distilled/benches/schema-lab`.
       expect(entry.directories).toEqual(["/.repos/**/*"]);
       expect(entry["open-pull-requests-limit"]).toBe(0);
       expect(entry.cooldown?.["default-days"]).toBeGreaterThanOrEqual(3);
