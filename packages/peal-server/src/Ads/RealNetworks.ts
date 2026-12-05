@@ -5,6 +5,7 @@ import { googleNetworks } from "../Platforms/Google/GoogleRegistries.ts";
 import { linkedinNetworks } from "../Platforms/LinkedIn/LinkedInAdsNetwork.ts";
 import { metaNetworks } from "../Platforms/MetaAds/MetaNetworks.ts";
 import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
+import { tiktokNetworks } from "../Platforms/TikTok/TikTokAdsNetwork.ts";
 import { type NetworkAdapter, NetworkAdapters } from "./NetworkAdapter.ts";
 
 /**
@@ -26,6 +27,8 @@ export const RealNetworks: Layer.Layer<NetworkAdapters, never, PlatformHttp> = L
     Object.assign(adapters, yield* metaNetworks);
     // LinkedIn Ads, where its OAuth client is set.
     Object.assign(adapters, yield* linkedinNetworks);
+    // TikTok Ads, where its Marketing API app credentials are set.
+    Object.assign(adapters, yield* tiktokNetworks);
     return NetworkAdapters.of({ of: (network) => adapters[network] });
   }),
 );

@@ -32,6 +32,7 @@ export const allOff: Modes = {
   meta: "off",
   google: "off",
   linkedin: "off",
+  tiktok: "off",
 };
 
 /** Builds a complete `Modes` record, defaulting every unnamed network to `"off"`. */
