@@ -15,6 +15,7 @@ import { ContactsGroup, CustomFieldsGroup } from "./ContactsGroup.ts";
 import { ConversionEventsGroup } from "./ConversionEventsGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import { FeedsGroup } from "./FeedsGroup.ts";
+import { InboxAnalyticsGroup } from "./InboxAnalyticsGroup.ts";
 import { LabelsGroup } from "./LabelsGroup.ts";
 import {
   QueuesGroup,
@@ -68,6 +69,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(UsageGroup)
   .add(ShortLinksGroup)
   .add(AnalyticsGroup)
+  .add(InboxAnalyticsGroup)
   .add(AdsGroup)
   .add(AdsCreativesGroup)
   .add(AdsTargetingGroup)

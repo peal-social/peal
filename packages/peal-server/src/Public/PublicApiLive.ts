@@ -18,6 +18,7 @@ import {
 import { ConnectGroupLive } from "./ConnectGroupLive.ts";
 import { ContactsGroupLive, CustomFieldsGroupLive } from "./ContactsGroupLive.ts";
 import { FeedsGroupLive } from "./FeedsGroupLive.ts";
+import { InboxAnalyticsGroupLive } from "./InboxAnalyticsGroupLive.ts";
 import { LabelsGroupLive } from "./LabelsGroupLive.ts";
 import {
   QueuesGroupLive,
@@ -63,6 +64,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   UsageGroupLive,
   ShortLinksGroupLive,
   AnalyticsGroupLive,
+  InboxAnalyticsGroupLive,
   AdsGroupLive,
   AdsCreativesGroupLive,
   AdsTargetingGroupLive,

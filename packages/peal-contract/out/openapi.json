@@ -19291,6 +19291,948 @@
         "summary": "Get LinkedIn post reactions breakdown (live)"
       }
     },
+    "/api/v1/analytics/inbox/volume": {
+      "get": {
+        "tags": [
+          "Inbox Analytics"
+        ],
+        "operationId": "inboxAnalytics.volume",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`."
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Scope metrics to one connected social account."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InboxPlatform"
+            },
+            "required": false
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "IANA time zone for bucketing days and hours (for example `America/New_York` or `Europe/Paris`). Defaults to `UTC`."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daily inbox volume breakdown across every unified inbox channel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxVolumeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns daily counts and period totals of inbound DMs, outbound DMs, comments, reviews, and mentions bucketed in the requested IANA time zone.",
+        "summary": "Daily inbox volume across DMs, comments, reviews, and mentions"
+      }
+    },
+    "/api/v1/analytics/inbox/heatmap": {
+      "get": {
+        "tags": [
+          "Inbox Analytics"
+        ],
+        "operationId": "inboxAnalytics.heatmap",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`."
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Scope metrics to one connected social account."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InboxPlatform"
+            },
+            "required": false
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "IANA time zone for bucketing days and hours (for example `America/New_York` or `Europe/Paris`). Defaults to `UTC`."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "7 × 24 day-of-week by hour inbox activity heatmap.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxHeatmapResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns all 168 day-of-week (`0` = Sunday .. `6` = Saturday) by hour (`0`..`23`) inbox activity cells in the requested IANA time zone.",
+        "summary": "7 × 24 day-of-week by hour inbox activity heatmap"
+      }
+    },
+    "/api/v1/analytics/inbox/source-breakdown": {
+      "get": {
+        "tags": [
+          "Inbox Analytics"
+        ],
+        "operationId": "inboxAnalytics.sourceBreakdown",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`."
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Scope metrics to one connected social account."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InboxPlatform"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inbox volume split by channel kind and platform.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSourceBreakdownResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns inbox volume totals and relative shares split by channel kind (`dm`, `comment`, `review`, `mention`) and by connected platform.",
+        "summary": "Inbox volume breakdown by channel kind and platform"
+      }
+    },
+    "/api/v1/analytics/inbox/response-time": {
+      "get": {
+        "tags": [
+          "Inbox Analytics"
+        ],
+        "operationId": "inboxAnalytics.responseTime",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`."
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Scope metrics to one connected social account."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InboxPlatform"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "First-response and resolution SLA metrics across workspace conversations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxResponseTimeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns first-response time (first inbound message to first outbound reply) and resolution time (first inbound message to resolution for archived conversations) percentiles across workspace conversations.",
+        "summary": "Median, p95, and average first-response and resolution times"
+      }
+    },
+    "/api/v1/analytics/inbox/top-accounts": {
+      "get": {
+        "tags": [
+          "Inbox Analytics"
+        ],
+        "operationId": "inboxAnalytics.topAccounts",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`."
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InboxPlatform"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connected social accounts ranked by total inbox activity volume.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxTopAccountsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns connected social accounts ordered by combined inbox volume (DMs, comments, reviews, mentions) along with per-account median first-response seconds.",
+        "summary": "Social accounts ranked by total inbox activity volume"
+      }
+    },
+    "/api/v1/analytics/inbox/conversations": {
+      "get": {
+        "tags": [
+          "Inbox Analytics"
+        ],
+        "operationId": "inboxAnalytics.conversations",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`."
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Scope metrics to one connected social account."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InboxPlatform"
+            },
+            "required": false
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ConversationStatus"
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of per-conversation inbox performance metrics.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxConversationAnalyticsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns cursor-paginated non-PII volume, first-response, and resolution metrics for workspace conversations active within the requested date range.",
+        "summary": "Paginated per-conversation inbox performance metrics"
+      }
+    },
+    "/api/v1/analytics/inbox/conversations/{conversationId}": {
+      "get": {
+        "tags": [
+          "Inbox Analytics"
+        ],
+        "operationId": "inboxAnalytics.conversation",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Public conversation identifier (`conv_...`)."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detailed response, resolution, and turn metrics for a single conversation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxConversationAnalyticsDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns non-PII message counts, first-response time, resolution time, turn count, and average reply gap for a single conversation.",
+        "summary": "Detailed performance metrics for one conversation"
+      }
+    },
     "/api/v1/ads/networks": {
       "get": {
         "tags": [
@@ -39994,7 +40936,7 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/InboxPlatform"
+                  "$ref": "#/components/schemas/InboxPlatform_1"
                 },
                 {
                   "description": "Filter conversations to one social or messaging platform."
@@ -40009,7 +40951,7 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/ConversationStatus"
+                  "$ref": "#/components/schemas/ConversationStatus_1"
                 },
                 {
                   "description": "Filter by conversation status: `active` or `archived`."
@@ -40370,7 +41312,7 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/InboxPlatform"
+                  "$ref": "#/components/schemas/InboxPlatform_1"
                 },
                 {
                   "description": "Filter conversations to one social or messaging platform."
@@ -40385,7 +41327,7 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/ConversationStatus"
+                  "$ref": "#/components/schemas/ConversationStatus_1"
                 },
                 {
                   "description": "Filter by conversation status: `active` or `archived`."
@@ -40568,7 +41510,7 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/InboxPlatform"
+                  "$ref": "#/components/schemas/InboxPlatform_1"
                 },
                 {
                   "description": "Filter unread counts to one social or messaging platform."
@@ -44844,7 +45786,7 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/InboxPlatform"
+                  "$ref": "#/components/schemas/InboxPlatform_1"
                 },
                 {
                   "description": "Filter to contacts having a linked identity on this platform."
@@ -46472,7 +47414,7 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/InboxPlatform"
+                  "$ref": "#/components/schemas/InboxPlatform_1"
                 },
                 {
                   "description": "Filter broadcasts by platform."
@@ -49796,7 +50738,7 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/InboxPlatform"
+                "$ref": "#/components/schemas/InboxPlatform_1"
               },
               {
                 "description": "Messaging platform this broadcast sends over."
@@ -50046,7 +50988,7 @@
         "additionalProperties": false,
         "description": "One parameter substituted into an approved message template component."
       },
-      "InboxPlatform": {
+      "InboxPlatform_1": {
         "type": "string",
         "enum": [
           "x",
@@ -50854,7 +51796,7 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/InboxPlatform"
+                "$ref": "#/components/schemas/InboxPlatform_1"
               },
               {
                 "description": "Social or messaging platform for this linked identity."
@@ -51166,7 +52108,7 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/InboxPlatform"
+                "$ref": "#/components/schemas/InboxPlatform_1"
               },
               {
                 "description": "Platform for the linked channel identity."
@@ -53288,7 +54230,7 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/InboxPlatform"
+                "$ref": "#/components/schemas/InboxPlatform_1"
               },
               {
                 "description": "The social or messaging platform the conversation lives on."
@@ -53298,7 +54240,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ConversationStatus"
+                "$ref": "#/components/schemas/ConversationStatus_1"
               },
               {
                 "description": "Whether the conversation is `active` or `archived`."
@@ -53459,7 +54401,7 @@
         ],
         "description": "`inbox` for accepted conversations, or `requests` for message requests waiting to be accepted."
       },
-      "ConversationStatus": {
+      "ConversationStatus_1": {
         "type": "string",
         "enum": [
           "active",
@@ -53557,7 +54499,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ConversationStatus"
+                "$ref": "#/components/schemas/ConversationStatus_1"
               },
               {
                 "description": "Target lifecycle status: `active` or `archived`."
@@ -53586,7 +54528,7 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/InboxPlatform"
+                "$ref": "#/components/schemas/InboxPlatform_1"
               },
               {
                 "description": "The social or messaging platform the conversation lives on."
@@ -53596,7 +54538,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ConversationStatus"
+                "$ref": "#/components/schemas/ConversationStatus_1"
               },
               {
                 "description": "Whether the conversation is `active` or `archived`."
@@ -53719,7 +54661,7 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/InboxPlatform"
+                "$ref": "#/components/schemas/InboxPlatform_1"
               },
               {
                 "description": "The social or messaging platform of this account."
@@ -53784,7 +54726,7 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/InboxPlatform"
+                "$ref": "#/components/schemas/InboxPlatform_1"
               },
               {
                 "description": "The social or messaging platform of the affected account."
@@ -63895,6 +64837,843 @@
         ],
         "description": "`off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending."
       },
+      "InboxConversationAnalyticsDetail": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "socialAccountId": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/InboxPlatform_1"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConversationStatus_1"
+          },
+          "inboundCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "outboundCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "totalMessages": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "firstInboundAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstOutboundAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstResponseSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolutionSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "turnCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "averageReplyGapSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastMessageAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversationId",
+          "socialAccountId",
+          "platform",
+          "status",
+          "inboundCount",
+          "outboundCount",
+          "totalMessages",
+          "firstInboundAt",
+          "firstOutboundAt",
+          "firstResponseSeconds",
+          "resolutionSeconds",
+          "turnCount",
+          "averageReplyGapSeconds",
+          "lastMessageAt"
+        ],
+        "additionalProperties": false,
+        "description": "Detailed response, resolution, and turn metrics for a single conversation."
+      },
+      "InboxConversationAnalyticsPage": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxConversationAnalytics"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "period",
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false,
+        "description": "One page of per-conversation inbox performance metrics."
+      },
+      "InboxConversationAnalytics": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "socialAccountId": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/InboxPlatform_1"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConversationStatus_1"
+          },
+          "inboundCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "outboundCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "totalMessages": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "firstInboundAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstOutboundAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstResponseSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolutionSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastMessageAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversationId",
+          "socialAccountId",
+          "platform",
+          "status",
+          "inboundCount",
+          "outboundCount",
+          "totalMessages",
+          "firstInboundAt",
+          "firstOutboundAt",
+          "firstResponseSeconds",
+          "resolutionSeconds",
+          "lastMessageAt"
+        ],
+        "additionalProperties": false,
+        "description": "Non-PII response and message volume metrics for one conversation."
+      },
+      "AnalyticsPeriod": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "UTC calendar day range, both `from` and `to` included."
+      },
+      "ConversationStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "archived"
+        ],
+        "description": "Filter conversations by lifecycle status (`active` or `archived`)."
+      },
+      "InboxPlatform": {
+        "type": "string",
+        "enum": [
+          "x",
+          "linkedin",
+          "bluesky",
+          "mastodon",
+          "threads",
+          "instagram",
+          "facebook",
+          "tiktok",
+          "youtube",
+          "pinterest",
+          "googleBusiness",
+          "discord",
+          "telegram",
+          "slack",
+          "snapchat",
+          "whatsapp"
+        ],
+        "description": "Scope metrics to one inbox platform."
+      },
+      "InboxTopAccountsResponse": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxTopAccountRow"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Connected social accounts ranked by total inbox activity volume."
+      },
+      "InboxTopAccountRow": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/InboxPlatform_1"
+          },
+          "inboundMessages": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "outboundMessages": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reviews": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "mentions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "medianFirstResponseSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "platform",
+          "inboundMessages",
+          "outboundMessages",
+          "comments",
+          "reviews",
+          "mentions",
+          "total",
+          "medianFirstResponseSeconds"
+        ],
+        "additionalProperties": false,
+        "description": "Inbox activity and median response time for one connected social account."
+      },
+      "InboxResponseTimeResponse": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "conversationsAnalyzed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "respondedCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "medianFirstResponseSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "p95FirstResponseSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avgFirstResponseSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolvedCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "medianResolutionSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "p95ResolutionSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avgResolutionSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "period",
+          "conversationsAnalyzed",
+          "respondedCount",
+          "medianFirstResponseSeconds",
+          "p95FirstResponseSeconds",
+          "avgFirstResponseSeconds",
+          "resolvedCount",
+          "medianResolutionSeconds",
+          "p95ResolutionSeconds",
+          "avgResolutionSeconds"
+        ],
+        "additionalProperties": false,
+        "description": "First-response and resolution SLA metrics across workspace conversations."
+      },
+      "InboxSourceBreakdownResponse": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "byKind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxSourceKindRow"
+            }
+          },
+          "byPlatform": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxSourcePlatformRow"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "total",
+          "byKind",
+          "byPlatform"
+        ],
+        "additionalProperties": false,
+        "description": "Inbox volume split by channel kind and platform."
+      },
+      "InboxSourcePlatformRow": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/InboxPlatform_1"
+          },
+          "inboundMessages": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "outboundMessages": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reviews": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "mentions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "platform",
+          "inboundMessages",
+          "outboundMessages",
+          "comments",
+          "reviews",
+          "mentions",
+          "total",
+          "share"
+        ],
+        "additionalProperties": false,
+        "description": "Activity counts and share for one platform across all inbox channels."
+      },
+      "InboxSourceKindRow": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/InboxSourceKind"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "count",
+          "share"
+        ],
+        "additionalProperties": false,
+        "description": "Activity count and share for one inbox channel kind."
+      },
+      "InboxSourceKind": {
+        "type": "string",
+        "enum": [
+          "dm",
+          "comment",
+          "review",
+          "mention"
+        ],
+        "description": "Unified inbox channel category."
+      },
+      "InboxHeatmapResponse": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxHeatmapCell"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "timeZone",
+          "total",
+          "cells"
+        ],
+        "additionalProperties": false,
+        "description": "7 × 24 day-of-week by hour inbox activity heatmap."
+      },
+      "InboxHeatmapCell": {
+        "type": "object",
+        "properties": {
+          "dayOfWeek": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "hour": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "inbound": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "outbound": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reviews": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "mentions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "dayOfWeek",
+          "hour",
+          "count",
+          "inbound",
+          "outbound",
+          "comments",
+          "reviews",
+          "mentions"
+        ],
+        "additionalProperties": false,
+        "description": "One cell of the 7 × 24 day-of-week by hour inbox activity heatmap."
+      },
+      "InboxVolumeResponse": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/InboxVolumeTotals"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxVolumeBucket"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "timeZone",
+          "totals",
+          "days"
+        ],
+        "additionalProperties": false,
+        "description": "Daily inbox volume breakdown across every unified inbox channel."
+      },
+      "InboxVolumeBucket": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "inbound": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "outbound": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reviews": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "mentions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "date",
+          "inbound",
+          "outbound",
+          "comments",
+          "reviews",
+          "mentions",
+          "total"
+        ],
+        "additionalProperties": false,
+        "description": "Daily inbox activity counts across DMs, comments, reviews, and mentions."
+      },
+      "InboxVolumeTotals": {
+        "type": "object",
+        "properties": {
+          "inbound": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "outbound": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reviews": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "mentions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "inbound",
+          "outbound",
+          "comments",
+          "reviews",
+          "mentions",
+          "total"
+        ],
+        "additionalProperties": false,
+        "description": "Total inbox activity counts over the requested date range."
+      },
       "PlatformUnreachableEncoded": {
         "type": "object",
         "properties": {
@@ -64352,25 +66131,6 @@
         ],
         "additionalProperties": false,
         "description": "Live LinkedIn Organization Page aggregate share and page-view analytics."
-      },
-      "AnalyticsPeriod": {
-        "type": "object",
-        "properties": {
-          "from": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-          },
-          "to": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-          }
-        },
-        "required": [
-          "from",
-          "to"
-        ],
-        "additionalProperties": false,
-        "description": "UTC calendar day range, both `from` and `to` included."
       },
       "TikTokDemographics": {
         "type": "object",
@@ -77006,6 +78766,14 @@
       "externalDocs": {
         "description": "Analytics",
         "url": "https://docs.peal.social/guides/engage/analytics#api"
+      }
+    },
+    {
+      "name": "Inbox Analytics",
+      "description": "Support-desk performance analytics over unified inbox activity (DMs, comments, reviews, mentions): daily volume, 7 × 24 activity heatmap, source breakdown, first-response and resolution SLAs, top accounts, and per-conversation metrics. Requires `inbox:read` (and `messages:read` for conversation-level details); reads never consume outbound message quota.",
+      "externalDocs": {
+        "description": "Inbox Analytics API",
+        "url": "https://docs.peal.social/developers"
       }
     },
     {

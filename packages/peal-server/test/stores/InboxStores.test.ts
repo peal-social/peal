@@ -3,6 +3,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { InboxAnalyticsStore } from "peal-domain-inbox/Analytics/InboxAnalyticsStore";
+import { computeResponseTime, computeSourceBreakdown } from "peal-domain-inbox/Analytics/Metrics";
 import { AutomationId } from "peal-domain-inbox/Automation/Automation.id";
 import { MatchIndex } from "peal-domain-inbox/Automation/MatchIndex";
 import { BroadcastId } from "peal-domain-inbox/Broadcast/Broadcast.id";
@@ -45,6 +47,7 @@ type Stores =
   | ContactStore
   | BroadcastStore
   | ConversationStore
+  | InboxAnalyticsStore
   | MailboxIndex
   | MatchIndex
   | ReviewLocations;
@@ -1013,6 +1016,156 @@ for (const [name, stores, available] of implementations) {
               const afterErase = yield* store.page(id.ws, {}, first(10));
               assert.deepStrictEqual(afterErase.entries, []);
               assert.strictEqual(Option.isNone(yield* store.get(id.ws, bcId)), true);
+            }),
+        );
+
+        it.effect(
+          "analytics: aggregates DMs, comments, reviews, and mentions identically on memory and Postgres, with workspace isolation",
+          () =>
+            Effect.gen(function* () {
+              const analytics = yield* InboxAnalyticsStore;
+              const conversations = yield* ConversationStore;
+              const comments = yield* CommentStore;
+              const threads = yield* ThreadIndex;
+              const reviews = yield* ReviewStore;
+              const mentions = yield* MentionStore;
+              const id = ids();
+              const convId = ConversationId.make(`${id.account}/analytics-c1`);
+
+              yield* conversations.write({
+                socialAccountId: id.account,
+                at: at("2026-12-05T10:10:00Z"),
+                since: at("2026-12-05T09:00:00Z"),
+                listedWhole: true,
+                conversations: [
+                  {
+                    conversation: {
+                      conversationId: convId,
+                      workspaceId: id.ws,
+                      socialAccountId: id.account,
+                      platform: "instagram",
+                      platformConversationId: "analytics-c1",
+                      participants: [{ platformId: "ig-u1", handle: "@u1", displayName: "U1" }],
+                      request: false,
+                      revision: "rev-a",
+                    },
+                    complete: true,
+                    deleted: [],
+                    messages: [
+                      {
+                        platformMessageId: "am-1",
+                        fromSocialAccount: false,
+                        senderId: "ig-u1",
+                        text: "Need help",
+                        sentAt: at("2026-12-05T10:00:00Z"),
+                        files: 0,
+                      },
+                      {
+                        platformMessageId: "am-2",
+                        fromSocialAccount: true,
+                        senderId: "acct",
+                        text: "Happy to help",
+                        sentAt: at("2026-12-05T10:02:00Z"),
+                        files: 0,
+                      },
+                    ],
+                  },
+                ],
+              });
+              yield* conversations.setStatus(convId, "archived");
+
+              yield* threads.follow({
+                threadId: id.thread,
+                workspaceId: id.ws,
+                socialAccountId: id.account,
+                platform: "instagram",
+                postId: PostId.make(`post-${unique()}`),
+                platformPostId: "ig-post-1",
+                publishedAt: at("2026-12-05T09:00:00Z"),
+                nextReadAt: at("2026-12-05T11:00:00Z"),
+              });
+              yield* comments.write({
+                threadId: id.thread,
+                at: at("2026-12-05T10:05:00Z"),
+                complete: true,
+                comments: [commentOf(id, "an-c1", { writtenAt: at("2026-12-05T10:05:00Z") })],
+              });
+
+              yield* reviews.write({
+                socialAccountId: id.account,
+                at: at("2026-12-05T10:06:00Z"),
+                complete: true,
+                reviews: [
+                  {
+                    reviewId: ReviewId.make(`${id.account}/rev-an-1`),
+                    workspaceId: id.ws,
+                    socialAccountId: id.account,
+                    platform: "facebook",
+                    platformReviewId: "rev-an-1",
+                    reviewer: "Reviewer",
+                    stars: null,
+                    recommendationType: "positive",
+                    text: "Recommended!",
+                    photos: 0,
+                    updatedAt: at("2026-12-05T10:06:00Z"),
+                    locationReply: null,
+                  },
+                ],
+              });
+
+              yield* mentions.upsert([
+                {
+                  mentionId: MentionId.make(`${id.account}/men-an-1`),
+                  workspaceId: id.ws,
+                  socialAccountId: id.account,
+                  platform: "instagram",
+                  platformMentionId: "men-an-1",
+                  kind: "comment",
+                  mediaId: "m-1",
+                  commentId: "c-1",
+                  author: null,
+                  text: "@brand hello",
+                  permalink: null,
+                  mentionedAt: at("2026-12-05T10:07:00Z"),
+                  receivedAt: at("2026-12-05T10:07:00Z"),
+                  repliedAt: null,
+                  lastReplyId: null,
+                },
+              ]);
+
+              const events = yield* analytics.events(id.ws, {
+                fromUtc: at("2026-12-05T00:00:00Z"),
+                toUtcExclusive: at("2026-12-06T00:00:00Z"),
+              });
+              const breakdown = computeSourceBreakdown(events);
+              assert.strictEqual(breakdown.total, 5);
+              assert.deepStrictEqual(
+                breakdown.byKind.map((k) => [k.kind, k.count]),
+                [
+                  ["dm", 2],
+                  ["comment", 1],
+                  ["review", 1],
+                  ["mention", 1],
+                ],
+              );
+
+              const convList = yield* analytics.conversations(id.ws, {
+                fromUtc: at("2026-12-05T00:00:00Z"),
+                toUtcExclusive: at("2026-12-06T00:00:00Z"),
+                status: "archived",
+              });
+              assert.strictEqual(convList.length, 1);
+              const rt = computeResponseTime(convList);
+              assert.strictEqual(rt.medianFirstResponseSeconds, 120);
+              assert.strictEqual(rt.medianResolutionSeconds, 120);
+
+              const single = Option.getOrThrow(yield* analytics.conversation(id.ws, convId));
+              assert.strictEqual(single.messages.length, 2);
+              const otherWorkspaceView = yield* analytics.conversation(
+                WorkspaceId.make(`ws-other-${unique()}`),
+                convId,
+              );
+              assert.strictEqual(Option.isNone(otherWorkspaceView), true);
             }),
         );
       });

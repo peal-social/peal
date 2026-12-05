@@ -1,4 +1,5 @@
 import * as Layer from "effect/Layer";
+import { memoryInboxAnalyticsStore } from "./Analytics/InboxAnalyticsStore.ts";
 import {
   type MatchRow,
   memoryMatchIndexOf,
@@ -53,6 +54,13 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
   const contactStore = memoryContactStore(contactRows);
   const broadcastStore = memoryBroadcastStore(broadcastRows);
   const conversationStore = memoryConversationStore();
+  const analyticsStore = memoryInboxAnalyticsStore({
+    conversations: conversationStore.rows,
+    comments: comments.facts,
+    threads,
+    reviews: reviewRows.reviews,
+    mentions: mentionRows,
+  });
   const stores = Layer.mergeAll(
     commentStore.layer,
     reviewStore.layer,
@@ -60,6 +68,7 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
     contactStore.layer,
     broadcastStore.layer,
     conversationStore.layer,
+    analyticsStore,
     memoryThreadIndexOf(threads, comments),
     memoryMailboxIndexOf(mailboxes),
     memoryMatchIndexOf(matches, misses, messageTriggers),

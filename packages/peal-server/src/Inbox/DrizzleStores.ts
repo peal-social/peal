@@ -21,6 +21,12 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
 import {
+  type ConversationAnalyticsRecord,
+  type InboxActivityEvent,
+  InboxAnalyticsStore,
+  type MessageTiming,
+} from "peal-domain-inbox/Analytics/InboxAnalyticsStore";
+import {
   computeMatchStatus,
   type DeliveryStatus,
   type ExecutionStatus,
@@ -2798,6 +2804,281 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
     }),
   );
 
+/** Read-only inbox performance analytics over Postgres (`inbox.*` tables). */
+const DrizzleInboxAnalyticsStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    InboxAnalyticsStore,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      const loadMessagesByConversations = Effect.fn(function* (
+        conversationIds: ReadonlyArray<string>,
+      ) {
+        const grouped = new Map<string, Array<MessageTiming>>();
+        if (conversationIds.length === 0) return grouped;
+        const rows = yield* run(
+          db
+            .select({
+              conversationId: messages.conversationId,
+              fromSocialAccount: messages.fromSocialAccount,
+              sentAt: messages.sentAt,
+            })
+            .from(messages)
+            .where(inArray(messages.conversationId, [...conversationIds]))
+            .orderBy(messages.sentAt),
+        );
+        for (const row of rows) {
+          let list = grouped.get(row.conversationId);
+          if (list === undefined) {
+            list = [];
+            grouped.set(row.conversationId, list);
+          }
+          list.push({ fromSocialAccount: row.fromSocialAccount, sentAt: utcOf(row.sentAt) });
+        }
+        return grouped;
+      });
+
+      return {
+        events: (workspaceId, filter) =>
+          Effect.gen(function* () {
+            const fromDate = dateOf(filter.fromUtc);
+            const toDate = dateOf(filter.toUtcExclusive);
+
+            const [dmRows, commentRows, reviewRows, mentionRows] = yield* Effect.all([
+              run(
+                db
+                  .select({
+                    socialAccountId: conversations.socialAccountId,
+                    platform: conversations.platform,
+                    fromSocialAccount: messages.fromSocialAccount,
+                    sentAt: messages.sentAt,
+                  })
+                  .from(messages)
+                  .innerJoin(
+                    conversations,
+                    eq(messages.conversationId, conversations.conversationId),
+                  )
+                  .where(
+                    and(
+                      eq(conversations.workspaceId, workspaceId),
+                      gte(messages.sentAt, fromDate),
+                      lt(messages.sentAt, toDate),
+                      filter.socialAccountId === undefined
+                        ? undefined
+                        : eq(conversations.socialAccountId, filter.socialAccountId),
+                      filter.platform === undefined
+                        ? undefined
+                        : eq(conversations.platform, filter.platform),
+                    ),
+                  ),
+              ),
+              run(
+                db
+                  .select({
+                    socialAccountId: comments.socialAccountId,
+                    platform: threads.platform,
+                    writtenAt: comments.writtenAt,
+                  })
+                  .from(comments)
+                  .leftJoin(threads, eq(comments.threadId, threads.threadId))
+                  .where(
+                    and(
+                      eq(comments.workspaceId, workspaceId),
+                      eq(comments.shown, true),
+                      gte(comments.writtenAt, fromDate),
+                      lt(comments.writtenAt, toDate),
+                      filter.socialAccountId === undefined
+                        ? undefined
+                        : eq(comments.socialAccountId, filter.socialAccountId),
+                      filter.platform === undefined
+                        ? undefined
+                        : eq(threads.platform, filter.platform),
+                    ),
+                  ),
+              ),
+              run(
+                db
+                  .select({
+                    socialAccountId: reviews.socialAccountId,
+                    platform: reviews.platform,
+                    updatedAt: reviews.updatedAt,
+                  })
+                  .from(reviews)
+                  .where(
+                    and(
+                      eq(reviews.workspaceId, workspaceId),
+                      gte(reviews.updatedAt, fromDate),
+                      lt(reviews.updatedAt, toDate),
+                      filter.socialAccountId === undefined
+                        ? undefined
+                        : eq(reviews.socialAccountId, filter.socialAccountId),
+                      filter.platform === undefined
+                        ? undefined
+                        : eq(reviews.platform, filter.platform),
+                    ),
+                  ),
+              ),
+              run(
+                db
+                  .select({
+                    socialAccountId: mentions.socialAccountId,
+                    platform: mentions.platform,
+                    mentionedAt: mentions.mentionedAt,
+                  })
+                  .from(mentions)
+                  .where(
+                    and(
+                      eq(mentions.workspaceId, workspaceId),
+                      gte(mentions.mentionedAt, fromDate),
+                      lt(mentions.mentionedAt, toDate),
+                      filter.socialAccountId === undefined
+                        ? undefined
+                        : eq(mentions.socialAccountId, filter.socialAccountId),
+                      filter.platform === undefined
+                        ? undefined
+                        : eq(mentions.platform, filter.platform),
+                    ),
+                  ),
+              ),
+            ]);
+
+            const out: Array<InboxActivityEvent> = [];
+            for (const r of dmRows) {
+              out.push({
+                kind: r.fromSocialAccount ? "dm_outbound" : "dm_inbound",
+                socialAccountId: r.socialAccountId as SocialAccountId,
+                platform: r.platform as Platform,
+                at: utcOf(r.sentAt),
+              });
+            }
+            for (const r of commentRows) {
+              const platform = (r.platform ?? "facebook") as Platform;
+              if (filter.platform !== undefined && platform !== filter.platform) continue;
+              out.push({
+                kind: "comment",
+                socialAccountId: r.socialAccountId as SocialAccountId,
+                platform,
+                at: utcOf(r.writtenAt),
+              });
+            }
+            for (const r of reviewRows) {
+              out.push({
+                kind: "review",
+                socialAccountId: r.socialAccountId as SocialAccountId,
+                platform: r.platform as Platform,
+                at: utcOf(r.updatedAt),
+              });
+            }
+            for (const r of mentionRows) {
+              out.push({
+                kind: "mention",
+                socialAccountId: r.socialAccountId as SocialAccountId,
+                platform: r.platform as Platform,
+                at: utcOf(r.mentionedAt),
+              });
+            }
+            return out;
+          }),
+
+        conversations: (workspaceId, filter) =>
+          Effect.gen(function* () {
+            const convRows = yield* run(
+              db
+                .select({
+                  conversationId: conversations.conversationId,
+                  workspaceId: conversations.workspaceId,
+                  socialAccountId: conversations.socialAccountId,
+                  platform: conversations.platform,
+                  status: conversations.status,
+                  lastMessageAt: conversations.lastMessageAt,
+                })
+                .from(conversations)
+                .where(
+                  and(
+                    eq(conversations.workspaceId, workspaceId),
+                    filter.socialAccountId === undefined
+                      ? undefined
+                      : eq(conversations.socialAccountId, filter.socialAccountId),
+                    filter.platform === undefined
+                      ? undefined
+                      : eq(conversations.platform, filter.platform),
+                    filter.status === undefined
+                      ? undefined
+                      : eq(conversations.status, filter.status),
+                  ),
+                )
+                .orderBy(desc(conversations.lastMessageAt), desc(conversations.conversationId)),
+            );
+            if (convRows.length === 0) return [] as ReadonlyArray<ConversationAnalyticsRecord>;
+            const grouped = yield* loadMessagesByConversations(
+              convRows.map((c) => c.conversationId),
+            );
+            const fromMs = DateTime.toEpochMillis(filter.fromUtc);
+            const toMs = DateTime.toEpochMillis(filter.toUtcExclusive);
+            const out: Array<ConversationAnalyticsRecord> = [];
+            for (const c of convRows) {
+              const msgs = grouped.get(c.conversationId) ?? [];
+              const lastMs = c.lastMessageAt.getTime();
+              const hasActivity =
+                (lastMs >= fromMs && lastMs < toMs) ||
+                msgs.some((m) => {
+                  const t = DateTime.toEpochMillis(m.sentAt);
+                  return t >= fromMs && t < toMs;
+                });
+              if (!hasActivity) continue;
+              out.push({
+                conversationId: ConversationId.make(c.conversationId),
+                workspaceId: WorkspaceId.make(c.workspaceId),
+                socialAccountId: c.socialAccountId as SocialAccountId,
+                platform: c.platform as Platform,
+                status: (c.status === "archived"
+                  ? "archived"
+                  : "active") as ConversationAnalyticsRecord["status"],
+                lastMessageAt: utcOf(c.lastMessageAt),
+                messages: msgs,
+              });
+            }
+            return out;
+          }),
+
+        conversation: (workspaceId, conversationId) =>
+          Effect.gen(function* () {
+            const [c] = yield* run(
+              db
+                .select({
+                  conversationId: conversations.conversationId,
+                  workspaceId: conversations.workspaceId,
+                  socialAccountId: conversations.socialAccountId,
+                  platform: conversations.platform,
+                  status: conversations.status,
+                  lastMessageAt: conversations.lastMessageAt,
+                })
+                .from(conversations)
+                .where(
+                  and(
+                    eq(conversations.workspaceId, workspaceId),
+                    eq(conversations.conversationId, conversationId),
+                  ),
+                )
+                .limit(1),
+            );
+            if (c === undefined) return Option.none();
+            const grouped = yield* loadMessagesByConversations([c.conversationId]);
+            return Option.some({
+              conversationId: ConversationId.make(c.conversationId),
+              workspaceId: WorkspaceId.make(c.workspaceId),
+              socialAccountId: c.socialAccountId as SocialAccountId,
+              platform: c.platform as Platform,
+              status: (c.status === "archived"
+                ? "archived"
+                : "active") as ConversationAnalyticsRecord["status"],
+              lastMessageAt: utcOf(c.lastMessageAt),
+              messages: grouped.get(c.conversationId) ?? [],
+            });
+          }),
+      };
+    }),
+  );
+
 /** Every store of the inbox on Postgres, once the migrations ran (the caller provides `migrate`, as `DrizzleStores` does). */
 export const DrizzleInboxStores = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.mergeAll(
@@ -2808,6 +3089,7 @@ export const DrizzleInboxStores = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     DrizzleContactStore(url),
     DrizzleBroadcastStore(url),
     DrizzleConversationStore(url),
+    DrizzleInboxAnalyticsStore(url),
     DrizzleMailboxIndex(url),
     DrizzleMatchIndex(url),
     DrizzleReviewLocations(url),

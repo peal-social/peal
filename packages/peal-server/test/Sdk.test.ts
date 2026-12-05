@@ -34,6 +34,7 @@ import {
   feedsPreview,
   feedsResume,
   feedsUpdate,
+  inboxAnalyticsVolume,
   labelsList,
   lookupsCreatePinterestBoard,
   lookupsCreateYouTubePlaylist,
@@ -771,6 +772,10 @@ describe("the TypeScript SDK", () => {
         const broadcastsRes = yield* Effect.promise(() => broadcastsList({ client }));
         assert.strictEqual(broadcastsRes.response?.status, 200);
         assert.deepStrictEqual(broadcastsRes.data?.items, []);
+
+        const inboxAnalyticsRes = yield* Effect.promise(() => inboxAnalyticsVolume({ client }));
+        assert.strictEqual(inboxAnalyticsRes.response?.status, 200);
+        assert.strictEqual(inboxAnalyticsRes.data?.totals.total, 0);
       }).pipe(Effect.provide(served())),
     60_000,
   );

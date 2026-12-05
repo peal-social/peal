@@ -263,7 +263,7 @@ export type BroadcastNotFoundEncoded = {
 export type Broadcast = {
     id: string;
     socialAccountId: string;
-    platform: InboxPlatform & unknown;
+    platform: InboxPlatform1 & unknown;
     name: string;
     text: string;
     template?: MessageTemplate | null;
@@ -328,7 +328,7 @@ export type MessageTemplateParameter = {
 /**
  * A social or business messaging platform supported by the inbox API.
  */
-export type InboxPlatform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat' | 'whatsapp';
+export type InboxPlatform1 = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat' | 'whatsapp';
 export type BroadcastNotSendableEncoded = {
     _tag: 'BroadcastNotSendable';
     code?: string;
@@ -531,7 +531,7 @@ export type CustomFieldValue = string | number | 'Infinity' | '-Infinity' | 'NaN
  * One cross-channel platform identity linked to a contact.
  */
 export type ContactChannel = {
-    platform: InboxPlatform & unknown;
+    platform: InboxPlatform1 & unknown;
     platformUserId: string;
     socialAccountId: string | null;
     handle: string;
@@ -608,7 +608,7 @@ export type CreateContactBody = {
  * A channel identity to attach when creating a contact.
  */
 export type ContactChannelInput = {
-    platform: InboxPlatform & unknown;
+    platform: InboxPlatform1 & unknown;
     platformUserId: string;
     socialAccountId?: string | null;
     handle?: string;
@@ -1159,8 +1159,8 @@ export type Conversation = {
     id: string;
     platformConversationId: string;
     socialAccountId: string;
-    platform: InboxPlatform & unknown;
-    status: ConversationStatus & unknown;
+    platform: InboxPlatform1 & unknown;
+    status: ConversationStatus1 & unknown;
     folder: ConversationFolder & unknown;
     request: boolean;
     participants: Array<ConversationParticipant>;
@@ -1197,7 +1197,7 @@ export type ConversationFolder = 'inbox' | 'requests';
 /**
  * Lifecycle status of a direct conversation: `active` or `archived`.
  */
-export type ConversationStatus = 'active' | 'archived';
+export type ConversationStatus1 = 'active' | 'archived';
 /**
  * Result of a Meta Handover Protocol pass/take thread control action.
  */
@@ -1234,7 +1234,7 @@ export type TypingIndicatorRequest = {
  * Request body for archiving or reopening a direct conversation.
  */
 export type UpdateConversationRequest = {
-    status: ConversationStatus & unknown;
+    status: ConversationStatus1 & unknown;
 };
 /**
  * A direct conversation with its reply window and Peal outgoing delivery statuses.
@@ -1243,8 +1243,8 @@ export type ConversationDetails = {
     id: string;
     platformConversationId: string;
     socialAccountId: string;
-    platform: InboxPlatform & unknown;
-    status: ConversationStatus & unknown;
+    platform: InboxPlatform1 & unknown;
+    status: ConversationStatus1 & unknown;
     folder: ConversationFolder & unknown;
     request: boolean;
     participants: Array<ConversationParticipant>;
@@ -1268,7 +1268,7 @@ export type UnreadCount = {
  */
 export type UnreadCountByAccount = {
     socialAccountId: string;
-    platform: InboxPlatform & unknown;
+    platform: InboxPlatform1 & unknown;
     count: number;
 };
 /**
@@ -1284,7 +1284,7 @@ export type ConversationPage = {
  */
 export type MessageAccountPartialFailure = {
     socialAccountId: string;
-    platform: InboxPlatform & unknown;
+    platform: InboxPlatform1 & unknown;
     /**
      * Why the account could not be refreshed: `reconnectNeeded` or `disabled`.
      */
@@ -3928,6 +3928,189 @@ export type AdNetworkCapabilities = {
  * `off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending.
  */
 export type AdNetworkMode = 'off' | 'read' | 'spend';
+/**
+ * Detailed response, resolution, and turn metrics for a single conversation.
+ */
+export type InboxConversationAnalyticsDetail = {
+    conversationId: string;
+    socialAccountId: string;
+    platform: InboxPlatform1;
+    status: ConversationStatus1;
+    inboundCount: number;
+    outboundCount: number;
+    totalMessages: number;
+    firstInboundAt: string | null;
+    firstOutboundAt: string | null;
+    firstResponseSeconds: number | null;
+    resolutionSeconds: number | null;
+    turnCount: number;
+    averageReplyGapSeconds: number | null;
+    lastMessageAt: string;
+};
+/**
+ * One page of per-conversation inbox performance metrics.
+ */
+export type InboxConversationAnalyticsPage = {
+    period: AnalyticsPeriod;
+    items: Array<InboxConversationAnalytics>;
+    nextCursor: string | null;
+};
+/**
+ * Non-PII response and message volume metrics for one conversation.
+ */
+export type InboxConversationAnalytics = {
+    conversationId: string;
+    socialAccountId: string;
+    platform: InboxPlatform1;
+    status: ConversationStatus1;
+    inboundCount: number;
+    outboundCount: number;
+    totalMessages: number;
+    firstInboundAt: string | null;
+    firstOutboundAt: string | null;
+    firstResponseSeconds: number | null;
+    resolutionSeconds: number | null;
+    lastMessageAt: string;
+};
+/**
+ * UTC calendar day range, both `from` and `to` included.
+ */
+export type AnalyticsPeriod = {
+    from: string;
+    to: string;
+};
+/**
+ * Filter conversations by lifecycle status (`active` or `archived`).
+ */
+export type ConversationStatus = 'active' | 'archived';
+/**
+ * Scope metrics to one inbox platform.
+ */
+export type InboxPlatform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat' | 'whatsapp';
+/**
+ * Connected social accounts ranked by total inbox activity volume.
+ */
+export type InboxTopAccountsResponse = {
+    period: AnalyticsPeriod;
+    items: Array<InboxTopAccountRow>;
+};
+/**
+ * Inbox activity and median response time for one connected social account.
+ */
+export type InboxTopAccountRow = {
+    socialAccountId: string;
+    platform: InboxPlatform1;
+    inboundMessages: number;
+    outboundMessages: number;
+    comments: number;
+    reviews: number;
+    mentions: number;
+    total: number;
+    medianFirstResponseSeconds: number | null;
+};
+/**
+ * First-response and resolution SLA metrics across workspace conversations.
+ */
+export type InboxResponseTimeResponse = {
+    period: AnalyticsPeriod;
+    conversationsAnalyzed: number;
+    respondedCount: number;
+    medianFirstResponseSeconds: number | null;
+    p95FirstResponseSeconds: number | null;
+    avgFirstResponseSeconds: number | null;
+    resolvedCount: number;
+    medianResolutionSeconds: number | null;
+    p95ResolutionSeconds: number | null;
+    avgResolutionSeconds: number | null;
+};
+/**
+ * Inbox volume split by channel kind and platform.
+ */
+export type InboxSourceBreakdownResponse = {
+    period: AnalyticsPeriod;
+    total: number;
+    byKind: Array<InboxSourceKindRow>;
+    byPlatform: Array<InboxSourcePlatformRow>;
+};
+/**
+ * Activity counts and share for one platform across all inbox channels.
+ */
+export type InboxSourcePlatformRow = {
+    platform: InboxPlatform1;
+    inboundMessages: number;
+    outboundMessages: number;
+    comments: number;
+    reviews: number;
+    mentions: number;
+    total: number;
+    share: number | 'Infinity' | '-Infinity' | 'NaN';
+};
+/**
+ * Activity count and share for one inbox channel kind.
+ */
+export type InboxSourceKindRow = {
+    kind: InboxSourceKind;
+    count: number;
+    share: number | 'Infinity' | '-Infinity' | 'NaN';
+};
+/**
+ * Unified inbox channel category.
+ */
+export type InboxSourceKind = 'dm' | 'comment' | 'review' | 'mention';
+/**
+ * 7 × 24 day-of-week by hour inbox activity heatmap.
+ */
+export type InboxHeatmapResponse = {
+    period: AnalyticsPeriod;
+    timeZone: string;
+    total: number;
+    cells: Array<InboxHeatmapCell>;
+};
+/**
+ * One cell of the 7 × 24 day-of-week by hour inbox activity heatmap.
+ */
+export type InboxHeatmapCell = {
+    dayOfWeek: number;
+    hour: number;
+    count: number;
+    inbound: number;
+    outbound: number;
+    comments: number;
+    reviews: number;
+    mentions: number;
+};
+/**
+ * Daily inbox volume breakdown across every unified inbox channel.
+ */
+export type InboxVolumeResponse = {
+    period: AnalyticsPeriod;
+    timeZone: string;
+    totals: InboxVolumeTotals;
+    days: Array<InboxVolumeBucket>;
+};
+/**
+ * Daily inbox activity counts across DMs, comments, reviews, and mentions.
+ */
+export type InboxVolumeBucket = {
+    date: string;
+    inbound: number;
+    outbound: number;
+    comments: number;
+    reviews: number;
+    mentions: number;
+    total: number;
+};
+/**
+ * Total inbox activity counts over the requested date range.
+ */
+export type InboxVolumeTotals = {
+    inbound: number;
+    outbound: number;
+    comments: number;
+    reviews: number;
+    mentions: number;
+    total: number;
+};
 export type PlatformUnreachableEncoded = {
     _tag: 'PlatformUnreachable';
     code?: string;
@@ -4093,13 +4276,6 @@ export type LinkedInOrganizationInsights = {
      * Total unique Organization Page views over the range, or null when unavailable.
      */
     uniquePageViews: number | null;
-};
-/**
- * UTC calendar day range, both `from` and `to` included.
- */
-export type AnalyticsPeriod = {
-    from: string;
-    to: string;
 };
 /**
  * Live TikTok Business Account follower demographics (gender, country, age).
@@ -14944,6 +15120,400 @@ export type AnalyticsLinkedinPostReactionsResponses = {
     200: LinkedInPostReactions;
 };
 export type AnalyticsLinkedinPostReactionsResponse = AnalyticsLinkedinPostReactionsResponses[keyof AnalyticsLinkedinPostReactionsResponses];
+export type InboxAnalyticsVolumeData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`.
+         */
+        from?: string;
+        /**
+         * Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC.
+         */
+        to?: string;
+        /**
+         * Scope metrics to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: InboxPlatform;
+        /**
+         * IANA time zone for bucketing days and hours (for example `America/New_York` or `Europe/Paris`). Defaults to `UTC`.
+         */
+        timeZone?: string;
+    };
+    url: '/api/v1/analytics/inbox/volume';
+};
+export type InboxAnalyticsVolumeErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type InboxAnalyticsVolumeError = InboxAnalyticsVolumeErrors[keyof InboxAnalyticsVolumeErrors];
+export type InboxAnalyticsVolumeResponses = {
+    /**
+     * Daily inbox volume breakdown across every unified inbox channel.
+     */
+    200: InboxVolumeResponse;
+};
+export type InboxAnalyticsVolumeResponse = InboxAnalyticsVolumeResponses[keyof InboxAnalyticsVolumeResponses];
+export type InboxAnalyticsHeatmapData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`.
+         */
+        from?: string;
+        /**
+         * Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC.
+         */
+        to?: string;
+        /**
+         * Scope metrics to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: InboxPlatform;
+        /**
+         * IANA time zone for bucketing days and hours (for example `America/New_York` or `Europe/Paris`). Defaults to `UTC`.
+         */
+        timeZone?: string;
+    };
+    url: '/api/v1/analytics/inbox/heatmap';
+};
+export type InboxAnalyticsHeatmapErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type InboxAnalyticsHeatmapError = InboxAnalyticsHeatmapErrors[keyof InboxAnalyticsHeatmapErrors];
+export type InboxAnalyticsHeatmapResponses = {
+    /**
+     * 7 × 24 day-of-week by hour inbox activity heatmap.
+     */
+    200: InboxHeatmapResponse;
+};
+export type InboxAnalyticsHeatmapResponse = InboxAnalyticsHeatmapResponses[keyof InboxAnalyticsHeatmapResponses];
+export type InboxAnalyticsSourceBreakdownData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`.
+         */
+        from?: string;
+        /**
+         * Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC.
+         */
+        to?: string;
+        /**
+         * Scope metrics to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: InboxPlatform;
+    };
+    url: '/api/v1/analytics/inbox/source-breakdown';
+};
+export type InboxAnalyticsSourceBreakdownErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type InboxAnalyticsSourceBreakdownError = InboxAnalyticsSourceBreakdownErrors[keyof InboxAnalyticsSourceBreakdownErrors];
+export type InboxAnalyticsSourceBreakdownResponses = {
+    /**
+     * Inbox volume split by channel kind and platform.
+     */
+    200: InboxSourceBreakdownResponse;
+};
+export type InboxAnalyticsSourceBreakdownResponse = InboxAnalyticsSourceBreakdownResponses[keyof InboxAnalyticsSourceBreakdownResponses];
+export type InboxAnalyticsResponseTimeData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`.
+         */
+        from?: string;
+        /**
+         * Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC.
+         */
+        to?: string;
+        /**
+         * Scope metrics to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: InboxPlatform;
+    };
+    url: '/api/v1/analytics/inbox/response-time';
+};
+export type InboxAnalyticsResponseTimeErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type InboxAnalyticsResponseTimeError = InboxAnalyticsResponseTimeErrors[keyof InboxAnalyticsResponseTimeErrors];
+export type InboxAnalyticsResponseTimeResponses = {
+    /**
+     * First-response and resolution SLA metrics across workspace conversations.
+     */
+    200: InboxResponseTimeResponse;
+};
+export type InboxAnalyticsResponseTimeResponse = InboxAnalyticsResponseTimeResponses[keyof InboxAnalyticsResponseTimeResponses];
+export type InboxAnalyticsTopAccountsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`.
+         */
+        from?: string;
+        /**
+         * Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC.
+         */
+        to?: string;
+        platform?: InboxPlatform;
+        limit?: string;
+    };
+    url: '/api/v1/analytics/inbox/top-accounts';
+};
+export type InboxAnalyticsTopAccountsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type InboxAnalyticsTopAccountsError = InboxAnalyticsTopAccountsErrors[keyof InboxAnalyticsTopAccountsErrors];
+export type InboxAnalyticsTopAccountsResponses = {
+    /**
+     * Connected social accounts ranked by total inbox activity volume.
+     */
+    200: InboxTopAccountsResponse;
+};
+export type InboxAnalyticsTopAccountsResponse = InboxAnalyticsTopAccountsResponses[keyof InboxAnalyticsTopAccountsResponses];
+export type InboxAnalyticsConversationsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * First UTC calendar day included (`YYYY-MM-DD`). Defaults to 29 days before `to`.
+         */
+        from?: string;
+        /**
+         * Last UTC calendar day included (`YYYY-MM-DD`). Defaults to today in UTC.
+         */
+        to?: string;
+        /**
+         * Scope metrics to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: InboxPlatform;
+        status?: ConversationStatus;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/analytics/inbox/conversations';
+};
+export type InboxAnalyticsConversationsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type InboxAnalyticsConversationsError = InboxAnalyticsConversationsErrors[keyof InboxAnalyticsConversationsErrors];
+export type InboxAnalyticsConversationsResponses = {
+    /**
+     * One page of per-conversation inbox performance metrics.
+     */
+    200: InboxConversationAnalyticsPage;
+};
+export type InboxAnalyticsConversationsResponse = InboxAnalyticsConversationsResponses[keyof InboxAnalyticsConversationsResponses];
+export type InboxAnalyticsConversationData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Public conversation identifier (`conv_...`).
+         */
+        conversationId: string;
+    };
+    query?: never;
+    url: '/api/v1/analytics/inbox/conversations/{conversationId}';
+};
+export type InboxAnalyticsConversationErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ConversationNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type InboxAnalyticsConversationError = InboxAnalyticsConversationErrors[keyof InboxAnalyticsConversationErrors];
+export type InboxAnalyticsConversationResponses = {
+    /**
+     * Detailed response, resolution, and turn metrics for a single conversation.
+     */
+    200: InboxConversationAnalyticsDetail;
+};
+export type InboxAnalyticsConversationResponse = InboxAnalyticsConversationResponses[keyof InboxAnalyticsConversationResponses];
 export type AdsListNetworksData = {
     body?: never;
     headers?: {
@@ -22970,8 +23540,8 @@ export type MessagesListData = {
          * Filter conversations to one connected social account.
          */
         socialAccountId?: string;
-        platform?: InboxPlatform & unknown;
-        status?: ConversationStatus & unknown;
+        platform?: InboxPlatform1 & unknown;
+        status?: ConversationStatus1 & unknown;
         /**
          * Filter to unread (`true`) or read (`false`) conversations.
          */
@@ -23088,8 +23658,8 @@ export type MessagesSearchData = {
          * Filter conversations to one connected social account.
          */
         socialAccountId?: string;
-        platform?: InboxPlatform & unknown;
-        status?: ConversationStatus & unknown;
+        platform?: InboxPlatform1 & unknown;
+        status?: ConversationStatus1 & unknown;
         /**
          * Filter to unread (`true`) or read (`false`) conversations.
          */
@@ -23151,7 +23721,7 @@ export type MessagesUnreadCountData = {
          * Filter unread counts to one connected social account.
          */
         socialAccountId?: string;
-        platform?: InboxPlatform & unknown;
+        platform?: InboxPlatform1 & unknown;
     };
     url: '/api/v1/inbox/unread-count';
 };
@@ -24808,7 +25378,7 @@ export type ContactsListData = {
         search?: string;
         tag?: string;
         tags?: string;
-        platform?: InboxPlatform & unknown;
+        platform?: InboxPlatform1 & unknown;
         isSubscribed?: 'true' | 'false';
     };
     url: '/api/v1/contacts';
@@ -25497,7 +26067,7 @@ export type BroadcastsListData = {
         limit?: string;
         status?: BroadcastStatus & unknown;
         socialAccountId?: string;
-        platform?: InboxPlatform & unknown;
+        platform?: InboxPlatform1 & unknown;
     };
     url: '/api/v1/broadcasts';
 };
