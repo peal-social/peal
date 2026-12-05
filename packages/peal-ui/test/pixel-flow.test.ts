@@ -1,14 +1,7 @@
 // The page's pixel art keeps the icon readable while its field flows:
 // strokes stay lit, empty space stays empty, and the decode ends settled.
 import { describe, expect, it } from "vitest";
-
-import {
-  decodeAt,
-  flowAt,
-  flowLevels,
-  haloOf,
-  levelAt,
-} from "../src/lib/pixel-flow.ts";
+import { decodeAt, flowAt, flowLevels, haloOf, levelAt } from "../src/lib/pixel-flow.ts";
 
 const dithers = [0.03, 0.25, 0.5, 0.75, 0.97];
 
@@ -51,9 +44,7 @@ describe("the page's pixel art", () => {
 
   it("keeps the field between -1 and 1", () => {
     for (let step = 0; step < 200; step += 1) {
-      expect(
-        Math.abs(flowAt(step % 17, step % 11, step / 7))
-      ).toBeLessThanOrEqual(1);
+      expect(Math.abs(flowAt(step % 17, step % 11, step / 7))).toBeLessThanOrEqual(1);
     }
   });
 

@@ -6,7 +6,7 @@ export type Rgb = readonly [red: number, green: number, blue: number];
 /** A `#rrggbb` colour. */
 export const rgbOf = (hex: string): Rgb => {
   const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) =>
-    Number.parseInt(hex.slice(start, start + 2), 16)
+    Number.parseInt(hex.slice(start, start + 2), 16),
   );
 
   return [red, green, blue];
@@ -18,8 +18,7 @@ const colourOf = (tone: string, tokens: string) => {
     return tone;
   }
 
-  const value = new RegExp(`${tone}: (?<value>#[0-9a-f]{6});`, "u").exec(tokens)
-    ?.groups?.["value"];
+  const value = new RegExp(`${tone}: (?<value>#[0-9a-f]{6});`, "u").exec(tokens)?.groups?.["value"];
 
   if (value === undefined) {
     throw new Error(`tokens.css gives ${tone} no colour.`);
@@ -32,9 +31,7 @@ const colourOf = (tone: string, tokens: string) => {
 // one, so a tone's index is one more than its place here.
 const tones = [
   ...new Set<string>(
-    Object.values(layouts).flatMap((glows) =>
-      glows.flatMap((glow) => [...glow.tones])
-    )
+    Object.values(layouts).flatMap((glows) => glows.flatMap((glow) => [...glow.tones])),
   ),
 ];
 

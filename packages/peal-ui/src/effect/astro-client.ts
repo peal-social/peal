@@ -2,7 +2,6 @@ import { Effect, Layer } from "effect";
 import type { Component, View } from "effect/ui";
 import type { BrowserHost } from "effect/ui/html";
 import { HtmlHydrate } from "effect/ui/html";
-
 import type { IslandHydrator } from "./astro-boot";
 
 type AnyHtmlComponent<
@@ -12,8 +11,7 @@ type AnyHtmlComponent<
   Msg,
   Events,
   V extends View.Elements,
-> = Component.Members<Name, Props, Model, Msg, Events, never, V, unknown> &
-  BrowserHost.HtmlRoot<V>;
+> = Component.Members<Name, Props, Model, Msg, Events, never, V, unknown> & BrowserHost.HtmlRoot<V>;
 
 /**
  * Wraps an `effect/ui/html` component into a typed client hydrator so
@@ -22,7 +20,7 @@ type AnyHtmlComponent<
  */
 export const makeIslandHydrator =
   <Name extends string, Props, Model, Msg, Events, V extends View.Elements>(
-    component: AnyHtmlComponent<Name, Props, Model, Msg, Events, V>
+    component: AnyHtmlComponent<Name, Props, Model, Msg, Events, V>,
   ): IslandHydrator =>
   (element, state) => {
     const props = HtmlHydrate.decodeProps(component, state);

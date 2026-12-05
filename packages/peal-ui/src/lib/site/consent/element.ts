@@ -1,6 +1,4 @@
 import "../../../styles/consent.css";
-import Cookies from "js-cookie";
-
 import { defaultLocale, locales } from "../locales";
 import type { Locale } from "../locales";
 import { browserSignals, dayOf, givenAnswerOf, modeOf } from "./answer";
@@ -14,7 +12,7 @@ import {
   smallFrame,
 } from "./cookie-art";
 import type { CookieArt } from "./cookie-art";
-import { answerCookie } from "./cookies";
+import { answerCookie, writeCookie } from "./cookies";
 import { forgetVisitor } from "./forget";
 import { consentMessages } from "./messages";
 import type { ConsentMessages } from "./messages";
@@ -30,7 +28,7 @@ import type { ConsentMessages } from "./messages";
 const element = <Name extends keyof HTMLElementTagNameMap>(
   name: Name,
   className: string,
-  text?: string
+  text?: string,
 ): HTMLElementTagNameMap[Name] => {
   const made = document.createElement(name);
   made.className = className;
@@ -149,11 +147,7 @@ export class PealConsent extends HTMLElement {
     readout.dataset["shown"] = "rest";
 
     for (const key of ["rest", "allow", "refuse"] as const) {
-      const line = element(
-        "span",
-        "peal-consent__readout-line",
-        t.readout[key]
-      );
+      const line = element("span", "peal-consent__readout-line", t.readout[key]);
 
       line.dataset["readout"] = key;
       readout.append(line);
@@ -197,7 +191,7 @@ export class PealConsent extends HTMLElement {
       const button = element(
         "button",
         "peal-consent__answer",
-        answer === "allow" ? t.allow : t.refuse
+        answer === "allow" ? t.allow : t.refuse,
       );
 
       button.type = "button";
@@ -295,9 +289,10 @@ export class PealConsent extends HTMLElement {
         timeZone: "UTC",
       }).format(new Date(given.day * 86_400_000));
 
-      parts.status.textContent = (
-        given.answer === "allowed" ? t.allowed : t.refused
-      ).replace("{date}", date);
+      parts.status.textContent = (given.answer === "allowed" ? t.allowed : t.refused).replace(
+        "{date}",
+        date,
+      );
       parts.status.hidden = false;
     } else {
       parts.status.hidden = true;
@@ -348,14 +343,9 @@ export class PealConsent extends HTMLElement {
 
     // The one place the answer is written: the site, the docs and the blog
     // read it, and measurement follows it.
-    const cookie = answerCookie(
-      answer,
-      dayOf(Date.now()),
-      domain,
-      location.protocol === "https:"
-    );
+    const cookie = answerCookie(answer, dayOf(Date.now()), domain, location.protocol === "https:");
 
-    Cookies.set(cookie.name, cookie.value, cookie.attributes);
+    writeCookie(cookie.name, cookie.value, cookie.attributes);
     window.dispatchEvent(new ConsentAnswered(answer));
     parts.readout.dataset["shown"] = answer === "allowed" ? "allow" : "refuse";
 
@@ -376,9 +366,7 @@ export class PealConsent extends HTMLElement {
         parts.region.dataset["state"] = "leaving";
       }, exitMs - leaveMs);
 
-      await parts.region
-        .animate([], { duration: exitMs })
-        .finished.catch(() => null);
+      await parts.region.animate([], { duration: exitMs }).finished.catch(() => null);
       clearTimeout(leaving);
     }
 
@@ -408,9 +396,7 @@ export class PealConsent extends HTMLElement {
     document.removeEventListener("keydown", this.#onKey);
 
     const target =
-      opener ??
-      document.querySelector<HTMLElement>("[data-consent-open]") ??
-      undefined;
+      opener ?? document.querySelector<HTMLElement>("[data-consent-open]") ?? undefined;
 
     if (opener !== undefined || hadFocus) {
       target?.focus({ preventScroll: true });
@@ -432,7 +418,7 @@ export class PealConsent extends HTMLElement {
       if (window.matchMedia(phone).matches) {
         root.style.setProperty(
           "--peal-consent-height",
-          `${String(Math.ceil(region.getBoundingClientRect().height))}px`
+          `${String(Math.ceil(region.getBoundingClientRect().height))}px`,
         );
       } else {
         root.style.removeProperty("--peal-consent-height");

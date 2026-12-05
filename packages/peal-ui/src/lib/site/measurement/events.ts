@@ -39,15 +39,13 @@ export interface Measured {
   readonly properties: Record<string, number | string>;
 }
 
-const among = <T extends string>(
-  list: readonly T[],
-  value: string | undefined
-): T | undefined => list.find((item) => item === value);
+const among = <T extends string>(list: readonly T[], value: string | undefined): T | undefined =>
+  list.find((item) => item === value);
 
 /** `site_cta_clicked`, when both values are on their lists. */
 export const ctaClicked = (
   cta: string | undefined,
-  place: string | undefined
+  place: string | undefined,
 ): Measured | undefined => {
   const known = among(ctas, cta);
   const where = among(places, place);
@@ -59,10 +57,7 @@ export const ctaClicked = (
 
 // A whole number in range, or undefined.
 const count = (value: number | undefined, most: number): number | undefined =>
-  value !== undefined &&
-  Number.isSafeInteger(value) &&
-  value >= 0 &&
-  value <= most
+  value !== undefined && Number.isSafeInteger(value) && value >= 0 && value <= most
     ? value
     : undefined;
 
@@ -98,18 +93,18 @@ export const blumeTrackOf = (event: Event): BlumeTrack | undefined => {
   const props: unknown = "props" in detail ? detail.props : null;
 
   // Each number the props hold, and nothing else of them.
-  const [position, queryChars, results] = (
-    ["position", "queryChars", "results"] as const
-  ).map((key) => {
-    const value: unknown =
-      props instanceof Object && key in props
-        ? Object.getOwnPropertyDescriptor(props, key)?.value
-        : null;
+  const [position, queryChars, results] = (["position", "queryChars", "results"] as const).map(
+    (key) => {
+      const value: unknown =
+        props instanceof Object && key in props
+          ? Object.getOwnPropertyDescriptor(props, key)?.value
+          : null;
 
-    const asNumber = Number(value);
+      const asNumber = Number(value);
 
-    return asNumber === value ? asNumber : undefined;
-  });
+      return asNumber === value ? asNumber : undefined;
+    },
+  );
 
   return { event: String(detail.event), position, queryChars, results };
 };

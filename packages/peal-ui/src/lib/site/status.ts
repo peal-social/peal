@@ -9,7 +9,7 @@ import { Schema } from "effect";
 export const StatusChecksSchema = Schema.Array(
   Schema.Struct({
     results: Schema.Array(Schema.Struct({ success: Schema.Boolean })),
-  })
+  }),
 );
 
 export type StatusChecks = typeof StatusChecksSchema.Type;

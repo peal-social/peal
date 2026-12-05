@@ -26,9 +26,7 @@ export const tellSupportUnread = (count: number): void => {
 };
 
 /** Calls `hear` with each new count of unread replies; returns a stop. */
-export const listenToSupportUnread = (
-  hear: (count: number) => void
-): (() => void) => {
+export const listenToSupportUnread = (hear: (count: number) => void): (() => void) => {
   const listener = (event: Event) => {
     const count = event instanceof CustomEvent ? Number(event.detail) : 0;
 

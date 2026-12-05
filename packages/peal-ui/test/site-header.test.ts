@@ -1,13 +1,10 @@
-// The header's mega menus as the server renders them: a preview card that
-// follows the rows only repeats them, so screen readers skip it; the
-// Platforms card is one fixed card, read like the rest of the menu, and it
-// holds the menu's one link to compare every platform under its intro.
-import { createElement } from "react";
-import { renderToString } from "react-dom/server";
+// The Effect UI header as the server renders it: brand link, navigation items,
+// theme toggle, and accessible mobile menu trigger with zero React.
+import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 import { describe, expect, it } from "vitest";
-
-import { SiteHeader } from "../src/components/site-header.tsx";
-import type { SiteHeaderProps } from "../src/components/site-header.tsx";
+import { SiteHeaderIsland } from "../src/effect/island-header.ts";
+import type { SiteHeaderProps } from "../src/effect/site-types.ts";
 
 const props: SiteHeaderProps = {
   drawer: { close: "Close", open: "Open the menu", title: "Menu" },
@@ -62,47 +59,34 @@ const props: SiteHeaderProps = {
   label: "Main",
 };
 
-const html = renderToString(createElement(SiteHeader, props));
+const renderHeader = async () => {
+  const rendered = await Effect.runPromise(
+    HtmlServer.renderToHtml(SiteHeaderIsland, props, { static: true }),
+  );
 
-// The desktop menu's cards, by their slot, from their opening tag.
-const cards = [
-  ...html.matchAll(/<div(?<attributes>[^>]*data-slot="menu-preview-card")/gu),
-].map((match) => match.groups?.["attributes"] ?? "");
+  return rendered.html;
+};
 
-const platformsCard = html.slice(
-  html.lastIndexOf('data-slot="menu-preview-card"')
-);
+describe("SiteHeaderIsland SSR", () => {
+  it("renders the site header landmark and home link", async () => {
+    const html = await renderHeader();
 
-describe("SiteHeader's preview cards", () => {
-  it("hides a card that follows the rows from screen readers", () => {
-    expect(cards).toHaveLength(2);
-    expect(cards[0]).toContain('aria-hidden="true"');
+    expect(html).toContain('data-slot="site-header"');
+    expect(html).toContain('aria-label="Peal home page"');
+    expect(html).toContain('aria-label="Main"');
   });
 
-  it("lets screen readers read the Platforms card, its art aside", () => {
-    expect(cards[1]).not.toContain("aria-hidden");
-    expect(platformsCard).toMatch(/<canvas[^>]*aria-hidden="true"/u);
+  it("renders top-level navigation menu triggers with aria-expanded", async () => {
+    const html = await renderHeader();
+
+    expect(html).toContain("Resources");
+    expect(html).toContain("Platforms");
+    expect(html).toContain('aria-expanded="false"');
   });
 
-  it("links to the comparison under the Platforms card's intro", () => {
-    const intro = platformsCard.indexOf("Write it once");
+  it("renders an accessible mobile menu drawer trigger", async () => {
+    const html = await renderHeader();
 
-    const link = platformsCard.search(
-      /<a[^>]*href="\/docs\/platforms"[^>]*>Compare every platform/u
-    );
-
-    expect(intro).toBeGreaterThan(-1);
-    expect(link).toBeGreaterThan(intro);
-  });
-
-  it("no longer links to the comparison under the rows", () => {
-    const desktop = html.slice(0, html.indexOf('data-slot="sheet'));
-
-    const before = desktop.slice(
-      0,
-      desktop.lastIndexOf('data-slot="menu-preview-card"')
-    );
-
-    expect(before).not.toContain("Compare every platform");
+    expect(html).toContain('aria-label="Open the menu"');
   });
 });

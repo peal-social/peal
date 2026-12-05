@@ -39,7 +39,7 @@ const batches = {
   stacks: folders.filter((folder) =>
     folder.startsWith("packages/peal-stacks/")
   ),
-  web: ["packages/peal-web"],
+  web: ["packages/peal-ui", "packages/peal-web"],
 } satisfies Readonly<Record<string, readonly string[]>>;
 
 const isBatchName = (value: string): value is keyof typeof batches =>
@@ -95,16 +95,23 @@ if (formatOnly) {
 
     const batchFolders = batches[name];
 
+    // Run `peal-ui` and `peal-web` in separate bounded-memory oxlint invocations
+    // so tsgolint does not double-load overlapping workspace-symlinked projects.
+    const runs =
+      name === "web" ? batchFolders.map((folder) => [folder]) : [batchFolders];
+
     const ok =
       patched &&
-      run([
-        bin("oxlint"),
-        "-c",
-        "oxlint.effect.config.ts",
-        "--deny-warnings",
-        ...(fix ? ["--fix"] : []),
-        ...batchFolders,
-      ]);
+      runs.every((targets) =>
+        run([
+          bin("oxlint"),
+          "-c",
+          "oxlint.effect.config.ts",
+          "--deny-warnings",
+          ...(fix ? ["--fix"] : []),
+          ...targets,
+        ])
+      );
 
     if (!ok) {
       linted = false;

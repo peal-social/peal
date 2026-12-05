@@ -1,14 +1,7 @@
 import "../../styles/support.css";
 import { defaultLocale, locales } from "../site/locales";
 import type { Locale } from "../site/locales";
-import {
-  closeCrisp,
-  hasConversation,
-  identify,
-  listen,
-  openCrisp,
-  startCrisp,
-} from "./crisp";
+import { closeCrisp, hasConversation, identify, listen, openCrisp, startCrisp } from "./crisp";
 import type { CrispNews } from "./crisp";
 import { listenToSupportOpen, tellSupportUnread } from "./events";
 import { createLauncherArt } from "./launcher-art";
@@ -178,9 +171,7 @@ export class PealSupport extends HTMLElement {
     const userId = presentOrUndefined(this.dataset["userId"]);
     const workspaceId = presentOrUndefined(this.dataset["workspaceId"]);
 
-    return email === undefined ||
-      userId === undefined ||
-      workspaceId === undefined
+    return email === undefined || userId === undefined || workspaceId === undefined
       ? undefined
       : {
           email,
@@ -273,10 +264,7 @@ export class PealSupport extends HTMLElement {
     }
 
     const t = supportMessages[this.#locale];
-    button.setAttribute(
-      "aria-label",
-      this.#loading ? t.opening : launcherLabel(t, this.#unread)
-    );
+    button.setAttribute("aria-label", this.#loading ? t.opening : launcherLabel(t, this.#unread));
     button.setAttribute("aria-busy", String(this.#loading));
     button.setAttribute("aria-expanded", String(this.#open));
     badge.hidden = this.#unread === 0;
@@ -348,8 +336,7 @@ export class PealSupport extends HTMLElement {
   readonly #onPointer = (event: PointerEvent) => {
     const inside =
       event.target instanceof Element &&
-      (event.target.closest(".crisp-client") !== null ||
-        this.contains(event.target));
+      (event.target.closest(".crisp-client") !== null || this.contains(event.target));
 
     if (!inside) {
       closeCrisp();
@@ -358,17 +345,11 @@ export class PealSupport extends HTMLElement {
 
   readonly #opens = (event: MouseEvent) => {
     const opener =
-      event.target instanceof Element
-        ? event.target.closest("[data-support-open]")
-        : null;
+      event.target instanceof Element ? event.target.closest("[data-support-open]") : null;
 
     // A click that opens a new tab or window keeps its link's own way.
     const modified =
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey;
+      event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
     if (opener === null || modified) {
       return;

@@ -28,7 +28,6 @@ import {
   Search,
   X,
 } from "lucide";
-
 import { cx } from "./cx";
 import { icon } from "./icon";
 import { buttonClasses, inputClasses, uiKbd } from "./primitives";
@@ -53,27 +52,24 @@ const uiDialog = <Msg>(
     readonly onClose: () => Msg;
     readonly content: View.Input<Msg>;
     readonly footer?: View.Input<Msg>;
-  }
+  },
 ) =>
   Dialog(h, {
     key: options.key,
-    onEmit: (event) =>
-      event._tag === "RequestedClose" ? options.onClose() : undefined,
+    onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
     props: { open: options.open },
     view: (d) =>
       d.portal(h.div)?.children(
         d.backdrop(
           h.div
             .attr("data-slot", "dialog-backdrop")
-            .class(
-              "fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"
-            )
+            .class("fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"),
         ),
         d
           .viewport(
             h.div
               .attr("data-slot", "dialog-viewport")
-              .class("fixed inset-0 z-50 flex items-center justify-center p-4")
+              .class("fixed inset-0 z-50 flex items-center justify-center p-4"),
           )
           .children(
             d
@@ -83,9 +79,9 @@ const uiDialog = <Msg>(
                   .class(
                     cx(
                       "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative w-full max-w-md rounded-xl border p-5 text-sm outline-none",
-                      options.className
-                    )
-                  )
+                      options.className,
+                    ),
+                  ),
               )
               .children(
                 h.div.class("flex items-start justify-between gap-3").children(
@@ -96,9 +92,7 @@ const uiDialog = <Msg>(
                         .title(
                           h.h2
                             .attr("data-slot", "dialog-title")
-                            .class(
-                              "text-[15px] font-semibold tracking-tight text-foreground"
-                            )
+                            .class("text-[15px] font-semibold tracking-tight text-foreground"),
                         )
                         .children(options.title),
                       options.description !== undefined &&
@@ -106,9 +100,9 @@ const uiDialog = <Msg>(
                           .description(
                             h.p
                               .attr("data-slot", "dialog-description")
-                              .class("text-xs text-muted-foreground")
+                              .class("text-xs text-muted-foreground"),
                           )
-                          .children(options.description)
+                          .children(options.description),
                     ),
                   d
                     .close(
@@ -118,18 +112,16 @@ const uiDialog = <Msg>(
                           "data-slot": "dialog-close",
                         })
                         .class(
-                          "cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none"
-                        )
+                          "cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none",
+                        ),
                     )
-                    .children(icon(h, X, "size-4"))
+                    .children(icon(h, X, "size-4")),
                 ),
                 h.div.class("mt-4").children(options.content),
                 options.footer !== undefined &&
-                  h.div
-                    .class("mt-5 flex items-center justify-end gap-2")
-                    .children(options.footer)
-              )
-          )
+                  h.div.class("mt-5 flex items-center justify-end gap-2").children(options.footer),
+              ),
+          ),
       ) ?? h.div.class("hidden"),
   });
 
@@ -149,27 +141,24 @@ const uiAlertDialog = <Msg>(
     readonly onCancel: () => Msg;
     readonly onConfirm: () => Msg;
     readonly body?: View.Input<Msg>;
-  }
+  },
 ) =>
   AlertDialog(h, {
     key: options.key,
-    onEmit: (event) =>
-      event._tag === "RequestedClose" ? options.onCancel() : undefined,
+    onEmit: (event) => (event._tag === "RequestedClose" ? options.onCancel() : undefined),
     props: { open: options.open },
     view: (d) =>
       d.portal(h.div)?.children(
         d.backdrop(
           h.div
             .attr("data-slot", "alert-dialog-backdrop")
-            .class(
-              "fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] transition-opacity"
-            )
+            .class("fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] transition-opacity"),
         ),
         d
           .viewport(
             h.div
               .attr("data-slot", "alert-dialog-viewport")
-              .class("fixed inset-0 z-50 flex items-center justify-center p-4")
+              .class("fixed inset-0 z-50 flex items-center justify-center p-4"),
           )
           .children(
             d
@@ -177,53 +166,44 @@ const uiAlertDialog = <Msg>(
                 h.div
                   .attr("data-slot", "alert-dialog-popup")
                   .class(
-                    "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative w-full max-w-md rounded-xl border p-5 text-sm outline-none"
-                  )
+                    "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative w-full max-w-md rounded-xl border p-5 text-sm outline-none",
+                  ),
               )
               .children(
                 d
                   .title(
                     h.h2
                       .attr("data-slot", "alert-dialog-title")
-                      .class(
-                        "text-[15px] font-semibold tracking-tight text-foreground"
-                      )
+                      .class("text-[15px] font-semibold tracking-tight text-foreground"),
                   )
                   .children(options.title),
                 d
                   .description(
                     h.p
                       .attr("data-slot", "alert-dialog-description")
-                      .class("mt-1.5 text-sm text-muted-foreground")
+                      .class("mt-1.5 text-sm text-muted-foreground"),
                   )
                   .children(options.description),
-                options.body !== undefined &&
-                  h.div.class("mt-3").children(options.body),
-                h.div
-                  .class("mt-5 flex items-center justify-end gap-2")
-                  .children(
-                    d
-                      .close(
-                        h.button
-                          .attr("type", "button")
-                          .class(buttonClasses("outline", "default"))
-                      )
-                      .children(options.cancelLabel ?? "Cancel"),
-                    h.button
-                      .attr("type", "button")
-                      .class(
-                        buttonClasses(
-                          options.destructive === true
-                            ? "destructive"
-                            : "default",
-                          "default"
-                        )
-                      )
-                      .on("click", () => options.onConfirm())
-                      .children(options.confirmLabel)
-                  )
-              )
-          )
+                options.body !== undefined && h.div.class("mt-3").children(options.body),
+                h.div.class("mt-5 flex items-center justify-end gap-2").children(
+                  d
+                    .close(
+                      h.button.attr("type", "button").class(buttonClasses("outline", "default")),
+                    )
+                    .children(options.cancelLabel ?? "Cancel"),
+                  h.button
+                    .attr("type", "button")
+                    .class(
+                      buttonClasses(
+                        options.destructive === true ? "destructive" : "default",
+                        "default",
+                      ),
+                    )
+                    .on("click", () => options.onConfirm())
+                    .children(options.confirmLabel),
+                ),
+              ),
+          ),
       ) ?? h.div.class("hidden"),
   });
 
@@ -247,9 +227,7 @@ const drawerPopupClasses: Readonly<Record<DrawerSide, string>> = {
     "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative flex h-full w-full max-w-md flex-col border-l p-5 outline-none",
 };
 
-const drawerSwipeDirection: Readonly<
-  Record<DrawerSide, "down" | "left" | "right">
-> = {
+const drawerSwipeDirection: Readonly<Record<DrawerSide, "down" | "left" | "right">> = {
   bottom: "down",
   left: "left",
   right: "right",
@@ -268,14 +246,13 @@ const uiDrawer = <Msg>(
     readonly onClose: () => Msg;
     readonly content: View.Input<Msg>;
     readonly footer?: View.Input<Msg>;
-  }
+  },
 ) => {
   const side = options.side ?? "right";
 
   return Drawer(h, {
     key: options.key,
-    onEmit: (event) =>
-      event._tag === "RequestedClose" ? options.onClose() : undefined,
+    onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
     props: {
       open: options.open,
       swipeDirection: drawerSwipeDirection[side],
@@ -285,22 +262,16 @@ const uiDrawer = <Msg>(
         drawer.backdrop(
           h.div
             .attr("data-slot", "drawer-backdrop")
-            .class(
-              "fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"
-            )
+            .class("fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"),
         ),
         drawer
-          .viewport(
-            h.div
-              .attr("data-slot", "drawer-viewport")
-              .class(drawerViewportClasses[side])
-          )
+          .viewport(h.div.attr("data-slot", "drawer-viewport").class(drawerViewportClasses[side]))
           .children(
             drawer
               .popup(
                 h.div
                   .attrs({ "data-side": side, "data-slot": "drawer-popup" })
-                  .class(cx(drawerPopupClasses[side], options.className))
+                  .class(cx(drawerPopupClasses[side], options.className)),
               )
               .children(
                 h.div.class("flex items-start justify-between gap-3").children(
@@ -311,9 +282,7 @@ const uiDrawer = <Msg>(
                         .title(
                           h.h2
                             .attr("data-slot", "drawer-title")
-                            .class(
-                              "text-[15px] font-semibold tracking-tight text-foreground"
-                            )
+                            .class("text-[15px] font-semibold tracking-tight text-foreground"),
                         )
                         .children(options.title),
                       options.description !== undefined &&
@@ -321,9 +290,9 @@ const uiDrawer = <Msg>(
                           .description(
                             h.p
                               .attr("data-slot", "drawer-description")
-                              .class("text-xs text-muted-foreground")
+                              .class("text-xs text-muted-foreground"),
                           )
-                          .children(options.description)
+                          .children(options.description),
                     ),
                   drawer
                     .close(
@@ -333,26 +302,22 @@ const uiDrawer = <Msg>(
                           "data-slot": "drawer-close",
                         })
                         .class(
-                          "cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none"
-                        )
+                          "cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none",
+                        ),
                     )
-                    .children(icon(h, X, "size-4"))
+                    .children(icon(h, X, "size-4")),
                 ),
                 drawer
                   .content(
-                    h.div
-                      .attr("data-slot", "drawer-content")
-                      .class("mt-4 flex-1 overflow-y-auto")
+                    h.div.attr("data-slot", "drawer-content").class("mt-4 flex-1 overflow-y-auto"),
                   )
                   .children(options.content),
                 options.footer !== undefined &&
                   h.div
-                    .class(
-                      "border-border mt-4 flex items-center justify-end gap-2 border-t pt-4"
-                    )
-                    .children(options.footer)
-              )
-          )
+                    .class("border-border mt-4 flex items-center justify-end gap-2 border-t pt-4")
+                    .children(options.footer),
+              ),
+          ),
       ) ?? h.div.class("hidden"),
   });
 };
@@ -378,7 +343,7 @@ const uiPopover = <Msg>(
     readonly className?: string;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
-  }
+  },
 ) =>
   Popover(h, {
     key: options.key,
@@ -413,9 +378,7 @@ const uiPopover = <Msg>(
       return h.div
         .class("inline-block")
         .children(
-          popover
-            .trigger({ element: labeledTrigger })
-            .children(options.trigger),
+          popover.trigger({ element: labeledTrigger }).children(options.trigger),
           popover
             .portal(h.div)
             ?.children(
@@ -429,13 +392,13 @@ const uiPopover = <Msg>(
                         .class(
                           cx(
                             "border-hairline-strong bg-popover text-popover-foreground shadow-overlay w-72 rounded-lg border p-3 text-sm outline-none",
-                            options.className
-                          )
-                        )
+                            options.className,
+                          ),
+                        ),
                     )
-                    .children(options.content)
-                )
-            ) ?? null
+                    .children(options.content),
+                ),
+            ) ?? null,
         );
     },
   });
@@ -462,7 +425,7 @@ const menuItemClass = (destructive?: boolean): string =>
     "data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-[13px] transition-colors outline-none select-none",
     destructive === true
       ? "text-destructive-text data-[highlighted]:bg-destructive-tint"
-      : "text-foreground data-[highlighted]:text-accent-foreground"
+      : "text-foreground data-[highlighted]:text-accent-foreground",
   );
 
 const uiDropdownMenu = <Msg>(
@@ -479,7 +442,7 @@ const uiDropdownMenu = <Msg>(
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelect: (value: string) => Msg;
-  }
+  },
 ) =>
   Menu(h, {
     key: options.key,
@@ -523,19 +486,11 @@ const uiDropdownMenu = <Msg>(
         menu.trigger({ element: labeledBtn }).children(options.trigger),
         menu.positioner(h.div.class("z-50"))?.children(
           menu
-            .popup(
-              h.div
-                .attr("data-slot", "dropdown-menu-content")
-                .class(menuPopupClass)
-            )
+            .popup(h.div.attr("data-slot", "dropdown-menu-content").class(menuPopupClass))
             .children(
               ...options.items.flatMap((item) => [
                 item.separatorBefore === true
-                  ? menu.separator(
-                      h.div
-                        .key(`sep-${item.value}`)
-                        .class("bg-border my-1 h-px")
-                    )
+                  ? menu.separator(h.div.key(`sep-${item.value}`).class("bg-border my-1 h-px"))
                   : null,
                 item.checked === undefined
                   ? menu
@@ -548,8 +503,7 @@ const uiDropdownMenu = <Msg>(
                       })
                       .children(
                         h.span.class("truncate").children(item.label),
-                        item.shortcut !== undefined &&
-                          uiKbd(h, item.shortcut, "ml-auto")
+                        item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
                       )
                   : menu
                       .checkboxItem({
@@ -561,26 +515,21 @@ const uiDropdownMenu = <Msg>(
                       })
                       .children(
                         h.span.class("inline-flex items-center gap-2").children(
-                          h.span
-                            .class(
-                              "inline-flex size-3.5 items-center justify-center"
-                            )
-                            .children(
-                              menu
-                                .checkboxItemIndicator({
-                                  element: h.span.class("text-brand-text"),
-                                  value: item.value,
-                                })
-                                ?.children(icon(h, Check, "size-3.5")) ?? null
-                            ),
-                          item.label
+                          h.span.class("inline-flex size-3.5 items-center justify-center").children(
+                            menu
+                              .checkboxItemIndicator({
+                                element: h.span.class("text-brand-text"),
+                                value: item.value,
+                              })
+                              ?.children(icon(h, Check, "size-3.5")) ?? null,
+                          ),
+                          item.label,
                         ),
-                        item.shortcut !== undefined &&
-                          uiKbd(h, item.shortcut, "ml-auto")
+                        item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
                       ),
-              ])
-            )
-        ) ?? null
+              ]),
+            ),
+        ) ?? null,
       );
     },
   });
@@ -596,7 +545,7 @@ const uiContextMenu = <Msg>(
     readonly onClose: () => Msg;
     readonly onSelect: (value: string) => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   ContextMenu(h, {
     key: options.key,
@@ -624,24 +573,14 @@ const uiContextMenu = <Msg>(
     },
     view: (menu) =>
       h.div.class(cx("contents", options.className)).children(
-        menu
-          .trigger(h.div.attr("data-slot", "context-menu-trigger"))
-          .children(options.target),
+        menu.trigger(h.div.attr("data-slot", "context-menu-trigger")).children(options.target),
         menu.positioner(h.div.class("z-50"))?.children(
           menu
-            .popup(
-              h.div
-                .attr("data-slot", "context-menu-content")
-                .class(menuPopupClass)
-            )
+            .popup(h.div.attr("data-slot", "context-menu-content").class(menuPopupClass))
             .children(
               ...options.items.flatMap((item) => [
                 item.separatorBefore === true
-                  ? menu.separator(
-                      h.div
-                        .key(`sep-${item.value}`)
-                        .class("bg-border my-1 h-px")
-                    )
+                  ? menu.separator(h.div.key(`sep-${item.value}`).class("bg-border my-1 h-px"))
                   : null,
                 menu
                   .item({
@@ -653,12 +592,11 @@ const uiContextMenu = <Msg>(
                   })
                   .children(
                     h.span.class("truncate").children(item.label),
-                    item.shortcut !== undefined &&
-                      uiKbd(h, item.shortcut, "ml-auto")
+                    item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
                   ),
-              ])
-            )
-        ) ?? null
+              ]),
+            ),
+        ) ?? null,
       ),
   });
 
@@ -666,10 +604,7 @@ const uiContextMenu = <Msg>(
 // Tooltip
 // ---------------------------------------------------------------------------
 
-const withTooltips = <Msg, R = never>(
-  h: Html.H<Msg>,
-  content: View.Content<Msg, R>
-) =>
+const withTooltips = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg, R>) =>
   TooltipProvider(h, {
     props: { timeout: 300 },
     view: () => content,
@@ -687,7 +622,7 @@ const uiTooltip = <Msg>(
     readonly triggerClassName?: string;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
-  }
+  },
 ) =>
   Tooltip(h, {
     key: options.key,
@@ -708,10 +643,7 @@ const uiTooltip = <Msg>(
             .trigger(
               h.button
                 .attr("type", "button")
-                .class(
-                  options.triggerClassName ??
-                    "inline-flex items-center justify-center"
-                )
+                .class(options.triggerClassName ?? "inline-flex items-center justify-center"),
             )
             .children(options.trigger),
           tooltip
@@ -722,14 +654,14 @@ const uiTooltip = <Msg>(
                   h.div
                     .attr("data-slot", "tooltip-content")
                     .class(
-                      "border-hairline-strong bg-popover text-popover-foreground shadow-overlay inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium whitespace-nowrap"
-                    )
+                      "border-hairline-strong bg-popover text-popover-foreground shadow-overlay inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium whitespace-nowrap",
+                    ),
                 )
                 .children(
                   options.label,
-                  options.shortcut !== undefined && uiKbd(h, options.shortcut)
-                )
-            ) ?? null
+                  options.shortcut !== undefined && uiKbd(h, options.shortcut),
+                ),
+            ) ?? null,
         ),
   });
 
@@ -759,7 +691,7 @@ const uiSelect = <Msg>(
     readonly onClose: () => Msg;
     readonly onChange: (value: string) => Msg;
     readonly className?: string;
-  }
+  },
 ) => {
   const size = options.size ?? "default";
 
@@ -795,8 +727,8 @@ const uiSelect = <Msg>(
         .class(
           cx(
             "border-input bg-card text-foreground focus-visible:border-ring focus-visible:ring-ring/50 inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 text-sm transition-colors outline-none focus-visible:ring-3 data-[size=default]:h-8.5 data-[size=sm]:h-7.5 data-[size=sm]:text-[13px] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-            options.className
-          )
+            options.className,
+          ),
         );
 
       const trigger =
@@ -808,12 +740,10 @@ const uiSelect = <Msg>(
         select
           .trigger(trigger)
           .children(
-            select
-              .value(h.span.class("truncate"))
-              .children(options.placeholder ?? ""),
+            select.value(h.span.class("truncate")).children(options.placeholder ?? ""),
             select
               .icon(h.span.class("text-muted-foreground"))
-              .children(icon(h, ChevronDown, "size-3.5"))
+              .children(icon(h, ChevronDown, "size-3.5")),
           ),
         select.positioner(h.div.class("z-50"))?.children(
           select
@@ -821,8 +751,8 @@ const uiSelect = <Msg>(
               h.div
                 .attr("data-slot", "select-content")
                 .class(
-                  "border-hairline-strong bg-popover text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,12rem)] overflow-y-auto rounded-lg border p-1 text-sm outline-none"
-                )
+                  "border-hairline-strong bg-popover text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,12rem)] overflow-y-auto rounded-lg border p-1 text-sm outline-none",
+                ),
             )
             .children(
               ...options.items.map((item) =>
@@ -832,24 +762,22 @@ const uiSelect = <Msg>(
                       .key(item.value)
                       .attr("data-slot", "select-item")
                       .class(
-                        "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] outline-none select-none"
+                        "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] outline-none select-none",
                       ),
                     value: item.value,
                   })
                   .children(
-                    select
-                      .itemText(h.div.class("truncate"))
-                      .children(item.label),
+                    select.itemText(h.div.class("truncate")).children(item.label),
                     select
                       .itemIndicator({
                         element: h.span.class("text-brand-text"),
                         value: item.value,
                       })
-                      ?.children(icon(h, Check, "size-3.5")) ?? null
-                  )
-              )
-            )
-        ) ?? null
+                      ?.children(icon(h, Check, "size-3.5")) ?? null,
+                  ),
+              ),
+            ),
+        ) ?? null,
       );
     },
   });
@@ -873,7 +801,7 @@ const uiCombobox = <Msg>(
     readonly onInputValue: (text: string) => Msg;
     readonly onChange: (value: string | null) => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   Combobox(h, {
     key: options.key,
@@ -913,14 +841,10 @@ const uiCombobox = <Msg>(
       value: options.value,
     },
     view: (combo) => {
-      const inputEl = h.input
-        .attr("data-slot", "combobox-input")
-        .class(cx(inputClasses, "pr-8"));
+      const inputEl = h.input.attr("data-slot", "combobox-input").class(cx(inputClasses, "pr-8"));
 
       const labeledInput =
-        options.ariaLabel === undefined
-          ? inputEl
-          : inputEl.attr("aria-label", options.ariaLabel);
+        options.ariaLabel === undefined ? inputEl : inputEl.attr("aria-label", options.ariaLabel);
 
       const finalInput =
         options.placeholder === undefined
@@ -932,9 +856,7 @@ const uiCombobox = <Msg>(
       const filtered =
         query === ""
           ? options.items
-          : options.items.filter((item) =>
-              item.label.toLowerCase().includes(query)
-            );
+          : options.items.filter((item) => item.label.toLowerCase().includes(query));
 
       return h.div.class(cx("relative w-full", options.className)).children(
         combo.inputGroup(h.div.class("relative flex items-center")).children(
@@ -947,10 +869,10 @@ const uiCombobox = <Msg>(
                   type: "button",
                 })
                 .class(
-                  "absolute right-1.5 inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-                )
+                  "absolute right-1.5 inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-foreground",
+                ),
             )
-            .children(icon(h, ChevronDown, "size-3.5"))
+            .children(icon(h, ChevronDown, "size-3.5")),
         ),
         combo.positioner(h.div.class("z-50"))?.children(
           combo
@@ -958,15 +880,13 @@ const uiCombobox = <Msg>(
               h.div
                 .attr("data-slot", "combobox-content")
                 .class(
-                  "border-hairline-strong bg-popover text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,14rem)] overflow-y-auto rounded-lg border p-1 text-sm outline-none"
-                )
+                  "border-hairline-strong bg-popover text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,14rem)] overflow-y-auto rounded-lg border p-1 text-sm outline-none",
+                ),
             )
             .children(
               filtered.length === 0
                 ? h.div
-                    .class(
-                      "px-2.5 py-4 text-center text-xs text-muted-foreground"
-                    )
+                    .class("px-2.5 py-4 text-center text-xs text-muted-foreground")
                     .children(options.emptyText ?? "No matches")
                 : h.div.class("contents").children(
                     ...filtered.map((item) =>
@@ -976,7 +896,7 @@ const uiCombobox = <Msg>(
                             .key(item.value)
                             .attr("data-slot", "combobox-item")
                             .class(
-                              "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] outline-none select-none"
+                              "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] outline-none select-none",
                             ),
                           value: item.value,
                         })
@@ -987,12 +907,12 @@ const uiCombobox = <Msg>(
                               element: h.span.class("text-brand-text"),
                               value: item.value,
                             })
-                            ?.children(icon(h, Check, "size-3.5")) ?? null
-                        )
-                    )
-                  )
-            )
-        ) ?? null
+                            ?.children(icon(h, Check, "size-3.5")) ?? null,
+                        ),
+                    ),
+                  ),
+            ),
+        ) ?? null,
       );
     },
   });
@@ -1018,7 +938,7 @@ const uiTabs = <Msg, R = never>(
     }[];
     readonly onChange: (value: string) => Msg;
     readonly panel: (active: string) => View.Content<Msg, R>;
-  }
+  },
 ) => {
   const variant = options.variant ?? "default";
 
@@ -1048,9 +968,9 @@ const uiTabs = <Msg, R = never>(
                     "group/tabs-list text-muted-foreground inline-flex h-8.5 w-fit items-center justify-center rounded-lg p-[3px]",
                     variant === "line"
                       ? "border-border gap-1 rounded-none border-b bg-transparent p-0"
-                      : "bg-muted"
-                  )
-                )
+                      : "bg-muted",
+                  ),
+                ),
             )
             .children(
               ...options.tabs.map((t) =>
@@ -1063,8 +983,8 @@ const uiTabs = <Msg, R = never>(
                           "text-muted-foreground hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 relative inline-flex h-[calc(100%-1px)] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50",
                           variant === "line"
                             ? "data-[active]:border-b-brand data-[active]:text-foreground rounded-none border-b-2 border-b-transparent"
-                            : "data-[active]:bg-card data-[active]:text-foreground data-[active]:shadow-xs"
-                        )
+                            : "data-[active]:bg-card data-[active]:text-foreground data-[active]:shadow-xs",
+                        ),
                       ),
                     value: t.value,
                   })
@@ -1073,9 +993,9 @@ const uiTabs = <Msg, R = never>(
                     t.count !== undefined &&
                       h.span
                         .class("text-[11px] text-muted-foreground tabular-nums")
-                        .children(String(t.count))
-                  )
-              )
+                        .children(String(t.count)),
+                  ),
+              ),
             ),
           ...options.tabs.map(
             (t) =>
@@ -1086,10 +1006,8 @@ const uiTabs = <Msg, R = never>(
                     .class("flex-1 text-sm outline-none"),
                   value: t.value,
                 })
-                ?.children(
-                  t.value === options.value ? options.panel(t.value) : null
-                ) ?? null
-          )
+                ?.children(t.value === options.value ? options.panel(t.value) : null) ?? null,
+          ),
         ),
   });
 };
@@ -1108,7 +1026,7 @@ const uiAccordion = <Msg>(
     }[];
     readonly onChange: (open: readonly string[]) => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   Accordion(h, {
     key: options.key,
@@ -1124,12 +1042,7 @@ const uiAccordion = <Msg>(
         .root(
           h.div
             .attr("data-slot", "accordion")
-            .class(
-              cx(
-                "divide-border border-border divide-y border-y",
-                options.className
-              )
-            )
+            .class(cx("divide-border border-border divide-y border-y", options.className)),
         )
         .children(
           ...options.items.map((entry, index) =>
@@ -1152,30 +1065,28 @@ const uiAccordion = <Msg>(
                             h.button
                               .attr("data-slot", "accordion-trigger")
                               .class(
-                                "group/acc focus-visible:ring-ring/50 flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left text-sm font-medium text-foreground transition-colors outline-none hover:text-foreground/85 focus-visible:ring-2"
-                              )
+                                "group/acc focus-visible:ring-ring/50 flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left text-sm font-medium text-foreground transition-colors outline-none hover:text-foreground/85 focus-visible:ring-2",
+                              ),
                           )
                           .children(
                             h.span.children(entry.title),
                             h.span
                               .class(
-                                "text-muted-foreground shrink-0 transition-transform duration-150 group-data-[panel-open]/acc:rotate-180"
+                                "text-muted-foreground shrink-0 transition-transform duration-150 group-data-[panel-open]/acc:rotate-180",
                               )
-                              .children(icon(h, ChevronDown, "size-4"))
-                          )
+                              .children(icon(h, ChevronDown, "size-4")),
+                          ),
                       ),
                     item
                       .panel(
                         h.div
                           .attr("data-slot", "accordion-content")
-                          .class(
-                            "pb-4 text-sm leading-relaxed text-muted-foreground"
-                          )
+                          .class("pb-4 text-sm leading-relaxed text-muted-foreground"),
                       )
-                      ?.children(entry.content) ?? null
+                      ?.children(entry.content) ?? null,
                   ),
-            })
-          )
+            }),
+          ),
         ),
   });
 
@@ -1205,7 +1116,7 @@ const uiCommand = <Msg>(
     readonly onQueryChange: (query: string) => Msg;
     readonly onSelect: (id: string) => Msg;
     readonly onClose: () => Msg;
-  }
+  },
 ) => {
   const normalized = options.query.trim().toLowerCase();
 
@@ -1213,9 +1124,7 @@ const uiCommand = <Msg>(
     normalized === ""
       ? options.items
       : options.items.filter((item) =>
-          `${item.label} ${item.group} ${item.keywords ?? ""}`
-            .toLowerCase()
-            .includes(normalized)
+          `${item.label} ${item.group} ${item.keywords ?? ""}`.toLowerCase().includes(normalized),
         );
 
   const grouped = new Map<string, CommandItem[]>();
@@ -1229,25 +1138,20 @@ const uiCommand = <Msg>(
 
   return Dialog(h, {
     key: options.key,
-    onEmit: (event) =>
-      event._tag === "RequestedClose" ? options.onClose() : undefined,
+    onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
     props: { open: options.open },
     view: (d) =>
       d.portal(h.div)?.children(
         d.backdrop(
           h.div
             .attr("data-slot", "command-backdrop")
-            .class(
-              "fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"
-            )
+            .class("fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"),
         ),
         d
           .viewport(
             h.div
               .attr("data-slot", "command-viewport")
-              .class(
-                "fixed inset-0 z-50 flex items-start justify-center px-4 pt-[14vh]"
-              )
+              .class("fixed inset-0 z-50 flex items-start justify-center px-4 pt-[14vh]"),
           )
           .children(
             d
@@ -1255,35 +1159,28 @@ const uiCommand = <Msg>(
                 h.div
                   .attr("data-slot", "command")
                   .class(
-                    "border-hairline-strong bg-popover text-popover-foreground shadow-dialog flex w-full max-w-lg flex-col overflow-hidden rounded-xl border outline-none"
-                  )
+                    "border-hairline-strong bg-popover text-popover-foreground shadow-dialog flex w-full max-w-lg flex-col overflow-hidden rounded-xl border outline-none",
+                  ),
               )
               .children(
-                d
-                  .title(h.h2.class("sr-only"))
-                  .children(options.title ?? "Command menu"),
-                h.div
-                  .class(
-                    "border-border flex items-center gap-2 border-b px-3.5"
-                  )
-                  .children(
-                    icon(h, Search, "size-4 text-muted-foreground"),
-                    d.initialFocus(
-                      Input(h, {
-                        onUpdate: ({ value }) => options.onQueryChange(value),
-                        props: { value: options.query },
+                d.title(h.h2.class("sr-only")).children(options.title ?? "Command menu"),
+                h.div.class("border-border flex items-center gap-2 border-b px-3.5").children(
+                  icon(h, Search, "size-4 text-muted-foreground"),
+                  d.initialFocus(
+                    Input(h, {
+                      onUpdate: ({ value }) => options.onQueryChange(value),
+                      props: { value: options.query },
+                    })
+                      .attrs({
+                        "aria-label": options.title ?? "Command menu",
+                        placeholder: options.placeholder ?? "Type a command or search…",
                       })
-                        .attrs({
-                          "aria-label": options.title ?? "Command menu",
-                          placeholder:
-                            options.placeholder ?? "Type a command or search…",
-                        })
-                        .class(
-                          "h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
-                        )
-                    ),
-                    uiKbd(h, "Esc")
+                      .class(
+                        "h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none",
+                      ),
                   ),
+                  uiKbd(h, "Esc"),
+                ),
                 h.div
                   .attrs({
                     "aria-label": options.title ?? "Commands",
@@ -1294,9 +1191,7 @@ const uiCommand = <Msg>(
                   .children(
                     filtered.length === 0
                       ? h.p
-                          .class(
-                            "px-3 py-8 text-center text-sm text-muted-foreground"
-                          )
+                          .class("px-3 py-8 text-center text-sm text-muted-foreground")
                           .children(options.emptyText ?? "No results found.")
                       : h.div.class("flex flex-col gap-2").children(
                           ...[...grouped.entries()].map(([group, list]) =>
@@ -1307,7 +1202,7 @@ const uiCommand = <Msg>(
                               .children(
                                 h.p
                                   .class(
-                                    "px-2.5 pt-1.5 pb-1 font-mono text-[11px] tracking-[0.04em] uppercase text-ink-tertiary"
+                                    "px-2.5 pt-1.5 pb-1 font-mono text-[11px] tracking-[0.04em] uppercase text-ink-tertiary",
                                   )
                                   .children(group),
                                 ...list.map((item) =>
@@ -1315,39 +1210,32 @@ const uiCommand = <Msg>(
                                     .key(item.id)
                                     .attrs({
                                       "data-slot": "command-item",
-                                      disabled:
-                                        item.disabled === true ? "" : undefined,
+                                      disabled: item.disabled === true ? "" : undefined,
                                       role: "option",
                                       type: "button",
                                     })
                                     .class(
-                                      "hover:bg-accent focus-visible:bg-accent flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors outline-none disabled:pointer-events-none disabled:opacity-50"
+                                      "hover:bg-accent focus-visible:bg-accent flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors outline-none disabled:pointer-events-none disabled:opacity-50",
                                     )
-                                    .on("click", () =>
-                                      options.onSelect(item.id)
-                                    )
+                                    .on("click", () => options.onSelect(item.id))
                                     .children(
-                                      h.span
-                                        .class("truncate")
-                                        .children(item.label),
+                                      h.span.class("truncate").children(item.label),
                                       item.shortcut !== undefined &&
                                         h.span
-                                          .class(
-                                            "ml-auto inline-flex items-center gap-1"
-                                          )
+                                          .class("ml-auto inline-flex items-center gap-1")
                                           .children(
                                             ...item.shortcut.map((k, idx) =>
-                                              uiKbd(h, k, idx > 0 ? "" : "")
-                                            )
-                                          )
-                                    )
-                                )
-                              )
-                          )
-                        )
-                  )
-              )
-          )
+                                              uiKbd(h, k, idx > 0 ? "" : ""),
+                                            ),
+                                          ),
+                                    ),
+                                ),
+                              ),
+                          ),
+                        ),
+                  ),
+              ),
+          ),
       ) ?? h.div.class("hidden"),
   });
 };
@@ -1367,7 +1255,7 @@ const uiCalendar = <Msg>(
     readonly onPick: (date: DateTime.Utc) => Msg;
     readonly onMonthChange: (month: DateTime.Utc) => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   Calendar(h, {
     key: options.key,
@@ -1389,9 +1277,9 @@ const uiCalendar = <Msg>(
             .class(
               cx(
                 "border-border bg-card w-fit rounded-xl border p-3 text-sm tabular-nums",
-                options.className
-              )
-            )
+                options.className,
+              ),
+            ),
         )
         .children(
           ...calendar.months.map((month, mi) =>
@@ -1407,15 +1295,11 @@ const uiCalendar = <Msg>(
                           "aria-label": "Previous month",
                           type: "button",
                         })
-                        .class(buttonClasses("ghost", "icon-sm"))
+                        .class(buttonClasses("ghost", "icon-sm")),
                     )
                     .children(icon(h, ChevronLeft, "size-4")),
                   month
-                    .heading(
-                      h.h2.class(
-                        "text-sm font-medium tracking-tight text-foreground"
-                      )
-                    )
+                    .heading(h.h2.class("text-sm font-medium tracking-tight text-foreground"))
                     .children(month.title),
                   calendar
                     .next(
@@ -1424,9 +1308,9 @@ const uiCalendar = <Msg>(
                           "aria-label": "Next month",
                           type: "button",
                         })
-                        .class(buttonClasses("ghost", "icon-sm"))
+                        .class(buttonClasses("ghost", "icon-sm")),
                     )
-                    .children(icon(h, ChevronRight, "size-4"))
+                    .children(icon(h, ChevronRight, "size-4")),
                 ),
                 month.grid(h.table.class("border-collapse")).children(
                   h.thead.children(
@@ -1437,13 +1321,13 @@ const uiCalendar = <Msg>(
                             element: h.th
                               .key(String(wi))
                               .class(
-                                "size-8 text-center text-[11px] font-medium text-muted-foreground"
+                                "size-8 text-center text-[11px] font-medium text-muted-foreground",
                               ),
                             index: wi,
                           })
-                          .children(day.short)
-                      )
-                    )
+                          .children(day.short),
+                      ),
+                    ),
                   ),
                   h.tbody.children(
                     ...month.weeks.map((week, wIndex) =>
@@ -1452,9 +1336,7 @@ const uiCalendar = <Msg>(
                           month
                             .cell({
                               date,
-                              element: h.td
-                                .key(String(dIndex))
-                                .class("p-0.5 text-center"),
+                              element: h.td.key(String(dIndex)).class("p-0.5 text-center"),
                             })
                             .children(
                               month
@@ -1463,20 +1345,18 @@ const uiCalendar = <Msg>(
                                   element: h.button
                                     .attr("type", "button")
                                     .class(
-                                      "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary/60 hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring data-[today]:ring-1 disabled:pointer-events-none disabled:opacity-40"
+                                      "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary/60 hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring data-[today]:ring-1 disabled:pointer-events-none disabled:opacity-40",
                                     ),
                                 })
-                                .children(
-                                  String(DateTime.getPartUtc(date, "day"))
-                                )
-                            )
-                        )
-                      )
-                    )
-                  )
-                )
-              )
-          )
+                                .children(String(DateTime.getPartUtc(date, "day"))),
+                            ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ),
         ),
   });
 
@@ -1496,7 +1376,7 @@ const uiDatePicker = <Msg>(
     readonly onClose: () => Msg;
     readonly onMonthChange: (month: DateTime.Utc) => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   DatePicker(h, {
     key: options.key,
@@ -1517,14 +1397,12 @@ const uiDatePicker = <Msg>(
     view: (picker) =>
       h.div
         .attr("data-slot", "date-picker")
-        .class(
-          cx("relative inline-flex items-center gap-1.5", options.className)
-        )
+        .class(cx("relative inline-flex items-center gap-1.5", options.className))
         .children(
           picker.input(
             h.input
               .attr("aria-label", options.ariaLabel)
-              .class(cx(inputClasses, "w-36 tabular-nums"))
+              .class(cx(inputClasses, "w-36 tabular-nums")),
           ),
           picker
             .trigger(
@@ -1533,7 +1411,7 @@ const uiDatePicker = <Msg>(
                   "aria-label": options.ariaLabel,
                   type: "button",
                 })
-                .class(buttonClasses("outline", "icon"))
+                .class(buttonClasses("outline", "icon")),
             )
             .children(icon(h, CalendarIcon, "size-4")),
           picker.positioner(h.div.class("z-50"))?.children(
@@ -1542,8 +1420,8 @@ const uiDatePicker = <Msg>(
                 h.div
                   .attr("aria-label", options.ariaLabel)
                   .class(
-                    "border-hairline-strong bg-popover text-popover-foreground shadow-overlay rounded-xl border p-3 outline-none"
-                  )
+                    "border-hairline-strong bg-popover text-popover-foreground shadow-overlay rounded-xl border p-3 outline-none",
+                  ),
               )
               .children(
                 ...picker.months.map((month, mi) =>
@@ -1551,35 +1429,31 @@ const uiDatePicker = <Msg>(
                     .key(String(mi))
                     .class("flex flex-col gap-2.5 tabular-nums")
                     .children(
-                      h.div
-                        .class("flex items-center justify-between gap-2")
-                        .children(
-                          picker
-                            .previous(
-                              h.button
-                                .attrs({
-                                  "aria-label": "Previous month",
-                                  type: "button",
-                                })
-                                .class(buttonClasses("ghost", "icon-sm"))
-                            )
-                            .children(icon(h, ChevronLeft, "size-4")),
-                          month
-                            .heading(
-                              h.h2.class("text-sm font-medium text-foreground")
-                            )
-                            .children(month.title),
-                          picker
-                            .next(
-                              h.button
-                                .attrs({
-                                  "aria-label": "Next month",
-                                  type: "button",
-                                })
-                                .class(buttonClasses("ghost", "icon-sm"))
-                            )
-                            .children(icon(h, ChevronRight, "size-4"))
-                        ),
+                      h.div.class("flex items-center justify-between gap-2").children(
+                        picker
+                          .previous(
+                            h.button
+                              .attrs({
+                                "aria-label": "Previous month",
+                                type: "button",
+                              })
+                              .class(buttonClasses("ghost", "icon-sm")),
+                          )
+                          .children(icon(h, ChevronLeft, "size-4")),
+                        month
+                          .heading(h.h2.class("text-sm font-medium text-foreground"))
+                          .children(month.title),
+                        picker
+                          .next(
+                            h.button
+                              .attrs({
+                                "aria-label": "Next month",
+                                type: "button",
+                              })
+                              .class(buttonClasses("ghost", "icon-sm")),
+                          )
+                          .children(icon(h, ChevronRight, "size-4")),
+                      ),
                       month.grid(h.table.class("border-collapse")).children(
                         h.thead.children(
                           h.tr.children(
@@ -1589,13 +1463,13 @@ const uiDatePicker = <Msg>(
                                   element: h.th
                                     .key(String(wi))
                                     .class(
-                                      "size-8 text-center text-[11px] font-medium text-muted-foreground"
+                                      "size-8 text-center text-[11px] font-medium text-muted-foreground",
                                     ),
                                   index: wi,
                                 })
-                                .children(day.short)
-                            )
-                          )
+                                .children(day.short),
+                            ),
+                          ),
                         ),
                         h.tbody.children(
                           ...month.weeks.map((week, wIndex) =>
@@ -1604,9 +1478,7 @@ const uiDatePicker = <Msg>(
                                 month
                                   .cell({
                                     date,
-                                    element: h.td
-                                      .key(String(dIndex))
-                                      .class("p-0.5 text-center"),
+                                    element: h.td.key(String(dIndex)).class("p-0.5 text-center"),
                                   })
                                   .children(
                                     month
@@ -1615,22 +1487,20 @@ const uiDatePicker = <Msg>(
                                         element: h.button
                                           .attr("type", "button")
                                           .class(
-                                            "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary/60 hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring data-[today]:ring-1"
+                                            "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary/60 hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring data-[today]:ring-1",
                                           ),
                                       })
-                                      .children(
-                                        String(DateTime.getPartUtc(date, "day"))
-                                      )
-                                  )
-                              )
-                            )
-                          )
-                        )
-                      )
-                    )
-                )
-              )
-          ) ?? null
+                                      .children(String(DateTime.getPartUtc(date, "day"))),
+                                  ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ),
+              ),
+          ) ?? null,
         ),
   });
 

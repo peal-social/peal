@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { darkNeutrals, neutrals } from "../src/lib/design-tokens.ts";
 import {
   nextThemePreference,

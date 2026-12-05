@@ -21,7 +21,7 @@ export const initOptionsOf = (
    * The days the visitor's answer has left: the SDK sets its cookie for
    * no longer, however often it saves it.
    */
-  cookieDays: number = consentDays
+  cookieDays: number = consentDays,
 ) => ({
   // No flags and no remote configuration: the SDK keeps its own `/e/`,
   // which the relay's site mode answers.

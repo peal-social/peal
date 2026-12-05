@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-
 import { dayOf } from "../src/lib/site/consent/answer";
 import { cookieDomainsOf } from "../src/lib/site/consent/cookies";
 import type { SiteEvent } from "../src/lib/site/measurement/sanitize";
@@ -32,8 +31,7 @@ const jarOf = (initial: Readonly<Record<string, string>>) => {
         .find((attribute) => attribute.toLowerCase().startsWith("expires="));
 
       const past =
-        expires !== undefined &&
-        Date.parse(expires.slice("expires=".length)) < Date.now();
+        expires !== undefined && Date.parse(expires.slice("expires=".length)) < Date.now();
 
       if (past) {
         jar.delete(name.trim());
@@ -137,8 +135,7 @@ const start = async (recorded: Recorded) => {
   // A fresh module, whose one start a page load allows.
   vi.resetModules();
 
-  const { startMeasurement } =
-    await import("../src/lib/site/measurement/start");
+  const { startMeasurement } = await import("../src/lib/site/measurement/start");
 
   await startMeasurement(
     {
@@ -152,7 +149,7 @@ const start = async (recorded: Recorded) => {
     async () => await Promise.resolve(sdkOf(recorded)),
     () => {
       // Web vitals are not measured here.
-    }
+    },
   );
 };
 
@@ -168,24 +165,12 @@ afterEach(() => {
 
 describe("how measurement follows the answer", () => {
   it("follows, forgets or renews as the answer and the cookie say", () => {
-    expect(
-      alignmentOf({ answer: "allowed", following: false, lostCookie: false })
-    ).toBe("follow");
-    expect(
-      alignmentOf({ answer: "allowed", following: true, lostCookie: false })
-    ).toBe("none");
-    expect(
-      alignmentOf({ answer: "allowed", following: true, lostCookie: true })
-    ).toBe("renew");
-    expect(
-      alignmentOf({ answer: "refused", following: true, lostCookie: false })
-    ).toBe("forget");
-    expect(
-      alignmentOf({ answer: "none", following: true, lostCookie: false })
-    ).toBe("forget");
-    expect(
-      alignmentOf({ answer: "none", following: false, lostCookie: false })
-    ).toBe("none");
+    expect(alignmentOf({ answer: "allowed", following: false, lostCookie: false })).toBe("follow");
+    expect(alignmentOf({ answer: "allowed", following: true, lostCookie: false })).toBe("none");
+    expect(alignmentOf({ answer: "allowed", following: true, lostCookie: true })).toBe("renew");
+    expect(alignmentOf({ answer: "refused", following: true, lostCookie: false })).toBe("forget");
+    expect(alignmentOf({ answer: "none", following: true, lostCookie: false })).toBe("forget");
+    expect(alignmentOf({ answer: "none", following: false, lostCookie: false })).toBe("none");
   });
 
   it("renews a visitor a sign-up retired, whose cookie a page saved again", () => {
@@ -195,7 +180,7 @@ describe("how measurement follows the answer", () => {
         following: true,
         lostCookie: false,
         retired: true,
-      })
+      }),
     ).toBe("renew");
   });
 
@@ -230,9 +215,7 @@ describe("startMeasurement", () => {
 
     expect(recorded.calls).toContain("opt_in");
     expect(recorded.options?.cookie_expiration).toBe(83);
-    expect(recorded.options?.consent_persistence_name).toBe(
-      "peal_site_consent"
-    );
+    expect(recorded.options?.consent_persistence_name).toBe("peal_site_consent");
   });
 
   it("forgets a visitor whose answer expired, and reloads while the SDK still names them", async () => {

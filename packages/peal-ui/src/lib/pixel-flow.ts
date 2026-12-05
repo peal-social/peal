@@ -55,8 +55,7 @@ export const threshold = (column: number, row: number) =>
 
 /** A fixed number from 0 to 1 for a cell and a seed. */
 export const scatter = (column: number, row: number, seed = 0) => {
-  const value =
-    Math.sin(column * 12.9898 + row * 78.233 + seed * 37.719) * 43_758.5453;
+  const value = Math.sin(column * 12.9898 + row * 78.233 + seed * 37.719) * 43_758.5453;
 
   return value - Math.floor(value);
 };
@@ -82,7 +81,7 @@ export const levelAt = (
   halo: number,
   flow: number,
   dither: number,
-  speck: number
+  speck: number,
 ) => {
   const ink = Math.min(1, cover / solid);
   const spread = (dither - 0.5) * ditherSpread;
@@ -107,12 +106,7 @@ export const levelAt = (
  * Where a cell is in the decode, at a share of it from 0 to 1: still blank,
  * scrambling, or settled. Cells settle left to right, a little apart.
  */
-export const decodeAt = (
-  column: number,
-  row: number,
-  columns: number,
-  progress: number
-) => {
+export const decodeAt = (column: number, row: number, columns: number, progress: number) => {
   const settles =
     (column / Math.max(1, columns - 1)) * (1 - scrambleSpan - 0.1) +
     scrambleSpan +
@@ -165,7 +159,7 @@ const frameMs = 1000 / 24;
 
 export const createPixelFlow = (
   canvas: HTMLCanvasElement,
-  tones: readonly [string, string, string, string]
+  tones: readonly [string, string, string, string],
 ): PixelFlow => {
   const context = canvas.getContext("2d");
   let icon: PixelIcon | undefined;
@@ -194,8 +188,7 @@ export const createPixelFlow = (
           const row = top + y;
 
           if (column >= 0 && row >= 0 && column < columns && row < rows) {
-            cover[row * columns + column] =
-              icon.coverage[y * icon.columns + x] ?? 0;
+            cover[row * columns + column] = icon.coverage[y * icon.columns + x] ?? 0;
           }
         }
       }
@@ -210,7 +203,7 @@ export const createPixelFlow = (
     row: number,
     seconds: number,
     progress: number,
-    tick: number
+    tick: number,
   ) => {
     const index = row * columns + column;
     const covered = cover[index] ?? 0;
@@ -254,7 +247,7 @@ export const createPixelFlow = (
             Math.round(column * flowCell * ratio),
             Math.round(row * flowCell * ratio),
             side,
-            side
+            side,
           );
         }
       }

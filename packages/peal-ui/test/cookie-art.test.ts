@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import {
   bakeMs,
   exitMs,
@@ -11,14 +10,7 @@ import {
 } from "../src/lib/site/consent/cookie-art";
 import type { ArtState } from "../src/lib/site/consent/cookie-art";
 
-const states: readonly ArtState[] = [
-  "allow",
-  "allowed",
-  "baking",
-  "idle",
-  "refuse",
-  "refused",
-];
+const states: readonly ArtState[] = ["allow", "allowed", "baking", "idle", "refuse", "refused"];
 
 const times = Array.from({ length: 60 }, (_, index) => index * 25);
 
@@ -65,7 +57,7 @@ describe("the pixel cookie", () => {
 
   it("twinkles at rest, and bakes in to the still frame", () => {
     const twinkled = times.some((time) =>
-      frameOf("idle", time * 40).some(({ tone }) => tone === "spark")
+      frameOf("idle", time * 40).some(({ tone }) => tone === "spark"),
     );
 
     expect(twinkled).toBe(true);

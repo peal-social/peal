@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { initOptionsOf } from "../src/lib/site/measurement/options";
 
 const settings = {
@@ -27,8 +26,7 @@ describe("the site's SDK options", () => {
   it("share the cookie across subdomains only with a cookie domain", () => {
     expect(initOptionsOf(settings, keep).cross_subdomain_cookie).toBe(false);
     expect(
-      initOptionsOf({ ...settings, cookieDomain: "peal.social" }, keep)
-        .cross_subdomain_cookie
+      initOptionsOf({ ...settings, cookieDomain: "peal.social" }, keep).cross_subdomain_cookie,
     ).toBe(true);
   });
 

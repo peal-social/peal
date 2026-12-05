@@ -1,9 +1,6 @@
 import type { Renderer } from "effect/ui";
 
-export type IslandHydrator = (
-  element: HTMLElement,
-  state: Renderer.State
-) => void;
+export type IslandHydrator = (element: HTMLElement, state: Renderer.State) => void;
 
 export type IslandLoader = () => Promise<IslandHydrator>;
 
@@ -29,10 +26,7 @@ const parseIslandState = (script: Element | null): Renderer.State => {
   }
 };
 
-const hydrateContainer = async (
-  element: HTMLElement,
-  loader: IslandLoader
-): Promise<void> => {
+const hydrateContainer = async (element: HTMLElement, loader: IslandLoader): Promise<void> => {
   if (element.dataset["pealHydrated"] === "true") {
     return;
   }
@@ -40,8 +34,7 @@ const hydrateContainer = async (
   element.dataset["pealHydrated"] = "true";
 
   const stateScript =
-    element.nextElementSibling?.matches("script[data-peal-island-state]") ===
-    true
+    element.nextElementSibling?.matches("script[data-peal-island-state]") === true
       ? element.nextElementSibling
       : null;
 
@@ -65,9 +58,7 @@ const scheduleIdle = (task: () => void): void => {
  * or `visible`), keeping the up-front layout script well under 2 KB gzipped.
  */
 export const bootEffectIslands = (registry: IslandRegistry): void => {
-  const nodes = [
-    ...document.querySelectorAll<HTMLElement>("[data-peal-island]"),
-  ];
+  const nodes = [...document.querySelectorAll<HTMLElement>("[data-peal-island]")];
 
   for (const element of nodes) {
     const name = element.dataset["pealIsland"];
@@ -95,7 +86,7 @@ export const bootEffectIslands = (registry: IslandRegistry): void => {
             run();
           }
         },
-        { rootMargin: "200px 0px" }
+        { rootMargin: "200px 0px" },
       );
 
       observer.observe(element);

@@ -27,9 +27,7 @@ export const siteFonts = (): SiteFont[] => [
     options: {
       variants: [
         {
-          src: [
-            "./node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
-          ],
+          src: ["./node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2"],
           style: "normal",
           weight: "100 900",
         },
@@ -43,9 +41,7 @@ export const siteFonts = (): SiteFont[] => [
     options: {
       variants: [
         {
-          src: [
-            "./node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
-          ],
+          src: ["./node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2"],
           style: "normal",
           weight: "100 900",
         },

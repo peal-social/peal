@@ -1,15 +1,14 @@
-import Cookies from "js-cookie";
-
 import {
   cookieDomainsOf,
   forgottenCookie,
+  readCookie,
+  removeCookie,
   retiredVisitorCookieName,
   siteConsentCookieName,
   visitorCookieName,
 } from "./cookies";
 
-const isTheSdks = (key: string) =>
-  key.startsWith("ph_") || key.startsWith("__ph");
+const isTheSdks = (key: string) => key.startsWith("ph_") || key.startsWith("__ph");
 
 /**
  * Forgets the visitor in this browser: PostHog's cookie on every domain it
@@ -27,7 +26,7 @@ export const forgetVisitor = (key: string, consent = false): void => {
     for (const name of names) {
       const { attributes } = forgottenCookie(name, domain, secure);
 
-      Cookies.remove(name, attributes);
+      removeCookie(name, attributes);
     }
   }
 
@@ -39,12 +38,11 @@ export const forgetVisitor = (key: string, consent = false): void => {
 };
 
 /** The visitor a sign-up retired in this browser, if any. */
-export const retiredVisitor = (): string | undefined =>
-  Cookies.get(retiredVisitorCookieName);
+export const retiredVisitor = (): string | undefined => readCookie(retiredVisitorCookieName);
 
 /** Whether this browser holds PostHog's cookie for the project. */
 export const holdsVisitor = (key: string): boolean =>
-  // By name alone: js-cookie skips a cookie whose value it cannot decode,
+  // By name alone: readCookie skips a cookie whose value it cannot decode,
   // which would read as a cookie lost.
   document.cookie
     .split(";")
