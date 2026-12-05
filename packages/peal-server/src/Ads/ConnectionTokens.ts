@@ -20,7 +20,12 @@ export const vaultKeyOf = (connectionId: ConnectionId): SocialAccountId =>
 // The vault records the platform a set is for, to find its renewal adapter;
 // an ad connection's token is renewed by signing in again, so this only
 // names the company that issued it.
-const platformOf = (network: Network) => (network === "meta" ? "facebook" : "youtube");
+const vaultPlatformByNetwork: Readonly<Record<Network, "facebook" | "youtube" | "linkedin">> = {
+  meta: "facebook",
+  google: "youtube",
+  linkedin: "linkedin",
+};
+const platformOf = (network: Network) => vaultPlatformByNetwork[network];
 
 /**
  * The tokens of ad connections, sealed in the encrypted vault the social

@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { modesOf } from "peal-domain-ads/Mode";
 import { NetworkAccountId } from "peal-domain-ads/Network";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
@@ -201,22 +202,19 @@ describe("the operator's ads settings", () => {
 
   it.effect("off unless set, Meta unless the networks are named, and Google Ads never spends", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* read({}), Exit.succeed({ meta: "off", google: "off" }));
-      assert.deepStrictEqual(
-        yield* read({ PEAL_ADS: " " }),
-        Exit.succeed({ meta: "off", google: "off" }),
-      );
+      assert.deepStrictEqual(yield* read({}), Exit.succeed(modesOf({})));
+      assert.deepStrictEqual(yield* read({ PEAL_ADS: " " }), Exit.succeed(modesOf({})));
       assert.deepStrictEqual(
         yield* read({ PEAL_ADS: "spend" }),
-        Exit.succeed({ meta: "spend", google: "off" }),
+        Exit.succeed(modesOf({ meta: "spend" })),
       );
       assert.deepStrictEqual(
         yield* read({ PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "google, meta" }),
-        Exit.succeed({ meta: "spend", google: "read" }),
+        Exit.succeed(modesOf({ meta: "spend", google: "read" })),
       );
       assert.deepStrictEqual(
         yield* read({ PEAL_ADS: "read", PEAL_ADS_NETWORKS: "google" }),
-        Exit.succeed({ meta: "off", google: "read" }),
+        Exit.succeed(modesOf({ google: "read" })),
       );
     }),
   );
@@ -225,7 +223,7 @@ describe("the operator's ads settings", () => {
     Effect.gen(function* () {
       assert.isTrue(Exit.isFailure(yield* read({ PEAL_ADS: "maybe" })));
       assert.isTrue(
-        Exit.isFailure(yield* read({ PEAL_ADS: "read", PEAL_ADS_NETWORKS: "meta,tiktok" })),
+        Exit.isFailure(yield* read({ PEAL_ADS: "read", PEAL_ADS_NETWORKS: "meta,unknownnet" })),
       );
     }),
   );

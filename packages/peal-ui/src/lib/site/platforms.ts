@@ -160,6 +160,11 @@ const adEntries: Readonly<Record<AdNetwork, Omit<PlatformEntry, "group">>> = {
     mark: markOf(siGoogleads),
     name: "Google Ads",
   },
+  linkedin: {
+    docs: "guides/engage/ads",
+    mark: ownMark(linkedin),
+    name: "LinkedIn Ads",
+  },
   meta: { docs: "guides/engage/ads", mark: markOf(siMeta), name: "Meta ads" },
 };
 

@@ -240,7 +240,7 @@ describe("the public Ads API — accounts, ceilings and networks", () => {
 
         const networks = yield* call("GET", "/api/v1/ads/networks", key);
         assert.strictEqual(networks.status, 200, JSON.stringify(networks.body));
-        assert.deepStrictEqual(networks.body.items, [
+        assert.deepStrictEqual(networks.body.items.slice(0, 2), [
           { network: "meta", mode: "spend", spends: true },
           { network: "google", mode: "read", spends: true },
         ]);

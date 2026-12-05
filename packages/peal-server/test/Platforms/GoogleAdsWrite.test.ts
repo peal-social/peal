@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
+import { modesOf } from "peal-domain-ads/Mode";
 import { NetworkAccountId } from "peal-domain-ads/Network";
 import { modesConfig } from "../../src/Ads/AdsSettings.ts";
 import { hashAudienceUser, hashConversionEvent } from "../../src/Ads/AudienceHashing.ts";
@@ -20,7 +21,7 @@ describe("Phase D1 — Google Ads Write (operator switch, micros math & write gu
       const defaultOff = yield* Effect.exit(
         readModes({ PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "meta,google" }),
       );
-      assert.deepStrictEqual(defaultOff, Exit.succeed({ meta: "spend", google: "read" }));
+      assert.deepStrictEqual(defaultOff, Exit.succeed(modesOf({ meta: "spend", google: "read" })));
 
       const writeOn = yield* Effect.exit(
         readModes({
@@ -29,7 +30,7 @@ describe("Phase D1 — Google Ads Write (operator switch, micros math & write gu
           PEAL_ADS_GOOGLE_WRITE: "on",
         }),
       );
-      assert.deepStrictEqual(writeOn, Exit.succeed({ meta: "spend", google: "spend" }));
+      assert.deepStrictEqual(writeOn, Exit.succeed(modesOf({ meta: "spend", google: "spend" })));
     }),
   );
 

@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { CurrentModes } from "peal-domain-ads/CurrentModes.context";
-import { allOff, Mode, type Modes } from "peal-domain-ads/Mode";
+import { allOff, Mode, type Modes, modesOf } from "peal-domain-ads/Mode";
 import { Network } from "peal-domain-ads/Network";
 import { Operator } from "peal-domain-ads/Operator.middleware";
 import { Settings } from "peal-domain-ads/Placement/Settings";
@@ -49,7 +49,7 @@ export const modesConfig = Effect.gen(function* () {
     const network = decodeNetwork(name);
     if (Option.isNone(network)) {
       return yield* InvalidAdsSettings.make({
-        reason: "PEAL_ADS_NETWORKS lists meta and google, separated by commas",
+        reason: `PEAL_ADS_NETWORKS lists ${Network.literals.join(", ")}, separated by commas`,
       });
     }
     named.add(network.value);
@@ -61,13 +61,12 @@ export const modesConfig = Effect.gen(function* () {
     .trim()
     .toLowerCase();
   const googleWrite = googleWriteRaw === "on" || googleWriteRaw === "true";
-  const of = (network: Network): Mode => (named.has(network) ? mode.value : "off");
-  const googleMode = of("google");
-  const modes: Modes = {
-    meta: of("meta"),
-    google: googleMode === "spend" && !googleWrite ? "read" : googleMode,
-  };
-  return modes;
+  const overrides: Partial<Record<Network, Mode>> = {};
+  for (const network of Network.literals) {
+    const raw = named.has(network) ? mode.value : "off";
+    overrides[network] = network === "google" && raw === "spend" && !googleWrite ? "read" : raw;
+  }
+  return modesOf(overrides);
 });
 
 /**
@@ -85,8 +84,8 @@ export const AdsModesFromConfig = Layer.effect(
 ).pipe(Layer.orDie);
 
 /** The modes as a test or the local entry gives them. */
-export const fixedModes = (modes: Modes = allOff) =>
-  Layer.succeed(AdsModes, AdsModes.of({ modes }));
+export const fixedModes = (modes: Partial<Modes> = allOff) =>
+  Layer.succeed(AdsModes, AdsModes.of({ modes: modesOf(modes) }));
 
 /** The model's `Settings`, which the placement reads before the step that spends. */
 export const SettingsLive = Layer.effect(

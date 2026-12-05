@@ -28,7 +28,17 @@ const isModes = (record: Readonly<Record<string, Mode>>): record is Modes =>
 export const Modes = Schema.Record(Schema.String, Mode).pipe(Schema.refine(isModes));
 
 /** A server that offers no ads: every network off. */
-export const allOff: Modes = { meta: "off", google: "off" };
+export const allOff: Modes = {
+  meta: "off",
+  google: "off",
+  linkedin: "off",
+};
+
+/** Builds a complete `Modes` record, defaulting every unnamed network to `"off"`. */
+export const modesOf = (overrides: Partial<Record<Network, Mode>>): Modes => ({
+  ...allOff,
+  ...overrides,
+});
 
 /** Whether the server reads the network's accounts. */
 export const reads = (modes: Modes, network: Network): boolean => modes[network] !== "off";
