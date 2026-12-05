@@ -11,6 +11,12 @@ import type {
   AdWritableStatus,
 } from "peal-contract/AdsSchemas";
 import type {
+  AdBreakdownDimension,
+  AdInsightRow,
+  AdPreview,
+  AdPreviewFormat,
+} from "peal-contract/AdsSchemasB2";
+import type {
   NetworkRefused,
   NetworkUnavailable,
   OutcomeUnknown,
@@ -126,6 +132,57 @@ export interface DuplicateObjectInput {
   readonly deepCopy?: boolean | undefined;
 }
 
+export interface ManagedCreative {
+  readonly id: string;
+  readonly name: string;
+  readonly title: string | null;
+  readonly body: string | null;
+  readonly callToAction: string | null;
+  readonly destinationUrl: string | null;
+  readonly imageHash: string | null;
+  readonly imageUrl: string | null;
+  readonly videoId: string | null;
+  readonly thumbnailUrl: string | null;
+  readonly status: string | null;
+}
+
+export interface ManagedImage {
+  readonly hash: string;
+  readonly name: string | null;
+  readonly url: string | null;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly createdAt: DateTime.Utc | null;
+}
+
+export interface ManagedVideo {
+  readonly id: string;
+  readonly title: string | null;
+  readonly description: string | null;
+  readonly lengthSeconds: number | null;
+  readonly thumbnailUrl: string | null;
+  readonly status: string | null;
+  readonly createdAt: DateTime.Utc | null;
+}
+
+export interface InsightsQueryInput {
+  readonly level: "account" | "campaign" | "adSet" | "ad";
+  readonly objectId?: string | undefined;
+  readonly since: string;
+  readonly until: string;
+  readonly breakdowns: ReadonlyArray<AdBreakdownDimension>;
+  readonly timeIncrement?: "1" | "all_days" | "monthly" | undefined;
+  readonly limit?: number | undefined;
+  readonly currency: string;
+}
+
+export interface ManagedReport {
+  readonly reportId: string;
+  readonly status: "pending" | "running" | "completed" | "failed";
+  readonly percentComplete: number;
+  readonly rows: ReadonlyArray<AdInsightRow>;
+}
+
 export interface ManagedAdReview {
   readonly adId: string;
   readonly reviewStatus: "approved" | "inReview" | "rejected" | "withIssues" | "paused" | "unknown";
@@ -229,4 +286,65 @@ export interface NetworkManagementAdapter {
   readonly getAdReview?: (
     reach: Reach & { readonly adId: string },
   ) => Effect.Effect<ManagedAdReview | null, ManagementReads>;
+
+  // Phase B2: Creatives, Images, Videos & Previews
+  readonly listCreatives?: (
+    reach: Reach & { readonly limit?: number; readonly cursor?: string },
+  ) => Effect.Effect<ManagedPage<ManagedCreative>, ManagementReads>;
+  readonly getCreative?: (
+    reach: Reach & { readonly creativeId: string },
+  ) => Effect.Effect<ManagedCreative | null, ManagementReads>;
+  readonly createCreative?: (
+    reach: Reach & { readonly name: string; readonly creative: AdCreativeSpec },
+  ) => Effect.Effect<ManagedCreative, ManagementWrites>;
+  readonly updateCreative?: (
+    reach: Reach & {
+      readonly creativeId: string;
+      readonly name?: string | undefined;
+      readonly status?: "active" | "deleted" | undefined;
+    },
+  ) => Effect.Effect<ManagedCreative, ManagementWrites>;
+  readonly deleteCreative?: (
+    reach: Reach & { readonly creativeId: string },
+  ) => Effect.Effect<void, ManagementWrites>;
+  readonly listImages?: (
+    reach: Reach & { readonly limit?: number; readonly cursor?: string },
+  ) => Effect.Effect<ManagedPage<ManagedImage>, ManagementReads>;
+  readonly uploadImage?: (
+    reach: Reach & {
+      readonly name?: string | undefined;
+      readonly bytesBase64?: string | undefined;
+      readonly sourceUrl?: string | undefined;
+    },
+  ) => Effect.Effect<ManagedImage, ManagementWrites>;
+  readonly listVideos?: (
+    reach: Reach & { readonly limit?: number; readonly cursor?: string },
+  ) => Effect.Effect<ManagedPage<ManagedVideo>, ManagementReads>;
+  readonly uploadVideo?: (
+    reach: Reach & {
+      readonly fileUrl: string;
+      readonly title?: string | undefined;
+      readonly description?: string | undefined;
+    },
+  ) => Effect.Effect<ManagedVideo, ManagementWrites>;
+  readonly deleteVideo?: (
+    reach: Reach & { readonly videoId: string },
+  ) => Effect.Effect<void, ManagementWrites>;
+  readonly generatePreview?: (
+    reach: Reach & { readonly format: AdPreviewFormat; readonly creative: AdCreativeSpec },
+  ) => Effect.Effect<AdPreview, ManagementReads>;
+  readonly getAdPreview?: (
+    reach: Reach & { readonly adId: string; readonly format: AdPreviewFormat },
+  ) => Effect.Effect<AdPreview, ManagementReads>;
+
+  // Phase B2: Granular Insights & Async Reports
+  readonly queryInsights?: (
+    reach: Reach & InsightsQueryInput,
+  ) => Effect.Effect<ReadonlyArray<AdInsightRow>, ManagementReads>;
+  readonly createReport?: (
+    reach: Reach & InsightsQueryInput,
+  ) => Effect.Effect<ManagedReport, ManagementWrites>;
+  readonly getReport?: (
+    reach: Reach & { readonly reportId: string; readonly currency: string },
+  ) => Effect.Effect<ManagedReport | null, ManagementReads>;
 }

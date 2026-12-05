@@ -3,6 +3,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  adsCreativesListStagedChanges,
   adsGetPostInsights,
   adsListAccounts,
   adsListAlerts,
@@ -725,6 +726,10 @@ describe("the TypeScript SDK", () => {
         const alertsRes = yield* Effect.promise(() => adsListAlerts({ client }));
         assert.strictEqual(alertsRes.response?.status, 200);
         assert.deepStrictEqual(alertsRes.data?.items, []);
+
+        const changesRes = yield* Effect.promise(() => adsCreativesListStagedChanges({ client }));
+        assert.strictEqual(changesRes.response?.status, 200);
+        assert.deepStrictEqual(changesRes.data?.items, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

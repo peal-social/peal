@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgSchema,
   primaryKey,
   serial,
@@ -136,4 +137,28 @@ export const alertDismissals = adsSchema.table(
     dismissedAt: timestamp("dismissed_at", { withTimezone: true, mode: "date" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.alertId] })],
+);
+
+/** Proposed ad changes staged for human-in-the-loop review before execution. */
+export const stagedChanges = adsSchema.table(
+  "staged_changes",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    adAccountId: text("ad_account_id").notNull(),
+    kind: text("kind").notNull(),
+    targetId: text("target_id"),
+    summary: text("summary").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    estimatedSpend: integer("estimated_spend"),
+    currency: text("currency"),
+    status: text("status").notNull(),
+    resultObjectId: text("result_object_id"),
+    failureCode: text("failure_code"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [index("staged_changes_workspace").on(table.workspaceId, table.createdAt.desc())],
 );
