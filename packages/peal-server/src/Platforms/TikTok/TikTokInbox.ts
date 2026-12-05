@@ -21,11 +21,16 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
+import type { InboundAttachment } from "peal-domain-inbox/Conversation/RichPayload";
 import {
   type CommentsRead,
   type InboxAdapter,
   InboxRefused,
+  type MessageCalls,
+  type MessagesRead,
   type ReadComment,
+  type ReadConversation,
   type Sending,
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
@@ -56,6 +61,102 @@ const PinEnvelope = Schema.Struct({
   code: Schema.Number,
 });
 const decodePinEnvelope = bodyAs(PinEnvelope);
+
+// TikTok Business Messaging API v1.3 (`/open_api/v1.3/business/message/*`):
+// Kept as typed `PlatformHttp` calls until live TikTok Business Messaging approval
+// produces verified wire responses for an upstream `@distilled.cloud/tiktok-business` PR.
+const TikTokConversationItem = Schema.Struct({
+  conversation_id: Schema.String,
+  participant_id: Schema.optionalKey(Schema.String),
+  participant_username: Schema.optionalKey(Schema.String),
+  participant_display_name: Schema.optionalKey(Schema.String),
+  updated_time: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+});
+
+const TikTokConversationListEnvelope = Schema.Struct({
+  code: Schema.Number,
+  data: Schema.optionalKey(
+    Schema.Struct({
+      conversations: TikTokConversationItem.pipe(Schema.Array, Schema.optionalKey),
+      cursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+      has_more: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+});
+const decodeTikTokConversationList = bodyAs(TikTokConversationListEnvelope);
+
+const TikTokDmItem = Schema.Struct({
+  message_id: Schema.String,
+  conversation_id: Schema.optionalKey(Schema.String),
+  sender_id: Schema.optionalKey(Schema.String),
+  sender_type: Schema.optionalKey(Schema.String),
+  message_type: Schema.optionalKey(Schema.String),
+  text: Schema.optionalKey(Schema.Struct({ body: Schema.String })),
+  image: Schema.optionalKey(
+    Schema.Struct({
+      media_id: Schema.optionalKey(Schema.String),
+      url: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  create_time: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+});
+
+const TikTokDmListEnvelope = Schema.Struct({
+  code: Schema.Number,
+  data: Schema.optionalKey(
+    Schema.Struct({
+      messages: TikTokDmItem.pipe(Schema.Array, Schema.optionalKey),
+      cursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+      has_more: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+});
+const decodeTikTokDmList = bodyAs(TikTokDmListEnvelope);
+
+const TikTokDmSendEnvelope = Schema.Struct({
+  code: Schema.Number,
+  data: Schema.optionalKey(
+    Schema.Struct({
+      message_id: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+const decodeTikTokDmSend = bodyAs(TikTokDmSendEnvelope);
+
+const TikTokDmMediaUploadEnvelope = Schema.Struct({
+  code: Schema.Number,
+  data: Schema.optionalKey(
+    Schema.Struct({
+      media_id: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+const decodeTikTokDmMediaUpload = bodyAs(TikTokDmMediaUploadEnvelope);
+
+const dmWindowClosedCodes: ReadonlySet<number> = new Set([40301, 40302, 40303, 40304]);
+const dmUngrantedCodes: ReadonlySet<number> = new Set([40103, 40300, 40002]);
+
+const classifyEnvelopeStatus = (
+  answer: PlatformAnswer,
+  code: number | undefined,
+): SdkFailure | null => {
+  if (answer.status === 401 || (code !== undefined && authCodes.has(code))) {
+    return { _tag: "Unauthorized" };
+  }
+  if (answer.status === 403 || (code !== undefined && dmUngrantedCodes.has(code))) {
+    return { _tag: "Forbidden" };
+  }
+  if (answer.status === 429 || (code !== undefined && rateLimitCodes.has(code))) {
+    return { _tag: "TooManyRequests" };
+  }
+  if (answer.status === 404) return { _tag: "NotFound" };
+  if (answer.status >= 500 || (code !== undefined && serverErrorCodes.has(code))) {
+    return { _tag: "ServerError" };
+  }
+  if (code === undefined) return { _tag: "Unreadable" };
+  if (okCodes.has(code)) return null;
+  return { _tag: "BusinessError", code };
+};
 
 const parseInstant = (raw: string | number | undefined): DateTime.Utc | null => {
   if (raw === undefined) return null;
@@ -500,6 +601,281 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
         Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "noResponse" })),
       );
 
+    const dmSendFailed = (failed: SdkFailure): Effect.Effect<Sending, InboxRefused> => {
+      if (failed._tag === "NoAnswer") {
+        return failed.noAnswer.sent === "unsent"
+          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
+          : Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
+      }
+      if (failed._tag === "ServerError" || failed._tag === "Unreadable") {
+        return Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
+      }
+      if (failed._tag === "Unauthorized") {
+        return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
+      }
+      if (failed._tag === "TooManyRequests") {
+        return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
+      }
+      if (failed._tag === "NotFound") {
+        return Effect.fail(InboxRefused.make({ reason: "conversationGone" }));
+      }
+      if (failed._tag === "BusinessError") {
+        if (dmWindowClosedCodes.has(failed.code)) {
+          return Effect.fail(InboxRefused.make({ reason: "windowClosed" }));
+        }
+        if (isGoneCode(failed.code)) {
+          return Effect.fail(InboxRefused.make({ reason: "conversationGone" }));
+        }
+      }
+      return Effect.fail(InboxRefused.make({ reason: "refused" }));
+    };
+
+    const tiktokGet = (
+      secret: Secret,
+      path: string,
+      query: Readonly<Record<string, string>>,
+    ): Effect.Effect<PlatformAnswer, SdkFailure> => {
+      const url = new URL(`${baseUrl}${path}`);
+      for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+      return http
+        .send({
+          url,
+          method: "GET",
+          headers: { "access-token": secret.accessToken },
+          body: null,
+        })
+        .pipe(Effect.mapError((noAnswer): SdkFailure => ({ _tag: "NoAnswer", noAnswer })));
+    };
+
+    const tiktokPost = (
+      secret: Secret,
+      path: string,
+      payload: unknown,
+    ): Effect.Effect<PlatformAnswer, SdkFailure> => {
+      const sent = json(payload);
+      return http
+        .send({
+          url: new URL(`${baseUrl}${path}`),
+          method: "POST",
+          headers: { ...sent.headers, "access-token": secret.accessToken },
+          body: sent.body,
+        })
+        .pipe(Effect.mapError((noAnswer): SdkFailure => ({ _tag: "NoAnswer", noAnswer })));
+    };
+
+    const messages: MessageCalls = {
+      read: ({ secret }) =>
+        Effect.gen(function* () {
+          const businessId = businessIdOf(secret);
+          if (businessId === "") {
+            return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+          }
+          const convAnswer = yield* tiktokGet(secret, "/business/message/conversation/list/", {
+            business_id: businessId,
+            limit: "50",
+          }).pipe(Effect.result);
+          if (convAnswer._tag === "Failure") {
+            return { _tag: "PutOff", until: null } satisfies MessagesRead;
+          }
+          const decodedConvs = decodeTikTokConversationList(convAnswer.success);
+          const convFailure = classifyEnvelopeStatus(
+            convAnswer.success,
+            Option.isSome(decodedConvs) ? decodedConvs.value.code : undefined,
+          );
+          if (convFailure !== null) {
+            if (convFailure._tag === "Unauthorized") {
+              return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+            }
+            if (convFailure._tag === "Forbidden") {
+              return { _tag: "Ungranted" } satisfies MessagesRead;
+            }
+            return { _tag: "PutOff", until: null } satisfies MessagesRead;
+          }
+          const convList = Option.isSome(decodedConvs)
+            ? (decodedConvs.value.data?.conversations ?? [])
+            : [];
+          const conversations: Array<ReadConversation> = [];
+          for (const conv of convList) {
+            const msgAnswer = yield* tiktokGet(secret, "/business/message/list/", {
+              business_id: businessId,
+              conversation_id: conv.conversation_id,
+              limit: "50",
+            }).pipe(Effect.result);
+            if (msgAnswer._tag === "Failure") continue;
+            const decodedMsgs = decodeTikTokDmList(msgAnswer.success);
+            const msgFailure = classifyEnvelopeStatus(
+              msgAnswer.success,
+              Option.isSome(decodedMsgs) ? decodedMsgs.value.code : undefined,
+            );
+            if (msgFailure !== null || Option.isNone(decodedMsgs)) continue;
+            const items: Array<ReadConversation["messages"][number]> = [];
+            for (const m of decodedMsgs.value.data?.messages ?? []) {
+              const sentAt = parseInstant(m.create_time);
+              if (sentAt === null) continue;
+              const fromSocialAccount =
+                m.sender_type === "BUSINESS" ||
+                (m.sender_id !== undefined && m.sender_id === businessId);
+              const attachments: Array<InboundAttachment> =
+                m.image !== undefined
+                  ? [
+                      {
+                        index: 0,
+                        type: "image",
+                        platformAttachmentId: m.image.media_id ?? null,
+                        url: m.image.url ?? null,
+                        mimeType: null,
+                        filename: null,
+                        size: null,
+                      },
+                    ]
+                  : [];
+              items.push({
+                platformMessageId: m.message_id,
+                fromSocialAccount,
+                senderId: m.sender_id ?? null,
+                text: m.text?.body ?? "",
+                sentAt,
+                files: attachments.length,
+                ...(attachments.length > 0 ? { attachments } : {}),
+              });
+            }
+            const participantId = conv.participant_id ?? conv.conversation_id;
+            const handleRaw = conv.participant_username ?? "";
+            const participants: Array<Participant> = [
+              {
+                platformId: participantId,
+                handle:
+                  handleRaw === "" ? "" : handleRaw.startsWith("@") ? handleRaw : `@${handleRaw}`,
+                displayName: conv.participant_display_name ?? null,
+              },
+            ];
+            conversations.push({
+              platformConversationId: conv.conversation_id,
+              participants,
+              request: false,
+              revision:
+                conv.updated_time !== undefined
+                  ? String(conv.updated_time)
+                  : (items[0]?.platformMessageId ?? null),
+              complete: false,
+              messages: items,
+              deleted: [],
+            });
+          }
+          return {
+            _tag: "Read",
+            listedWhole: Option.isSome(decodedConvs) && decodedConvs.value.data?.has_more !== true,
+            conversations,
+          } satisfies MessagesRead;
+        }),
+      send: ({ secret, platformConversationId, text, attachments }) =>
+        Effect.gen(function* () {
+          const businessId = businessIdOf(secret);
+          if (businessId === "") {
+            return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+          }
+          const first = attachments?.[0];
+          if (first !== undefined && first.type !== "image") {
+            return yield* InboxRefused.make({ reason: "refused" });
+          }
+          let imageMediaId: string | undefined;
+          if (first !== undefined) {
+            const uploadAnswer = yield* tiktokPost(secret, "/business/message/media/upload/", {
+              business_id: businessId,
+              media_type: "IMAGE",
+              media_url: first.url,
+            }).pipe(Effect.mapError((failed) => refusedOf(failed, false)));
+            const decodedUpload = decodeTikTokDmMediaUpload(uploadAnswer);
+            const uploadFailure = classifyEnvelopeStatus(
+              uploadAnswer,
+              Option.isSome(decodedUpload) ? decodedUpload.value.code : undefined,
+            );
+            if (uploadFailure !== null) {
+              return yield* dmSendFailed(uploadFailure);
+            }
+            imageMediaId = Option.isSome(decodedUpload)
+              ? decodedUpload.value.data?.media_id
+              : undefined;
+            if (imageMediaId === undefined || imageMediaId === "") {
+              return yield* InboxRefused.make({ reason: "platformUnavailable" });
+            }
+          }
+          const payload =
+            imageMediaId !== undefined
+              ? {
+                  business_id: businessId,
+                  conversation_id: platformConversationId,
+                  message_type: "IMAGE",
+                  image: { media_id: imageMediaId },
+                }
+              : {
+                  business_id: businessId,
+                  conversation_id: platformConversationId,
+                  message_type: "TEXT",
+                  text: { body: text },
+                };
+          return yield* tiktokPost(secret, "/business/message/send/", payload).pipe(
+            Effect.flatMap((answer): Effect.Effect<Sending, SdkFailure> => {
+              const decoded = decodeTikTokDmSend(answer);
+              const failure = classifyEnvelopeStatus(
+                answer,
+                Option.isSome(decoded) ? decoded.value.code : undefined,
+              );
+              if (failure !== null) return Effect.fail(failure);
+              const messageId = Option.isSome(decoded) ? decoded.value.data?.message_id : undefined;
+              return Effect.succeed<Sending>(
+                messageId === undefined || messageId === ""
+                  ? { _tag: "Unconfirmed", reason: "noResponse" }
+                  : { _tag: "Sent", platformReplyId: messageId, permalink: null },
+              );
+            }),
+            Effect.catch(dmSendFailed),
+          );
+        }),
+      find: ({ secret, platformConversationId, text, startedAt }) =>
+        Effect.gen(function* () {
+          const unconfirmed: Sending = { _tag: "Unconfirmed", reason: "noResponse" };
+          const businessId = businessIdOf(secret);
+          if (businessId === "") return unconfirmed;
+          const answer = yield* tiktokGet(secret, "/business/message/list/", {
+            business_id: businessId,
+            conversation_id: platformConversationId,
+            limit: "20",
+          }).pipe(Effect.result);
+          if (answer._tag === "Failure") return unconfirmed;
+          const decoded = decodeTikTokDmList(answer.success);
+          const failure = classifyEnvelopeStatus(
+            answer.success,
+            Option.isSome(decoded) ? decoded.value.code : undefined,
+          );
+          if (failure !== null) {
+            if (failure._tag === "Unauthorized") {
+              return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+            }
+            return unconfirmed;
+          }
+          if (Option.isNone(decoded)) return unconfirmed;
+          const sinceMs = DateTime.toEpochMillis(startedAt) - clockSlackMillis;
+          const normalized = text.trim();
+          const matches = (decoded.value.data?.messages ?? []).filter((m) => {
+            const fromSelf =
+              m.sender_type === "BUSINESS" ||
+              (m.sender_id !== undefined && m.sender_id === businessId);
+            if (!fromSelf) return false;
+            const sentAt = parseInstant(m.create_time);
+            if (sentAt === null || DateTime.toEpochMillis(sentAt) < sinceMs) return false;
+            return (m.text?.body ?? "").trim() === normalized;
+          });
+          const [only, ...others] = matches;
+          if (only === undefined || others.length > 0) return unconfirmed;
+          return {
+            _tag: "Sent",
+            platformReplyId: only.message_id,
+            permalink: null,
+          } satisfies Sending;
+        }),
+    };
+
     const adapter = {
       comments: {
         read: readComments,
@@ -508,6 +884,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
         comment,
         findComment,
       },
+      messages,
       moderate: ({ secret, platformCommentId, platformPostId, action }) => {
         const businessId = businessIdOf(secret);
         if (businessId === "") return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));

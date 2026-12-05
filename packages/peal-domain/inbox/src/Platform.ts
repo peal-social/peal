@@ -83,7 +83,8 @@ export const messagesAllowed = (platform: Platform): boolean =>
   platform === "instagram" ||
   platform === "whatsapp" ||
   platform === "telegram" ||
-  platform === "x";
+  platform === "x" ||
+  platform === "tiktok";
 
 /** Whether the platform takes a private reply to a comment's author: Meta's, on Facebook Pages and Instagram. */
 export const privateRepliesAllowed = (platform: Platform): boolean =>
@@ -132,18 +133,30 @@ export const outboundInitiationAllowed = (platform: Platform): boolean =>
 export const whatsappWindow = Duration.subtract(Duration.hours(24), Duration.minutes(1));
 
 /**
+ * TikTok Business Messaging allows replying for 48 hours after the customer's
+ * last message (ended a minute early for clock skew) and caps consecutive
+ * outbound messages at 10 until the customer replies again. Cold starts are
+ * never allowed.
+ */
+export const tiktokWindow = Duration.subtract(Duration.hours(48), Duration.minutes(1));
+export const tiktokMaxConsecutiveOutbound = 10;
+
+/**
  * Until when the social account may write in a conversation: always on
  * Mastodon, Bluesky, Telegram, X, and Slack (which also allow initiating new
  * conversations); on Meta's platforms 24 hours after the other person's last
  * message, less a minute (or 7 days under a human's own `HUMAN_AGENT`
  * session); on WhatsApp Business 24 hours after the customer's last message
- * for free-form messages, or always open when sending an approved template.
+ * for free-form messages, or always open when sending an approved template;
+ * on TikTok Business 48 hours after the customer's last message and at most
+ * 10 consecutive outbound messages before the customer replies again.
  */
 export const windowOf = (
   platform: Platform,
   lastFromOthersAt: DateTime.Utc | null,
   humanAgent = false,
   hasTemplate = false,
+  outboundSinceLastInbound = 0,
 ): Window => {
   if (platform === "whatsapp") {
     if (hasTemplate) return { _tag: "Open" };
@@ -151,6 +164,14 @@ export const windowOf = (
     return {
       _tag: "Until",
       at: DateTime.addDuration(lastFromOthersAt, whatsappWindow),
+    };
+  }
+  if (platform === "tiktok") {
+    if (lastFromOthersAt === null) return { _tag: "Shut" };
+    if (outboundSinceLastInbound >= tiktokMaxConsecutiveOutbound) return { _tag: "Shut" };
+    return {
+      _tag: "Until",
+      at: DateTime.addDuration(lastFromOthersAt, tiktokWindow),
     };
   }
   if (lastFromOthersAt === null) {

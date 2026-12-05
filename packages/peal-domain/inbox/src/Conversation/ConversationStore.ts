@@ -49,6 +49,8 @@ export const ConversationFact = Schema.Struct({
   lastFromOthersAt: Schema.NullOr(Schema.DateTimeUtc),
   /** When a whole listing of the social account's conversations first missed it; a second one deletes it. */
   unlistedAt: Schema.NullOr(Schema.DateTimeUtc),
+  /** Consecutive outbound messages sent since `lastFromOthersAt` (used to enforce TikTok's 10-message cap). */
+  outboundSinceLastInbound: Schema.optionalKey(Schema.Int),
 });
 export type ConversationFact = typeof ConversationFact.Type;
 
@@ -377,7 +379,25 @@ export const memoryConversationStore = () => {
         return found;
       }),
     facts: (conversationId) =>
-      Effect.sync(() => Option.fromUndefinedOr(rows.conversations.get(conversationId))),
+      Effect.sync(() => {
+        const fact = rows.conversations.get(conversationId);
+        if (fact === undefined) return Option.none();
+        if (fact.platform !== "tiktok" || fact.lastFromOthersAt === null) {
+          return Option.some(fact);
+        }
+        const since = ms(fact.lastFromOthersAt);
+        let outboundSinceLastInbound = 0;
+        for (const message of rows.messages.values()) {
+          if (
+            message.conversationId === conversationId &&
+            message.fromSocialAccount &&
+            ms(message.sentAt) >= since
+          ) {
+            outboundSinceLastInbound += 1;
+          }
+        }
+        return Option.some({ ...fact, outboundSinceLastInbound });
+      }),
     takeBack: (socialAccountId, platformMessageIds) =>
       Effect.sync(() => {
         const wanted = new Set(platformMessageIds);

@@ -804,9 +804,36 @@ export const DrizzleConversationStore = <E, R>(
               .where(eq(conversations.socialAccountId, socialAccountId)),
           ).pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.revision])))),
         facts: (conversationId) =>
-          run(
-            db.select().from(conversations).where(eq(conversations.conversationId, conversationId)),
-          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), conversationOf))),
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(conversations)
+                .where(eq(conversations.conversationId, conversationId)),
+            );
+            const row = rows[0];
+            if (row === undefined) return Option.none();
+            const fact = conversationOf(row);
+            if (fact.platform !== "tiktok" || fact.lastFromOthersAt === null) {
+              return Option.some(fact);
+            }
+            const [counted] = yield* run(
+              db
+                .select({ total: sql<number>`count(*)::int` })
+                .from(messages)
+                .where(
+                  and(
+                    eq(messages.conversationId, conversationId),
+                    eq(messages.fromSocialAccount, true),
+                    gte(messages.sentAt, dateOf(fact.lastFromOthersAt)),
+                  ),
+                ),
+            );
+            return Option.some({
+              ...fact,
+              outboundSinceLastInbound: Number(counted?.total ?? 0),
+            });
+          }),
         takeBack: (socialAccountId, platformMessageIds) =>
           platformMessageIds.length === 0
             ? Effect.void

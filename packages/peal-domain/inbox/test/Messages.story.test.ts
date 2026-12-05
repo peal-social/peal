@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
@@ -1439,6 +1440,82 @@ describe("WhatsApp 24-hour window and template enforcement", () => {
             reason:
               "WhatsApp interactive buttons only support `postback` reply buttons; use a template for URL buttons.",
           }),
+        ),
+      ),
+  );
+});
+
+describe("TikTok Business 48-hour and 10-message window enforcement", () => {
+  const ttAccount = SocialAccountId.make("sa-tiktok-dm");
+  const ttFacts = (overrides: {
+    readonly lastFromOthersAt: DateTime.Utc | null;
+    readonly outboundSinceLastInbound?: number;
+  }) =>
+    Story.provide(ConversationFacts, {
+      _tag: "Known",
+      workspaceId: ws,
+      socialAccountId: ttAccount,
+      platform: "tiktok",
+      sending: "available",
+      maxLength: 5_000,
+      lastFromOthersAt: overrides.lastFromOthersAt,
+      messagesOn: true,
+      applications: [],
+      humanAgent: true,
+      ...(overrides.outboundSinceLastInbound === undefined
+        ? {}
+        : { outboundSinceLastInbound: overrides.outboundSinceLastInbound }),
+    });
+
+  it.effect(
+    "blocks cold starts, enforces 48h expiry (even with humanAgent), caps consecutive outbound messages at 10, and resets after a new inbound message",
+    () =>
+      makeStory().story(
+        as(manager, inPerson),
+        Story.clock(at(noon)),
+        // 1. Cold start is strictly refused
+        ttFacts({ lastFromOthersAt: null }),
+        Story.when(SendMessage.make({ conversationId, text: "Cold hello" })),
+        Story.rejected(WindowClosed.make({ closedAt: null })),
+        // 2. Expired past 48 hours (even with humanAgent: true) is refused
+        ttFacts({ lastFromOthersAt: at("2026-11-28T11:58:00Z") }),
+        Story.when(SendMessage.make({ conversationId, text: "Late reply" })),
+        Story.rejected(WindowClosed.make({ closedAt: at("2026-11-30T11:57:00Z") })),
+        // 3. Inside 48 hours with 10 consecutive outbound messages already sent -> refused
+        ttFacts({ lastFromOthersAt: at("2026-11-29T12:00:00Z"), outboundSinceLastInbound: 10 }),
+        Story.when(SendMessage.make({ conversationId, text: "11th consecutive reply" })),
+        Story.rejected(WindowClosed.make({ closedAt: null })),
+        // 4. Inside 48 hours with 9 outbound messages (or after new inbound resets count to 0) -> allowed
+        ttFacts({ lastFromOthersAt: at("2026-11-30T11:30:00Z"), outboundSinceLastInbound: 0 }),
+        Story.when(SendMessage.make({ conversationId, text: "Welcome back!" })),
+        Story.then(
+          conversation,
+          MessageWritten.make({
+            messageId: m1,
+            workspaceId: ws,
+            socialAccountId: ttAccount,
+            text: "Welcome back!",
+            authorId: userId,
+            humanAgent: true,
+          }),
+        ),
+        Story.then(SocialAccount.ref(ttAccount), ConversationListed.make({ conversationId })),
+        ...claimed,
+        Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
+        Story.call(Gate.sendMessage, {
+          socialAccountId: ttAccount,
+          conversationId,
+          messageId: m1,
+          startedAt: at(noon),
+        }),
+        Story.succeed(Gate.sendMessage, {
+          _tag: "Sent" as const,
+          platformReplyId: "tt-msg-ok",
+          permalink: null,
+        }),
+        Story.then(
+          conversation,
+          MessageSent.make({ messageId: m1, platformMessageId: "tt-msg-ok" }),
         ),
       ),
   );

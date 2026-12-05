@@ -59,6 +59,7 @@ const messageLimits: Partial<Record<InboxPlatform, number>> = {
   whatsapp: 4_096,
   telegram: 4_096,
   x: 5_000,
+  tiktok: 5_000,
 };
 
 /** What the social accounts model says of one social account, for the inbox's standing. */
@@ -275,6 +276,9 @@ export const ConversationLookupLive = Layer.effect(
           messagesOn: on._tag === "On" && on.workspaceId === fact.value.workspaceId,
           applications: yield* reader.applications(fact.value.workspaceId),
           humanAgent: settings.humanAgent === true,
+          ...(fact.value.outboundSinceLastInbound === undefined
+            ? {}
+            : { outboundSinceLastInbound: fact.value.outboundSinceLastInbound }),
         });
       });
   }),

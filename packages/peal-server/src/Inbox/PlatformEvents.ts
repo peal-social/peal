@@ -124,6 +124,20 @@ const decodeEvents = Schema.decodeUnknownOption(
 /** Meta retries a delivery for an hour at most: an entry sent more than a day ago was kept and sent again, and causes nothing. */
 const maxEventAge = 24 * 60 * 60 * 1000;
 
+const parseEventTime = (time: unknown): DateTime.Utc | null => {
+  if (typeof time === "number" && Number.isFinite(time)) {
+    return DateTime.makeUnsafe(time < 100_000_000_000 ? time * 1000 : time);
+  }
+  if (typeof time === "string" && time.trim() !== "") {
+    const num = Number(time);
+    if (Number.isFinite(num)) {
+      return DateTime.makeUnsafe(num < 100_000_000_000 ? num * 1000 : num);
+    }
+    return Option.getOrNull(DateTime.make(time));
+  }
+  return null;
+};
+
 /** Whether an entry was sent more than `maxEventAge` before `now`; an unreadable time is no time. */
 const isStale = (time: unknown, now: DateTime.Utc): boolean => {
   const value =
@@ -186,6 +200,18 @@ export const signedByTikTok = (
 const TikTokContentIds = Schema.Struct({
   video_id: Schema.optionalKey(MetaId),
   item_id: Schema.optionalKey(MetaId),
+  conversation_id: Schema.optionalKey(Schema.String),
+  message_id: Schema.optionalKey(Schema.String),
+  sender_id: Schema.optionalKey(Schema.String),
+  sender_username: Schema.optionalKey(Schema.String),
+  sender_display_name: Schema.optionalKey(Schema.String),
+  text: Schema.optionalKey(Schema.Union([Schema.String, Schema.Struct({ body: Schema.String })])),
+  image: Schema.optionalKey(
+    Schema.Struct({
+      media_id: Schema.optionalKey(Schema.String),
+      url: Schema.optionalKey(Schema.String),
+    }),
+  ),
 });
 const decodeTikTokContent = Schema.decodeUnknownOption(Schema.fromJsonString(TikTokContentIds));
 
@@ -196,25 +222,26 @@ const TikTokWebhookEvent = Schema.Struct({
   create_time: Schema.optionalKey(Schema.Unknown),
   video_id: Schema.optionalKey(MetaId),
   item_id: Schema.optionalKey(MetaId),
+  conversation_id: Schema.optionalKey(Schema.String),
+  message_id: Schema.optionalKey(Schema.String),
   content: Schema.optionalKey(Schema.Union([Schema.String, TikTokContentIds])),
 });
 const decodeTikTokEvent = Schema.decodeUnknownOption(Schema.fromJsonString(TikTokWebhookEvent));
 
-/**
- * Ingests one signed TikTok real-time comment webhook (`comment.update`):
- * reads only account and video IDs (zero comment text or PII), resolves or
- * attaches the thread for each connected TikTok account matching that ID, and
- * refreshes its comments immediately via `readOneThread`. Returns how many
- * threads were refreshed.
- */
-export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(function* (
+const tiktokDmEvents: ReadonlySet<string> = new Set([
+  "im_receive_msg",
+  "direct_message.receive",
+  "message.receive",
+]);
+
+export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents")(function* (
   body: string,
   now: DateTime.Utc,
 ) {
   const decoded = decodeTikTokEvent(body);
   if (Option.isNone(decoded)) return 0;
   const event = decoded.value;
-  if (event.event !== "comment.update") return 0;
+  if (!tiktokDmEvents.has(event.event)) return 0;
   if (isStale(event.create_time, now)) return 0;
   const accountPlatformId =
     event.business_id !== undefined
@@ -223,6 +250,140 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
         ? event.user_openid
         : null;
   if (accountPlatformId === null || accountPlatformId === "") return 0;
+  const content =
+    event.content === undefined
+      ? null
+      : typeof event.content === "string"
+        ? Option.getOrNull(decodeTikTokContent(event.content))
+        : event.content;
+  const convKey = event.conversation_id ?? content?.conversation_id ?? null;
+  const messageId = event.message_id ?? content?.message_id ?? null;
+  if (convKey === null || convKey === "" || messageId === null || messageId === "") return 0;
+
+  const senderId = content?.sender_id ?? convKey;
+  const fromSelf = senderId === accountPlatformId;
+  const text =
+    content?.text === undefined
+      ? ""
+      : typeof content.text === "string"
+        ? content.text
+        : content.text.body;
+  const attachments: ReadonlyArray<InboundAttachment> =
+    content?.image !== undefined
+      ? [
+          {
+            index: 0,
+            type: "image",
+            platformAttachmentId: content.image.media_id ?? null,
+            url: content.image.url ?? null,
+            mimeType: null,
+            filename: null,
+            size: null,
+          },
+        ]
+      : [];
+  const sentAt = parseEventTime(event.create_time) ?? now;
+  const directory = yield* AccountDirectory;
+  const conversations = yield* ConversationStore;
+  const announcementsOption = yield* Effect.serviceOption(Announcements);
+  const socialAccounts = yield* SocialAccountsInternalApi.Client;
+  const accountIds = yield* directory.of("tiktok", accountPlatformId);
+  let ingested = 0;
+  for (const socialAccountId of accountIds) {
+    const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    if (access === null || access._tag !== "Connected") continue;
+    const conversationId = ConversationId.make(`${socialAccountId}/${convKey}`);
+    const handleRaw = content?.sender_username ?? "";
+    yield* conversations.write({
+      socialAccountId,
+      at: now,
+      since: DateTime.makeUnsafe(0),
+      listedWhole: false,
+      conversations: [
+        {
+          conversation: {
+            conversationId,
+            workspaceId: access.workspaceId,
+            socialAccountId,
+            platform: "tiktok",
+            platformConversationId: convKey,
+            participants: fromSelf
+              ? []
+              : [
+                  {
+                    platformId: senderId,
+                    handle:
+                      handleRaw === ""
+                        ? ""
+                        : handleRaw.startsWith("@")
+                          ? handleRaw
+                          : `@${handleRaw}`,
+                    displayName: content?.sender_display_name ?? null,
+                  },
+                ],
+            request: false,
+            revision: messageId,
+          },
+          complete: false,
+          messages: [
+            {
+              platformMessageId: messageId,
+              fromSocialAccount: fromSelf,
+              senderId,
+              text,
+              sentAt,
+              files: attachments.length,
+              ...(attachments.length > 0 ? { attachments } : {}),
+            },
+          ],
+          deleted: [],
+        },
+      ],
+    });
+    if (!fromSelf && Option.isSome(announcementsOption)) {
+      yield* announcementsOption.value.announce({
+        _tag: "MessageReceived",
+        eventId: `tt-in:${socialAccountId}:${messageId}`,
+        workspaceId: access.workspaceId,
+        occurredAt: sentAt,
+        socialAccountId,
+        conversationId,
+        messageId,
+      });
+    }
+    ingested += 1;
+  }
+  return ingested;
+});
+
+/**
+ * Ingests one signed TikTok real-time webhook (`comment.update` or Business DM
+ * events): for DMs, ingests into `ConversationStore` and announces privacy-safe
+ * `MessageReceived`; for `comment.update`, resolves or attaches the video's
+ * thread and refreshes its comments immediately via `readOneThread`.
+ */
+export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(function* (
+  body: string,
+  now: DateTime.Utc,
+) {
+  const decoded = decodeTikTokEvent(body);
+  if (Option.isNone(decoded)) return 0;
+  const event = decoded.value;
+  if (tiktokDmEvents.has(event.event)) {
+    return yield* receiveTikTokDmEvents(body, now);
+  }
+  if (isStale(event.create_time, now)) return 0;
+  const accountPlatformId =
+    event.business_id !== undefined
+      ? String(event.business_id)
+      : event.user_openid !== undefined
+        ? event.user_openid
+        : null;
+  if (accountPlatformId === null || accountPlatformId === "") return 0;
+
+  if (event.event !== "comment.update") return 0;
 
   let videoId: string | null =
     event.video_id !== undefined

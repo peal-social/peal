@@ -28,6 +28,8 @@ export const ConversationFactsValue = Schema.Union([
     applications: Schema.Array(Schema.String),
     /** Whether the server holds Meta's Human Agent feature (`PEAL_META_HUMAN_AGENT`): a person's own late answer may go out tagged. */
     humanAgent: Schema.Boolean,
+    /** Consecutive outbound messages recorded in the store since `lastFromOthersAt` (enforces TikTok's 10-message cap). */
+    outboundSinceLastInbound: Schema.optionalKey(Schema.Int),
   }),
 ]);
 export type ConversationFactsValue = typeof ConversationFactsValue.Type;
