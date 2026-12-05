@@ -55,6 +55,7 @@ import {
   recyclingPause,
   recyclingResume,
   recyclingStop,
+  reviewsList,
   socialAccountsHealth,
   socialAccountsHealthSummary,
   socialAccountsListPosts,
@@ -720,6 +721,10 @@ describe("the TypeScript SDK", () => {
         assert.strictEqual(unreadRes.response?.status, 200);
         assert.strictEqual(unreadRes.data?.total, 0);
         assert.deepStrictEqual(unreadRes.data?.bySocialAccount, []);
+
+        const reviewsRes = yield* Effect.promise(() => reviewsList({ client }));
+        assert.strictEqual(reviewsRes.response?.status, 200);
+        assert.deepStrictEqual(reviewsRes.data?.items, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

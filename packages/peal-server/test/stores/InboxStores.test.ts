@@ -412,6 +412,82 @@ for (const [name, stores, available] of implementations) {
               yield* store.withdrawn(ReviewId.make(`${id.account}/b`));
               const withdrawn = yield* store.facts(ReviewId.make(`${id.account}/b`));
               assert.strictEqual(Option.getOrUndefined(withdrawn)?.locationReply, null);
+
+              // Filtering by platform, minRating, maxRating, hasReply, status (including Facebook null-star recommendation).
+              const fbWrite = yield* store.write({
+                socialAccountId: id.account,
+                at: at("2026-11-30T12:40:00Z"),
+                complete: false,
+                reviews: [
+                  {
+                    ...review("fb-rec", "2026-11-30T11:00:00Z"),
+                    platform: "facebook",
+                    stars: null,
+                    recommendationType: "positive",
+                    locationReply: null,
+                  },
+                  {
+                    ...review("gbp-low", "2026-11-30T09:00:00Z"),
+                    platform: "googleBusiness",
+                    stars: 2,
+                    recommendationType: null,
+                    locationReply: "Sorry!",
+                  },
+                ],
+              });
+              assert.deepStrictEqual(
+                [...fbWrite.received].toSorted(),
+                [`${id.account}/fb-rec`, `${id.account}/gbp-low`].toSorted(),
+              );
+              // Re-writing the same reviews reports zero newly received ids.
+              const fbRewrite = yield* store.write({
+                socialAccountId: id.account,
+                at: at("2026-11-30T12:41:00Z"),
+                complete: false,
+                reviews: [
+                  {
+                    ...review("fb-rec", "2026-11-30T11:00:00Z"),
+                    platform: "facebook",
+                    stars: null,
+                    recommendationType: "positive",
+                    locationReply: null,
+                  },
+                ],
+              });
+              assert.deepStrictEqual(fbRewrite.received, []);
+
+              assert.deepStrictEqual(
+                (yield* store.page(id.ws, { platform: "facebook" }, first(10))).entries.map(
+                  (row) => [row.platformReviewId, row.stars, row.recommendationType],
+                ),
+                [["fb-rec", null, "positive"]],
+              );
+              assert.deepStrictEqual(
+                (yield* store.page(id.ws, { minRating: 1, maxRating: 3 }, first(10))).entries.map(
+                  (row) => row.platformReviewId,
+                ),
+                ["gbp-low"],
+              );
+              assert.deepStrictEqual(
+                (yield* store.page(id.ws, { hasReply: true }, first(10))).entries.map(
+                  (row) => row.platformReviewId,
+                ),
+                ["gbp-low"],
+              );
+              yield* store.setArchived(ReviewId.make(`${id.account}/gbp-low`), true);
+              assert.deepStrictEqual(
+                (yield* store.page(id.ws, { status: "archived" }, first(10))).entries.map(
+                  (row) => row.platformReviewId,
+                ),
+                ["gbp-low"],
+              );
+              yield* store.setReplied(ReviewId.make(`${id.account}/fb-rec`), true);
+              assert.isTrue(
+                (yield* store.page(id.ws, { hasReply: true }, first(10))).entries.some(
+                  (row) => row.platformReviewId === "fb-rec",
+                ),
+              );
+
               yield* store.write({
                 socialAccountId: id.account,
                 at: at("2026-11-30T13:00:00Z"),

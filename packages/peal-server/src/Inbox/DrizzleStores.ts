@@ -476,8 +476,18 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
 
 const reviewOf = (row: typeof reviews.$inferSelect) =>
   ({
-    ...row,
+    reviewId: row.reviewId,
+    workspaceId: row.workspaceId,
+    socialAccountId: row.socialAccountId,
+    platform: row.platform,
+    platformReviewId: row.platformReviewId,
+    reviewer: row.reviewer,
+    stars: row.stars,
+    recommendationType: row.recommendationType,
+    text: row.text,
+    photos: row.photos,
     updatedAt: utcOf(row.updatedAt),
+    locationReply: row.locationReply,
   }) as ReviewFact;
 
 /** The `ReviewStore` on `inbox.reviews` and `inbox.review_doubts`. */
@@ -493,8 +503,31 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
             const kept = read.reviews.filter(
               (review) => DateTime.toEpochMillis(review.updatedAt) >= keptSince,
             );
+            const existingIds = new Set(
+              (yield* run(
+                db
+                  .select({ id: reviews.reviewId })
+                  .from(reviews)
+                  .where(eq(reviews.socialAccountId, read.socialAccountId)),
+              )).map((row) => row.id),
+            );
+            const received: Array<ReviewFact["reviewId"]> = [];
             for (const review of kept) {
-              const values = { ...review, updatedAt: dateOf(review.updatedAt) };
+              if (!existingIds.has(review.reviewId)) received.push(review.reviewId);
+              const values = {
+                reviewId: review.reviewId,
+                workspaceId: review.workspaceId,
+                socialAccountId: review.socialAccountId,
+                platform: review.platform ?? "googleBusiness",
+                platformReviewId: review.platformReviewId,
+                reviewer: review.reviewer,
+                stars: review.stars,
+                recommendationType: review.recommendationType ?? null,
+                text: review.text,
+                photos: review.photos,
+                updatedAt: dateOf(review.updatedAt),
+                locationReply: review.locationReply,
+              };
               yield* run(
                 db
                   .insert(reviews)
@@ -502,18 +535,20 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                   .onConflictDoUpdate({ target: reviews.reviewId, set: values }),
               );
             }
-            if (!read.complete) return;
-            const seen = kept.map((review) => review.reviewId as string);
-            yield* run(
-              db
-                .delete(reviews)
-                .where(
-                  and(
-                    eq(reviews.socialAccountId, read.socialAccountId),
-                    ...(seen.length === 0 ? [] : [notInArray(reviews.reviewId, seen)]),
+            if (read.complete) {
+              const seen = kept.map((review) => review.reviewId as string);
+              yield* run(
+                db
+                  .delete(reviews)
+                  .where(
+                    and(
+                      eq(reviews.socialAccountId, read.socialAccountId),
+                      ...(seen.length === 0 ? [] : [notInArray(reviews.reviewId, seen)]),
+                    ),
                   ),
-                ),
-            );
+              );
+            }
+            return { received };
           }),
         facts: (reviewId) =>
           run(db.select().from(reviews).where(eq(reviews.reviewId, reviewId))).pipe(
@@ -571,8 +606,19 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           ),
         withdrawn: (reviewId) =>
           run(
-            db.update(reviews).set({ locationReply: null }).where(eq(reviews.reviewId, reviewId)),
+            db
+              .update(reviews)
+              .set({ locationReply: null, replied: false })
+              .where(eq(reviews.reviewId, reviewId)),
           ).pipe(Effect.asVoid),
+        setArchived: (reviewId, archived) =>
+          run(db.update(reviews).set({ archived }).where(eq(reviews.reviewId, reviewId))).pipe(
+            Effect.asVoid,
+          ),
+        setReplied: (reviewId, replied) =>
+          run(db.update(reviews).set({ replied }).where(eq(reviews.reviewId, reviewId))).pipe(
+            Effect.asVoid,
+          ),
         page: (workspaceId, filter, page) =>
           run(
             db
@@ -585,6 +631,19 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                     ? []
                     : [eq(reviews.socialAccountId, filter.socialAccountId)]),
                   ...(filter.reviewId === undefined ? [] : [eq(reviews.reviewId, filter.reviewId)]),
+                  ...(filter.platform === undefined ? [] : [eq(reviews.platform, filter.platform)]),
+                  ...(filter.minRating === undefined ? [] : [gte(reviews.stars, filter.minRating)]),
+                  ...(filter.maxRating === undefined ? [] : [lte(reviews.stars, filter.maxRating)]),
+                  ...(filter.hasReply === undefined
+                    ? []
+                    : [
+                        filter.hasReply
+                          ? sql`(${reviews.locationReply} is not null or ${reviews.replied} = true)`
+                          : sql`(${reviews.locationReply} is null and ${reviews.replied} = false)`,
+                      ]),
+                  ...(filter.status === undefined
+                    ? []
+                    : [eq(reviews.archived, filter.status === "archived")]),
                   ...afterPage(reviews.updatedAt, reviews.reviewId, page.after),
                 ),
               )
