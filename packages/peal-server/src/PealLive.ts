@@ -110,6 +110,7 @@ import {
 import {
   AutomationsActionsLive,
   AutomationsAdsActionsLive,
+  AutomationsAnnouncementsLive,
   AutomationsMeteringLive,
   AutomationsTriggersLive,
 } from "./Automations/PortsLive.ts";
@@ -633,6 +634,7 @@ export const hostPeal = <RP = never, RS = never>(
     AutomationsTriggersLive.pipe(Layer.provide(shared)),
     AutomationsAdsActionsLive.pipe(Layer.provide(shared)),
     AutomationsMeteringLive.pipe(Layer.provide(billingClient)),
+    AutomationsAnnouncementsLive.pipe(Layer.provide(webhooksClient)),
   );
   const automationsHost = hostAutomations({
     shared,

@@ -1,0 +1,1271 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2cbe2f42-2c5b-40eb-98eb-4f40e6cab95f",
+  "prevIds": [
+    "0b062e5c-20cc-4442-8186-71bc264c3e36"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "automations",
+        "workflow_execution_events"
+      ],
+      "writes": [
+        "s|tbl|automations.workflow_execution_events",
+        "n|tbl|automations.workflow_execution_events",
+        "e|tbl|automations.workflow_execution_events",
+        "n|rel|automations.workflow_execution_events",
+        "n|type|automations.workflow_execution_events",
+        "n|rel|automations.workflow_execution_events_pkey"
+      ],
+      "reads": [
+        "n|sch|automations"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "automations",
+        "workflow_executions"
+      ],
+      "writes": [
+        "s|tbl|automations.workflow_executions",
+        "n|tbl|automations.workflow_executions",
+        "e|tbl|automations.workflow_executions",
+        "n|rel|automations.workflow_executions",
+        "n|type|automations.workflow_executions",
+        "n|rel|automations.workflow_executions_pkey"
+      ],
+      "reads": [
+        "n|sch|automations"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "automations",
+        "workflow_referrals"
+      ],
+      "writes": [
+        "s|tbl|automations.workflow_referrals",
+        "n|tbl|automations.workflow_referrals",
+        "e|tbl|automations.workflow_referrals",
+        "n|rel|automations.workflow_referrals",
+        "n|type|automations.workflow_referrals",
+        "n|rel|automations.workflow_referrals_pkey"
+      ],
+      "reads": [
+        "n|sch|automations"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "automations",
+        "workflows"
+      ],
+      "writes": [
+        "s|tbl|automations.workflows",
+        "n|tbl|automations.workflows",
+        "e|tbl|automations.workflows",
+        "n|rel|automations.workflows",
+        "n|type|automations.workflows",
+        "n|rel|automations.workflows_pkey"
+      ],
+      "reads": [
+        "n|sch|automations"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflow_execution_events",
+        "automations_wf_exec_events_seq"
+      ],
+      "writes": [
+        "s|idx|automations.automations_wf_exec_events_seq",
+        "n|idx|automations.automations_wf_exec_events_seq",
+        "e|idx|automations.automations_wf_exec_events_seq",
+        "n|rel|automations.automations_wf_exec_events_seq"
+      ],
+      "reads": [
+        "n|tbl|automations.workflow_execution_events",
+        "n|sch|automations",
+        "n|col|automations.workflow_execution_events.execution_id",
+        "n|col|automations.workflow_execution_events.seq"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflow_executions",
+        "automations_wf_exec_workflow_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_wf_exec_workflow_newest",
+        "n|idx|automations.automations_wf_exec_workflow_newest",
+        "e|idx|automations.automations_wf_exec_workflow_newest",
+        "n|rel|automations.automations_wf_exec_workflow_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.workflow_executions",
+        "n|sch|automations",
+        "n|col|automations.workflow_executions.workspace_id",
+        "n|col|automations.workflow_executions.workflow_id",
+        "n|col|automations.workflow_executions.started_at",
+        "n|col|automations.workflow_executions.execution_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflow_executions",
+        "automations_wf_exec_due"
+      ],
+      "writes": [
+        "s|idx|automations.automations_wf_exec_due",
+        "n|idx|automations.automations_wf_exec_due",
+        "e|idx|automations.automations_wf_exec_due",
+        "n|rel|automations.automations_wf_exec_due"
+      ],
+      "reads": [
+        "n|tbl|automations.workflow_executions",
+        "n|sch|automations",
+        "n|col|automations.workflow_executions.status",
+        "n|col|automations.workflow_executions.resume_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflow_executions",
+        "automations_wf_exec_waiting_reply"
+      ],
+      "writes": [
+        "s|idx|automations.automations_wf_exec_waiting_reply",
+        "n|idx|automations.automations_wf_exec_waiting_reply",
+        "e|idx|automations.automations_wf_exec_waiting_reply",
+        "n|rel|automations.automations_wf_exec_waiting_reply"
+      ],
+      "reads": [
+        "n|tbl|automations.workflow_executions",
+        "n|sch|automations",
+        "n|col|automations.workflow_executions.workspace_id",
+        "n|col|automations.workflow_executions.contact_id",
+        "n|col|automations.workflow_executions.status",
+        "n|col|automations.workflow_executions.waiting_kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflow_referrals",
+        "automations_wf_referrals_workspace"
+      ],
+      "writes": [
+        "s|idx|automations.automations_wf_referrals_workspace",
+        "n|idx|automations.automations_wf_referrals_workspace",
+        "e|idx|automations.automations_wf_referrals_workspace",
+        "n|rel|automations.automations_wf_referrals_workspace"
+      ],
+      "reads": [
+        "n|tbl|automations.workflow_referrals",
+        "n|sch|automations",
+        "n|col|automations.workflow_referrals.workspace_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflows",
+        "automations_workflows_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_workflows_workspace_newest",
+        "n|idx|automations.automations_workflows_workspace_newest",
+        "e|idx|automations.automations_workflows_workspace_newest",
+        "n|rel|automations.automations_workflows_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.workflows",
+        "n|sch|automations",
+        "n|col|automations.workflows.workspace_id",
+        "n|col|automations.workflows.created_at",
+        "n|col|automations.workflows.workflow_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflows",
+        "automations_workflows_active_trigger"
+      ],
+      "writes": [
+        "s|idx|automations.automations_workflows_active_trigger",
+        "n|idx|automations.automations_workflows_active_trigger",
+        "e|idx|automations.automations_workflows_active_trigger",
+        "n|rel|automations.automations_workflows_active_trigger"
+      ],
+      "reads": [
+        "n|tbl|automations.workflows",
+        "n|sch|automations",
+        "n|col|automations.workflows.workspace_id",
+        "n|col|automations.workflows.status",
+        "n|col|automations.workflows.trigger_type"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "name": "workflow_execution_events",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "name": "workflow_executions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "name": "workflow_referrals",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "name": "workflows",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "event_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "execution_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "workflow_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "seq",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "node_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "node_type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "branch",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "detail",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "execution_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "workflow_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "workflow_version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "trigger_type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "contact_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "test_mode",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "current_node_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "waiting_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "waiting_save_as",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "resume_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "variables",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "steps_executed",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "error_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "started_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "finished_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_referrals",
+        "name": "workflow_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_referrals",
+        "name": "contact_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_referrals",
+        "name": "referral_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_referrals",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_referrals",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "workflow_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "trigger_type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "spec",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "automations_wf_exec_events_seq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "execution_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "seq",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "automations_wf_exec_workflow_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "workflow_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "started_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "execution_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "automations_wf_exec_due",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "resume_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "automations_wf_exec_waiting_reply",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "contact_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "waiting_kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_referrals",
+        "name": "automations_wf_referrals_workspace",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "automations_workflows_workspace_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "workflow_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "automations_workflows_active_trigger",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "trigger_type",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_referrals",
+        "name": "workflow_referrals_pkey",
+        "columns": [
+          "workflow_id",
+          "contact_id",
+          "referral_key"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "workflow_execution_events_pkey",
+        "columns": [
+          "event_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_executions",
+        "name": "workflow_executions_pkey",
+        "columns": [
+          "execution_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflows",
+        "name": "workflows_pkey",
+        "columns": [
+          "workflow_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

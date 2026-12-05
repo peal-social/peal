@@ -8,6 +8,7 @@ import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
 import { tickScheduledAutomations } from "peal-domain-automations/Engine";
 import { runDueSequenceSteps } from "peal-domain-automations/SequenceEngine";
+import { runDueWorkflowExecutions } from "peal-domain-automations/WorkflowEngine";
 import { purge as adsPurge, sweep as adsSweep } from "./Ads/Sweep.ts";
 import {
   ExternalSync,
@@ -127,14 +128,17 @@ export const jobs = {
   quotaPrune: job({ cron: "13 * * * *", skipIfOlderThan: "1 hour", run: pruneQuotas }),
   /** The webhooks' vault, settled with the model daily: what a server that draws nothing left pending (`Webhooks/Issue.ts`). */
   webhooksSettle: job({ cron: "37 3 * * *", skipIfOlderThan: "1 day", run: () => settleWebhooks }),
-  /** Scheduled automations, sequence steps, and ad rules evaluated every 5 minutes. */
+  /** Scheduled automations, sequence steps, workflow timers, and ad rules evaluated every 5 minutes. */
   automationsTick: job({
     cron: "*/5 * * * *",
     skipIfOlderThan: "5 minutes",
     run: (now) =>
-      Effect.all([tickScheduledAutomations(now), runDueSequenceSteps(now)], {
-        discard: true,
-      }),
+      Effect.all(
+        [tickScheduledAutomations(now), runDueSequenceSteps(now), runDueWorkflowExecutions(now)],
+        {
+          discard: true,
+        },
+      ),
   }),
 } as const;
 

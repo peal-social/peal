@@ -13,6 +13,7 @@ import * as Sequences from "peal-contract/SequencesGroup";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
 import * as Validate from "peal-contract/ValidateGroup";
 import * as Webhooks from "peal-contract/WebhooksGroup";
+import * as Workflows from "peal-contract/WorkflowsGroup";
 import { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
 import { FailureReason } from "peal-domain-ads/Boost/BoostState";
 import { maxRunDays, maxStartAheadDays, Violation } from "peal-domain-ads/Boost/Plan";
@@ -263,11 +264,15 @@ describe("the contract keeps the models' promises", () => {
       maxAutomationsPageSize: Automations.maxAutomationsPageSize,
       defaultSequencesPageSize: Sequences.defaultSequencesPageSize,
       maxSequencesPageSize: Sequences.maxSequencesPageSize,
+      defaultWorkflowsPageSize: Workflows.defaultWorkflowsPageSize,
+      maxWorkflowsPageSize: Workflows.maxWorkflowsPageSize,
     }).toStrictEqual({
       defaultAutomationsPageSize: AutomationsPage.defaultPageSize,
       maxAutomationsPageSize: AutomationsPage.maxPageSize,
       defaultSequencesPageSize: AutomationsPage.defaultPageSize,
       maxSequencesPageSize: AutomationsPage.maxPageSize,
+      defaultWorkflowsPageSize: AutomationsPage.defaultPageSize,
+      maxWorkflowsPageSize: AutomationsPage.maxPageSize,
     });
   });
 });
