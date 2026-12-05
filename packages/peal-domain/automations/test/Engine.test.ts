@@ -23,6 +23,7 @@ import { type CandidatePost, Triggers } from "../src/Ports/Triggers.ts";
 import type { AutomationSpec } from "../src/RuleSpec.ts";
 import { MemoryRunStore, RunStore } from "../src/Run/RunStore.ts";
 import { MemorySequenceStore } from "../src/Sequence/SequenceStore.ts";
+import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 
 const ws = WorkspaceId.make("ws-engine-1");
 const user = UserId.make("user-engine");
@@ -42,6 +43,7 @@ const makeTestLayer = (options?: {
   const stores = Layer.mergeAll(
     MemoryAutomationIndex,
     MemorySequenceStore,
+    MemoryWorkflowStore,
     MemoryRunStore,
     MemoryContacts,
   );

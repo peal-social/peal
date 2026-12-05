@@ -24,7 +24,7 @@ SUBCOMMANDS
   inbox              The comments under a workspace's posts and its direct messages: answer them once each, settle a reply in doubt, archive comments, run automations, and turn messages on.
   analytics          The metrics Peal reads back from the platforms: each post's over time, each connected social account's followers and daily views, the workspace's summary over a range of days beside the range before, when each account's posts did best, and the posts and days a report lists.
   ads                A workspace's ad accounts: boost a published post within the monthly ceiling an owner allowed, allow or stop an account's spending, disconnect an account, and read accounts, ceilings and boosts.
-  automations        Create, update, activate, pause, delete, and inspect workspace automations, drip sequences, enrollments, runs, checks, actions, and safety controls.
+  automations        Create, update, activate, pause, delete, and inspect workspace automations, drip sequences, chat workflows, runs, checks, actions, and safety controls.
   blogs              A workspace's articles for its websites: list them, of one website or all, write them, give them a time, take them back, send them again, delete them, and update or unpublish what is on the site.
   webhooks           A workspace's webhook endpoints, their tests, and the log of their deliveries.
   notifications      Your notices across your workspaces: list them, count the unread, mark them read, and choose which you also get by email, the weekly digest included. Yours alone: an API key reaches none of it.
@@ -3869,7 +3869,7 @@ GLOBAL FLAGS
 
 $ peal automations --help
 DESCRIPTION
-  Create, update, activate, pause, delete, and inspect workspace automations, drip sequences, enrollments, runs, checks, actions, and safety controls.
+  Create, update, activate, pause, delete, and inspect workspace automations, drip sequences, chat workflows, runs, checks, actions, and safety controls.
 
 USAGE
   peal automations <subcommand> [flags]
@@ -4584,7 +4584,7 @@ FLAGS
   --endpoint-id string     Required.
   --workspace-id string    Required.
   --event-id string        Required.
-  --type choice            (choices: post.scheduled, post.unscheduled, post.published, post.failed, post.unconfirmed, post.cancelled, post.finished, post.unpublished, post.unpublish_failed, post.edited, post.edit_failed, post.approval_requested, post.approved, post.changes_requested, social_account.connected, social_account.disconnected, social_account.reconnect_needed, social_account.disabled, social_account.enabled, social_account.expiring, media.ready, media.failed, comment.received, comment.replied, review.received, review.replied, message.received, message.sent, message.delivered, message.read, message.failed, boost.started, boost.paused, boost.resumed, boost.stopped, boost.ended, boost.failed, boost.unconfirmed, boost.budget_reached, article.published, article.failed, analytics.synced)
+  --type choice            (choices: post.scheduled, post.unscheduled, post.published, post.failed, post.unconfirmed, post.cancelled, post.finished, post.unpublished, post.unpublish_failed, post.edited, post.edit_failed, post.approval_requested, post.approved, post.changes_requested, social_account.connected, social_account.disconnected, social_account.reconnect_needed, social_account.disabled, social_account.enabled, social_account.expiring, media.ready, media.failed, comment.received, comment.replied, review.received, review.replied, message.received, message.sent, message.delivered, message.read, message.failed, boost.started, boost.paused, boost.resumed, boost.stopped, boost.ended, boost.failed, boost.unconfirmed, boost.budget_reached, article.published, article.failed, analytics.synced, workflow.run.started, workflow.run.completed, workflow.run.failed)
   --consistency choice     (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -4722,7 +4722,7 @@ USAGE
 FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
   --endpoint-id string    
-  --type choice           (choices: post.scheduled, post.unscheduled, post.published, post.failed, post.unconfirmed, post.cancelled, post.finished, post.unpublished, post.unpublish_failed, post.edited, post.edit_failed, post.approval_requested, post.approved, post.changes_requested, social_account.connected, social_account.disconnected, social_account.reconnect_needed, social_account.disabled, social_account.enabled, social_account.expiring, media.ready, media.failed, comment.received, comment.replied, review.received, review.replied, message.received, message.sent, message.delivered, message.read, message.failed, boost.started, boost.paused, boost.resumed, boost.stopped, boost.ended, boost.failed, boost.unconfirmed, boost.budget_reached, article.published, article.failed, analytics.synced, webhook.test)
+  --type choice           (choices: post.scheduled, post.unscheduled, post.published, post.failed, post.unconfirmed, post.cancelled, post.finished, post.unpublished, post.unpublish_failed, post.edited, post.edit_failed, post.approval_requested, post.approved, post.changes_requested, social_account.connected, social_account.disconnected, social_account.reconnect_needed, social_account.disabled, social_account.enabled, social_account.expiring, media.ready, media.failed, comment.received, comment.replied, review.received, review.replied, message.received, message.sent, message.delivered, message.read, message.failed, boost.started, boost.paused, boost.resumed, boost.stopped, boost.ended, boost.failed, boost.unconfirmed, boost.budget_reached, article.published, article.failed, analytics.synced, workflow.run.started, workflow.run.completed, workflow.run.failed, webhook.test)
   --status choice         (choices: pending, succeeded, failed)
   --resource-id string    
   --at-least json         A JSON value.

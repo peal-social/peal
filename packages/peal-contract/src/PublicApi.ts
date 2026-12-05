@@ -28,6 +28,7 @@ import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts
 import { ValidateGroup } from "./ValidateGroup.ts";
 import { apiVersion } from "./Version.ts";
 import { WebhooksGroup } from "./WebhooksGroup.ts";
+import { WorkflowsGroup } from "./WorkflowsGroup.ts";
 import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
 
 /**
@@ -68,6 +69,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(MessagesGroup)
   .add(AutomationsGroup)
   .add(SequencesGroup)
+  .add(WorkflowsGroup)
   .add(AuditLogsGroup)
   .add(WebhooksGroup)
   .middleware(RequestValidation)

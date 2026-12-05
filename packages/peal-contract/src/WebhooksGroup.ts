@@ -140,6 +140,18 @@ export const webhookEventTypes = [
     type: "analytics.synced",
     description: "Fresh metrics were synced for a tracked post or social account.",
   },
+  {
+    type: "workflow.run.started",
+    description: "A chat workflow execution started.",
+  },
+  {
+    type: "workflow.run.completed",
+    description: "A chat workflow execution completed.",
+  },
+  {
+    type: "workflow.run.failed",
+    description: "A chat workflow execution failed.",
+  },
 ] as const satisfies ReadonlyArray<{ readonly type: string; readonly description: string }>;
 
 export const WebhookEventTypeSchema = Schema.Struct({
