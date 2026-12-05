@@ -177,6 +177,11 @@ const adEntries: Readonly<Record<AdNetwork, Omit<PlatformEntry, "group">>> = {
     mark: markOf(siReddit),
     name: "Reddit Ads",
   },
+  snapchat: {
+    docs: "guides/engage/ads",
+    mark: markOf(siSnapchat),
+    name: "Snapchat Ads",
+  },
   tiktok: {
     docs: "guides/engage/ads",
     mark: markOf(siTiktok),
