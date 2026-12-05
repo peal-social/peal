@@ -655,12 +655,61 @@ export type SequencePage = {
     items: Array<SequenceSummary>;
     nextCursor: string | null;
 };
+export type AutomationApprovalAlreadyDecidedEncoded = {
+    _tag: 'AutomationApprovalAlreadyDecided';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    approvalId?: string;
+    status?: 'approved' | 'rejected' | 'expired';
+};
+export type AutomationApprovalNotFoundEncoded = {
+    _tag: 'AutomationApprovalNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    approvalId?: string;
+};
 export type AutomationNotFoundEncoded = {
     _tag: 'AutomationNotFound';
     code?: string;
     message?: string;
     requestId?: string;
     automationId?: string;
+};
+export type AutomationApprovalSummary = {
+    id: string;
+    automationId: string;
+    runId: string;
+    stepIndex: number;
+    actionType: string;
+    title: string;
+    summary: string | null;
+    status: AutomationApprovalStatus;
+    decidedBy: string | null;
+    decisionReason: string | null;
+    expiresAt: string;
+    decidedAt: string | null;
+    createdAt: string;
+};
+export type AutomationApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+export type RejectAutomationBody = {
+    reason?: string | null;
+};
+export type AutomationApprovalExpiredEncoded = {
+    _tag: 'AutomationApprovalExpired';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    approvalId?: string;
+    expiresAt?: string;
+};
+export type ApproveAutomationBody = {
+    note?: string | null;
+};
+export type AutomationApprovalPage = {
+    items: Array<AutomationApprovalSummary>;
+    nextCursor: string | null;
 };
 export type BacktestReport = {
     days: number;
@@ -791,7 +840,13 @@ export type AutomationSpecInput = {
     cooldownSeconds?: number;
     maxChangesPerDay?: number | null;
 };
-export type AutomationStep = AutomationNotifyStep | AutomationWebhookStep | AutomationBoostPostStep | AutomationEnrollSequenceStep;
+export type AutomationStep = AutomationNotifyStep | AutomationWebhookStep | AutomationBoostPostStep | AutomationEnrollSequenceStep | AutomationApprovalRequestStep;
+export type AutomationApprovalRequestStep = {
+    type: 'approval.request';
+    title: string;
+    summary?: string;
+    expiresIn?: string;
+};
 export type AutomationEnrollSequenceStep = {
     type: 'enroll_sequence';
     sequenceId: string;
@@ -958,6 +1013,92 @@ export type UpdateAdAccountControlsBody = {
 export type UpdateControlsBody = {
     paused?: boolean;
     defaultDailyRaiseLimitPercent?: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+};
+export type AutomationTemplateNotFoundEncoded = {
+    _tag: 'AutomationTemplateNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    templateId?: string;
+};
+export type TemplateInstallPartial = {
+    outcome: 'partial';
+    templateId: string;
+    kind: AutomationKind;
+    succeededCount: number;
+    failedCount: number;
+    results: Array<TemplateInstallTargetResult>;
+};
+export type TemplateInstallTargetResult = {
+    index: number;
+    ok: boolean;
+    id: string | null;
+    kind: AutomationKind;
+    errorCode: string | null;
+    violations: Array<string>;
+};
+export type TemplateInstallCreated = {
+    outcome: 'created';
+    templateId: string;
+    kind: AutomationKind;
+    succeededCount: number;
+    failedCount: number;
+    results: Array<TemplateInstallTargetResult>;
+};
+export type InstallAutomationTemplateBody = {
+    targets: Array<TemplateInstallTarget>;
+};
+export type TemplateInstallTarget = {
+    name?: string;
+    activate?: boolean;
+    overrides?: {
+        [key: string]: unknown;
+    };
+};
+export type BuiltInTemplateImmutableEncoded = {
+    _tag: 'BuiltInTemplateImmutable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    templateId?: string;
+};
+export type AutomationTemplateSummary = {
+    id: string;
+    builtIn: boolean;
+    name: string;
+    description: string | null;
+    category: AutomationTemplateCategory;
+    kind: AutomationKind;
+    spec: {
+        [key: string]: unknown;
+    };
+    tags: Array<string>;
+    createdAt: string;
+    updatedAt: string;
+};
+export type AutomationTemplateCategory = 'alerts' | 'growth' | 'messaging' | 'ads' | 'compliance';
+export type UpdateAutomationTemplateBody = {
+    name?: string;
+    description?: string | null;
+    category?: AutomationTemplateCategory;
+    spec?: {
+        [key: string]: unknown;
+    };
+    tags?: Array<string>;
+};
+export type CreateAutomationTemplateBody = {
+    name: string;
+    description?: string | null;
+    category: AutomationTemplateCategory;
+    kind: AutomationKind;
+    spec: {
+        [key: string]: unknown;
+    };
+    tags?: Array<string>;
+};
+export type AutomationTemplatePage = {
+    items: Array<AutomationTemplateSummary>;
+    nextCursor: string | null;
 };
 export type PayloadNotSupportedEncoded = {
     _tag: 'PayloadNotSupported';
@@ -17450,6 +17591,307 @@ export type MessagesEditMessageResponses = {
     200: EditMessageResult;
 };
 export type MessagesEditMessageResponse = MessagesEditMessageResponses[keyof MessagesEditMessageResponses];
+export type AutomationsListTemplatesData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        kind?: AutomationKind;
+        category?: AutomationTemplateCategory;
+        includeBuiltIn?: 'true' | 'false';
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/automations/templates';
+};
+export type AutomationsListTemplatesErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsListTemplatesError = AutomationsListTemplatesErrors[keyof AutomationsListTemplatesErrors];
+export type AutomationsListTemplatesResponses = {
+    /**
+     * AutomationTemplatePage
+     */
+    200: AutomationTemplatePage;
+};
+export type AutomationsListTemplatesResponse = AutomationsListTemplatesResponses[keyof AutomationsListTemplatesResponses];
+export type AutomationsCreateTemplateData = {
+    body: CreateAutomationTemplateBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/automations/templates';
+};
+export type AutomationsCreateTemplateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsCreateTemplateError = AutomationsCreateTemplateErrors[keyof AutomationsCreateTemplateErrors];
+export type AutomationsCreateTemplateResponses = {
+    /**
+     * AutomationTemplateSummary
+     */
+    201: AutomationTemplateSummary;
+};
+export type AutomationsCreateTemplateResponse = AutomationsCreateTemplateResponses[keyof AutomationsCreateTemplateResponses];
+export type AutomationsRemoveTemplateData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        templateId: string;
+    };
+    query?: never;
+    url: '/api/v1/automations/templates/{templateId}';
+};
+export type AutomationsRemoveTemplateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automation template with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationTemplateNotFoundEncoded;
+    /**
+     * Built-in Peal automation templates are read-only and cannot be modified or deleted.
+     */
+    409: BuiltInTemplateImmutableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsRemoveTemplateError = AutomationsRemoveTemplateErrors[keyof AutomationsRemoveTemplateErrors];
+export type AutomationsRemoveTemplateResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type AutomationsRemoveTemplateResponse = AutomationsRemoveTemplateResponses[keyof AutomationsRemoveTemplateResponses];
+export type AutomationsGetTemplateData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        templateId: string;
+    };
+    query?: never;
+    url: '/api/v1/automations/templates/{templateId}';
+};
+export type AutomationsGetTemplateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automation template with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationTemplateNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsGetTemplateError = AutomationsGetTemplateErrors[keyof AutomationsGetTemplateErrors];
+export type AutomationsGetTemplateResponses = {
+    /**
+     * AutomationTemplateSummary
+     */
+    200: AutomationTemplateSummary;
+};
+export type AutomationsGetTemplateResponse = AutomationsGetTemplateResponses[keyof AutomationsGetTemplateResponses];
+export type AutomationsUpdateTemplateData = {
+    body: UpdateAutomationTemplateBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        templateId: string;
+    };
+    query?: never;
+    url: '/api/v1/automations/templates/{templateId}';
+};
+export type AutomationsUpdateTemplateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automation template with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationTemplateNotFoundEncoded;
+    /**
+     * Built-in Peal automation templates are read-only and cannot be modified or deleted.
+     */
+    409: BuiltInTemplateImmutableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsUpdateTemplateError = AutomationsUpdateTemplateErrors[keyof AutomationsUpdateTemplateErrors];
+export type AutomationsUpdateTemplateResponses = {
+    /**
+     * AutomationTemplateSummary
+     */
+    200: AutomationTemplateSummary;
+};
+export type AutomationsUpdateTemplateResponse = AutomationsUpdateTemplateResponses[keyof AutomationsUpdateTemplateResponses];
+export type AutomationsInstallTemplateData = {
+    body: InstallAutomationTemplateBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        templateId: string;
+    };
+    query?: never;
+    url: '/api/v1/automations/templates/{templateId}/install';
+};
+export type AutomationsInstallTemplateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automation template with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationTemplateNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsInstallTemplateError = AutomationsInstallTemplateErrors[keyof AutomationsInstallTemplateErrors];
+export type AutomationsInstallTemplateResponses = {
+    /**
+     * TemplateInstallCreated
+     */
+    201: TemplateInstallCreated;
+    /**
+     * TemplateInstallPartial
+     */
+    207: TemplateInstallPartial;
+};
+export type AutomationsInstallTemplateResponse = AutomationsInstallTemplateResponses[keyof AutomationsInstallTemplateResponses];
 export type AutomationsControlsData = {
     body?: never;
     headers?: {
@@ -18464,6 +18906,208 @@ export type AutomationsBacktestResponses = {
     200: BacktestReport;
 };
 export type AutomationsBacktestResponse = AutomationsBacktestResponses[keyof AutomationsBacktestResponses];
+export type AutomationsListApprovalsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        automationId: string;
+    };
+    query?: {
+        status?: AutomationApprovalStatus;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/automations/{automationId}/approvals';
+};
+export type AutomationsListApprovalsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsListApprovalsError = AutomationsListApprovalsErrors[keyof AutomationsListApprovalsErrors];
+export type AutomationsListApprovalsResponses = {
+    /**
+     * AutomationApprovalPage
+     */
+    200: AutomationApprovalPage;
+};
+export type AutomationsListApprovalsResponse = AutomationsListApprovalsResponses[keyof AutomationsListApprovalsResponses];
+export type AutomationsGetApprovalData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        automationId: string;
+        approvalId: string;
+    };
+    query?: never;
+    url: '/api/v1/automations/{automationId}/approvals/{approvalId}';
+};
+export type AutomationsGetApprovalErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace. | No automation approval request with this id exists.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded | AutomationApprovalNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsGetApprovalError = AutomationsGetApprovalErrors[keyof AutomationsGetApprovalErrors];
+export type AutomationsGetApprovalResponses = {
+    /**
+     * AutomationApprovalSummary
+     */
+    200: AutomationApprovalSummary;
+};
+export type AutomationsGetApprovalResponse = AutomationsGetApprovalResponses[keyof AutomationsGetApprovalResponses];
+export type AutomationsApproveRequestData = {
+    body: ApproveAutomationBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        automationId: string;
+        approvalId: string;
+    };
+    query?: never;
+    url: '/api/v1/automations/{automationId}/approvals/{approvalId}/approve';
+};
+export type AutomationsApproveRequestErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace. | No automation approval request with this id exists.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded | AutomationApprovalNotFoundEncoded;
+    /**
+     * This automation approval request was already approved, rejected, or expired. | This automation approval request has expired and can no longer be approved.
+     */
+    409: AutomationApprovalAlreadyDecidedEncoded | AutomationApprovalExpiredEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsApproveRequestError = AutomationsApproveRequestErrors[keyof AutomationsApproveRequestErrors];
+export type AutomationsApproveRequestResponses = {
+    /**
+     * AutomationApprovalSummary
+     */
+    200: AutomationApprovalSummary;
+};
+export type AutomationsApproveRequestResponse = AutomationsApproveRequestResponses[keyof AutomationsApproveRequestResponses];
+export type AutomationsRejectRequestData = {
+    body: RejectAutomationBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        automationId: string;
+        approvalId: string;
+    };
+    query?: never;
+    url: '/api/v1/automations/{automationId}/approvals/{approvalId}/reject';
+};
+export type AutomationsRejectRequestErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace. | No automation approval request with this id exists.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded | AutomationApprovalNotFoundEncoded;
+    /**
+     * This automation approval request was already approved, rejected, or expired.
+     */
+    409: AutomationApprovalAlreadyDecidedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AutomationsRejectRequestError = AutomationsRejectRequestErrors[keyof AutomationsRejectRequestErrors];
+export type AutomationsRejectRequestResponses = {
+    /**
+     * AutomationApprovalSummary
+     */
+    200: AutomationApprovalSummary;
+};
+export type AutomationsRejectRequestResponse = AutomationsRejectRequestResponses[keyof AutomationsRejectRequestResponses];
 export type SequencesListData = {
     body?: never;
     headers?: {

@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
 import { runDueAdRules } from "peal-domain-automations/AdRuleEngine";
-import { tickScheduledAutomations } from "peal-domain-automations/Engine";
+import { expireDueApprovals, tickScheduledAutomations } from "peal-domain-automations/Engine";
 import { runDueSequenceSteps } from "peal-domain-automations/SequenceEngine";
 import { runDueWorkflowExecutions } from "peal-domain-automations/WorkflowEngine";
 import { purge as adsPurge, sweep as adsSweep } from "./Ads/Sweep.ts";
@@ -135,6 +135,7 @@ export const jobs = {
           runDueSequenceSteps(now),
           runDueWorkflowExecutions(now),
           runDueAdRules(now),
+          expireDueApprovals(now),
         ],
         {
           discard: true,

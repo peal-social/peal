@@ -8,6 +8,7 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryAdRuleStore } from "../src/AdRule/AdRuleStore.ts";
+import { MemoryApprovalStore } from "../src/Approval/ApprovalStore.ts";
 import {
   ActivateAutomation,
   AutomationActivated,
@@ -40,6 +41,7 @@ import { eventRunId } from "../src/Run/Run.id.ts";
 import { MemoryRunStore } from "../src/Run/RunStore.ts";
 import { RunStarted, StartRun } from "../src/Run/StartRun.command.ts";
 import { MemorySequenceStore } from "../src/Sequence/SequenceStore.ts";
+import { MemoryTemplateStore } from "../src/Template/TemplateStore.ts";
 import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 import { EraseWorkspace, WorkspaceErased } from "../src/Workspace/EraseWorkspace.command.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
@@ -60,6 +62,8 @@ const story = Story.make(Automations, {
         MemorySequenceStore,
         MemoryWorkflowStore,
         MemoryAdRuleStore,
+        MemoryApprovalStore,
+        MemoryTemplateStore,
         MemoryRunStore,
         MemoryContacts,
       ),

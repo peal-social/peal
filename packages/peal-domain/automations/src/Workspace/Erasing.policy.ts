@@ -3,6 +3,9 @@ import * as Effect from "effect/Effect";
 import { AdRule } from "../AdRule/AdRule.aggregate.ts";
 import { EraseAdRule } from "../AdRule/AdRule.commands.ts";
 import { AdRuleStore } from "../AdRule/AdRuleStore.ts";
+import { Approval } from "../Approval/Approval.aggregate.ts";
+import { EraseApproval } from "../Approval/Approval.commands.ts";
+import { ApprovalStore } from "../Approval/ApprovalStore.ts";
 import { Automation } from "../Automation/Automation.aggregate.ts";
 import { AutomationIndex } from "../Automation/AutomationIndex.ts";
 import { EraseAutomation } from "../Automation/EraseAutomation.command.ts";
@@ -15,6 +18,7 @@ import { Enrollment } from "../Sequence/Enrollment.aggregate.ts";
 import { EraseEnrollment } from "../Sequence/Enrollment.commands.ts";
 import { Sequence } from "../Sequence/Sequence.aggregate.ts";
 import { SequenceStore } from "../Sequence/SequenceStore.ts";
+import { TemplateStore } from "../Template/TemplateStore.ts";
 import { Workflow } from "../Workflow/Workflow.aggregate.ts";
 import { EraseWorkflow } from "../Workflow/Workflow.commands.ts";
 import { WorkflowStore } from "../Workflow/WorkflowStore.ts";
@@ -41,12 +45,15 @@ export const ErasingLive = Erasing.toLayer(
     const sequences = yield* SequenceStore;
     const workflows = yield* WorkflowStore;
     const adRules = yield* AdRuleStore;
+    const approvals = yield* ApprovalStore;
+    const templates = yield* TemplateStore;
     const contacts = yield* Contacts;
     const automationAgg = yield* Automation;
     const sequenceAgg = yield* Sequence;
     const enrollmentAgg = yield* Enrollment;
     const workflowAgg = yield* Workflow;
     const adRuleAgg = yield* AdRule;
+    const approvalAgg = yield* Approval;
     const controlsAgg = yield* Controls;
     return Effect.fn(function* ({ source }) {
       const workspaceId = source.id;
@@ -92,6 +99,14 @@ export const ErasingLive = Erasing.toLayer(
           })
           .pipe(Effect.ignore);
       }
+      const approvalRows = yield* approvals.ofWorkspace(workspaceId);
+      for (const appr of approvalRows) {
+        yield* approvalAgg
+          .send(EraseApproval.make({ approvalId: appr.approvalId, workspaceId }), {
+            commandId: `erase:${workspaceId}:appr:${appr.approvalId}`,
+          })
+          .pipe(Effect.ignore);
+      }
       yield* controlsAgg
         .send(EraseControls.make({ workspaceId }), {
           commandId: `erase:${workspaceId}:controls`,
@@ -102,6 +117,8 @@ export const ErasingLive = Erasing.toLayer(
       yield* sequences.removeWorkspace(workspaceId);
       yield* workflows.removeWorkspace(workspaceId);
       yield* adRules.removeWorkspace(workspaceId);
+      yield* approvals.removeWorkspace(workspaceId);
+      yield* templates.removeWorkspace(workspaceId);
       yield* contacts.removeWorkspace(workspaceId);
     });
   }),

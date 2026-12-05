@@ -10,6 +10,7 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryAdRuleStore } from "../src/AdRule/AdRuleStore.ts";
+import { MemoryApprovalStore } from "../src/Approval/ApprovalStore.ts";
 import { MemoryAutomationIndex } from "../src/Automation/AutomationIndex.ts";
 import { Automations, AutomationsHandlers } from "../src/Automations.model.ts";
 import { InternalApi } from "../src/InternalApi.api.ts";
@@ -22,6 +23,7 @@ import { Metering } from "../src/Ports/Metering.ts";
 import { Triggers } from "../src/Ports/Triggers.ts";
 import { MemoryRunStore } from "../src/Run/RunStore.ts";
 import { MemorySequenceStore } from "../src/Sequence/SequenceStore.ts";
+import { MemoryTemplateStore } from "../src/Template/TemplateStore.ts";
 import { ExecutionId, WorkflowId } from "../src/Workflow/Workflow.id.ts";
 import { validateWorkflowGraph, type WorkflowSpec } from "../src/Workflow/WorkflowGraph.ts";
 import { MemoryWorkflowStore, WorkflowStore } from "../src/Workflow/WorkflowStore.ts";
@@ -50,6 +52,8 @@ const makeLayer = (opts: {
     MemorySequenceStore,
     MemoryWorkflowStore,
     MemoryAdRuleStore,
+    MemoryApprovalStore,
+    MemoryTemplateStore,
     MemoryRunStore,
     MemoryContacts,
   );
