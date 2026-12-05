@@ -687,7 +687,16 @@ export const DrizzleConversationStore = <E, R>(
                 ) {
                   fresh = true;
                 }
-                const values = { ...message, conversationId: id, sentAt: dateOf(message.sentAt) };
+                const values = {
+                  conversationId: id,
+                  platformMessageId: message.platformMessageId,
+                  fromSocialAccount: message.fromSocialAccount,
+                  senderId: message.senderId,
+                  text: message.text,
+                  sentAt: dateOf(message.sentAt),
+                  files: message.files,
+                  attachments: message.attachments ?? null,
+                };
                 yield* run(
                   db
                     .insert(messages)
@@ -978,12 +987,40 @@ export const DrizzleConversationStore = <E, R>(
               text: row.text,
               sentAt: utcOf(row.sentAt),
               files: row.files,
+              ...(row.attachments === null ? {} : { attachments: row.attachments }),
             }));
             return pageOf(listed, page.take, (row) => ({
               at: row.sentAt,
               id: row.platformMessageId,
             }));
           }),
+        message: (conversationId, platformMessageId) =>
+          run(
+            db
+              .select()
+              .from(messages)
+              .where(
+                and(
+                  eq(messages.conversationId, conversationId),
+                  eq(messages.platformMessageId, platformMessageId),
+                ),
+              ),
+          ).pipe(
+            Effect.map((rows) => {
+              const row = rows[0];
+              if (row === undefined) return Option.none();
+              return Option.some({
+                conversationId: row.conversationId as ConversationId,
+                platformMessageId: row.platformMessageId,
+                fromSocialAccount: row.fromSocialAccount,
+                senderId: row.senderId,
+                text: row.text,
+                sentAt: utcOf(row.sentAt),
+                files: row.files,
+                ...(row.attachments === null ? {} : { attachments: row.attachments }),
+              });
+            }),
+          ),
       };
     }),
   );

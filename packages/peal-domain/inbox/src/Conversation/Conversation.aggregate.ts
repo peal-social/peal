@@ -26,6 +26,7 @@ import { MessageFailed } from "./MessageFailed.event.ts";
 import { MessagesOff } from "./MessagesOff.rejection.ts";
 import { messagesActing } from "./Messaging.ts";
 import { ConversationRemoved, RemoveConversation } from "./RemoveConversation.command.ts";
+import { hasRichContent, validateRichPayload } from "./RichPayload.ts";
 import {
   MessagePending,
   MessageWritten,
@@ -91,6 +92,10 @@ export const fold = {
       authorId: e.authorId,
       writtenAt: at,
       status: { _tag: "Pending", attemptedAt: null },
+      ...(e.attachments === undefined ? {} : { attachments: e.attachments }),
+      ...(e.buttons === undefined ? {} : { buttons: e.buttons }),
+      ...(e.quickReplies === undefined ? {} : { quickReplies: e.quickReplies }),
+      ...(e.cards === undefined ? {} : { cards: e.cards }),
     };
     return s._tag === "Known"
       ? { ...s, messages: [...s.messages, message], lastActivityAt: at }
@@ -191,9 +196,20 @@ export class Conversation extends Domain.Aggregate(
         const window = windowOf(facts.platform, facts.lastFromOthersAt, humanAgent);
         if (!windowOpen(window, now))
           return yield* WindowClosed.make({ closedAt: window._tag === "Until" ? window.at : null });
+        const richPayload = {
+          attachments: cmd.attachments,
+          buttons: cmd.buttons,
+          quickReplies: cmd.quickReplies,
+          cards: cmd.cards,
+        };
+        const payloadError = validateRichPayload(facts.platform, cmd.text, richPayload);
+        if (payloadError !== undefined) return yield* payloadError;
         // A message is held to the inbox's 5,000 characters (`maxMessageLength`, as a reply's) and the platform's.
-        const refused = checkText(cmd.text, facts.maxLength);
-        if (refused !== undefined) return yield* refused;
+        // Non-text messages carrying media attachments or template cards may omit `text`.
+        if (!hasRichContent(richPayload) || cmd.text.trim().length > 0) {
+          const refused = checkText(cmd.text, facts.maxLength);
+          if (refused !== undefined) return yield* refused;
+        }
         const waiting = s._tag === "Known" ? s.messages.find(blocks) : undefined;
         if (waiting !== undefined)
           return yield* MessagePending.make({ messageId: waiting.messageId });
@@ -208,6 +224,10 @@ export class Conversation extends Domain.Aggregate(
             text: cmd.text,
             authorId: actor.via?._tag === "ApiKey" ? null : actor.userId,
             humanAgent,
+            ...(cmd.attachments === undefined ? {} : { attachments: cmd.attachments }),
+            ...(cmd.buttons === undefined ? {} : { buttons: cmd.buttons }),
+            ...(cmd.quickReplies === undefined ? {} : { quickReplies: cmd.quickReplies }),
+            ...(cmd.cards === undefined ? {} : { cards: cmd.cards }),
           }),
         ];
       }),

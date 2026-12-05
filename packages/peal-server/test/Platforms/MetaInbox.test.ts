@@ -467,3 +467,132 @@ describe("Threads' inbox", () => {
       }),
   );
 });
+
+describe("Meta rich direct message payloads and attachment resolution", () => {
+  it.effect(
+    "sends media attachments, button templates, generic cards, and quick replies, and resolves inbound attachments",
+    () =>
+      Effect.gen(function* () {
+        const { graph, inbox, secret } = yield* facebookSetUp;
+        const inboundId = graph.message("Here is my photo", "synthetic-reader", [
+          {
+            id: "meta-att-1",
+            mime_type: "image/jpeg",
+            name: "receipt.jpg",
+            size: 12_345,
+            image_data: { url: "https://cdn.meta.example/receipt.jpg" },
+          },
+        ]);
+        const read = yield* inbox.messages.read({ secret, revisions: new Map() });
+        if (read._tag !== "Read") return assert.fail(read._tag);
+        const [conv] = read.conversations;
+        assert.isDefined(conv);
+        assert.strictEqual(conv.messages[0]?.files, 1);
+        assert.strictEqual(
+          conv.messages[0]?.attachments?.[0]?.url,
+          "https://cdn.meta.example/receipt.jpg",
+        );
+
+        // Live attachment resolution via GET /{mid}?fields=attachments{...}
+        if (inbox.messages.getAttachment === undefined)
+          return assert.fail("expected getAttachment on Meta inbox adapter");
+        const resolved = yield* inbox.messages.getAttachment({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          platformMessageId: inboundId,
+          index: 0,
+        });
+        assert.deepInclude(resolved, {
+          index: 0,
+          type: "image",
+          url: "https://cdn.meta.example/receipt.jpg",
+          filename: "receipt.jpg",
+          size: 12_345,
+        });
+
+        const startedAt = yield* DateTime.now;
+        // 1. Media attachment + quick replies
+        const mediaRes = yield* inbox.messages.send({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          text: "",
+          idempotencyKey: "rich-media-1",
+          startedAt,
+          attachments: [{ type: "image", url: "https://cdn.peal.example/flyer.png" }],
+          quickReplies: [{ title: "Details", payload: "DETAILS" }],
+        });
+        assert.strictEqual(mediaRes._tag, "Sent");
+
+        // 2. Button template (url + phone on FB)
+        const btnRes = yield* inbox.messages.send({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          text: "How can we help?",
+          idempotencyKey: "rich-btn-1",
+          startedAt,
+          buttons: [
+            { type: "url", title: "Docs", url: "https://peal.social/docs" },
+            { type: "phone", title: "Call", phoneNumber: "+14155550100" },
+          ],
+        });
+        assert.strictEqual(btnRes._tag, "Sent");
+
+        // 3. Generic template cards
+        const cardRes = yield* inbox.messages.send({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          text: "",
+          idempotencyKey: "rich-cards-1",
+          startedAt,
+          cards: [
+            {
+              title: "Plan A",
+              subtitle: "Starter",
+              imageUrl: "https://cdn.peal.example/plan.png",
+              buttons: [{ type: "postback", title: "Choose", payload: "PLAN_A" }],
+            },
+          ],
+        });
+        assert.strictEqual(cardRes._tag, "Sent");
+
+        const sent = graph.conversations()[0]?.messages.slice(1) ?? [];
+        assert.strictEqual(sent.length, 3);
+        assert.deepStrictEqual(sent[0]?.rawMessage, {
+          attachment: {
+            type: "image",
+            payload: { url: "https://cdn.peal.example/flyer.png", is_reusable: true },
+          },
+          quick_replies: [{ content_type: "text", title: "Details", payload: "DETAILS" }],
+        });
+        assert.deepStrictEqual(sent[1]?.rawMessage, {
+          attachment: {
+            type: "template",
+            payload: {
+              template_type: "button",
+              text: "How can we help?",
+              buttons: [
+                { type: "web_url", title: "Docs", url: "https://peal.social/docs" },
+                { type: "phone_number", title: "Call", payload: "+14155550100" },
+              ],
+            },
+          },
+        });
+        assert.deepStrictEqual(sent[2]?.rawMessage, {
+          attachment: {
+            type: "template",
+            payload: {
+              template_type: "generic",
+              elements: [
+                {
+                  title: "Plan A",
+                  subtitle: "Starter",
+                  image_url: "https://cdn.peal.example/plan.png",
+                  buttons: [{ type: "postback", title: "Choose", payload: "PLAN_A" }],
+                },
+              ],
+            },
+          },
+        });
+      }),
+  );
+});

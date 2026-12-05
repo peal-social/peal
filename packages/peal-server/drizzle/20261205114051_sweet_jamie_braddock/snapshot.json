@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "fb29d4a4-2bb0-430e-a959-5d4dee869e38",
+  "prevIds": [
+    "7956a2d3-cfbe-47f1-8791-370202d9abee"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "messages",
+        "attachments"
+      ],
+      "writes": [
+        "s|col|inbox.messages.attachments",
+        "n|col|inbox.messages.attachments",
+        "e|col|inbox.messages.attachments"
+      ],
+      "reads": [
+        "n|tbl|inbox.messages",
+        "n|sch|inbox"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "messages",
+        "name": "attachments",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

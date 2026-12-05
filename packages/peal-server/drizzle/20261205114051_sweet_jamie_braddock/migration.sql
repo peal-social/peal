@@ -1,0 +1,1 @@
+ALTER TABLE "inbox"."messages" ADD COLUMN "attachments" jsonb;

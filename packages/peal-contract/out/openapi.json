@@ -26217,11 +26217,18 @@
             }
           },
           "400": {
-            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "description": "The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PayloadNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -26324,7 +26331,7 @@
             }
           }
         },
-        "description": "Sends a direct message in an existing conversation with at-most-once delivery, `Idempotency-Key` deduplication, and strict platform reply window enforcement (Meta's 24-hour window; 7-day `HUMAN_AGENT` applies to human sessions only). Meters one `outboundMessages` unit when sent. Needs `messages:send`.",
+        "description": "Sends a text, media attachment, or interactive direct message (buttons, quick replies, or generic template cards on Instagram and Facebook) in an existing conversation with at-most-once delivery, `Idempotency-Key` deduplication, strict per-platform payload validation, and reply window enforcement. Meters one `outboundMessages` unit when sent. Needs `messages:send`.",
         "summary": "Send a direct message",
         "requestBody": {
           "content": {
@@ -26336,6 +26343,137 @@
           },
           "required": true
         }
+      }
+    },
+    "/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/attachments/{index}": {
+      "get": {
+        "tags": [
+          "messages"
+        ],
+        "operationId": "messages.getAttachment",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The URL-safe conversation identifier (`id` from list conversations)."
+            },
+            "required": true
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The platform message id (`platformMessageId` from list messages)."
+            },
+            "required": true
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolved download URL and metadata for a direct message attachment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedAttachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConsentNeededEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id. | This message has no attachment at the requested index.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AttachmentNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Resolves metadata and a download URL for an inbound or outbound message attachment at `{index}`. Never exposes attachments in webhooks; requires authenticated `messages:read` access.",
+        "summary": "Resolve a message attachment"
       }
     },
     "/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/confirm": {
@@ -28833,6 +28971,150 @@
         "additionalProperties": false,
         "description": "Request body for settling an unconfirmed direct message."
       },
+      "AttachmentNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AttachmentNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ResolvedAttachment": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MessageAttachmentType"
+              },
+              {
+                "description": "Attachment media type."
+              }
+            ]
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mimeType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "index",
+          "type",
+          "url",
+          "mimeType",
+          "filename",
+          "size"
+        ],
+        "additionalProperties": false,
+        "description": "Resolved download URL and metadata for a direct message attachment."
+      },
+      "MessageAttachmentType": {
+        "type": "string",
+        "enum": [
+          "image",
+          "video",
+          "audio",
+          "file"
+        ],
+        "description": "Attachment media type: `image`, `video`, `audio`, or `file`."
+      },
+      "PayloadNotSupportedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PayloadNotSupported"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "ReplyTooLongEncoded": {
         "type": "object",
         "properties": {
@@ -29062,15 +29344,186 @@
         "properties": {
           "text": {
             "type": "string",
-            "minLength": 1,
             "maxLength": 5000
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageAttachmentInput"
+            }
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageButton"
+            }
+          },
+          "quickReplies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickReply"
+            }
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageCard"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request body for sending a text, media, or interactive direct message in an existing conversation."
+      },
+      "MessageCard": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "defaultActionUrl": {
+            "type": "string"
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageButton"
+            }
           }
         },
         "required": [
-          "text"
+          "title"
         ],
         "additionalProperties": false,
-        "description": "Request body for sending a direct message in an existing conversation."
+        "description": "A generic template card in a carousel (1–10 cards on Instagram & Facebook)."
+      },
+      "MessageButton": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "url"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "title",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "postback"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "payload": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "title",
+              "payload"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "phone"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "phoneNumber": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "title",
+              "phoneNumber"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "An interactive button (`url`, `postback`, or `phone` on Facebook Messenger)."
+      },
+      "QuickReply": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "payload"
+        ],
+        "additionalProperties": false,
+        "description": "A quick reply suggestion chip shown to the recipient (1–13 on Instagram & Facebook)."
+      },
+      "MessageAttachmentInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MessageAttachmentType"
+              },
+              {
+                "description": "Attachment type (`image`, `video`, `audio`, or `file`)."
+              }
+            ]
+          },
+          "mediaId": {
+            "type": "string"
+          },
+          "attachmentUrl": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "description": "An attachment to send in a direct message, referencing either a Peal `mediaId` or a public HTTPS `attachmentUrl`."
       },
       "ConversationMessagesPage": {
         "type": "object",
@@ -29223,6 +29676,12 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageAttachmentSummary"
+            }
           }
         },
         "required": [
@@ -29231,10 +29690,72 @@
           "senderId",
           "text",
           "sentAt",
-          "attachmentCount"
+          "attachmentCount",
+          "attachments"
         ],
         "additionalProperties": false,
         "description": "A message inside a direct conversation."
+      },
+      "MessageAttachmentSummary": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MessageAttachmentType"
+              },
+              {
+                "description": "Attachment media type."
+              }
+            ]
+          },
+          "mimeType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "index",
+          "type",
+          "mimeType",
+          "filename",
+          "size"
+        ],
+        "additionalProperties": false,
+        "description": "Metadata for an attachment on an inbound or outbound direct message."
       },
       "Conversation": {
         "type": "object",

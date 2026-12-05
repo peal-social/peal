@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import { AccountPartialFailureSchema } from "./CommentsGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import {
+  AttachmentNotFound,
   commandHeaders,
   ConsentNeeded,
   ConversationNotFound,
@@ -15,6 +16,7 @@ import {
   MessagesOff,
   MessagesUnavailable,
   NotUnconfirmed,
+  PayloadNotSupported,
   ReplyEmpty,
   ReplyTooLong,
   WindowClosed,
@@ -35,6 +37,128 @@ export const defaultConversationPageSize = 30;
 export const maxConversationPageSize = 100;
 /** Maximum character length of a direct message across platforms, paired with `peal-domain-inbox/Conversation/Message`. */
 export const maxMessageLength = 5_000;
+/** Interactive payload limits, paired with `peal-domain-inbox/Conversation/RichPayload`. */
+export const maxMessageButtons = 3;
+export const maxMessageQuickReplies = 13;
+export const maxMessageCards = 10;
+
+export const MessageAttachmentTypeSchema = Schema.Literals([
+  "image",
+  "video",
+  "audio",
+  "file",
+]).annotate({
+  identifier: "MessageAttachmentType",
+  description: "Attachment media type: `image`, `video`, `audio`, or `file`.",
+});
+
+export const MessageAttachmentInputSchema = Schema.Struct({
+  type: MessageAttachmentTypeSchema.annotateKey({
+    description: "Attachment type (`image`, `video`, `audio`, or `file`).",
+  }),
+  /** Peal media library asset id (mutually exclusive with `attachmentUrl`). */
+  mediaId: Schema.optionalKey(Schema.String),
+  /** Public HTTPS URL to send as an attachment (mutually exclusive with `mediaId`). */
+  attachmentUrl: Schema.optionalKey(Schema.String),
+  /** Optional display filename for file attachments. */
+  filename: Schema.optionalKey(Schema.String),
+}).annotate({
+  identifier: "MessageAttachmentInput",
+  description:
+    "An attachment to send in a direct message, referencing either a Peal `mediaId` or a public HTTPS `attachmentUrl`.",
+});
+
+export const MessageAttachmentSummarySchema = Schema.Struct({
+  /** Zero-based attachment index for resolving via `/attachments/{index}`. */
+  index: Schema.Int,
+  type: MessageAttachmentTypeSchema.annotateKey({
+    description: "Attachment media type.",
+  }),
+  /** MIME type reported by the platform, when available. */
+  mimeType: Schema.NullOr(Schema.String),
+  /** Original filename reported by the platform, when available. */
+  filename: Schema.NullOr(Schema.String),
+  /** Size in bytes when reported by the platform. */
+  size: Schema.NullOr(Schema.Int),
+}).annotate({
+  identifier: "MessageAttachmentSummary",
+  description: "Metadata for an attachment on an inbound or outbound direct message.",
+});
+
+export const ResolvedAttachmentSchema = Schema.Struct({
+  /** Zero-based attachment index. */
+  index: Schema.Int,
+  type: MessageAttachmentTypeSchema.annotateKey({
+    description: "Attachment media type.",
+  }),
+  /** Download URL resolved from the platform or message cache; null if the platform no longer exposes a URL. */
+  url: Schema.NullOr(Schema.String),
+  /** MIME type reported by the platform, when available. */
+  mimeType: Schema.NullOr(Schema.String),
+  /** Original filename reported by the platform, when available. */
+  filename: Schema.NullOr(Schema.String),
+  /** Size in bytes when reported by the platform. */
+  size: Schema.NullOr(Schema.Int),
+}).annotate({
+  identifier: "ResolvedAttachment",
+  description: "Resolved download URL and metadata for a direct message attachment.",
+});
+
+export const MessageButtonSchema = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("url"),
+    /** Button label (1 to 20 characters). */
+    title: Schema.String,
+    /** Public HTTPS destination URL. */
+    url: Schema.String,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("postback"),
+    /** Button label (1 to 20 characters). */
+    title: Schema.String,
+    /** Developer-defined payload sent back when tapped (1 to 1,000 characters). */
+    payload: Schema.String,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("phone"),
+    /** Button label (1 to 20 characters). */
+    title: Schema.String,
+    /** E.164 phone number (Facebook Messenger only). */
+    phoneNumber: Schema.String,
+  }),
+]).annotate({
+  identifier: "MessageButton",
+  description: "An interactive button (`url`, `postback`, or `phone` on Facebook Messenger).",
+});
+
+export const QuickReplySchema = Schema.Struct({
+  /** Quick reply chip label (1 to 20 characters). */
+  title: Schema.String,
+  /** Developer-defined payload returned when tapped (1 to 1,000 characters). */
+  payload: Schema.String,
+  /** Optional public HTTPS icon URL. */
+  imageUrl: Schema.optionalKey(Schema.String),
+}).annotate({
+  identifier: "QuickReply",
+  description:
+    "A quick reply suggestion chip shown to the recipient (1–13 on Instagram & Facebook).",
+});
+
+export const MessageCardSchema = Schema.Struct({
+  /** Card title (1 to 80 characters). */
+  title: Schema.String,
+  /** Optional card subtitle (up to 80 characters). */
+  subtitle: Schema.optionalKey(Schema.String),
+  /** Optional public HTTPS header image URL. */
+  imageUrl: Schema.optionalKey(Schema.String),
+  /** Optional public HTTPS URL opened when the card itself is tapped. */
+  defaultActionUrl: Schema.optionalKey(Schema.String),
+  /** Up to 3 interactive buttons on this card. */
+  buttons: MessageButtonSchema.pipe(Schema.Array, Schema.optionalKey),
+}).annotate({
+  identifier: "MessageCard",
+  description: "A generic template card in a carousel (1–10 cards on Instagram & Facebook).",
+});
 
 export const ConversationStatusSchema = Schema.Literals(["active", "archived"]).annotate({
   identifier: "ConversationStatus",
@@ -184,6 +308,8 @@ export const ConversationMessageSchema = Schema.Struct({
   sentAt: Schema.DateTimeUtc,
   /** Number of file or media attachments carried by this message. */
   attachmentCount: Schema.Int,
+  /** Attachment metadata summaries (resolve download URLs via `/attachments/{index}`). */
+  attachments: Schema.Array(MessageAttachmentSummarySchema),
 }).annotate({
   identifier: "ConversationMessage",
   description: "A message inside a direct conversation.",
@@ -204,11 +330,20 @@ export const ConversationMessagesPageSchema = Schema.Struct({
 });
 
 export const SendMessageRequestSchema = Schema.Struct({
-  /** The text of the direct message. */
-  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxMessageLength)),
+  /** The text of the direct message (optional when sending media `attachments` or `cards`). */
+  text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxMessageLength))),
+  /** Media attachments (`image`, `video`, `audio`, or `file` via `mediaId` or public `attachmentUrl`). */
+  attachments: MessageAttachmentInputSchema.pipe(Schema.Array, Schema.optionalKey),
+  /** Interactive buttons (1–3 `url` / `postback` on Instagram & Facebook, plus `phone` on Facebook). Requires `text`. */
+  buttons: MessageButtonSchema.pipe(Schema.Array, Schema.optionalKey),
+  /** Quick reply suggestion chips (1–13 on Instagram & Facebook). */
+  quickReplies: QuickReplySchema.pipe(Schema.Array, Schema.optionalKey),
+  /** Generic template carousel cards (1–10 on Instagram & Facebook). */
+  cards: MessageCardSchema.pipe(Schema.Array, Schema.optionalKey),
 }).annotate({
   identifier: "SendMessageRequest",
-  description: "Request body for sending a direct message in an existing conversation.",
+  description:
+    "Request body for sending a text, media, or interactive direct message in an existing conversation.",
 });
 
 export const MessageAcceptedSchema = Schema.Struct({
@@ -344,6 +479,16 @@ const messageParams = {
   }),
 };
 
+const attachmentParams = {
+  ...conversationParams,
+  messageId: Schema.String.annotate({
+    description: "The platform message id (`platformMessageId` from list messages).",
+  }),
+  index: Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)).annotate({
+    description: "Zero-based attachment index (`index` from the message's `attachments` list).",
+  }),
+};
+
 const messagesDocs = OpenApi.annotations({
   externalDocs: docsLink("/developers", "Direct messaging API"),
 });
@@ -419,6 +564,7 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
         WindowClosed,
         ReplyEmpty,
         ReplyTooLong,
+        PayloadNotSupported,
         MessagePending,
         IdempotencyKeyReused,
       ],
@@ -426,7 +572,25 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
       OpenApi.annotations({
         summary: "Send a direct message",
         description:
-          "Sends a direct message in an existing conversation with at-most-once delivery, `Idempotency-Key` deduplication, and strict platform reply window enforcement (Meta's 24-hour window; 7-day `HUMAN_AGENT` applies to human sessions only). Meters one `outboundMessages` unit when sent. Needs `messages:send`.",
+          "Sends a text, media attachment, or interactive direct message (buttons, quick replies, or generic template cards on Instagram and Facebook) in an existing conversation with at-most-once delivery, `Idempotency-Key` deduplication, strict per-platform payload validation, and reply window enforcement. Meters one `outboundMessages` unit when sent. Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "getAttachment",
+      "/conversations/:conversationId/messages/:messageId/attachments/:index",
+      {
+        headers: workspaceHeaders,
+        params: attachmentParams,
+        success: ResolvedAttachmentSchema,
+        error: [...workspaceErrors, ConsentNeeded, ConversationNotFound, AttachmentNotFound],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Resolve a message attachment",
+        description:
+          "Resolves metadata and a download URL for an inbound or outbound message attachment at `{index}`. Never exposes attachments in webhooks; requires authenticated `messages:read` access.",
       }),
     ),
   )

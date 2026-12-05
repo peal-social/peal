@@ -173,6 +173,17 @@ export const messages = inboxSchema.table(
     text: text("text").notNull(),
     sentAt: at("sent_at").notNull(),
     files: integer("files").notNull(),
+    attachments: jsonb("attachments").$type<
+      ReadonlyArray<{
+        index: number;
+        type: "image" | "video" | "audio" | "file";
+        platformAttachmentId: string | null;
+        url: string | null;
+        mimeType: string | null;
+        filename: string | null;
+        size: number | null;
+      }>
+    >(),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.platformMessageId] }),

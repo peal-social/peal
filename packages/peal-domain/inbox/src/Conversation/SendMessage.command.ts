@@ -16,6 +16,8 @@ import { ConversationLookup } from "./ConversationLookup.middleware.ts";
 import { ConversationNotFound } from "./ConversationNotFound.rejection.ts";
 import { MessageId } from "./Message.id.ts";
 import { MessagesOff } from "./MessagesOff.rejection.ts";
+import { PayloadNotSupported } from "./PayloadNotSupported.rejection.ts";
+import { MessageButton, MessageCard, OutgoingAttachment, QuickReply } from "./RichPayload.ts";
 
 /**
  * A message is written in a conversation and on its way: `MessageDelivery`
@@ -37,6 +39,10 @@ export class MessageWritten extends Domain.Event("MessageWritten", {
   humanAgent: Schema.optionalKey(Schema.Boolean),
   automated: Schema.optionalKey(Schema.Boolean),
   dmPayload: Schema.optionalKey(DmRichPayload),
+  attachments: OutgoingAttachment.pipe(Schema.Array, Schema.optionalKey),
+  buttons: MessageButton.pipe(Schema.Array, Schema.optionalKey),
+  quickReplies: QuickReply.pipe(Schema.Array, Schema.optionalKey),
+  cards: MessageCard.pipe(Schema.Array, Schema.optionalKey),
 }) {}
 
 /** A message of the conversation is on its way or in doubt: never two at once. Confirm the one in doubt, or wait for it. */
@@ -75,7 +81,14 @@ export class SendMessage extends Domain.Command(
   "SendMessage",
   {
     middleware: [Session, Audited, ConversationLookup],
-    input: { conversationId: ConversationId, text: Schema.String },
+    input: {
+      conversationId: ConversationId,
+      text: Schema.String,
+      attachments: OutgoingAttachment.pipe(Schema.Array, Schema.optionalKey),
+      buttons: MessageButton.pipe(Schema.Array, Schema.optionalKey),
+      quickReplies: QuickReply.pipe(Schema.Array, Schema.optionalKey),
+      cards: MessageCard.pipe(Schema.Array, Schema.optionalKey),
+    },
     events: [MessageWritten],
     rejects: [
       MissingPermission,
@@ -86,6 +99,7 @@ export class SendMessage extends Domain.Command(
       WindowClosed,
       ReplyEmpty,
       ReplyTooLong,
+      PayloadNotSupported,
       MessagePending,
     ],
     reply: { messageId: MessageId },

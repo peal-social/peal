@@ -8,6 +8,13 @@ import type { Author } from "peal-domain-inbox/Comment/CommentStore";
 import { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
 import type {
+  InboundAttachment,
+  MessageAttachmentType,
+  MessageButton,
+  MessageCard,
+  QuickReply,
+} from "peal-domain-inbox/Conversation/RichPayload";
+import type {
   ModerationAction,
   PinAction,
   Platform,
@@ -92,6 +99,7 @@ export interface ReadConversation {
     readonly files: number;
     /** Optional Instagram Story trigger classification (`story_reply` or `story_mention`). */
     readonly triggerKind?: "story_reply" | "story_mention";
+    readonly attachments?: ReadonlyArray<InboundAttachment>;
   }>;
   readonly deleted: ReadonlyArray<string>;
 }
@@ -159,6 +167,14 @@ export interface ReviewCalls {
   ) => Effect.Effect<void, InboxRefused>;
 }
 
+/** An outbound attachment resolved to a public/signed HTTPS URL ready for platform delivery. */
+export interface ResolvedOutgoingAttachment {
+  readonly type: MessageAttachmentType;
+  readonly url: string;
+  readonly mimeType?: string;
+  readonly filename?: string;
+}
+
 /** Direct messages: the conversations, and the account's messages in them. */
 export interface MessageCalls {
   readonly read: (
@@ -170,11 +186,23 @@ export interface MessageCalls {
       readonly platformConversationId: string;
       readonly humanAgent?: boolean;
       readonly dmPayload?: DmRichPayload;
+      readonly attachments?: ReadonlyArray<ResolvedOutgoingAttachment>;
+      readonly buttons?: ReadonlyArray<MessageButton>;
+      readonly quickReplies?: ReadonlyArray<QuickReply>;
+      readonly cards?: ReadonlyArray<MessageCard>;
     },
   ) => Effect.Effect<Sending, InboxRefused>;
   readonly find: (
     call: Keyed & { readonly platformConversationId: string },
   ) => Effect.Effect<Sending, InboxRefused>;
+  /** Resolves an inbound message's attachment metadata & download URL on demand from the platform. */
+  readonly getAttachment?: (
+    call: Granted & {
+      readonly platformConversationId: string;
+      readonly platformMessageId: string;
+      readonly index: number;
+    },
+  ) => Effect.Effect<InboundAttachment | null, InboxRefused>;
   /**
    * Asks the platform to tell the server of the account's messages (Meta's
    * webhook subscription), which it may drop: the messages sweep asks once

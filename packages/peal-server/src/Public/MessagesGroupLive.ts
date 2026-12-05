@@ -5,6 +5,7 @@ import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
+  AttachmentNotFound,
   ConsentNeeded,
   ConversationNotFound,
   IdempotencyKeyReused,
@@ -14,6 +15,7 @@ import {
   MessagesOff,
   MessagesUnavailable,
   NotUnconfirmed,
+  PayloadNotSupported,
   ReplyEmpty,
   ReplyTooLong,
   WindowClosed,
@@ -28,16 +30,23 @@ import { PlatformSchema } from "peal-contract/platform";
 import { PublicApi } from "peal-contract/PublicApi";
 import type { ConversationState } from "peal-domain-inbox/Conversation/Conversation.aggregate";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
-import type { ConversationRow, MessageRow } from "peal-domain-inbox/Conversation/ConversationStore";
+import {
+  type ConversationRow,
+  ConversationStore,
+  type MessageRow,
+} from "peal-domain-inbox/Conversation/ConversationStore";
 import type { Message } from "peal-domain-inbox/Conversation/Message";
 import { MessageId } from "peal-domain-inbox/Conversation/Message.id";
+import type { OutgoingAttachment } from "peal-domain-inbox/Conversation/RichPayload";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { Platform as InboxPlatform, windowOf, windowOpen } from "peal-domain-inbox/Platform";
 import type { AbilitiesRow } from "peal-domain-inbox/SocialAccount/Abilities.query";
 import { isInPerson } from "peal-domain-shared/Credential";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { InboxGate } from "../Inbox/GateLive.ts";
 import { InboxSettings } from "../Inbox/InboxSettings.ts";
 import { answer, atSurface, callerOf, idempotency, workspaceOf } from "./Domain.ts";
 
@@ -114,6 +123,13 @@ const messageRowOf = (row: MessageRow): PublicMessage => ({
   text: row.text,
   sentAt: row.sentAt,
   attachmentCount: row.files,
+  attachments: (row.attachments ?? []).map((att) => ({
+    index: att.index,
+    type: att.type,
+    mimeType: att.mimeType,
+    filename: att.filename,
+    size: att.size,
+  })),
 });
 
 const conversationOf = (
@@ -162,6 +178,8 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
   Effect.gen(function* () {
     const inbox = yield* InboxApi.Client;
     const socialAccountsInternal = yield* SocialAccountsInternalApi.Client;
+    const conversationStoreOption = yield* Effect.serviceOption(ConversationStore);
+    const inboxGateOption = yield* Effect.serviceOption(InboxGate);
     const settingsOption = yield* Effect.serviceOption(InboxSettings);
     const serverHumanAgent = Option.match(settingsOption, {
       onNone: () => false,
@@ -433,15 +451,41 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const apiHeaders = atSurface("api", request.headers);
           const conversationId = resolveConversationId(params.conversationId);
+          const text = payload.text ?? "";
+          const attachments: ReadonlyArray<OutgoingAttachment> | undefined =
+            payload.attachments === undefined
+              ? undefined
+              : payload.attachments.map((att) => ({
+                  type: att.type,
+                  ...(att.mediaId === undefined ? {} : { mediaId: MediaAssetId.make(att.mediaId) }),
+                  ...(att.attachmentUrl === undefined ? {} : { attachmentUrl: att.attachmentUrl }),
+                  ...(att.filename === undefined ? {} : { filename: att.filename }),
+                }));
           const { reply } = yield* inbox
             .SendMessage(
-              { conversationId, text: payload.text },
+              {
+                conversationId,
+                text,
+                ...(attachments === undefined ? {} : { attachments }),
+                ...(payload.buttons === undefined ? {} : { buttons: payload.buttons }),
+                ...(payload.quickReplies === undefined
+                  ? {}
+                  : { quickReplies: payload.quickReplies }),
+                ...(payload.cards === undefined ? {} : { cards: payload.cards }),
+              },
               commandOptions(
                 workspaceId,
                 "messages.send",
                 headers["idempotency-key"],
                 request.headers,
-                { conversationId, text: payload.text },
+                {
+                  conversationId,
+                  text,
+                  attachments: payload.attachments,
+                  buttons: payload.buttons,
+                  quickReplies: payload.quickReplies,
+                  cards: payload.cards,
+                },
               ),
             )
             .pipe(
@@ -454,6 +498,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 WindowClosed,
                 ReplyEmpty,
                 ReplyTooLong,
+                PayloadNotSupported,
                 MessagePending: (rejection: { readonly messageId: MessageId }) =>
                   MessagePending.make({ messageId: encodePublicMessageId(rejection.messageId) }),
                 CommandIdReused: () => IdempotencyKeyReused.make({}),
@@ -471,6 +516,71 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             status: mapped?.status ?? "pending",
             platformMessageId: mapped?.platformMessageId ?? null,
           };
+        }),
+      )
+      .handle(
+        "getAttachment",
+        Effect.fn(function* ({ headers, params, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          // Enforces messages:read, OAuth consent, and workspace ownership.
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          const platformConversationId = platformConversationIdOf(row);
+          const stored = Option.isSome(conversationStoreOption)
+            ? yield* conversationStoreOption.value.message(conversationId, params.messageId)
+            : Option.none();
+          const cached = Option.isSome(stored)
+            ? stored.value.attachments?.[params.index]
+            : undefined;
+          if (cached !== undefined && cached.url !== null) {
+            return {
+              index: cached.index,
+              type: cached.type,
+              url: cached.url,
+              mimeType: cached.mimeType,
+              filename: cached.filename,
+              size: cached.size,
+            };
+          }
+          if (Option.isSome(inboxGateOption)) {
+            const live = yield* inboxGateOption.value
+              .through(row.socialAccountId, ({ adapter, secret }) =>
+                adapter.messages?.getAttachment === undefined
+                  ? Effect.succeed(null)
+                  : adapter.messages.getAttachment({
+                      secret,
+                      platformConversationId,
+                      platformMessageId: params.messageId,
+                      index: params.index,
+                    }),
+              )
+              .pipe(Effect.orElseSucceed(() => null));
+            if (live !== null) {
+              return {
+                index: live.index,
+                type: live.type,
+                url: live.url,
+                mimeType: live.mimeType,
+                filename: live.filename,
+                size: live.size,
+              };
+            }
+          }
+          if (cached !== undefined) {
+            return {
+              index: cached.index,
+              type: cached.type,
+              url: cached.url,
+              mimeType: cached.mimeType,
+              filename: cached.filename,
+              size: cached.size,
+            };
+          }
+          return yield* AttachmentNotFound.make({
+            messageId: params.messageId,
+            index: params.index,
+          });
         }),
       )
       .handle(

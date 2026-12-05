@@ -2484,6 +2484,10 @@ FLAGS
   --command-id string         
   --conversation-id string    Required.
   --text string               Required.
+  --attachments json          A JSON value.
+  --buttons json              A JSON value.
+  --quick-replies json        A JSON value.
+  --cards json                A JSON value.
   --consistency choice        (choices: strong, eventual)
 
 GLOBAL FLAGS

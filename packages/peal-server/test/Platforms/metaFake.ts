@@ -171,6 +171,15 @@ export const fakeFacebook = (
       readonly fromId: string;
       readonly text: string;
       readonly at: string;
+      readonly rawMessage?: unknown;
+      readonly attachments?: ReadonlyArray<{
+        readonly id?: string;
+        readonly mime_type?: string;
+        readonly name?: string;
+        readonly size?: number;
+        readonly file_url?: string;
+        readonly image_data?: { readonly url: string };
+      }>;
     }>;
   }> = [];
   const privateReplies = new Set<string>();
@@ -316,7 +325,13 @@ export const fakeFacebook = (
       if (conversation === undefined) return graphError(400, 100, 2_534_014);
       if (windowClosed) return graphError(400, 10, 2_018_278);
       const id = `m_${next("")}`;
-      conversation.messages.push({ id, fromId: pageId, text, at: now() });
+      conversation.messages.push({
+        id,
+        fromId: pageId,
+        text,
+        at: now(),
+        rawMessage: params["message"],
+      });
       return { status: 200, body: { recipient_id: recipient?.id, message_id: id } };
     }
     const conversation = conversations.find((each) => each.id === node);
@@ -332,10 +347,27 @@ export const fakeFacebook = (
               created_time: each.at,
               from: { id: each.fromId },
               message: each.text,
+              ...(each.attachments === undefined
+                ? {}
+                : { attachments: { data: each.attachments } }),
             })),
           },
         },
       };
+    }
+    if (edge === undefined && request.method === "GET") {
+      for (const conv of conversations) {
+        const msg = conv.messages.find((each) => each.id === node);
+        if (msg !== undefined) {
+          return {
+            status: 200,
+            body: {
+              id: msg.id,
+              attachments: { data: msg.attachments ?? [] },
+            },
+          };
+        }
+      }
     }
     if (node === pageId) {
       if (edge === "feed" && request.method === "POST") {
@@ -665,12 +697,31 @@ export const fakeFacebook = (
     /** Every token is refused from now on. */
     refuseTokens: () => void (refusing = true),
     /** Someone wrote the Page on Messenger. */
-    message: (text: string, from = "synthetic-reader") => {
-      const message = { id: `m_in_${next("")}`, fromId: from, text, at: now() };
+    message: (
+      text: string,
+      from = "synthetic-reader",
+      attachments?: ReadonlyArray<{
+        readonly id?: string;
+        readonly mime_type?: string;
+        readonly name?: string;
+        readonly size?: number;
+        readonly file_url?: string;
+        readonly image_data?: { readonly url: string };
+      }>,
+    ) => {
+      const id = `m_in_${next("")}`;
+      const message = {
+        id,
+        fromId: from,
+        text,
+        at: now(),
+        ...(attachments === undefined ? {} : { attachments }),
+      };
       const existing = conversations.find((each) => each.withId === from);
       if (existing === undefined)
         conversations.push({ id: `t_${next("")}`, withId: from, messages: [message] });
       else existing.messages.push(message);
+      return id;
     },
     conversations: () => conversations.map((each) => ({ ...each, messages: [...each.messages] })),
     /** The window the person's last message opened has closed. */

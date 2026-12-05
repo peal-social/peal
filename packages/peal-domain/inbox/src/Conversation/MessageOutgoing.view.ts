@@ -5,6 +5,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { DmRichPayload } from "../Automation/DmPayload.ts";
 import { Conversation } from "./Conversation.aggregate.ts";
 import { MessageId } from "./Message.id.ts";
+import { MessageButton, MessageCard, OutgoingAttachment, QuickReply } from "./RichPayload.ts";
 
 const settled = (v: MessageOutgoingState, messageId: MessageId): MessageOutgoingState => ({
   ...v,
@@ -24,6 +25,10 @@ const MessageOutgoingState = Schema.Struct({
       humanAgent: Schema.Boolean,
       automated: Schema.optionalKey(Schema.Boolean),
       dmPayload: Schema.optionalKey(DmRichPayload),
+      attachments: OutgoingAttachment.pipe(Schema.Array, Schema.optionalKey),
+      buttons: MessageButton.pipe(Schema.Array, Schema.optionalKey),
+      quickReplies: QuickReply.pipe(Schema.Array, Schema.optionalKey),
+      cards: MessageCard.pipe(Schema.Array, Schema.optionalKey),
     }),
   ),
 });
@@ -55,6 +60,10 @@ export class MessageOutgoing extends Domain.View(
             humanAgent: e.humanAgent ?? false,
             ...(e.automated === undefined ? {} : { automated: e.automated }),
             ...(e.dmPayload === undefined ? {} : { dmPayload: e.dmPayload }),
+            ...(e.attachments === undefined ? {} : { attachments: e.attachments }),
+            ...(e.buttons === undefined ? {} : { buttons: e.buttons }),
+            ...(e.quickReplies === undefined ? {} : { quickReplies: e.quickReplies }),
+            ...(e.cards === undefined ? {} : { cards: e.cards }),
           },
         ],
       }),

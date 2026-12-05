@@ -31,6 +31,7 @@ import { messageIdOf } from "../src/Conversation/Message.id.ts";
 import { MessageDelivery } from "../src/Conversation/MessageDelivery.saga.ts";
 import { MessageFailed } from "../src/Conversation/MessageFailed.event.ts";
 import { MessagesOff } from "../src/Conversation/MessagesOff.rejection.ts";
+import { PayloadNotSupported } from "../src/Conversation/PayloadNotSupported.rejection.ts";
 import {
   MessagePending,
   MessageWritten,
@@ -1011,5 +1012,164 @@ describe("filtering conversations and counting unread conversations", () => {
       Story.query(UnreadCount, {}),
       Story.rejected(ConsentNeeded.make({ clientId: "client-synthetic" })),
     ),
+  );
+});
+
+describe("rich direct message payloads (attachments, buttons, quick replies, cards)", () => {
+  const igFacts = (overrides: Partial<Extract<ConversationFactsValue, { _tag: "Known" }>> = {}) =>
+    Story.provide(ConversationFacts, {
+      _tag: "Known",
+      workspaceId: ws,
+      socialAccountId: instagram,
+      platform: "instagram",
+      sending: "available",
+      maxLength: 1_000,
+      lastFromOthersAt: at("2026-11-30T11:00:00Z"),
+      messagesOn: true,
+      applications: [],
+      humanAgent: false,
+      ...overrides,
+    });
+
+  it.effect(
+    "allows attachment-only messages, buttons, quickReplies, and cards on Facebook/Instagram",
+    () =>
+      makeStory().story(
+        Story.clock(noon),
+        as(sender),
+        igFacts(),
+        Story.when(
+          SendMessage.make({
+            conversationId,
+            text: "",
+            attachments: [{ type: "image", attachmentUrl: "https://cdn.peal.example/photo.png" }],
+            quickReplies: [{ title: "Yes", payload: "QR_YES" }],
+          }),
+        ),
+        Story.then(
+          conversation,
+          MessageWritten.make({
+            messageId: m1,
+            workspaceId: ws,
+            socialAccountId: instagram,
+            text: "",
+            authorId: userId,
+            humanAgent: false,
+            attachments: [{ type: "image", attachmentUrl: "https://cdn.peal.example/photo.png" }],
+            quickReplies: [{ title: "Yes", payload: "QR_YES" }],
+          }),
+        ),
+        Story.then(SocialAccount.ref(instagram), ConversationListed.make({ conversationId })),
+        ...claimed,
+        Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
+        Story.call(Gate.sendMessage, {
+          socialAccountId: instagram,
+          conversationId,
+          messageId: m1,
+          startedAt: at(noon),
+        }),
+        Story.succeed(Gate.sendMessage, {
+          _tag: "Sent" as const,
+          platformReplyId: "ig-rich-1",
+          permalink: null,
+        }),
+        Story.then(
+          conversation,
+          MessageSent.make({ messageId: m1, platformMessageId: "ig-rich-1" }),
+        ),
+      ),
+  );
+
+  it.effect(
+    "enforces strict per-platform rich payload rules (phone button FB-only, file FB-only, interactive Meta-only, limits)",
+    () =>
+      makeStory().story(
+        Story.clock(noon),
+        as(sender),
+        igFacts(),
+        // Phone button is rejected on Instagram
+        Story.when(
+          SendMessage.make({
+            conversationId,
+            text: "Call us",
+            buttons: [{ type: "phone", title: "Call", phoneNumber: "+14155550100" }],
+          }),
+        ),
+        Story.rejected(
+          PayloadNotSupported.make({
+            platform: "instagram",
+            reason: "Phone buttons are only supported on Facebook Messenger, not instagram.",
+          }),
+        ),
+        // File attachment is rejected on Instagram
+        Story.when(
+          SendMessage.make({
+            conversationId,
+            text: "",
+            attachments: [{ type: "file", attachmentUrl: "https://cdn.peal.example/brochure.pdf" }],
+          }),
+        ),
+        Story.rejected(
+          PayloadNotSupported.make({
+            platform: "instagram",
+            reason:
+              'Attachment type "file" is not supported on instagram. Allowed: image, video, audio.',
+          }),
+        ),
+        // Phone button succeeds on Facebook
+        igFacts({ platform: "facebook" }),
+        Story.when(
+          SendMessage.make({
+            conversationId,
+            text: "Call us",
+            buttons: [{ type: "phone", title: "Call", phoneNumber: "+14155550100" }],
+          }),
+        ),
+        Story.then(
+          conversation,
+          MessageWritten.make({
+            messageId: m1,
+            workspaceId: ws,
+            socialAccountId: instagram,
+            text: "Call us",
+            authorId: userId,
+            humanAgent: false,
+            buttons: [{ type: "phone", title: "Call", phoneNumber: "+14155550100" }],
+          }),
+        ),
+        Story.then(SocialAccount.ref(instagram), ConversationListed.make({ conversationId })),
+        ...claimed,
+        Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
+        Story.call(Gate.sendMessage, {
+          socialAccountId: instagram,
+          conversationId,
+          messageId: m1,
+          startedAt: at(noon),
+        }),
+        Story.succeed(Gate.sendMessage, {
+          _tag: "Sent" as const,
+          platformReplyId: "fb-btn-1",
+          permalink: null,
+        }),
+        Story.then(
+          conversation,
+          MessageSent.make({ messageId: m1, platformMessageId: "fb-btn-1" }),
+        ),
+        // Interactive payloads rejected on Mastodon
+        conversationFacts(),
+        Story.when(
+          SendMessage.make({
+            conversationId,
+            text: "Pick one",
+            quickReplies: [{ title: "Option A", payload: "A" }],
+          }),
+        ),
+        Story.rejected(
+          PayloadNotSupported.make({
+            platform: "mastodon",
+            reason: "Quick replies are only supported on Instagram and Facebook, not mastodon.",
+          }),
+        ),
+      ),
   );
 });

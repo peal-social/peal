@@ -5,6 +5,12 @@ import * as Layer from "effect/Layer";
 import type { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import type {
+  MessageButton,
+  MessageCard,
+  OutgoingAttachment,
+  QuickReply,
+} from "peal-domain-inbox/Conversation/RichPayload";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import type { SwitchState } from "peal-domain-inbox/SocialAccount/Switch.view";
@@ -26,6 +32,10 @@ interface OutgoingText {
     readonly humanAgent?: boolean;
     readonly attachmentUrl?: string;
     readonly dmPayload?: DmRichPayload;
+    readonly attachments?: ReadonlyArray<OutgoingAttachment>;
+    readonly buttons?: ReadonlyArray<MessageButton>;
+    readonly quickReplies?: ReadonlyArray<QuickReply>;
+    readonly cards?: ReadonlyArray<MessageCard>;
   }>;
 }
 
@@ -102,6 +112,10 @@ export const InboxReaderSlot = Layer.effect(
               humanAgent: m.humanAgent,
               ...(m.automated === undefined ? {} : { automated: m.automated }),
               ...(m.dmPayload === undefined ? {} : { dmPayload: m.dmPayload }),
+              ...(m.attachments === undefined ? {} : { attachments: m.attachments }),
+              ...(m.buttons === undefined ? {} : { buttons: m.buttons }),
+              ...(m.quickReplies === undefined ? {} : { quickReplies: m.quickReplies }),
+              ...(m.cards === undefined ? {} : { cards: m.cards }),
             })),
           })),
         ),

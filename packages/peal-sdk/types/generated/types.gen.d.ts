@@ -296,6 +296,37 @@ export type ConfirmMessageResult = {
 export type ConfirmMessageRequest = {
     found: boolean;
 };
+export type AttachmentNotFoundEncoded = {
+    _tag: 'AttachmentNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    messageId?: string;
+    index?: number;
+};
+/**
+ * Resolved download URL and metadata for a direct message attachment.
+ */
+export type ResolvedAttachment = {
+    index: number;
+    type: MessageAttachmentType & unknown;
+    url: string | null;
+    mimeType: string | null;
+    filename: string | null;
+    size: number | null;
+};
+/**
+ * Attachment media type: `image`, `video`, `audio`, or `file`.
+ */
+export type MessageAttachmentType = 'image' | 'video' | 'audio' | 'file';
+export type PayloadNotSupportedEncoded = {
+    _tag: 'PayloadNotSupported';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    platform?: string;
+    reason?: string;
+};
 export type ReplyTooLongEncoded = {
     _tag: 'ReplyTooLong';
     code?: string;
@@ -351,10 +382,57 @@ export type MessageAccepted = {
  */
 export type OutgoingMessageStatus = 'pending' | 'sent' | 'failed' | 'unconfirmed';
 /**
- * Request body for sending a direct message in an existing conversation.
+ * Request body for sending a text, media, or interactive direct message in an existing conversation.
  */
 export type SendMessageRequest = {
-    text: string;
+    text?: string;
+    attachments?: Array<MessageAttachmentInput>;
+    buttons?: Array<MessageButton>;
+    quickReplies?: Array<QuickReply>;
+    cards?: Array<MessageCard>;
+};
+/**
+ * A generic template card in a carousel (1–10 cards on Instagram & Facebook).
+ */
+export type MessageCard = {
+    title: string;
+    subtitle?: string;
+    imageUrl?: string;
+    defaultActionUrl?: string;
+    buttons?: Array<MessageButton>;
+};
+/**
+ * An interactive button (`url`, `postback`, or `phone` on Facebook Messenger).
+ */
+export type MessageButton = {
+    type: 'url';
+    title: string;
+    url: string;
+} | {
+    type: 'postback';
+    title: string;
+    payload: string;
+} | {
+    type: 'phone';
+    title: string;
+    phoneNumber: string;
+};
+/**
+ * A quick reply suggestion chip shown to the recipient (1–13 on Instagram & Facebook).
+ */
+export type QuickReply = {
+    title: string;
+    payload: string;
+    imageUrl?: string;
+};
+/**
+ * An attachment to send in a direct message, referencing either a Peal `mediaId` or a public HTTPS `attachmentUrl`.
+ */
+export type MessageAttachmentInput = {
+    type: MessageAttachmentType & unknown;
+    mediaId?: string;
+    attachmentUrl?: string;
+    filename?: string;
 };
 /**
  * One page of messages in a direct conversation.
@@ -388,6 +466,17 @@ export type ConversationMessage = {
     text: string;
     sentAt: string;
     attachmentCount: number;
+    attachments: Array<MessageAttachmentSummary>;
+};
+/**
+ * Metadata for an attachment on an inbound or outbound direct message.
+ */
+export type MessageAttachmentSummary = {
+    index: number;
+    type: MessageAttachmentType & unknown;
+    mimeType: string | null;
+    filename: string | null;
+    size: number | null;
 };
 /**
  * A direct message conversation on one connected social account.
@@ -15669,9 +15758,9 @@ export type MessagesSendData = {
 };
 export type MessagesSendErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
      */
-    400: InvalidRequestEncoded;
+    400: PayloadNotSupportedEncoded | InvalidRequestEncoded;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15705,6 +15794,58 @@ export type MessagesSendResponses = {
     200: MessageAccepted;
 };
 export type MessagesSendResponse = MessagesSendResponses[keyof MessagesSendResponses];
+export type MessagesGetAttachmentData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe conversation identifier (`id` from list conversations).
+         */
+        conversationId: string;
+        /**
+         * The platform message id (`platformMessageId` from list messages).
+         */
+        messageId: string;
+        index: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/attachments/{index}';
+};
+export type MessagesGetAttachmentErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id. | This message has no attachment at the requested index.
+     */
+    404: WorkspaceNotFoundEncoded | ConversationNotFoundEncoded | AttachmentNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type MessagesGetAttachmentError = MessagesGetAttachmentErrors[keyof MessagesGetAttachmentErrors];
+export type MessagesGetAttachmentResponses = {
+    /**
+     * Resolved download URL and metadata for a direct message attachment.
+     */
+    200: ResolvedAttachment;
+};
+export type MessagesGetAttachmentResponse = MessagesGetAttachmentResponses[keyof MessagesGetAttachmentResponses];
 export type MessagesConfirmData = {
     body: ConfirmMessageRequest;
     headers?: {

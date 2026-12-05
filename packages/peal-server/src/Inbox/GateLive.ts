@@ -10,6 +10,11 @@ import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
+import type {
+  MessageButton,
+  MessageCard,
+  QuickReply,
+} from "peal-domain-inbox/Conversation/RichPayload";
 import { Gate, ReplyRefused } from "peal-domain-inbox/Gate.external";
 import {
   likeCommentAllowed,
@@ -24,6 +29,7 @@ import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PlatformCalls } from "../Platforms/Calls.ts";
+import { MediaFiles } from "../Platforms/MediaFiles.ts";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 import { AccountDirectory } from "./AccountDirectory.ts";
 import {
@@ -31,6 +37,7 @@ import {
   InboxPlatforms,
   InboxRefused,
   type Keyed,
+  type ResolvedOutgoingAttachment,
   type Sending,
 } from "./InboxPlatforms.ts";
 import { InboxReader } from "./InboxReader.ts";
@@ -150,6 +157,7 @@ export const GateLive = Gate.toLayer(
     const threads = yield* ThreadIndex;
     const reviews = yield* ReviewStore;
     const conversations = yield* ConversationStore;
+    const mediaFilesOption = yield* Effect.serviceOption(MediaFiles);
 
     const pendingText = (
       items: ReadonlyArray<{
@@ -272,6 +280,10 @@ export const GateLive = Gate.toLayer(
               readonly platformConversationId: string;
               readonly humanAgent?: boolean;
               readonly dmPayload?: DmRichPayload;
+              readonly attachments?: ReadonlyArray<ResolvedOutgoingAttachment>;
+              readonly buttons?: ReadonlyArray<MessageButton>;
+              readonly quickReplies?: ReadonlyArray<QuickReply>;
+              readonly cards?: ReadonlyArray<MessageCard>;
             },
           ) => Effect.Effect<Sending, InboxRefused>)
         | undefined,
@@ -293,13 +305,58 @@ export const GateLive = Gate.toLayer(
           const participant = fact.value.participants[0] ?? null;
           const rawText = item?.text ?? "";
           const text = item?.automated === true ? renderTemplate(rawText, participant) : rawText;
-          if (!lookUp && text.trim() === "") return yield* refused("refused");
           const dmPayload =
             item?.dmPayload === undefined
               ? undefined
               : item.automated === true
                 ? renderDmRichPayload(item.dmPayload, participant)
                 : item.dmPayload;
+
+          let resolvedAttachments: ReadonlyArray<ResolvedOutgoingAttachment> | undefined;
+          if (!lookUp && item?.attachments !== undefined && item.attachments.length > 0) {
+            const resolved: Array<ResolvedOutgoingAttachment> = [];
+            for (const att of item.attachments) {
+              if (att.attachmentUrl !== undefined) {
+                resolved.push({
+                  type: att.type,
+                  url: att.attachmentUrl,
+                  ...(att.filename === undefined ? {} : { filename: att.filename }),
+                });
+              } else if (att.mediaId !== undefined) {
+                if (Option.isNone(mediaFilesOption) || outgoing.workspaceId === null) {
+                  return yield* refused("refused");
+                }
+                const delivered = yield* mediaFilesOption.value
+                  .deliver({
+                    workspaceId: outgoing.workspaceId,
+                    assetId: att.mediaId,
+                    minutes: 60,
+                  })
+                  .pipe(
+                    Effect.mapError((err) =>
+                      err._tag === "Unavailable"
+                        ? refused("platformUnavailable")
+                        : refused("refused"),
+                    ),
+                  );
+                resolved.push({
+                  type: att.type,
+                  url: delivered.download.url,
+                  mimeType: delivered.contentType,
+                  ...(att.filename === undefined ? {} : { filename: att.filename }),
+                });
+              }
+            }
+            resolvedAttachments = resolved;
+          }
+          const hasRich =
+            dmPayload !== undefined ||
+            (resolvedAttachments !== undefined && resolvedAttachments.length > 0) ||
+            (item?.buttons !== undefined && item.buttons.length > 0) ||
+            (item?.quickReplies !== undefined && item.quickReplies.length > 0) ||
+            (item?.cards !== undefined && item.cards.length > 0);
+          if (!lookUp && !hasRich && text.trim() === "") return yield* refused("refused");
+
           return yield* run({
             secret,
             platformConversationId: fact.value.platformConversationId,
@@ -309,6 +366,10 @@ export const GateLive = Gate.toLayer(
             // Whether the model let it go under the Human Agent tag, read at delivery.
             humanAgent: item?.humanAgent ?? false,
             ...(dmPayload === undefined ? {} : { dmPayload }),
+            ...(resolvedAttachments === undefined ? {} : { attachments: resolvedAttachments }),
+            ...(item?.buttons === undefined ? {} : { buttons: item.buttons }),
+            ...(item?.quickReplies === undefined ? {} : { quickReplies: item.quickReplies }),
+            ...(item?.cards === undefined ? {} : { cards: item.cards }),
           });
         }),
       );

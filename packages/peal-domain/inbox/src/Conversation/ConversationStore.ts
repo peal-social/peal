@@ -12,6 +12,7 @@ import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
 import { Platform } from "../Platform.ts";
 import { conversationsKeptForDays } from "../SocialAccount/Mailbox.ts";
 import { ConversationId } from "./Conversation.id.ts";
+import { InboundAttachment } from "./RichPayload.ts";
 
 /** Someone in a conversation, as the platform shows them publicly. Nothing else is read or kept. */
 export const Participant = Schema.Struct({
@@ -59,6 +60,7 @@ export const MessageFact = Schema.Struct({
   text: Schema.String,
   sentAt: Schema.DateTimeUtc,
   files: Schema.Int,
+  attachments: InboundAttachment.pipe(Schema.Array, Schema.optionalKey),
 });
 export type MessageFact = typeof MessageFact.Type;
 
@@ -141,6 +143,7 @@ export const MessageRow = Schema.Struct({
   text: Schema.String,
   sentAt: Schema.DateTimeUtc,
   files: Schema.Int,
+  attachments: InboundAttachment.pipe(Schema.Array, Schema.optionalKey),
 });
 export type MessageRow = typeof MessageRow.Type;
 
@@ -210,6 +213,11 @@ export class ConversationStore extends Context.Service<
       conversationId: ConversationId,
       page: { readonly after: Option.Option<PageEnd>; readonly take: number },
     ) => Effect.Effect<Domain.Query.Page<MessageRow>>;
+    /** Reads one stored message fact by conversation and platform message id. */
+    readonly message: (
+      conversationId: ConversationId,
+      platformMessageId: string,
+    ) => Effect.Effect<Option.Option<MessageFact>>;
     /** Unread conversation counts across the workspace (optionally filtered by account or platform). */
     readonly unreadCount: (
       workspaceId: WorkspaceId,
@@ -450,6 +458,7 @@ export const memoryConversationStore = () => {
               text: message.text,
               sentAt: message.sentAt,
               files: message.files,
+              ...(message.attachments === undefined ? {} : { attachments: message.attachments }),
             },
           }))
           .sort(newestFirst)
@@ -463,6 +472,10 @@ export const memoryConversationStore = () => {
           cursor: all.length > page.take && last !== undefined ? cursorOf(last) : null,
         };
       }),
+    message: (conversationId, platformMessageId) =>
+      Effect.sync(() =>
+        Option.fromUndefinedOr(rows.messages.get(keyOf(conversationId, platformMessageId))),
+      ),
   });
   return { layer, rows };
 };

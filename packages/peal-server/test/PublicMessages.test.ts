@@ -177,6 +177,17 @@ describe("the public messaging API (/api/v1/inbox/conversations)", () => {
                 text: "Hello from Instagram",
                 sentAt: recentAt,
                 files: 1,
+                attachments: [
+                  {
+                    index: 0,
+                    type: "image",
+                    platformAttachmentId: "att-ig-0",
+                    url: "https://cdn.peal.example/inbound-photo.jpg",
+                    mimeType: "image/jpeg",
+                    filename: "inbound-photo.jpg",
+                    size: 42_000,
+                  },
+                ],
               },
             ],
             deleted: [],
@@ -435,6 +446,80 @@ describe("the public messaging API (/api/v1/inbox/conversations)", () => {
         );
         assert.strictEqual(unreadAfter.status, 200);
         assert.strictEqual(unreadAfter.body.total, unreadBefore.body.total - 1);
+
+        // Resolve inbound attachment metadata & URL via GET .../attachments/{index}
+        const resolvedAtt = yield* call(
+          HttpClientRequest.get(
+            `/api/v1/inbox/conversations/${openConv.id}/messages/ig-m1/attachments/0`,
+          ),
+          fullKey,
+        );
+        assert.strictEqual(resolvedAtt.status, 200);
+        assert.strictEqual(resolvedAtt.body.type, "image");
+        assert.strictEqual(resolvedAtt.body.url, "https://cdn.peal.example/inbound-photo.jpg");
+        assert.strictEqual(resolvedAtt.body.filename, "inbound-photo.jpg");
+
+        // Out-of-range attachment index returns 404 attachment_not_found.
+        const missingAtt = yield* call(
+          HttpClientRequest.get(
+            `/api/v1/inbox/conversations/${openConv.id}/messages/ig-m1/attachments/5`,
+          ),
+          fullKey,
+        );
+        assert.strictEqual(missingAtt.status, 404);
+        assert.strictEqual(missingAtt.body.code, "attachment_not_found");
+
+        // Send rich attachment + quick replies on Instagram (empty text allowed).
+        const richSend = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/conversations/${openConv.id}/messages`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              attachments: [
+                { type: "image", attachmentUrl: "https://cdn.peal.example/outbound.png" },
+              ],
+              quickReplies: [{ title: "Looks good", payload: "QR_OK" }],
+            }),
+          ),
+          { ...fullKey, "idempotency-key": "dm-rich-ig-1" },
+        );
+        assert.strictEqual(richSend.status, 200);
+        yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/inbox/conversations/${openConv.id}`), fullKey),
+          (res) =>
+            res.status === 200 &&
+            res.body.outgoingMessages.some(
+              (m: any) => m.id === richSend.body.messageId && m.status === "sent",
+            ),
+        );
+
+        // Sending a phone button on Instagram returns 400 payload_not_supported.
+        const badIgPhone = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/conversations/${openConv.id}/messages`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              text: "Call support",
+              buttons: [{ type: "phone", title: "Call", phoneNumber: "+14155550100" }],
+            }),
+          ),
+          fullKey,
+        );
+        assert.strictEqual(badIgPhone.status, 400);
+        assert.strictEqual(badIgPhone.body.code, "payload_not_supported");
+
+        // Sending cards on Instagram succeeds.
+        const cardsSend = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/conversations/${openConv.id}/messages`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              cards: [
+                {
+                  title: "Guide",
+                  subtitle: "Read docs",
+                  buttons: [{ type: "url", title: "Open", url: "https://peal.social/docs" }],
+                },
+              ],
+            }),
+          ),
+          { ...fullKey, "idempotency-key": "dm-cards-ig-1" },
+        );
+        assert.strictEqual(cardsSend.status, 200);
 
         // Turn messages off in person and verify enabled=false.
         const igOff = yield* call(

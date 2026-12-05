@@ -1354,3 +1354,30 @@ export class WindowClosed extends Schema.TaggedError<WindowClosed>()(
       "The platform's reply window for this conversation is closed, or nobody else has written in it yet.",
   },
 ) {}
+
+export class PayloadNotSupported extends Schema.TaggedError<PayloadNotSupported>()(
+  "PayloadNotSupported",
+  {
+    ...errorEnvelope,
+    platform: Schema.optionalKey(Schema.String),
+    reason: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 400,
+    description:
+      "The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`).",
+  },
+) {}
+
+export class AttachmentNotFound extends Schema.TaggedError<AttachmentNotFound>()(
+  "AttachmentNotFound",
+  {
+    ...errorEnvelope,
+    messageId: Schema.optionalKey(Schema.String),
+    index: Schema.optionalKey(Schema.Int),
+  },
+  {
+    httpApiStatus: 404,
+    description: "This message has no attachment at the requested index.",
+  },
+) {}

@@ -12,11 +12,19 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { DmButton, DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
+import type {
+  InboundAttachment,
+  MessageAttachmentType,
+  MessageButton,
+  MessageCard,
+  QuickReply,
+} from "peal-domain-inbox/Conversation/RichPayload";
 import {
   InboxRefused,
   type MessagesRead,
   type PutOff,
   type ReadConversation,
+  type ResolvedOutgoingAttachment,
   type Sending,
   type MessageCalls,
   type PrivateReplyCalls,
@@ -409,6 +417,17 @@ const Conversations = Schema.Struct({
   paging: Paging,
 });
 
+const RawAttachment = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  mime_type: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+  size: Schema.optional(Schema.Number),
+  file_url: Schema.optional(Schema.String),
+  image_data: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
+  video_data: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
+  audio_data: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
+});
+
 const Messages = Schema.Struct({
   messages: Schema.optional(
     Schema.Struct({
@@ -418,7 +437,7 @@ const Messages = Schema.Struct({
           created_time: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
           from: Schema.optional(Schema.Struct({ id: IdText })),
           message: Schema.optional(Schema.String),
-          attachments: Schema.optional(Schema.Struct({ data: Schema.Array(Schema.Unknown) })),
+          attachments: Schema.optional(Schema.Struct({ data: Schema.Array(RawAttachment) })),
           story: Schema.optional(
             Schema.Struct({
               reply_to: Schema.optional(Schema.Unknown),
@@ -433,6 +452,121 @@ const Messages = Schema.Struct({
     Schema.Struct({ data: Schema.Array(Schema.Struct({ id: IdText })) }),
   ),
 });
+
+const SingleMessageAttachments = Schema.Struct({
+  attachments: Schema.optional(Schema.Struct({ data: Schema.Array(RawAttachment) })),
+});
+
+const attachmentTypeOf = (raw: typeof RawAttachment.Type): MessageAttachmentType => {
+  if (raw.image_data !== undefined || raw.mime_type?.startsWith("image/")) return "image";
+  if (raw.video_data !== undefined || raw.mime_type?.startsWith("video/")) return "video";
+  if (raw.audio_data !== undefined || raw.mime_type?.startsWith("audio/")) return "audio";
+  return "file";
+};
+
+const parseAttachments = (
+  items: ReadonlyArray<typeof RawAttachment.Type> | undefined,
+): ReadonlyArray<InboundAttachment> =>
+  (items ?? []).map((raw, index) => ({
+    index,
+    type: attachmentTypeOf(raw),
+    platformAttachmentId: raw.id ?? null,
+    url: raw.image_data?.url ?? raw.video_data?.url ?? raw.audio_data?.url ?? raw.file_url ?? null,
+    mimeType: raw.mime_type ?? null,
+    filename: raw.name ?? null,
+    size: typeof raw.size === "number" && Number.isFinite(raw.size) ? Math.trunc(raw.size) : null,
+  }));
+
+const messageButtonToMeta = (button: MessageButton): Record<string, unknown> => {
+  switch (button.type) {
+    case "url":
+      return { type: "web_url", title: button.title, url: button.url };
+    case "postback":
+      return { type: "postback", title: button.title, payload: button.payload };
+    case "phone":
+      return { type: "phone_number", title: button.title, payload: button.phoneNumber };
+  }
+};
+
+const buildMetaMessageBody = (
+  text: string,
+  rich?: {
+    readonly attachments?: ReadonlyArray<ResolvedOutgoingAttachment>;
+    readonly buttons?: ReadonlyArray<MessageButton>;
+    readonly quickReplies?: ReadonlyArray<QuickReply>;
+    readonly cards?: ReadonlyArray<MessageCard>;
+  },
+): Record<string, unknown> => {
+  const quickReplies =
+    rich?.quickReplies !== undefined && rich.quickReplies.length > 0
+      ? {
+          quick_replies: rich.quickReplies.map((qr) => ({
+            content_type: "text",
+            title: qr.title,
+            payload: qr.payload,
+            ...(qr.imageUrl === undefined ? {} : { image_url: qr.imageUrl }),
+          })),
+        }
+      : {};
+
+  if (rich?.cards !== undefined && rich.cards.length > 0) {
+    return {
+      attachment: {
+        type: "template",
+        payload: {
+          template_type: "generic",
+          elements: rich.cards.map((card) => ({
+            title: card.title,
+            ...(card.subtitle === undefined ? {} : { subtitle: card.subtitle }),
+            ...(card.imageUrl === undefined ? {} : { image_url: card.imageUrl }),
+            ...(card.defaultActionUrl === undefined
+              ? {}
+              : {
+                  default_action: {
+                    type: "web_url",
+                    url: card.defaultActionUrl,
+                  },
+                }),
+            ...(card.buttons === undefined || card.buttons.length === 0
+              ? {}
+              : { buttons: card.buttons.map(messageButtonToMeta) }),
+          })),
+        },
+      },
+      ...quickReplies,
+    };
+  }
+
+  if (rich?.buttons !== undefined && rich.buttons.length > 0) {
+    return {
+      attachment: {
+        type: "template",
+        payload: {
+          template_type: "button",
+          text,
+          buttons: rich.buttons.map(messageButtonToMeta),
+        },
+      },
+      ...quickReplies,
+    };
+  }
+
+  const firstAttachment = rich?.attachments?.[0];
+  if (firstAttachment !== undefined) {
+    return {
+      attachment: {
+        type: firstAttachment.type,
+        payload: {
+          url: firstAttachment.url,
+          is_reusable: true,
+        },
+      },
+      ...quickReplies,
+    };
+  }
+
+  return { text, ...quickReplies };
+};
 
 const Sent = Schema.Struct({
   message_id: Schema.optional(Schema.String),
@@ -494,8 +628,8 @@ export const metaMessages = (
         fields: [
           "participants",
           platform === "instagram"
-            ? "messages{id,created_time,from,message,attachments,story}"
-            : "messages{id,created_time,from,message,attachments}",
+            ? "messages{id,created_time,from,message,attachments{id,mime_type,name,size,file_url,image_data,video_data},story}"
+            : "messages{id,created_time,from,message,attachments{id,mime_type,name,size,file_url,image_data,video_data}}",
         ],
       }),
       observe,
@@ -551,13 +685,15 @@ export const metaMessages = (
                   : message.story?.mention !== undefined
                     ? ("story_mention" as const)
                     : undefined;
+              const attachments = parseAttachments(message.attachments?.data);
               return {
                 platformMessageId: message.id,
                 fromSocialAccount: message.from !== undefined && String(message.from.id) === own,
                 senderId: message.from === undefined ? null : String(message.from.id),
                 text: message.message ?? "",
                 sentAt: sentAtOf(message.created_time),
-                files: message.attachments?.data.length ?? 0,
+                files: attachments.length,
+                ...(attachments.length === 0 ? {} : { attachments }),
                 ...(triggerKind === undefined ? {} : { triggerKind }),
               };
             }),
@@ -608,7 +744,11 @@ export const metaMessages = (
    * Send API's `tag` as an object, where Meta takes the tag's name. The
    * token in the header, the main app's proof in the query where it has one.
    */
-  const taggedSend = (secret: Secret, recipientId: string, text: string) => {
+  const taggedSend = (
+    secret: Secret,
+    recipientId: string,
+    messageBody: Record<string, unknown>,
+  ) => {
     const reached = as(secret);
     const url = versioned(reached.origin, graphVersion, "/me/messages");
     if (reached.proofOf !== null)
@@ -618,7 +758,7 @@ export const metaMessages = (
       );
     const body = form({
       recipient: JSON.stringify({ id: recipientId }),
-      message: JSON.stringify({ text }),
+      message: JSON.stringify(messageBody),
       messaging_type: "MESSAGE_TAG",
       tag: "HUMAN_AGENT",
     });
@@ -641,19 +781,18 @@ export const metaMessages = (
   const send = (
     secret: Secret,
     recipient: { readonly id: string } | { readonly comment_id: string },
-    text: string,
+    messageBody: Record<string, unknown>,
     codes: typeof messageCodes,
     tagged = false,
-    dmPayload?: DmRichPayload,
   ) =>
     (tagged && "id" in recipient
-      ? taggedSend(secret, recipient.id, text)
+      ? taggedSend(secret, recipient.id, messageBody)
       : on(
           secret,
           createPageMessages({
             page_id: "me",
             recipient,
-            message: buildMetaMessagePayload(text, dmPayload),
+            message: messageBody,
             ...("id" in recipient ? { messaging_type: "RESPONSE" } : {}),
           }),
         )
@@ -697,6 +836,10 @@ export const metaMessages = (
     text,
     humanAgent = false,
     dmPayload,
+    attachments,
+    buttons,
+    quickReplies,
+    cards,
   }: Parameters<MessageCalls["send"]>[0]) =>
     Effect.gen(function* () {
       const { recipient, lastWrote } = yield* recipientOf(secret, platformConversationId).pipe(
@@ -712,8 +855,53 @@ export const metaMessages = (
       ) {
         return yield* InboxRefused.make({ reason: "windowClosed" });
       }
-      return yield* send(secret, { id: recipient }, text, messageCodes, late, dmPayload);
+      const messageBody =
+        dmPayload !== undefined
+          ? buildMetaMessagePayload(text, dmPayload)
+          : buildMetaMessageBody(text, {
+              ...(attachments === undefined ? {} : { attachments }),
+              ...(buttons === undefined ? {} : { buttons }),
+              ...(quickReplies === undefined ? {} : { quickReplies }),
+              ...(cards === undefined ? {} : { cards }),
+            });
+      return yield* send(secret, { id: recipient }, messageBody, messageCodes, late);
     });
+
+  /** Resolves one inbound message's attachment metadata & download URL on demand. */
+  const getAttachment = ({
+    secret,
+    platformMessageId,
+    index,
+  }: Parameters<NonNullable<MessageCalls["getAttachment"]>>[0]) => {
+    const reached = as(secret);
+    const url = versioned(
+      reached.origin,
+      graphVersion,
+      `/${encodeURIComponent(platformMessageId)}`,
+    );
+    url.searchParams.set(
+      "fields",
+      "attachments{id,mime_type,name,size,file_url,image_data,video_data}",
+    );
+    if (reached.proofOf !== null) {
+      url.searchParams.set(
+        "appsecret_proof",
+        appSecretProof(reached.token, reached.proofOf.appSecret),
+      );
+    }
+    return exchange(
+      {
+        url,
+        method: "GET",
+        headers: { authorization: `Bearer ${reached.token}` },
+      },
+      Schema.Unknown,
+    ).pipe(
+      Effect.flatMap(decoded(SingleMessageAttachments)),
+      Effect.map((res) => parseAttachments(res.attachments?.data)[index] ?? null),
+      Effect.mapError(refusedAs),
+    );
+  };
 
   /** The account's own message among the conversation's latest, by its text since the call began. */
   const findIn = (secret: Secret, conversationId: string, text: string, startedAt: DateTime.Utc) =>
@@ -748,7 +936,12 @@ export const metaMessages = (
     text,
     dmPayload,
   }: Parameters<PrivateReplyCalls["send"]>[0]) =>
-    send(secret, { comment_id: platformCommentId }, text, privateReplyCodes, false, dmPayload);
+    send(
+      secret,
+      { comment_id: platformCommentId },
+      buildMetaMessagePayload(text, dmPayload),
+      privateReplyCodes,
+    );
 
   /** A private reply lands in the commenter's conversation with the account: looked for there, never sent again. */
   const findPrivateReply = ({
@@ -787,6 +980,7 @@ export const metaMessages = (
       read: provided(readMessages),
       send: provided(sendMessage),
       find: provided(findMessage),
+      getAttachment: provided(getAttachment),
     },
     privateReplies: { send: provided(replyPrivately), find: provided(findPrivateReply) },
   };

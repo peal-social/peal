@@ -8,6 +8,7 @@ import { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import { Author } from "peal-domain-inbox/Comment/CommentStore";
 import { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
+import { InboundAttachment } from "peal-domain-inbox/Conversation/RichPayload";
 import { type FakeStateStore, fakeStateOnPostgres, memoryFakeState } from "../SharedFakeState.ts";
 import {
   type CommentsRead,
@@ -73,6 +74,7 @@ export const FakeConversation = Schema.Struct({
       text: Schema.String,
       sentAt: Schema.DateTimeUtc,
       files: Schema.Int,
+      attachments: InboundAttachment.pipe(Schema.Array, Schema.optionalKey),
     }),
   ),
   deleted: Schema.Array(Schema.String),
@@ -362,7 +364,7 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
             state,
           ];
         }),
-      send: ({ platformConversationId, idempotencyKey, text, startedAt, dmPayload }) =>
+      send: ({ platformConversationId, idempotencyKey, text, startedAt, dmPayload, attachments }) =>
         sending(
           "message",
           idempotencyKey,
@@ -381,7 +383,20 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
                   senderId: null,
                   text,
                   sentAt: startedAt,
-                  files: 0,
+                  files: attachments?.length ?? 0,
+                  ...(attachments === undefined || attachments.length === 0
+                    ? {}
+                    : {
+                        attachments: attachments.map((att, index) => ({
+                          index,
+                          type: att.type,
+                          platformAttachmentId: `${platformReplyId}-att-${index}`,
+                          url: att.url,
+                          mimeType: att.mimeType ?? null,
+                          filename: att.filename ?? null,
+                          size: null,
+                        })),
+                      }),
                 },
               ],
             })(state);
@@ -389,6 +404,12 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
           dmPayload,
         ),
       find: ({ idempotencyKey }) => finding("message", idempotencyKey),
+      getAttachment: ({ platformConversationId, platformMessageId, index }) =>
+        read((state) => {
+          const conv = state.conversations[platformConversationId];
+          const msg = conv?.messages.find((each) => each.platformMessageId === platformMessageId);
+          return msg?.attachments?.[index] ?? null;
+        }),
     },
     privateReplies: {
       send: ({ idempotencyKey, text, dmPayload }) =>

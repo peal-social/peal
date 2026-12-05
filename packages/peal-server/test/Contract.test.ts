@@ -35,6 +35,7 @@ import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
 import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
 import { maxMessageLength } from "peal-domain-inbox/Conversation/Message";
+import { maxButtons, maxCards, maxQuickReplies } from "peal-domain-inbox/Conversation/RichPayload";
 import * as InboxPage from "peal-domain-inbox/Page";
 import * as LegalRetention from "peal-domain-legal/Retention";
 import { maxImportLength } from "peal-domain-publishing/Import/ImportPosts.command";
@@ -240,10 +241,16 @@ describe("the contract keeps the models' promises", () => {
       defaultConversationPageSize: Messages.defaultConversationPageSize,
       maxConversationPageSize: Messages.maxConversationPageSize,
       maxMessageLength: Messages.maxMessageLength,
+      maxMessageButtons: Messages.maxMessageButtons,
+      maxMessageQuickReplies: Messages.maxMessageQuickReplies,
+      maxMessageCards: Messages.maxMessageCards,
     }).toStrictEqual({
       defaultConversationPageSize: InboxPage.defaultPageSize,
       maxConversationPageSize: InboxPage.maxPageSize,
       maxMessageLength,
+      maxMessageButtons: maxButtons,
+      maxMessageQuickReplies: maxQuickReplies,
+      maxMessageCards: maxCards,
     });
   });
 });
