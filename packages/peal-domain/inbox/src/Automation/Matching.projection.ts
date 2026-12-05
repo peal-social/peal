@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { AutomationSkipped, AutomationTriggered } from "./AnswerComment.command.ts";
 import { Automation } from "./Automation.aggregate.ts";
-import { MatchIndex } from "./MatchIndex.ts";
+import { computeMatchStatus, MatchIndex } from "./MatchIndex.ts";
 
 /** What each automation did with the comments that matched it, for its members to look back on. */
 export class Matching extends Domain.Projection(
@@ -17,15 +17,48 @@ export const MatchingLive = Matching.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
-          yield* index.record({
-            automationId: key.id,
-            commentId: event.commentId,
-            outcome:
-              event._tag === "AutomationTriggered"
-                ? { _tag: "Replied", replyId: event.replyId }
-                : { _tag: "Skipped", reason: event.reason },
-            at: envelope.at,
-          });
+          if (event._tag === "AutomationTriggered") {
+            const dmReplyId = event.dmReplyId ?? null;
+            const publicReplyId =
+              event.publicReplyId ?? (event.dmReplyId === undefined ? event.replyId : null);
+            yield* index.record({
+              automationId: key.id,
+              commentId: event.commentId,
+              outcome: { _tag: "Replied", replyId: event.replyId },
+              status: "pending",
+              dmReplyId,
+              publicReplyId,
+              dmStatus: dmReplyId !== null ? "pending" : null,
+              publicReplyStatus: publicReplyId !== null ? "pending" : null,
+              failureCode: null,
+              at: envelope.at,
+              updatedAt: envelope.at,
+            });
+          } else {
+            const outcome = { _tag: "Skipped" as const, reason: event.reason };
+            const computed = computeMatchStatus({
+              outcome,
+              dmReplyId: null,
+              publicReplyId: null,
+              dmStatus: null,
+              publicReplyStatus: null,
+              dmFailureCode: null,
+              publicFailureCode: null,
+            });
+            yield* index.record({
+              automationId: key.id,
+              commentId: event.commentId,
+              outcome,
+              status: computed.status,
+              dmReplyId: null,
+              publicReplyId: null,
+              dmStatus: null,
+              publicReplyStatus: null,
+              failureCode: computed.failureCode,
+              at: envelope.at,
+              updatedAt: envelope.at,
+            });
+          }
         }
       }),
       rewrite: Effect.fn(function* (batch) {

@@ -4,6 +4,7 @@ import { AdsGroup } from "./AdsGroup.ts";
 import { AnalyticsGroup } from "./AnalyticsGroup.ts";
 import { AuditLogsGroup } from "./AuditLogsGroup.ts";
 import { Authentication, RateLimit, RequestValidation } from "./Authentication.ts";
+import { CommentAutomationsGroup } from "./CommentAutomationsGroup.ts";
 import { AdCommentsGroup, CommentsGroup, InboxPostsGroup } from "./CommentsGroup.ts";
 import { ConnectGroup } from "./ConnectGroup.ts";
 import { docsLink } from "./docs-link.ts";
@@ -58,6 +59,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(AnalyticsGroup)
   .add(AdsGroup)
   .add(CommentsGroup)
+  .add(CommentAutomationsGroup)
   .add(InboxPostsGroup)
   .add(AdCommentsGroup)
   .add(AuditLogsGroup)

@@ -1,0 +1,573 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "796613df-5dcd-4e55-b9e5-aaea8615d2b8",
+  "prevIds": [
+    "d5d943ad-1b00-48e3-9e95-24e77de543b0"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "inbox",
+        "automation_misses"
+      ],
+      "writes": [
+        "s|tbl|inbox.automation_misses",
+        "n|tbl|inbox.automation_misses",
+        "e|tbl|inbox.automation_misses",
+        "n|rel|inbox.automation_misses",
+        "n|type|inbox.automation_misses",
+        "n|rel|inbox.automation_misses_pkey"
+      ],
+      "reads": [
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "matches",
+        "status"
+      ],
+      "writes": [
+        "s|col|inbox.matches.status",
+        "n|col|inbox.matches.status",
+        "e|col|inbox.matches.status"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "matches",
+        "dm_reply_id"
+      ],
+      "writes": [
+        "s|col|inbox.matches.dm_reply_id",
+        "n|col|inbox.matches.dm_reply_id",
+        "e|col|inbox.matches.dm_reply_id"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "matches",
+        "public_reply_id"
+      ],
+      "writes": [
+        "s|col|inbox.matches.public_reply_id",
+        "n|col|inbox.matches.public_reply_id",
+        "e|col|inbox.matches.public_reply_id"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "matches",
+        "dm_status"
+      ],
+      "writes": [
+        "s|col|inbox.matches.dm_status",
+        "n|col|inbox.matches.dm_status",
+        "e|col|inbox.matches.dm_status"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "matches",
+        "public_reply_status"
+      ],
+      "writes": [
+        "s|col|inbox.matches.public_reply_status",
+        "n|col|inbox.matches.public_reply_status",
+        "e|col|inbox.matches.public_reply_status"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "matches",
+        "failure_code"
+      ],
+      "writes": [
+        "s|col|inbox.matches.failure_code",
+        "n|col|inbox.matches.failure_code",
+        "e|col|inbox.matches.failure_code"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "matches",
+        "updated_at"
+      ],
+      "writes": [
+        "s|col|inbox.matches.updated_at",
+        "n|col|inbox.matches.updated_at",
+        "e|col|inbox.matches.updated_at"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "automation_misses",
+        "automation_misses_latest"
+      ],
+      "writes": [
+        "s|idx|inbox.automation_misses_latest",
+        "n|idx|inbox.automation_misses_latest",
+        "e|idx|inbox.automation_misses_latest",
+        "n|rel|inbox.automation_misses_latest"
+      ],
+      "reads": [
+        "n|tbl|inbox.automation_misses",
+        "n|sch|inbox",
+        "n|col|inbox.automation_misses.automation_id",
+        "n|col|inbox.automation_misses.at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "matches",
+        "matches_status"
+      ],
+      "writes": [
+        "s|idx|inbox.matches_status",
+        "n|idx|inbox.matches_status",
+        "e|idx|inbox.matches_status",
+        "n|rel|inbox.matches_status"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox",
+        "n|col|inbox.matches.automation_id",
+        "n|col|inbox.matches.status",
+        "n|col|inbox.matches.at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "matches",
+        "matches_dm_reply"
+      ],
+      "writes": [
+        "s|idx|inbox.matches_dm_reply",
+        "n|idx|inbox.matches_dm_reply",
+        "e|idx|inbox.matches_dm_reply",
+        "n|rel|inbox.matches_dm_reply"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox",
+        "n|col|inbox.matches.dm_reply_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "matches",
+        "matches_public_reply"
+      ],
+      "writes": [
+        "s|idx|inbox.matches_public_reply",
+        "n|idx|inbox.matches_public_reply",
+        "e|idx|inbox.matches_public_reply",
+        "n|rel|inbox.matches_public_reply"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox",
+        "n|col|inbox.matches.public_reply_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "name": "automation_misses",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_misses",
+        "name": "automation_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_misses",
+        "name": "comment_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_misses",
+        "name": "text_snippet",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_misses",
+        "name": "written_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_misses",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'pending'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "dm_reply_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "public_reply_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "dm_status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "public_reply_status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "failure_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_misses",
+        "name": "automation_misses_latest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "matches_status",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "matches_dm_reply",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "dm_reply_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "matches",
+        "name": "matches_public_reply",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "public_reply_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_misses",
+        "name": "automation_misses_pkey",
+        "columns": [
+          "automation_id",
+          "comment_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -576,6 +576,241 @@ export type PostReactionResult = {
  */
 export type ReactionAction = 'like' | 'unlike';
 
+export type AutomationNotFoundEncoded = {
+    _tag: 'AutomationNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    automationId?: string;
+};
+
+/**
+ * Execution logs, non-matching keyword debug samples, and short-link click totals for a comment automation.
+ */
+export type CommentAutomationLogs = {
+    items: Array<CommentAutomationLogEntry>;
+    misses: Array<CommentAutomationMiss>;
+    linkClicks: Array<AutomationLinkClicks>;
+};
+
+/**
+ * Click-tracking summary for a Peal short link referenced by a comment automation.
+ */
+export type AutomationLinkClicks = {
+    code: string;
+    shortUrl: string | null;
+    clicks: number;
+};
+
+/**
+ * Recent non-matching comment sample kept for keyword debugging without author PII.
+ */
+export type CommentAutomationMiss = {
+    commentId: string;
+    textSnippet: string;
+    writtenAt: string;
+    at: string;
+};
+
+/**
+ * Execution log entry for one comment that matched a comment automation.
+ */
+export type CommentAutomationLogEntry = {
+    commentId: string;
+    status: CommentAutomationExecutionStatus1 & unknown;
+    dmStatus: CommentAutomationDeliveryStatus | null;
+    publicReplyStatus: CommentAutomationDeliveryStatus | null;
+    dmReplyId: string | null;
+    publicReplyId: string | null;
+    failureCode: string | null;
+    at: string;
+    updatedAt: string;
+};
+
+/**
+ * Delivery state of an individual DM or public reply attempt.
+ */
+export type CommentAutomationDeliveryStatus = 'pending' | 'sent' | 'failed' | 'unconfirmed';
+
+/**
+ * Execution outcome of a matched comment: `pending`, `sent`, `failed`, `skipped`, or `gated`.
+ */
+export type CommentAutomationExecutionStatus1 = 'pending' | 'sent' | 'failed' | 'skipped' | 'gated';
+
+/**
+ * Filter execution entries by status (`pending`, `sent`, `failed`, `skipped`, or `gated`).
+ */
+export type CommentAutomationExecutionStatus = 'pending' | 'sent' | 'failed' | 'skipped' | 'gated';
+
+export type AutomationOverEncoded = {
+    _tag: 'AutomationOver';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: string;
+};
+
+/**
+ * A keyword-driven comment automation rule and its current runtime state.
+ */
+export type CommentAutomation = {
+    id: string;
+    status: CommentAutomationStatus & unknown;
+    scope: CommentAutomationScope & unknown;
+    keywords: Array<string>;
+    matchMode: CommentAutomationMatchMode & unknown;
+    dm: CommentAutomationDmAction | null;
+    commentReply: CommentAutomationReplyAction | null;
+    publicReplyPolicy: CommentAutomationPublicReplyPolicy & unknown;
+    repeatPolicy: CommentAutomationRepeatPolicy & unknown;
+    answersFrom: string | null;
+    repliesToday: number;
+    endedReason: string | null;
+    endedAt: string | null;
+    linkClicks: Array<AutomationLinkClicks>;
+};
+
+/**
+ * How often one commenter may trigger this rule: `once` (default), `cooldown` (with `hours`), or `always`.
+ */
+export type CommentAutomationRepeatPolicy = {
+    type: 'once';
+} | {
+    type: 'cooldown';
+    hours: number;
+} | {
+    type: 'always';
+};
+
+/**
+ * When to post a public comment reply alongside an automated DM: `after_dm` (only after the DM succeeds), `always` (immediately), or `never` (DM only).
+ */
+export type CommentAutomationPublicReplyPolicy = 'after_dm' | 'always' | 'never';
+
+/**
+ * Public comment reply variations to post under matching comments.
+ */
+export type CommentAutomationReplyAction = {
+    variations: Array<string>;
+};
+
+/**
+ * Automated DM payload (Instagram and Facebook only).
+ */
+export type CommentAutomationDmAction = {
+    message: string;
+};
+
+/**
+ * How keywords match comment text: `word` (whole word/phrase boundaries, default), `contains` (substring), or `exact` (entire trimmed comment).
+ */
+export type CommentAutomationMatchMode = 'contains' | 'word' | 'exact';
+
+/**
+ * Where this automation listens for comments: one Peal post or every post on a social account.
+ */
+export type CommentAutomationScope = {
+    type: 'post';
+    postId: string;
+} | {
+    type: 'social_account';
+    socialAccountId: string;
+};
+
+/**
+ * Lifecycle status of a comment automation: `active`, `paused`, or `ended`.
+ */
+export type CommentAutomationStatus = 'active' | 'paused' | 'ended';
+
+export type InvalidAutomationActionEncoded = {
+    _tag: 'InvalidAutomationAction';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    problem?: string;
+};
+
+export type DmNotSupportedEncoded = {
+    _tag: 'DmNotSupported';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    platform?: string;
+};
+
+export type InvalidKeywordsEncoded = {
+    _tag: 'InvalidKeywords';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    problem?: 'none' | 'tooMany' | 'tooLong';
+};
+
+/**
+ * Partial update for a live or paused comment automation. Omitted fields stay unchanged.
+ */
+export type UpdateCommentAutomation = {
+    keywords?: Array<string>;
+    matchMode?: CommentAutomationMatchMode;
+    dm?: CommentAutomationDmAction | null;
+    commentReply?: CommentAutomationReplyAction | null;
+    publicReplyPolicy?: CommentAutomationPublicReplyPolicy;
+    repeatPolicy?: CommentAutomationRepeatPolicy;
+};
+
+export type AutomationNotPossibleEncoded = {
+    _tag: 'AutomationNotPossible';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    platform?: string;
+};
+
+export type TooManyAutomationsEncoded = {
+    _tag: 'TooManyAutomations';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    maximum?: number;
+};
+
+export type AutomationExistsEncoded = {
+    _tag: 'AutomationExists';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    automationId?: string;
+};
+
+export type SocialAccountNotFoundEncoded = {
+    _tag: 'SocialAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+
+/**
+ * Configuration for a new comment automation. Provide exactly one scope (`socialAccountId` or `postId`) and at least one action (`dm` and/or `commentReply`).
+ */
+export type CreateCommentAutomation = {
+    socialAccountId?: string;
+    postId?: string;
+    keywords: Array<string>;
+    matchMode?: CommentAutomationMatchMode;
+    dm?: CommentAutomationDmAction;
+    commentReply?: CommentAutomationReplyAction;
+    publicReplyPolicy?: CommentAutomationPublicReplyPolicy;
+    repeatPolicy?: CommentAutomationRepeatPolicy;
+};
+
+/**
+ * The workspace's active and paused comment automations.
+ */
+export type CommentAutomationList = {
+    items: Array<CommentAutomation>;
+};
+
 export type NotUnconfirmedEncoded = {
     _tag: 'NotUnconfirmed';
     code?: string;
@@ -1546,14 +1781,6 @@ export type PostNotFoundEncoded = {
     message?: string;
     requestId?: string;
     postId?: string;
-};
-
-export type SocialAccountNotFoundEncoded = {
-    _tag: 'SocialAccountNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    socialAccountId?: string;
 };
 
 /**
@@ -15520,6 +15747,477 @@ export type CommentsConfirmResponses = {
 };
 
 export type CommentsConfirmResponse = CommentsConfirmResponses[keyof CommentsConfirmResponses];
+
+export type CommentAutomationsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Limit to automations scoped to this social account.
+         */
+        socialAccountId?: string;
+        /**
+         * Limit to automations scoped to this Peal post.
+         */
+        postId?: string;
+        /**
+         * Filter by current status: `active` or `paused`.
+         */
+        status?: 'active' | 'paused';
+    };
+    url: '/api/v1/comment-automations';
+};
+
+export type CommentAutomationsListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentAutomationsListError = CommentAutomationsListErrors[keyof CommentAutomationsListErrors];
+
+export type CommentAutomationsListResponses = {
+    /**
+     * The workspace's active and paused comment automations.
+     */
+    200: CommentAutomationList;
+};
+
+export type CommentAutomationsListResponse = CommentAutomationsListResponses[keyof CommentAutomationsListResponses];
+
+export type CommentAutomationsCreateData = {
+    body: CreateCommentAutomation;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/comment-automations';
+};
+
+export type CommentAutomationsCreateErrors = {
+    /**
+     * This platform does not allow automated replies to comments. | Provide zero to ten keywords of at most 60 characters each (no blank-only lists). | Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms. | The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: AutomationNotPossibleEncoded | InvalidKeywordsEncoded | DmNotSupportedEncoded | InvalidAutomationActionEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: AutomationExistsEncoded | TooManyAutomationsEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The reply has no text. | The reply is longer than this platform allows (`maximum`).
+     */
+    422: ReplyEmptyEncoded | ReplyTooLongEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentAutomationsCreateError = CommentAutomationsCreateErrors[keyof CommentAutomationsCreateErrors];
+
+export type CommentAutomationsCreateResponses = {
+    /**
+     * A keyword-driven comment automation rule and its current runtime state.
+     */
+    201: CommentAutomation;
+};
+
+export type CommentAutomationsCreateResponse = CommentAutomationsCreateResponses[keyof CommentAutomationsCreateResponses];
+
+export type CommentAutomationsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The comment automation's identifier.
+         */
+        automationId: string;
+    };
+    query?: never;
+    url: '/api/v1/comment-automations/{automationId}';
+};
+
+export type CommentAutomationsDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentAutomationsDeleteError = CommentAutomationsDeleteErrors[keyof CommentAutomationsDeleteErrors];
+
+export type CommentAutomationsDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type CommentAutomationsDeleteResponse = CommentAutomationsDeleteResponses[keyof CommentAutomationsDeleteResponses];
+
+export type CommentAutomationsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The comment automation's identifier.
+         */
+        automationId: string;
+    };
+    query?: never;
+    url: '/api/v1/comment-automations/{automationId}';
+};
+
+export type CommentAutomationsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentAutomationsGetError = CommentAutomationsGetErrors[keyof CommentAutomationsGetErrors];
+
+export type CommentAutomationsGetResponses = {
+    /**
+     * A keyword-driven comment automation rule and its current runtime state.
+     */
+    200: CommentAutomation;
+};
+
+export type CommentAutomationsGetResponse = CommentAutomationsGetResponses[keyof CommentAutomationsGetResponses];
+
+export type CommentAutomationsUpdateData = {
+    body: UpdateCommentAutomation;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The comment automation's identifier.
+         */
+        automationId: string;
+    };
+    query?: never;
+    url: '/api/v1/comment-automations/{automationId}';
+};
+
+export type CommentAutomationsUpdateErrors = {
+    /**
+     * Provide zero to ten keywords of at most 60 characters each (no blank-only lists). | Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms. | The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidKeywordsEncoded | DmNotSupportedEncoded | InvalidAutomationActionEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded;
+    /**
+     * This comment automation has already ended and can no longer be changed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: AutomationOverEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The reply has no text. | The reply is longer than this platform allows (`maximum`).
+     */
+    422: ReplyEmptyEncoded | ReplyTooLongEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentAutomationsUpdateError = CommentAutomationsUpdateErrors[keyof CommentAutomationsUpdateErrors];
+
+export type CommentAutomationsUpdateResponses = {
+    /**
+     * A keyword-driven comment automation rule and its current runtime state.
+     */
+    200: CommentAutomation;
+};
+
+export type CommentAutomationsUpdateResponse = CommentAutomationsUpdateResponses[keyof CommentAutomationsUpdateResponses];
+
+export type CommentAutomationsPauseData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The comment automation's identifier.
+         */
+        automationId: string;
+    };
+    query?: never;
+    url: '/api/v1/comment-automations/{automationId}/pause';
+};
+
+export type CommentAutomationsPauseErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded;
+    /**
+     * This comment automation has already ended and can no longer be changed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: AutomationOverEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentAutomationsPauseError = CommentAutomationsPauseErrors[keyof CommentAutomationsPauseErrors];
+
+export type CommentAutomationsPauseResponses = {
+    /**
+     * A keyword-driven comment automation rule and its current runtime state.
+     */
+    200: CommentAutomation;
+};
+
+export type CommentAutomationsPauseResponse = CommentAutomationsPauseResponses[keyof CommentAutomationsPauseResponses];
+
+export type CommentAutomationsResumeData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The comment automation's identifier.
+         */
+        automationId: string;
+    };
+    query?: never;
+    url: '/api/v1/comment-automations/{automationId}/resume';
+};
+
+export type CommentAutomationsResumeErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded;
+    /**
+     * This comment automation has already ended and can no longer be changed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: AutomationOverEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentAutomationsResumeError = CommentAutomationsResumeErrors[keyof CommentAutomationsResumeErrors];
+
+export type CommentAutomationsResumeResponses = {
+    /**
+     * A keyword-driven comment automation rule and its current runtime state.
+     */
+    200: CommentAutomation;
+};
+
+export type CommentAutomationsResumeResponse = CommentAutomationsResumeResponses[keyof CommentAutomationsResumeResponses];
+
+export type CommentAutomationsLogsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The comment automation's identifier.
+         */
+        automationId: string;
+    };
+    query?: {
+        status?: CommentAutomationExecutionStatus;
+        limit?: string;
+        missesLimit?: string;
+    };
+    url: '/api/v1/comment-automations/{automationId}/logs';
+};
+
+export type CommentAutomationsLogsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CommentAutomationsLogsError = CommentAutomationsLogsErrors[keyof CommentAutomationsLogsErrors];
+
+export type CommentAutomationsLogsResponses = {
+    /**
+     * Execution logs, non-matching keyword debug samples, and short-link click totals for a comment automation.
+     */
+    200: CommentAutomationLogs;
+};
+
+export type CommentAutomationsLogsResponse = CommentAutomationsLogsResponses[keyof CommentAutomationsLogsResponses];
 
 export type InboxPostsUnlikeData = {
     body?: never;

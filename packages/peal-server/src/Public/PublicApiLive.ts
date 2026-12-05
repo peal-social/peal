@@ -5,6 +5,7 @@ import { AdsGroupLive } from "./AdsGroupLive.ts";
 import { AnalyticsGroupLive } from "./AnalyticsGroupLive.ts";
 import { AnswersLive } from "./Answers.ts";
 import { AuditLogsLive } from "./AuditLogs.ts";
+import { CommentAutomationsGroupLive } from "./CommentAutomationsGroupLive.ts";
 import {
   AdCommentsGroupLive,
   CommentsGroupLive,
@@ -54,6 +55,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   AnalyticsGroupLive,
   AdsGroupLive,
   CommentsGroupLive,
+  CommentAutomationsGroupLive,
   AdCommentsGroupLive,
   InboxPostsGroupLive,
   AuditLogsLive,

@@ -183,6 +183,7 @@ export const inboxCommands = [
   "Threads",
   "Comments",
   "Matches",
+  "Misses",
   "Conversations",
   "Messages",
   "Automations",

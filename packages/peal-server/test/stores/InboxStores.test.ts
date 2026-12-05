@@ -459,15 +459,56 @@ for (const [name, stores, available] of implementations) {
               yield* matches.record({
                 automationId,
                 commentId: id.comment("b"),
-                outcome: { _tag: "Replied", replyId: ReplyId.make("b#1") },
+                outcome: { _tag: "Replied", replyId: ReplyId.make("b#dm1") },
+                status: "pending",
+                dmReplyId: ReplyId.make("b#dm1"),
+                dmStatus: "pending",
                 at: at("2026-11-30T13:00:00Z"),
+              });
+              yield* matches.attachPublicReply({
+                automationId,
+                commentId: id.comment("b"),
+                publicReplyId: ReplyId.make("b#pub1"),
+                at: at("2026-11-30T13:01:00Z"),
+              });
+              yield* matches.settleReply({
+                replyId: ReplyId.make("b#dm1"),
+                kind: "dm",
+                deliveryStatus: "sent",
+                failureCode: null,
+                at: at("2026-11-30T13:02:00Z"),
+              });
+              yield* matches.settleReply({
+                replyId: ReplyId.make("b#pub1"),
+                kind: "reply",
+                deliveryStatus: "failed",
+                failureCode: "gone",
+                at: at("2026-11-30T13:03:00Z"),
               });
               assert.deepStrictEqual(
                 (yield* matches.latest(automationId, 10)).map((row) => row.commentId),
                 [id.comment("b"), id.comment("a")],
               );
+              const failedRows = yield* matches.latest(automationId, 10, "failed");
+              assert.strictEqual(failedRows.length, 1);
+              assert.strictEqual(failedRows[0]?.dmStatus, "sent");
+              assert.strictEqual(failedRows[0]?.publicReplyStatus, "failed");
+              assert.strictEqual(failedRows[0]?.failureCode, "gone");
+
+              yield* matches.recordMiss({
+                automationId,
+                commentId: id.comment("m1"),
+                textSnippet: "nice post",
+                writtenAt: at("2026-11-30T12:30:00Z"),
+                at: at("2026-11-30T12:31:00Z"),
+              });
+              const missRows = yield* matches.misses(automationId, 10);
+              assert.strictEqual(missRows.length, 1);
+              assert.strictEqual(missRows[0]?.textSnippet, "nice post");
+
               yield* matches.remove(automationId);
               assert.deepStrictEqual(yield* matches.latest(automationId, 10), []);
+              assert.deepStrictEqual(yield* matches.misses(automationId, 10), []);
               yield* locations.follow(id.account, id.ws, at("1990-01-01T00:00:00Z"));
               assert.isTrue(
                 (yield* locations.due(at("1990-01-01T00:00:00Z"), 1000)).some(

@@ -1224,3 +1224,84 @@ export class FeedReadsLimited extends Schema.TaggedError<FeedReadsLimited>()(
     description: "Too many feed addresses read this hour. Try again after `retryAfterSeconds`.",
   },
 ) {}
+
+// Comment automations.
+
+export class AutomationNotFound extends Schema.TaggedError<AutomationNotFound>()(
+  "AutomationNotFound",
+  { ...errorEnvelope, automationId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 404,
+    description: "No comment automation with this id exists in this workspace.",
+  },
+) {}
+
+export class AutomationOver extends Schema.TaggedError<AutomationOver>()(
+  "AutomationOver",
+  { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "This comment automation has already ended and can no longer be changed.",
+  },
+) {}
+
+export class AutomationExists extends Schema.TaggedError<AutomationExists>()(
+  "AutomationExists",
+  { ...errorEnvelope, automationId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "A comment automation with this id already exists with different settings.",
+  },
+) {}
+
+export class AutomationNotPossible extends Schema.TaggedError<AutomationNotPossible>()(
+  "AutomationNotPossible",
+  { ...errorEnvelope, platform: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 400,
+    description: "This platform does not allow automated replies to comments.",
+  },
+) {}
+
+export class InvalidKeywords extends Schema.TaggedError<InvalidKeywords>()(
+  "InvalidKeywords",
+  {
+    ...errorEnvelope,
+    problem: Schema.optionalKey(Schema.Literals(["none", "tooMany", "tooLong"])),
+  },
+  {
+    httpApiStatus: 400,
+    description:
+      "Provide zero to ten keywords of at most 60 characters each (no blank-only lists).",
+  },
+) {}
+
+export class DmNotSupported extends Schema.TaggedError<DmNotSupported>()(
+  "DmNotSupported",
+  { ...errorEnvelope, platform: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 400,
+    description:
+      "Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms.",
+  },
+) {}
+
+export class InvalidAutomationAction extends Schema.TaggedError<InvalidAutomationAction>()(
+  "InvalidAutomationAction",
+  { ...errorEnvelope, problem: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 400,
+    description:
+      "The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible.",
+  },
+) {}
+
+export class TooManyAutomations extends Schema.TaggedError<TooManyAutomations>()(
+  "TooManyAutomations",
+  { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
+  {
+    httpApiStatus: 409,
+    description:
+      "This workspace already has the maximum number of active or paused comment automations; delete one first.",
+  },
+) {}

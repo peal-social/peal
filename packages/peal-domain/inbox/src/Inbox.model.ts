@@ -6,8 +6,10 @@ import { Automations, AutomationsLive } from "./Automation/Automations.query.ts"
 import { Details, DetailsLive } from "./Automation/Details.view.ts";
 import { DropAutomation } from "./Automation/DropAutomation.rewrite.ts";
 import { Ending } from "./Automation/Ending.decision.ts";
+import { MatchDelivery, MatchDeliveryLive } from "./Automation/MatchDelivery.projection.ts";
 import { Matches, MatchesLive } from "./Automation/Matches.query.ts";
 import { Matching, MatchingLive } from "./Automation/Matching.projection.ts";
+import { Misses, MissesLive } from "./Automation/Misses.query.ts";
 import { PublicFollowUp, PublicFollowUpLive } from "./Automation/PublicFollowUp.policy.ts";
 import { Starting } from "./Automation/Starting.decision.ts";
 import { Stopping } from "./Automation/Stopping.decision.ts";
@@ -164,7 +166,15 @@ export class Inbox extends Domain.Model(
       PostReaction,
       Withdrawal,
     ],
-    projections: [Schedule, Marking, Matching, ReviewDoubts, MailboxSchedule, Reading],
+    projections: [
+      Schedule,
+      Marking,
+      Matching,
+      MatchDelivery,
+      ReviewDoubts,
+      MailboxSchedule,
+      Reading,
+    ],
     sagas: [
       Delivery,
       PostCommentDelivery,
@@ -181,6 +191,7 @@ export class Inbox extends Domain.Model(
       Threads,
       Comments,
       Matches,
+      Misses,
       Conversations,
       Messages,
       Automations,
@@ -245,6 +256,7 @@ export const InboxHandlers = Layer.mergeAll(
   ScheduleLive,
   MarkingLive,
   MatchingLive,
+  MatchDeliveryLive,
   ReviewDoubtsLive,
   MailboxScheduleLive,
   ReadingLive,
@@ -254,6 +266,7 @@ export const InboxHandlers = Layer.mergeAll(
   ThreadsLive,
   CommentsLive,
   MatchesLive,
+  MissesLive,
   ConversationsLive,
   MessagesLive,
   DeliveryLive,

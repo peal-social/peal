@@ -23612,6 +23612,1074 @@
         }
       }
     },
+    "/api/v1/comment-automations": {
+      "get": {
+        "tags": [
+          "Comment Automations"
+        ],
+        "operationId": "commentAutomations.list",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Limit to automations scoped to this social account."
+            },
+            "required": false
+          },
+          {
+            "name": "postId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Limit to automations scoped to this Peal post."
+            },
+            "required": false
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "paused"
+              ],
+              "description": "Filter by current status: `active` or `paused`."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's active and paused comment automations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAutomationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists active and paused comment automations in the workspace, oldest first, with optional filters by `socialAccountId`, `postId`, or `status`. Needs inbox:read.",
+        "summary": "List comment automations"
+      },
+      "post": {
+        "tags": [
+          "Comment Automations"
+        ],
+        "operationId": "commentAutomations.create",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "A keyword-driven comment automation rule and its current runtime state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAutomation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "This platform does not allow automated replies to comments. | Provide zero to ten keywords of at most 60 characters each (no blank-only lists). | Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms. | The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AutomationNotPossibleEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidKeywordsEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DmNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidAutomationActionEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AutomationExistsEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TooManyAutomationsEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The reply has no text. | The reply is longer than this platform allows (`maximum`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReplyEmptyEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReplyTooLongEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies. Only comments written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.",
+        "summary": "Create a comment automation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCommentAutomation"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/comment-automations/{automationId}": {
+      "get": {
+        "tags": [
+          "Comment Automations"
+        ],
+        "operationId": "commentAutomations.get",
+        "parameters": [
+          {
+            "name": "automationId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The comment automation's identifier."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A keyword-driven comment automation rule and its current runtime state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAutomation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns one comment automation's configuration, runtime status, daily reply count, and short-link click summary. Needs inbox:read.",
+        "summary": "Get a comment automation"
+      },
+      "patch": {
+        "tags": [
+          "Comment Automations"
+        ],
+        "operationId": "commentAutomations.update",
+        "parameters": [
+          {
+            "name": "automationId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The comment automation's identifier."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A keyword-driven comment automation rule and its current runtime state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAutomation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Provide zero to ten keywords of at most 60 characters each (no blank-only lists). | Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms. | The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidKeywordsEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DmNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidAutomationActionEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This comment automation has already ended and can no longer be changed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AutomationOverEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The reply has no text. | The reply is longer than this platform allows (`maximum`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReplyEmptyEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReplyTooLongEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Updates a live or paused comment automation's keywords, match mode, DM payload, comment reply variations, `publicReplyPolicy`, or `repeatPolicy`. Omitted fields remain unchanged. Needs inbox:reply.",
+        "summary": "Update a comment automation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCommentAutomation"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "Comment Automations"
+        ],
+        "operationId": "commentAutomations.delete",
+        "parameters": [
+          {
+            "name": "automationId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The comment automation's identifier."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Permanently stops a comment automation and frees its slot toward the workspace limit. Existing execution logs remain readable. Needs inbox:reply.",
+        "summary": "Delete a comment automation"
+      }
+    },
+    "/api/v1/comment-automations/{automationId}/pause": {
+      "post": {
+        "tags": [
+          "Comment Automations"
+        ],
+        "operationId": "commentAutomations.pause",
+        "parameters": [
+          {
+            "name": "automationId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The comment automation's identifier."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A keyword-driven comment automation rule and its current runtime state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAutomation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This comment automation has already ended and can no longer be changed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AutomationOverEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Pauses a live comment automation. Comments written while paused will never fire, even after the automation is resumed. Needs inbox:reply.",
+        "summary": "Pause a comment automation"
+      }
+    },
+    "/api/v1/comment-automations/{automationId}/resume": {
+      "post": {
+        "tags": [
+          "Comment Automations"
+        ],
+        "operationId": "commentAutomations.resume",
+        "parameters": [
+          {
+            "name": "automationId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The comment automation's identifier."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A keyword-driven comment automation rule and its current runtime state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAutomation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This comment automation has already ended and can no longer be changed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AutomationOverEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Resumes a paused comment automation, advancing `answersFrom` to now so comments posted during the pause never trigger. Needs inbox:reply.",
+        "summary": "Resume a comment automation"
+      }
+    },
+    "/api/v1/comment-automations/{automationId}/logs": {
+      "get": {
+        "tags": [
+          "Comment Automations"
+        ],
+        "operationId": "commentAutomations.logs",
+        "parameters": [
+          {
+            "name": "automationId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "The comment automation's identifier."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/CommentAutomationExecutionStatus"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "missesLimit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Execution logs, non-matching keyword debug samples, and short-link click totals for a comment automation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAutomationLogs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns matched execution entries (filterable by `status`: `pending`, `sent`, `failed`, `skipped`, `gated`) alongside recent non-matching comment samples (`misses`, zero author PII) and short-link click counts. Needs inbox:read.",
+        "summary": "List comment automation logs and misses"
+      }
+    },
     "/api/v1/inbox/posts/{postId}/like": {
       "post": {
         "tags": [
@@ -27559,6 +28627,861 @@
         ],
         "description": "Reaction action requested: `like` or `unlike`."
       },
+      "AutomationNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AutomationNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "automationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CommentAutomationLogs": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationLogEntry"
+            }
+          },
+          "misses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationMiss"
+            }
+          },
+          "linkClicks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationLinkClicks"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "misses",
+          "linkClicks"
+        ],
+        "additionalProperties": false,
+        "description": "Execution logs, non-matching keyword debug samples, and short-link click totals for a comment automation."
+      },
+      "AutomationLinkClicks": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "shortUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clicks": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "code",
+          "shortUrl",
+          "clicks"
+        ],
+        "additionalProperties": false,
+        "description": "Click-tracking summary for a Peal short link referenced by a comment automation."
+      },
+      "CommentAutomationMiss": {
+        "type": "object",
+        "properties": {
+          "commentId": {
+            "type": "string"
+          },
+          "textSnippet": {
+            "type": "string"
+          },
+          "writtenAt": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "commentId",
+          "textSnippet",
+          "writtenAt",
+          "at"
+        ],
+        "additionalProperties": false,
+        "description": "Recent non-matching comment sample kept for keyword debugging without author PII."
+      },
+      "CommentAutomationLogEntry": {
+        "type": "object",
+        "properties": {
+          "commentId": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationExecutionStatus_1"
+              },
+              {
+                "description": "Overall execution status (`pending`, `sent`, `failed`, `skipped`, or `gated`)."
+              }
+            ]
+          },
+          "dmStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationDeliveryStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publicReplyStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationDeliveryStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dmReplyId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publicReplyId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failureCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "commentId",
+          "status",
+          "dmStatus",
+          "publicReplyStatus",
+          "dmReplyId",
+          "publicReplyId",
+          "failureCode",
+          "at",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "Execution log entry for one comment that matched a comment automation."
+      },
+      "CommentAutomationDeliveryStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "sent",
+          "failed",
+          "unconfirmed"
+        ],
+        "description": "Delivery state of an individual DM or public reply attempt."
+      },
+      "CommentAutomationExecutionStatus_1": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "sent",
+          "failed",
+          "skipped",
+          "gated"
+        ],
+        "description": "Execution outcome of a matched comment: `pending`, `sent`, `failed`, `skipped`, or `gated`."
+      },
+      "CommentAutomationExecutionStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "sent",
+          "failed",
+          "skipped",
+          "gated"
+        ],
+        "description": "Filter execution entries by status (`pending`, `sent`, `failed`, `skipped`, or `gated`)."
+      },
+      "AutomationOverEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AutomationOver"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CommentAutomation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationStatus"
+              },
+              {
+                "description": "Whether this automation is `active`, `paused`, or `ended`."
+              }
+            ]
+          },
+          "scope": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationScope"
+              },
+              {
+                "description": "The post or social account covered by this automation."
+              }
+            ]
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "matchMode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationMatchMode"
+              },
+              {
+                "description": "Keyword matching mode (`contains`, `word`, or `exact`)."
+              }
+            ]
+          },
+          "dm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationDmAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commentReply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationReplyAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publicReplyPolicy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationPublicReplyPolicy"
+              },
+              {
+                "description": "Ordering policy for public replies (`after_dm`, `always`, or `never`)."
+              }
+            ]
+          },
+          "repeatPolicy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationRepeatPolicy"
+              },
+              {
+                "description": "Per-commenter repeat guardrail (`once`, `cooldown`, or `always`)."
+              }
+            ]
+          },
+          "answersFrom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repliesToday": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "endedReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linkClicks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationLinkClicks"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "scope",
+          "keywords",
+          "matchMode",
+          "dm",
+          "commentReply",
+          "publicReplyPolicy",
+          "repeatPolicy",
+          "answersFrom",
+          "repliesToday",
+          "endedReason",
+          "endedAt",
+          "linkClicks"
+        ],
+        "additionalProperties": false,
+        "description": "A keyword-driven comment automation rule and its current runtime state."
+      },
+      "CommentAutomationRepeatPolicy": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "once"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "cooldown"
+                ]
+              },
+              "hours": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8760
+              }
+            },
+            "required": [
+              "type",
+              "hours"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "always"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "How often one commenter may trigger this rule: `once` (default), `cooldown` (with `hours`), or `always`."
+      },
+      "CommentAutomationPublicReplyPolicy": {
+        "type": "string",
+        "enum": [
+          "after_dm",
+          "always",
+          "never"
+        ],
+        "description": "When to post a public comment reply alongside an automated DM: `after_dm` (only after the DM succeeds), `always` (immediately), or `never` (DM only)."
+      },
+      "CommentAutomationReplyAction": {
+        "type": "object",
+        "properties": {
+          "variations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 5000
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "variations"
+        ],
+        "additionalProperties": false,
+        "description": "Public comment reply variations to post under matching comments."
+      },
+      "CommentAutomationDmAction": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false,
+        "description": "Automated DM payload (Instagram and Facebook only)."
+      },
+      "CommentAutomationMatchMode": {
+        "type": "string",
+        "enum": [
+          "contains",
+          "word",
+          "exact"
+        ],
+        "description": "How keywords match comment text: `word` (whole word/phrase boundaries, default), `contains` (substring), or `exact` (entire trimmed comment)."
+      },
+      "CommentAutomationScope": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "post"
+                ]
+              },
+              "postId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "postId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "social_account"
+                ]
+              },
+              "socialAccountId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "socialAccountId"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Where this automation listens for comments: one Peal post or every post on a social account."
+      },
+      "CommentAutomationStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "paused",
+          "ended"
+        ],
+        "description": "Lifecycle status of a comment automation: `active`, `paused`, or `ended`."
+      },
+      "InvalidAutomationActionEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidAutomationAction"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "DmNotSupportedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "DmNotSupported"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidKeywordsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidKeywords"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string",
+            "enum": [
+              "none",
+              "tooMany",
+              "tooLong"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateCommentAutomation": {
+        "type": "object",
+        "properties": {
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "matchMode": {
+            "$ref": "#/components/schemas/CommentAutomationMatchMode"
+          },
+          "dm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationDmAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commentReply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationReplyAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publicReplyPolicy": {
+            "$ref": "#/components/schemas/CommentAutomationPublicReplyPolicy"
+          },
+          "repeatPolicy": {
+            "$ref": "#/components/schemas/CommentAutomationRepeatPolicy"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Partial update for a live or paused comment automation. Omitted fields stay unchanged."
+      },
+      "AutomationNotPossibleEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AutomationNotPossible"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "TooManyAutomationsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "TooManyAutomations"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "maximum": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AutomationExistsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AutomationExists"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "automationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SocialAccountNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SocialAccountNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "socialAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CreateCommentAutomation": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "postId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "matchMode": {
+            "$ref": "#/components/schemas/CommentAutomationMatchMode"
+          },
+          "dm": {
+            "$ref": "#/components/schemas/CommentAutomationDmAction"
+          },
+          "commentReply": {
+            "$ref": "#/components/schemas/CommentAutomationReplyAction"
+          },
+          "publicReplyPolicy": {
+            "$ref": "#/components/schemas/CommentAutomationPublicReplyPolicy"
+          },
+          "repeatPolicy": {
+            "$ref": "#/components/schemas/CommentAutomationRepeatPolicy"
+          }
+        },
+        "required": [
+          "keywords"
+        ],
+        "additionalProperties": false,
+        "description": "Configuration for a new comment automation. Provide exactly one scope (`socialAccountId` or `postId`) and at least one action (`dm` and/or `commentReply`)."
+      },
+      "CommentAutomationList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomation"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "The workspace's active and paused comment automations."
+      },
       "NotUnconfirmedEncoded": {
         "type": "object",
         "properties": {
@@ -30003,33 +31926,6 @@
             "type": "string"
           },
           "postId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "SocialAccountNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "SocialAccountNotFound"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "socialAccountId": {
             "type": "string"
           }
         },
@@ -43072,6 +44968,14 @@
     {
       "name": "Comments",
       "description": "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
+      "externalDocs": {
+        "description": "Peal's developer docs",
+        "url": "https://docs.peal.social/developers"
+      }
+    },
+    {
+      "name": "Comment Automations",
+      "description": "Keyword-driven Comments-to-DM and public auto-reply rules, with execution logs, keyword miss samples, and short-link click tracking.",
       "externalDocs": {
         "description": "Peal's developer docs",
         "url": "https://docs.peal.social/developers"

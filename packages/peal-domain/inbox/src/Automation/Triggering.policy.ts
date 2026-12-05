@@ -11,6 +11,7 @@ import { Automation, matchModeOf } from "./Automation.aggregate.ts";
 import { EndAutomation } from "./EndAutomation.command.ts";
 import { Ending } from "./Ending.decision.ts";
 import { matches } from "./Keywords.ts";
+import { MatchIndex, maxMissSnippetLength } from "./MatchIndex.ts";
 import { Members } from "./Members.ts";
 import { covers } from "./Trigger.ts";
 
@@ -37,11 +38,12 @@ export const TriggeringLive = Triggering.toLayer(
     const workspaces = yield* Workspace;
     const automations = yield* Automation;
     const store = yield* CommentStore;
+    const matchIndex = yield* MatchIndex;
     const members = yield* Members;
     const answering = yield* Answering;
     const ending = yield* Ending;
 
-    return Effect.fn(function* ({ source, event }) {
+    return Effect.fn(function* ({ source, event, envelope }) {
       if (event.received.length === 0) return;
       const thread = yield* threads.get(source);
       if (thread._tag !== "Followed") return;
@@ -69,6 +71,7 @@ export const TriggeringLive = Triggering.toLayer(
           automationId,
           keywords: automation.keywords,
           matchMode: matchModeOf(automation),
+          answersFrom: automation.answersFrom,
         });
       }
       if (running.length === 0) return;
@@ -77,8 +80,19 @@ export const TriggeringLive = Triggering.toLayer(
       );
       for (const fact of facts) {
         if (fact.fromSocialAccount || !fact.shown || fact.threadId !== source.id) continue;
-        for (const { automationId, keywords, matchMode } of running) {
-          if (!matches(keywords, fact.text, matchMode)) continue;
+        for (const { automationId, keywords, matchMode, answersFrom } of running) {
+          if (!matches(keywords, fact.text, matchMode)) {
+            if (DateTime.toEpochMillis(fact.writtenAt) >= DateTime.toEpochMillis(answersFrom)) {
+              yield* matchIndex.recordMiss({
+                automationId,
+                commentId: fact.commentId,
+                textSnippet: fact.text.trim().slice(0, maxMissSnippetLength),
+                writtenAt: fact.writtenAt,
+                at: envelope.at,
+              });
+            }
+            continue;
+          }
           yield* answering.send(
             AnswerComment.make({
               automationId,

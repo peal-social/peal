@@ -1,5 +1,5 @@
 import * as Layer from "effect/Layer";
-import { type MatchRow, memoryMatchIndexOf } from "./Automation/MatchIndex.ts";
+import { type MatchRow, memoryMatchIndexOf, type MissRow } from "./Automation/MatchIndex.ts";
 import { memoryMembers } from "./Automation/Members.ts";
 import { type CommentFact, type Mark, memoryCommentStore } from "./Comment/CommentStore.ts";
 import { memoryConversationStore } from "./Conversation/ConversationStore.ts";
@@ -19,6 +19,7 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
   const threads = new Map<string, DueRow>();
   const mailboxes = new Map<string, MailboxRow>();
   const matches = new Map<string, MatchRow>();
+  const misses = new Map<string, MissRow>();
   const reviewRows = { reviews: new Map<string, ReviewFact>(), doubts: new Map<string, Doubt>() };
   const commentStore = memoryCommentStore(comments);
   const reviewStore = memoryReviewStore(reviewRows);
@@ -29,7 +30,7 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
     conversationStore.layer,
     memoryThreadIndexOf(threads, comments),
     memoryMailboxIndexOf(mailboxes),
-    memoryMatchIndexOf(matches),
+    memoryMatchIndexOf(matches, misses),
   );
   return {
     /** The stores and indexes alone. */
@@ -41,6 +42,7 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
     threads,
     mailboxes,
     matches,
+    misses,
     reviews: reviewRows,
     reviewCalls: reviewStore.calls,
     conversations: conversationStore.rows,

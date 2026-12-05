@@ -198,7 +198,7 @@ export const mailboxes = inboxSchema.table(
   (table) => [index("mailboxes_due").on(table.nextReadAt)],
 );
 
-/** What each automation did with the comments that matched it. */
+/** What each automation did with the comments that matched it, plus delivery status & failure codes. */
 export const matches = inboxSchema.table(
   "matches",
   {
@@ -207,10 +207,36 @@ export const matches = inboxSchema.table(
     outcome: jsonb("outcome")
       .$type<{ _tag: "Replied"; replyId: string } | { _tag: "Skipped"; reason: string }>()
       .notNull(),
+    status: text("status").notNull().default("pending"),
+    dmReplyId: text("dm_reply_id"),
+    publicReplyId: text("public_reply_id"),
+    dmStatus: text("dm_status"),
+    publicReplyStatus: text("public_reply_status"),
+    failureCode: text("failure_code"),
     at: at("at").notNull(),
+    updatedAt: at("updated_at"),
   },
   (table) => [
     primaryKey({ columns: [table.automationId, table.commentId] }),
     index("matches_latest").on(table.automationId, table.at.desc()),
+    index("matches_status").on(table.automationId, table.status, table.at.desc()),
+    index("matches_dm_reply").on(table.dmReplyId),
+    index("matches_public_reply").on(table.publicReplyId),
+  ],
+);
+
+/** Recent non-matching comment samples kept outside the event log for keyword debugging (no author PII). */
+export const automationMisses = inboxSchema.table(
+  "automation_misses",
+  {
+    automationId: text("automation_id").notNull(),
+    commentId: text("comment_id").notNull(),
+    textSnippet: text("text_snippet").notNull(),
+    writtenAt: at("written_at").notNull(),
+    at: at("at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.automationId, table.commentId] }),
+    index("automation_misses_latest").on(table.automationId, table.at.desc()),
   ],
 );

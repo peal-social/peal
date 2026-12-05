@@ -7,7 +7,16 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
-import { MatchIndex, type MatchRow } from "peal-domain-inbox/Automation/MatchIndex";
+import {
+  computeMatchStatus,
+  type DeliveryStatus,
+  type ExecutionStatus,
+  executionStatusOf,
+  MatchIndex,
+  type MatchRow,
+  maxMissesPerAutomation,
+  type MissRow,
+} from "peal-domain-inbox/Automation/MatchIndex";
 import {
   CommentStore,
   type CommentFact,
@@ -28,6 +37,7 @@ import { type DueRow, ThreadIndex, type ThreadRow } from "peal-domain-inbox/Thre
 import { dateAt } from "../Dates.ts";
 import { ReviewLocations } from "./ReviewLocations.ts";
 import {
+  automationMisses,
   commentMarks,
   comments,
   conversations,
@@ -960,38 +970,286 @@ export const DrizzleMailboxIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     }),
   );
 
-/** The `MatchIndex` on `inbox.matches`. */
+/** The `MatchIndex` on `inbox.matches` and `inbox.automation_misses`. */
 export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     MatchIndex,
     Effect.gen(function* () {
       const { db, run } = yield* pool(url);
+
+      const toMatchRow = (row: typeof matches.$inferSelect): MatchRow =>
+        ({
+          automationId: row.automationId,
+          commentId: row.commentId,
+          outcome: row.outcome,
+          status: row.status as ExecutionStatus,
+          dmReplyId: row.dmReplyId,
+          publicReplyId: row.publicReplyId,
+          dmStatus: row.dmStatus as DeliveryStatus | null,
+          publicReplyStatus: row.publicReplyStatus as DeliveryStatus | null,
+          failureCode: row.failureCode,
+          at: utcOf(row.at),
+          ...(row.updatedAt === null ? {} : { updatedAt: utcOf(row.updatedAt) }),
+        }) as MatchRow;
+
       return {
-        record: (row) => {
-          const values = { ...row, at: dateOf(row.at) };
-          return run(
-            db
-              .insert(matches)
-              .values(values)
-              .onConflictDoUpdate({
-                target: [matches.automationId, matches.commentId],
-                set: values,
-              }),
-          ).pipe(Effect.asVoid);
-        },
-        latest: (automationId, limit) =>
+        record: (row) =>
+          Effect.gen(function* () {
+            const [existing] = yield* run(
+              db
+                .select()
+                .from(matches)
+                .where(
+                  and(
+                    eq(matches.automationId, row.automationId),
+                    eq(matches.commentId, row.commentId),
+                  ),
+                )
+                .limit(1),
+            );
+            let status: ExecutionStatus = executionStatusOf(row);
+            let dmReplyId = row.dmReplyId ?? null;
+            let publicReplyId = row.publicReplyId ?? null;
+            let dmStatus: DeliveryStatus | null = row.dmStatus ?? null;
+            let publicReplyStatus: DeliveryStatus | null = row.publicReplyStatus ?? null;
+            let failureCode: string | null = row.failureCode ?? null;
+            let updatedAt = dateOf(row.updatedAt ?? row.at);
+
+            if (
+              existing !== undefined &&
+              row.outcome._tag === "Replied" &&
+              existing.outcome._tag === "Replied"
+            ) {
+              dmReplyId = row.dmReplyId ?? (existing.dmReplyId as typeof dmReplyId);
+              publicReplyId = row.publicReplyId ?? (existing.publicReplyId as typeof publicReplyId);
+              const existingDmStatus = existing.dmStatus as DeliveryStatus | null;
+              const existingPubStatus = existing.publicReplyStatus as DeliveryStatus | null;
+              dmStatus =
+                existingDmStatus !== null && existingDmStatus !== "pending"
+                  ? existingDmStatus
+                  : dmStatus;
+              publicReplyStatus =
+                existingPubStatus !== null && existingPubStatus !== "pending"
+                  ? existingPubStatus
+                  : publicReplyStatus;
+              const computed = computeMatchStatus({
+                outcome: row.outcome,
+                dmReplyId,
+                publicReplyId,
+                dmStatus,
+                publicReplyStatus,
+                dmFailureCode: dmStatus === "failed" ? existing.failureCode : null,
+                publicFailureCode: publicReplyStatus === "failed" ? existing.failureCode : null,
+              });
+              status = computed.status;
+              failureCode = computed.failureCode;
+              if (existing.updatedAt !== null) updatedAt = existing.updatedAt;
+            }
+
+            const values = {
+              automationId: row.automationId,
+              commentId: row.commentId,
+              outcome: row.outcome,
+              status,
+              dmReplyId,
+              publicReplyId,
+              dmStatus,
+              publicReplyStatus,
+              failureCode,
+              at: dateOf(row.at),
+              updatedAt,
+            };
+            yield* run(
+              db
+                .insert(matches)
+                .values(values)
+                .onConflictDoUpdate({
+                  target: [matches.automationId, matches.commentId],
+                  set: values,
+                }),
+            );
+          }),
+        attachPublicReply: ({ automationId, commentId, publicReplyId, at }) =>
+          Effect.gen(function* () {
+            const [existing] = yield* run(
+              db
+                .select()
+                .from(matches)
+                .where(
+                  and(eq(matches.automationId, automationId), eq(matches.commentId, commentId)),
+                )
+                .limit(1),
+            );
+            if (existing === undefined || existing.outcome._tag !== "Replied") return;
+            const dmStatus = existing.dmStatus as DeliveryStatus | null;
+            const publicReplyStatus =
+              (existing.publicReplyStatus as DeliveryStatus | null) ?? "pending";
+            const computed = computeMatchStatus({
+              outcome: existing.outcome as MatchRow["outcome"],
+              dmReplyId: existing.dmReplyId as MatchRow["dmReplyId"] & (string | null),
+              publicReplyId,
+              dmStatus,
+              publicReplyStatus,
+              dmFailureCode: dmStatus === "failed" ? existing.failureCode : null,
+              publicFailureCode: publicReplyStatus === "failed" ? existing.failureCode : null,
+            });
+            yield* run(
+              db
+                .update(matches)
+                .set({
+                  publicReplyId,
+                  publicReplyStatus,
+                  status: computed.status,
+                  failureCode: computed.failureCode,
+                  updatedAt: dateOf(at),
+                })
+                .where(
+                  and(eq(matches.automationId, automationId), eq(matches.commentId, commentId)),
+                ),
+            );
+          }),
+        settleReply: ({ replyId, kind, deliveryStatus, failureCode, at }) =>
+          Effect.gen(function* () {
+            const matched = yield* run(
+              db
+                .select()
+                .from(matches)
+                .where(
+                  kind === "dm"
+                    ? eq(matches.dmReplyId, replyId)
+                    : eq(matches.publicReplyId, replyId),
+                ),
+            );
+            for (const existing of matched) {
+              if (existing.outcome._tag !== "Replied") continue;
+              const dmReplyId = existing.dmReplyId as MatchRow["dmReplyId"] & (string | null);
+              const publicReplyId = existing.publicReplyId as MatchRow["publicReplyId"] &
+                (string | null);
+              const dmStatus =
+                kind === "dm" ? deliveryStatus : (existing.dmStatus as DeliveryStatus | null);
+              const publicReplyStatus =
+                kind === "reply"
+                  ? deliveryStatus
+                  : (existing.publicReplyStatus as DeliveryStatus | null);
+              const computed = computeMatchStatus({
+                outcome: existing.outcome as MatchRow["outcome"],
+                dmReplyId,
+                publicReplyId,
+                dmStatus,
+                publicReplyStatus,
+                dmFailureCode:
+                  kind === "dm" ? failureCode : dmStatus === "failed" ? existing.failureCode : null,
+                publicFailureCode:
+                  kind === "reply"
+                    ? failureCode
+                    : publicReplyStatus === "failed"
+                      ? existing.failureCode
+                      : null,
+              });
+              yield* run(
+                db
+                  .update(matches)
+                  .set({
+                    dmStatus,
+                    publicReplyStatus,
+                    status: computed.status,
+                    failureCode: computed.failureCode,
+                    updatedAt: dateOf(at),
+                  })
+                  .where(
+                    and(
+                      eq(matches.automationId, existing.automationId),
+                      eq(matches.commentId, existing.commentId),
+                    ),
+                  ),
+              );
+            }
+          }),
+        latest: (automationId, limit, status) =>
           run(
             db
               .select()
               .from(matches)
-              .where(eq(matches.automationId, automationId))
+              .where(
+                status === undefined
+                  ? eq(matches.automationId, automationId)
+                  : and(eq(matches.automationId, automationId), eq(matches.status, status)),
+              )
               .orderBy(desc(matches.at), desc(matches.commentId))
               .limit(limit),
+          ).pipe(Effect.map((rows) => rows.map(toMatchRow))),
+        recordMiss: (row) =>
+          Effect.gen(function* () {
+            const values = {
+              automationId: row.automationId,
+              commentId: row.commentId,
+              textSnippet: row.textSnippet,
+              writtenAt: dateOf(row.writtenAt),
+              at: dateOf(row.at),
+            };
+            yield* run(
+              db
+                .insert(automationMisses)
+                .values(values)
+                .onConflictDoUpdate({
+                  target: [automationMisses.automationId, automationMisses.commentId],
+                  set: values,
+                }),
+            );
+            const overflow = yield* run(
+              db
+                .select({ commentId: automationMisses.commentId })
+                .from(automationMisses)
+                .where(eq(automationMisses.automationId, row.automationId))
+                .orderBy(desc(automationMisses.at), desc(automationMisses.commentId))
+                .offset(maxMissesPerAutomation),
+            );
+            if (overflow.length > 0) {
+              yield* run(
+                db.delete(automationMisses).where(
+                  and(
+                    eq(automationMisses.automationId, row.automationId),
+                    inArray(
+                      automationMisses.commentId,
+                      overflow.map((item) => item.commentId),
+                    ),
+                  ),
+                ),
+              );
+            }
+          }),
+        misses: (automationId, limit) =>
+          run(
+            db
+              .select()
+              .from(automationMisses)
+              .where(eq(automationMisses.automationId, automationId))
+              .orderBy(desc(automationMisses.at), desc(automationMisses.commentId))
+              .limit(limit),
           ).pipe(
-            Effect.map((rows) => rows.map((row) => ({ ...row, at: utcOf(row.at) }) as MatchRow)),
+            Effect.map((rows) =>
+              rows.map(
+                (row) =>
+                  ({
+                    automationId: row.automationId,
+                    commentId: row.commentId,
+                    textSnippet: row.textSnippet,
+                    writtenAt: utcOf(row.writtenAt),
+                    at: utcOf(row.at),
+                  }) as MissRow,
+              ),
+            ),
           ),
         remove: (automationId) =>
-          run(db.delete(matches).where(eq(matches.automationId, automationId))).pipe(Effect.asVoid),
+          Effect.all(
+            [
+              run(db.delete(matches).where(eq(matches.automationId, automationId))),
+              run(
+                db.delete(automationMisses).where(eq(automationMisses.automationId, automationId)),
+              ),
+            ],
+            { discard: true },
+          ),
       };
     }),
   );

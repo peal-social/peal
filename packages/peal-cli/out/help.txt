@@ -2146,7 +2146,8 @@ SUBCOMMANDS
   outbox              The messages the workspace sent in a conversation, each pending, sent, failed or in doubt, and when it was last read. Needs messages:read.
   threads             Lists the workspace's threads (the comments under one post on one social account), newest post first: whether each is still read, how many comments it holds and how many wait for an answer. Filters by status, social account, a thread's id, or threads with a comment waiting. Needs inbox:read.
   comments            Lists one thread's comments, newest first: author, text, link, and whether each was answered or archived. Needs inbox:read.
-  matches             Lists an automation's latest matches, newest first: the comments it answered, with the reply, and those it left, with why. Needs inbox:read.
+  matches             Lists an automation's latest matches, newest first, optionally filtered by execution status (pending, sent, failed, skipped, gated). Needs inbox:read.
+  misses              Lists recent non-matching comment samples for an automation so members can debug keywords. Needs inbox:read.
   conversations       Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Filters by social account, or reads the one a conversation's id names. Needs messages:read.
   messages            Lists one conversation's messages, latest first: who sent each, its text, when, and how many files it carried. Needs messages:read.
   automations         Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and actions, whether it is paused and today's replies. Needs inbox:read.
@@ -2947,10 +2948,31 @@ GLOBAL FLAGS
 
 $ peal inbox matches --help
 DESCRIPTION
-  Lists an automation's latest matches, newest first: the comments it answered, with the reply, and those it left, with why. Needs inbox:read.
+  Lists an automation's latest matches, newest first, optionally filtered by execution status (pending, sent, failed, skipped, gated). Needs inbox:read.
 
 USAGE
   peal inbox matches [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --automation-id string    Required.
+  --status choice           (choices: pending, sent, failed, skipped, gated)
+  --limit number            
+  --at-least json           A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox misses --help
+DESCRIPTION
+  Lists recent non-matching comment samples for an automation so members can debug keywords. Needs inbox:read.
+
+USAGE
+  peal inbox misses [flags]
 
 FLAGS
   --json json               The flags as one JSON object. Flags given as well override its fields.

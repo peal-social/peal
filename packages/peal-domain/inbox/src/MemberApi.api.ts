@@ -56,6 +56,7 @@ export class MemberApi extends Domain.Api(
       "Threads",
       "Comments",
       "Matches",
+      "Misses",
       "Conversations",
       "Messages",
       "Automations",
