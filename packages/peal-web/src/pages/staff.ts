@@ -1146,7 +1146,7 @@ export const StaffWorkspacesPage = Html.component({
               h.input
                 .attrs({
                   id: "staff-ws-lookup",
-                  placeholder: "ws_... or acme-studio",
+                  placeholder: "ws_... or northstar-studio",
                   type: "text",
                 })
                 .class(inputClasses)

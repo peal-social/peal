@@ -101,10 +101,10 @@ describe("the staff console", { serial: true }, () => {
 
     const nav = screen.getByRole("navigation", "Staff console");
 
-    await nav.getByRole("link", "Users").tap();
+    await nav.getByRole("link", "Accounts").tap();
     await expect(browser).toHaveURL(/\/admin\/users$/u);
     await expect(
-      screen.getByRole("heading", "Users", { level: 1 })
+      screen.getByRole("heading", "Accounts", { level: 1 })
     ).toBeVisible();
 
     await nav.getByRole("link", "Audit log").tap();

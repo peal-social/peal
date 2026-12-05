@@ -413,12 +413,26 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               yield* inbox
                 .Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) })
                 .pipe(Effect.orDie);
-              // An earlier run of this sweep recorded, under the same id, a read put off.
-              yield* inbox.RecordRead(
-                { threadId, result: { _tag: "PutOff" } },
-                { commandId: `read:${threadId}:${DateTime.formatIso(now)}` },
-              );
-              yield* sweepComments(now);
+              // While this run reads, an earlier run of this sweep records, under the same id, a read put off.
+              const gate = yield* InboxGate;
+              const racing = InboxGate.of({
+                through: (socialAccountId, call) =>
+                  gate
+                    .through(socialAccountId, call)
+                    .pipe(
+                      Effect.tap(() =>
+                        socialAccountId === accountId
+                          ? inbox
+                              .RecordRead(
+                                { threadId, result: { _tag: "PutOff" } },
+                                { commandId: `read:${threadId}:${DateTime.formatIso(now)}` },
+                              )
+                              .pipe(Effect.orDie)
+                          : Effect.void,
+                      ),
+                    ),
+              });
+              yield* sweepComments(now).pipe(Effect.provideService(InboxGate, racing));
               // Still followed: what this run wrote stays listed.
               const members = yield* world.asActor(member(ws, answerer));
               const threads = yield* eventually(

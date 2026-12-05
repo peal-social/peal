@@ -372,3 +372,20 @@ export const unwrapLocaleRoute = (
 
   return { locale: "en", route };
 };
+
+/** Wrap or unwrap a route to match the active locale (`"en"` or `"fr"`). */
+export const localizedRouteOf = (route: AppRouteValue, locale: Locale): AppRouteValue => {
+  const canonical = unwrapLocaleRoute(route).route;
+
+  if (locale === "en") {
+    return canonical;
+  }
+
+  const pathOnly = AppRoute.print(canonical).split("?")[0] ?? "/";
+
+  if (pathOnly === "/") {
+    return AppRoute.FrRoot();
+  }
+
+  return AppRoute.FrPath({ params: { "*": pathOnly.replace(/^\/+/u, "") } });
+};

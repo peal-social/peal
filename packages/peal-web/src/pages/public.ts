@@ -1,7 +1,7 @@
-import { DateTime, Effect, Option, Redacted, Schema } from "effect";
+import { DateTime, Effect, Option, Queue, Redacted, Schema, Stream } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { LinkId } from "peal-domain-publishing/Review/Link.id";
@@ -967,6 +967,7 @@ const ConnectLinkMsg = UiSchema.TaggedEnum({
   ChangedSecret: { value: Schema.Redacted(Schema.String) },
   Connected: { handles: Schema.Array(Schema.String) },
   Failed: { errorKey: Schema.String },
+  HashChanged: {},
   Loaded: {
     input: Schema.Literals(["instance", "none", "secret"]),
     platform: Schema.String,
@@ -1112,6 +1113,27 @@ const submitConnectSecretCmd = Command.make(
     ),
 );
 
+const hashChangeStream = Stream.callback<void>((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (typeof globalThis.window === "undefined") {
+        return () => {};
+      }
+
+      const onHashChange = () => {
+        Queue.offerUnsafe(queue, undefined);
+      };
+
+      globalThis.window.addEventListener("hashchange", onHashChange);
+
+      return () => {
+        globalThis.window.removeEventListener("hashchange", onHashChange);
+      };
+    }),
+    (stop) => Effect.sync(stop),
+  ),
+);
+
 export const ConnectLinkPage = Html.component({
   message: ConnectLinkMsg,
   model: Schema.Struct({
@@ -1145,12 +1167,30 @@ export const ConnectLinkPage = Html.component({
       submitting: false,
       workspaceName: "",
     }).run(readConnectLinkCmd.make({ token: $.props.token })),
+  subscriptions: ({ props }) =>
+    props.token === null
+      ? [
+          Subscription.make("connect-link-hash", "window-hash", () =>
+            Stream.map(hashChangeStream, () => ConnectLinkMsg.HashChanged()),
+          ),
+        ]
+      : [],
   update: {
     ChangedHandle: ($, { value }) => $.evolve({ errorKey: null, handle: value }),
     ChangedSecret: ($, { value }) => $.evolve({ errorKey: null, secret: value }),
     Connected: ($, { handles }) =>
       $.evolve({ connectedHandles: handles, errorKey: null, submitting: false }),
     Failed: ($, { errorKey }) => $.evolve({ errorKey, loading: false, submitting: false }),
+    HashChanged: ($) =>
+      $.evolve({
+        connectedHandles: null,
+        errorKey: null,
+        handle: "",
+        loading: true,
+        secret: Redacted.make(""),
+        status: "open",
+        submitting: false,
+      }).run(readConnectLinkCmd.make({ token: $.props.token })),
     Loaded: ($, { input, platform, status, workspaceName }) =>
       $.evolve({
         errorKey:

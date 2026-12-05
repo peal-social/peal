@@ -1,6 +1,6 @@
-import { Option, Schema } from "effect";
+import { Option, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Plus, Trash2 } from "lucide";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
@@ -25,7 +25,7 @@ import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 import { PealTiptap } from "#ui/widgets.ts";
 
 const websitePlatforms = new Set(["ghost", "shopify", "wordpress", "wordpress_com"]);
@@ -284,6 +284,7 @@ const ArticleCommandError = Schema.Union([
 
 const ArticleMsg = UiSchema.TaggedEnum({
   AllocatedId: { articleId: Schema.String },
+  CanonicalizedChannel: { channelId: Schema.String },
   ChangedHtml: { html: Schema.String },
   ChangedTitle: { value: Schema.String },
   ClickedDelete: {},
@@ -372,6 +373,27 @@ export const ArticleEditorPage = Html.component({
     submitting: false,
     title: "",
   }),
+  subscriptions: ({ props, queries }) => {
+    if (props.articleId === null) {
+      return [];
+    }
+
+    const loadedArticle = Option.flatMap(AsyncResult.value(queries.details), (snapshot) =>
+      Option.filter(snapshot.state, (s) => s._tag === "Created"),
+    );
+
+    if (Option.isNone(loadedArticle) || loadedArticle.value.socialAccountId === props.channelId) {
+      return [];
+    }
+
+    const ownerChannel = loadedArticle.value.socialAccountId;
+
+    return [
+      Subscription.make("article-canonical-channel", `${props.articleId}:${ownerChannel}`, () =>
+        Stream.succeed(ArticleMsg.CanonicalizedChannel({ channelId: ownerChannel })),
+      ),
+    ];
+  },
   update: {
     AllocatedId: ($, { articleId }) =>
       $.evolve({ pendingArticleId: articleId }).run(
@@ -389,6 +411,24 @@ export const ArticleEditorPage = Html.component({
           }),
         ),
       ),
+    CanonicalizedChannel: ($, { channelId }) => {
+      if ($.props.articleId === null) {
+        return $.model;
+      }
+
+      const target = localizedRouteOf(
+        AppRoute.WorkspaceBlogArticle({
+          params: {
+            articleId: $.props.articleId,
+            channelId,
+            workspaceId: $.props.workspaceId,
+          },
+        }),
+        $.props.locale,
+      );
+
+      return $.run(Router.replace(AppRoute, target).pipe(Command.asNoop));
+    },
     ChangedHtml: ($, { html }) => $.evolve({ dirty: true, failure: null, html }),
     ChangedTitle: ($, { value }) => $.evolve({ dirty: true, failure: null, title: value }),
     ClickedDelete: ($) =>

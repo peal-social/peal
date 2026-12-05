@@ -78,7 +78,7 @@ import {
 } from "#pages/settings.ts";
 import { plainFrame, setupFrame, workspaceFrame } from "#pages/shell.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
-import { AppRoute, localizePath, unwrapLocaleRoute } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
 import { onTwoStepRefusal } from "#two-step/refusals.ts";
 import { permissionsFor } from "#workspaces/permissions.ts";
 
@@ -733,6 +733,7 @@ export const WorkspaceBoundary = Component.provide(WorkspaceArea, {
 // ---------------------------------------------------------------------------
 
 const AppMsg = UiSchema.TaggedEnum({
+  CanonicalizedRoute: { route: AppRoute },
   ClickedRetrySession: {},
   ClickedSignOut: {},
   Navigated: { route: AppRoute },
@@ -787,10 +788,36 @@ export const App = Html.component({
     ];
   },
   init: ($) => ({ route: $.props.route }),
-  subscriptions: ({ model }) => [
-    Router.subscription(AppRoute, model.route, (route) => AppMsg.Navigated({ route })),
-  ],
+  subscriptions: ({ model, queries }) => {
+    const user = Option.match(AsyncResult.value(queries.session), {
+      onNone: () => null,
+      onSome: (s) => s.user,
+    });
+    const { locale: urlLocale, route } = unwrapLocaleRoute(model.route);
+    const locale = effectiveLocale(urlLocale, user);
+    const wsId = workspaceIdOf(route);
+
+    const canonicalTarget =
+      route._tag === "Home" && user !== null && user.activeWorkspaceId !== null
+        ? localizedRouteOf(
+            AppRoute.WorkspaceHome({ params: { workspaceId: user.activeWorkspaceId } }),
+            locale,
+          )
+        : user !== null && wsId !== null && urlLocale !== locale
+          ? localizedRouteOf(route, locale)
+          : null;
+
+    return [
+      Router.subscription(AppRoute, model.route, (next) => AppMsg.Navigated({ route: next })),
+      canonicalTarget !== null &&
+        Subscription.make("app-canonical-route", AppRoute.print(canonicalTarget), () =>
+          Stream.succeed(AppMsg.CanonicalizedRoute({ route: canonicalTarget })),
+        ),
+    ];
+  },
   update: {
+    CanonicalizedRoute: ($, { route }) =>
+      $.run(Router.replace(AppRoute, route).pipe(Command.asNoop)),
     ClickedRetrySession: ($) => $.run(retrySessionCmd.make().pipe(Command.asNoop)),
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
