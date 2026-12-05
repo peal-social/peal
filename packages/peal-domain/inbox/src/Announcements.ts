@@ -4,6 +4,7 @@ import type * as Effect from "effect/Effect";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { MentionPlatform } from "./Mention/MentionStore.ts";
 
 /** What every fact names: the event it comes from, where and when. Ids, codes and instants only. */
 interface Told {
@@ -47,6 +48,13 @@ export type Fact =
       readonly reviewIds: ReadonlyArray<string>;
     })
   | (Told & { readonly _tag: "ReviewReplied"; readonly reviewId: string; readonly replyId: string })
+  | (Told & {
+      readonly _tag: "MentionReceived";
+      readonly platform: MentionPlatform;
+      readonly mentionId: string;
+      readonly mediaId: string | null;
+      readonly commentId: string | null;
+    })
   | (Told & {
       readonly _tag: "MessageReceived";
       readonly conversationId: string;

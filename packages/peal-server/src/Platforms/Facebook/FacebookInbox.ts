@@ -11,6 +11,7 @@ import {
   getPage,
   listCommentComments,
   listPageRatings,
+  listPageTagged,
   listPostComments,
   updateComment,
 } from "@distilled.cloud/meta-business/meta-business";
@@ -22,7 +23,10 @@ import {
   type CommentsRead,
   InboxRefused,
   type InboxAdapter,
+  type MentionCalls,
+  type MentionsRead,
   type ReadComment,
+  type ReadMention,
   type ReadReview,
   type ReviewCalls,
   type ReviewsRead,
@@ -120,6 +124,19 @@ const Ratings = Schema.Struct({
 });
 
 const fbSyntheticReviewPrefix = "fb-rec:";
+const TaggedPosts = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      message: Schema.optional(Schema.String),
+      story: Schema.optional(Schema.String),
+      created_time: Schema.optional(Schema.String),
+      permalink_url: Schema.optional(Schema.String),
+      from: Schema.optional(Schema.Struct({ id: IdText, name: Schema.optional(Schema.String) })),
+    }),
+  ),
+  paging: Paging,
+});
 
 /** Twenty pages of 25 comments a read at most: past them the read is not complete. */
 const commentsPerPage = 25;
@@ -486,6 +503,91 @@ export const facebookInbox = (settings: {
         yield* moderated("delete", on(secret, deleteComment({ comment_id: own.id })));
       });
 
+    const readMentions: MentionCalls["read"] = ({ secret }) =>
+      Effect.gen(function* () {
+        if (secret.scopes !== undefined && !secret.scopes.includes(facebookCommentScopes[0]))
+          return { _tag: "PutOff", until: null } satisfies MentionsRead;
+        const pageId = pageOf(secret);
+        if (pageId === "") return { _tag: "PutOff", until: null } satisfies MentionsRead;
+        const mentions: Array<ReadMention> = [];
+        const usage = inboxUsage();
+        let after: string | null = null;
+        for (let page = 0; page < 10; page += 1) {
+          if (usage.past())
+            return mentions.length === 0
+              ? yield* usage.putOff
+              : ({ _tag: "Read", complete: false, mentions } satisfies MentionsRead);
+          const listed = yield* on(
+            secret,
+            listPageTagged({
+              page_id: pageId,
+              fields: ["id", "message", "story", "created_time", "permalink_url", "from{id,name}"],
+              limit: 25,
+              ...(after === null ? {} : { after }),
+            }),
+            usage.observe,
+          ).pipe(Effect.flatMap(decoded(TaggedPosts)));
+          for (const item of listed.data) {
+            const created = item.created_time === undefined ? null : instantOf(item.created_time);
+            if (created === null) continue;
+            mentions.push({
+              platformMentionId: item.id,
+              kind: "post",
+              mediaId: item.id,
+              commentId: null,
+              author:
+                item.from === undefined
+                  ? null
+                  : {
+                      platformId: String(item.from.id),
+                      handle: "",
+                      displayName: item.from.name ?? null,
+                    },
+              text: item.message ?? item.story ?? "",
+              permalink: item.permalink_url ?? null,
+              mentionedAt: DateTime.makeUnsafe(created.getTime()),
+            });
+          }
+          after = nextCursor(listed.paging);
+          if (after === null)
+            return { _tag: "Read", complete: true, mentions } satisfies MentionsRead;
+        }
+        return { _tag: "Read", complete: false, mentions } satisfies MentionsRead;
+      }).pipe(
+        Effect.catch((failed) => {
+          if (failed._tag === "Answered") {
+            const refusal = refusalOf(failed);
+            if (refusal._tag === "token" && refusal.permission)
+              return Effect.succeed<MentionsRead>({ _tag: "PutOff", until: null });
+          }
+          return readFailed(failed);
+        }),
+      );
+
+    const replyToMention: MentionCalls["reply"] = ({ secret, mediaId, commentId, text }) => {
+      if (commentId !== null && commentId !== "") {
+        return on(secret, createCommentComments({ comment_id: commentId, message: text })).pipe(
+          Effect.flatMap(decoded(Made)),
+          Effect.matchEffect({
+            onFailure: (failed) => sendFailed(failed, replyCodes),
+            onSuccess: ({ id }) =>
+              Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
+          }),
+        );
+      }
+      if (mediaId !== null && mediaId !== "") {
+        return on(secret, createPostComments({ post_id: mediaId, message: text })).pipe(
+          Effect.flatMap(decoded(Made)),
+          Effect.matchEffect({
+            onFailure: (failed) => sendFailed(failed, replyCodes),
+            onSuccess: ({ id }) =>
+              Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
+          }),
+        );
+      }
+      return Effect.fail(InboxRefused.make({ reason: "refused" }));
+    };
+
     const messages = metaMessages(
       http,
       as,
@@ -504,6 +606,7 @@ export const facebookInbox = (settings: {
         findReply: findReviewReply,
         deleteReply: deleteReviewReply,
       },
+      mentions: { read: readMentions, reply: replyToMention },
       // Hides, shows or deletes someone's comment under the Page's post (`POST /{comment}` `is_hidden`, `DELETE /{comment}`).
       moderate: ({ secret, platformCommentId, action }) =>
         action !== "hide" && action !== "unhide" && action !== "delete"

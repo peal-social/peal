@@ -14,6 +14,8 @@ import {
   ConversationStore,
 } from "peal-domain-inbox/Conversation/ConversationStore";
 import { memoryInbox } from "peal-domain-inbox/Memory";
+import { MentionId } from "peal-domain-inbox/Mention/Mention.id";
+import { MentionStore } from "peal-domain-inbox/Mention/MentionStore";
 import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
 import { MailboxIndex } from "peal-domain-inbox/SocialAccount/MailboxIndex";
@@ -34,6 +36,7 @@ type Stores =
   | CommentStore
   | ThreadIndex
   | ReviewStore
+  | MentionStore
   | ConversationStore
   | MailboxIndex
   | MatchIndex
@@ -609,6 +612,112 @@ for (const [name, stores, available] of implementations) {
                   (row) => row.socialAccountId === id.account,
                 ),
               );
+            }),
+        );
+
+        it.effect(
+          "mentions: upserts with deduped received list, filters, paginates, marks replied, and erases cleanly",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* MentionStore;
+              const id = ids();
+              const otherAcc = SocialAccountId.make(`acc-other-${unique()}`);
+              const m1 = MentionId.make(`${id.account}/ig-m1`);
+              const m2 = MentionId.make(`${otherAcc}/fb-m2`);
+              const firstUpsert = yield* store.upsert([
+                {
+                  mentionId: m1,
+                  workspaceId: id.ws,
+                  socialAccountId: id.account,
+                  platform: "instagram",
+                  platformMentionId: "ig-m1",
+                  kind: "media",
+                  mediaId: "ig-m1",
+                  commentId: null,
+                  author: { platformId: "u1", handle: "@alice", displayName: null },
+                  text: "Love this brand",
+                  permalink: "https://instagram.test/p/ig-m1",
+                  mentionedAt: at("2026-12-05T10:00:00Z"),
+                  receivedAt: at("2026-12-05T10:01:00Z"),
+                  repliedAt: null,
+                  lastReplyId: null,
+                },
+                {
+                  mentionId: m2,
+                  workspaceId: id.ws,
+                  socialAccountId: otherAcc,
+                  platform: "facebook",
+                  platformMentionId: "fb-m2",
+                  kind: "post",
+                  mediaId: "fb-m2",
+                  commentId: null,
+                  author: { platformId: "u2", handle: "", displayName: "Bob" },
+                  text: "Tagged the page",
+                  permalink: null,
+                  mentionedAt: at("2026-12-05T11:00:00Z"),
+                  receivedAt: at("2026-12-05T11:01:00Z"),
+                  repliedAt: null,
+                  lastReplyId: null,
+                },
+              ]);
+              assert.strictEqual(firstUpsert.received.length, 2);
+
+              // Second upsert of m1 updates text without re-emitting it as newly received.
+              const secondUpsert = yield* store.upsert([
+                {
+                  mentionId: m1,
+                  workspaceId: id.ws,
+                  socialAccountId: id.account,
+                  platform: "instagram",
+                  platformMentionId: "ig-m1",
+                  kind: "media",
+                  mediaId: "ig-m1",
+                  commentId: null,
+                  author: { platformId: "u1", handle: "@alice", displayName: null },
+                  text: "Love this brand (updated)",
+                  permalink: "https://instagram.test/p/ig-m1",
+                  mentionedAt: at("2026-12-05T10:00:00Z"),
+                  receivedAt: at("2026-12-05T12:00:00Z"),
+                  repliedAt: null,
+                  lastReplyId: null,
+                },
+              ]);
+              assert.strictEqual(secondUpsert.received.length, 0);
+
+              yield* store.markReplied(m1, "reply-123", at("2026-12-05T12:30:00Z"));
+              const loaded = yield* store.get(m1);
+              assert.isTrue(Option.isSome(loaded));
+              assert.strictEqual(Option.getOrThrow(loaded).lastReplyId, "reply-123");
+              assert.strictEqual(Option.getOrThrow(loaded).text, "Love this brand (updated)");
+
+              // Filter by replied & platform & keyset pagination
+              const repliedOnly = yield* store.page(id.ws, { replied: true }, first(10));
+              assert.deepStrictEqual(
+                repliedOnly.entries.map((r) => r.mentionId),
+                [m1],
+              );
+              const unrepliedOnly = yield* store.page(id.ws, { replied: false }, first(10));
+              assert.deepStrictEqual(
+                unrepliedOnly.entries.map((r) => r.mentionId),
+                [m2],
+              );
+              const page1 = yield* store.page(id.ws, {}, first(1));
+              assert.deepStrictEqual(
+                page1.entries.map((r) => r.mentionId),
+                [m2],
+              );
+              assert.isNotNull(page1.cursor);
+
+              yield* store.forgetSocialAccount(id.account);
+              const afterForget = yield* store.page(id.ws, {}, first(10));
+              assert.deepStrictEqual(
+                afterForget.entries.map((r) => r.mentionId),
+                [m2],
+              );
+
+              yield* store.removeWorkspace(id.ws);
+              const afterErase = yield* store.page(id.ws, {}, first(10));
+              assert.deepStrictEqual(afterErase.entries, []);
             }),
         );
       });

@@ -15,6 +15,7 @@ import type {
   MessageTemplate,
   QuickReply,
 } from "peal-domain-inbox/Conversation/RichPayload";
+import type { MentionKind } from "peal-domain-inbox/Mention/MentionStore";
 import type {
   ModerationAction,
   PinAction,
@@ -84,6 +85,26 @@ export type ReviewsRead =
       readonly _tag: "Read";
       readonly complete: boolean;
       readonly reviews: ReadonlyArray<ReadReview>;
+    }
+  | PutOff;
+
+/** A public mention or tag of a social account as an adapter read it. */
+export interface ReadMention {
+  readonly platformMentionId: string;
+  readonly kind: MentionKind;
+  readonly mediaId: string | null;
+  readonly commentId: string | null;
+  readonly author: Author | null;
+  readonly text: string;
+  readonly permalink: string | null;
+  readonly mentionedAt: DateTime.Utc;
+}
+
+export type MentionsRead =
+  | {
+      readonly _tag: "Read";
+      readonly complete: boolean;
+      readonly mentions: ReadonlyArray<ReadMention>;
     }
   | PutOff;
 
@@ -278,6 +299,14 @@ export interface PrivateReplyCalls {
   readonly find: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
 }
 
+/** Public brand mentions and tags (Instagram, Facebook Pages, LinkedIn Organization Pages). */
+export interface MentionCalls {
+  readonly read: (call: Granted) => Effect.Effect<MentionsRead, InboxRefused>;
+  readonly reply: (
+    call: Keyed & { readonly mediaId: string | null; readonly commentId: string | null },
+  ) => Effect.Effect<Sending, InboxRefused>;
+}
+
 /**
  * One platform as the inbox speaks to it, each call inside the social
  * account's gate. Each kind of call is there only where the platform has
@@ -291,6 +320,7 @@ export interface PrivateReplyCalls {
 export interface InboxAdapter {
   readonly comments?: CommentCalls;
   readonly reviews?: ReviewCalls;
+  readonly mentions?: MentionCalls;
   readonly messages?: MessageCalls;
   readonly privateReplies?: PrivateReplyCalls;
   /**

@@ -243,6 +243,116 @@ export type AuditLogActor = {
     type: 'user' | 'apiKey';
     id: string;
 };
+export type MentionReplyUnavailableEncoded = {
+    _tag: 'MentionReplyUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: string;
+};
+export type ReplyTooLongEncoded = {
+    _tag: 'ReplyTooLong';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    length?: number;
+    maximum?: number;
+};
+export type ReplyEmptyEncoded = {
+    _tag: 'ReplyEmpty';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type PlatformNotSupportedEncoded = {
+    _tag: 'PlatformNotSupported';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    platform?: string;
+};
+export type SocialAccountNotFoundEncoded = {
+    _tag: 'SocialAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+export type MentionNotFoundEncoded = {
+    _tag: 'MentionNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    mentionId?: string;
+};
+/**
+ * Confirmation that a public reply to a mention was published on the platform.
+ */
+export type MentionReplyResponse = {
+    mentionId: string | null;
+    socialAccountId: string;
+    platform: MentionPlatform & unknown;
+    replyId: string;
+    permalink: string | null;
+};
+/**
+ * Platform a public mention came from: `instagram`, `facebook`, or `linkedin`.
+ */
+export type MentionPlatform = 'instagram' | 'facebook' | 'linkedin';
+/**
+ * Reply to a public mention on Instagram, Facebook Pages, or LinkedIn Organization Pages.
+ */
+export type ReplyToMentionBody = {
+    mentionId?: string;
+    socialAccountId?: string;
+    mediaId?: string;
+    commentId?: string;
+    /**
+     * Public reply text to publish under the mention.
+     */
+    text: unknown;
+};
+/**
+ * One page of public mentions across connected Instagram, Facebook, and LinkedIn accounts.
+ */
+export type MentionListResponse = {
+    /**
+     * Mentions in reverse chronological order (`mentionedAt` descending).
+     */
+    items: unknown;
+    nextCursor: string | null;
+};
+/**
+ * A public brand mention or tag on Instagram, Facebook Pages, or LinkedIn Organization Pages.
+ */
+export type Mention = {
+    id: string;
+    platformMentionId: string;
+    socialAccountId: string;
+    platform: MentionPlatform & unknown;
+    kind: MentionKind & unknown;
+    mediaId: string | null;
+    commentId: string | null;
+    author: MentionAuthor | null;
+    text: string;
+    permalink: string | null;
+    mentionedAt: string;
+    receivedAt: string;
+    repliedAt: string | null;
+    lastReplyId: string | null;
+};
+/**
+ * Public author who mentioned or tagged the connected social account.
+ */
+export type MentionAuthor = {
+    platformId: string;
+    handle: string;
+    displayName: string | null;
+};
+/**
+ * Surface where the mention occurred: `media`, `comment`, `post`, or `share`.
+ */
+export type MentionKind = 'media' | 'comment' | 'post' | 'share';
 export type ReviewNotFoundEncoded = {
     _tag: 'ReviewNotFound';
     code?: string;
@@ -334,20 +444,6 @@ export type ReviewWithdrawalAccepted = {
      */
     status: 'pending' | 'done' | 'failed';
     failureReason: string | null;
-};
-export type ReplyTooLongEncoded = {
-    _tag: 'ReplyTooLong';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    length?: number;
-    maximum?: number;
-};
-export type ReplyEmptyEncoded = {
-    _tag: 'ReplyEmpty';
-    code?: string;
-    message?: string;
-    requestId?: string;
 };
 export type ReviewWithdrawalPendingEncoded = {
     _tag: 'ReviewWithdrawalPending';
@@ -810,13 +906,6 @@ export type MessageAccountPartialFailure = {
      * Why the account could not be refreshed: `reconnectNeeded` or `disabled`.
      */
     reason: 'reconnectNeeded' | 'disabled';
-};
-export type SocialAccountNotFoundEncoded = {
-    _tag: 'SocialAccountNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    socialAccountId?: string;
 };
 /**
  * Result of starting a new outbound direct conversation and queueing its opening message.
@@ -5176,13 +5265,6 @@ export type ConnectLink = {
     expiresAt: string;
 };
 export type ConnectLinkStatus = 'pending' | 'completed' | 'revoked' | 'expired';
-export type PlatformNotSupportedEncoded = {
-    _tag: 'PlatformNotSupported';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    platform?: string;
-};
 export type TooManyConnectLinksEncoded = {
     _tag: 'TooManyConnectLinks';
     code?: string;
@@ -17198,6 +17280,113 @@ export type ReviewsReopenResponses = {
     200: Review;
 };
 export type ReviewsReopenResponse = ReviewsReopenResponses[keyof ReviewsReopenResponses];
+export type MentionsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        socialAccountId?: string;
+        platform?: MentionPlatform & unknown;
+        kind?: MentionKind & unknown;
+        replied?: 'true' | 'false';
+        refresh?: 'true' | 'false';
+    };
+    url: '/api/v1/inbox/mentions';
+};
+export type MentionsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No social account of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: SocialAccountNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type MentionsListError = MentionsListErrors[keyof MentionsListErrors];
+export type MentionsListResponses = {
+    /**
+     * One page of public mentions across connected Instagram, Facebook, and LinkedIn accounts.
+     */
+    200: MentionListResponse;
+};
+export type MentionsListResponse = MentionsListResponses[keyof MentionsListResponses];
+export type MentionsReplyData = {
+    body: ReplyToMentionBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/inbox/mentions/reply';
+};
+export type MentionsReplyErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No mention of this workspace has this id. | No social account of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: MentionNotFoundEncoded | SocialAccountNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This social account cannot reply to the mention right now.
+     */
+    409: MentionReplyUnavailableEncoded;
+    /**
+     * The reply has no text. | The reply is longer than this platform allows (`maximum`).
+     */
+    422: ReplyEmptyEncoded | ReplyTooLongEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type MentionsReplyError = MentionsReplyErrors[keyof MentionsReplyErrors];
+export type MentionsReplyResponses = {
+    /**
+     * Confirmation that a public reply to a mention was published on the platform.
+     */
+    200: MentionReplyResponse;
+};
+export type MentionsReplyResponse = MentionsReplyResponses[keyof MentionsReplyResponses];
 export type AuditLogsListData = {
     body?: never;
     headers?: {

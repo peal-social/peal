@@ -7,7 +7,10 @@ import {
   type CommentsRead,
   type InboxAdapter,
   InboxRefused,
+  type MentionCalls,
+  type MentionsRead,
   type ReadComment,
+  type ReadMention,
   type Sending,
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
@@ -20,6 +23,7 @@ import {
   deleteComment,
   deleteLike,
   type Failed,
+  findOrganizationMentions,
   isOrganization,
   listComments,
 } from "./LinkedInApi.ts";
@@ -351,6 +355,64 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
       ).pipe(Effect.catch((failed) => actionFailed(failed, action === "unlike")));
     };
 
+    const readMentions: MentionCalls["read"] = ({ secret }) =>
+      Effect.gen(function* () {
+        const page = secret.account?.id ?? "";
+        const at = yield* DateTime.now;
+        if (!isOrganization(page)) {
+          return { _tag: "Read", complete: true, mentions: [] } satisfies MentionsRead;
+        }
+        if (!(yield* spendCall(secret, at))) {
+          return { _tag: "PutOff", until: midnightAfter(at) } satisfies MentionsRead;
+        }
+        const result = yield* findOrganizationMentions(
+          http,
+          settings,
+          secret.accessToken,
+          page,
+        ).pipe(Effect.result);
+        if (result._tag === "Failure") {
+          const failed = result.failure;
+          if (failed._tag === "Answered" && failed.status === 401 && failed.own) {
+            return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+          }
+          if (failed._tag === "Answered" && failed.status === 429) {
+            return { _tag: "PutOff", until: midnightAfter(at) } satisfies MentionsRead;
+          }
+          return { _tag: "PutOff", until: null } satisfies MentionsRead;
+        }
+        const mentions: Array<ReadMention> = [];
+        for (const el of result.success.elements ?? []) {
+          const platformMentionId =
+            el.notificationId !== undefined
+              ? String(el.notificationId)
+              : (el.generatedActivity ?? el.sourcePost ?? "");
+          if (platformMentionId === "") continue;
+          const isComment = el.action === "COMMENT_MENTION";
+          mentions.push({
+            platformMentionId,
+            kind: isComment ? "comment" : "share",
+            mediaId: el.sourcePost ?? el.generatedActivity ?? null,
+            commentId: isComment ? (el.generatedActivity ?? null) : null,
+            author: null,
+            text: "",
+            permalink: null,
+            mentionedAt: DateTime.makeUnsafe(el.lastModifiedAt ?? DateTime.toEpochMillis(at)),
+          });
+        }
+        return { _tag: "Read", complete: true, mentions } satisfies MentionsRead;
+      });
+
+    const replyToMention: MentionCalls["reply"] = ({ secret, mediaId, commentId, text }) => {
+      if (commentId !== null && commentPartsOf(commentId) !== null) {
+        return reply({ secret, text, platformCommentId: commentId });
+      }
+      if (mediaId !== null && mediaId !== "") {
+        return commentOnPost({ secret, text, platformPostId: mediaId });
+      }
+      return Effect.fail(InboxRefused.make({ reason: "refused" }));
+    };
+
     const adapter = {
       comments: {
         read: readComments,
@@ -360,6 +422,7 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         findComment: ({ platformPostId, ...rest }) =>
           findReply({ ...rest, platformCommentId: platformPostId }),
       },
+      mentions: { read: readMentions, reply: replyToMention },
       // Organization pages may delete any comment on their posts.
       moderate: ({ secret, platformCommentId, action }) => {
         if (action !== "delete") return Effect.fail(InboxRefused.make({ reason: "refused" }));

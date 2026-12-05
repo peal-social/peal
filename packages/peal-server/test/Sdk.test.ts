@@ -31,6 +31,7 @@ import {
   feedsUpdate,
   lookupsCreatePinterestBoard,
   lookupsCreateYouTubePlaylist,
+  mentionsList,
   messagesList,
   messagesUnreadCount,
   oauthAppsCreate,
@@ -725,6 +726,10 @@ describe("the TypeScript SDK", () => {
         const reviewsRes = yield* Effect.promise(() => reviewsList({ client }));
         assert.strictEqual(reviewsRes.response?.status, 200);
         assert.deepStrictEqual(reviewsRes.data?.items, []);
+
+        const mentionsRes = yield* Effect.promise(() => mentionsList({ client }));
+        assert.strictEqual(mentionsRes.response?.status, 200);
+        assert.deepStrictEqual(mentionsRes.data?.items, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

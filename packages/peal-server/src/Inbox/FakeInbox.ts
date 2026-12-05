@@ -9,6 +9,7 @@ import { Author } from "peal-domain-inbox/Comment/CommentStore";
 import { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
 import { InboundAttachment } from "peal-domain-inbox/Conversation/RichPayload";
+import { MentionKind } from "peal-domain-inbox/Mention/MentionStore";
 import { type FakeStateStore, fakeStateOnPostgres, memoryFakeState } from "../SharedFakeState.ts";
 import {
   type CommentsRead,
@@ -63,6 +64,19 @@ export const FakeReview = Schema.Struct({
 });
 export type FakeReview = typeof FakeReview.Type;
 
+/** A public mention/tag the fake platform shows (`ReadMention`). */
+export const FakeMention = Schema.Struct({
+  platformMentionId: Schema.String,
+  kind: MentionKind,
+  mediaId: Schema.NullOr(Schema.String),
+  commentId: Schema.NullOr(Schema.String),
+  author: Schema.NullOr(Author),
+  text: Schema.String,
+  permalink: Schema.NullOr(Schema.String),
+  mentionedAt: Schema.DateTimeUtc,
+});
+export type FakeMention = typeof FakeMention.Type;
+
 /** A conversation the fake platform shows (`ReadConversation`). */
 export const FakeConversation = Schema.Struct({
   platformConversationId: Schema.String,
@@ -88,6 +102,7 @@ export type FakeConversation = typeof FakeConversation.Type;
 const SentKind = Schema.Literals([
   "reply",
   "review",
+  "mention",
   "message",
   "private",
   "moderate",
@@ -105,6 +120,7 @@ export const FakeInboxState = Schema.Struct({
   /** Comments under each post, by the post's id on the platform. */
   comments: Schema.Record(Schema.String, Schema.Array(FakeComment)),
   reviews: Schema.Array(FakeReview),
+  mentions: FakeMention.pipe(Schema.Array, Schema.optionalKey),
   /** Conversations, by their id on the platform. */
   conversations: Schema.Record(Schema.String, FakeConversation),
   /**
@@ -121,7 +137,7 @@ export const FakeInboxState = Schema.Struct({
     }),
   ),
   /** Every read made, by kind: how many calls reached the platform. */
-  reads: Schema.Array(Schema.Literals(["comments", "reviews", "messages"])),
+  reads: Schema.Array(Schema.Literals(["comments", "reviews", "mentions", "messages"])),
   /** Live Instagram follow status by `platformUserId` for follower-gate tests. */
   followers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
   mode: FakeInboxMode,
@@ -136,6 +152,7 @@ export type FakeInboxState = typeof FakeInboxState.Type;
 export const emptyFakeInbox: FakeInboxState = {
   comments: {},
   reviews: [],
+  mentions: [],
   conversations: {},
   sent: [],
   reads: [],
@@ -158,6 +175,7 @@ export class FakeInbox extends Context.Service<
           InboxAdapter,
           | "comments"
           | "reviews"
+          | "mentions"
           | "messages"
           | "privateReplies"
           | "moderate"
@@ -199,6 +217,14 @@ export const plantConversation =
 export const plantReview =
   (review: FakeReview) =>
   (state: FakeInboxState): FakeInboxState => ({ ...state, reviews: [...state.reviews, review] });
+
+/** A mention planted, after those it shows already. */
+export const plantMention =
+  (mention: FakeMention) =>
+  (state: FakeInboxState): FakeInboxState => ({
+    ...state,
+    mentions: [...(state.mentions ?? []), mention],
+  });
 
 /** Plants live follower statuses by `platformUserId` for follower-gate tests. */
 export const plantFollowers =
@@ -368,6 +394,19 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
               : review,
           ),
         })).pipe(Effect.asVoid),
+    },
+    mentions: {
+      read: () =>
+        store.update((before) => {
+          const state = reading("mentions")(before);
+          return [
+            state.putOff
+              ? putOff
+              : { _tag: "Read" as const, complete: true, mentions: [...(state.mentions ?? [])] },
+            state,
+          ] as const;
+        }),
+      reply: ({ idempotencyKey, text }) => sending("mention", idempotencyKey, text, (s) => s),
     },
     messages: {
       read: () =>
