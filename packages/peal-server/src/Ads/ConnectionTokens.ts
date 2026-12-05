@@ -33,6 +33,7 @@ const vaultPlatformByNetwork: Readonly<
   // (`ads-connection:<id>`) isolates each token independently of this label.
   reddit: "x",
   snapchat: "snapchat",
+  microsoft: "linkedin",
 };
 const platformOf = (network: Network) => vaultPlatformByNetwork[network];
 

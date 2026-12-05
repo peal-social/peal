@@ -71,6 +71,7 @@ import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-acc
 import { AlertDismissals } from "../Ads/AlertDismissals.ts";
 import { ManagedAds } from "../Ads/ManagedAds.ts";
 import type { ManagedAd, ManagedAdSet, ManagedCampaign } from "../Ads/ManagementTypes.ts";
+import { networkCapabilities } from "../Ads/NetworkCapabilities.ts";
 import { Reaching } from "../Ads/NetworkLive.ts";
 import { promotableOf } from "../Ads/PostsLive.ts";
 import {
@@ -397,6 +398,7 @@ export const AdsGroupLive = HttpApiBuilder.group(PublicApi, "ads", (handlers) =>
                 network: offer.network,
                 mode: offer.mode,
                 spends: offer.spends,
+                capabilities: networkCapabilities[offer.network],
               })),
             };
           }),

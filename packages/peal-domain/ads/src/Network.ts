@@ -12,6 +12,7 @@ export const Network = Schema.Literals([
   "x",
   "reddit",
   "snapchat",
+  "microsoft",
 ]);
 export type Network = typeof Network.Type;
 
@@ -28,6 +29,7 @@ export const traits = {
   x: { spends: true },
   reddit: { spends: true },
   snapchat: { spends: true },
+  microsoft: { spends: true },
 } as const satisfies Record<Network, { readonly spends: boolean }>;
 
 /**
@@ -38,7 +40,9 @@ export const traits = {
  * workspace connecting the same account.
  */
 export const NetworkAccountId = Schema.String.check(
-  Schema.isPattern(/^(meta|google|linkedin|tiktok|pinterest|x|reddit|snapchat):[A-Za-z0-9_-]+$/u),
+  Schema.isPattern(
+    /^(meta|google|linkedin|tiktok|pinterest|x|reddit|snapchat|microsoft):[A-Za-z0-9_-]+$/u,
+  ),
 ).pipe(Schema.brand("NetworkAccountId"));
 export type NetworkAccountId = typeof NetworkAccountId.Type;
 

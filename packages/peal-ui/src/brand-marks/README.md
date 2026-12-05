@@ -13,6 +13,7 @@ docs draw, and its test checks that each still matches its file here.
 | `slack.svg`                   | `SLA-Slack-icon-black-RGB.svg`, the Slack media kit's logos, <https://slack.com/media-kit> (View all, <https://salesforce.widencollective.com/c/yn6bxnam>).                                                                                             |
 | `slack-color.svg`             | `SLA-Slack-icon-RGB.svg`, from the same collection.                                                                                                                                                                                                     |
 | `google-business-profile.svg` | `google_my_business/v7/192px.svg`, the logo Google's own Business Profile page loads, <https://www.google.com/business/>, from <https://www.gstatic.com/images/branding/productlogos/google_my_business/v7/192px.svg>. It has no version in one colour. |
+| `microsoft.svg`               | Microsoft's four-square symbol in one colour (`23x23` grid, four `10x10` panes separated by a 1-unit gap), for Microsoft Advertising.                                                                                                                   |
 
 The AI clients the site's Connect menu names, taken on 2026-11-26:
 

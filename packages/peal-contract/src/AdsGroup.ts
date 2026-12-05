@@ -97,12 +97,37 @@ export const AdNetworkModeSchema = Schema.Literals(["off", "read", "spend"]).ann
 });
 export type AdNetworkMode = typeof AdNetworkModeSchema.Type;
 
+/** Structured capability matrix for one ad network. */
+export const AdNetworkCapabilitiesSchema = Schema.Struct({
+  postBoost: Schema.Boolean,
+  standaloneCreate: Schema.Boolean,
+  hierarchyCrud: Schema.Boolean,
+  creatives: Schema.Boolean,
+  insightsBreakdowns: Schema.Boolean,
+  asyncReports: Schema.Boolean,
+  targetingDiscovery: Schema.Boolean,
+  customAudiences: Schema.Boolean,
+  companyAudiences: Schema.Boolean,
+  leadGen: Schema.Boolean,
+  messagingAds: Schema.Boolean,
+  callAds: Schema.Boolean,
+  trackingTags: Schema.Boolean,
+  conversionsApi: Schema.Boolean,
+  keywords: Schema.Boolean,
+}).annotate({
+  identifier: "AdNetworkCapabilities",
+  description: "Capabilities supported by an ad network through Peal's Ads API.",
+});
+export type AdNetworkCapabilities = typeof AdNetworkCapabilitiesSchema.Type;
+
 /** One ad network and what this server offers of it. */
 export const AdNetworkOfferSchema = Schema.Struct({
   network: AdNetworkSchema,
   mode: AdNetworkModeSchema,
-  /** Whether the network can ever spend (Google Ads is read only). */
+  /** Whether the network can ever spend. */
   spends: Schema.Boolean,
+  /** Capability matrix for this network. */
+  capabilities: Schema.optionalKey(AdNetworkCapabilitiesSchema),
 }).annotate({
   identifier: "AdNetworkOffer",
   description: "One ad network and what this server offers of it.",

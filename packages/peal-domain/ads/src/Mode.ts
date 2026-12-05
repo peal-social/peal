@@ -37,6 +37,7 @@ export const allOff: Modes = {
   x: "off",
   reddit: "off",
   snapchat: "off",
+  microsoft: "off",
 };
 
 /** Builds a complete `Modes` record, defaulting every unnamed network to `"off"`. */
