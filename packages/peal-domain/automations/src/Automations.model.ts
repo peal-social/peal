@@ -30,32 +30,49 @@ import {
   SequenceLedger,
   SequenceLedgerLive,
 } from "./Sequence/SequenceLedger.projection.ts";
+import { ListWorkflows, ListWorkflowsLive } from "./Workflow/ListWorkflows.query.ts";
+import { Workflow } from "./Workflow/Workflow.aggregate.ts";
+import { WorkflowDetails, WorkflowDetailsLive } from "./Workflow/WorkflowDetails.view.ts";
+import { WorkflowLedger, WorkflowLedgerLive } from "./Workflow/WorkflowLedger.projection.ts";
 import { Erasing, ErasingLive } from "./Workspace/Erasing.policy.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 
 /**
  * Peal's automations domain model: event & scheduled automations, drip sequences,
- * safety controls, idempotent execution runs, and workspace erasure. Strictly isolated
- * from sibling domain models behind typed ports (`Actions`, `Triggers`, `Contacts`,
- * `AdsActions`, `ApprovalsPort`, `Metering`, `Announcements`).
+ * chat workflows, safety controls, idempotent execution runs, and workspace erasure.
  */
 export class Automations extends Domain.Model(
   "Automations",
   {
-    aggregates: [Automation, Sequence, Enrollment, Run, Controls, Workspace],
-    views: [AutomationDetails, SequenceDetails, RunDetails, WorkspaceControls, InternalControls],
+    aggregates: [Automation, Sequence, Enrollment, Workflow, Run, Controls, Workspace],
+    views: [
+      AutomationDetails,
+      SequenceDetails,
+      WorkflowDetails,
+      RunDetails,
+      WorkspaceControls,
+      InternalControls,
+    ],
     policies: [Erasing],
-    projections: [AutomationLedger, SequenceLedger, EnrollmentLedger, RunLedger],
-    queries: [ListAutomations, ListSequences, ListEnrollments, ListRuns, ListChecks, ListActions],
+    projections: [AutomationLedger, SequenceLedger, EnrollmentLedger, WorkflowLedger, RunLedger],
+    queries: [
+      ListAutomations,
+      ListSequences,
+      ListEnrollments,
+      ListWorkflows,
+      ListRuns,
+      ListChecks,
+      ListActions,
+    ],
   },
   {
     description:
-      "Peal's unified automations engine: event and scheduled automations, drip sequences, execution runs, safety controls, and workspace erasure.",
+      "Peal's unified automations engine: event and scheduled automations, drip sequences, chat workflows, execution runs, safety controls, and workspace erasure.",
   },
 ) {}
 
 /**
- * Handlers for `Automations`. Requires `AutomationIndex`, `SequenceStore`, `RunStore`, and `Contacts`.
+ * Handlers for `Automations`. Requires `AutomationIndex`, `SequenceStore`, `WorkflowStore`, `RunStore`, and `Contacts`.
  */
 export const AutomationsHandlers = Layer.mergeAll(
   AutomationDetailsLive,
@@ -66,6 +83,9 @@ export const AutomationsHandlers = Layer.mergeAll(
   EnrollmentLedgerLive,
   ListSequencesLive,
   ListEnrollmentsLive,
+  WorkflowDetailsLive,
+  WorkflowLedgerLive,
+  ListWorkflowsLive,
   RunDetailsLive,
   RunLedgerLive,
   ListRunsLive,

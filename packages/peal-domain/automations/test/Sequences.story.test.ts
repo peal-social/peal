@@ -26,6 +26,7 @@ import { enrollmentIdOf, SequenceId } from "../src/Sequence/Sequence.id.ts";
 import type { SequenceSpec } from "../src/Sequence/SequenceSpec.ts";
 import { MemorySequenceStore, SequenceStore } from "../src/Sequence/SequenceStore.ts";
 import { computeNextDueAt, runDueSequenceSteps } from "../src/SequenceEngine.ts";
+import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 
 const ws = WorkspaceId.make("ws-seq-1");
 const user = UserId.make("user-owner");
@@ -43,6 +44,7 @@ const makeTestLayer = (opts: {
   const stores = Layer.mergeAll(
     MemoryAutomationIndex,
     MemorySequenceStore,
+    MemoryWorkflowStore,
     MemoryRunStore,
     opts.lastInboundAt === undefined
       ? MemoryContacts

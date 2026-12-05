@@ -243,6 +243,176 @@ export type AuditLogActor = {
     type: 'user' | 'apiKey';
     id: string;
 };
+export type WorkflowExecutionNotFoundEncoded = {
+    _tag: 'WorkflowExecutionNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    workflowId?: string;
+    executionId?: string;
+};
+export type WorkflowNotFoundEncoded = {
+    _tag: 'WorkflowNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    workflowId?: string;
+};
+export type WorkflowExecutionEvents = {
+    executionId: string;
+    events: Array<WorkflowExecutionEvent>;
+};
+export type WorkflowExecutionEvent = {
+    id: string;
+    executionId: string;
+    seq: number;
+    nodeId: string;
+    nodeType: string;
+    status: 'entered' | 'succeeded' | 'waiting' | 'skipped' | 'failed';
+    branch: string | null;
+    detail: string | null;
+    at: string;
+};
+export type WorkflowExecutionPage = {
+    items: Array<WorkflowExecutionSummary>;
+    nextCursor: string | null;
+};
+export type WorkflowExecutionSummary = {
+    id: string;
+    workflowId: string;
+    workflowVersion: number;
+    triggerType: WorkflowTriggerType;
+    contactId: string | null;
+    status: WorkflowExecutionStatus;
+    testMode: boolean;
+    currentNodeId: string | null;
+    waitingKind: 'delay' | 'wait_for_reply' | null;
+    resumeAt: string | null;
+    stepsExecuted: number;
+    errorCode: string | null;
+    startedAt: string;
+    finishedAt: string | null;
+};
+export type WorkflowExecutionStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'skipped';
+/**
+ * Supported entry trigger types for chat workflows.
+ */
+export type WorkflowTriggerType = 'inbound_message' | 'referral' | 'story_mention' | 'comment' | 'reaction' | 'whatsapp_event' | 'api_call' | 'lead_received';
+export type WorkflowRunInput = {
+    contactId?: string | null;
+    variables?: {
+        [key: string]: unknown;
+    };
+};
+export type WorkflowActiveEditRefusedEncoded = {
+    _tag: 'WorkflowActiveEditRefused';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    workflowId?: string;
+};
+export type WorkflowVersionNotFoundEncoded = {
+    _tag: 'WorkflowVersionNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    workflowId?: string;
+    version?: number;
+};
+export type WorkflowSummary = {
+    id: string;
+    name: string;
+    description: string | null;
+    triggerType: WorkflowTriggerType;
+    status: WorkflowStatus;
+    version: number;
+    graph: WorkflowGraph;
+    createdAt: string;
+    updatedAt: string;
+};
+export type WorkflowGraph = {
+    trigger: WorkflowTriggerConfig;
+    nodes: Array<WorkflowNode>;
+    edges: Array<WorkflowEdge>;
+    cooldownHours?: number | 'Infinity' | '-Infinity' | 'NaN';
+};
+export type WorkflowEdge = {
+    id: string;
+    source: string;
+    target: string;
+    branch?: string | null;
+};
+export type WorkflowNode = {
+    id: string;
+    type: WorkflowNodeType;
+    label?: string;
+    config?: {
+        [key: string]: unknown;
+    };
+};
+/**
+ * Supported graph node types in a chat workflow.
+ */
+export type WorkflowNodeType = 'trigger' | 'send_message' | 'reply_to_comment' | 'condition' | 'delay' | 'wait_for_reply' | 'a_b_split' | 'set_variable' | 'set_field' | 'add_tag' | 'remove_tag' | 'enroll_sequence' | 'webhook' | 'ai' | 'handoff' | 'end';
+export type WorkflowTriggerConfig = {
+    type: WorkflowTriggerType;
+    keywords?: Array<string>;
+    matchMode?: 'contains' | 'exact' | 'starts_with' | 'regex';
+    onlyFirstMessage?: boolean;
+    referralRef?: string;
+    platforms?: Array<string>;
+    socialAccountIds?: Array<string>;
+    whatsappEventType?: string;
+};
+/**
+ * Lifecycle status of a chat workflow.
+ */
+export type WorkflowStatus = 'draft' | 'active' | 'paused';
+export type WorkflowVersionSummary = {
+    version: number;
+    name: string;
+    description: string | null;
+    graph: WorkflowGraph;
+    createdAt: string;
+};
+export type WorkflowVersionList = {
+    workflowId: string;
+    currentVersion: number;
+    versions: Array<WorkflowVersionSummary>;
+};
+export type DuplicateWorkflowBody = {
+    name?: string;
+};
+export type InvalidWorkflowGraphEncoded = {
+    _tag: 'InvalidWorkflowGraph';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    violations?: Array<string>;
+};
+export type VersionConflictEncoded = {
+    _tag: 'VersionConflict';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    expected?: number;
+    actual?: number;
+};
+export type WorkflowSpecInput = {
+    name: string;
+    description?: string | null;
+    graph: WorkflowGraph;
+};
+export type CreateWorkflowBody = {
+    name: string;
+    description?: string | null;
+    graph: WorkflowGraph;
+    activate?: boolean;
+};
+export type WorkflowPage = {
+    items: Array<WorkflowSummary>;
+    nextCursor: string | null;
+};
 export type SequenceNotFoundEncoded = {
     _tag: 'SequenceNotFound';
     code?: string;
@@ -335,14 +505,6 @@ export type InvalidSequenceSpecEncoded = {
     message?: string;
     requestId?: string;
     violations?: Array<string>;
-};
-export type VersionConflictEncoded = {
-    _tag: 'VersionConflict';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    expected?: number;
-    actual?: number;
 };
 export type SequenceSpecInput = {
     name: string;
@@ -18387,6 +18549,751 @@ export type SequencesListEnrollmentsResponses = {
     200: EnrollmentPage;
 };
 export type SequencesListEnrollmentsResponse = SequencesListEnrollmentsResponses[keyof SequencesListEnrollmentsResponses];
+export type WorkflowsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        status?: WorkflowStatus;
+        triggerType?: WorkflowTriggerType;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/workflows';
+};
+export type WorkflowsListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsListError = WorkflowsListErrors[keyof WorkflowsListErrors];
+export type WorkflowsListResponses = {
+    /**
+     * WorkflowPage
+     */
+    200: WorkflowPage;
+};
+export type WorkflowsListResponse = WorkflowsListResponses[keyof WorkflowsListResponses];
+export type WorkflowsCreateData = {
+    body: CreateWorkflowBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/workflows';
+};
+export type WorkflowsCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The chat workflow graph failed static validation: `violations` lists each broken structural or platform rule.
+     */
+    422: InvalidWorkflowGraphEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsCreateError = WorkflowsCreateErrors[keyof WorkflowsCreateErrors];
+export type WorkflowsCreateResponses = {
+    /**
+     * WorkflowSummary
+     */
+    201: WorkflowSummary;
+};
+export type WorkflowsCreateResponse = WorkflowsCreateResponses[keyof WorkflowsCreateResponses];
+export type WorkflowsRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}';
+};
+export type WorkflowsRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsRemoveError = WorkflowsRemoveErrors[keyof WorkflowsRemoveErrors];
+export type WorkflowsRemoveResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type WorkflowsRemoveResponse = WorkflowsRemoveResponses[keyof WorkflowsRemoveResponses];
+export type WorkflowsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}';
+};
+export type WorkflowsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsGetError = WorkflowsGetErrors[keyof WorkflowsGetErrors];
+export type WorkflowsGetResponses = {
+    /**
+     * WorkflowSummary
+     */
+    200: WorkflowSummary;
+};
+export type WorkflowsGetResponse = WorkflowsGetResponses[keyof WorkflowsGetResponses];
+export type WorkflowsUpdateData = {
+    body: WorkflowSpecInput;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+        /**
+         * Optional optimistic concurrency version guard (e.g. `"2"`). Returns `412 VersionConflict` if stale.
+         */
+        'if-match'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}';
+};
+export type WorkflowsUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate.
+     */
+    409: WorkflowActiveEditRefusedEncoded;
+    /**
+     * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
+     */
+    412: VersionConflictEncoded;
+    /**
+     * The chat workflow graph failed static validation: `violations` lists each broken structural or platform rule.
+     */
+    422: InvalidWorkflowGraphEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsUpdateError = WorkflowsUpdateErrors[keyof WorkflowsUpdateErrors];
+export type WorkflowsUpdateResponses = {
+    /**
+     * WorkflowSummary
+     */
+    200: WorkflowSummary;
+};
+export type WorkflowsUpdateResponse = WorkflowsUpdateResponses[keyof WorkflowsUpdateResponses];
+export type WorkflowsActivateData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/activate';
+};
+export type WorkflowsActivateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The chat workflow graph failed static validation: `violations` lists each broken structural or platform rule.
+     */
+    422: InvalidWorkflowGraphEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsActivateError = WorkflowsActivateErrors[keyof WorkflowsActivateErrors];
+export type WorkflowsActivateResponses = {
+    /**
+     * WorkflowSummary
+     */
+    200: WorkflowSummary;
+};
+export type WorkflowsActivateResponse = WorkflowsActivateResponses[keyof WorkflowsActivateResponses];
+export type WorkflowsPauseData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/pause';
+};
+export type WorkflowsPauseErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsPauseError = WorkflowsPauseErrors[keyof WorkflowsPauseErrors];
+export type WorkflowsPauseResponses = {
+    /**
+     * WorkflowSummary
+     */
+    200: WorkflowSummary;
+};
+export type WorkflowsPauseResponse = WorkflowsPauseResponses[keyof WorkflowsPauseResponses];
+export type WorkflowsDuplicateData = {
+    body: DuplicateWorkflowBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/duplicate';
+};
+export type WorkflowsDuplicateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsDuplicateError = WorkflowsDuplicateErrors[keyof WorkflowsDuplicateErrors];
+export type WorkflowsDuplicateResponses = {
+    /**
+     * WorkflowSummary
+     */
+    201: WorkflowSummary;
+};
+export type WorkflowsDuplicateResponse = WorkflowsDuplicateResponses[keyof WorkflowsDuplicateResponses];
+export type WorkflowsListVersionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/versions';
+};
+export type WorkflowsListVersionsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsListVersionsError = WorkflowsListVersionsErrors[keyof WorkflowsListVersionsErrors];
+export type WorkflowsListVersionsResponses = {
+    /**
+     * WorkflowVersionList
+     */
+    200: WorkflowVersionList;
+};
+export type WorkflowsListVersionsResponse = WorkflowsListVersionsResponses[keyof WorkflowsListVersionsResponses];
+export type WorkflowsGetVersionData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        workflowId: string;
+        version: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/versions/{version}';
+};
+export type WorkflowsGetVersionErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id. | No version with this number exists on the workflow.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded | WorkflowVersionNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsGetVersionError = WorkflowsGetVersionErrors[keyof WorkflowsGetVersionErrors];
+export type WorkflowsGetVersionResponses = {
+    /**
+     * WorkflowVersionSummary
+     */
+    200: WorkflowVersionSummary;
+};
+export type WorkflowsGetVersionResponse = WorkflowsGetVersionResponses[keyof WorkflowsGetVersionResponses];
+export type WorkflowsRestoreVersionData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        workflowId: string;
+        version: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/versions/{version}/restore';
+};
+export type WorkflowsRestoreVersionErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id. | No version with this number exists on the workflow.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded | WorkflowVersionNotFoundEncoded;
+    /**
+     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate.
+     */
+    409: WorkflowActiveEditRefusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsRestoreVersionError = WorkflowsRestoreVersionErrors[keyof WorkflowsRestoreVersionErrors];
+export type WorkflowsRestoreVersionResponses = {
+    /**
+     * WorkflowSummary
+     */
+    200: WorkflowSummary;
+};
+export type WorkflowsRestoreVersionResponse = WorkflowsRestoreVersionResponses[keyof WorkflowsRestoreVersionResponses];
+export type WorkflowsListExecutionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/workflows/{workflowId}/executions';
+};
+export type WorkflowsListExecutionsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsListExecutionsError = WorkflowsListExecutionsErrors[keyof WorkflowsListExecutionsErrors];
+export type WorkflowsListExecutionsResponses = {
+    /**
+     * WorkflowExecutionPage
+     */
+    200: WorkflowExecutionPage;
+};
+export type WorkflowsListExecutionsResponse = WorkflowsListExecutionsResponses[keyof WorkflowsListExecutionsResponses];
+export type WorkflowsRunTestData = {
+    body: WorkflowRunInput;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/executions';
+};
+export type WorkflowsRunTestErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsRunTestError = WorkflowsRunTestErrors[keyof WorkflowsRunTestErrors];
+export type WorkflowsRunTestResponses = {
+    /**
+     * WorkflowExecutionSummary
+     */
+    201: WorkflowExecutionSummary;
+};
+export type WorkflowsRunTestResponse = WorkflowsRunTestResponses[keyof WorkflowsRunTestResponses];
+export type WorkflowsTriggerData = {
+    body: WorkflowRunInput;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        workflowId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/trigger';
+};
+export type WorkflowsTriggerErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsTriggerError = WorkflowsTriggerErrors[keyof WorkflowsTriggerErrors];
+export type WorkflowsTriggerResponses = {
+    /**
+     * WorkflowExecutionSummary
+     */
+    201: WorkflowExecutionSummary;
+};
+export type WorkflowsTriggerResponse = WorkflowsTriggerResponses[keyof WorkflowsTriggerResponses];
+export type WorkflowsListExecutionEventsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        workflowId: string;
+        executionId: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{workflowId}/executions/{executionId}/events';
+};
+export type WorkflowsListExecutionEventsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id. | No workflow execution with this id exists.
+     */
+    404: WorkspaceNotFoundEncoded | WorkflowNotFoundEncoded | WorkflowExecutionNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WorkflowsListExecutionEventsError = WorkflowsListExecutionEventsErrors[keyof WorkflowsListExecutionEventsErrors];
+export type WorkflowsListExecutionEventsResponses = {
+    /**
+     * WorkflowExecutionEvents
+     */
+    200: WorkflowExecutionEvents;
+};
+export type WorkflowsListExecutionEventsResponse = WorkflowsListExecutionEventsResponses[keyof WorkflowsListExecutionEventsResponses];
 export type AuditLogsListData = {
     body?: never;
     headers?: {

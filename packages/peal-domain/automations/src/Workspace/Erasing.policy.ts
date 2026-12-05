@@ -12,6 +12,9 @@ import { Enrollment } from "../Sequence/Enrollment.aggregate.ts";
 import { EraseEnrollment } from "../Sequence/Enrollment.commands.ts";
 import { Sequence } from "../Sequence/Sequence.aggregate.ts";
 import { SequenceStore } from "../Sequence/SequenceStore.ts";
+import { Workflow } from "../Workflow/Workflow.aggregate.ts";
+import { EraseWorkflow } from "../Workflow/Workflow.commands.ts";
+import { WorkflowStore } from "../Workflow/WorkflowStore.ts";
 import { WorkspaceErased } from "./EraseWorkspace.command.ts";
 import { Workspace } from "./Workspace.aggregate.ts";
 
@@ -33,10 +36,12 @@ export const ErasingLive = Erasing.toLayer(
     const automations = yield* AutomationIndex;
     const runs = yield* RunStore;
     const sequences = yield* SequenceStore;
+    const workflows = yield* WorkflowStore;
     const contacts = yield* Contacts;
     const automationAgg = yield* Automation;
     const sequenceAgg = yield* Sequence;
     const enrollmentAgg = yield* Enrollment;
+    const workflowAgg = yield* Workflow;
     const controlsAgg = yield* Controls;
     return Effect.fn(function* ({ source }) {
       const workspaceId = source.id;
@@ -66,6 +71,14 @@ export const ErasingLive = Erasing.toLayer(
           })
           .pipe(Effect.ignore);
       }
+      const wfRows = yield* workflows.ofWorkspaceWorkflows(workspaceId);
+      for (const wf of wfRows) {
+        yield* workflowAgg
+          .send(EraseWorkflow.make({ workflowId: wf.workflowId, workspaceId }), {
+            commandId: `erase:${workspaceId}:wf:${wf.workflowId}`,
+          })
+          .pipe(Effect.ignore);
+      }
       yield* controlsAgg
         .send(EraseControls.make({ workspaceId }), {
           commandId: `erase:${workspaceId}:controls`,
@@ -74,6 +87,7 @@ export const ErasingLive = Erasing.toLayer(
       yield* automations.removeWorkspace(workspaceId);
       yield* runs.removeWorkspace(workspaceId);
       yield* sequences.removeWorkspace(workspaceId);
+      yield* workflows.removeWorkspace(workspaceId);
       yield* contacts.removeWorkspace(workspaceId);
     });
   }),

@@ -17,6 +17,7 @@ import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 import { Mailer } from "../Mail/Mailer.ts";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
+import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
 
 const encoder = new TextEncoder();
 
@@ -402,8 +403,63 @@ export const AutomationsApprovalsLive = Layer.succeed(
   ApprovalsPort.of({ notify: () => Effect.void }),
 );
 
-/** Server implementation of `Announcements` (wired to workflow webhooks in PR 3). */
-export const AutomationsAnnouncementsLive = Layer.succeed(
+/** Server implementation of `Announcements` emitting `workflow.run.*` webhooks. */
+export const AutomationsAnnouncementsLive = Layer.effect(
   Announcements,
-  Announcements.of({ announce: () => Effect.void }),
+  Effect.gen(function* () {
+    const context = yield* Effect.context<Publishing>();
+    return Announcements.of({
+      announce: (fact) => {
+        switch (fact._tag) {
+          case "WorkflowRunStarted":
+            return publishEvent({
+              eventId: fact.eventId,
+              workspaceId: fact.workspaceId,
+              occurredAt: fact.occurredAt,
+              resourceId: fact.executionId,
+              socialAccountIds: [],
+              type: "workflow.run.started",
+              data: {
+                workflowId: fact.workflowId,
+                executionId: fact.executionId,
+                triggerType: fact.triggerType,
+                startedAt: fact.occurredAt,
+              },
+            }).pipe(Effect.provide(context));
+          case "WorkflowRunCompleted":
+            return publishEvent({
+              eventId: fact.eventId,
+              workspaceId: fact.workspaceId,
+              occurredAt: fact.occurredAt,
+              resourceId: fact.executionId,
+              socialAccountIds: [],
+              type: "workflow.run.completed",
+              data: {
+                workflowId: fact.workflowId,
+                executionId: fact.executionId,
+                triggerType: fact.triggerType,
+                stepsExecuted: fact.stepsExecuted,
+                completedAt: fact.occurredAt,
+              },
+            }).pipe(Effect.provide(context));
+          case "WorkflowRunFailed":
+            return publishEvent({
+              eventId: fact.eventId,
+              workspaceId: fact.workspaceId,
+              occurredAt: fact.occurredAt,
+              resourceId: fact.executionId,
+              socialAccountIds: [],
+              type: "workflow.run.failed",
+              data: {
+                workflowId: fact.workflowId,
+                executionId: fact.executionId,
+                triggerType: fact.triggerType,
+                errorCode: fact.errorCode,
+                failedAt: fact.occurredAt,
+              },
+            }).pipe(Effect.provide(context));
+        }
+      },
+    });
+  }),
 );

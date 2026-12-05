@@ -227,3 +227,102 @@ export const enrollments = automationsSchema.table(
     ),
   ],
 );
+
+export const workflows = automationsSchema.table(
+  "workflows",
+  {
+    workflowId: text("workflow_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    triggerType: text("trigger_type").notNull(),
+    status: text("status").notNull(),
+    version: integer("version").notNull(),
+    spec: jsonb("spec").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    index("automations_workflows_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.workflowId.desc(),
+    ),
+    index("automations_workflows_active_trigger").on(
+      table.workspaceId,
+      table.status,
+      table.triggerType,
+    ),
+  ],
+);
+
+export const workflowExecutions = automationsSchema.table(
+  "workflow_executions",
+  {
+    executionId: text("execution_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    workflowId: text("workflow_id").notNull(),
+    workflowVersion: integer("workflow_version").notNull(),
+    triggerType: text("trigger_type").notNull(),
+    contactId: text("contact_id"),
+    status: text("status").notNull(),
+    testMode: boolean("test_mode").notNull(),
+    currentNodeId: text("current_node_id"),
+    waitingKind: text("waiting_kind"),
+    waitingSaveAs: text("waiting_save_as"),
+    resumeAt: timestamp("resume_at", { withTimezone: true, mode: "date" }),
+    variables: jsonb("variables").notNull(),
+    stepsExecuted: integer("steps_executed").notNull(),
+    errorCode: text("error_code"),
+    startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [
+    index("automations_wf_exec_workflow_newest").on(
+      table.workspaceId,
+      table.workflowId,
+      table.startedAt.desc(),
+      table.executionId.desc(),
+    ),
+    index("automations_wf_exec_due").on(table.status, table.resumeAt),
+    index("automations_wf_exec_waiting_reply").on(
+      table.workspaceId,
+      table.contactId,
+      table.status,
+      table.waitingKind,
+    ),
+  ],
+);
+
+export const workflowExecutionEvents = automationsSchema.table(
+  "workflow_execution_events",
+  {
+    eventId: text("event_id").primaryKey(),
+    executionId: text("execution_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    workflowId: text("workflow_id").notNull(),
+    seq: integer("seq").notNull(),
+    nodeId: text("node_id").notNull(),
+    nodeType: text("node_type").notNull(),
+    status: text("status").notNull(),
+    branch: text("branch"),
+    detail: text("detail"),
+    at: timestamp("at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [index("automations_wf_exec_events_seq").on(table.executionId, table.seq)],
+);
+
+export const workflowReferrals = automationsSchema.table(
+  "workflow_referrals",
+  {
+    workflowId: text("workflow_id").notNull(),
+    contactId: text("contact_id").notNull(),
+    referralKey: text("referral_key").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    at: timestamp("at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workflowId, table.contactId, table.referralKey] }),
+    index("automations_wf_referrals_workspace").on(table.workspaceId),
+  ],
+);
