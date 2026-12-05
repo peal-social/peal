@@ -53,4 +53,12 @@ describe("SiteFooterIsland language links", () => {
     expect(html).toContain('hreflang="fr"');
     expect(html).toContain('aria-current="page"');
   });
+
+  it("keeps the popover menu unmounted while closed so it never renders visibly on initial paint", async () => {
+    const html = await renderFooter();
+
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain('role="menu"');
+    expect(html).not.toContain('role="menuitem"');
+  });
 });

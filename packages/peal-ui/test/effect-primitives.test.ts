@@ -7,6 +7,7 @@ import { Locator, TestHost } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
 import { uiBarChart, uiLineChart } from "../src/effect/chart.ts";
 import { uiEmojiPicker } from "../src/effect/emoji-picker.ts";
+import { ConnectMenuIsland } from "../src/effect/island-connect-menu.ts";
 import {
   uiAccordion,
   uiAlertDialog,
@@ -559,7 +560,43 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
         expect(html).toContain('data-slot="calendar"');
         expect(html).toContain('data-slot="brand-field"');
         expect(html).toContain('data-slot="site-footer"');
+        expect(html).not.toContain('data-slot="popover-popup"');
         expect(html).not.toMatch(/\bdark:[a-z]/u);
+      }),
+    );
+  });
+
+  it("ConnectMenuIsland keeps its popover unmounted until opened and closes on toggle", async () => {
+    const props = {
+      clients: [
+        { href: "https://example.com/claude", icon: "claude" as const, name: "Claude" },
+        { href: "https://example.com/cursor", icon: "cursor" as const, name: "Cursor" },
+      ],
+      label: "Connect Peal",
+      place: "hero" as const,
+    };
+
+    const ssr = await Effect.runPromise(HtmlServer.renderToHtml(ConnectMenuIsland, props));
+
+    expect(ssr.html).toContain("Connect Peal");
+    expect(ssr.html).not.toContain('role="dialog"');
+    expect(ssr.html).not.toContain('role="menuitem"');
+    expect(ssr.html).not.toContain("Claude");
+
+    await runPlay(
+      Effect.gen(function* testConnectMenu() {
+        const play = yield* HtmlPlay.make(ConnectMenuIsland, props);
+        const trigger = HtmlLocator.role("button", { name: "Connect Peal" });
+        const popup = HtmlLocator.role("dialog");
+
+        yield* play.expect(popup).toBeAbsent();
+
+        yield* play.click(trigger);
+        yield* play.expect(popup).toExist();
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Claude" })).toExist();
+
+        yield* play.click(trigger);
+        yield* play.expect(popup).toBeAbsent();
       }),
     );
   });

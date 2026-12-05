@@ -417,6 +417,8 @@ interface MenuEntry {
   readonly separatorBefore?: boolean;
 }
 
+const popoverPositionerClass = "z-50 m-0 overflow-visible border-0 bg-transparent p-0";
+
 const menuPopupClass =
   "border-hairline-strong bg-popover text-popover-foreground shadow-overlay min-w-44 rounded-lg border p-1 text-sm outline-none";
 
@@ -484,7 +486,7 @@ const uiDropdownMenu = <Msg>(
 
       return h.div.class("inline-block").children(
         menu.trigger({ element: labeledBtn }).children(options.trigger),
-        menu.positioner(h.div.class("z-50"))?.children(
+        menu.positioner(h.div.class(popoverPositionerClass))?.children(
           menu
             .popup(h.div.attr("data-slot", "dropdown-menu-content").class(menuPopupClass))
             .children(
@@ -574,7 +576,7 @@ const uiContextMenu = <Msg>(
     view: (menu) =>
       h.div.class(cx("contents", options.className)).children(
         menu.trigger(h.div.attr("data-slot", "context-menu-trigger")).children(options.target),
-        menu.positioner(h.div.class("z-50"))?.children(
+        menu.positioner(h.div.class(popoverPositionerClass))?.children(
           menu
             .popup(h.div.attr("data-slot", "context-menu-content").class(menuPopupClass))
             .children(
@@ -647,7 +649,7 @@ const uiTooltip = <Msg>(
             )
             .children(options.trigger),
           tooltip
-            .positioner(h.div.class("z-50"))
+            .positioner(h.div.class(popoverPositionerClass))
             ?.children(
               tooltip
                 .popup(
@@ -745,7 +747,7 @@ const uiSelect = <Msg>(
               .icon(h.span.class("text-muted-foreground"))
               .children(icon(h, ChevronDown, "size-3.5")),
           ),
-        select.positioner(h.div.class("z-50"))?.children(
+        select.positioner(h.div.class(popoverPositionerClass))?.children(
           select
             .popup(
               h.div
@@ -874,7 +876,7 @@ const uiCombobox = <Msg>(
             )
             .children(icon(h, ChevronDown, "size-3.5")),
         ),
-        combo.positioner(h.div.class("z-50"))?.children(
+        combo.positioner(h.div.class(popoverPositionerClass))?.children(
           combo
             .popup(
               h.div
@@ -1414,7 +1416,7 @@ const uiDatePicker = <Msg>(
                 .class(buttonClasses("outline", "icon")),
             )
             .children(icon(h, CalendarIcon, "size-4")),
-          picker.positioner(h.div.class("z-50"))?.children(
+          picker.positioner(h.div.class(popoverPositionerClass))?.children(
             picker
               .popup(
                 h.div

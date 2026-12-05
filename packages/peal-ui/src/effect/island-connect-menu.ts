@@ -130,66 +130,70 @@ export const ConnectMenuIsland = Html.component({
                   label,
                   icon(h, ChevronDown, "text-muted-foreground size-4 shrink-0"),
                 ),
-              popover.positioner(h.div.class("z-50"))?.children(
-                popover
-                  .popup(
-                    h.div
-                      .attr("role", "menu")
-                      .class(
-                        "bg-popover text-popover-foreground border-border surface-highlight shadow-overlay w-auto min-w-60 rounded-lg border p-1 text-start outline-none",
-                      ),
-                  )
-                  .children(
-                    ...clients.map((client) =>
-                      h.a
-                        .key(client.name)
-                        .attrs(
-                          client.measure === undefined
-                            ? { href: client.href, role: "menuitem" }
-                            : {
-                                "data-measure-cta": client.measure,
-                                "data-measure-place": place,
-                                href: client.href,
-                                role: "menuitem",
-                              },
-                        )
+              popover.portal(h.div)?.children(
+                popover.positioner(h.div.class("z-50")).children(
+                  popover
+                    .popup(
+                      h.div
+                        .attr("role", "menu")
                         .class(
-                          "hover:bg-accent focus-visible:bg-accent flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm outline-none",
-                        )
-                        .children(
-                          h.span
-                            .class(
-                              "bg-card border-border text-foreground flex size-7 shrink-0 items-center justify-center rounded-[6px] border",
-                            )
-                            .children(renderClientIcon(h, client)),
-                          h.span.class("text-foreground flex-1 font-medium").children(client.name),
-                          icon(h, ArrowUpRight, "text-muted-foreground size-4 shrink-0"),
+                          "bg-popover text-popover-foreground border-border surface-highlight shadow-overlay w-auto min-w-60 rounded-lg border p-1 text-start outline-none",
                         ),
-                    ),
-                    setup === undefined
-                      ? null
-                      : h.div.attr("role", "separator").class("bg-border my-1 h-px"),
-                    setup === undefined
-                      ? null
-                      : h.button
-                          .attrs({ role: "menuitem", type: "button" })
-                          .class(
-                            "hover:bg-accent focus-visible:bg-accent flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-start text-sm font-medium outline-none",
+                    )
+                    .children(
+                      ...clients.map((client) =>
+                        h.a
+                          .key(client.name)
+                          .attrs(
+                            client.measure === undefined
+                              ? { href: client.href, role: "menuitem" }
+                              : {
+                                  "data-measure-cta": client.measure,
+                                  "data-measure-place": place,
+                                  href: client.href,
+                                  role: "menuitem",
+                                },
                           )
-                          .on("click", () =>
-                            ConnectMenuMsg.CopyRequested({
-                              prompt: setup.prompt,
-                            }),
+                          .class(
+                            "hover:bg-accent focus-visible:bg-accent flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm outline-none",
                           )
                           .children(
                             h.span
                               .class(
-                                "text-muted-foreground flex size-7 shrink-0 items-center justify-center",
+                                "bg-card border-border text-foreground flex size-7 shrink-0 items-center justify-center rounded-[6px] border",
                               )
-                              .children(icon(h, model.copied ? Check : Copy, "size-4 shrink-0")),
-                            h.span.children(model.copied ? setup.copied : setup.label),
+                              .children(renderClientIcon(h, client)),
+                            h.span
+                              .class("text-foreground flex-1 font-medium")
+                              .children(client.name),
+                            icon(h, ArrowUpRight, "text-muted-foreground size-4 shrink-0"),
                           ),
-                  ),
+                      ),
+                      setup === undefined
+                        ? null
+                        : h.div.attr("role", "separator").class("bg-border my-1 h-px"),
+                      setup === undefined
+                        ? null
+                        : h.button
+                            .attrs({ role: "menuitem", type: "button" })
+                            .class(
+                              "hover:bg-accent focus-visible:bg-accent flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-start text-sm font-medium outline-none",
+                            )
+                            .on("click", () =>
+                              ConnectMenuMsg.CopyRequested({
+                                prompt: setup.prompt,
+                              }),
+                            )
+                            .children(
+                              h.span
+                                .class(
+                                  "text-muted-foreground flex size-7 shrink-0 items-center justify-center",
+                                )
+                                .children(icon(h, model.copied ? Check : Copy, "size-4 shrink-0")),
+                              h.span.children(model.copied ? setup.copied : setup.label),
+                            ),
+                    ),
+                ),
               ) ?? null,
             ),
         }),

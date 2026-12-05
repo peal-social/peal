@@ -175,46 +175,48 @@ export const SiteFooterIsland = Html.component({
                               ),
                             ),
                           ),
-                        popover.positioner(h.div.class("z-50"))?.children(
-                          popover
-                            .popup(
-                              h.div
-                                .attr("role", "menu")
-                                .class(
-                                  "bg-popover text-popover-foreground border-border surface-highlight shadow-overlay min-w-36 rounded-lg border p-1 outline-none",
-                                ),
-                            )
-                            .children(
-                              ...languages.links.map((link) =>
-                                h.a
-                                  .key(link.lang)
-                                  .attrs(
-                                    link.current === true
-                                      ? {
-                                          "aria-current": "page",
-                                          href: link.href,
-                                          hreflang: link.hrefLang,
-                                          lang: link.lang,
-                                          role: "menuitem",
-                                        }
-                                      : {
-                                          href: link.href,
-                                          hreflang: link.hrefLang,
-                                          lang: link.lang,
-                                          role: "menuitem",
-                                        },
-                                  )
+                        popover.portal(h.div)?.children(
+                          popover.positioner(h.div.class("z-50")).children(
+                            popover
+                              .popup(
+                                h.div
+                                  .attr("role", "menu")
                                   .class(
-                                    "hover:bg-accent focus-visible:bg-accent text-foreground flex items-center justify-between gap-3 rounded-[6px] px-2.5 py-1.5 text-sm outline-none",
-                                  )
-                                  .children(
-                                    link.label,
-                                    link.current === true
-                                      ? icon(h, Check, "text-brand size-3.5 shrink-0")
-                                      : null,
+                                    "bg-popover text-popover-foreground border-border surface-highlight shadow-overlay min-w-36 rounded-lg border p-1 outline-none",
                                   ),
+                              )
+                              .children(
+                                ...languages.links.map((link) =>
+                                  h.a
+                                    .key(link.lang)
+                                    .attrs(
+                                      link.current === true
+                                        ? {
+                                            "aria-current": "page",
+                                            href: link.href,
+                                            hreflang: link.hrefLang,
+                                            lang: link.lang,
+                                            role: "menuitem",
+                                          }
+                                        : {
+                                            href: link.href,
+                                            hreflang: link.hrefLang,
+                                            lang: link.lang,
+                                            role: "menuitem",
+                                          },
+                                    )
+                                    .class(
+                                      "hover:bg-accent focus-visible:bg-accent text-foreground flex items-center justify-between gap-3 rounded-[6px] px-2.5 py-1.5 text-sm outline-none",
+                                    )
+                                    .children(
+                                      link.label,
+                                      link.current === true
+                                        ? icon(h, Check, "text-brand size-3.5 shrink-0")
+                                        : null,
+                                    ),
+                                ),
                               ),
-                            ),
+                          ),
                         ) ?? null,
                       ),
                   }),
