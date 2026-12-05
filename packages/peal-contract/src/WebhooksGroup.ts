@@ -140,6 +140,11 @@ export const webhookEventTypes = [
     type: "analytics.synced",
     description: "Fresh metrics were synced for a tracked post or social account.",
   },
+  {
+    type: "lead.received",
+    description:
+      "A lead form submission arrived for a workspace ad account (IDs and timestamp only; fetch lead fields via the Ads API).",
+  },
 ] as const satisfies ReadonlyArray<{ readonly type: string; readonly description: string }>;
 
 export const WebhookEventTypeSchema = Schema.Struct({
