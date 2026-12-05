@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Removed a broken link from the package README. No functional changes to the
+  Peal or Peal Trigger nodes.
+
 ## 0.3.0
 
 This version follows Peal's current API, which renamed and reshaped several
