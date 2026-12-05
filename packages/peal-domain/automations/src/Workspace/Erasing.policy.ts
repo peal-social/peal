@@ -1,5 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { AdRule } from "../AdRule/AdRule.aggregate.ts";
+import { EraseAdRule } from "../AdRule/AdRule.commands.ts";
+import { AdRuleStore } from "../AdRule/AdRuleStore.ts";
 import { Automation } from "../Automation/Automation.aggregate.ts";
 import { AutomationIndex } from "../Automation/AutomationIndex.ts";
 import { EraseAutomation } from "../Automation/EraseAutomation.command.ts";
@@ -37,11 +40,13 @@ export const ErasingLive = Erasing.toLayer(
     const runs = yield* RunStore;
     const sequences = yield* SequenceStore;
     const workflows = yield* WorkflowStore;
+    const adRules = yield* AdRuleStore;
     const contacts = yield* Contacts;
     const automationAgg = yield* Automation;
     const sequenceAgg = yield* Sequence;
     const enrollmentAgg = yield* Enrollment;
     const workflowAgg = yield* Workflow;
+    const adRuleAgg = yield* AdRule;
     const controlsAgg = yield* Controls;
     return Effect.fn(function* ({ source }) {
       const workspaceId = source.id;
@@ -79,6 +84,14 @@ export const ErasingLive = Erasing.toLayer(
           })
           .pipe(Effect.ignore);
       }
+      const adRuleRows = yield* adRules.ofWorkspaceRules(workspaceId);
+      for (const rule of adRuleRows) {
+        yield* adRuleAgg
+          .send(EraseAdRule.make({ ruleId: rule.ruleId, workspaceId }), {
+            commandId: `erase:${workspaceId}:adrule:${rule.ruleId}`,
+          })
+          .pipe(Effect.ignore);
+      }
       yield* controlsAgg
         .send(EraseControls.make({ workspaceId }), {
           commandId: `erase:${workspaceId}:controls`,
@@ -88,6 +101,7 @@ export const ErasingLive = Erasing.toLayer(
       yield* runs.removeWorkspace(workspaceId);
       yield* sequences.removeWorkspace(workspaceId);
       yield* workflows.removeWorkspace(workspaceId);
+      yield* adRules.removeWorkspace(workspaceId);
       yield* contacts.removeWorkspace(workspaceId);
     });
   }),

@@ -279,6 +279,161 @@ export type AuditLogActor = {
     id: string;
 };
 
+export type AdRuleNotFoundEncoded = {
+    _tag: 'AdRuleNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    ruleId?: string;
+};
+
+export type AdRuleSummary = {
+    id: string;
+    name: string;
+    description: string | null;
+    adAccountId: string;
+    level: AdObjectLevel;
+    every: AdRuleScheduleInterval;
+    lookback: AdLookbackWindow;
+    filter: Array<AdRuleCondition>;
+    action: AdRuleAction;
+    cooldown: string | null;
+    maxChangesPerDay: number | null;
+    status: AdRuleStatus;
+    version: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+/**
+ * Lifecycle status of an automated ad rule.
+ */
+export type AdRuleStatus = 'draft' | 'active' | 'paused';
+
+export type AdRuleAction = {
+    type: AdRuleActionType;
+    mode?: 'percent' | 'flat';
+    delta?: number | 'Infinity' | '-Infinity' | 'NaN';
+    minBudget?: number | null;
+    maxBudget?: number | null;
+    channel?: 'slack' | 'email' | 'webhook';
+    target?: string;
+    message?: string;
+};
+
+export type AdRuleActionType = 'pause' | 'resume' | 'rebudget' | 'alert';
+
+export type AdRuleCondition = {
+    fact: string;
+    operator: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'not_in' | 'contains' | 'not_contains' | 'starts_with' | 'matches' | 'exists' | 'not_exists' | 'has_tag' | 'not_has_tag';
+    value?: string | number | 'Infinity' | '-Infinity' | 'NaN' | boolean | null | Array<string | number | 'Infinity' | '-Infinity' | 'NaN' | boolean>;
+};
+
+/**
+ * Lookback window over which ad metrics are aggregated.
+ */
+export type AdLookbackWindow = '1d' | '3d' | '7d' | '14d' | '30d';
+
+export type AdRuleScheduleInterval = '5m' | '15m' | '30m' | '1h' | '6h' | '12h' | '24h';
+
+/**
+ * Ad entity hierarchy level inspected by the rule.
+ */
+export type AdObjectLevel = 'campaign' | 'ad_set' | 'ad';
+
+export type InvalidAdRuleSpecEncoded = {
+    _tag: 'InvalidAdRuleSpec';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    violations?: Array<string>;
+};
+
+export type VersionConflictEncoded = {
+    _tag: 'VersionConflict';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    expected?: number;
+    actual?: number;
+};
+
+export type AdRuleSpecInput = {
+    name: string;
+    description?: string | null;
+    adAccountId: string;
+    level: AdObjectLevel;
+    every: AdRuleScheduleInterval;
+    lookback: AdLookbackWindow;
+    filter?: Array<AdRuleCondition>;
+    action: AdRuleAction;
+    cooldown?: string;
+    maxChangesPerDay?: number;
+};
+
+export type AdRuleActivityNotUndoableEncoded = {
+    _tag: 'AdRuleActivityNotUndoable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    activityId?: string;
+    reason?: string;
+};
+
+export type AdRuleActivityNotFoundEncoded = {
+    _tag: 'AdRuleActivityNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    activityId?: string;
+};
+
+export type AdRuleActivitySummary = {
+    id: string;
+    ruleId: string;
+    adAccountId: string;
+    objectId: string;
+    level: AdObjectLevel;
+    action: AdRuleActionType;
+    status: 'applied' | 'blocked' | 'failed' | 'undone';
+    previousState: AdStateSnapshot | null;
+    appliedState: AdStateSnapshot | null;
+    budgetRaiseAmount: number;
+    budgetRaisePercent: number | 'Infinity' | '-Infinity' | 'NaN';
+    reason: string | null;
+    executedAt: string;
+    undoneAt: string | null;
+};
+
+export type AdStateSnapshot = {
+    status: 'active' | 'paused';
+    budgetAmount: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+};
+
+export type AdRuleActivityPage = {
+    items: Array<AdRuleActivitySummary>;
+    nextCursor: string | null;
+};
+
+export type CreateAdRuleBody = {
+    name: string;
+    description?: string | null;
+    adAccountId: string;
+    level: AdObjectLevel;
+    every: AdRuleScheduleInterval;
+    lookback: AdLookbackWindow;
+    filter?: Array<AdRuleCondition>;
+    action: AdRuleAction;
+    cooldown?: string;
+    maxChangesPerDay?: number;
+    activate?: boolean;
+};
+
+export type AdRulePage = {
+    items: Array<AdRuleSummary>;
+    nextCursor: string | null;
+};
+
 export type WorkflowExecutionNotFoundEncoded = {
     _tag: 'WorkflowExecutionNotFound';
     code?: string;
@@ -448,15 +603,6 @@ export type InvalidWorkflowGraphEncoded = {
     violations?: Array<string>;
 };
 
-export type VersionConflictEncoded = {
-    _tag: 'VersionConflict';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    expected?: number;
-    actual?: number;
-};
-
 export type WorkflowSpecInput = {
     name: string;
     description?: string | null;
@@ -611,6 +757,35 @@ export type AutomationNotFoundEncoded = {
     message?: string;
     requestId?: string;
     automationId?: string;
+};
+
+export type BacktestReport = {
+    days: number;
+    adAccountId: string;
+    level: AdObjectLevel;
+    objectsEvaluated: number;
+    daysEvaluated: number;
+    matchedCount: number;
+    wouldActCount: number;
+    blockedCount: number;
+    estimatedSpendAffected: number | 'Infinity' | '-Infinity' | 'NaN';
+    events: Array<BacktestMatchEvent>;
+};
+
+export type BacktestMatchEvent = {
+    day: string;
+    objectId: string;
+    objectName: string;
+    action: string;
+    wouldApply: boolean;
+    blockedReason: string | null;
+    spend: number | 'Infinity' | '-Infinity' | 'NaN';
+    previousBudget: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    proposedBudget: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+};
+
+export type BacktestExistingBody = {
+    days?: number;
 };
 
 export type AutomationSimulationResult = {
@@ -889,6 +1064,39 @@ export type AutomationCatalog = {
         requiredFields: Array<string>;
         optionalFields: Array<string>;
     }>;
+};
+
+export type BacktestSpecBody = {
+    spec: AdRuleSpecInput;
+    days?: number;
+};
+
+export type AutomationControls = {
+    paused: boolean;
+    allowancePaused: boolean;
+    allowancePauseReason: string | null;
+    defaultDailyRaiseLimitPercent: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    adAccounts: {
+        [key: string]: AdAccountControl;
+    };
+};
+
+export type AdAccountControl = {
+    paused: boolean;
+    dailyRaiseLimitPercent: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    dailyRaiseLimitAmount: number | null;
+};
+
+export type UpdateAdAccountControlsBody = {
+    adAccountId: string;
+    paused?: boolean;
+    dailyRaiseLimitPercent?: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    dailyRaiseLimitAmount?: number | null;
+};
+
+export type UpdateControlsBody = {
+    paused?: boolean;
+    defaultDailyRaiseLimitPercent?: number | 'Infinity' | '-Infinity' | 'NaN' | null;
 };
 
 export type BroadcastNotCancellableEncoded = {
@@ -29644,6 +29852,210 @@ export type BroadcastsCancelResponses = {
 
 export type BroadcastsCancelResponse = BroadcastsCancelResponses[keyof BroadcastsCancelResponses];
 
+export type AutomationsControlsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/automations/controls';
+};
+
+export type AutomationsControlsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AutomationsControlsError = AutomationsControlsErrors[keyof AutomationsControlsErrors];
+
+export type AutomationsControlsResponses = {
+    /**
+     * AutomationControls
+     */
+    200: AutomationControls;
+};
+
+export type AutomationsControlsResponse = AutomationsControlsResponses[keyof AutomationsControlsResponses];
+
+export type AutomationsUpdateControlsData = {
+    body: UpdateControlsBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/automations/controls';
+};
+
+export type AutomationsUpdateControlsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AutomationsUpdateControlsError = AutomationsUpdateControlsErrors[keyof AutomationsUpdateControlsErrors];
+
+export type AutomationsUpdateControlsResponses = {
+    /**
+     * AutomationControls
+     */
+    200: AutomationControls;
+};
+
+export type AutomationsUpdateControlsResponse = AutomationsUpdateControlsResponses[keyof AutomationsUpdateControlsResponses];
+
+export type AutomationsUpdateAdAccountControlsData = {
+    body: UpdateAdAccountControlsBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/automations/controls/ad-accounts';
+};
+
+export type AutomationsUpdateAdAccountControlsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AutomationsUpdateAdAccountControlsError = AutomationsUpdateAdAccountControlsErrors[keyof AutomationsUpdateAdAccountControlsErrors];
+
+export type AutomationsUpdateAdAccountControlsResponses = {
+    /**
+     * AutomationControls
+     */
+    200: AutomationControls;
+};
+
+export type AutomationsUpdateAdAccountControlsResponse = AutomationsUpdateAdAccountControlsResponses[keyof AutomationsUpdateAdAccountControlsResponses];
+
+export type AutomationsBacktestSpecData = {
+    body: BacktestSpecBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/automations/backtest';
+};
+
+export type AutomationsBacktestSpecErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The automated ad rule configuration failed validation.
+     */
+    422: InvalidAdRuleSpecEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AutomationsBacktestSpecError = AutomationsBacktestSpecErrors[keyof AutomationsBacktestSpecErrors];
+
+export type AutomationsBacktestSpecResponses = {
+    /**
+     * BacktestReport
+     */
+    200: BacktestReport;
+};
+
+export type AutomationsBacktestSpecResponse = AutomationsBacktestSpecResponses[keyof AutomationsBacktestSpecResponses];
+
 export type AutomationsCatalogData = {
     body?: never;
     headers?: {
@@ -30501,6 +30913,63 @@ export type AutomationsPreviewResponses = {
 };
 
 export type AutomationsPreviewResponse = AutomationsPreviewResponses[keyof AutomationsPreviewResponses];
+
+export type AutomationsBacktestData = {
+    body: BacktestExistingBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        automationId: string;
+    };
+    query?: never;
+    url: '/api/v1/automations/{automationId}/backtest';
+};
+
+export type AutomationsBacktestErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
+     */
+    404: WorkspaceNotFoundEncoded | AutomationNotFoundEncoded;
+    /**
+     * The automated ad rule configuration failed validation.
+     */
+    422: InvalidAdRuleSpecEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AutomationsBacktestError = AutomationsBacktestErrors[keyof AutomationsBacktestErrors];
+
+export type AutomationsBacktestResponses = {
+    /**
+     * BacktestReport
+     */
+    200: BacktestReport;
+};
+
+export type AutomationsBacktestResponse = AutomationsBacktestResponses[keyof AutomationsBacktestResponses];
 
 export type SequencesListData = {
     body?: never;
@@ -31874,6 +32343,506 @@ export type WorkflowsListExecutionEventsResponses = {
 };
 
 export type WorkflowsListExecutionEventsResponse = WorkflowsListExecutionEventsResponses[keyof WorkflowsListExecutionEventsResponses];
+
+export type AdRulesListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        status?: AdRuleStatus;
+        adAccountId?: string;
+        level?: AdObjectLevel;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/rules';
+};
+
+export type AdRulesListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesListError = AdRulesListErrors[keyof AdRulesListErrors];
+
+export type AdRulesListResponses = {
+    /**
+     * AdRulePage
+     */
+    200: AdRulePage;
+};
+
+export type AdRulesListResponse = AdRulesListResponses[keyof AdRulesListResponses];
+
+export type AdRulesCreateData = {
+    body: CreateAdRuleBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/rules';
+};
+
+export type AdRulesCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The automated ad rule configuration failed validation.
+     */
+    422: InvalidAdRuleSpecEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesCreateError = AdRulesCreateErrors[keyof AdRulesCreateErrors];
+
+export type AdRulesCreateResponses = {
+    /**
+     * AdRuleSummary
+     */
+    201: AdRuleSummary;
+};
+
+export type AdRulesCreateResponse = AdRulesCreateResponses[keyof AdRulesCreateResponses];
+
+export type AdRulesListActivityData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        ruleId?: string;
+        adAccountId?: string;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/rules/activity';
+};
+
+export type AdRulesListActivityErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesListActivityError = AdRulesListActivityErrors[keyof AdRulesListActivityErrors];
+
+export type AdRulesListActivityResponses = {
+    /**
+     * AdRuleActivityPage
+     */
+    200: AdRuleActivityPage;
+};
+
+export type AdRulesListActivityResponse = AdRulesListActivityResponses[keyof AdRulesListActivityResponses];
+
+export type AdRulesUndoActivityData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        activityId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/rules/activity/{activityId}/undo';
+};
+
+export type AdRulesUndoActivityErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No ad rule activity entry of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdRuleActivityNotFoundEncoded;
+    /**
+     * This ad rule activity entry cannot be undone (already undone, alert-only, or blocked).
+     */
+    409: AdRuleActivityNotUndoableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesUndoActivityError = AdRulesUndoActivityErrors[keyof AdRulesUndoActivityErrors];
+
+export type AdRulesUndoActivityResponses = {
+    /**
+     * AdRuleActivitySummary
+     */
+    200: AdRuleActivitySummary;
+};
+
+export type AdRulesUndoActivityResponse = AdRulesUndoActivityResponses[keyof AdRulesUndoActivityResponses];
+
+export type AdRulesRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/rules/{ruleId}';
+};
+
+export type AdRulesRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdRuleNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesRemoveError = AdRulesRemoveErrors[keyof AdRulesRemoveErrors];
+
+export type AdRulesRemoveResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type AdRulesRemoveResponse = AdRulesRemoveResponses[keyof AdRulesRemoveResponses];
+
+export type AdRulesGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/rules/{ruleId}';
+};
+
+export type AdRulesGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdRuleNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesGetError = AdRulesGetErrors[keyof AdRulesGetErrors];
+
+export type AdRulesGetResponses = {
+    /**
+     * AdRuleSummary
+     */
+    200: AdRuleSummary;
+};
+
+export type AdRulesGetResponse = AdRulesGetResponses[keyof AdRulesGetResponses];
+
+export type AdRulesUpdateData = {
+    body: AdRuleSpecInput;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+        /**
+         * Optional optimistic concurrency version guard (e.g. `"2"`). Returns `412 VersionConflict` if stale.
+         */
+        'if-match'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/rules/{ruleId}';
+};
+
+export type AdRulesUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdRuleNotFoundEncoded;
+    /**
+     * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
+     */
+    412: VersionConflictEncoded;
+    /**
+     * The automated ad rule configuration failed validation.
+     */
+    422: InvalidAdRuleSpecEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesUpdateError = AdRulesUpdateErrors[keyof AdRulesUpdateErrors];
+
+export type AdRulesUpdateResponses = {
+    /**
+     * AdRuleSummary
+     */
+    200: AdRuleSummary;
+};
+
+export type AdRulesUpdateResponse = AdRulesUpdateResponses[keyof AdRulesUpdateResponses];
+
+export type AdRulesActivateData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/rules/{ruleId}/activate';
+};
+
+export type AdRulesActivateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdRuleNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesActivateError = AdRulesActivateErrors[keyof AdRulesActivateErrors];
+
+export type AdRulesActivateResponses = {
+    /**
+     * AdRuleSummary
+     */
+    200: AdRuleSummary;
+};
+
+export type AdRulesActivateResponse = AdRulesActivateResponses[keyof AdRulesActivateResponses];
+
+export type AdRulesPauseData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/rules/{ruleId}/pause';
+};
+
+export type AdRulesPauseErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdRuleNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AdRulesPauseError = AdRulesPauseErrors[keyof AdRulesPauseErrors];
+
+export type AdRulesPauseResponses = {
+    /**
+     * AdRuleSummary
+     */
+    200: AdRuleSummary;
+};
+
+export type AdRulesPauseResponse = AdRulesPauseResponses[keyof AdRulesPauseResponses];
 
 export type AuditLogsListData = {
     body?: never;

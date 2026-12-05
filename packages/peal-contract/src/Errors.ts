@@ -1714,3 +1714,41 @@ export class WorkflowExecutionNotFound extends Schema.TaggedError<WorkflowExecut
   },
   { httpApiStatus: 404, description: "No workflow execution with this id exists." },
 ) {}
+
+export class AdRuleNotFound extends Schema.TaggedError<AdRuleNotFound>()(
+  "AdRuleNotFound",
+  { ...errorEnvelope, ruleId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No automated ad rule of the workspace has this id." },
+) {}
+
+export class InvalidAdRuleSpec extends Schema.TaggedError<InvalidAdRuleSpec>()(
+  "InvalidAdRuleSpec",
+  {
+    ...errorEnvelope,
+    violations: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 422,
+    description: "The automated ad rule configuration failed validation.",
+  },
+) {}
+
+export class AdRuleActivityNotFound extends Schema.TaggedError<AdRuleActivityNotFound>()(
+  "AdRuleActivityNotFound",
+  { ...errorEnvelope, activityId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No ad rule activity entry of the workspace has this id." },
+) {}
+
+export class AdRuleActivityNotUndoable extends Schema.TaggedError<AdRuleActivityNotUndoable>()(
+  "AdRuleActivityNotUndoable",
+  {
+    ...errorEnvelope,
+    activityId: Schema.optionalKey(Schema.String),
+    reason: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "This ad rule activity entry cannot be undone (already undone, alert-only, or blocked).",
+  },
+) {}
