@@ -7,7 +7,7 @@ import { Thread } from "../Thread/Thread.aggregate.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { AnswerComment } from "./AnswerComment.command.ts";
 import { Answering } from "./Answering.decision.ts";
-import { Automation } from "./Automation.aggregate.ts";
+import { Automation, matchModeOf } from "./Automation.aggregate.ts";
 import { EndAutomation } from "./EndAutomation.command.ts";
 import { Ending } from "./Ending.decision.ts";
 import { matches } from "./Keywords.ts";
@@ -65,7 +65,11 @@ export const TriggeringLive = Triggering.toLayer(
           );
           continue;
         }
-        running.push({ automationId, keywords: automation.keywords });
+        running.push({
+          automationId,
+          keywords: automation.keywords,
+          matchMode: matchModeOf(automation),
+        });
       }
       if (running.length === 0) return;
       const facts = [...(yield* store.facts(event.received))].sort(
@@ -73,8 +77,8 @@ export const TriggeringLive = Triggering.toLayer(
       );
       for (const fact of facts) {
         if (fact.fromSocialAccount || !fact.shown || fact.threadId !== source.id) continue;
-        for (const { automationId, keywords } of running) {
-          if (!matches(keywords, fact.text)) continue;
+        for (const { automationId, keywords, matchMode } of running) {
+          if (!matches(keywords, fact.text, matchMode)) continue;
           yield* answering.send(
             AnswerComment.make({
               automationId,

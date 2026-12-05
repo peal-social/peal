@@ -89,6 +89,7 @@ import { ReplyTooLong } from "./ReplyTooLong.rejection.ts";
 import { ReplyWritten } from "./ReplyWritten.event.ts";
 import { PrivateReplyAttempted, StartPrivateReply } from "./StartPrivateReply.command.ts";
 import { ReplyAttempted, StartReply } from "./StartReply.command.ts";
+import { WriteAutomatedPublicReply } from "./WriteAutomatedPublicReply.command.ts";
 
 const ActionStatus = Schema.Union([
   Schema.TaggedStruct("Pending", {}),
@@ -365,6 +366,10 @@ const withPrivateStatus = (s: CommentState, replyId: ReplyId, status: ReplyStatu
 export const privateReplyOf = (s: CommentState, replyId: ReplyId): Reply | undefined =>
   s._tag === "Known" ? s.privateReplies.find((reply) => reply.replyId === replyId) : undefined;
 
+/** Whether the comment already has a private reply sent, pending, or unconfirmed. */
+export const privateAnswered = (s: CommentState): boolean =>
+  s._tag === "Known" && s.privateReplies.some((reply) => reply.status._tag !== "Failed");
+
 const privatePending = (s: CommentState, replyId: ReplyId) => {
   const reply = privateReplyOf(s, replyId);
   return reply !== undefined && reply.status._tag === "Pending" ? reply.status : undefined;
@@ -381,7 +386,8 @@ export const privateFold = {
       replyId: e.replyId,
       text: e.text,
       authorId: e.authorId,
-      automationId: null,
+      automationId: e.automationId ?? null,
+      ...(e.followUpReplyText === undefined ? {} : { followUpReplyText: e.followUpReplyText }),
       writtenAt: at,
       status: { _tag: "Pending", attemptedAt: null },
     };
@@ -474,6 +480,7 @@ export class Comment extends Domain.Aggregate(
       EndPrivateReply,
       HandOverPrivateReply,
       ConfirmPrivateReply,
+      WriteAutomatedPublicReply,
       ModerateComment,
       EndModeration,
       ReactToComment,
@@ -632,6 +639,30 @@ export class Comment extends Domain.Aggregate(
           }),
         ];
       }),
+      WriteAutomatedPublicReply: (s, cmd) => {
+        if (s._tag !== "Known") return [];
+        const priv = privateReplyOf(s, cmd.sourcePrivateReplyId);
+        if (
+          priv === undefined ||
+          priv.status._tag !== "Sent" ||
+          priv.automationId !== cmd.automationId ||
+          priv.followUpReplyText === undefined
+        ) {
+          return [];
+        }
+        if (answered(s) || blocking(s) !== undefined) return [];
+        return [
+          ReplyWritten.make({
+            replyId: replyIdOf(cmd.commentId, s.replies.length + 1),
+            workspaceId: s.workspaceId,
+            socialAccountId: s.socialAccountId,
+            threadId: s.threadId,
+            text: priv.followUpReplyText,
+            authorId: priv.authorId,
+            automationId: cmd.automationId,
+          }),
+        ];
+      },
       ModerateComment: Effect.fn(function* (s, cmd) {
         const facts = yield* Facts;
         yield* memberActing(replyInInbox);

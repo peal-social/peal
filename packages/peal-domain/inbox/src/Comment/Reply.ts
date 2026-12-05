@@ -118,6 +118,8 @@ export const Reply = Schema.Struct({
   /** The member who wrote it, or who started the automation; null for an API key's. */
   authorId: Schema.NullOr(UserId),
   automationId: Schema.NullOr(AutomationId),
+  /** Optional follow-up public comment reply template queued once an `after_dm` private reply succeeds. */
+  followUpReplyText: Schema.optionalKey(Schema.String),
   writtenAt: Schema.DateTimeUtc,
   status: ReplyStatus,
 });

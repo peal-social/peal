@@ -2120,8 +2120,8 @@ SUBCOMMANDS
   confirm-post-comment Settles a top-level post comment whose outcome Peal could not confirm. Needs inbox:reply.
   archive-comment     Sets a comment aside: it needs no answer. Needs inbox:reply.
   open-comment        Brings an archived comment back among those that wait. Needs inbox:reply.
-  start-automation    Starts an automation: comments written from now on, under one post or every post of one social account, that hold one of its keywords as a word, are answered with its reply, in public, once each and once a person, at most 25 a day. Not on Bluesky, X, LinkedIn or YouTube, whose rules forbid it. Needs inbox:reply.
-  change-automation   Changes an automation's keywords or reply. Needs inbox:reply.
+  start-automation    Starts an automation: comments written from now on, under one post or every post of one social account, that match its keywords (or all comments when empty), are answered via DM (Instagram/Facebook), public reply variations, or both, once per comment and within daily safety caps. Needs inbox:reply.
+  change-automation   Changes an automation's keywords, match mode, DM or comment reply actions, publicReplyPolicy, or repeat policy. Needs inbox:reply.
   pause-automation    Pauses an automation until it is resumed. Needs inbox:reply.
   resume-automation   Resumes a paused automation: it answers the comments written from now on. Needs inbox:reply.
   stop-automation     Stops an automation for good. Needs inbox:reply.
@@ -2149,7 +2149,7 @@ SUBCOMMANDS
   matches             Lists an automation's latest matches, newest first: the comments it answered, with the reply, and those it left, with why. Needs inbox:read.
   conversations       Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Filters by social account, or reads the one a conversation's id names. Needs messages:read.
   messages            Lists one conversation's messages, latest first: who sent each, its text, when, and how many files it carried. Needs messages:read.
-  automations         Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and reply, whether it is paused and today's replies. Needs inbox:read.
+  automations         Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and actions, whether it is paused and today's replies. Needs inbox:read.
   reviews             Lists the reviews of the workspace's business locations from the last 29 days, latest first: who wrote each, the stars, the text, the location's reply, Peal's replies, and whether it waits. Filters by location, or reads one review. Needs inbox:read.
   abilities           Says what the inbox can do for one social account now: answer its comments, hide or delete them, answer an author in private, its direct messages and automations, each available, needing a reconnect, or unsupported. Needs inbox:read.
 
@@ -2283,20 +2283,25 @@ GLOBAL FLAGS
 
 $ peal inbox start-automation --help
 DESCRIPTION
-  Starts an automation: comments written from now on, under one post or every post of one social account, that hold one of its keywords as a word, are answered with its reply, in public, once each and once a person, at most 25 a day. Not on Bluesky, X, LinkedIn or YouTube, whose rules forbid it. Needs inbox:reply.
+  Starts an automation: comments written from now on, under one post or every post of one social account, that match its keywords (or all comments when empty), are answered via DM (Instagram/Facebook), public reply variations, or both, once per comment and within daily safety caps. Needs inbox:reply.
 
 USAGE
   peal inbox start-automation [flags]
 
 FLAGS
-  --json json               The flags as one JSON object. Flags given as well override its fields.
-  --command-id string       
-  --automation-id string    Required.
-  --workspace-id string     Required.
-  --scope json              A JSON value. Required.
-  --keywords json           A JSON value. Required.
-  --reply string            Required.
-  --consistency choice      (choices: strong, eventual)
+  --json json                     The flags as one JSON object. Flags given as well override its fields.
+  --command-id string             
+  --automation-id string          Required.
+  --workspace-id string           Required.
+  --scope json                    A JSON value. Required.
+  --keywords json                 A JSON value. Required.
+  --reply string                  
+  --dm json                       A JSON value.
+  --comment-reply json            A JSON value.
+  --public-reply-policy choice    (choices: after_dm, always, never)
+  --match-mode choice             (choices: contains, word, exact)
+  --repeat-policy json            A JSON value.
+  --consistency choice            (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -2307,18 +2312,23 @@ GLOBAL FLAGS
 
 $ peal inbox change-automation --help
 DESCRIPTION
-  Changes an automation's keywords or reply. Needs inbox:reply.
+  Changes an automation's keywords, match mode, DM or comment reply actions, publicReplyPolicy, or repeat policy. Needs inbox:reply.
 
 USAGE
   peal inbox change-automation [flags]
 
 FLAGS
-  --json json               The flags as one JSON object. Flags given as well override its fields.
-  --command-id string       
-  --automation-id string    Required.
-  --keywords json           A JSON value.
-  --reply string            
-  --consistency choice      (choices: strong, eventual)
+  --json json                     The flags as one JSON object. Flags given as well override its fields.
+  --command-id string             
+  --automation-id string          Required.
+  --keywords json                 A JSON value.
+  --reply string                  
+  --dm json                       A JSON value.
+  --comment-reply json            A JSON value.
+  --public-reply-policy choice    (choices: after_dm, always, never)
+  --match-mode choice             (choices: contains, word, exact)
+  --repeat-policy json            A JSON value.
+  --consistency choice            (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -3000,7 +3010,7 @@ GLOBAL FLAGS
 
 $ peal inbox automations --help
 DESCRIPTION
-  Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and reply, whether it is paused and today's replies. Needs inbox:read.
+  Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and actions, whether it is paused and today's replies. Needs inbox:read.
 
 USAGE
   peal inbox automations [flags]

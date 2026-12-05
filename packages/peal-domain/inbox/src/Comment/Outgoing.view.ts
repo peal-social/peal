@@ -22,6 +22,7 @@ export class Outgoing extends Domain.View(
           replyId: ReplyId,
           text: Schema.String,
           pending: Schema.Boolean,
+          automated: Schema.optionalKey(Schema.Boolean),
           attachmentUrl: Schema.optionalKey(Schema.String),
         }),
       ),
@@ -36,6 +37,7 @@ export class Outgoing extends Domain.View(
             replyId: e.replyId,
             text: e.text,
             pending: true,
+            ...(e.automationId !== null ? { automated: true } : {}),
             ...(e.attachmentUrl === undefined ? {} : { attachmentUrl: e.attachmentUrl }),
           },
         ],
@@ -55,7 +57,15 @@ export class Outgoing extends Domain.View(
       // A private reply's text and standing, beside the public ones: their ids differ (`#private-<n>`).
       PrivateReplyWritten: (v, e) => ({
         socialAccountId: e.socialAccountId,
-        replies: [...v.replies, { replyId: e.replyId, text: e.text, pending: true }],
+        replies: [
+          ...v.replies,
+          {
+            replyId: e.replyId,
+            text: e.text,
+            pending: true,
+            ...(e.automationId !== undefined && e.automationId !== null ? { automated: true } : {}),
+          },
+        ],
       }),
       PrivateReplySent: (v, e) => ({
         ...v,

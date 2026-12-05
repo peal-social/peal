@@ -46,7 +46,8 @@ export class PrivateReplies extends Domain.View(
           replyId: e.replyId,
           text: e.text,
           authorId: e.authorId,
-          automationId: null,
+          automationId: e.automationId ?? null,
+          ...(e.followUpReplyText === undefined ? {} : { followUpReplyText: e.followUpReplyText }),
           writtenAt: at,
           status: { _tag: "Pending", attemptedAt: null },
         };

@@ -28,7 +28,7 @@ export class Details extends Domain.View(
       AutomationPaused: (s) => fold.AutomationPaused(s),
       AutomationResumed: (s, e) => fold.AutomationResumed(s, e),
       AutomationEnded: (s, e, { at }) => fold.AutomationEnded(s, e, at),
-      AutomationTriggered: (s, e) => fold.AutomationTriggered(s, e),
+      AutomationTriggered: (s, e, { at }) => fold.AutomationTriggered(s, e, at),
       AutomationSkipped: (s, e) => fold.AutomationSkipped(s, e),
     },
   },

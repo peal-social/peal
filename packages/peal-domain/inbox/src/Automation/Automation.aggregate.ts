@@ -5,16 +5,23 @@ import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
-import { checkText } from "../Comment/Comment.aggregate.ts";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { replyInInbox } from "../Permissions.ts";
+import { Platform } from "../Platform.ts";
+import {
+  CommentReplyAction,
+  DmAction,
+  PublicReplyPolicy,
+  RepeatPolicy,
+  resolveAndValidateActions,
+} from "./Actions.ts";
 import { AutomationSkipped, AutomationTriggered } from "./AnswerComment.command.ts";
 import { AutomationId } from "./Automation.id.ts";
 import { AutomationEnded, EndReason } from "./AutomationEnded.event.ts";
 import { AutomationNotFound } from "./AutomationNotFound.rejection.ts";
 import { AutomationOver } from "./AutomationOver.rejection.ts";
 import { AutomationChanged, ChangeAutomation } from "./ChangeAutomation.command.ts";
-import { keywordProblemOf, keywordsOf } from "./Keywords.ts";
+import { keywordProblemOf, keywordsOf, MatchMode } from "./Keywords.ts";
 import { AutomationPaused, PauseAutomation } from "./PauseAutomation.command.ts";
 import { AutomationResumed, ResumeAutomation } from "./ResumeAutomation.command.ts";
 import { AutomationStarted, InvalidKeywords } from "./StartAutomation.command.ts";
@@ -27,6 +34,12 @@ export const AutomationState = Schema.Union([
     scope: Scope,
     keywords: Schema.Array(Schema.String),
     reply: Schema.String,
+    dm: Schema.NullOr(DmAction).pipe(Schema.optionalKey),
+    commentReply: Schema.NullOr(CommentReplyAction).pipe(Schema.optionalKey),
+    publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
+    matchMode: Schema.optionalKey(MatchMode),
+    repeatPolicy: Schema.optionalKey(RepeatPolicy),
+    platform: Schema.NullOr(Platform).pipe(Schema.optionalKey),
     startedBy: Schema.NullOr(UserId),
     paused: Schema.Boolean,
     /** The comments it answers are those written from then: when it started, or was last resumed. */
@@ -36,6 +49,8 @@ export const AutomationState = Schema.Union([
     repliesToday: Schema.Int,
     /** The digests of the people it answered: once a person. */
     people: Schema.Array(Schema.String),
+    /** When each author digest was last answered, for cooldown repeat policies. */
+    lastAnsweredAt: Schema.optionalKey(Schema.Record(Schema.String, Schema.DateTimeUtc)),
     /** The comments it looked at and answered or left: once a comment. */
     comments: Schema.Array(CommentId),
   }),
@@ -51,6 +66,24 @@ export type Live = Extract<AutomationState, { readonly _tag: "Live" }>;
 /** Replies the automation wrote on `day`. */
 export const repliesOn = (s: Live, day: string): number => (s.day === day ? s.repliesToday : 0);
 
+/** Effective DM action of a live automation. */
+export const dmOf = (s: Live): DmAction | null => s.dm ?? null;
+
+/** Effective public comment reply variations of a live automation. */
+export const commentReplyOf = (s: Live): CommentReplyAction | null =>
+  s.commentReply !== undefined ? s.commentReply : s.reply !== "" ? { variations: [s.reply] } : null;
+
+/** Effective public reply policy of a live automation. */
+export const publicReplyPolicyOf = (s: Live): PublicReplyPolicy =>
+  s.publicReplyPolicy ??
+  (dmOf(s) !== null ? (commentReplyOf(s) !== null ? "after_dm" : "never") : "always");
+
+/** Effective keyword match mode of a live automation. */
+export const matchModeOf = (s: Live): MatchMode => s.matchMode ?? "word";
+
+/** Effective repeat policy of a live automation. */
+export const repeatPolicyOf = (s: Live): RepeatPolicy => s.repeatPolicy ?? { _tag: "Once" };
+
 /** How each event changes an automation, shared by the aggregate and its view. */
 export const fold = {
   AutomationStarted: (
@@ -63,6 +96,12 @@ export const fold = {
     scope: e.scope,
     keywords: e.keywords,
     reply: e.reply,
+    ...(e.dm === undefined ? {} : { dm: e.dm }),
+    ...(e.commentReply === undefined ? {} : { commentReply: e.commentReply }),
+    ...(e.publicReplyPolicy === undefined ? {} : { publicReplyPolicy: e.publicReplyPolicy }),
+    ...(e.matchMode === undefined ? {} : { matchMode: e.matchMode }),
+    ...(e.repeatPolicy === undefined ? {} : { repeatPolicy: e.repeatPolicy }),
+    ...(e.platform === undefined ? {} : { platform: e.platform }),
     startedBy: e.startedBy,
     paused: false,
     answersFrom: at,
@@ -72,7 +111,18 @@ export const fold = {
     comments: [],
   }),
   AutomationChanged: (s: AutomationState, e: AutomationChanged): AutomationState =>
-    s._tag === "Live" ? { ...s, keywords: e.keywords, reply: e.reply } : s,
+    s._tag === "Live"
+      ? {
+          ...s,
+          keywords: e.keywords,
+          reply: e.reply,
+          ...(e.dm === undefined ? {} : { dm: e.dm }),
+          ...(e.commentReply === undefined ? {} : { commentReply: e.commentReply }),
+          ...(e.publicReplyPolicy === undefined ? {} : { publicReplyPolicy: e.publicReplyPolicy }),
+          ...(e.matchMode === undefined ? {} : { matchMode: e.matchMode }),
+          ...(e.repeatPolicy === undefined ? {} : { repeatPolicy: e.repeatPolicy }),
+        }
+      : s,
   AutomationPaused: (s: AutomationState): AutomationState =>
     s._tag === "Live" ? { ...s, paused: true } : s,
   AutomationResumed: (s: AutomationState, e: AutomationResumed): AutomationState =>
@@ -81,13 +131,23 @@ export const fold = {
     s._tag === "Live"
       ? { _tag: "Ended", workspaceId: s.workspaceId, reason: e.reason, endedAt: at }
       : s,
-  AutomationTriggered: (s: AutomationState, e: AutomationTriggered): AutomationState =>
+  AutomationTriggered: (
+    s: AutomationState,
+    e: AutomationTriggered,
+    at?: DateTime.Utc,
+  ): AutomationState =>
     s._tag === "Live"
       ? {
           ...s,
           day: e.day,
           repliesToday: e.repliesToday,
-          people: e.authorKey === null ? s.people : [...s.people, e.authorKey],
+          people:
+            e.authorKey === null || s.people.includes(e.authorKey)
+              ? s.people
+              : [...s.people, e.authorKey],
+          ...(e.authorKey !== null && at !== undefined
+            ? { lastAnsweredAt: { ...s.lastAnsweredAt, [e.authorKey]: at } }
+            : {}),
           comments: [...s.comments, e.commentId],
         }
       : s,
@@ -106,10 +166,11 @@ const own = Effect.fn(function* (s: AutomationState, automationId: AutomationId)
 });
 
 /**
- * A rule that answers comments by itself: its keywords, its reply, where
- * it answers, and what it did today. Started, stopped and ended by
- * decisions with its workspace (`Starting`, `Stopping`, `Ending`), and it
- * answers through `Answering`, with the comment and the social account.
+ * A rule that answers comments by itself: its keywords, its actions (DM and/or
+ * public reply variations), where it answers, and what it did today. Started,
+ * stopped and ended by decisions with its workspace (`Starting`, `Stopping`,
+ * `Ending`), and it answers through `Answering`, with the comment and the
+ * social account.
  */
 export class Automation extends Domain.Aggregate(
   "Automation",
@@ -124,13 +185,86 @@ export class Automation extends Domain.Aggregate(
       ChangeAutomation: Effect.fn(function* (s, cmd) {
         const live = yield* own(s, cmd.automationId);
         const keywords = cmd.keywords === undefined ? live.keywords : keywordsOf(cmd.keywords);
-        const problem = keywordProblemOf(keywords);
+        const problem = keywordProblemOf(keywords, {
+          allowEmpty: true,
+          rawCount: cmd.keywords?.length ?? keywords.length,
+        });
         if (problem !== undefined) return yield* InvalidKeywords.make({ problem });
-        const reply = cmd.reply ?? live.reply;
-        const refused = checkText(reply, null);
-        if (refused !== undefined) return yield* refused;
-        if (reply === live.reply && keywords.join("\n") === live.keywords.join("\n")) return [];
-        return [AutomationChanged.make({ keywords, reply })];
+
+        const currentDm = dmOf(live);
+        const currentCommentReply = commentReplyOf(live);
+        const currentPolicy = publicReplyPolicyOf(live);
+        const currentMatchMode = matchModeOf(live);
+        const currentRepeat = repeatPolicyOf(live);
+
+        const nextDm = cmd.dm === undefined ? currentDm : cmd.dm;
+        const nextCommentReply =
+          cmd.commentReply !== undefined
+            ? cmd.commentReply
+            : cmd.reply !== undefined
+              ? { variations: [cmd.reply] }
+              : currentCommentReply;
+        const nextPolicy =
+          cmd.publicReplyPolicy !== undefined
+            ? cmd.publicReplyPolicy
+            : cmd.dm !== undefined || cmd.commentReply !== undefined || cmd.reply !== undefined
+              ? nextDm !== null
+                ? nextCommentReply !== null
+                  ? currentPolicy === "always"
+                    ? "always"
+                    : "after_dm"
+                  : "never"
+                : "always"
+              : currentPolicy;
+        const nextMatchMode = cmd.matchMode ?? currentMatchMode;
+        const nextRepeat = cmd.repeatPolicy ?? currentRepeat;
+
+        const validated = resolveAndValidateActions({
+          dm: nextDm,
+          commentReply: nextCommentReply,
+          publicReplyPolicy: nextPolicy,
+          platform: live.platform ?? null,
+        });
+        if (!validated.ok) return yield* validated.error;
+        const actions = validated.value;
+
+        const unchanged =
+          actions.reply === live.reply &&
+          keywords.join("\n") === live.keywords.join("\n") &&
+          JSON.stringify(actions.dm) === JSON.stringify(currentDm) &&
+          JSON.stringify(actions.commentReply) === JSON.stringify(currentCommentReply) &&
+          actions.publicReplyPolicy === currentPolicy &&
+          nextMatchMode === currentMatchMode &&
+          JSON.stringify(nextRepeat) === JSON.stringify(currentRepeat);
+        if (unchanged) return [];
+
+        const hasExtended =
+          cmd.dm !== undefined ||
+          cmd.commentReply !== undefined ||
+          cmd.publicReplyPolicy !== undefined ||
+          cmd.matchMode !== undefined ||
+          cmd.repeatPolicy !== undefined ||
+          live.dm !== undefined ||
+          live.commentReply !== undefined ||
+          live.publicReplyPolicy !== undefined ||
+          live.matchMode !== undefined ||
+          live.repeatPolicy !== undefined;
+
+        return [
+          AutomationChanged.make({
+            keywords,
+            reply: actions.reply,
+            ...(hasExtended
+              ? {
+                  dm: actions.dm,
+                  commentReply: actions.commentReply,
+                  publicReplyPolicy: actions.publicReplyPolicy,
+                  matchMode: nextMatchMode,
+                  repeatPolicy: nextRepeat,
+                }
+              : {}),
+          }),
+        ];
       }),
       PauseAutomation: Effect.fn(function* (s, cmd) {
         const live = yield* own(s, cmd.automationId);
@@ -147,12 +281,12 @@ export class Automation extends Domain.Aggregate(
       AutomationPaused: (s) => fold.AutomationPaused(s),
       AutomationResumed: (s, e) => fold.AutomationResumed(s, e),
       AutomationEnded: (s, e, { at }) => fold.AutomationEnded(s, e, at),
-      AutomationTriggered: (s, e) => fold.AutomationTriggered(s, e),
+      AutomationTriggered: (s, e, { at }) => fold.AutomationTriggered(s, e, at),
       AutomationSkipped: (s, e) => fold.AutomationSkipped(s, e),
     },
   },
   {
     description:
-      "A rule that answers comments by itself: its keywords, its reply, where it answers, and today's replies.",
+      "A rule that answers comments by itself: its keywords, its DM and reply actions, where it answers, and today's replies.",
   },
 ) {}

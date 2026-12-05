@@ -5,19 +5,22 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { ReplyId } from "../Comment/Reply.id.ts";
+import { PrivateReplyWritten } from "../Comment/ReplyPrivately.command.ts";
 import { ReplyWritten } from "../Comment/ReplyWritten.event.ts";
 import { SocialAccountReplied } from "../SocialAccount/SocialAccountReplied.event.ts";
 import { ThreadId } from "../Thread/Thread.id.ts";
 import { AutomationId } from "./Automation.id.ts";
 
 /**
- * An automation answered a comment: the reply is written (on the comment),
- * counted against its day and against the social account's. `authorKey` is the
- * store's digest of who wrote the comment, never who they are.
+ * An automation answered a comment: the DM and/or public reply is written (on
+ * the comment), counted against its day and against the social account's.
+ * `authorKey` is the store's digest of who wrote the comment, never who they are.
  */
 export class AutomationTriggered extends Domain.Event("AutomationTriggered", {
   commentId: CommentId,
   replyId: ReplyId,
+  dmReplyId: Schema.optionalKey(ReplyId),
+  publicReplyId: Schema.optionalKey(ReplyId),
   authorKey: Schema.NullOr(Schema.String),
   day: Schema.String,
   repliesToday: Schema.Int,
@@ -26,12 +29,16 @@ export class AutomationTriggered extends Domain.Event("AutomationTriggered", {
 /**
  * Why an automation left a comment that matched unanswered: someone
  * answered it first (`answered`), it answered that person already
- * (`samePerson`), or its day (`dailyLimit`) or the social account's
- * (`socialAccountLimit`) was full. Persisted: add, never rename.
+ * (`samePerson`), the commenter is still inside a cooldown window
+ * (`cooldown`), the platform's private-reply window closed (`windowClosed`),
+ * or its day (`dailyLimit`) or the social account's (`socialAccountLimit`)
+ * was full. Persisted: add, never rename.
  */
 export const SkipReason = Schema.Literals([
   "answered",
   "samePerson",
+  "cooldown",
+  "windowClosed",
   "dailyLimit",
   "socialAccountLimit",
 ]);
@@ -43,9 +50,9 @@ export class AutomationSkipped extends Domain.Event("AutomationSkipped", {
 }) {}
 
 /**
- * Answer a comment that holds one of an automation's keywords, as one
+ * Answer a comment that matched an automation's keywords, as one
  * decision across the automation (its day, the people it answered), the
- * comment (one reply on its way at a time) and the social account (its day): all
+ * comment (one answer at a time) and the social account (its day): all
  * commit, or none, so overlapping runs never pass a cap. Sent by
  * `Triggering`, which matched the keywords against the comment's text in
  * the store, with the command id `automation:<automationId>:<commentId>`.
@@ -65,7 +72,13 @@ export class AnswerComment extends Domain.Command(
       writtenAt: Schema.DateTimeUtc,
       authorKey: Schema.NullOr(Schema.String),
     },
-    events: [ReplyWritten, AutomationTriggered, AutomationSkipped, SocialAccountReplied],
+    events: [
+      ReplyWritten,
+      PrivateReplyWritten,
+      AutomationTriggered,
+      AutomationSkipped,
+      SocialAccountReplied,
+    ],
   },
   { description: "Answers a comment that matched an automation, within its limits." },
 ) {}

@@ -34317,6 +34317,9 @@
                           }
                         ]
                       },
+                      "followUpReplyText": {
+                        "type": "string"
+                      },
                       "writtenAt": {
                         "type": "string"
                       },
@@ -34502,6 +34505,9 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "followUpReplyText": {
+                        "type": "string"
                       },
                       "writtenAt": {
                         "type": "string"
@@ -35355,6 +35361,9 @@
                           }
                         ]
                       },
+                      "followUpReplyText": {
+                        "type": "string"
+                      },
                       "writtenAt": {
                         "type": "string"
                       },
@@ -36029,6 +36038,145 @@
                 "reply": {
                   "type": "string"
                 },
+                "dm": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "commentReply": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "variations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "variations"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "publicReplyPolicy": {
+                  "type": "string",
+                  "enum": [
+                    "after_dm",
+                    "always",
+                    "never"
+                  ]
+                },
+                "matchMode": {
+                  "type": "string",
+                  "enum": [
+                    "contains",
+                    "word",
+                    "exact"
+                  ]
+                },
+                "repeatPolicy": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "_tag": {
+                          "type": "string",
+                          "enum": [
+                            "Once"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "_tag"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "_tag": {
+                          "type": "string",
+                          "enum": [
+                            "Cooldown"
+                          ]
+                        },
+                        "hours": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 8760
+                        }
+                      },
+                      "required": [
+                        "_tag",
+                        "hours"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "_tag": {
+                          "type": "string",
+                          "enum": [
+                            "Always"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "_tag"
+                      ],
+                      "additionalProperties": true
+                    }
+                  ]
+                },
+                "platform": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "linkedin",
+                        "bluesky",
+                        "mastodon",
+                        "threads",
+                        "instagram",
+                        "facebook",
+                        "tiktok",
+                        "youtube",
+                        "pinterest",
+                        "googleBusiness",
+                        "discord",
+                        "telegram",
+                        "slack",
+                        "snapchat"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "startedBy": {
                   "anyOf": [
                     {
@@ -36063,6 +36211,12 @@
                 "people": {
                   "type": "array",
                   "items": {
+                    "type": "string"
+                  }
+                },
+                "lastAnsweredAt": {
+                  "type": "object",
+                  "additionalProperties": {
                     "type": "string"
                   }
                 },
@@ -37219,7 +37373,7 @@
   },
   {
     "name": "inbox_Automations_ask",
-    "description": "Ask the Automations query. Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and reply, whether it is paused and today's replies. Needs inbox:read.",
+    "description": "Ask the Automations query. Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and actions, whether it is paused and today's replies. Needs inbox:read.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -37387,6 +37541,118 @@
               },
               "reply": {
                 "type": "string"
+              },
+              "dm": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "message"
+                    ],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "commentReply": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "variations": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "variations"
+                    ],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "publicReplyPolicy": {
+                "type": "string",
+                "enum": [
+                  "after_dm",
+                  "always",
+                  "never"
+                ]
+              },
+              "matchMode": {
+                "type": "string",
+                "enum": [
+                  "contains",
+                  "word",
+                  "exact"
+                ]
+              },
+              "repeatPolicy": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "_tag": {
+                        "type": "string",
+                        "enum": [
+                          "Once"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "_tag"
+                    ],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "_tag": {
+                        "type": "string",
+                        "enum": [
+                          "Cooldown"
+                        ]
+                      },
+                      "hours": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 8760
+                      }
+                    },
+                    "required": [
+                      "_tag",
+                      "hours"
+                    ],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "_tag": {
+                        "type": "string",
+                        "enum": [
+                          "Always"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "_tag"
+                    ],
+                    "additionalProperties": true
+                  }
+                ]
               },
               "paused": {
                 "type": "boolean"
@@ -37662,6 +37928,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "followUpReplyText": {
+                      "type": "string"
                     },
                     "writtenAt": {
                       "type": "string"

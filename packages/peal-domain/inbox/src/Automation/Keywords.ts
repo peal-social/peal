@@ -43,22 +43,56 @@ const holds = (text: string, keyword: string): boolean => {
   return false;
 };
 
-/** Whether a comment's text holds one of the keywords (as `keywordsOf` keeps them) as a word. */
-export const matches = (keywords: ReadonlyArray<string>, text: string): boolean => {
+/**
+ * How keywords are matched against a comment's text:
+ * - `word`: whole word/phrase boundaries (default)
+ * - `contains`: case- and accent-folded substring anywhere in the comment
+ * - `exact`: entire trimmed comment (collapsed whitespace) equals the keyword
+ */
+export const MatchMode = Schema.Literals(["contains", "word", "exact"]);
+export type MatchMode = typeof MatchMode.Type;
+
+/**
+ * Whether a comment's text matches `keywords` under `mode`.
+ * An empty keyword list is a catch-all trigger matching any comment.
+ */
+export const matches = (
+  keywords: ReadonlyArray<string>,
+  text: string,
+  mode: MatchMode = "word",
+): boolean => {
+  if (keywords.length === 0) return true;
   const read = folded(text);
-  return keywords.some((keyword) => holds(read, keyword));
+  switch (mode) {
+    case "word":
+      return keywords.some((keyword) => holds(read, keyword));
+    case "contains":
+      return keywords.some((keyword) => read.includes(keyword));
+    case "exact": {
+      const normalized = read.trim().replaceAll(/\s+/gu, " ");
+      return keywords.some((keyword) => normalized === keyword);
+    }
+  }
 };
 
 /** Why keywords cannot be kept: none, too many, or one too long. */
 export const KeywordProblem = Schema.Literals(["none", "tooMany", "tooLong"]);
 export type KeywordProblem = typeof KeywordProblem.Type;
 
-/** What is wrong with the keywords an automation is given, if anything. */
-export const keywordProblemOf = (kept: ReadonlyArray<string>): KeywordProblem | undefined =>
-  kept.length === 0
-    ? "none"
-    : kept.length > maxKeywords
-      ? "tooMany"
-      : kept.some((keyword) => keyword.length > maxKeywordLength)
-        ? "tooLong"
-        : undefined;
+/**
+ * What is wrong with the keywords an automation is given, if anything.
+ * When `allowEmpty` is true, an intentionally empty input array (`rawCount === 0`)
+ * is accepted as a catch-all trigger, while an array of only blank strings
+ * (`rawCount > 0` and `kept.length === 0`) still fails with `"none"`.
+ */
+export const keywordProblemOf = (
+  kept: ReadonlyArray<string>,
+  options?: { readonly allowEmpty?: boolean; readonly rawCount?: number },
+): KeywordProblem | undefined => {
+  const emptyAllowed =
+    options?.allowEmpty === true && (options.rawCount === undefined || options.rawCount === 0);
+  if (kept.length === 0 && !emptyAllowed) return "none";
+  if (kept.length > maxKeywords) return "tooMany";
+  if (kept.some((keyword) => keyword.length > maxKeywordLength)) return "tooLong";
+  return undefined;
+};

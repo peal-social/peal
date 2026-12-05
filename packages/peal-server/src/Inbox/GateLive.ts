@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { renderTemplate } from "peal-domain-inbox/Automation/Template";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
@@ -192,11 +193,14 @@ export const GateLive = Gate.toLayer(
               return yield* refused("messagesOff");
           }
           const threadRow = yield* threads.get(fact.threadId);
+          const rawText = item?.text ?? "";
+          const text = item?.automated === true ? renderTemplate(rawText, fact.author) : rawText;
+          if (!lookUp && text.trim() === "") return yield* refused("refused");
           return yield* run({
             secret,
             platformCommentId: fact.platformCommentId,
             ...(Option.isSome(threadRow) ? { platformPostId: threadRow.value.platformPostId } : {}),
-            text: item?.text ?? "",
+            text,
             idempotencyKey: args.replyId,
             startedAt: args.startedAt,
             ...(item?.attachmentUrl === undefined ? {} : { attachmentUrl: item.attachmentUrl }),

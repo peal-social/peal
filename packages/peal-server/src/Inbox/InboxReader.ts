@@ -21,6 +21,7 @@ interface OutgoingText {
     readonly id: string;
     readonly text: string;
     readonly pending: boolean;
+    readonly automated?: boolean;
     readonly humanAgent?: boolean;
     readonly attachmentUrl?: string;
   }>;
@@ -63,6 +64,7 @@ export const InboxReaderSlot = Layer.effect(
               id: r.replyId,
               text: r.text,
               pending: r.pending,
+              ...(r.automated === undefined ? {} : { automated: r.automated }),
               ...(r.attachmentUrl === undefined ? {} : { attachmentUrl: r.attachmentUrl }),
             })),
           })),

@@ -8,16 +8,31 @@ import { UserId } from "peal-domain-shared/User.id";
 import { memberActing } from "../Acting.ts";
 import { readInbox } from "../Permissions.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
-import { Automation, repliesOn } from "./Automation.aggregate.ts";
+import { CommentReplyAction, DmAction, PublicReplyPolicy, RepeatPolicy } from "./Actions.ts";
+import {
+  Automation,
+  commentReplyOf,
+  dmOf,
+  matchModeOf,
+  publicReplyPolicyOf,
+  repeatPolicyOf,
+  repliesOn,
+} from "./Automation.aggregate.ts";
 import { AutomationId } from "./Automation.id.ts";
+import { MatchMode } from "./Keywords.ts";
 import { Scope } from "./Trigger.ts";
 
-/** An automation on its workspace's list: where it answers, its keywords and reply, whether it is paused, and today's replies. */
+/** An automation on its workspace's list: where it answers, its keywords and actions, whether it is paused, and today's replies. */
 export const AutomationRow = Schema.Struct({
   automationId: AutomationId,
   scope: Scope,
   keywords: Schema.Array(Schema.String),
   reply: Schema.String,
+  dm: Schema.NullOr(DmAction).pipe(Schema.optionalKey),
+  commentReply: Schema.NullOr(CommentReplyAction).pipe(Schema.optionalKey),
+  publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
+  matchMode: Schema.optionalKey(MatchMode),
+  repeatPolicy: Schema.optionalKey(RepeatPolicy),
   paused: Schema.Boolean,
   /** It answers the comments written from then: when it started, or was last resumed. */
   answersFrom: Schema.DateTimeUtc,
@@ -42,7 +57,7 @@ export class Automations extends Domain.Query(
   },
   {
     description:
-      "Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and reply, whether it is paused and today's replies. Needs inbox:read.",
+      "Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and actions, whether it is paused and today's replies. Needs inbox:read.",
   },
 ) {}
 
@@ -64,6 +79,11 @@ export const AutomationsLive = Automations.toLayer(
           scope: s.scope,
           keywords: s.keywords,
           reply: s.reply,
+          dm: dmOf(s),
+          commentReply: commentReplyOf(s),
+          publicReplyPolicy: publicReplyPolicyOf(s),
+          matchMode: matchModeOf(s),
+          repeatPolicy: repeatPolicyOf(s),
           paused: s.paused,
           answersFrom: s.answersFrom,
           repliesToday: repliesOn(s, day),

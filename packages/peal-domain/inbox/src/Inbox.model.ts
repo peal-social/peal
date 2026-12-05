@@ -8,6 +8,7 @@ import { DropAutomation } from "./Automation/DropAutomation.rewrite.ts";
 import { Ending } from "./Automation/Ending.decision.ts";
 import { Matches, MatchesLive } from "./Automation/Matches.query.ts";
 import { Matching, MatchingLive } from "./Automation/Matching.projection.ts";
+import { PublicFollowUp, PublicFollowUpLive } from "./Automation/PublicFollowUp.policy.ts";
 import { Starting } from "./Automation/Starting.decision.ts";
 import { Stopping } from "./Automation/Stopping.decision.ts";
 import { RuleTelling, RuleTellingLive } from "./Automation/Telling.policy.ts";
@@ -145,6 +146,7 @@ export class Inbox extends Domain.Model(
       PostCommentDispatch,
       PostCommentRefund,
       Triggering,
+      PublicFollowUp,
       Departure,
       Erasing,
       ReviewDispatch,
@@ -228,6 +230,7 @@ export const InboxHandlers = Layer.mergeAll(
   PostCommentDispatchLive,
   PostCommentRefundLive,
   TriggeringLive,
+  PublicFollowUpLive,
   DepartureLive,
   ErasingLive,
   ReviewDispatchLive,
