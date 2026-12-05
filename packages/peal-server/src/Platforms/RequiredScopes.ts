@@ -11,6 +11,7 @@ import { slackScopes } from "./Slack/SlackAdapter.ts";
 import { snapchatScopes } from "./Snapchat/SnapchatAdapter.ts";
 import { threadsScopes } from "./Threads/ThreadsAdapter.ts";
 import { tiktokScopes } from "./TikTok/TikTokAdapter.ts";
+import { whatsappScopes } from "./WhatsApp/WhatsAppAdapter.ts";
 import { xScopes } from "./X/XAdapter.ts";
 import { youtubeScopes } from "./YouTube/YouTubeAdapter.ts";
 
@@ -38,6 +39,8 @@ export const requiredScopesOf = (platform: string, login: string | null): Readon
       return tiktokScopes.filter((scope) => scope !== "video.list");
     case "facebook":
       return facebookScopes;
+    case "whatsapp":
+      return whatsappScopes;
     case "googleBusiness":
       return googleBusinessScopes;
     case "linkedin":

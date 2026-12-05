@@ -44,6 +44,11 @@ export class InboxSettings extends Context.Service<
     readonly tiktok?: {
       readonly webhookSecret: Redacted.Redacted<string>;
     } | null;
+    /** WhatsApp Business Cloud API webhook signing secret & verify token (with Meta fallbacks). */
+    readonly whatsapp?: {
+      readonly appSecret: Redacted.Redacted<string>;
+      readonly verifyToken: Redacted.Redacted<string>;
+    } | null;
     /** Whether the server holds Meta's Human Agent feature (`PEAL_META_HUMAN_AGENT`): a person's late answer, in person, may go out tagged. */
     readonly humanAgent?: boolean;
   }
@@ -93,6 +98,14 @@ export const InboxSettingsLive = Layer.effect(
     const tiktokWebhookSecret = yield* Config.option(Config.Redacted("TIKTOK_WEBHOOK_SECRET"));
     const tiktokClientSecret = yield* Config.option(Config.Redacted("TIKTOK_CLIENT_SECRET"));
     const tiktokSecret = Option.orElse(tiktokWebhookSecret, () => tiktokClientSecret);
+    const waAppSecret = Option.orElse(
+      yield* Config.option(Config.Redacted("WHATSAPP_APP_SECRET")),
+      () => appSecret,
+    );
+    const waVerifyToken = Option.orElse(
+      yield* Config.option(Config.Redacted("WHATSAPP_WEBHOOK_VERIFY_TOKEN")),
+      () => verifyToken,
+    );
     return InboxSettings.of({
       platforms,
       messages,
@@ -107,6 +120,10 @@ export const InboxSettingsLive = Layer.effect(
             }
           : null,
       tiktok: Option.isSome(tiktokSecret) ? { webhookSecret: tiktokSecret.value } : null,
+      whatsapp:
+        Option.isSome(waAppSecret) && Option.isSome(waVerifyToken)
+          ? { appSecret: waAppSecret.value, verifyToken: waVerifyToken.value }
+          : null,
     });
   }),
 ).pipe(Layer.orDie);
@@ -122,7 +139,9 @@ export const inboxSettingsFor = (
     InboxSettings,
     InboxSettings.of({
       platforms: new Set(options.platforms ?? Platform.literals),
-      messages: new Set(options.messages ?? ["mastodon", "bluesky", "facebook", "instagram"]),
+      messages: new Set(
+        options.messages ?? ["mastodon", "bluesky", "facebook", "instagram", "whatsapp"],
+      ),
       digestKey: Redacted.make("synthetic-inbox-digest-key"),
       meta: {
         appSecret: Redacted.make("synthetic-meta-app-secret"),
@@ -130,6 +149,10 @@ export const inboxSettingsFor = (
       },
       tiktok: {
         webhookSecret: Redacted.make("synthetic-tiktok-webhook-secret"),
+      },
+      whatsapp: {
+        appSecret: Redacted.make("synthetic-whatsapp-app-secret"),
+        verifyToken: Redacted.make("synthetic-whatsapp-verify-token"),
       },
     }),
   );

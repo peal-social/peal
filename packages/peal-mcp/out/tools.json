@@ -2907,6 +2907,7 @@
                     "telegram",
                     "slack",
                     "snapchat",
+                    "whatsapp",
                     "wordpress",
                     "devto",
                     "hashnode",
@@ -3422,6 +3423,7 @@
                           "telegram",
                           "slack",
                           "snapchat",
+                          "whatsapp",
                           "wordpress",
                           "devto",
                           "hashnode",
@@ -36699,7 +36701,8 @@
                         "discord",
                         "telegram",
                         "slack",
-                        "snapchat"
+                        "snapchat",
+                        "whatsapp"
                       ]
                     },
                     {
@@ -36874,7 +36877,8 @@
                 "discord",
                 "telegram",
                 "slack",
-                "snapchat"
+                "snapchat",
+                "whatsapp"
               ]
             },
             "isAd": {
@@ -37055,7 +37059,8 @@
                   "discord",
                   "telegram",
                   "slack",
-                  "snapchat"
+                  "snapchat",
+                  "whatsapp"
                 ]
               },
               "postId": {
@@ -37466,7 +37471,8 @@
                 "discord",
                 "telegram",
                 "slack",
-                "snapchat"
+                "snapchat",
+                "whatsapp"
               ]
             },
             "status": {
@@ -37646,7 +37652,8 @@
                   "discord",
                   "telegram",
                   "slack",
-                  "snapchat"
+                  "snapchat",
+                  "whatsapp"
                 ]
               },
               "participants": {
@@ -38076,7 +38083,8 @@
                 "discord",
                 "telegram",
                 "slack",
-                "snapchat"
+                "snapchat",
+                "whatsapp"
               ]
             }
           },
@@ -38207,7 +38215,8 @@
                   "discord",
                   "telegram",
                   "slack",
-                  "snapchat"
+                  "snapchat",
+                  "whatsapp"
                 ]
               },
               "count": {
@@ -39434,7 +39443,8 @@
             "discord",
             "telegram",
             "slack",
-            "snapchat"
+            "snapchat",
+            "whatsapp"
           ]
         },
         "reply": {

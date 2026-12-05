@@ -25653,10 +25653,10 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/Platform"
+                  "$ref": "#/components/schemas/InboxPlatform"
                 },
                 {
-                  "description": "Filter conversations to one social platform."
+                  "description": "Filter conversations to one social or messaging platform."
                 }
               ]
             },
@@ -26019,10 +26019,10 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/Platform"
+                  "$ref": "#/components/schemas/InboxPlatform"
                 },
                 {
-                  "description": "Filter conversations to one social platform."
+                  "description": "Filter conversations to one social or messaging platform."
                 }
               ]
             },
@@ -26207,10 +26207,10 @@
             "schema": {
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/Platform"
+                  "$ref": "#/components/schemas/InboxPlatform"
                 },
                 {
-                  "description": "Filter unread counts to one social platform."
+                  "description": "Filter unread counts to one social or messaging platform."
                 }
               ]
             },
@@ -31622,10 +31622,10 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/Platform"
+                "$ref": "#/components/schemas/InboxPlatform"
               },
               {
-                "description": "The social platform the conversation lives on."
+                "description": "The social or messaging platform the conversation lives on."
               }
             ]
           },
@@ -31801,7 +31801,7 @@
         ],
         "description": "Lifecycle status of a direct conversation: `active` or `archived`."
       },
-      "Platform": {
+      "InboxPlatform": {
         "type": "string",
         "enum": [
           "x",
@@ -31818,9 +31818,10 @@
           "discord",
           "telegram",
           "slack",
-          "snapchat"
+          "snapchat",
+          "whatsapp"
         ],
-        "description": "A social network a channel connects to."
+        "description": "A social or business messaging platform supported by the inbox API."
       },
       "ThreadControlResult": {
         "type": "object",
@@ -31941,10 +31942,10 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/Platform"
+                "$ref": "#/components/schemas/InboxPlatform"
               },
               {
-                "description": "The social platform the conversation lives on."
+                "description": "The social or messaging platform the conversation lives on."
               }
             ]
           },
@@ -32074,10 +32075,10 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/Platform"
+                "$ref": "#/components/schemas/InboxPlatform"
               },
               {
-                "description": "The social platform of this account."
+                "description": "The social or messaging platform of this account."
               }
             ]
           },
@@ -32118,7 +32119,7 @@
           "partialFailures": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AccountPartialFailure"
+              "$ref": "#/components/schemas/MessageAccountPartialFailure"
             }
           }
         },
@@ -32130,7 +32131,7 @@
         "additionalProperties": false,
         "description": "One page of direct conversations plus partial-failure metadata."
       },
-      "AccountPartialFailure": {
+      "MessageAccountPartialFailure": {
         "type": "object",
         "properties": {
           "socialAccountId": {
@@ -32139,22 +32140,20 @@
           "platform": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/Platform"
+                "$ref": "#/components/schemas/InboxPlatform"
               },
               {
-                "description": "The social platform of the affected account."
+                "description": "The social or messaging platform of the affected account."
               }
             ]
           },
           "reason": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AccountPartialFailureReason"
-              },
-              {
-                "description": "Why the account could not be refreshed."
-              }
-            ]
+            "type": "string",
+            "enum": [
+              "reconnectNeeded",
+              "disabled"
+            ],
+            "description": "Why the account could not be refreshed: `reconnectNeeded` or `disabled`."
           }
         },
         "required": [
@@ -32163,15 +32162,7 @@
           "reason"
         ],
         "additionalProperties": false,
-        "description": "Metadata for a connected social account that needs attention while listing comments."
-      },
-      "AccountPartialFailureReason": {
-        "type": "string",
-        "enum": [
-          "reconnectNeeded",
-          "disabled"
-        ],
-        "description": "Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off)."
+        "description": "A connected account whose direct conversations could not be refreshed."
       },
       "SocialAccountNotFoundEncoded": {
         "type": "object",
@@ -33267,6 +33258,27 @@
           "archived"
         ],
         "description": "`open` while the thread has unarchived comments (or is still reading with none yet); `archived` once every comment is archived or reading ended with none."
+      },
+      "Platform": {
+        "type": "string",
+        "enum": [
+          "x",
+          "linkedin",
+          "bluesky",
+          "mastodon",
+          "threads",
+          "instagram",
+          "facebook",
+          "tiktok",
+          "youtube",
+          "pinterest",
+          "googleBusiness",
+          "discord",
+          "telegram",
+          "slack",
+          "snapchat"
+        ],
+        "description": "A social network a channel connects to."
       },
       "ReactionPendingEncoded": {
         "type": "object",
@@ -34964,6 +34976,49 @@
         ],
         "additionalProperties": false,
         "description": "One page of commented posts, plus partial-failure metadata for accounts needing reconnect."
+      },
+      "AccountPartialFailure": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string"
+          },
+          "platform": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Platform"
+              },
+              {
+                "description": "The social platform of the affected account."
+              }
+            ]
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountPartialFailureReason"
+              },
+              {
+                "description": "Why the account could not be refreshed."
+              }
+            ]
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "platform",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Metadata for a connected social account that needs attention while listing comments."
+      },
+      "AccountPartialFailureReason": {
+        "type": "string",
+        "enum": [
+          "reconnectNeeded",
+          "disabled"
+        ],
+        "description": "Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off)."
       },
       "PostInsights": {
         "type": "object",

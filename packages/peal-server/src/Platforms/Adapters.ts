@@ -19,6 +19,8 @@ import { snapchatAdapter } from "./Snapchat/SnapchatAdapter.ts";
 import { snapchatSettings } from "./Snapchat/SnapchatSettings.ts";
 import { tiktokAdapter } from "./TikTok/TikTokAdapter.ts";
 import { tiktokSettings } from "./TikTok/TikTokSettings.ts";
+import { whatsappAdapter } from "./WhatsApp/WhatsAppAdapter.ts";
+import { whatsappSettings } from "./WhatsApp/WhatsAppSettings.ts";
 import { xAdapter } from "./X/XAdapter.ts";
 import { xSettings } from "./X/XSettings.ts";
 
@@ -51,6 +53,9 @@ export const RealPlatforms = Layer.effect(
     if (snapchat !== null) adapters.push(yield* snapchatAdapter(snapchat));
     // Facebook Pages, Instagram and Threads, where Meta's apps are set (`Meta/MetaSettings.ts`).
     adapters.push(...(yield* metaAdapters(yield* metaSettings)));
+    // WhatsApp Business Cloud API, where WhatsApp/Meta app settings are set.
+    const whatsapp = yield* whatsappSettings;
+    if (whatsapp !== null) adapters.push(yield* whatsappAdapter(whatsapp));
     // YouTube and Google Business Profile, where their Google clients are set (`Google/GoogleSettings.ts`).
     adapters.push(...(yield* googleAdapters));
     // X, LinkedIn and Pinterest, where their apps are set (`X/XSettings.ts`, `LinkedIn/LinkedInSettings.ts`, `Pinterest/PinterestSettings.ts`).

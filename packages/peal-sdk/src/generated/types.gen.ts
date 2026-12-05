@@ -620,7 +620,7 @@ export type Conversation = {
     id: string;
     platformConversationId: string;
     socialAccountId: string;
-    platform: Platform & unknown;
+    platform: InboxPlatform & unknown;
     status: ConversationStatus & unknown;
     folder: ConversationFolder & unknown;
     request: boolean;
@@ -666,9 +666,9 @@ export type ConversationFolder = 'inbox' | 'requests';
 export type ConversationStatus = 'active' | 'archived';
 
 /**
- * A social network a channel connects to.
+ * A social or business messaging platform supported by the inbox API.
  */
-export type Platform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat';
+export type InboxPlatform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat' | 'whatsapp';
 
 /**
  * Result of a Meta Handover Protocol pass/take thread control action.
@@ -720,7 +720,7 @@ export type ConversationDetails = {
     id: string;
     platformConversationId: string;
     socialAccountId: string;
-    platform: Platform & unknown;
+    platform: InboxPlatform & unknown;
     status: ConversationStatus & unknown;
     folder: ConversationFolder & unknown;
     request: boolean;
@@ -747,7 +747,7 @@ export type UnreadCount = {
  */
 export type UnreadCountByAccount = {
     socialAccountId: string;
-    platform: Platform & unknown;
+    platform: InboxPlatform & unknown;
     count: number;
 };
 
@@ -757,22 +757,20 @@ export type UnreadCountByAccount = {
 export type ConversationPage = {
     items: Array<Conversation>;
     nextCursor: string | null;
-    partialFailures: Array<AccountPartialFailure>;
+    partialFailures: Array<MessageAccountPartialFailure>;
 };
 
 /**
- * Metadata for a connected social account that needs attention while listing comments.
+ * A connected account whose direct conversations could not be refreshed.
  */
-export type AccountPartialFailure = {
+export type MessageAccountPartialFailure = {
     socialAccountId: string;
-    platform: Platform & unknown;
-    reason: AccountPartialFailureReason & unknown;
+    platform: InboxPlatform & unknown;
+    /**
+     * Why the account could not be refreshed: `reconnectNeeded` or `disabled`.
+     */
+    reason: 'reconnectNeeded' | 'disabled';
 };
-
-/**
- * Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).
- */
-export type AccountPartialFailureReason = 'reconnectNeeded' | 'disabled';
 
 export type SocialAccountNotFoundEncoded = {
     _tag: 'SocialAccountNotFound';
@@ -1058,6 +1056,11 @@ export type ThreadTrackingStatus = 'reading' | 'ended';
  * `open` while the thread has unarchived comments (or is still reading with none yet); `archived` once every comment is archived or reading ended with none.
  */
 export type InboxThreadStatus = 'open' | 'archived';
+
+/**
+ * A social network a channel connects to.
+ */
+export type Platform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat';
 
 export type ReactionPendingEncoded = {
     _tag: 'ReactionPending';
@@ -1533,6 +1536,20 @@ export type CommentThreadPage = {
     nextCursor: string | null;
     partialFailures: Array<AccountPartialFailure>;
 };
+
+/**
+ * Metadata for a connected social account that needs attention while listing comments.
+ */
+export type AccountPartialFailure = {
+    socialAccountId: string;
+    platform: Platform & unknown;
+    reason: AccountPartialFailureReason & unknown;
+};
+
+/**
+ * Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).
+ */
+export type AccountPartialFailureReason = 'reconnectNeeded' | 'disabled';
 
 /**
  * Paid numbers across every boost of one post in the workspace.
@@ -17183,7 +17200,7 @@ export type MessagesListData = {
          * Filter conversations to one connected social account.
          */
         socialAccountId?: string;
-        platform?: Platform & unknown;
+        platform?: InboxPlatform & unknown;
         status?: ConversationStatus & unknown;
         /**
          * Filter to unread (`true`) or read (`false`) conversations.
@@ -17307,7 +17324,7 @@ export type MessagesSearchData = {
          * Filter conversations to one connected social account.
          */
         socialAccountId?: string;
-        platform?: Platform & unknown;
+        platform?: InboxPlatform & unknown;
         status?: ConversationStatus & unknown;
         /**
          * Filter to unread (`true`) or read (`false`) conversations.
@@ -17371,7 +17388,7 @@ export type MessagesUnreadCountData = {
          * Filter unread counts to one connected social account.
          */
         socialAccountId?: string;
-        platform?: Platform & unknown;
+        platform?: InboxPlatform & unknown;
     };
     url: '/api/v1/inbox/unread-count';
 };

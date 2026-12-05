@@ -92,7 +92,7 @@ const threadOf = (row: ThreadRow): PublicThread => ({
   postId: row.postId,
   platformPostId: row.platformPostId,
   socialAccountId: row.socialAccountId,
-  platform: row.platform,
+  platform: row.platform === "whatsapp" ? "facebook" : row.platform,
   publishedAt: row.publishedAt,
   status:
     row.openComments > 0 || (row.comments === 0 && row.status === "reading") ? "open" : "archived",

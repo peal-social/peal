@@ -21,6 +21,7 @@ const knownPlatforms: ReadonlySet<string> = new Set([
   "discord",
   "telegram",
   "slack",
+  "whatsapp",
   "wordpress",
   "devto",
   "hashnode",

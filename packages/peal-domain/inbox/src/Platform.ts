@@ -26,6 +26,7 @@ export const Platform = Schema.Literals([
   "telegram",
   "slack",
   "snapchat",
+  "whatsapp",
 ]);
 export type Platform = typeof Platform.Type;
 
@@ -51,6 +52,7 @@ export const automationSupport: { readonly [P in Platform]: "available" | "noApi
     telegram: "noApi",
     threads: "available",
     tiktok: "available",
+    whatsapp: "noApi",
     x: "notAllowed",
     youtube: "available",
   };
@@ -78,7 +80,8 @@ export const messagesAllowed = (platform: Platform): boolean =>
   platform === "mastodon" ||
   platform === "bluesky" ||
   platform === "facebook" ||
-  platform === "instagram";
+  platform === "instagram" ||
+  platform === "whatsapp";
 
 /** Whether the platform takes a private reply to a comment's author: Meta's, on Facebook Pages and Instagram. */
 export const privateRepliesAllowed = (platform: Platform): boolean =>
@@ -119,17 +122,35 @@ export const outboundInitiationAllowed = (platform: Platform): boolean =>
   platform === "slack";
 
 /**
+ * WhatsApp Business Cloud API lets a business send free-form messages for 24
+ * hours after the customer's last message (ended a minute early for clock skew).
+ * Outside that 24-hour customer service window — or when initiating a new
+ * conversation — only approved template messages are allowed.
+ */
+export const whatsappWindow = Duration.subtract(Duration.hours(24), Duration.minutes(1));
+
+/**
  * Until when the social account may write in a conversation: always on
  * Mastodon, Bluesky, Telegram, X, and Slack (which also allow initiating new
  * conversations); on Meta's platforms 24 hours after the other person's last
  * message, less a minute (or 7 days under a human's own `HUMAN_AGENT`
- * session). A Meta conversation nobody else wrote in stays strictly shut.
+ * session); on WhatsApp Business 24 hours after the customer's last message
+ * for free-form messages, or always open when sending an approved template.
  */
 export const windowOf = (
   platform: Platform,
   lastFromOthersAt: DateTime.Utc | null,
   humanAgent = false,
+  hasTemplate = false,
 ): Window => {
+  if (platform === "whatsapp") {
+    if (hasTemplate) return { _tag: "Open" };
+    if (lastFromOthersAt === null) return { _tag: "Shut" };
+    return {
+      _tag: "Until",
+      at: DateTime.addDuration(lastFromOthersAt, whatsappWindow),
+    };
+  }
   if (lastFromOthersAt === null) {
     return outboundInitiationAllowed(platform) ? { _tag: "Open" } : { _tag: "Shut" };
   }
@@ -197,6 +218,7 @@ export const moderationSupport: { readonly [P in Platform]: ReadonlyArray<Modera
     telegram: [],
     threads: ["hide", "deleteOwn"],
     tiktok: ["hide", "delete"],
+    whatsapp: [],
     x: ["hide", "deleteOwn"],
     youtube: ["hide", "deleteOwn"],
   };
@@ -238,6 +260,7 @@ export const likeCommentSupport: { readonly [P in Platform]: boolean } = {
   telegram: false,
   threads: false,
   tiktok: true,
+  whatsapp: false,
   x: true,
   youtube: false,
 };
@@ -257,6 +280,7 @@ export const likePostSupport: { readonly [P in Platform]: boolean } = {
   telegram: false,
   threads: false,
   tiktok: false,
+  whatsapp: false,
   x: true,
   youtube: false,
 };
@@ -286,6 +310,7 @@ export const pinSupport: { readonly [P in Platform]: boolean } = {
   telegram: false,
   threads: false,
   tiktok: true,
+  whatsapp: false,
   x: false,
   youtube: false,
 };

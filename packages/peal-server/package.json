@@ -41,6 +41,7 @@
     "@distilled.cloud/stripe": "1.0.0-rc.23",
     "@distilled.cloud/telegram": "1.0.0-rc.23",
     "@distilled.cloud/tiktok-business": "https://pkg.distilled.cloud/@distilled.cloud/tiktok-business/pr:2207:d556d63",
+    "@distilled.cloud/whatsapp": "1.0.0-rc.23",
     "@distilled.cloud/x": "1.0.0-rc.23",
     "@effect/platform-node": "4.2.0",
     "@effect/sql-pg": "4.2.0",

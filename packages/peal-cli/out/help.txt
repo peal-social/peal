@@ -2920,7 +2920,7 @@ FLAGS
   --thread-id string            
   --post-id string              
   --platform-post-id string     
-  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat)
+  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat, whatsapp)
   --is-ad                       
   --ad-id string                
   --min-comments number         
@@ -3012,7 +3012,7 @@ FLAGS
   --json json                   The flags as one JSON object. Flags given as well override its fields.
   --social-account-id string    
   --conversation-id string      
-  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat)
+  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat, whatsapp)
   --status choice               (choices: active, archived)
   --unread                      
   --updated-since json          A JSON value.
@@ -3060,7 +3060,7 @@ USAGE
 FLAGS
   --json json                   The flags as one JSON object. Flags given as well override its fields.
   --social-account-id string    
-  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat)
+  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat, whatsapp)
   --at-least json               A JSON value.
 
 GLOBAL FLAGS

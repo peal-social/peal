@@ -97,6 +97,21 @@ export const AnnouncementsLive = Layer.effect(
               repliedAt: fact.occurredAt,
             },
           });
+        case "MessageReceived":
+          return yield* publishEvent({
+            eventId: fact.eventId,
+            workspaceId: fact.workspaceId,
+            occurredAt: fact.occurredAt,
+            resourceId: fact.conversationId,
+            socialAccountIds: [fact.socialAccountId],
+            type: "message.received",
+            data: {
+              socialAccountId: fact.socialAccountId,
+              conversationId: fact.conversationId,
+              messageId: fact.messageId,
+              receivedAt: fact.occurredAt,
+            },
+          });
         case "MessageSent":
           return yield* publishEvent({
             eventId: fact.eventId,

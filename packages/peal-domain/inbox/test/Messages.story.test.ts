@@ -1223,7 +1223,8 @@ describe("rich direct message payloads (attachments, buttons, quick replies, car
         Story.rejected(
           PayloadNotSupported.make({
             platform: "mastodon",
-            reason: "Quick replies are only supported on Instagram and Facebook, not mastodon.",
+            reason:
+              "Quick replies are only supported on Instagram, Facebook, and WhatsApp, not mastodon.",
           }),
         ),
       ),
@@ -1357,4 +1358,88 @@ describe("conversation lifecycle controls and search", () => {
       ),
     );
   });
+});
+
+describe("WhatsApp 24-hour window and template enforcement", () => {
+  const waAccount = SocialAccountId.make("social-account-whatsapp");
+  const waFacts = (overrides: Partial<Extract<ConversationFactsValue, { _tag: "Known" }>> = {}) =>
+    conversationFacts(
+      knownConversation({
+        platform: "whatsapp",
+        socialAccountId: waAccount,
+        maxLength: 4_096,
+        ...overrides,
+      }),
+    );
+
+  it.effect(
+    "blocks free-text outside 24h (even with humanAgent) and on cold starts, while allowing approved templates",
+    () =>
+      makeStory().story(
+        Story.clock(noon),
+        as(sender, inPerson),
+        // Cold conversation without template -> WindowClosed
+        waFacts({ lastFromOthersAt: null }),
+        Story.when(SendMessage.make({ conversationId, text: "Unsolicited free text" })),
+        Story.rejected(WindowClosed.make({ closedAt: null })),
+        // Outside 24h (30h ago) even with humanAgent=true -> WindowClosed
+        waFacts({ lastFromOthersAt: at("2026-11-29T06:00:00Z"), humanAgent: true }),
+        Story.when(SendMessage.make({ conversationId, text: "Late free text" })),
+        Story.rejected(WindowClosed.make({ closedAt: at("2026-11-30T05:59:00Z") })),
+        // Approved template outside 24h -> allowed!
+        Story.when(
+          SendMessage.make({
+            conversationId,
+            text: "",
+            template: { name: "reengage", language: "en_US" },
+          }),
+        ),
+        Story.then(
+          conversation,
+          MessageWritten.make({
+            messageId: m1,
+            workspaceId: ws,
+            socialAccountId: waAccount,
+            text: "",
+            authorId: userId,
+            humanAgent: true,
+            template: { name: "reengage", language: "en_US" },
+          }),
+        ),
+        Story.then(SocialAccount.ref(waAccount), ConversationListed.make({ conversationId })),
+        ...claimed,
+        Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
+        Story.call(Gate.sendMessage, {
+          socialAccountId: waAccount,
+          conversationId,
+          messageId: m1,
+          startedAt: at(noon),
+        }),
+        Story.succeed(Gate.sendMessage, {
+          _tag: "Sent" as const,
+          platformReplyId: "wamid.tpl.1",
+          permalink: null,
+        }),
+        Story.then(
+          conversation,
+          MessageSent.make({ messageId: m1, platformMessageId: "wamid.tpl.1" }),
+        ),
+        // URL button rejected on WhatsApp (reply buttons only)
+        waFacts({ lastFromOthersAt: at("2026-11-30T11:30:00Z") }),
+        Story.when(
+          SendMessage.make({
+            conversationId,
+            text: "Visit us",
+            buttons: [{ type: "url", title: "Site", url: "https://peal.social" }],
+          }),
+        ),
+        Story.rejected(
+          PayloadNotSupported.make({
+            platform: "whatsapp",
+            reason:
+              "WhatsApp interactive buttons only support `postback` reply buttons; use a template for URL buttons.",
+          }),
+        ),
+      ),
+  );
 });

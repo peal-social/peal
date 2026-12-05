@@ -233,7 +233,12 @@ export class Conversation extends Domain.Aggregate(
           return yield* MessagesUnavailable.make({ standing: facts.sending });
         // Meta's Human Agent tag is a person's own, in their session: the seven days for them alone.
         const humanAgent = facts.humanAgent && isInPerson(actor.via);
-        const window = windowOf(facts.platform, facts.lastFromOthersAt, humanAgent);
+        const window = windowOf(
+          facts.platform,
+          facts.lastFromOthersAt,
+          humanAgent,
+          cmd.template !== undefined,
+        );
         if (!windowOpen(window, now))
           return yield* WindowClosed.make({ closedAt: window._tag === "Until" ? window.at : null });
         const richPayload = {

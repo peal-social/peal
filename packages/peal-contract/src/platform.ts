@@ -27,6 +27,25 @@ export const PlatformSchema = Schema.Literals([
 
 export type Platform = typeof PlatformSchema.Type;
 
+/** Direct-messaging-only platforms supported in the inbox (do not publish social feed posts). */
+export const MessagingPlatformSchema = Schema.Literal("whatsapp").annotate({
+  description: "A direct-messaging-only business platform supported by the inbox.",
+  identifier: "MessagingPlatform",
+});
+
+export type MessagingPlatform = typeof MessagingPlatformSchema.Type;
+
+/** Every platform supported in the inbox direct messaging API (social platforms plus messaging-only platforms). */
+export const InboxPlatformSchema = Schema.Literals([
+  ...PlatformSchema.literals,
+  "whatsapp",
+]).annotate({
+  description: "A social or business messaging platform supported by the inbox API.",
+  identifier: "InboxPlatform",
+});
+
+export type InboxPlatform = typeof InboxPlatformSchema.Type;
+
 /**
  * The chats a channel posts to, connected with a secret the member pastes
  * (`connectChat`) rather than a sign-in: `discord`, a Discord channel by
@@ -96,6 +115,7 @@ export type OAuthSitePlatform = typeof OAuthSitePlatformSchema.Type;
  */
 export const ChannelPlatformSchema = Schema.Literals([
   ...PlatformSchema.literals,
+  "whatsapp",
   ...SitePlatformSchema.literals,
 ]).annotate({
   description: "What a channel connects to: a social network (posts) or a website (articles).",

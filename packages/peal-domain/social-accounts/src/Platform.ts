@@ -23,6 +23,10 @@ export const SocialPlatform = Schema.Literals([
 ]);
 export type SocialPlatform = typeof SocialPlatform.Type;
 
+/** Direct-messaging-only platforms (receive & reply to DMs in the inbox, no scheduled posts). */
+export const MessagingPlatform = Schema.Literals(["whatsapp"]);
+export type MessagingPlatform = typeof MessagingPlatform.Type;
+
 /**
  * The chats an account posts to, connected with a secret its member pastes
  * rather than a sign-in: a Discord channel by its webhook, a Telegram
@@ -38,8 +42,12 @@ export const isChat = Schema.is(ChatPlatform);
 export const SitePlatform = Schema.Literals(["wordpress", "devto", "hashnode", "wordpressCom"]);
 export type SitePlatform = typeof SitePlatform.Type;
 
-/** Where an account lives: a social network or chat (posts), or a website (articles). */
-export const Platform = Schema.Literals([...SocialPlatform.literals, ...SitePlatform.literals]);
+/** Where an account lives: a social network or chat (posts), a messaging-only platform (inbox), or a website (articles). */
+export const Platform = Schema.Literals([
+  ...SocialPlatform.literals,
+  ...MessagingPlatform.literals,
+  ...SitePlatform.literals,
+]);
 export type Platform = typeof Platform.Type;
 
 /** Whether a platform takes posts. Only those accounts reach posts, analytics and the inbox. */

@@ -28,7 +28,7 @@ import {
   type ConversationSchema,
   type OutgoingMessageSchema,
 } from "peal-contract/MessagesGroup";
-import { PlatformSchema } from "peal-contract/platform";
+import { InboxPlatformSchema } from "peal-contract/platform";
 import { PublicApi } from "peal-contract/PublicApi";
 import type { ConversationState } from "peal-domain-inbox/Conversation/Conversation.aggregate";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
@@ -63,7 +63,7 @@ type PublicConversation = typeof ConversationSchema.Type;
 type PublicMessage = typeof ConversationMessageSchema.Type;
 type PublicOutgoingMessage = typeof OutgoingMessageSchema.Type;
 
-const isContractPlatform = Schema.is(PlatformSchema);
+const isContractPlatform = Schema.is(InboxPlatformSchema);
 const isInboxPlatform = Schema.is(InboxPlatform);
 
 const conversationIdPrefix = "conv_";
@@ -220,7 +220,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
       const accountIds = holdings?.accounts ?? [];
       const failures: Array<{
         readonly socialAccountId: string;
-        readonly platform: typeof PlatformSchema.Type;
+        readonly platform: typeof InboxPlatformSchema.Type;
         readonly reason: "reconnectNeeded" | "disabled";
       }> = [];
       for (const accountId of accountIds) {
@@ -429,7 +429,10 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               standing: abilities?.messages ?? "unsupported",
             });
           }
-          if (!outboundInitiationAllowed(platform)) {
+          const allowedStart =
+            outboundInitiationAllowed(platform) ||
+            (platform === "whatsapp" && payload.template !== undefined);
+          if (!allowedStart) {
             return yield* WindowClosed.make({ closedAt: null });
           }
           if (Option.isNone(conversationStoreOption)) {
@@ -1056,6 +1059,10 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             };
           }
           if (Option.isSome(inboxGateOption)) {
+            const lookupMessageId =
+              row.platform === "whatsapp" && cached?.platformAttachmentId != null
+                ? cached.platformAttachmentId
+                : params.messageId;
             const live = yield* inboxGateOption.value
               .through(row.socialAccountId, ({ adapter, secret }) =>
                 adapter.messages?.getAttachment === undefined
@@ -1063,7 +1070,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                   : adapter.messages.getAttachment({
                       secret,
                       platformConversationId,
-                      platformMessageId: params.messageId,
+                      platformMessageId: lookupMessageId,
                       index: params.index,
                     }),
               )

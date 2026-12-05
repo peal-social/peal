@@ -44,6 +44,11 @@ export type Fact =
     })
   | (Told & { readonly _tag: "ReviewReplied"; readonly reviewId: string; readonly replyId: string })
   | (Told & {
+      readonly _tag: "MessageReceived";
+      readonly conversationId: string;
+      readonly messageId: string;
+    })
+  | (Told & {
       readonly _tag: "MessageSent";
       readonly conversationId: string;
       readonly messageId: string;

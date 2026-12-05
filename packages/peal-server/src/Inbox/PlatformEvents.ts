@@ -13,6 +13,10 @@ import { Announcements } from "peal-domain-inbox/Announcements";
 import { MatchIndex, type MessageTriggerKind } from "peal-domain-inbox/Automation/MatchIndex";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
+import type {
+  InboundAttachment,
+  MessageAttachmentType,
+} from "peal-domain-inbox/Conversation/RichPayload";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
@@ -26,6 +30,9 @@ export const metaEventsPath = "/api/platform-events/meta/:app";
 
 /** The path TikTok posts its real-time comment webhook events to. */
 export const tiktokEventsPath = "/api/platform-events/tiktok";
+
+/** The path WhatsApp Business Cloud API posts its webhook events to. */
+export const whatsappEventsPath = "/api/platform-events/whatsapp";
 
 const MetaId = Schema.Union([Schema.String, Schema.Number]);
 
@@ -490,6 +497,281 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
   return handled;
 });
 
+const WhatsAppMediaItem = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
+  mime_type: Schema.optionalKey(Schema.String),
+  caption: Schema.optionalKey(Schema.String),
+  filename: Schema.optionalKey(Schema.String),
+});
+
+const WhatsAppWebhookPayload = Schema.Struct({
+  object: Schema.optionalKey(Schema.String),
+  entry: Schema.Array(
+    Schema.Struct({
+      id: Schema.optionalKey(Schema.String),
+      changes: Schema.Array(
+        Schema.Struct({
+          field: Schema.optionalKey(Schema.String),
+          value: Schema.Struct({
+            metadata: Schema.optionalKey(
+              Schema.Struct({
+                phone_number_id: Schema.optionalKey(Schema.String),
+              }),
+            ),
+            contacts: Schema.Struct({
+              wa_id: Schema.String,
+              profile: Schema.optionalKey(
+                Schema.Struct({ name: Schema.optionalKey(Schema.String) }),
+              ),
+            }).pipe(Schema.Array, Schema.optionalKey),
+            messages: Schema.Struct({
+              id: Schema.String,
+              from: Schema.String,
+              timestamp: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+              type: Schema.optionalKey(Schema.String),
+              text: Schema.optionalKey(Schema.Struct({ body: Schema.optionalKey(Schema.String) })),
+              image: Schema.optionalKey(WhatsAppMediaItem),
+              video: Schema.optionalKey(WhatsAppMediaItem),
+              audio: Schema.optionalKey(WhatsAppMediaItem),
+              document: Schema.optionalKey(WhatsAppMediaItem),
+              interactive: Schema.optionalKey(
+                Schema.Struct({
+                  button_reply: Schema.optionalKey(
+                    Schema.Struct({ title: Schema.optionalKey(Schema.String) }),
+                  ),
+                  list_reply: Schema.optionalKey(
+                    Schema.Struct({ title: Schema.optionalKey(Schema.String) }),
+                  ),
+                }),
+              ),
+              button: Schema.optionalKey(
+                Schema.Struct({ text: Schema.optionalKey(Schema.String) }),
+              ),
+            }).pipe(Schema.Array, Schema.optionalKey),
+            statuses: Schema.Struct({
+              id: Schema.String,
+              recipient_id: Schema.optionalKey(Schema.String),
+              status: Schema.String,
+              timestamp: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+              errors: Schema.Struct({
+                code: Schema.optionalKey(Schema.Number),
+                title: Schema.optionalKey(Schema.String),
+              }).pipe(Schema.Array, Schema.optionalKey),
+            }).pipe(Schema.Array, Schema.optionalKey),
+          }),
+        }),
+      ),
+    }),
+  ),
+});
+const decodeWhatsAppWebhook = Schema.decodeUnknownOption(
+  Schema.fromJsonString(WhatsAppWebhookPayload),
+);
+
+const instantFromWhatsAppTimestamp = (
+  raw: string | number | undefined,
+  fallback: DateTime.Utc,
+): DateTime.Utc => {
+  if (raw === undefined) return fallback;
+  const num = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return DateTime.makeUnsafe(num < 100_000_000_000 ? num * 1000 : num);
+};
+
+/**
+ * Ingests one signed WhatsApp Business Cloud API webhook delivery:
+ * - Writes inbound customer messages directly into `ConversationStore` (`listedWhole: false`,
+ *   `complete: false`) so the 24-hour customer service window opens immediately, and announces
+ *   `message.received` with IDs and timestamps ONLY (never text or attachments).
+ * - Maps delivery/read/failed status callbacks to `message.delivered`, `message.read`, and
+ *   `message.failed` webhooks (IDs, states, and instants only).
+ */
+export const receiveWhatsAppEvents = Effect.fn("Peal.Inbox.receiveWhatsAppEvents")(function* (
+  body: string,
+  now: DateTime.Utc,
+) {
+  const decoded = decodeWhatsAppWebhook(body);
+  if (Option.isNone(decoded)) return 0;
+  const directory = yield* AccountDirectory;
+  const store = yield* ConversationStore;
+  const announcementsOption = yield* Effect.serviceOption(Announcements);
+  const socialAccountsOption = yield* Effect.serviceOption(SocialAccountsInternalApi.Client);
+  let processed = 0;
+
+  for (const entry of decoded.value.entry) {
+    for (const change of entry.changes) {
+      if (change.field !== undefined && change.field !== "messages") continue;
+      const phoneNumberId = change.value.metadata?.phone_number_id;
+      if (phoneNumberId === undefined || phoneNumberId === "") continue;
+      const accountIds = yield* directory.of("whatsapp", phoneNumberId);
+      const contactNames = new Map<string, string>();
+      for (const contact of change.value.contacts ?? []) {
+        if (contact.profile?.name !== undefined) {
+          contactNames.set(contact.wa_id, contact.profile.name);
+        }
+      }
+
+      for (const socialAccountId of accountIds) {
+        const access = Option.isSome(socialAccountsOption)
+          ? yield* socialAccountsOption.value.Access.get(socialAccountId, { atLeast: [] }).pipe(
+              Effect.orElseSucceed(() => null),
+            )
+          : null;
+        if (access === null || access._tag !== "Connected") continue;
+
+        const inboundMessages = change.value.messages ?? [];
+        if (inboundMessages.length > 0) {
+          const bySender = new Map<
+            string,
+            Array<{
+              readonly platformMessageId: string;
+              readonly fromSocialAccount: boolean;
+              readonly senderId: string | null;
+              readonly text: string;
+              readonly sentAt: DateTime.Utc;
+              readonly files: number;
+              readonly attachments?: ReadonlyArray<InboundAttachment>;
+            }>
+          >();
+          for (const msg of inboundMessages) {
+            const sentAt = instantFromWhatsAppTimestamp(msg.timestamp, now);
+            const mediaPairs: ReadonlyArray<
+              readonly [MessageAttachmentType, typeof WhatsAppMediaItem.Type | undefined]
+            > = [
+              ["image", msg.image],
+              ["video", msg.video],
+              ["audio", msg.audio],
+              ["file", msg.document],
+            ];
+            const attachments: Array<InboundAttachment> = [];
+            let caption = "";
+            for (const [kind, item] of mediaPairs) {
+              if (item === undefined) continue;
+              if (item.caption !== undefined && caption === "") caption = item.caption;
+              attachments.push({
+                index: attachments.length,
+                type: kind,
+                platformAttachmentId: item.id ?? null,
+                url: null,
+                mimeType: item.mime_type ?? null,
+                filename: item.filename ?? null,
+                size: null,
+              });
+            }
+            const text =
+              msg.text?.body ??
+              msg.interactive?.button_reply?.title ??
+              msg.interactive?.list_reply?.title ??
+              msg.button?.text ??
+              caption;
+            const list = bySender.get(msg.from) ?? [];
+            list.push({
+              platformMessageId: msg.id,
+              fromSocialAccount: false,
+              senderId: msg.from,
+              text,
+              sentAt,
+              files: attachments.length,
+              ...(attachments.length === 0 ? {} : { attachments }),
+            });
+            bySender.set(msg.from, list);
+          }
+
+          yield* store.write({
+            socialAccountId,
+            at: now,
+            since: DateTime.makeUnsafe(0),
+            listedWhole: false,
+            conversations: [...bySender.entries()].map(([waId, msgs]) => ({
+              conversation: {
+                conversationId: ConversationId.make(`${socialAccountId}/${waId}`),
+                workspaceId: access.workspaceId,
+                socialAccountId,
+                platform: "whatsapp",
+                platformConversationId: waId,
+                participants: [
+                  {
+                    platformId: waId,
+                    handle: `+${waId}`,
+                    displayName: contactNames.get(waId) ?? null,
+                  },
+                ],
+                request: false,
+                revision: String(DateTime.toEpochMillis(now)),
+              },
+              complete: false,
+              messages: msgs,
+              deleted: [],
+            })),
+          });
+
+          if (Option.isSome(announcementsOption)) {
+            for (const msg of inboundMessages) {
+              yield* announcementsOption.value.announce({
+                _tag: "MessageReceived",
+                eventId: `wa-in:${socialAccountId}:${msg.id}`,
+                workspaceId: access.workspaceId,
+                occurredAt: instantFromWhatsAppTimestamp(msg.timestamp, now),
+                socialAccountId,
+                conversationId: ConversationId.make(`${socialAccountId}/${msg.from}`),
+                messageId: msg.id,
+              });
+            }
+          }
+          processed += inboundMessages.length;
+        }
+
+        if (Option.isSome(announcementsOption)) {
+          for (const st of change.value.statuses ?? []) {
+            const recipient = st.recipient_id ?? "unknown";
+            const conversationId = ConversationId.make(`${socialAccountId}/${recipient}`);
+            const occurredAt = instantFromWhatsAppTimestamp(st.timestamp, now);
+            if (st.status === "delivered") {
+              yield* announcementsOption.value.announce({
+                _tag: "MessageDelivered",
+                eventId: `wa-delivered:${socialAccountId}:${st.id}`,
+                workspaceId: access.workspaceId,
+                occurredAt,
+                socialAccountId,
+                conversationId,
+                messageId: st.id,
+              });
+              processed++;
+            } else if (st.status === "read") {
+              yield* announcementsOption.value.announce({
+                _tag: "MessageRead",
+                eventId: `wa-read:${socialAccountId}:${st.id}`,
+                workspaceId: access.workspaceId,
+                occurredAt,
+                socialAccountId,
+                conversationId,
+                messageId: st.id,
+              });
+              processed++;
+            } else if (st.status === "failed") {
+              const code = st.errors?.[0]?.code;
+              const reason =
+                code === 131_047 ? "windowClosed" : code !== undefined ? `wa_${code}` : "refused";
+              yield* announcementsOption.value.announce({
+                _tag: "MessageFailed",
+                eventId: `wa-failed:${socialAccountId}:${st.id}`,
+                workspaceId: access.workspaceId,
+                occurredAt,
+                socialAccountId,
+                conversationId,
+                messageId: st.id,
+                reason,
+              });
+              processed++;
+            }
+          }
+        }
+      }
+    }
+  }
+  return processed;
+});
+
 const notFound = HttpServerResponse.empty({ status: 404 });
 
 /**
@@ -504,6 +786,7 @@ export const PlatformEventRoutes = Layer.unwrap(
     const settings = yield* InboxSettings;
     const meta = settings.meta;
     const tiktok = settings.tiktok ?? null;
+    const whatsapp = settings.whatsapp ?? null;
     return Layer.mergeAll(
       HttpRouter.add(
         "GET",
@@ -554,6 +837,34 @@ export const PlatformEventRoutes = Layer.unwrap(
           if (!signedByTikTok(tiktok.webhookSecret, body, signature, now))
             return HttpServerResponse.empty({ status: 401 });
           yield* receiveTikTokEvents(body, now);
+          return HttpServerResponse.empty({ status: 200 });
+        }),
+      ),
+      HttpRouter.add(
+        "GET",
+        whatsappEventsPath,
+        Effect.gen(function* () {
+          if (whatsapp === null) return notFound;
+          const request = yield* HttpServerRequest;
+          const query = new URL(request.url, "http://localhost").searchParams;
+          return query.get("hub.mode") === "subscribe" &&
+            query.get("hub.verify_token") === Redacted.value(whatsapp.verifyToken)
+            ? HttpServerResponse.text(query.get("hub.challenge") ?? "")
+            : HttpServerResponse.empty({ status: 403 });
+        }),
+      ),
+      HttpRouter.add(
+        "POST",
+        whatsappEventsPath,
+        Effect.gen(function* () {
+          if (whatsapp === null) return notFound;
+          const request = yield* HttpServerRequest;
+          const body = yield* Effect.orDie(request.text);
+          const signature = request.headers["x-hub-signature-256"];
+          if (!signedBy(whatsapp.appSecret, body, signature)) {
+            return HttpServerResponse.empty({ status: 401 });
+          }
+          yield* receiveWhatsAppEvents(body, yield* DateTime.now);
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),

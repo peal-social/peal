@@ -22,6 +22,7 @@ import {
   siTelegram,
   siThreads,
   siTiktok,
+  siWhatsapp,
   siWordpress,
   siX,
   siYoutube,
@@ -138,6 +139,11 @@ const channelEntries: Readonly<Record<ChannelPlatform, Omit<PlatformEntry, "grou
     name: "Threads",
   },
   tiktok: { docs: "platforms/tiktok", mark: markOf(siTiktok), name: "TikTok" },
+  whatsapp: {
+    docs: "guides/engage/inbox#direct-messages",
+    mark: markOf(siWhatsapp),
+    name: "WhatsApp",
+  },
   wordpress,
   wordpressCom: wordpress,
   x: { docs: "platforms/x", mark: markOf(siX), name: "X" },
@@ -159,7 +165,7 @@ const adEntries: Readonly<Record<AdNetwork, Omit<PlatformEntry, "group">>> = {
 
 // The contract's chats are those connected with a pasted secret; Slack is
 // a chat too, connected by signing in.
-const signInChats: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(["slack"]);
+const signInChats: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(["slack", "whatsapp"]);
 
 const groupOf = (platform: ChannelPlatform): PlatformGroup => {
   if (ChatPlatformSchema.literals.some((chat) => chat === platform) || signInChats.has(platform)) {

@@ -121,6 +121,7 @@ const isHttpsUrl = (raw: string): boolean => {
 const attachmentKindsByPlatform: Partial<Record<Platform, ReadonlyArray<MessageAttachmentType>>> = {
   facebook: ["image", "video", "audio", "file"],
   instagram: ["image", "video", "audio"],
+  whatsapp: ["image", "video", "audio", "file"],
   mastodon: ["image", "video", "audio"],
   bluesky: ["image"],
   telegram: ["image", "video", "audio", "file"],
@@ -130,7 +131,7 @@ const attachmentKindsByPlatform: Partial<Record<Platform, ReadonlyArray<MessageA
 };
 
 const supportsInteractive = (platform: Platform): boolean =>
-  platform === "facebook" || platform === "instagram";
+  platform === "facebook" || platform === "instagram" || platform === "whatsapp";
 
 const validateButtons = (
   platform: Platform,
@@ -165,6 +166,13 @@ const validateButtons = (
         });
       }
     } else if (button.type === "url") {
+      if (platform === "whatsapp") {
+        return PayloadNotSupported.make({
+          platform,
+          reason:
+            "WhatsApp interactive buttons only support `postback` reply buttons; use a template for URL buttons.",
+        });
+      }
       if (!isHttpsUrl(button.url)) {
         return PayloadNotSupported.make({
           platform,
@@ -218,16 +226,26 @@ export const validateRichPayload = (
   }
 
   if (hasTemplate) {
+    if (platform !== "whatsapp") {
+      return PayloadNotSupported.make({
+        platform,
+        reason: `Approved message templates are not supported on ${platform}.`,
+      });
+    }
     if (template.name.trim().length === 0 || template.language.trim().length === 0) {
       return PayloadNotSupported.make({
         platform,
         reason: "Message `template` requires non-empty `name` and `language`.",
       });
     }
-    return PayloadNotSupported.make({
-      platform,
-      reason: `Approved message templates are not supported on ${platform}.`,
-    });
+    if (hasAttachments || hasButtons || hasQuickReplies || hasCards || text.trim().length > 0) {
+      return PayloadNotSupported.make({
+        platform,
+        reason:
+          "WhatsApp template messages cannot be combined with free-form `text`, `attachments`, `buttons`, `quickReplies`, or `cards`.",
+      });
+    }
+    return undefined;
   }
 
   if (hasAttachments) {
@@ -238,10 +256,13 @@ export const validateRichPayload = (
         reason: `Attachments are not supported on ${platform}.`,
       });
     }
-    if ((platform === "facebook" || platform === "instagram") && attachments.length > 1) {
+    if (
+      (platform === "facebook" || platform === "instagram" || platform === "whatsapp") &&
+      attachments.length > 1
+    ) {
       return PayloadNotSupported.make({
         platform,
-        reason: `${platform} Send API accepts at most 1 media attachment per direct message.`,
+        reason: `${platform} accepts at most 1 media attachment per direct message.`,
       });
     }
     if ((platform === "facebook" || platform === "instagram") && text.trim().length > 0) {
@@ -307,7 +328,7 @@ export const validateRichPayload = (
   }
 
   if (hasCards) {
-    if (!supportsInteractive(platform)) {
+    if (platform !== "facebook" && platform !== "instagram") {
       return PayloadNotSupported.make({
         platform,
         reason: `Interactive cards are only supported on Instagram and Facebook, not ${platform}.`,
@@ -363,13 +384,14 @@ export const validateRichPayload = (
     if (!supportsInteractive(platform)) {
       return PayloadNotSupported.make({
         platform,
-        reason: `Quick replies are only supported on Instagram and Facebook, not ${platform}.`,
+        reason: `Quick replies are only supported on Instagram, Facebook, and WhatsApp, not ${platform}.`,
       });
     }
-    if (quickReplies.length > maxQuickReplies) {
+    const maxQr = platform === "whatsapp" ? 10 : maxQuickReplies;
+    if (quickReplies.length > maxQr) {
       return PayloadNotSupported.make({
         platform,
-        reason: `A message may include at most ${maxQuickReplies} quick replies.`,
+        reason: `A message on ${platform} may include at most ${maxQr} quick replies.`,
       });
     }
     if (!hasAttachments && !hasButtons && !hasCards && text.trim().length === 0) {

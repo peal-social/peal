@@ -100,9 +100,11 @@ export const replyFit = (platform: Platform, handle: string | null, text: string
   const own = count(text, maxReplyLength, "utf16Units");
 
   const [tightest = own] = [
-    ...platformRules[platform].textLimits.map(({ maximum, unit }) =>
-      count(outgoing, maximum, unit),
-    ),
+    ...(platform === "whatsapp"
+      ? []
+      : platformRules[platform].textLimits.map(({ maximum, unit }) =>
+          count(outgoing, maximum, unit),
+        )),
     own,
   ].toSorted((left, right) => left.remaining - right.remaining);
 

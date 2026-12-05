@@ -3,7 +3,6 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { AccountPartialFailureSchema } from "./CommentsGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import {
   AttachmentNotFound,
@@ -26,7 +25,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { nextCursor, pageQuery } from "./Page.ts";
-import { PlatformSchema } from "./platform.ts";
+import { InboxPlatformSchema } from "./platform.ts";
 
 // The workspace's direct messaging inbox, `/api/v1/inbox`: list conversations,
 // read conversation details and messages, send messages with at-most-once
@@ -288,8 +287,8 @@ const conversationFields = {
   platformConversationId: Schema.String,
   /** The connected social account participating in this conversation. */
   socialAccountId: Schema.String,
-  platform: PlatformSchema.annotateKey({
-    description: "The social platform the conversation lives on.",
+  platform: InboxPlatformSchema.annotateKey({
+    description: "The social or messaging platform the conversation lives on.",
   }),
   status: ConversationStatusSchema.annotateKey({
     description: "Whether the conversation is `active` or `archived`.",
@@ -330,12 +329,25 @@ export const ConversationDetailsSchema = Schema.Struct({
   description: "A direct conversation with its reply window and Peal outgoing delivery statuses.",
 });
 
+export const MessageAccountPartialFailureSchema = Schema.Struct({
+  socialAccountId: Schema.String,
+  platform: InboxPlatformSchema.annotateKey({
+    description: "The social or messaging platform of the affected account.",
+  }),
+  reason: Schema.Literals(["reconnectNeeded", "disabled"]).annotate({
+    description: "Why the account could not be refreshed: `reconnectNeeded` or `disabled`.",
+  }),
+}).annotate({
+  identifier: "MessageAccountPartialFailure",
+  description: "A connected account whose direct conversations could not be refreshed.",
+});
+
 export const ConversationPageSchema = Schema.Struct({
   /** Direct conversations on this page, most recently active first. */
   items: Schema.Array(ConversationSchema),
   nextCursor,
   /** Connected accounts matching the query whose conversations could not be refreshed (for example, reconnect needed or disabled). */
-  partialFailures: Schema.Array(AccountPartialFailureSchema),
+  partialFailures: Schema.Array(MessageAccountPartialFailureSchema),
 }).annotate({
   identifier: "ConversationPage",
   description: "One page of direct conversations plus partial-failure metadata.",
@@ -574,8 +586,8 @@ export const MarkConversationReadResultSchema = Schema.Struct({
 export const UnreadCountByAccountSchema = Schema.Struct({
   /** The connected social account id. */
   socialAccountId: Schema.String,
-  platform: PlatformSchema.annotateKey({
-    description: "The social platform of this account.",
+  platform: InboxPlatformSchema.annotateKey({
+    description: "The social or messaging platform of this account.",
   }),
   /** Number of unread conversations for this social account. */
   count: Schema.Int,
@@ -602,8 +614,8 @@ const listConversationsQuery = {
     }),
   ),
   platform: Schema.optionalKey(
-    PlatformSchema.annotateKey({
-      description: "Filter conversations to one social platform.",
+    InboxPlatformSchema.annotateKey({
+      description: "Filter conversations to one social or messaging platform.",
     }),
   ),
   status: Schema.optionalKey(
@@ -653,8 +665,8 @@ const unreadCountQuery = {
     }),
   ),
   platform: Schema.optionalKey(
-    PlatformSchema.annotateKey({
-      description: "Filter unread counts to one social platform.",
+    InboxPlatformSchema.annotateKey({
+      description: "Filter unread counts to one social or messaging platform.",
     }),
   ),
 };

@@ -477,6 +477,7 @@
         "@distilled.cloud/stripe": "1.0.0-rc.23",
         "@distilled.cloud/telegram": "1.0.0-rc.23",
         "@distilled.cloud/tiktok-business": "https://pkg.distilled.cloud/@distilled.cloud/tiktok-business/pr:2207:d556d63",
+        "@distilled.cloud/whatsapp": "1.0.0-rc.23",
         "@distilled.cloud/x": "1.0.0-rc.23",
         "@effect/platform-node": "4.2.0",
         "@effect/sql-pg": "4.2.0",
@@ -1166,6 +1167,8 @@
     "@distilled.cloud/telegram": ["@distilled.cloud/telegram@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-s1isaGx6B6LNjGHO0eMR/Mvu9vaC4L9ddOXy1zQx7vbN63R5noJqQPeDExvKceb8NV2IPmSiyClIfidDf+EFtA=="],
 
     "@distilled.cloud/tiktok-business": ["@distilled.cloud/tiktok-business@https://pkg.distilled.cloud/@distilled.cloud/tiktok-business/pr:2207:d556d63", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/487527796ec4d2bae311b64475cd3fdf24e95a624111fcaec68aa2cae39f60c4.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-ZWuCfOusi4JtUUuRT2Bc5p+zvylf8QNt0MzR9TqJ4YwQ6qjqpfpGVVstb3Hihqp2jkcHHQhs6PuyFznOp3OsQw=="],
+
+    "@distilled.cloud/whatsapp": ["@distilled.cloud/whatsapp@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-uVdKNoo0fU80sGrageCZ7cjNDE5FvH7RkCHKBCSkRrkTopghet0ML4BZ+nvFBr9z7xEXOzcy5BA4RmmndDL1UA=="],
 
     "@distilled.cloud/x": ["@distilled.cloud/x@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-z7n0LyYTPndjL6ZkscO1vkM3OEdkYEgXJfmaN9ZhM93bOW8wpj0uBm9NIa2cseH6r/7dO6zt/qbXEffFV93Jgw=="],
 

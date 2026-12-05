@@ -56,6 +56,7 @@ const messageLimits: Partial<Record<InboxPlatform, number>> = {
   bluesky: 1_000,
   facebook: 2_000,
   instagram: 1_000,
+  whatsapp: 4_096,
 };
 
 /** What the social accounts model says of one social account, for the inbox's standing. */

@@ -9,6 +9,7 @@ import type { MediaFiles } from "../Platforms/MediaFiles.ts";
 import { metaInboxEntry } from "../Platforms/Meta/MetaInboxEntry.ts";
 import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
 import { tiktokInboxEntry } from "../Platforms/TikTok/TikTokInbox.ts";
+import { whatsappInboxEntry } from "../Platforms/WhatsApp/WhatsAppInbox.ts";
 import { xInboxEntry } from "../Platforms/X/XInbox.ts";
 import { type InboxAdapter, InboxPlatforms } from "./InboxPlatforms.ts";
 
@@ -37,6 +38,8 @@ export const RealInboxPlatforms: Layer.Layer<InboxPlatforms, never, PlatformHttp
       Object.assign(adapters, yield* googleInbox);
       // TikTok Business comments, where the TikTok app is set.
       Object.assign(adapters, yield* tiktokInboxEntry);
+      // WhatsApp Business Cloud API direct messages, where WhatsApp/Meta app settings are set.
+      Object.assign(adapters, yield* whatsappInboxEntry);
       return InboxPlatforms.of({ of: (platform) => adapters[platform] });
     }),
   );
