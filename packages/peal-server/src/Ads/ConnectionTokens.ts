@@ -21,7 +21,7 @@ export const vaultKeyOf = (connectionId: ConnectionId): SocialAccountId =>
 // an ad connection's token is renewed by signing in again, so this only
 // names the company that issued it.
 const vaultPlatformByNetwork: Readonly<
-  Record<Network, "facebook" | "youtube" | "linkedin" | "tiktok" | "pinterest" | "x">
+  Record<Network, "facebook" | "youtube" | "linkedin" | "tiktok" | "pinterest" | "x" | "snapchat">
 > = {
   meta: "facebook",
   google: "youtube",
@@ -32,6 +32,7 @@ const vaultPlatformByNetwork: Readonly<
   // Ad-only networks have no social-channel renewal adapter; the vault key
   // (`ads-connection:<id>`) isolates each token independently of this label.
   reddit: "x",
+  snapchat: "snapchat",
 };
 const platformOf = (network: Network) => vaultPlatformByNetwork[network];
 

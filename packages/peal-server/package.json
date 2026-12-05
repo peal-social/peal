@@ -39,6 +39,7 @@
     "@distilled.cloud/resend": "1.0.0-rc.23",
     "@distilled.cloud/s3": "1.0.0-rc.23",
     "@distilled.cloud/slack": "1.0.0-rc.23",
+    "@distilled.cloud/snapchat": "https://pkg.distilled.cloud/@distilled.cloud/snapchat/pr:2300:62095e5",
     "@distilled.cloud/stripe": "1.0.0-rc.23",
     "@distilled.cloud/telegram": "1.0.0-rc.23",
     "@distilled.cloud/tiktok-business": "https://pkg.distilled.cloud/@distilled.cloud/tiktok-business/pr:2207:d556d63",
