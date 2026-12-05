@@ -1484,3 +1484,38 @@ export class LabelUnavailable extends Schema.TaggedError<LabelUnavailable>()(
     description: "This Facebook Page or conversation cannot manage Messenger labels right now.",
   },
 ) {}
+
+// Broadcasts.
+
+export class BroadcastNotFound extends Schema.TaggedError<BroadcastNotFound>()(
+  "BroadcastNotFound",
+  { ...errorEnvelope, broadcastId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No broadcast of this workspace has this id." },
+) {}
+
+export class BroadcastNotEditable extends Schema.TaggedError<BroadcastNotEditable>()(
+  "BroadcastNotEditable",
+  { ...errorEnvelope, status: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "Only draft or scheduled broadcasts can be modified or have recipients added.",
+  },
+) {}
+
+export class BroadcastNotSendable extends Schema.TaggedError<BroadcastNotSendable>()(
+  "BroadcastNotSendable",
+  { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "This broadcast cannot be sent or scheduled in its current state.",
+  },
+) {}
+
+export class BroadcastNotCancellable extends Schema.TaggedError<BroadcastNotCancellable>()(
+  "BroadcastNotCancellable",
+  { ...errorEnvelope, status: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "Only draft or scheduled broadcasts can be cancelled.",
+  },
+) {}

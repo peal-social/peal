@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { Automation } from "../Automation/Automation.aggregate.ts";
 import { EndAutomation } from "../Automation/EndAutomation.command.ts";
 import { Ending } from "../Automation/Ending.decision.ts";
+import { BroadcastStore } from "../Broadcast/BroadcastStore.ts";
 import { CommentStore } from "../Comment/CommentStore.ts";
 import { ContactStore } from "../Contact/ContactStore.ts";
 import { ConversationStore } from "../Conversation/ConversationStore.ts";
@@ -40,6 +41,7 @@ export const DepartureLive = Departure.toLayer(
     const reviewStore = yield* ReviewStore;
     const mentionStore = yield* MentionStore;
     const contactStore = yield* ContactStore;
+    const broadcastStore = yield* BroadcastStore;
     const conversationStore = yield* ConversationStore;
     return Effect.fn(function* ({ source, event }) {
       for (const threadId of event.threads) {
@@ -65,6 +67,8 @@ export const DepartureLive = Departure.toLayer(
       yield* mentionStore.forgetSocialAccount(source.id);
       // Its linked contact channel references go at once too.
       yield* contactStore.forgetSocialAccount(source.id);
+      // Its broadcasts go at once too.
+      yield* broadcastStore.forgetSocialAccount(source.id);
       // Its conversations and their messages go at once too, whatever the platform.
       yield* conversationStore.forgetSocialAccount(source.id);
     });
