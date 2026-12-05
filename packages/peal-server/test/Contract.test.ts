@@ -9,6 +9,7 @@ import * as Comments from "peal-contract/CommentsGroup";
 import { retentionPeriods } from "peal-contract/data-processing";
 import * as Messages from "peal-contract/MessagesGroup";
 import * as Posts from "peal-contract/PostsGroup";
+import * as Sequences from "peal-contract/SequencesGroup";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
 import * as Validate from "peal-contract/ValidateGroup";
 import * as Webhooks from "peal-contract/WebhooksGroup";
@@ -260,9 +261,13 @@ describe("the contract keeps the models' promises", () => {
     expect({
       defaultAutomationsPageSize: Automations.defaultAutomationsPageSize,
       maxAutomationsPageSize: Automations.maxAutomationsPageSize,
+      defaultSequencesPageSize: Sequences.defaultSequencesPageSize,
+      maxSequencesPageSize: Sequences.maxSequencesPageSize,
     }).toStrictEqual({
       defaultAutomationsPageSize: AutomationsPage.defaultPageSize,
       maxAutomationsPageSize: AutomationsPage.maxPageSize,
+      defaultSequencesPageSize: AutomationsPage.defaultPageSize,
+      maxSequencesPageSize: AutomationsPage.maxPageSize,
     });
   });
 });
