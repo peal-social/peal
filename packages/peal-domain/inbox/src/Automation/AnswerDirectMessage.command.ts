@@ -8,8 +8,13 @@ import { MessageWritten } from "../Conversation/SendMessage.command.ts";
 import { SocialAccountReplied } from "../SocialAccount/SocialAccountReplied.event.ts";
 import { AutomationId } from "./Automation.id.ts";
 
+/** Incoming DM-channel trigger source (`dm`, `story_reply`, or `story_mention`). */
+export const DmTriggerKind = Schema.Literals(["dm", "story_reply", "story_mention"]);
+export type DmTriggerKind = typeof DmTriggerKind.Type;
+
 /**
- * An automation answered an incoming direct message (`alsoMatchInDms: true`):
+ * An automation answered an incoming direct message (`alsoMatchInDms: true`)
+ * or Instagram Story trigger (`story_reply`, `story_mention`):
  * the response DM is written on the conversation and counted against daily caps.
  * `dmKey` is `<conversationId>/<platformMessageId>`, `authorKey` is a non-PII digest.
  */
@@ -39,6 +44,7 @@ export class AnswerDirectMessage extends Domain.Command(
       sentAt: Schema.DateTimeUtc,
       authorKey: Schema.NullOr(Schema.String),
       isFollower: Schema.NullOr(Schema.Boolean).pipe(Schema.optionalKey),
+      trigger: Schema.optionalKey(DmTriggerKind),
     },
     events: [MessageWritten, AutomationDmTriggered, SocialAccountReplied],
   },

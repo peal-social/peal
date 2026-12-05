@@ -17,6 +17,9 @@ export const ActionProblem = Schema.Literals([
   "sideEffectNotSupported",
   "alsoMatchInDmsRequiresDm",
   "invalidPlatformPostId",
+  "emptyTriggers",
+  "triggerInstagramOnly",
+  "storyTriggerRequiresDm",
 ]);
 export type ActionProblem = typeof ActionProblem.Type;
 

@@ -15,6 +15,7 @@ import {
   MatchIndex,
   type MatchRow,
   maxMissesPerAutomation,
+  type MessageTriggerKind,
   type MissRow,
 } from "peal-domain-inbox/Automation/MatchIndex";
 import {
@@ -38,6 +39,7 @@ import { dateAt } from "../Dates.ts";
 import { ReviewLocations } from "./ReviewLocations.ts";
 import {
   automationMisses,
+  automationTriggerHints,
   commentMarks,
   comments,
   conversations,
@@ -1239,6 +1241,42 @@ export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                   }) as MissRow,
               ),
             ),
+          ),
+        recordMessageTrigger: ({ socialAccountId, platformMessageId, kind, at }) =>
+          run(
+            db
+              .insert(automationTriggerHints)
+              .values({
+                socialAccountId,
+                platformMessageId,
+                kind,
+                at: dateOf(at),
+              })
+              .onConflictDoUpdate({
+                target: [
+                  automationTriggerHints.socialAccountId,
+                  automationTriggerHints.platformMessageId,
+                ],
+                set: { kind, at: dateOf(at) },
+              }),
+          ).pipe(Effect.asVoid),
+        messageTrigger: (socialAccountId, platformMessageId) =>
+          run(
+            db
+              .select({ kind: automationTriggerHints.kind })
+              .from(automationTriggerHints)
+              .where(
+                and(
+                  eq(automationTriggerHints.socialAccountId, socialAccountId),
+                  eq(automationTriggerHints.platformMessageId, platformMessageId),
+                ),
+              )
+              .limit(1),
+          ).pipe(
+            Effect.map((rows): MessageTriggerKind | null => {
+              const kind = rows[0]?.kind;
+              return kind === "story_reply" || kind === "story_mention" ? kind : null;
+            }),
           ),
         remove: (automationId) =>
           Effect.all(

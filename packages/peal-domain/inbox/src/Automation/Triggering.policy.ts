@@ -8,7 +8,7 @@ import { Thread } from "../Thread/Thread.aggregate.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { AnswerComment } from "./AnswerComment.command.ts";
 import { Answering } from "./Answering.decision.ts";
-import { audienceOf, Automation, matchModeOf } from "./Automation.aggregate.ts";
+import { audienceOf, Automation, matchModeOf, triggersOf } from "./Automation.aggregate.ts";
 import { EndAutomation } from "./EndAutomation.command.ts";
 import { Ending } from "./Ending.decision.ts";
 import { matches } from "./Keywords.ts";
@@ -53,12 +53,15 @@ export const TriggeringLive = Triggering.toLayer(
       if (event.received.length === 0) return;
       const thread = yield* threads.get(source);
       if (thread._tag !== "Followed") return;
+      const triggerKind = thread.isLive === true ? ("live_comment" as const) : ("comment" as const);
       const platformPostId = thread.platformPostId ?? null;
       const workspace = yield* workspaces.get(thread.workspaceId);
       const candidates = [];
       for (const automationId of workspace.automations) {
         const automation = yield* automations.get(automationId);
         if (automation._tag !== "Live" || automation.paused) continue;
+        if (!triggersOf(automation).includes(triggerKind)) continue;
+        if (triggerKind === "live_comment" && thread.platform !== "instagram") continue;
         if (!covers(automation.scope, thread.postId, thread.socialAccountId, platformPostId)) {
           continue;
         }
@@ -140,6 +143,7 @@ export const TriggeringLive = Triggering.toLayer(
               writtenAt: fact.writtenAt,
               authorKey: fact.authorKey,
               ...(audience === "followers_only" ? { isFollower } : {}),
+              ...(triggerKind === "live_comment" ? { trigger: triggerKind } : {}),
             }),
             { commandId: `automation:${automationId}:${fact.commentId}` },
           );

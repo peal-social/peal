@@ -27,6 +27,8 @@ export class ThreadFollowed extends Domain.Event("ThreadFollowed", {
   isAd: Schema.optionalKey(Schema.Boolean),
   /** The platform ad identifier when `isAd` is true. */
   adId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
+  /** True when this thread tracks comments on an Instagram Live video (`live_comment`). */
+  isLive: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /**
@@ -51,6 +53,7 @@ export class FollowThread extends Domain.Command(
       publishedAt: Schema.DateTimeUtc,
       isAd: Schema.optionalKey(Schema.Boolean),
       adId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
+      isLive: Schema.optionalKey(Schema.Boolean),
     },
     events: [ThreadFollowed, ThreadAdded, SocialAccountAdded],
     reply: { followed: Schema.Boolean },

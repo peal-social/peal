@@ -90,6 +90,8 @@ export interface ReadConversation {
     readonly text: string;
     readonly sentAt: DateTime.Utc;
     readonly files: number;
+    /** Optional Instagram Story trigger classification (`story_reply` or `story_mention`). */
+    readonly triggerKind?: "story_reply" | "story_mention";
   }>;
   readonly deleted: ReadonlyArray<string>;
 }

@@ -1,5 +1,10 @@
 import * as Layer from "effect/Layer";
-import { type MatchRow, memoryMatchIndexOf, type MissRow } from "./Automation/MatchIndex.ts";
+import {
+  type MatchRow,
+  memoryMatchIndexOf,
+  type MessageTriggerKind,
+  type MissRow,
+} from "./Automation/MatchIndex.ts";
 import { memoryMembers } from "./Automation/Members.ts";
 import { type CommentFact, type Mark, memoryCommentStore } from "./Comment/CommentStore.ts";
 import { memoryConversationStore } from "./Conversation/ConversationStore.ts";
@@ -20,6 +25,7 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
   const mailboxes = new Map<string, MailboxRow>();
   const matches = new Map<string, MatchRow>();
   const misses = new Map<string, MissRow>();
+  const messageTriggers = new Map<string, MessageTriggerKind>();
   const reviewRows = { reviews: new Map<string, ReviewFact>(), doubts: new Map<string, Doubt>() };
   const commentStore = memoryCommentStore(comments);
   const reviewStore = memoryReviewStore(reviewRows);
@@ -30,7 +36,7 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
     conversationStore.layer,
     memoryThreadIndexOf(threads, comments),
     memoryMailboxIndexOf(mailboxes),
-    memoryMatchIndexOf(matches, misses),
+    memoryMatchIndexOf(matches, misses, messageTriggers),
   );
   return {
     /** The stores and indexes alone. */
@@ -43,6 +49,7 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
     mailboxes,
     matches,
     misses,
+    messageTriggers,
     reviews: reviewRows,
     reviewCalls: reviewStore.calls,
     conversations: conversationStore.rows,

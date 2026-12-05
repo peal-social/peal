@@ -7,26 +7,36 @@ import { Gate } from "../Gate.external.ts";
 import { MessagesRead } from "../SocialAccount/RecordMessagesRead.command.ts";
 import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
-import { AnswerDirectMessage } from "./AnswerDirectMessage.command.ts";
+import { AnswerDirectMessage, type DmTriggerKind } from "./AnswerDirectMessage.command.ts";
 import { AnsweringDm } from "./AnsweringDm.decision.ts";
-import { alsoMatchInDmsOf, audienceOf, Automation, matchModeOf } from "./Automation.aggregate.ts";
+import {
+  alsoMatchInDmsOf,
+  audienceOf,
+  Automation,
+  matchModeOf,
+  triggersOf,
+} from "./Automation.aggregate.ts";
 import { EndAutomation } from "./EndAutomation.command.ts";
 import { Ending } from "./Ending.decision.ts";
 import { matches } from "./Keywords.ts";
+import { MatchIndex } from "./MatchIndex.ts";
 import { Members } from "./Members.ts";
 
 /**
  * Whenever new direct messages arrive on a social account (`MessagesRead`),
- * evaluate active automations with `alsoMatchInDms: true` covering that
- * account and dispatch `AnswerDirectMessage` with a deterministic command id
- * (one answer per incoming DM message, zero PII in commands/events).
+ * evaluate active automations that listen on DM-delivered triggers:
+ * - plain DMs when `alsoMatchInDms: true`
+ * - Instagram `story_reply` and `story_mention` triggers when included in `triggers`
+ *
+ * Dispatches `AnswerDirectMessage` with a deterministic command id so redelivered
+ * webhooks or overlapping sweeps never answer the same message twice.
  */
 export class DmTriggering extends Domain.Policy(
   "DmTriggering",
   { from: SocialAccount, on: [MessagesRead] },
   {
     description:
-      "Matches incoming direct messages against active automations with alsoMatchInDms enabled.",
+      "Matches incoming direct messages, story replies, and story mentions against active automations.",
   },
 ) {}
 
@@ -36,6 +46,7 @@ export const DmTriggeringLive = DmTriggering.toLayer(
     const workspaces = yield* Workspace;
     const automations = yield* Automation;
     const store = yield* ConversationStore;
+    const matchIndex = yield* MatchIndex;
     const members = yield* Members;
     const gate = yield* Gate;
     const answeringDm = yield* AnsweringDm;
@@ -51,9 +62,14 @@ export const DmTriggeringLive = DmTriggering.toLayer(
       const running = [];
       for (const automationId of workspace.automations) {
         const automation = yield* automations.get(automationId);
-        if (automation._tag !== "Live" || automation.paused || !alsoMatchInDmsOf(automation)) {
-          continue;
-        }
+        if (automation._tag !== "Live" || automation.paused) continue;
+        const dmEnabled = alsoMatchInDmsOf(automation);
+        const triggers = triggersOf(automation);
+        const listensStoryReply =
+          account.platform === "instagram" && triggers.includes("story_reply");
+        const listensStoryMention =
+          account.platform === "instagram" && triggers.includes("story_mention");
+        if (!dmEnabled && !listensStoryReply && !listensStoryMention) continue;
         if (automation.scope._tag !== "Post" && automation.scope.socialAccountId !== source.id) {
           continue;
         }
@@ -77,6 +93,9 @@ export const DmTriggeringLive = DmTriggering.toLayer(
           matchMode: matchModeOf(automation),
           audience: audienceOf(automation),
           answersFrom: automation.answersFrom,
+          dmEnabled,
+          listensStoryReply,
+          listensStoryMention,
         });
       }
       if (running.length === 0) return;
@@ -95,11 +114,22 @@ export const DmTriggeringLive = DmTriggering.toLayer(
         const authorKey = `dm:${conversationId}`;
 
         for (const msg of incoming) {
+          const hint = yield* matchIndex.messageTrigger(source.id, msg.platformMessageId);
+          const trigger: DmTriggerKind = hint ?? "dm";
+
           for (const rule of running) {
             if (DateTime.toEpochMillis(msg.sentAt) < DateTime.toEpochMillis(rule.answersFrom)) {
               continue;
             }
+            const wantsTrigger =
+              trigger === "dm"
+                ? rule.dmEnabled
+                : trigger === "story_reply"
+                  ? rule.listensStoryReply
+                  : rule.listensStoryMention;
+            if (!wantsTrigger) continue;
             if (!matches(rule.keywords, msg.text, rule.matchMode)) continue;
+
             if (
               rule.audience === "followers_only" &&
               account.platform === "instagram" &&
@@ -125,6 +155,7 @@ export const DmTriggeringLive = DmTriggering.toLayer(
                 sentAt: msg.sentAt,
                 authorKey,
                 ...(rule.audience === "followers_only" ? { isFollower } : {}),
+                ...(trigger === "dm" ? {} : { trigger }),
               }),
               {
                 commandId: `automation-dm:${rule.automationId}:${conversationId}:${msg.platformMessageId}`,

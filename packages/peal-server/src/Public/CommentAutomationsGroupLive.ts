@@ -28,7 +28,12 @@ import {
   TooManyAutomations,
 } from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
-import type { DmAction, RepeatPolicy } from "peal-domain-inbox/Automation/Actions";
+import {
+  defaultTriggers,
+  type DmAction,
+  instagramOnlyTrigger,
+  type RepeatPolicy,
+} from "peal-domain-inbox/Automation/Actions";
 import {
   actionsOf,
   alsoMatchInDmsOf,
@@ -40,6 +45,7 @@ import {
   publicReplyPolicyOf,
   repeatPolicyOf,
   repliesOn,
+  triggersOf,
 } from "peal-domain-inbox/Automation/Automation.aggregate";
 import { AutomationId } from "peal-domain-inbox/Automation/Automation.id";
 import type { AutomationRow } from "peal-domain-inbox/Automation/Automations.query";
@@ -286,6 +292,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           audience: row.audience ?? "all",
           actions: row.actions ?? [],
           alsoMatchInDms: row.alsoMatchInDms ?? false,
+          triggers: row.triggers ?? defaultTriggers,
           answersFrom: row.answersFrom,
           repliesToday: row.repliesToday,
           endedReason: null,
@@ -316,6 +323,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             audience: "all",
             actions: [],
             alsoMatchInDms: false,
+            triggers: defaultTriggers,
             answersFrom: null,
             repliesToday: 0,
             endedReason: state.reason,
@@ -343,6 +351,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           audience: audienceOf(state),
           actions: actionsOf(state),
           alsoMatchInDms: alsoMatchInDmsOf(state),
+          triggers: triggersOf(state),
           answersFrom: state.answersFrom,
           repliesToday: repliesOn(state, day),
           endedReason: null,
@@ -460,6 +469,15 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                   problem: "followerGateInstagramOnly",
                 });
               }
+              if (
+                payload.triggers !== undefined &&
+                access.platform !== "instagram" &&
+                payload.triggers.some(instagramOnlyTrigger)
+              ) {
+                return yield* InvalidAutomationAction.make({
+                  problem: "triggerInstagramOnly",
+                });
+              }
               for (const sideEffect of payload.actions ?? []) {
                 if (
                   (sideEffect === "like" && !likeCommentAllowed(access.platform)) ||
@@ -507,6 +525,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                   ...(payload.alsoMatchInDms === undefined
                     ? {}
                     : { alsoMatchInDms: payload.alsoMatchInDms }),
+                  ...(payload.triggers === undefined ? {} : { triggers: payload.triggers }),
                 },
                 commandOptionsOf(
                   workspaceId,
@@ -555,7 +574,8 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               (payload.dm !== undefined && payload.dm !== null) ||
               payload.alsoMatchInDms === true ||
               payload.audience === "followers_only" ||
-              (payload.actions !== undefined && payload.actions.length > 0);
+              (payload.actions !== undefined && payload.actions.length > 0) ||
+              (payload.triggers !== undefined && payload.triggers.some(instagramOnlyTrigger));
             if (needsPlatformCheck) {
               const current = yield* inbox.Details.get(automationId, {
                 headers: atSurface("api", request.headers),
@@ -588,6 +608,15 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                   if (payload.audience === "followers_only" && access.platform !== "instagram") {
                     return yield* InvalidAutomationAction.make({
                       problem: "followerGateInstagramOnly",
+                    });
+                  }
+                  if (
+                    payload.triggers !== undefined &&
+                    access.platform !== "instagram" &&
+                    payload.triggers.some(instagramOnlyTrigger)
+                  ) {
+                    return yield* InvalidAutomationAction.make({
+                      problem: "triggerInstagramOnly",
                     });
                   }
                   for (const sideEffect of payload.actions ?? []) {
@@ -624,6 +653,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                   ...(payload.alsoMatchInDms === undefined
                     ? {}
                     : { alsoMatchInDms: payload.alsoMatchInDms }),
+                  ...(payload.triggers === undefined ? {} : { triggers: payload.triggers }),
                 },
                 commandOptionsOf(
                   workspaceId,

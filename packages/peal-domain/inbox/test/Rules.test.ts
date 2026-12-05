@@ -91,10 +91,20 @@ describe("the reading cadence", () => {
 
 describe("platforms", () => {
   it("let automations answer only where their rules allow it", () => {
-    expect(automationAllowed("mastodon")).toBe(true);
-    expect(automationAllowed("instagram")).toBe(true);
-    for (const platform of ["bluesky", "x", "linkedin", "youtube"] as const)
+    for (const platform of [
+      "instagram",
+      "facebook",
+      "mastodon",
+      "tiktok",
+      "threads",
+      "linkedin",
+      "youtube",
+    ] as const) {
+      expect(automationAllowed(platform)).toBe(true);
+    }
+    for (const platform of ["bluesky", "x"] as const) {
       expect(automationAllowed(platform)).toBe(false);
+    }
   });
 
   it("bound keeping on YouTube and LinkedIn only", () => {

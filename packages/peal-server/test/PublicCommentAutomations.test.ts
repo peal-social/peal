@@ -464,6 +464,73 @@ describe("public REST API /api/v1/comment-automations", () => {
           buttons: [{ type: "url", title: "Open", url: "https://example.com/vip" }],
           quickReplies: [{ title: "More", payload: "MORE" }],
         });
+
+        // 11. Slice 4: Cross-platform public auto-reply (TikTok, Threads, LinkedIn, YouTube) + X rejected + IG triggers!
+        for (const platform of ["tiktok", "threads", "linkedin", "youtube"] as const) {
+          const acc = yield* connectAccount(
+            workspaceId,
+            platform,
+            `${platform}-pub-auto`,
+            ownerHeaders,
+          );
+          // DM fields refused with 400 dm_not_supported
+          const dmRes = yield* call(
+            HttpClientRequest.post("/api/v1/comment-automations").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                socialAccountId: acc,
+                keywords: ["link"],
+                dm: { message: "No DMs here" },
+              }),
+            ),
+            auth,
+          );
+          assert.strictEqual(dmRes.status, 400);
+          assert.strictEqual(dmRes.body.code, "dm_not_supported");
+
+          // Instagram-only trigger refused with 400
+          const trigRes = yield* call(
+            HttpClientRequest.post("/api/v1/comment-automations").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                socialAccountId: acc,
+                keywords: ["link"],
+                commentReply: { variations: ["Link in bio!"] },
+                triggers: ["story_reply"],
+              }),
+            ),
+            auth,
+          );
+          assert.strictEqual(trigRes.status, 400);
+          assert.strictEqual(trigRes.body.code, "invalid_automation_action");
+
+          // Public-reply rule succeeds (201)
+          const okRes = yield* call(
+            HttpClientRequest.post("/api/v1/comment-automations").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                socialAccountId: acc,
+                keywords: ["link"],
+                commentReply: { variations: ["Check our link!", "Link in bio!"] },
+              }),
+            ),
+            auth,
+          );
+          assert.strictEqual(okRes.status, 201);
+          assert.deepStrictEqual(okRes.body.triggers, ["comment"]);
+        }
+
+        // X remains refused with 400 automation_not_possible
+        const xAcc = yield* connectAccount(workspaceId, "x", "x-pub-auto", ownerHeaders);
+        const xRes = yield* call(
+          HttpClientRequest.post("/api/v1/comment-automations").pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              socialAccountId: xAcc,
+              keywords: ["link"],
+              commentReply: { variations: ["Reply on X"] },
+            }),
+          ),
+          auth,
+        );
+        assert.strictEqual(xRes.status, 400);
+        assert.strictEqual(xRes.body.code, "automation_not_possible");
       }).pipe(Effect.scoped, Effect.provide(served())),
     60_000,
   );

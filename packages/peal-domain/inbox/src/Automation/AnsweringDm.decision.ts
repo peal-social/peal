@@ -19,6 +19,7 @@ import {
   dmOf,
   repeatPolicyOf,
   repliesOn,
+  triggersOf,
 } from "./Automation.aggregate.ts";
 import { maxRepliesPerDay } from "./Trigger.ts";
 
@@ -37,14 +38,13 @@ export class AnsweringDm extends Domain.Decision(AnswerDirectMessage, {
   }),
   decide: ({ automation, conversation, socialAccount }, cmd, { now }) => {
     const rule = automation.state;
-    if (
-      rule._tag !== "Live" ||
-      rule.paused ||
-      rule.workspaceId !== cmd.workspaceId ||
-      !alsoMatchInDmsOf(rule)
-    ) {
+    const trigger = cmd.trigger ?? "dm";
+    if (rule._tag !== "Live" || rule.paused || rule.workspaceId !== cmd.workspaceId) {
       return [];
     }
+    const triggerAllowed =
+      trigger === "dm" ? alsoMatchInDmsOf(rule) : triggersOf(rule).includes(trigger);
+    if (!triggerAllowed) return [];
     if (DateTime.toEpochMillis(cmd.sentAt) < DateTime.toEpochMillis(rule.answersFrom)) return [];
 
     const platform = socialAccount.state.platform;
@@ -55,6 +55,9 @@ export class AnsweringDm extends Domain.Decision(AnswerDirectMessage, {
       !automationAllowed(platform) ||
       !privateRepliesAllowed(platform)
     ) {
+      return [];
+    }
+    if ((trigger === "story_reply" || trigger === "story_mention") && platform !== "instagram") {
       return [];
     }
 

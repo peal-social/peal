@@ -3,10 +3,15 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { ReplyId } from "../Comment/Reply.id.ts";
 import { SkipReason } from "./AnswerComment.command.ts";
 import { AutomationId } from "./Automation.id.ts";
+
+/** Non-PII trigger classification for Instagram DM-delivered triggers (`story_reply`, `story_mention`). */
+export const MessageTriggerKind = Schema.Literals(["story_reply", "story_mention"]);
+export type MessageTriggerKind = typeof MessageTriggerKind.Type;
 
 /** High-level execution status for a comment that matched an automation. */
 export const ExecutionStatus = Schema.Literals(["pending", "sent", "failed", "skipped", "gated"]);
@@ -138,6 +143,18 @@ export class MatchIndex extends Context.Service<
       automationId: AutomationId,
       limit: number,
     ) => Effect.Effect<ReadonlyArray<MissRow>>;
+    /** Records an Instagram Story trigger hint (`story_reply` or `story_mention`) keyed by `(socialAccountId, platformMessageId)` (zero PII). */
+    readonly recordMessageTrigger: (input: {
+      readonly socialAccountId: SocialAccountId;
+      readonly platformMessageId: string;
+      readonly kind: MessageTriggerKind;
+      readonly at: DateTime.Utc;
+    }) => Effect.Effect<void>;
+    /** Looks up a previously recorded Story trigger hint for `(socialAccountId, platformMessageId)`. */
+    readonly messageTrigger: (
+      socialAccountId: SocialAccountId,
+      platformMessageId: string,
+    ) => Effect.Effect<MessageTriggerKind | null>;
     readonly remove: (automationId: AutomationId) => Effect.Effect<void>;
   }
 >()("Peal/Inbox/MatchIndex") {}
@@ -146,6 +163,7 @@ export class MatchIndex extends Context.Service<
 export const memoryMatchIndexOf = (
   rows: Map<string, MatchRow>,
   missRows: Map<string, MissRow> = new Map(),
+  messageTriggers: Map<string, MessageTriggerKind> = new Map(),
 ) => {
   const keyOf = (automationId: string, commentId: string) => `${automationId}\u0000${commentId}`;
   return Layer.succeed(MatchIndex, {
@@ -309,6 +327,12 @@ export const memoryMatchIndexOf = (
           )
           .slice(0, limit),
       ),
+    recordMessageTrigger: ({ socialAccountId, platformMessageId, kind }) =>
+      Effect.sync(() => {
+        messageTriggers.set(keyOf(socialAccountId, platformMessageId), kind);
+      }),
+    messageTrigger: (socialAccountId, platformMessageId) =>
+      Effect.sync(() => messageTriggers.get(keyOf(socialAccountId, platformMessageId)) ?? null),
     remove: (automationId) =>
       Effect.sync(() => {
         for (const [key, row] of rows) if (row.automationId === automationId) rows.delete(key);

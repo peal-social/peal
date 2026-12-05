@@ -6,6 +6,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import { MatchIndex } from "peal-domain-inbox/Automation/MatchIndex";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
@@ -327,6 +328,7 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
   const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
   const gate = yield* InboxGate;
   const store = yield* ConversationStore;
+  const matchIndex = yield* MatchIndex;
   const ledger = yield* QuotaLedger;
   const due = yield* inbox.DueMailboxes({ before: now, limit: batch }).pipe(Effect.orDie);
   yield* eachAccount(due, 1, (socialAccountId, [mailbox]) =>
@@ -383,6 +385,18 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
           read._tag === "PutOff" ? { _tag: "PutOff", until: read.until } : { _tag: read._tag },
         );
         return;
+      }
+      for (const conversation of read.conversations) {
+        for (const message of conversation.messages) {
+          if (message.triggerKind !== undefined) {
+            yield* matchIndex.recordMessageTrigger({
+              socialAccountId,
+              platformMessageId: message.platformMessageId,
+              kind: message.triggerKind,
+              at: now,
+            });
+          }
+        }
       }
       const written = yield* store.write({
         socialAccountId,

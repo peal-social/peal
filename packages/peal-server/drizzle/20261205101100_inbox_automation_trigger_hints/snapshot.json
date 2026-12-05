@@ -1,0 +1,163 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "7956a2d3-cfbe-47f1-8791-370202d9abee",
+  "prevIds": [
+    "796613df-5dcd-4e55-b9e5-aaea8615d2b8"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "inbox",
+        "automation_trigger_hints"
+      ],
+      "writes": [
+        "s|tbl|inbox.automation_trigger_hints",
+        "n|tbl|inbox.automation_trigger_hints",
+        "e|tbl|inbox.automation_trigger_hints",
+        "n|rel|inbox.automation_trigger_hints",
+        "n|type|inbox.automation_trigger_hints",
+        "n|rel|inbox.automation_trigger_hints_pkey"
+      ],
+      "reads": [
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "automation_trigger_hints",
+        "automation_trigger_hints_at"
+      ],
+      "writes": [
+        "s|idx|inbox.automation_trigger_hints_at",
+        "n|idx|inbox.automation_trigger_hints_at",
+        "e|idx|inbox.automation_trigger_hints_at",
+        "n|rel|inbox.automation_trigger_hints_at"
+      ],
+      "reads": [
+        "n|tbl|inbox.automation_trigger_hints",
+        "n|sch|inbox",
+        "n|col|inbox.automation_trigger_hints.at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "name": "automation_trigger_hints",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_trigger_hints",
+        "name": "social_account_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_trigger_hints",
+        "name": "platform_message_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_trigger_hints",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_trigger_hints",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_trigger_hints",
+        "name": "automation_trigger_hints_at",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "automation_trigger_hints",
+        "name": "automation_trigger_hints_pkey",
+        "columns": [
+          "social_account_id",
+          "platform_message_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

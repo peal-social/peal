@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { MatchIndex, type MessageTriggerKind } from "peal-domain-inbox/Automation/MatchIndex";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
@@ -24,24 +25,67 @@ export const metaEventsPath = "/api/platform-events/meta/:app";
 /** The path TikTok posts its real-time comment webhook events to. */
 export const tiktokEventsPath = "/api/platform-events/tiktok";
 
+const MetaId = Schema.Union([Schema.String, Schema.Number]);
+
 /**
- * What Peal reads of Meta's events: ids alone. The account (`entry[].id`,
- * a Page's or an Instagram account's id), and each message's id and
- * whether it was taken back. Anything else Meta sends is ignored, its text
- * included: an event is a nudge, never content.
+ * What Peal reads of Meta's events: IDs and structural trigger kinds ONLY —
+ * never message text, comment text, usernames, or PII.
+ *
+ * Supported Meta webhook surfaces:
+ * - `entry[].messaging[]`: DMs (`mid`, `is_deleted`), Instagram Story replies
+ *   (`message.reply_to.story`), and Instagram Story mentions
+ *   (`message.attachments[].type === "story_mention"`).
+ * - `entry[].changes[]`: Instagram `comments` (`value.media.id`),
+ *   `live_comments` (`value.media.id`), `mentions` (`value.media_id`), and
+ *   Facebook Page `feed` comments (`value.item === "comment"`, `value.post_id`).
+ *
+ * Every webhook triggers an authenticated Graph API read (nudging messages or
+ * refreshing/attaching the comment thread) rather than trusting webhook bodies.
  */
+const MetaMessagingEvent = Schema.Struct({
+  message: Schema.optionalKey(
+    Schema.Struct({
+      mid: Schema.String,
+      is_deleted: Schema.optionalKey(Schema.Boolean),
+      reply_to: Schema.optionalKey(
+        Schema.Struct({
+          story: Schema.optionalKey(Schema.Unknown),
+        }),
+      ),
+      attachments: Schema.Struct({
+        type: Schema.optionalKey(Schema.String),
+      }).pipe(Schema.Array, Schema.optionalKey),
+    }),
+  ),
+});
+
+const MetaChangeEvent = Schema.Struct({
+  field: Schema.String,
+  value: Schema.optionalKey(
+    Schema.Struct({
+      id: Schema.optionalKey(MetaId),
+      media_id: Schema.optionalKey(MetaId),
+      post_id: Schema.optionalKey(MetaId),
+      item: Schema.optionalKey(Schema.String),
+      media: Schema.optionalKey(
+        Schema.Struct({
+          id: Schema.optionalKey(MetaId),
+          media_product_type: Schema.optionalKey(Schema.String),
+        }),
+      ),
+    }),
+  ),
+});
+
 const MetaEvents = Schema.Struct({
   object: Schema.String,
   entry: Schema.Array(
     Schema.Struct({
-      id: Schema.Union([Schema.String, Schema.Number]),
+      id: MetaId,
       // When Meta sent it: milliseconds since the epoch, or seconds when too small to be milliseconds.
       time: Schema.optionalKey(Schema.Unknown),
-      messaging: Schema.Struct({
-        message: Schema.optionalKey(
-          Schema.Struct({ mid: Schema.String, is_deleted: Schema.optionalKey(Schema.Boolean) }),
-        ),
-      }).pipe(Schema.Array, Schema.optionalKey),
+      messaging: MetaMessagingEvent.pipe(Schema.Array, Schema.optionalKey),
+      changes: MetaChangeEvent.pipe(Schema.Array, Schema.optionalKey),
     }),
   ),
 });
@@ -112,18 +156,18 @@ export const signedByTikTok = (
  * the affected video's thread via `TikTokInbox`.
  */
 const TikTokContentIds = Schema.Struct({
-  video_id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
-  item_id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+  video_id: Schema.optionalKey(MetaId),
+  item_id: Schema.optionalKey(MetaId),
 });
 const decodeTikTokContent = Schema.decodeUnknownOption(Schema.fromJsonString(TikTokContentIds));
 
 const TikTokWebhookEvent = Schema.Struct({
   event: Schema.String,
   user_openid: Schema.optionalKey(Schema.String),
-  business_id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+  business_id: Schema.optionalKey(MetaId),
   create_time: Schema.optionalKey(Schema.Unknown),
-  video_id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
-  item_id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+  video_id: Schema.optionalKey(MetaId),
+  item_id: Schema.optionalKey(MetaId),
   content: Schema.optionalKey(Schema.Union([Schema.String, TikTokContentIds])),
 });
 const decodeTikTokEvent = Schema.decodeUnknownOption(Schema.fromJsonString(TikTokWebhookEvent));
@@ -213,15 +257,72 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
   return refreshed;
 });
 
+/** Extracts non-PII Story trigger hints (`story_reply` / `story_mention`) from Meta `messaging[]`. */
+const storyHintsOf = (
+  platform: "instagram" | "facebook",
+  messaging: ReadonlyArray<typeof MetaMessagingEvent.Type>,
+): ReadonlyArray<{ readonly platformMessageId: string; readonly kind: MessageTriggerKind }> => {
+  if (platform !== "instagram") return [];
+  const hints: Array<{ readonly platformMessageId: string; readonly kind: MessageTriggerKind }> =
+    [];
+  for (const item of messaging) {
+    const msg = item.message;
+    if (msg === undefined || msg.is_deleted === true) continue;
+    if (msg.reply_to?.story !== undefined) {
+      hints.push({ platformMessageId: msg.mid, kind: "story_reply" });
+    } else if (msg.attachments?.some((att) => att.type === "story_mention")) {
+      hints.push({ platformMessageId: msg.mid, kind: "story_mention" });
+    }
+  }
+  return hints;
+};
+
+/** Extracts post/live media IDs from Meta `changes[]` (`comments`, `live_comments`, `mentions`, `feed`). */
+const commentThreadsOf = (
+  platform: "instagram" | "facebook",
+  changes: ReadonlyArray<typeof MetaChangeEvent.Type>,
+): ReadonlyArray<{ readonly platformPostId: string; readonly isLive: boolean }> => {
+  const seen = new Map<string, boolean>();
+  for (const change of changes) {
+    const value = change.value;
+    if (value === undefined) continue;
+    if (platform === "instagram") {
+      if (change.field === "comments" || change.field === "live_comments") {
+        const mediaId =
+          value.media?.id !== undefined
+            ? String(value.media.id)
+            : value.media_id !== undefined
+              ? String(value.media_id)
+              : null;
+        if (mediaId !== null && mediaId !== "") {
+          const isLive =
+            change.field === "live_comments" || value.media?.media_product_type === "LIVE";
+          seen.set(mediaId, seen.get(mediaId) === true || isLive);
+        }
+      } else if (change.field === "mentions" && value.media_id !== undefined) {
+        const mediaId = String(value.media_id);
+        if (mediaId !== "" && !seen.has(mediaId)) seen.set(mediaId, false);
+      }
+    } else if (change.field === "feed" && value.item === "comment" && value.post_id !== undefined) {
+      const postId = String(value.post_id);
+      if (postId !== "" && !seen.has(postId)) seen.set(postId, false);
+    }
+  }
+  return [...seen.entries()].map(([platformPostId, isLive]) => ({ platformPostId, isLive }));
+};
+
 /**
- * What one signed delivery of Meta's events does, in order, for each
- * social account of Peal's the account names (a Page may be connected in
- * several workspaces): the messages taken back are deleted from the
- * conversations' store at once, and the social account's next read of its
- * messages is brought to now (`NudgeMessages`, command id
- * `nudge:<socialAccountId>:<the instant, to ten seconds>`, so a burst of
- * events nudges once). A social account whose messages are off records
- * nothing. Answers how many social accounts it nudged.
+ * Ingests one signed delivery of Meta's webhook events, in order, for each
+ * matching connected social account (zero PII read from webhook bodies):
+ *
+ * 1. `messaging[]`: deletes taken-back messages at once, records any Instagram
+ *    `story_reply` / `story_mention` trigger hints by `mid`, and nudges the
+ *    messages sweep (`NudgeMessages`, debounced per 10s slot).
+ * 2. `changes[]` (`comments`, `live_comments`, `mentions`, Facebook `feed`
+ *    comments): refreshes the existing thread or attaches the external/live
+ *    media thread immediately via `readOneThread` / `attachExternalThread`.
+ *
+ * Returns how many account actions (nudges + thread refreshes) were executed.
  */
 export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(function* (
   body: string,
@@ -231,28 +332,91 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
   const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
   const directory = yield* AccountDirectory;
   const store = yield* ConversationStore;
+  const matchIndex = yield* MatchIndex;
+  const threads = yield* ThreadIndex;
+  const socialAccounts = yield* SocialAccountsInternalApi.Client;
   const decoded = decodeEvents(body);
   if (Option.isNone(decoded)) return 0;
   const batches: ReadonlyArray<typeof MetaEvents.Type> =
     "entry" in decoded.value ? [decoded.value] : decoded.value;
   const slot = Math.floor(DateTime.toEpochMillis(now) / 10_000) * 10_000;
-  let nudged = 0;
-  for (const events of batches)
+  let handled = 0;
+
+  for (const events of batches) {
+    const platform = events.object === "instagram" ? "instagram" : "facebook";
     for (const entry of events.entry) {
-      const platform = events.object === "instagram" ? "instagram" : "facebook";
       if (isStale(entry.time, now)) continue;
-      const taken = (entry.messaging ?? []).flatMap((each) =>
+      const messaging = entry.messaging ?? [];
+      const changes = entry.changes ?? [];
+      const taken = messaging.flatMap((each) =>
         each.message?.is_deleted === true ? [each.message.mid] : [],
       );
+      const storyHints = storyHintsOf(platform, messaging);
+      const commentTargets = commentThreadsOf(platform, changes);
+      const hasMentionChange =
+        platform === "instagram" && changes.some((change) => change.field === "mentions");
+      const shouldNudgeMessages = messaging.length > 0 || hasMentionChange || changes.length === 0;
+
       for (const socialAccountId of yield* directory.of(platform, String(entry.id))) {
         if (taken.length > 0) yield* store.takeBack(socialAccountId, taken);
-        yield* inbox
-          .NudgeMessages({ socialAccountId }, { commandId: `nudge:${socialAccountId}:${slot}` })
-          .pipe(Effect.orDie, Effect.provide(context));
-        nudged++;
+        for (const hint of storyHints) {
+          yield* matchIndex.recordMessageTrigger({
+            socialAccountId,
+            platformMessageId: hint.platformMessageId,
+            kind: hint.kind,
+            at: now,
+          });
+        }
+        if (shouldNudgeMessages) {
+          yield* inbox
+            .NudgeMessages({ socialAccountId }, { commandId: `nudge:${socialAccountId}:${slot}` })
+            .pipe(Effect.orDie, Effect.provide(context));
+          handled++;
+        }
+        if (commentTargets.length > 0) {
+          const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          if (access === null || access._tag !== "Connected") continue;
+          for (const target of commentTargets) {
+            const existing = yield* threads.page(
+              access.workspaceId,
+              { socialAccountId, platformPostId: target.platformPostId },
+              { after: Option.none(), take: 1 },
+            );
+            const existingRow = existing.entries[0];
+            if (existingRow !== undefined) {
+              yield* readOneThread(
+                {
+                  threadId: existingRow.threadId,
+                  workspaceId: access.workspaceId,
+                  socialAccountId,
+                  postId: existingRow.postId,
+                  platform,
+                  platformPostId: existingRow.platformPostId,
+                  publishedAt: existingRow.publishedAt,
+                  nextReadAt: now,
+                  isAd: existingRow.isAd,
+                  adId: existingRow.adId,
+                },
+                now,
+              );
+              handled++;
+            } else {
+              const attached = yield* attachExternalThread({
+                workspaceId: access.workspaceId,
+                socialAccountId,
+                platformPostId: target.platformPostId,
+                ...(target.isLive ? { isLive: true } : {}),
+              });
+              if (attached !== null) handled++;
+            }
+          }
+        }
       }
     }
-  return nudged;
+  }
+  return handled;
 });
 
 const notFound = HttpServerResponse.empty({ status: 404 });

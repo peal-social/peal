@@ -76,6 +76,17 @@ export const CommentAutomationSideEffectSchema = Schema.Literals(["like", "hide"
     "Optional side-effect action performed on the triggering comment (`like` or `hide`).",
 });
 
+export const CommentAutomationTriggerSchema = Schema.Literals([
+  "comment",
+  "story_reply",
+  "story_mention",
+  "live_comment",
+]).annotate({
+  identifier: "CommentAutomationTrigger",
+  description:
+    "Trigger event that fires the automation: `comment` (default, all supported platforms), `story_reply` (Instagram only), `story_mention` (Instagram only), or `live_comment` (Instagram only).",
+});
+
 export const CommentAutomationDmButtonSchema = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("url"),
@@ -239,6 +250,8 @@ export const CommentAutomationSchema = Schema.Struct({
   actions: Schema.Array(CommentAutomationSideEffectSchema),
   /** Whether this automation also matches keywords sent in incoming direct messages. */
   alsoMatchInDms: Schema.Boolean,
+  /** Trigger event types enabled on this rule (`comment`, plus Instagram `story_reply`, `story_mention`, `live_comment`). */
+  triggers: Schema.Array(CommentAutomationTriggerSchema),
   /** Only comments written at or after this timestamp may fire (set on creation and updated on resume). */
   answersFrom: Schema.NullOr(Schema.DateTimeUtc),
   /** Automated answers sent so far during the current UTC day (capped at 25/day per automation, 100/day per account). */
@@ -287,6 +300,12 @@ export const CreateCommentAutomationSchema = Schema.Struct({
   actions: CommentAutomationSideEffectSchema.pipe(Schema.Array, Schema.optionalKey),
   /** Also trigger this rule's DM response on matching incoming direct messages (Instagram and Facebook only; defaults to `false`). */
   alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
+  /** Trigger event types (`comment`, plus Instagram-only `story_reply`, `story_mention`, `live_comment`; defaults to `["comment"]`). */
+  triggers: CommentAutomationTriggerSchema.pipe(
+    Schema.Array,
+    Schema.check(Schema.isMinLength(1)),
+    Schema.optionalKey,
+  ),
 }).annotate({
   identifier: "CreateCommentAutomation",
   description:
@@ -312,6 +331,12 @@ export const UpdateCommentAutomationSchema = Schema.Struct({
   actions: CommentAutomationSideEffectSchema.pipe(Schema.Array, Schema.optionalKey),
   /** Whether to also match keywords in incoming direct messages. Omit to keep unchanged. */
   alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
+  /** Replacement trigger event types (`comment`, plus Instagram-only `story_reply`, `story_mention`, `live_comment`). Omit to keep unchanged. */
+  triggers: CommentAutomationTriggerSchema.pipe(
+    Schema.Array,
+    Schema.check(Schema.isMinLength(1)),
+    Schema.optionalKey,
+  ),
 }).annotate({
   identifier: "UpdateCommentAutomation",
   description:
@@ -482,7 +507,7 @@ export class CommentAutomationsGroup extends HttpApiGroup.make("commentAutomatio
       OpenApi.annotations({
         summary: "Create a comment automation",
         description:
-          "Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies. Only comments written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.",
+          "Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies (Instagram, Facebook, TikTok, Threads, LinkedIn, YouTube, Mastodon). Supports Instagram `comment`, `story_reply`, `story_mention`, and `live_comment` triggers. Only events written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.",
       }),
     ),
   )

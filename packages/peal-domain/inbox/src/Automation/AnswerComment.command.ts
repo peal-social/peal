@@ -76,6 +76,7 @@ export class AnswerComment extends Domain.Command(
       writtenAt: Schema.DateTimeUtc,
       authorKey: Schema.NullOr(Schema.String),
       isFollower: Schema.NullOr(Schema.Boolean).pipe(Schema.optionalKey),
+      trigger: Schema.Literals(["comment", "live_comment"]).pipe(Schema.optionalKey),
     },
     events: [
       ReplyWritten,

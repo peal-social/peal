@@ -13,6 +13,7 @@ import { AutomationListed } from "../Workspace/AutomationListed.event.ts";
 import {
   AudienceFilter,
   AutomationSideEffect,
+  AutomationTrigger,
   CommentReplyAction,
   DmAction,
   PublicReplyPolicy,
@@ -44,6 +45,7 @@ export class AutomationStarted extends Domain.Event("AutomationStarted", {
   audience: Schema.optionalKey(AudienceFilter),
   actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
   alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
+  triggers: AutomationTrigger.pipe(Schema.Array, Schema.optionalKey),
   platform: Schema.NullOr(Platform).pipe(Schema.optionalKey),
 }) {}
 
@@ -109,6 +111,7 @@ export class StartAutomation extends Domain.Command(
       audience: Schema.optionalKey(AudienceFilter),
       actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
       alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
+      triggers: AutomationTrigger.pipe(Schema.Array, Schema.optionalKey),
     },
     events: [AutomationStarted, AutomationListed, AutomationAttached],
     rejects: [

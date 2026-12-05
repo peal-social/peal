@@ -419,6 +419,12 @@ const Messages = Schema.Struct({
           from: Schema.optional(Schema.Struct({ id: IdText })),
           message: Schema.optional(Schema.String),
           attachments: Schema.optional(Schema.Struct({ data: Schema.Array(Schema.Unknown) })),
+          story: Schema.optional(
+            Schema.Struct({
+              reply_to: Schema.optional(Schema.Unknown),
+              mention: Schema.optional(Schema.Unknown),
+            }),
+          ),
         }),
       ),
     }),
@@ -485,7 +491,12 @@ export const metaMessages = (
       secret,
       getUnifiedThread({
         unified_thread_id: conversationId,
-        fields: ["participants", "messages{id,created_time,from,message,attachments}"],
+        fields: [
+          "participants",
+          platform === "instagram"
+            ? "messages{id,created_time,from,message,attachments,story}"
+            : "messages{id,created_time,from,message,attachments}",
+        ],
       }),
       observe,
     ).pipe(Effect.flatMap(decoded(Messages)));
@@ -533,14 +544,23 @@ export const metaMessages = (
             request: false,
             revision,
             complete: true,
-            messages: (read.messages?.data ?? []).map((message) => ({
-              platformMessageId: message.id,
-              fromSocialAccount: message.from !== undefined && String(message.from.id) === own,
-              senderId: message.from === undefined ? null : String(message.from.id),
-              text: message.message ?? "",
-              sentAt: sentAtOf(message.created_time),
-              files: message.attachments?.data.length ?? 0,
-            })),
+            messages: (read.messages?.data ?? []).map((message) => {
+              const triggerKind =
+                message.story?.reply_to !== undefined
+                  ? ("story_reply" as const)
+                  : message.story?.mention !== undefined
+                    ? ("story_mention" as const)
+                    : undefined;
+              return {
+                platformMessageId: message.id,
+                fromSocialAccount: message.from !== undefined && String(message.from.id) === own,
+                senderId: message.from === undefined ? null : String(message.from.id),
+                text: message.message ?? "",
+                sentAt: sentAtOf(message.created_time),
+                files: message.attachments?.data.length ?? 0,
+                ...(triggerKind === undefined ? {} : { triggerKind }),
+              };
+            }),
             deleted: [],
           });
         }

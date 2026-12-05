@@ -31,6 +31,25 @@ export type AudienceFilter = typeof AudienceFilter.Type;
 export const AutomationSideEffect = Schema.Literals(["like", "hide"]);
 export type AutomationSideEffect = typeof AutomationSideEffect.Type;
 
+/**
+ * Trigger events that can fire a comment automation:
+ * - `comment`: post comments on any automation-enabled platform (default)
+ * - `story_reply`: Instagram Story replies (Instagram only; answered via DM)
+ * - `story_mention`: Instagram Story mentions (Instagram only; answered via DM)
+ * - `live_comment`: Instagram Live video comments (Instagram only)
+ */
+export const AutomationTrigger = Schema.Literals([
+  "comment",
+  "story_reply",
+  "story_mention",
+  "live_comment",
+]);
+export type AutomationTrigger = typeof AutomationTrigger.Type;
+
+export const defaultTriggers: ReadonlyArray<AutomationTrigger> = ["comment"];
+
+export const instagramOnlyTrigger = (trigger: AutomationTrigger): boolean => trigger !== "comment";
+
 /** The most variations one automation's public comment reply may hold. */
 export const maxReplyVariations = 20;
 
@@ -96,6 +115,7 @@ export interface ResolvedActions {
   readonly audience: AudienceFilter;
   readonly actions: ReadonlyArray<AutomationSideEffect>;
   readonly alsoMatchInDms: boolean;
+  readonly triggers: ReadonlyArray<AutomationTrigger>;
   /** First public reply variation for legacy readers, or empty string for DM-only rules. */
   readonly reply: string;
 }
@@ -200,6 +220,7 @@ export const resolveAndValidateActions = (input: {
   readonly audience?: AudienceFilter | undefined;
   readonly actions?: ReadonlyArray<AutomationSideEffect> | undefined;
   readonly alsoMatchInDms?: boolean | undefined;
+  readonly triggers?: ReadonlyArray<AutomationTrigger> | undefined;
   readonly platform: Platform | null;
 }):
   | { readonly ok: true; readonly value: ResolvedActions }
@@ -215,6 +236,35 @@ export const resolveAndValidateActions = (input: {
   const actions: ReadonlyArray<AutomationSideEffect> =
     input.actions === undefined ? [] : [...new Set(input.actions)];
   const alsoMatchInDms = input.alsoMatchInDms ?? false;
+  const triggers: ReadonlyArray<AutomationTrigger> =
+    input.triggers === undefined ? defaultTriggers : [...new Set(input.triggers)];
+
+  if (triggers.length === 0) {
+    return { ok: false, error: InvalidAutomationAction.make({ problem: "emptyTriggers" }) };
+  }
+  if (
+    input.platform !== null &&
+    input.platform !== "instagram" &&
+    triggers.some(instagramOnlyTrigger)
+  ) {
+    return {
+      ok: false,
+      error: InvalidAutomationAction.make({ problem: "triggerInstagramOnly" }),
+    };
+  }
+  const hasCommentTrigger = triggers.includes("comment") || triggers.includes("live_comment");
+  const hasStoryTrigger = triggers.includes("story_reply") || triggers.includes("story_mention");
+  if (hasStoryTrigger && dm === null) {
+    if (input.platform !== null && !privateRepliesAllowed(input.platform)) {
+      return { ok: false, error: DmNotSupported.make({ platform: input.platform }) };
+    }
+    if (!hasCommentTrigger) {
+      return {
+        ok: false,
+        error: InvalidAutomationAction.make({ problem: "storyTriggerRequiresDm" }),
+      };
+    }
+  }
 
   if (dm === null && commentReply === null) {
     return { ok: false, error: ReplyEmpty.make() };
@@ -314,6 +364,7 @@ export const resolveAndValidateActions = (input: {
       audience,
       actions,
       alsoMatchInDms,
+      triggers,
       reply: commentReply?.variations[0] ?? "",
     },
   };

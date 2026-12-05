@@ -18,6 +18,7 @@ import {
   matchModeOf,
   publicReplyPolicyOf,
   repeatPolicyOf,
+  triggersOf,
 } from "./Automation.aggregate.ts";
 import { InvalidAutomationAction } from "./InvalidAutomationAction.rejection.ts";
 import { keywordProblemOf, keywordsOf } from "./Keywords.ts";
@@ -73,6 +74,7 @@ export class Starting extends Domain.Decision(StartAutomation, {
       audience: cmd.audience,
       actions: cmd.actions,
       alsoMatchInDms: cmd.alsoMatchInDms,
+      triggers: cmd.triggers,
       platform,
     });
     if (!validated.ok) return yield* validated.error;
@@ -86,7 +88,8 @@ export class Starting extends Domain.Decision(StartAutomation, {
       cmd.repeatPolicy !== undefined ||
       cmd.audience !== undefined ||
       cmd.actions !== undefined ||
-      cmd.alsoMatchInDms !== undefined;
+      cmd.alsoMatchInDms !== undefined ||
+      cmd.triggers !== undefined;
 
     const started = AutomationStarted.make({
       workspaceId: cmd.workspaceId,
@@ -104,6 +107,7 @@ export class Starting extends Domain.Decision(StartAutomation, {
             ...(cmd.audience === undefined ? {} : { audience: actions.audience }),
             ...(cmd.actions === undefined ? {} : { actions: actions.actions }),
             ...(cmd.alsoMatchInDms === undefined ? {} : { alsoMatchInDms: actions.alsoMatchInDms }),
+            ...(cmd.triggers === undefined ? {} : { triggers: actions.triggers }),
             ...(platform === null ? {} : { platform }),
           }
         : {}),
@@ -125,7 +129,8 @@ export class Starting extends Domain.Decision(StartAutomation, {
           JSON.stringify(cmd.repeatPolicy ?? { _tag: "Once" }) &&
         audienceOf(automation.state) === actions.audience &&
         JSON.stringify(actionsOf(automation.state)) === JSON.stringify(actions.actions) &&
-        alsoMatchInDmsOf(automation.state) === actions.alsoMatchInDms;
+        alsoMatchInDmsOf(automation.state) === actions.alsoMatchInDms &&
+        JSON.stringify(triggersOf(automation.state)) === JSON.stringify(actions.triggers);
       if (same) return [];
       return yield* AutomationExists.make({ automationId: cmd.automationId });
     }

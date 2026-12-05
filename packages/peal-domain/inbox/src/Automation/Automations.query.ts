@@ -11,6 +11,7 @@ import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import {
   AudienceFilter,
   AutomationSideEffect,
+  AutomationTrigger,
   CommentReplyAction,
   DmAction,
   PublicReplyPolicy,
@@ -27,6 +28,7 @@ import {
   publicReplyPolicyOf,
   repeatPolicyOf,
   repliesOn,
+  triggersOf,
 } from "./Automation.aggregate.ts";
 import { AutomationId } from "./Automation.id.ts";
 import { MatchMode } from "./Keywords.ts";
@@ -46,6 +48,7 @@ export const AutomationRow = Schema.Struct({
   audience: Schema.optionalKey(AudienceFilter),
   actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
   alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
+  triggers: AutomationTrigger.pipe(Schema.Array, Schema.optionalKey),
   paused: Schema.Boolean,
   /** It answers the comments written from then: when it started, or was last resumed. */
   answersFrom: Schema.DateTimeUtc,
@@ -100,6 +103,7 @@ export const AutomationsLive = Automations.toLayer(
           audience: audienceOf(s),
           actions: actionsOf(s),
           alsoMatchInDms: alsoMatchInDmsOf(s),
+          triggers: triggersOf(s),
           paused: s.paused,
           answersFrom: s.answersFrom,
           repliesToday: repliesOn(s, day),

@@ -2224,7 +2224,7 @@ export const commentAutomationsList = <ThrowOnError extends boolean = false>(opt
 /**
  * Create a comment automation
  *
- * Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies. Only comments written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.
+ * Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies (Instagram, Facebook, TikTok, Threads, LinkedIn, YouTube, Mastodon). Supports Instagram `comment`, `story_reply`, `story_mention`, and `live_comment` triggers. Only events written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.
  */
 export const commentAutomationsCreate = <ThrowOnError extends boolean = false>(options: Options<CommentAutomationsCreateData, ThrowOnError>): RequestResult<CommentAutomationsCreateResponses, CommentAutomationsCreateErrors, ThrowOnError> => (options.client ?? client).post<CommentAutomationsCreateResponses, CommentAutomationsCreateErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

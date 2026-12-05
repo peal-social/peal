@@ -666,12 +666,18 @@ export type CommentAutomation = {
     audience: CommentAutomationAudience & unknown;
     actions: Array<CommentAutomationSideEffect>;
     alsoMatchInDms: boolean;
+    triggers: Array<CommentAutomationTrigger>;
     answersFrom: string | null;
     repliesToday: number;
     endedReason: string | null;
     endedAt: string | null;
     linkClicks: Array<AutomationLinkClicks>;
 };
+
+/**
+ * Trigger event that fires the automation: `comment` (default, all supported platforms), `story_reply` (Instagram only), `story_mention` (Instagram only), or `live_comment` (Instagram only).
+ */
+export type CommentAutomationTrigger = 'comment' | 'story_reply' | 'story_mention' | 'live_comment';
 
 /**
  * Optional side-effect action performed on the triggering comment (`like` or `hide`).
@@ -811,6 +817,7 @@ export type UpdateCommentAutomation = {
     audience?: CommentAutomationAudience;
     actions?: Array<CommentAutomationSideEffect>;
     alsoMatchInDms?: boolean;
+    triggers?: Array<CommentAutomationTrigger>;
 };
 
 export type AutomationNotPossibleEncoded = {
@@ -861,6 +868,7 @@ export type CreateCommentAutomation = {
     audience?: CommentAutomationAudience;
     actions?: Array<CommentAutomationSideEffect>;
     alsoMatchInDms?: boolean;
+    triggers?: Array<CommentAutomationTrigger>;
 };
 
 /**

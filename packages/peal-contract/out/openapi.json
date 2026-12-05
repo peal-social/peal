@@ -23893,7 +23893,7 @@
             }
           }
         },
-        "description": "Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies. Only comments written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.",
+        "description": "Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies (Instagram, Facebook, TikTok, Threads, LinkedIn, YouTube, Mastodon). Supports Instagram `comment`, `story_reply`, `story_mention`, and `live_comment` triggers. Only events written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.",
         "summary": "Create a comment automation",
         "requestBody": {
           "content": {
@@ -28995,6 +28995,12 @@
           "alsoMatchInDms": {
             "type": "boolean"
           },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationTrigger"
+            }
+          },
           "answersFrom": {
             "anyOf": [
               {
@@ -29050,6 +29056,7 @@
           "audience",
           "actions",
           "alsoMatchInDms",
+          "triggers",
           "answersFrom",
           "repliesToday",
           "endedReason",
@@ -29058,6 +29065,16 @@
         ],
         "additionalProperties": false,
         "description": "A keyword-driven comment automation rule and its current runtime state."
+      },
+      "CommentAutomationTrigger": {
+        "type": "string",
+        "enum": [
+          "comment",
+          "story_reply",
+          "story_mention",
+          "live_comment"
+        ],
+        "description": "Trigger event that fires the automation: `comment` (default, all supported platforms), `story_reply` (Instagram only), `story_mention` (Instagram only), or `live_comment` (Instagram only)."
       },
       "CommentAutomationSideEffect": {
         "type": "string",
@@ -29547,6 +29564,13 @@
           },
           "alsoMatchInDms": {
             "type": "boolean"
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationTrigger"
+            },
+            "minItems": 1
           }
         },
         "additionalProperties": false,
@@ -29709,6 +29733,13 @@
           },
           "alsoMatchInDms": {
             "type": "boolean"
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationTrigger"
+            },
+            "minItems": 1
           }
         },
         "required": [

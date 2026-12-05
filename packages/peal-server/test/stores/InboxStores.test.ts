@@ -506,6 +506,18 @@ for (const [name, stores, available] of implementations) {
               assert.strictEqual(missRows.length, 1);
               assert.strictEqual(missRows[0]?.textSnippet, "nice post");
 
+              yield* matches.recordMessageTrigger({
+                socialAccountId: id.account,
+                platformMessageId: "mid-story-1",
+                kind: "story_reply",
+                at: at("2026-11-30T12:32:00Z"),
+              });
+              assert.strictEqual(
+                yield* matches.messageTrigger(id.account, "mid-story-1"),
+                "story_reply",
+              );
+              assert.strictEqual(yield* matches.messageTrigger(id.account, "mid-unknown"), null);
+
               yield* matches.remove(automationId);
               assert.deepStrictEqual(yield* matches.latest(automationId, 10), []);
               assert.deepStrictEqual(yield* matches.misses(automationId, 10), []);

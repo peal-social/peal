@@ -45,6 +45,7 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
   readonly platformPostId: string;
   readonly isAd?: boolean;
   readonly adId?: string | null;
+  readonly isLive?: boolean;
 }) {
   const socialAccounts = yield* SocialAccountsInternalApi.Client;
   const inbox = yield* InboxInternalApi.Client;
@@ -98,6 +99,7 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
         publishedAt: now,
         ...(input.isAd === undefined ? {} : { isAd: input.isAd }),
         ...(input.adId === undefined ? {} : { adId: input.adId }),
+        ...(input.isLive === undefined ? {} : { isLive: input.isLive }),
       },
       { commandId: `attach:${threadId}`, consistency: "strong" },
     )

@@ -8,6 +8,7 @@ import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
 import {
   AudienceFilter,
   AutomationSideEffect,
+  AutomationTrigger,
   CommentReplyAction,
   DmAction,
   PublicReplyPolicy,
@@ -33,6 +34,7 @@ export class AutomationChanged extends Domain.Event("AutomationChanged", {
   audience: Schema.optionalKey(AudienceFilter),
   actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
   alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
+  triggers: AutomationTrigger.pipe(Schema.Array, Schema.optionalKey),
 }) {}
 
 /** Change an automation's keywords, matching mode, actions, or repeat policy. Each left out stays as it is. */
@@ -52,6 +54,7 @@ export class ChangeAutomation extends Domain.Command(
       audience: Schema.optionalKey(AudienceFilter),
       actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
       alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
+      triggers: AutomationTrigger.pipe(Schema.Array, Schema.optionalKey),
     },
     events: [AutomationChanged],
     rejects: [

@@ -11,7 +11,9 @@ import { Platform } from "../Platform.ts";
 import {
   AudienceFilter,
   AutomationSideEffect,
+  AutomationTrigger,
   CommentReplyAction,
+  defaultTriggers,
   DmAction,
   PublicReplyPolicy,
   RepeatPolicy,
@@ -45,6 +47,7 @@ export const AutomationState = Schema.Union([
     audience: Schema.optionalKey(AudienceFilter),
     actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
     alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
+    triggers: AutomationTrigger.pipe(Schema.Array, Schema.optionalKey),
     platform: Schema.NullOr(Platform).pipe(Schema.optionalKey),
     startedBy: Schema.NullOr(UserId),
     paused: Schema.Boolean,
@@ -101,6 +104,10 @@ export const actionsOf = (s: Live): ReadonlyArray<AutomationSideEffect> => s.act
 /** Whether a live automation also matches incoming direct messages. */
 export const alsoMatchInDmsOf = (s: Live): boolean => s.alsoMatchInDms ?? false;
 
+/** Effective trigger types of a live automation (defaults to `["comment"]`). */
+export const triggersOf = (s: Live): ReadonlyArray<AutomationTrigger> =>
+  s.triggers ?? defaultTriggers;
+
 /** How each event changes an automation, shared by the aggregate and its view. */
 export const fold = {
   AutomationStarted: (
@@ -121,6 +128,7 @@ export const fold = {
     ...(e.audience === undefined ? {} : { audience: e.audience }),
     ...(e.actions === undefined ? {} : { actions: e.actions }),
     ...(e.alsoMatchInDms === undefined ? {} : { alsoMatchInDms: e.alsoMatchInDms }),
+    ...(e.triggers === undefined ? {} : { triggers: e.triggers }),
     ...(e.platform === undefined ? {} : { platform: e.platform }),
     startedBy: e.startedBy,
     paused: false,
@@ -144,6 +152,7 @@ export const fold = {
           ...(e.audience === undefined ? {} : { audience: e.audience }),
           ...(e.actions === undefined ? {} : { actions: e.actions }),
           ...(e.alsoMatchInDms === undefined ? {} : { alsoMatchInDms: e.alsoMatchInDms }),
+          ...(e.triggers === undefined ? {} : { triggers: e.triggers }),
         }
       : s,
   AutomationPaused: (s: AutomationState): AutomationState =>
@@ -248,6 +257,7 @@ export class Automation extends Domain.Aggregate(
         const currentAudience = audienceOf(live);
         const currentActions = actionsOf(live);
         const currentAlsoMatchInDms = alsoMatchInDmsOf(live);
+        const currentTriggers = triggersOf(live);
 
         const nextDm = cmd.dm === undefined ? currentDm : cmd.dm;
         const nextCommentReply =
@@ -273,6 +283,7 @@ export class Automation extends Domain.Aggregate(
         const nextAudience = cmd.audience ?? currentAudience;
         const nextActions = cmd.actions ?? currentActions;
         const nextAlsoMatchInDms = cmd.alsoMatchInDms ?? currentAlsoMatchInDms;
+        const nextTriggers = cmd.triggers ?? currentTriggers;
 
         const validated = resolveAndValidateActions({
           dm: nextDm,
@@ -281,6 +292,7 @@ export class Automation extends Domain.Aggregate(
           audience: nextAudience,
           actions: nextActions,
           alsoMatchInDms: nextAlsoMatchInDms,
+          triggers: nextTriggers,
           platform: live.platform ?? null,
         });
         if (!validated.ok) return yield* validated.error;
@@ -296,7 +308,8 @@ export class Automation extends Domain.Aggregate(
           JSON.stringify(nextRepeat) === JSON.stringify(currentRepeat) &&
           actions.audience === currentAudience &&
           JSON.stringify(actions.actions) === JSON.stringify(currentActions) &&
-          actions.alsoMatchInDms === currentAlsoMatchInDms;
+          actions.alsoMatchInDms === currentAlsoMatchInDms &&
+          JSON.stringify(actions.triggers) === JSON.stringify(currentTriggers);
         if (unchanged) return [];
 
         const hasExtended =
@@ -308,6 +321,7 @@ export class Automation extends Domain.Aggregate(
           cmd.audience !== undefined ||
           cmd.actions !== undefined ||
           cmd.alsoMatchInDms !== undefined ||
+          cmd.triggers !== undefined ||
           live.dm !== undefined ||
           live.commentReply !== undefined ||
           live.publicReplyPolicy !== undefined ||
@@ -315,7 +329,8 @@ export class Automation extends Domain.Aggregate(
           live.repeatPolicy !== undefined ||
           live.audience !== undefined ||
           live.actions !== undefined ||
-          live.alsoMatchInDms !== undefined;
+          live.alsoMatchInDms !== undefined ||
+          live.triggers !== undefined;
 
         return [
           AutomationChanged.make({
@@ -336,6 +351,9 @@ export class Automation extends Domain.Aggregate(
                     : {}),
                   ...(cmd.alsoMatchInDms !== undefined || live.alsoMatchInDms !== undefined
                     ? { alsoMatchInDms: actions.alsoMatchInDms }
+                    : {}),
+                  ...(cmd.triggers !== undefined || live.triggers !== undefined
+                    ? { triggers: actions.triggers }
                     : {}),
                 }
               : {}),

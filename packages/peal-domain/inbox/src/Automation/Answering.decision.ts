@@ -30,6 +30,7 @@ import {
   publicReplyPolicyOf,
   repeatPolicyOf,
   repliesOn,
+  triggersOf,
 } from "./Automation.aggregate.ts";
 import { pickVariation } from "./Template.ts";
 import { covers, maxRepliesPerDay } from "./Trigger.ts";
@@ -56,6 +57,8 @@ export class Answering extends Domain.Decision(AnswerComment, {
   decide: ({ automation, comment, socialAccount }, cmd, { now }) => {
     const rule = automation.state;
     if (rule._tag !== "Live" || rule.paused || rule.workspaceId !== cmd.workspaceId) return [];
+    const trigger = cmd.trigger ?? "comment";
+    if (!triggersOf(rule).includes(trigger)) return [];
     if (!covers(rule.scope, cmd.postId, cmd.socialAccountId, cmd.platformPostId ?? null)) return [];
     if (DateTime.toEpochMillis(cmd.writtenAt) < DateTime.toEpochMillis(rule.answersFrom)) return [];
     const platform = socialAccount.state.platform;
@@ -65,6 +68,7 @@ export class Answering extends Domain.Decision(AnswerComment, {
       !automationAllowed(platform)
     )
       return [];
+    if (trigger === "live_comment" && platform !== "instagram") return [];
     if (rule.comments.includes(cmd.commentId)) return [];
 
     const skip = (reason: AutomationSkipped["reason"]) => [

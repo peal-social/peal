@@ -76,6 +76,8 @@ export const ThreadState = Schema.Union([
     isAd: Schema.optionalKey(Schema.Boolean),
     /** Platform ad identifier when `isAd` is true. */
     adId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
+    /** True when this thread tracks comments on an Instagram Live video (`live_comment`). */
+    isLive: Schema.optionalKey(Schema.Boolean),
   }),
 ]);
 export type ThreadState = typeof ThreadState.Type;
@@ -325,6 +327,7 @@ export class Thread extends Domain.Aggregate(
         comments: [],
         ...(e.isAd === undefined ? {} : { isAd: e.isAd }),
         ...(e.adId === undefined ? {} : { adId: e.adId }),
+        ...(e.isLive === undefined ? {} : { isLive: e.isLive }),
       }),
       ThreadMarkedAsAd: (s, e) => (s._tag === "Followed" ? { ...s, isAd: true, adId: e.adId } : s),
       ThreadRead: (s, e, { at }) =>

@@ -240,3 +240,18 @@ export const automationMisses = inboxSchema.table(
     index("automation_misses_latest").on(table.automationId, table.at.desc()),
   ],
 );
+
+/** Non-PII trigger classification hints (`story_reply`, `story_mention`) keyed by `(social_account_id, platform_message_id)`. */
+export const automationTriggerHints = inboxSchema.table(
+  "automation_trigger_hints",
+  {
+    socialAccountId: text("social_account_id").notNull(),
+    platformMessageId: text("platform_message_id").notNull(),
+    kind: text("kind").notNull(),
+    at: at("at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.socialAccountId, table.platformMessageId] }),
+    index("automation_trigger_hints_at").on(table.at),
+  ],
+);

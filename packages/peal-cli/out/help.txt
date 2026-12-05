@@ -2305,6 +2305,7 @@ FLAGS
   --audience choice               (choices: all, followers_only)
   --actions json                  A JSON value.
   --also-match-in-dms             
+  --triggers json                 A JSON value.
   --consistency choice            (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -2335,6 +2336,7 @@ FLAGS
   --audience choice               (choices: all, followers_only)
   --actions json                  A JSON value.
   --also-match-in-dms             
+  --triggers json                 A JSON value.
   --consistency choice            (choices: strong, eventual)
 
 GLOBAL FLAGS

@@ -30,15 +30,11 @@ export const Platform = Schema.Literals([
 export type Platform = typeof Platform.Type;
 
 /**
- * Whether a platform's own rules let an app answer comments by itself, read
- * from each platform's pages (2026-11-14): Mastodon documents nothing
- * against it; Meta asks for the social account's consent and forbids spam, which
- * an automation a member sets on their own posts, bounded a day and once a
- * person, keeps. Bluesky's bot guidance asks bots to interact only when
- * tagged; X blocks programmatic replies unless the author summoned the
- * social account; LinkedIn's agreement forbids bots that comment; YouTube's
- * policies forbid automated comments without each person's consent. Those
- * are `notAllowed`; the other platforms have no comments Peal reads.
+ * Whether Peal supports comment automations on each platform:
+ * - Instagram & Facebook: automated DMs (private replies) and/or public replies.
+ * - Mastodon, TikTok, Threads, LinkedIn, YouTube: public-reply-only automations
+ *   (DM fields are rejected with `400`).
+ * - X and Bluesky remain `notAllowed`; other platforms have no comments API here.
  */
 export const automationSupport: { readonly [P in Platform]: "available" | "noApi" | "notAllowed" } =
   {
@@ -47,16 +43,16 @@ export const automationSupport: { readonly [P in Platform]: "available" | "noApi
     facebook: "available",
     googleBusiness: "noApi",
     instagram: "available",
-    linkedin: "notAllowed",
+    linkedin: "available",
     mastodon: "available",
     pinterest: "noApi",
     slack: "noApi",
     snapchat: "noApi",
     telegram: "noApi",
-    threads: "noApi",
-    tiktok: "noApi",
+    threads: "available",
+    tiktok: "available",
     x: "notAllowed",
-    youtube: "notAllowed",
+    youtube: "available",
   };
 
 /** Whether automations may answer comments on the platform. */
