@@ -15,7 +15,7 @@ import { Signer } from "../src/AdAccount/Signer.query.ts";
 import { Ads, AdsHandlers } from "../src/Ads.model.ts";
 import { MemoryBoostIndex } from "../src/Boost/BoostIndex.ts";
 import { Boosts } from "../src/Boost/Boosts.query.ts";
-import type { Modes } from "../src/Mode.ts";
+import { type Modes, modesOf } from "../src/Mode.ts";
 import { CallStarted } from "../src/Placement/CallStarted.event.ts";
 import { CallEnded } from "../src/Placement/EndCall.command.ts";
 import { MemoryGate } from "../src/Placement/Gate.ts";
@@ -266,6 +266,7 @@ describe("what the server offers, and who may sign in", () => {
       Story.query(Networks, {}, [
         { network: "meta", mode: "spend", spends: true },
         { network: "google", mode: "read", spends: true },
+        { network: "linkedin", mode: "off", spends: true },
       ]),
     ),
   );
@@ -278,7 +279,7 @@ describe("what the server offers, and who may sign in", () => {
   );
 
   it.effect("an API key, a member without ads:manage and a network turned off are refused", () =>
-    storyOn({ meta: "spend", google: "off" })(
+    storyOn(modesOf({ meta: "spend", google: "off" }))(
       as(adminPermissions, { _tag: "ApiKey", keyId: "key-synthetic" }),
       Story.query(Signer, { network: "meta" }),
       Story.rejected(PersonRequired.make()),

@@ -14,7 +14,7 @@ import { Announcements as AdsAnnouncements } from "peal-domain-ads/Announcements
 import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
-import type { Modes } from "peal-domain-ads/Mode";
+import { type Modes, modesOf } from "peal-domain-ads/Mode";
 import { Currency } from "peal-domain-ads/Money";
 import { NetworkAccountId } from "peal-domain-ads/Network";
 import { Posts } from "peal-domain-ads/Placement/Posts.external";
@@ -78,7 +78,7 @@ const PassThrough = Layer.succeed(Audited, (effect) => effect);
 // Made-up keys of 32 bytes: never a real keyring.
 export const keyring = `k1:${Buffer.alloc(32, 7).toString("base64")}`;
 
-const spendMeta: Modes = { meta: "spend", google: "read" };
+const spendMeta: Modes = modesOf({ meta: "spend", google: "read" });
 
 const stores = {
   memory: MemoryAdsStores,

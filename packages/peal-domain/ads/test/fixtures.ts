@@ -27,7 +27,7 @@ import { SpendingAllowed } from "../src/Ceiling/AllowSpending.command.ts";
 import { Ceiling } from "../src/Ceiling/Ceiling.aggregate.ts";
 import { Month } from "../src/Ceiling/Month.ts";
 import { CurrentModes } from "../src/CurrentModes.context.ts";
-import type { Modes } from "../src/Mode.ts";
+import { type Modes, modesOf } from "../src/Mode.ts";
 import { Currency } from "../src/Money.ts";
 import { NetworkAccountId } from "../src/Network.ts";
 import { type Gate, MemoryGate } from "../src/Placement/Gate.ts";
@@ -46,11 +46,11 @@ export const announcing = (told: Array<Fact>) =>
     Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }),
   );
 
-export const spendMeta: Modes = { meta: "spend", google: "read" };
+export const spendMeta: Modes = modesOf({ meta: "spend", google: "read" });
 
 /** The story runner, on a server that spends on Meta, with the network and publishing answered by each story. */
 export const storyWith = (
-  modes: Modes = spendMeta,
+  modes: Partial<Modes> = spendMeta,
   told: Array<Fact> = [],
   gate: Layer.Layer<Gate> = MemoryGate,
 ) =>
@@ -59,7 +59,7 @@ export const storyWith = (
       Layer.provide(
         Layer.mergeAll(
           gate,
-          fixedSettings(modes),
+          fixedSettings(modesOf(modes)),
           MemoryInsights,
           MemoryAccountIndex,
           MemoryBoostIndex,
@@ -106,7 +106,8 @@ export const as = (
 ) => Story.provide(CurrentActor, member(workspace, permissions, userId, via));
 
 /** What the operator turned on, for the commands that follow. */
-export const modes = (value: Modes = spendMeta) => Story.provide(CurrentModes, value);
+export const modes = (value: Partial<Modes> = spendMeta) =>
+  Story.provide(CurrentModes, modesOf(value));
 
 /** Where billing has the workspace's managed ads, for the boosts that follow: room left, unless told. */
 export const allowance = (value: Allowance = { paused: null }) =>

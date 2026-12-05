@@ -3575,9 +3575,9 @@ export type AdAccountDetails = {
 export type AdAccountStatus = 'active' | 'inGracePeriod' | 'unsettled' | 'pendingReview' | 'disabled' | 'closed' | 'unknown';
 
 /**
- * An ad network: `meta` (Facebook and Instagram) and `google` (Google Ads; read only by default, write enabled with `PEAL_ADS_GOOGLE_WRITE=on`). Others may join them.
+ * An ad network: `meta` (Facebook and Instagram), `google` (Google Ads; write gated behind `PEAL_ADS_GOOGLE_WRITE=on`), or `linkedin` (LinkedIn Ads).
  */
-export type AdNetwork = 'meta' | 'google';
+export type AdNetwork = 'meta' | 'google' | 'linkedin';
 
 export type AdAccountPage = {
     items: Array<AdAccount>;

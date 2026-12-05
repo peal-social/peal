@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { modesOf } from "peal-domain-ads/Mode";
 import { MemoryGate as AdsMemoryGate } from "peal-domain-ads/Placement/Gate";
 import { MemoryGate } from "peal-domain-social-accounts/Gate";
 import { AdGateLive } from "./Ads/AdGate.ts";
@@ -106,7 +107,7 @@ const inMemory = () => {
     inboxSettingsFor(),
     fakeMetrics(true),
     fakeNetwork,
-    fixedModes({ meta: "spend", google: "read" }),
+    fixedModes(modesOf({ meta: "spend", google: "read" })),
     PublicHttpWithFakeReceivers,
     MemoryMastodonApps,
     MemoryMailer,
