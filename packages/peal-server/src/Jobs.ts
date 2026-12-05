@@ -15,6 +15,7 @@ import {
   purgeAt as analyticsPurge,
   purgeSchedule as analyticsPurgeSchedule,
 } from "./Analytics/Purge.ts";
+import { sweepBroadcasts } from "./Inbox/BroadcastRunner.ts";
 import { purgeInbox, sweepComments, sweepMessages, sweepReviews } from "./Inbox/Sweeps.ts";
 import { SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedgerFromConfig } from "./Platforms/Google/DrizzleQuotaLedger.ts";
@@ -94,7 +95,11 @@ const settleWebhooks = settleWebhookSecrets.pipe(
 export const jobs = {
   inboxComments: job({ cron: "2-59/10 * * * *", skipIfOlderThan: "8 minutes", run: sweepComments }),
   inboxReviews: job({ cron: "27 * * * *", skipIfOlderThan: "40 minutes", run: sweepReviews }),
-  inboxMessages: job({ cron: "* * * * *", skipIfOlderThan: "1 minute", run: sweepMessages }),
+  inboxMessages: job({
+    cron: "* * * * *",
+    skipIfOlderThan: "1 minute",
+    run: (now) => Effect.all([sweepMessages(now), sweepBroadcasts(now)], { discard: true }),
+  }),
   inboxRetention: job({ cron: "47 * * * *", skipIfOlderThan: "1 hour", run: purgeInbox }),
   analyticsPurge: job({
     cron: analyticsPurgeSchedule,

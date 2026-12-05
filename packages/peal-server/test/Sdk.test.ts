@@ -18,6 +18,7 @@ import {
   analyticsPostingFrequency,
   analyticsPosts,
   analyticsSyncExternalPosts,
+  broadcastsList,
   commentsList,
   connectPlatforms,
   connectSecret,
@@ -766,6 +767,10 @@ describe("the TypeScript SDK", () => {
           labelsList({ client, query: { socialAccountId: "synthetic-missing-page" } }),
         );
         assert.strictEqual(labelsRes.response?.status, 404);
+
+        const broadcastsRes = yield* Effect.promise(() => broadcastsList({ client }));
+        assert.strictEqual(broadcastsRes.response?.status, 200);
+        assert.deepStrictEqual(broadcastsRes.data?.items, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

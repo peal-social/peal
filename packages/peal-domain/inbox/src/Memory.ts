@@ -6,6 +6,11 @@ import {
   type MissRow,
 } from "./Automation/MatchIndex.ts";
 import { memoryMembers } from "./Automation/Members.ts";
+import {
+  type BroadcastFact,
+  type BroadcastRecipientFact,
+  memoryBroadcastStore,
+} from "./Broadcast/BroadcastStore.ts";
 import { type CommentFact, type Mark, memoryCommentStore } from "./Comment/CommentStore.ts";
 import {
   type ContactFact,
@@ -38,16 +43,22 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
     contacts: new Map<string, ContactFact>(),
     customFields: new Map<string, CustomFieldDefinition>(),
   };
+  const broadcastRows = {
+    broadcasts: new Map<string, Omit<BroadcastFact, "counts">>(),
+    recipients: new Map<string, BroadcastRecipientFact>(),
+  };
   const commentStore = memoryCommentStore(comments);
   const reviewStore = memoryReviewStore(reviewRows);
   const mentionStore = memoryMentionStore(mentionRows);
   const contactStore = memoryContactStore(contactRows);
+  const broadcastStore = memoryBroadcastStore(broadcastRows);
   const conversationStore = memoryConversationStore();
   const stores = Layer.mergeAll(
     commentStore.layer,
     reviewStore.layer,
     mentionStore.layer,
     contactStore.layer,
+    broadcastStore.layer,
     conversationStore.layer,
     memoryThreadIndexOf(threads, comments),
     memoryMailboxIndexOf(mailboxes),
@@ -71,6 +82,8 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
     mentionCalls: mentionStore.calls,
     contacts: contactRows,
     contactCalls: contactStore.calls,
+    broadcasts: broadcastRows,
+    broadcastCalls: broadcastStore.calls,
     conversations: conversationStore.rows,
   };
 };

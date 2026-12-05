@@ -7,6 +7,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Automation } from "../Automation/Automation.aggregate.ts";
 import { AutomationId } from "../Automation/Automation.id.ts";
 import { DropAutomation } from "../Automation/DropAutomation.rewrite.ts";
+import { BroadcastStore } from "../Broadcast/BroadcastStore.ts";
 import { Comment } from "../Comment/Comment.aggregate.ts";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { CommentStore } from "../Comment/CommentStore.ts";
@@ -54,6 +55,7 @@ export const ErasureLive = Erasure.toLayer(
     const reviewStore = yield* ReviewStore;
     const mentionStore = yield* MentionStore;
     const contactStore = yield* ContactStore;
+    const broadcastStore = yield* BroadcastStore;
     const conversationStore = yield* ConversationStore;
     const conversations = yield* Conversation;
 
@@ -142,6 +144,7 @@ export const ErasureLive = Erasure.toLayer(
       yield* Activity.make({ name: "reviews", execute: reviewStore.removeWorkspace(key) });
       yield* Activity.make({ name: "mentions", execute: mentionStore.removeWorkspace(key) });
       yield* Activity.make({ name: "contacts", execute: contactStore.removeWorkspace(key) });
+      yield* Activity.make({ name: "broadcasts", execute: broadcastStore.removeWorkspace(key) });
       yield* Activity.make({
         name: "conversations",
         execute: conversationStore.removeWorkspace(key),

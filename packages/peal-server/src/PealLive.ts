@@ -787,6 +787,7 @@ export const hostPeal = <RP = never, RS = never>(
    */
   const jobs = Layer.mergeAll(
     shared,
+    billingClient,
     inboxClient,
     inboxAnnouncements,
     onlyThe(InboxGate, inbox),

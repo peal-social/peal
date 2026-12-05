@@ -5,6 +5,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { AutomationId } from "peal-domain-inbox/Automation/Automation.id";
 import { MatchIndex } from "peal-domain-inbox/Automation/MatchIndex";
+import { BroadcastId } from "peal-domain-inbox/Broadcast/Broadcast.id";
+import { BroadcastStore } from "peal-domain-inbox/Broadcast/BroadcastStore";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { type CommentFact, CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
@@ -41,6 +43,7 @@ type Stores =
   | ReviewStore
   | MentionStore
   | ContactStore
+  | BroadcastStore
   | ConversationStore
   | MailboxIndex
   | MatchIndex
@@ -871,6 +874,145 @@ for (const [name, stores, available] of implementations) {
               const afterErase = yield* store.page(id.ws, {}, first(10));
               assert.deepStrictEqual(afterErase.entries, []);
               assert.deepStrictEqual(yield* store.listCustomFields(id.ws), []);
+            }),
+        );
+
+        it.effect(
+          "broadcasts: CRUD, recipient dedup, atomic idempotent claimRecipient, dueScheduled, departure & erasure",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* BroadcastStore;
+              const id = ids();
+              const bcId = BroadcastId.make(`bc-${unique()}`);
+              const otherBcId = BroadcastId.make(`bc-${unique()}`);
+              const contactA = ContactId.make(`cnt-${unique()}`);
+              const contactB = ContactId.make(`cnt-${unique()}`);
+
+              const created = yield* store.create({
+                broadcastId: bcId,
+                workspaceId: id.ws,
+                socialAccountId: id.account,
+                platform: "whatsapp",
+                name: "Product Launch",
+                text: "Hello world",
+                template: { name: "launch_v1", language: "en_US" },
+                tags: ["vip"],
+                status: "draft",
+                scheduledAt: null,
+                startedAt: null,
+                completedAt: null,
+                createdAt: at("2026-12-05T10:00:00Z"),
+                updatedAt: at("2026-12-05T10:00:00Z"),
+              });
+              assert.strictEqual(created.status, "draft");
+              assert.strictEqual(created.counts.total, 0);
+
+              // Update draft
+              const updated = Option.getOrThrow(
+                yield* store.update(
+                  id.ws,
+                  bcId,
+                  { name: "Product Launch v2" },
+                  at("2026-12-05T10:05:00Z"),
+                ),
+              );
+              assert.strictEqual(updated.name, "Product Launch v2");
+
+              // Add recipients with deduplication
+              const added1 = yield* store.addRecipients(
+                id.ws,
+                bcId,
+                [
+                  { contactId: contactA, platformUserId: "wa-a" },
+                  { contactId: contactB, platformUserId: "wa-b" },
+                  { contactId: contactA, platformUserId: "wa-a" },
+                ],
+                at("2026-12-05T10:06:00Z"),
+              );
+              assert.deepStrictEqual(added1, { added: 2, total: 2 });
+              const added2 = yield* store.addRecipients(
+                id.ws,
+                bcId,
+                [{ contactId: contactA, platformUserId: "wa-a" }],
+                at("2026-12-05T10:07:00Z"),
+              );
+              assert.deepStrictEqual(added2, { added: 0, total: 2 });
+
+              // Atomic idempotent claimRecipient: only the first claim succeeds!
+              const firstClaim = yield* store.claimRecipient(
+                bcId,
+                contactA,
+                at("2026-12-05T10:10:00Z"),
+              );
+              const secondClaim = yield* store.claimRecipient(
+                bcId,
+                contactA,
+                at("2026-12-05T10:10:01Z"),
+              );
+              assert.strictEqual(firstClaim, true);
+              assert.strictEqual(secondClaim, false);
+
+              yield* store.settleRecipient(bcId, contactA, {
+                status: "sent",
+                platformMessageId: "wamid.123",
+                at: at("2026-12-05T10:10:02Z"),
+              });
+              yield* store.claimRecipient(bcId, contactB, at("2026-12-05T10:10:03Z"));
+              yield* store.settleRecipient(bcId, contactB, {
+                status: "skipped",
+                reason: "unsubscribed",
+                at: at("2026-12-05T10:10:04Z"),
+              });
+
+              const fetched = Option.getOrThrow(yield* store.get(id.ws, bcId));
+              assert.deepStrictEqual(fetched.counts, {
+                total: 2,
+                pending: 0,
+                sending: 0,
+                sent: 1,
+                failed: 0,
+                skipped: 1,
+              });
+
+              const skippedPage = yield* store.pageRecipients(
+                id.ws,
+                bcId,
+                { status: "skipped" },
+                first(10),
+              );
+              assert.strictEqual(skippedPage.entries.length, 1);
+              assert.strictEqual(skippedPage.entries[0]?.failureReason, "unsubscribed");
+
+              // Schedule another broadcast and verify dueScheduled
+              yield* store.create({
+                broadcastId: otherBcId,
+                workspaceId: id.ws,
+                socialAccountId: id.account,
+                platform: "telegram",
+                name: "Scheduled Note",
+                text: "Scheduled text",
+                tags: [],
+                status: "draft",
+                scheduledAt: null,
+                startedAt: null,
+                completedAt: null,
+                createdAt: at("2026-12-05T10:15:00Z"),
+                updatedAt: at("2026-12-05T10:15:00Z"),
+              });
+              yield* store.setStatus(id.ws, otherBcId, "scheduled", {
+                scheduledAt: at("2026-12-05T11:00:00Z"),
+                at: at("2026-12-05T10:16:00Z"),
+              });
+              const notDueYet = yield* store.dueScheduled(at("2026-12-05T10:59:00Z"), 10);
+              assert.isFalse(notDueYet.some((b) => b.broadcastId === otherBcId));
+              const dueNow = yield* store.dueScheduled(at("2026-12-05T11:01:00Z"), 10);
+              assert.isTrue(dueNow.some((b) => b.broadcastId === otherBcId));
+
+              // Workspace erasure wipes all broadcasts and recipients
+              yield* store.removeWorkspace(id.ws);
+              const afterErase = yield* store.page(id.ws, {}, first(10));
+              assert.deepStrictEqual(afterErase.entries, []);
+              assert.strictEqual(Option.isNone(yield* store.get(id.ws, bcId)), true);
             }),
         );
       });
