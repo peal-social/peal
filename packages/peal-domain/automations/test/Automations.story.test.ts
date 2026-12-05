@@ -7,6 +7,7 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { MemoryAdRuleStore } from "../src/AdRule/AdRuleStore.ts";
 import {
   ActivateAutomation,
   AutomationActivated,
@@ -58,6 +59,7 @@ const story = Story.make(Automations, {
         MemoryAutomationIndex,
         MemorySequenceStore,
         MemoryWorkflowStore,
+        MemoryAdRuleStore,
         MemoryRunStore,
         MemoryContacts,
       ),

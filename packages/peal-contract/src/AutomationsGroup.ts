@@ -3,12 +3,14 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
+import { AdObjectLevelSchema, AdRuleSpecInputSchema } from "./AdRulesGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import {
   AutomationNotFound,
   AutomationRunNotFound,
   commandHeaders,
   IdempotencyKeyReused,
+  InvalidAdRuleSpec,
   InvalidAutomationSpec,
   VersionConflict,
   workspaceErrors,
@@ -356,7 +358,130 @@ const updateHeaders = {
   ),
 };
 
+export const AdAccountControlSchema = Schema.Struct({
+  paused: Schema.Boolean,
+  dailyRaiseLimitPercent: Schema.NullOr(Schema.Number),
+  dailyRaiseLimitAmount: Schema.NullOr(Schema.Int),
+}).annotate({ identifier: "AdAccountControl" });
+
+export const AutomationControlsSchema = Schema.Struct({
+  paused: Schema.Boolean,
+  allowancePaused: Schema.Boolean,
+  allowancePauseReason: Schema.NullOr(Schema.String),
+  defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Number),
+  adAccounts: Schema.Record(Schema.String, AdAccountControlSchema),
+}).annotate({ identifier: "AutomationControls" });
+
+export const UpdateControlsBodySchema = Schema.Struct({
+  paused: Schema.optionalKey(Schema.Boolean),
+  defaultDailyRaiseLimitPercent: Schema.Number.check(
+    Schema.isBetween({ minimum: 0, maximum: 1000 }),
+  ).pipe(Schema.NullOr, Schema.optionalKey),
+}).annotate({ identifier: "UpdateControlsBody" });
+
+export const UpdateAdAccountControlsBodySchema = Schema.Struct({
+  adAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
+  paused: Schema.optionalKey(Schema.Boolean),
+  dailyRaiseLimitPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1000 })).pipe(
+    Schema.NullOr,
+    Schema.optionalKey,
+  ),
+  dailyRaiseLimitAmount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
+    Schema.NullOr,
+    Schema.optionalKey,
+  ),
+}).annotate({ identifier: "UpdateAdAccountControlsBody" });
+
+export const BacktestSpecBodySchema = Schema.Struct({
+  spec: AdRuleSpecInputSchema,
+  days: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 90 }))),
+}).annotate({ identifier: "BacktestSpecBody" });
+
+export const BacktestExistingBodySchema = Schema.Struct({
+  days: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 90 }))),
+}).annotate({ identifier: "BacktestExistingBody" });
+
+export const BacktestMatchEventSchema = Schema.Struct({
+  day: Schema.String,
+  objectId: Schema.String,
+  objectName: Schema.String,
+  action: Schema.String,
+  wouldApply: Schema.Boolean,
+  blockedReason: Schema.NullOr(Schema.String),
+  spend: Schema.Number,
+  previousBudget: Schema.NullOr(Schema.Number),
+  proposedBudget: Schema.NullOr(Schema.Number),
+}).annotate({ identifier: "BacktestMatchEvent" });
+
+export const BacktestReportSchema = Schema.Struct({
+  days: Schema.Int,
+  adAccountId: Schema.String,
+  level: AdObjectLevelSchema,
+  objectsEvaluated: Schema.Int,
+  daysEvaluated: Schema.Int,
+  matchedCount: Schema.Int,
+  wouldActCount: Schema.Int,
+  blockedCount: Schema.Int,
+  estimatedSpendAffected: Schema.Number,
+  events: Schema.Array(BacktestMatchEventSchema),
+}).annotate({ identifier: "BacktestReport" });
+
 export class AutomationsGroup extends HttpApiGroup.make("automations")
+  .add(
+    HttpApiEndpoint.get("controls", "/controls", {
+      headers: workspaceHeaders,
+      success: AutomationControlsSchema,
+      error: workspaceErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get automation safety controls",
+        description:
+          "Returns workspace global kill switch (`paused`), billing allowance pause status, default daily budget raise limit, and per-ad-account kill switches and raise caps. Needs automations:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("updateControls", "/controls", {
+      headers: commandHeaders,
+      payload: UpdateControlsBodySchema,
+      success: AutomationControlsSchema,
+      error: workspaceErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Update global automation safety controls",
+        description:
+          "Toggles the workspace-wide automation kill switch (`paused`) or updates `defaultDailyRaiseLimitPercent`. Needs automations:controls.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("updateAdAccountControls", "/controls/ad-accounts", {
+      headers: commandHeaders,
+      payload: UpdateAdAccountControlsBodySchema,
+      success: AutomationControlsSchema,
+      error: workspaceErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Update per-ad-account automation controls",
+        description:
+          "Toggles an ad account's automation kill switch (`paused`) or sets its `dailyRaiseLimitPercent` / `dailyRaiseLimitAmount`. Needs automations:controls.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("backtestSpec", "/backtest", {
+      headers: commandHeaders,
+      payload: BacktestSpecBodySchema,
+      success: BacktestReportSchema,
+      error: [...workspaceErrors, InvalidAdRuleSpec],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Backtest an ad rule specification",
+        description:
+          "Dry-runs an ad rule definition over 30–90 days of historical insights without mutating any ad account. Needs automations:read.",
+      }),
+    ),
+  )
   .add(
     HttpApiEndpoint.get("catalog", "/catalog", {
       headers: workspaceHeaders,
@@ -588,6 +713,21 @@ export class AutomationsGroup extends HttpApiGroup.make("automations")
         summary: "Preview an existing automation",
         description:
           "Simulates what steps an existing automation would execute against provided or sample facts. Needs automations:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("backtest", "/:automationId/backtest", {
+      headers: commandHeaders,
+      params: { automationId: Schema.String },
+      payload: BacktestExistingBodySchema,
+      success: BacktestReportSchema,
+      error: [...workspaceErrors, AutomationNotFound, InvalidAdRuleSpec],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Backtest an existing ad rule",
+        description:
+          "Replays a saved automated ad rule over 30–90 days of historical insights without mutating any ad account. Needs automations:read.",
       }),
     ),
   )
