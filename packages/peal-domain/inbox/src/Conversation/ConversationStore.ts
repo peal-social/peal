@@ -121,6 +121,8 @@ export interface ConversationFilter {
   readonly updatedSince?: DateTime.Utc;
   readonly folder?: "inbox" | "requests";
   readonly q?: string;
+  /** Composite `${platform}:${platformId}` keys to match conversation participants against (used for contact tag filtering). */
+  readonly participantKeys?: ReadonlyArray<string>;
 }
 
 /** Per-social-account unread conversation count. */
@@ -516,6 +518,10 @@ export const memoryConversationStore = () => {
                 ms(fact.lastMessageAt) >= ms(filter.updatedSince)) &&
               (filter.folder === undefined ||
                 (filter.folder === "requests" ? fact.request : !fact.request)) &&
+              (filter.participantKeys === undefined ||
+                fact.participants.some((p) =>
+                  filter.participantKeys!.includes(`${fact.platform}:${p.platformId}`),
+                )) &&
               matchesQuery(fact),
           )
           .map((fact) => ({ at: fact.lastMessageAt, id: fact.conversationId, row: rowOf(fact) }))

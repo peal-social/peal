@@ -6,6 +6,7 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { Session } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { memberActing } from "../Acting.ts";
+import { ContactStore, normalizeTags } from "../Contact/ContactStore.ts";
 import { defaultPageSize, InvalidCursor, maxPageSize, parseCursor } from "../Page.ts";
 import { readMessages } from "../Permissions.ts";
 import { Platform } from "../Platform.ts";
@@ -33,6 +34,7 @@ export class Conversations extends Domain.Query(
       updatedSince: Schema.optionalKey(Schema.DateTimeUtc),
       folder: Schema.optionalKey(Schema.Literals(["inbox", "requests"])),
       q: Schema.optionalKey(Schema.String),
+      tags: Schema.String.pipe(Schema.Array, Schema.optionalKey),
     },
     success: ConversationRow,
     paged: true,
@@ -49,6 +51,7 @@ export class Conversations extends Domain.Query(
 export const ConversationsLive = Conversations.toLayer(
   Effect.gen(function* () {
     const store = yield* ConversationStore;
+    const contactStore = yield* ContactStore;
     const workspaces = yield* Workspace;
     return Effect.fn(function* (input, page) {
       const member = yield* memberActing(readMessages);
@@ -60,7 +63,23 @@ export const ConversationsLive = Conversations.toLayer(
         return yield* MissingPermission.make({ permission: readMessages });
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
       if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
-      return yield* store.page(actor.workspaceId, input, { after, take: page.take });
+      const { tags, ...rest } = input;
+      const requestedTags = tags === undefined ? [] : normalizeTags(tags);
+      if (requestedTags.length > 0) {
+        const participantKeys = yield* contactStore.participantKeysWithTags(
+          actor.workspaceId,
+          requestedTags,
+        );
+        if (participantKeys.length === 0) {
+          return { entries: [], cursor: null };
+        }
+        return yield* store.page(
+          actor.workspaceId,
+          { ...rest, participantKeys },
+          { after, take: page.take },
+        );
+      }
+      return yield* store.page(actor.workspaceId, rest, { after, take: page.take });
     });
   }),
   { take: { default: defaultPageSize, max: maxPageSize } },

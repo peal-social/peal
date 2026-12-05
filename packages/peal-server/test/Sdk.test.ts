@@ -19,7 +19,9 @@ import {
   commentsList,
   connectPlatforms,
   connectSecret,
+  contactsList,
   createPeal,
+  customFieldsList,
   feedsCreate,
   feedsDelete,
   feedsItems,
@@ -730,6 +732,14 @@ describe("the TypeScript SDK", () => {
         const mentionsRes = yield* Effect.promise(() => mentionsList({ client }));
         assert.strictEqual(mentionsRes.response?.status, 200);
         assert.deepStrictEqual(mentionsRes.data?.items, []);
+
+        const contactsRes = yield* Effect.promise(() => contactsList({ client }));
+        assert.strictEqual(contactsRes.response?.status, 200);
+        assert.deepStrictEqual(contactsRes.data?.items, []);
+
+        const fieldsRes = yield* Effect.promise(() => customFieldsList({ client }));
+        assert.strictEqual(fieldsRes.response?.status, 200);
+        assert.deepStrictEqual(fieldsRes.data?.items, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

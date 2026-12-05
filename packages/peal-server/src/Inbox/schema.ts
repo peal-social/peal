@@ -7,6 +7,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // The inbox's stores, in a Postgres schema of their own: what the
@@ -303,5 +304,85 @@ export const automationTriggerHints = inboxSchema.table(
   (table) => [
     primaryKey({ columns: [table.socialAccountId, table.platformMessageId] }),
     index("automation_trigger_hints_at").on(table.at),
+  ],
+);
+
+/** Cross-channel CRM contacts in a workspace (outside the event log; wiped by EraseWorkspace). */
+export const contacts = inboxSchema.table(
+  "contacts",
+  {
+    contactId: text("contact_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    displayName: text("display_name"),
+    email: text("email"),
+    phone: text("phone"),
+    notes: text("notes"),
+    tags: jsonb("tags").$type<ReadonlyArray<string>>().notNull(),
+    isSubscribed: boolean("is_subscribed").notNull().default(true),
+    lastInteractionAt: at("last_interaction_at"),
+    createdAt: at("created_at").notNull(),
+    updatedAt: at("updated_at").notNull(),
+  },
+  (table) => [
+    index("contacts_workspace_updated").on(
+      table.workspaceId,
+      table.lastInteractionAt.desc(),
+      table.contactId.desc(),
+    ),
+  ],
+);
+
+/** Cross-channel identities linked to a Contact record (`(workspace_id, platform, platform_user_id)`). */
+export const contactChannels = inboxSchema.table(
+  "contact_channels",
+  {
+    workspaceId: text("workspace_id").notNull(),
+    platform: text("platform").notNull(),
+    platformUserId: text("platform_user_id").notNull(),
+    contactId: text("contact_id").notNull(),
+    socialAccountId: text("social_account_id"),
+    handle: text("handle").notNull(),
+    displayName: text("display_name"),
+    linkedAt: at("linked_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.platform, table.platformUserId] }),
+    index("contact_channels_contact").on(table.contactId),
+    index("contact_channels_social_account").on(table.socialAccountId),
+  ],
+);
+
+/** Workspace custom field schema definitions for CRM contacts. */
+export const customFieldDefinitions = inboxSchema.table(
+  "custom_field_definitions",
+  {
+    fieldId: text("field_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    type: text("type").notNull(),
+    description: text("description"),
+    options: jsonb("options").$type<ReadonlyArray<string>>().notNull(),
+    createdAt: at("created_at").notNull(),
+    updatedAt: at("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("custom_field_definitions_workspace_slug").on(table.workspaceId, table.slug),
+  ],
+);
+
+/** Per-contact values for workspace custom fields. */
+export const contactFieldValues = inboxSchema.table(
+  "contact_field_values",
+  {
+    contactId: text("contact_id").notNull(),
+    slug: text("slug").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    value: jsonb("value").$type<string | number | boolean>().notNull(),
+    updatedAt: at("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.contactId, table.slug] }),
+    index("contact_field_values_workspace_slug").on(table.workspaceId, table.slug),
   ],
 );

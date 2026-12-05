@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import {
   and,
@@ -35,6 +36,17 @@ import {
   type CommentFact,
   type CommentRow,
 } from "peal-domain-inbox/Comment/CommentStore";
+import { ContactId } from "peal-domain-inbox/Contact/Contact.id";
+import {
+  type ContactChannel,
+  type ContactFact,
+  ContactStore,
+  type CustomFieldDefinition,
+  type CustomFieldValue,
+  normalizeTags,
+  participantKeyOf,
+} from "peal-domain-inbox/Contact/ContactStore";
+import { CustomFieldId } from "peal-domain-inbox/Contact/CustomField.id";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import {
   ConversationStore,
@@ -50,6 +62,7 @@ import { reviewsKeptFor, ReviewStore, type ReviewFact } from "peal-domain-inbox/
 import { MailboxIndex, type MailboxRow } from "peal-domain-inbox/SocialAccount/MailboxIndex";
 import { type DueRow, ThreadIndex, type ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
 import { ReviewLocations } from "./ReviewLocations.ts";
 import {
@@ -57,7 +70,11 @@ import {
   automationTriggerHints,
   commentMarks,
   comments,
+  contactChannels,
+  contactFieldValues,
+  contacts,
   conversations,
+  customFieldDefinitions,
   mailboxes,
   matches,
   mentions,
@@ -1031,6 +1048,16 @@ export const DrizzleConversationStore = <E, R>(
               searchPattern === null
                 ? null
                 : sql`(${conversations.participants}::text ilike ${searchPattern} escape '\\' or exists (select 1 from ${messages} where ${messages.conversationId} = ${conversations.conversationId} and ${messages.text} ilike ${searchPattern} escape '\\'))`;
+            if (filter.participantKeys !== undefined && filter.participantKeys.length === 0) {
+              return { entries: [], cursor: null };
+            }
+            const participantCondition =
+              filter.participantKeys === undefined
+                ? null
+                : sql`exists (select 1 from jsonb_array_elements(${conversations.participants}) as p where (${conversations.platform} || ':' || (p->>'platformId')) in (${sql.join(
+                    filter.participantKeys.map((key) => sql`${key}`),
+                    sql`, `,
+                  )}))`;
             const rows = yield* run(
               db
                 .select()
@@ -1060,6 +1087,7 @@ export const DrizzleConversationStore = <E, R>(
                       ? []
                       : [filter.unread ? unreadCondition : readCondition]),
                     ...(searchCondition === null ? [] : [searchCondition]),
+                    ...(participantCondition === null ? [] : [participantCondition]),
                     ...afterPage(
                       conversations.lastMessageAt,
                       conversations.conversationId,
@@ -1736,6 +1764,642 @@ export const DrizzleMentionStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     }),
   );
 
+const customFieldOf = (row: typeof customFieldDefinitions.$inferSelect) =>
+  ({
+    fieldId: CustomFieldId.make(row.fieldId),
+    workspaceId: row.workspaceId,
+    name: row.name,
+    slug: row.slug,
+    type: row.type,
+    description: row.description,
+    options: row.options,
+    createdAt: utcOf(row.createdAt),
+    updatedAt: utcOf(row.updatedAt),
+  }) as CustomFieldDefinition;
+
+/** The `ContactStore` on `inbox.contacts`, `inbox.contact_channels`, `inbox.custom_field_definitions`, and `inbox.contact_field_values`. */
+export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    ContactStore,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+
+      const hydrate = Effect.fn(function* (
+        contactRows: ReadonlyArray<typeof contacts.$inferSelect>,
+      ) {
+        if (contactRows.length === 0) return [] as ReadonlyArray<ContactFact>;
+        const ids = contactRows.map((row) => row.contactId);
+        const [channelRows, fieldRows] = yield* Effect.all([
+          run(db.select().from(contactChannels).where(inArray(contactChannels.contactId, ids))),
+          run(
+            db.select().from(contactFieldValues).where(inArray(contactFieldValues.contactId, ids)),
+          ),
+        ]);
+        const channelsByContact = new Map<string, Array<ContactChannel>>();
+        for (const ch of channelRows) {
+          const list = channelsByContact.get(ch.contactId) ?? [];
+          list.push({
+            platform: ch.platform as ContactChannel["platform"],
+            platformUserId: ch.platformUserId,
+            socialAccountId: ch.socialAccountId as ContactChannel["socialAccountId"],
+            handle: ch.handle,
+            displayName: ch.displayName,
+            linkedAt: utcOf(ch.linkedAt),
+          });
+          channelsByContact.set(ch.contactId, list);
+        }
+        const fieldsByContact = new Map<string, Record<string, CustomFieldValue>>();
+        for (const fv of fieldRows) {
+          const rec = fieldsByContact.get(fv.contactId) ?? {};
+          rec[fv.slug] = fv.value;
+          fieldsByContact.set(fv.contactId, rec);
+        }
+        return contactRows.map((row): ContactFact => ({
+          contactId: ContactId.make(row.contactId),
+          workspaceId: WorkspaceId.make(row.workspaceId),
+          displayName: row.displayName,
+          email: row.email,
+          phone: row.phone,
+          notes: row.notes,
+          tags: row.tags,
+          isSubscribed: row.isSubscribed,
+          channels: channelsByContact.get(row.contactId) ?? [],
+          fields: fieldsByContact.get(row.contactId) ?? {},
+          lastInteractionAt: utcOrNull(row.lastInteractionAt),
+          createdAt: utcOf(row.createdAt),
+          updatedAt: utcOf(row.updatedAt),
+        }));
+      });
+
+      const loadOne = (workspaceId: string, contactId: ContactId) =>
+        run(
+          db
+            .select()
+            .from(contacts)
+            .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.contactId, contactId))),
+        ).pipe(
+          Effect.flatMap(hydrate),
+          Effect.map((list) => Option.fromUndefinedOr(list[0])),
+        );
+
+      return {
+        create: (contact) =>
+          Effect.gen(function* () {
+            const tags = normalizeTags(contact.tags);
+            yield* run(
+              db.insert(contacts).values({
+                contactId: contact.contactId,
+                workspaceId: contact.workspaceId,
+                displayName: contact.displayName,
+                email: contact.email,
+                phone: contact.phone,
+                notes: contact.notes,
+                tags,
+                isSubscribed: contact.isSubscribed,
+                lastInteractionAt:
+                  contact.lastInteractionAt === null ? null : dateOf(contact.lastInteractionAt),
+                createdAt: dateOf(contact.createdAt),
+                updatedAt: dateOf(contact.updatedAt),
+              }),
+            );
+            for (const ch of contact.channels) {
+              const chValues = {
+                workspaceId: contact.workspaceId,
+                platform: ch.platform,
+                platformUserId: ch.platformUserId,
+                contactId: contact.contactId,
+                socialAccountId: ch.socialAccountId,
+                handle: ch.handle,
+                displayName: ch.displayName,
+                linkedAt: dateOf(ch.linkedAt),
+              };
+              yield* run(
+                db
+                  .insert(contactChannels)
+                  .values(chValues)
+                  .onConflictDoUpdate({
+                    target: [
+                      contactChannels.workspaceId,
+                      contactChannels.platform,
+                      contactChannels.platformUserId,
+                    ],
+                    set: chValues,
+                  }),
+              );
+            }
+            for (const [slug, value] of Object.entries(contact.fields)) {
+              yield* run(
+                db
+                  .insert(contactFieldValues)
+                  .values({
+                    contactId: contact.contactId,
+                    slug,
+                    workspaceId: contact.workspaceId,
+                    value,
+                    updatedAt: dateOf(contact.updatedAt),
+                  })
+                  .onConflictDoUpdate({
+                    target: [contactFieldValues.contactId, contactFieldValues.slug],
+                    set: { value, updatedAt: dateOf(contact.updatedAt) },
+                  }),
+              );
+            }
+            return { ...contact, tags };
+          }),
+        get: (workspaceId, contactId) => loadOne(workspaceId, contactId),
+        update: (workspaceId, contactId, patch, at) =>
+          Effect.gen(function* () {
+            const existing = yield* loadOne(workspaceId, contactId);
+            if (Option.isNone(existing)) return Option.none();
+            yield* run(
+              db
+                .update(contacts)
+                .set({
+                  ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
+                  ...(patch.email !== undefined ? { email: patch.email } : {}),
+                  ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+                  ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+                  ...(patch.tags !== undefined ? { tags: normalizeTags(patch.tags) } : {}),
+                  ...(patch.isSubscribed !== undefined ? { isSubscribed: patch.isSubscribed } : {}),
+                  updatedAt: dateOf(at),
+                })
+                .where(
+                  and(eq(contacts.workspaceId, workspaceId), eq(contacts.contactId, contactId)),
+                ),
+            );
+            return yield* loadOne(workspaceId, contactId);
+          }),
+        delete: (workspaceId, contactId) =>
+          Effect.gen(function* () {
+            const deleted = yield* run(
+              db
+                .delete(contacts)
+                .where(
+                  and(eq(contacts.workspaceId, workspaceId), eq(contacts.contactId, contactId)),
+                )
+                .returning({ id: contacts.contactId }),
+            );
+            if (deleted.length === 0) return false;
+            yield* Effect.all(
+              [
+                run(db.delete(contactChannels).where(eq(contactChannels.contactId, contactId))),
+                run(
+                  db.delete(contactFieldValues).where(eq(contactFieldValues.contactId, contactId)),
+                ),
+              ],
+              { discard: true },
+            );
+            return true;
+          }),
+        page: (workspaceId, filter, page) =>
+          Effect.gen(function* () {
+            const requestedTags = normalizeTags([
+              ...(filter.tag === undefined ? [] : [filter.tag]),
+              ...(filter.tags ?? []),
+            ]);
+            const needle = filter.search?.trim();
+            const searchPattern =
+              needle === undefined || needle === ""
+                ? null
+                : `%${needle.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
+            const sortCol = sql`coalesce(${contacts.lastInteractionAt}, ${contacts.createdAt})`;
+            const afterCond = Option.match(page.after, {
+              onNone: () => [],
+              onSome: (end) => {
+                const iso = new Date(end.at).toISOString();
+                return [
+                  sql`(${sortCol} < ${iso}::timestamptz or (${sortCol} = ${iso}::timestamptz and ${contacts.contactId} < ${end.id}))`,
+                ];
+              },
+            });
+            const rows = yield* run(
+              db
+                .select()
+                .from(contacts)
+                .where(
+                  and(
+                    eq(contacts.workspaceId, workspaceId),
+                    ...(filter.isSubscribed === undefined
+                      ? []
+                      : [eq(contacts.isSubscribed, filter.isSubscribed)]),
+                    ...(filter.platform === undefined
+                      ? []
+                      : [
+                          sql`exists (select 1 from ${contactChannels} where ${contactChannels.contactId} = ${contacts.contactId} and ${contactChannels.platform} = ${filter.platform})`,
+                        ]),
+                    ...(requestedTags.length === 0
+                      ? []
+                      : [
+                          sql`exists (select 1 from jsonb_array_elements_text(${contacts.tags}) as t where t in (${sql.join(
+                            requestedTags.map((t) => sql`${t}`),
+                            sql`, `,
+                          )}))`,
+                        ]),
+                    ...(searchPattern === null
+                      ? []
+                      : [
+                          sql`(coalesce(${contacts.displayName}, '') ilike ${searchPattern} escape '\\' or coalesce(${contacts.email}, '') ilike ${searchPattern} escape '\\' or coalesce(${contacts.phone}, '') ilike ${searchPattern} escape '\\' or ${contacts.tags}::text ilike ${searchPattern} escape '\\' or exists (select 1 from ${contactChannels} where ${contactChannels.contactId} = ${contacts.contactId} and (${contactChannels.handle} ilike ${searchPattern} escape '\\' or coalesce(${contactChannels.displayName}, '') ilike ${searchPattern} escape '\\' or ${contactChannels.platformUserId} ilike ${searchPattern} escape '\\')))`,
+                        ]),
+                    ...afterCond,
+                  ),
+                )
+                .orderBy(sql`${sortCol} desc`, desc(contacts.contactId))
+                .limit(page.take + 1),
+            );
+            const hydrated = yield* hydrate(rows);
+            return pageOf(hydrated, page.take, (row) => ({
+              at: row.lastInteractionAt ?? row.createdAt,
+              id: row.contactId,
+            }));
+          }),
+        autocomplete: (workspaceId, query, limit) =>
+          Effect.gen(function* () {
+            const needle = query.trim();
+            const searchPattern =
+              needle === ""
+                ? null
+                : `%${needle.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
+            const sortCol = sql`coalesce(${contacts.lastInteractionAt}, ${contacts.createdAt})`;
+            const rows = yield* run(
+              db
+                .select()
+                .from(contacts)
+                .where(
+                  and(
+                    eq(contacts.workspaceId, workspaceId),
+                    ...(searchPattern === null
+                      ? []
+                      : [
+                          sql`(coalesce(${contacts.displayName}, '') ilike ${searchPattern} escape '\\' or coalesce(${contacts.email}, '') ilike ${searchPattern} escape '\\' or coalesce(${contacts.phone}, '') ilike ${searchPattern} escape '\\' or ${contacts.tags}::text ilike ${searchPattern} escape '\\' or exists (select 1 from ${contactChannels} where ${contactChannels.contactId} = ${contacts.contactId} and (${contactChannels.handle} ilike ${searchPattern} escape '\\' or coalesce(${contactChannels.displayName}, '') ilike ${searchPattern} escape '\\' or ${contactChannels.platformUserId} ilike ${searchPattern} escape '\\')))`,
+                        ]),
+                  ),
+                )
+                .orderBy(sql`${sortCol} desc`, desc(contacts.contactId))
+                .limit(limit),
+            );
+            return yield* hydrate(rows);
+          }),
+        bulk: (workspaceId, contactIds, action, at) =>
+          Effect.gen(function* () {
+            const uniqueIds = [...new Set(contactIds)];
+            if (uniqueIds.length === 0) return { affected: 0 };
+            const rows = yield* run(
+              db
+                .select()
+                .from(contacts)
+                .where(
+                  and(
+                    eq(contacts.workspaceId, workspaceId),
+                    inArray(contacts.contactId, uniqueIds),
+                  ),
+                ),
+            );
+            if (rows.length === 0) return { affected: 0 };
+            const foundIds = rows.map((r) => r.contactId);
+            switch (action._tag) {
+              case "AddTags": {
+                for (const row of rows) {
+                  const next = normalizeTags([...row.tags, ...action.tags]);
+                  yield* run(
+                    db
+                      .update(contacts)
+                      .set({ tags: next, updatedAt: dateOf(at) })
+                      .where(eq(contacts.contactId, row.contactId)),
+                  );
+                }
+                return { affected: rows.length };
+              }
+              case "RemoveTags": {
+                const remove = new Set(normalizeTags(action.tags));
+                for (const row of rows) {
+                  const next = row.tags.filter((t) => !remove.has(t));
+                  yield* run(
+                    db
+                      .update(contacts)
+                      .set({ tags: next, updatedAt: dateOf(at) })
+                      .where(eq(contacts.contactId, row.contactId)),
+                  );
+                }
+                return { affected: rows.length };
+              }
+              case "SetSubscribed": {
+                yield* run(
+                  db
+                    .update(contacts)
+                    .set({ isSubscribed: action.isSubscribed, updatedAt: dateOf(at) })
+                    .where(inArray(contacts.contactId, foundIds)),
+                );
+                return { affected: foundIds.length };
+              }
+              case "Delete": {
+                yield* Effect.all(
+                  [
+                    run(db.delete(contacts).where(inArray(contacts.contactId, foundIds))),
+                    run(
+                      db
+                        .delete(contactChannels)
+                        .where(inArray(contactChannels.contactId, foundIds)),
+                    ),
+                    run(
+                      db
+                        .delete(contactFieldValues)
+                        .where(inArray(contactFieldValues.contactId, foundIds)),
+                    ),
+                  ],
+                  { discard: true },
+                );
+                return { affected: foundIds.length };
+              }
+            }
+          }),
+        linkParticipants: ({
+          workspaceId,
+          socialAccountId,
+          platform,
+          participants,
+          interactedAt,
+        }) =>
+          Effect.gen(function* () {
+            for (const participant of participants) {
+              if (participant.platformId.trim() === "") continue;
+              const existingCh = yield* run(
+                db
+                  .select()
+                  .from(contactChannels)
+                  .where(
+                    and(
+                      eq(contactChannels.workspaceId, workspaceId),
+                      eq(contactChannels.platform, platform),
+                      eq(contactChannels.platformUserId, participant.platformId),
+                    ),
+                  ),
+              );
+              const foundCh = existingCh[0];
+              if (foundCh !== undefined) {
+                yield* run(
+                  db
+                    .update(contactChannels)
+                    .set({
+                      socialAccountId,
+                      handle: participant.handle || foundCh.handle,
+                      displayName: participant.displayName ?? foundCh.displayName,
+                    })
+                    .where(
+                      and(
+                        eq(contactChannels.workspaceId, workspaceId),
+                        eq(contactChannels.platform, platform),
+                        eq(contactChannels.platformUserId, participant.platformId),
+                      ),
+                    ),
+                );
+                const iso = dateOf(interactedAt).toISOString();
+                yield* run(
+                  db
+                    .update(contacts)
+                    .set({
+                      displayName: sql`coalesce(${contacts.displayName}, ${participant.displayName ?? (participant.handle || null)})`,
+                      lastInteractionAt: sql`greatest(coalesce(${contacts.lastInteractionAt}, ${iso}::timestamptz), ${iso}::timestamptz)`,
+                      updatedAt: dateOf(interactedAt),
+                    })
+                    .where(eq(contacts.contactId, foundCh.contactId)),
+                );
+              } else {
+                const contactId = ContactId.make(`cnt_${randomUUID()}`);
+                yield* run(
+                  db.insert(contacts).values({
+                    contactId,
+                    workspaceId,
+                    displayName: participant.displayName ?? (participant.handle || null),
+                    email: null,
+                    phone: null,
+                    notes: null,
+                    tags: [],
+                    isSubscribed: true,
+                    lastInteractionAt: dateOf(interactedAt),
+                    createdAt: dateOf(interactedAt),
+                    updatedAt: dateOf(interactedAt),
+                  }),
+                );
+                yield* run(
+                  db
+                    .insert(contactChannels)
+                    .values({
+                      workspaceId,
+                      platform,
+                      platformUserId: participant.platformId,
+                      contactId,
+                      socialAccountId,
+                      handle: participant.handle,
+                      displayName: participant.displayName,
+                      linkedAt: dateOf(interactedAt),
+                    })
+                    .onConflictDoNothing(),
+                );
+              }
+            }
+          }),
+        participantKeysWithTags: (workspaceId, tags) =>
+          Effect.gen(function* () {
+            const wanted = normalizeTags(tags);
+            if (wanted.length === 0) return [];
+            const rows = yield* run(
+              db
+                .select({
+                  platform: contactChannels.platform,
+                  platformUserId: contactChannels.platformUserId,
+                })
+                .from(contactChannels)
+                .innerJoin(contacts, eq(contacts.contactId, contactChannels.contactId))
+                .where(
+                  and(
+                    eq(contacts.workspaceId, workspaceId),
+                    sql`exists (select 1 from jsonb_array_elements_text(${contacts.tags}) as t where t in (${sql.join(
+                      wanted.map((t) => sql`${t}`),
+                      sql`, `,
+                    )}))`,
+                  ),
+                ),
+            );
+            return [
+              ...new Set(
+                rows.map((r) =>
+                  participantKeyOf(r.platform as ContactChannel["platform"], r.platformUserId),
+                ),
+              ),
+            ];
+          }),
+        setFieldValue: (workspaceId, contactId, slug, value, at) =>
+          Effect.gen(function* () {
+            const existing = yield* loadOne(workspaceId, contactId);
+            if (Option.isNone(existing)) return Option.none();
+            yield* run(
+              db
+                .insert(contactFieldValues)
+                .values({
+                  contactId,
+                  slug,
+                  workspaceId,
+                  value,
+                  updatedAt: dateOf(at),
+                })
+                .onConflictDoUpdate({
+                  target: [contactFieldValues.contactId, contactFieldValues.slug],
+                  set: { value, updatedAt: dateOf(at) },
+                }),
+            );
+            yield* run(
+              db
+                .update(contacts)
+                .set({ updatedAt: dateOf(at) })
+                .where(eq(contacts.contactId, contactId)),
+            );
+            return yield* loadOne(workspaceId, contactId);
+          }),
+        deleteFieldValue: (workspaceId, contactId, slug, at) =>
+          Effect.gen(function* () {
+            const existing = yield* loadOne(workspaceId, contactId);
+            if (Option.isNone(existing)) return Option.none();
+            yield* run(
+              db
+                .delete(contactFieldValues)
+                .where(
+                  and(
+                    eq(contactFieldValues.contactId, contactId),
+                    eq(contactFieldValues.slug, slug),
+                  ),
+                ),
+            );
+            yield* run(
+              db
+                .update(contacts)
+                .set({ updatedAt: dateOf(at) })
+                .where(eq(contacts.contactId, contactId)),
+            );
+            return yield* loadOne(workspaceId, contactId);
+          }),
+        listCustomFields: (workspaceId) =>
+          run(
+            db
+              .select()
+              .from(customFieldDefinitions)
+              .where(eq(customFieldDefinitions.workspaceId, workspaceId))
+              .orderBy(customFieldDefinitions.slug),
+          ).pipe(Effect.map((rows) => rows.map(customFieldOf))),
+        getCustomField: (workspaceId, fieldId) =>
+          run(
+            db
+              .select()
+              .from(customFieldDefinitions)
+              .where(
+                and(
+                  eq(customFieldDefinitions.workspaceId, workspaceId),
+                  eq(customFieldDefinitions.fieldId, fieldId),
+                ),
+              ),
+          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), customFieldOf))),
+        getCustomFieldBySlug: (workspaceId, slug) =>
+          run(
+            db
+              .select()
+              .from(customFieldDefinitions)
+              .where(
+                and(
+                  eq(customFieldDefinitions.workspaceId, workspaceId),
+                  eq(customFieldDefinitions.slug, slug),
+                ),
+              ),
+          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), customFieldOf))),
+        createCustomField: (definition) =>
+          run(
+            db
+              .insert(customFieldDefinitions)
+              .values({
+                fieldId: definition.fieldId,
+                workspaceId: definition.workspaceId,
+                name: definition.name,
+                slug: definition.slug,
+                type: definition.type,
+                description: definition.description,
+                options: [...definition.options],
+                createdAt: dateOf(definition.createdAt),
+                updatedAt: dateOf(definition.updatedAt),
+              })
+              .onConflictDoNothing({
+                target: [customFieldDefinitions.workspaceId, customFieldDefinitions.slug],
+              })
+              .returning(),
+          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), customFieldOf))),
+        updateCustomField: (workspaceId, fieldId, patch, at) =>
+          run(
+            db
+              .update(customFieldDefinitions)
+              .set({
+                ...(patch.name !== undefined ? { name: patch.name } : {}),
+                ...(patch.description !== undefined ? { description: patch.description } : {}),
+                ...(patch.options !== undefined ? { options: [...patch.options] } : {}),
+                updatedAt: dateOf(at),
+              })
+              .where(
+                and(
+                  eq(customFieldDefinitions.workspaceId, workspaceId),
+                  eq(customFieldDefinitions.fieldId, fieldId),
+                ),
+              )
+              .returning(),
+          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), customFieldOf))),
+        deleteCustomField: (workspaceId, fieldId) =>
+          Effect.gen(function* () {
+            const removed = yield* run(
+              db
+                .delete(customFieldDefinitions)
+                .where(
+                  and(
+                    eq(customFieldDefinitions.workspaceId, workspaceId),
+                    eq(customFieldDefinitions.fieldId, fieldId),
+                  ),
+                )
+                .returning({ slug: customFieldDefinitions.slug }),
+            );
+            const first = removed[0];
+            if (first === undefined) return false;
+            yield* run(
+              db
+                .delete(contactFieldValues)
+                .where(
+                  and(
+                    eq(contactFieldValues.workspaceId, workspaceId),
+                    eq(contactFieldValues.slug, first.slug),
+                  ),
+                ),
+            );
+            return true;
+          }),
+        forgetSocialAccount: (socialAccountId) =>
+          run(
+            db.delete(contactChannels).where(eq(contactChannels.socialAccountId, socialAccountId)),
+          ).pipe(Effect.asVoid),
+        removeWorkspace: (workspaceId) =>
+          Effect.all(
+            [
+              run(
+                db
+                  .delete(contactFieldValues)
+                  .where(eq(contactFieldValues.workspaceId, workspaceId)),
+              ),
+              run(db.delete(contactChannels).where(eq(contactChannels.workspaceId, workspaceId))),
+              run(
+                db
+                  .delete(customFieldDefinitions)
+                  .where(eq(customFieldDefinitions.workspaceId, workspaceId)),
+              ),
+              run(db.delete(contacts).where(eq(contacts.workspaceId, workspaceId))),
+            ],
+            { discard: true },
+          ),
+      };
+    }),
+  );
+
 /** Every store of the inbox on Postgres, once the migrations ran (the caller provides `migrate`, as `DrizzleStores` does). */
 export const DrizzleInboxStores = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.mergeAll(
@@ -1743,6 +2407,7 @@ export const DrizzleInboxStores = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     DrizzleCommentStore(url),
     DrizzleReviewStore(url),
     DrizzleMentionStore(url),
+    DrizzleContactStore(url),
     DrizzleConversationStore(url),
     DrizzleMailboxIndex(url),
     DrizzleMatchIndex(url),
