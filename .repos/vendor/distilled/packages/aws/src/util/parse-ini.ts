@@ -1,0 +1,102 @@
+import * as Effect from "effect/Effect";
+import { SharedConfigError } from "../credentials-service.ts";
+
+/** Section prefixes the shared config files use (`[profile x]`, `[sso-session x]`, `[services x]`). */
+export const IniSectionType = {
+  PROFILE: "profile",
+  SSO_SESSION: "sso-session",
+  SERVICES: "services",
+} as const;
+export type IniSectionType = (typeof IniSectionType)[keyof typeof IniSectionType];
+
+export type IniSection = Record<string, string | undefined>;
+export type ParsedIniData = Record<string, IniSection>;
+
+export interface SharedConfigFiles {
+  credentialsFile: ParsedIniData;
+  configFile: ParsedIniData;
+}
+
+const separator = ".";
+
+// oxlint-disable-next-line no-useless-escape
+const prefixKeyRegex = /^([\w-]+)\s(["'])?([\w-@\+\.%:/]+)\2$/;
+const profileNameBlockList = ["__proto__", "profile __proto__"];
+
+/** Parses the ini text of the shared file at `path`. */
+export const parseIni = (
+  iniData: string,
+  path: string,
+): Effect.Effect<ParsedIniData, SharedConfigError> => {
+  const map: ParsedIniData = {};
+
+  let currentSection: string | undefined;
+  let currentSubSection: string | undefined;
+
+  for (const iniLine of iniData.split(/\r?\n/)) {
+    const trimmedLine = iniLine.split(/(^|\s)[;#]/)[0].trim(); // remove comments and trim
+    const isSection: boolean =
+      trimmedLine[0] === "[" && trimmedLine[trimmedLine.length - 1] === "]";
+    if (isSection) {
+      // New section found. Reset currentSection and currentSubSection.
+      currentSection = undefined;
+      currentSubSection = undefined;
+
+      const sectionName = trimmedLine.substring(1, trimmedLine.length - 1);
+      const matches = prefixKeyRegex.exec(sectionName);
+      if (matches) {
+        const [, prefix, , name] = matches;
+        // Add prefix, if the section name starts with `profile`, `sso-session` or `services`.
+        if (Object.values(IniSectionType).includes(prefix as IniSectionType)) {
+          currentSection = [prefix, name].join(separator);
+        }
+      } else {
+        // If the section name does not match the regex, use the section name as is.
+        currentSection = sectionName;
+      }
+
+      if (profileNameBlockList.includes(sectionName)) {
+        return Effect.fail(
+          new SharedConfigError({
+            message: `${path} has an invalid profile name "${sectionName}"`,
+            path,
+          }),
+        );
+      }
+    } else if (currentSection) {
+      const indexOfEqualsSign = trimmedLine.indexOf("=");
+      if (![0, -1].includes(indexOfEqualsSign)) {
+        const [name, value]: [string, string] = [
+          trimmedLine.substring(0, indexOfEqualsSign).trim(),
+          trimmedLine.substring(indexOfEqualsSign + 1).trim(),
+        ];
+        if (value === "") {
+          currentSubSection = name;
+        } else {
+          if (currentSubSection && iniLine.trimStart() === iniLine) {
+            // Reset currentSubSection if there is no whitespace
+            currentSubSection = undefined;
+          }
+          map[currentSection] = map[currentSection] || {};
+          const key = currentSubSection ? [currentSubSection, name].join(separator) : name;
+          map[currentSection][key] = value;
+        }
+      }
+    }
+  }
+
+  return Effect.succeed(map);
+};
+
+export const parseSSOSessionData = (data: ParsedIniData): ParsedIniData =>
+  Object.entries(data)
+    // filter out non sso-session keys
+    .filter(([key]) => key.startsWith(IniSectionType.SSO_SESSION + separator))
+    // replace sso-session key with sso-session name
+    .reduce(
+      (acc, [key, value]) => ({
+        ...acc,
+        [key.substring(key.indexOf(separator) + 1)]: value,
+      }),
+      {},
+    );
