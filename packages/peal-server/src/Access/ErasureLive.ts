@@ -18,6 +18,7 @@ import { InternalApi as AgentInternalApi } from "peal-domain-agent/InternalApi.a
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { ProviderId } from "peal-domain-assistant/Provider/Catalogue";
 import { EntryIndex } from "peal-domain-audit-logs/EntryIndex";
+import { InternalApi as AutomationsInternalApi } from "peal-domain-automations/InternalApi.api";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { ArticleIndex } from "peal-domain-blogs/Article/ArticleIndex";
 import { InternalApi as BlogsInternalApi } from "peal-domain-blogs/InternalApi.api";
@@ -101,6 +102,7 @@ export const erasureCalls = Effect.gen(function* () {
   const socialAccounts = yield* SocialAccountsInternalApi.Client;
   const legal = yield* LegalInternalApi.Client;
   const agent = yield* AgentInternalApi.Client;
+  const automations = yield* AutomationsInternalApi.Client;
   const keyRows = yield* KeyRows;
   const entries = yield* EntryIndex;
   const handle = yield* AuthHandle;
@@ -122,6 +124,7 @@ export const erasureCalls = Effect.gen(function* () {
     | Domain.Api.ClientKey<"social-accounts-internal">
     | Domain.Api.ClientKey<"legal-internal">
     | Domain.Api.ClientKey<"agent-internal">
+    | Domain.Api.ClientKey<"automations-internal">
     | Domain.Api.ClientKey<"billing-internal">
     | typeof BillingInternalApi.Client.Identifier
   >();
@@ -140,6 +143,9 @@ export const erasureCalls = Effect.gen(function* () {
   ) {
     const id = `erase:${workspaceId}`;
     switch (step) {
+      case "automations":
+        yield* automations.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
+        return done;
       case "publishing": {
         yield* publishing.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
         // The publishing erasure saga finishes in a couple of seconds when no

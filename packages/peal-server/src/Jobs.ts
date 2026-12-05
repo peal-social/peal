@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
+import { tickScheduledAutomations } from "peal-domain-automations/Engine";
 import { purge as adsPurge, sweep as adsSweep } from "./Ads/Sweep.ts";
 import {
   ExternalSync,
@@ -120,6 +121,12 @@ export const jobs = {
   quotaPrune: job({ cron: "13 * * * *", skipIfOlderThan: "1 hour", run: pruneQuotas }),
   /** The webhooks' vault, settled with the model daily: what a server that draws nothing left pending (`Webhooks/Issue.ts`). */
   webhooksSettle: job({ cron: "37 3 * * *", skipIfOlderThan: "1 day", run: () => settleWebhooks }),
+  /** Scheduled automations, sequence steps, and ad rules evaluated every 5 minutes. */
+  automationsTick: job({
+    cron: "*/5 * * * *",
+    skipIfOlderThan: "5 minutes",
+    run: (now) => tickScheduledAutomations(now).pipe(Effect.asVoid),
+  }),
 } as const;
 
 export type JobName = keyof typeof jobs;

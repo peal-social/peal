@@ -43,6 +43,7 @@ export const pealCard: RateCard = {
     assistantImages: termsOf("assistantImages"),
     outboundMessages: termsOf("outboundMessages"),
     managedAds: termsOf("managedAds"),
+    automationRuns: termsOf("automationRuns"),
     xApi: termsOf("xApi"),
   },
   freeSocialAccounts: freeAccountsOf(rateCard),

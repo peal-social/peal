@@ -145,6 +145,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
         inbox: yield* hosted(ApiHost.inbox),
         analytics: yield* hosted(ApiHost.analytics),
         ads: yield* hosted(ApiHost.ads),
+        automations: yield* hosted(ApiHost.automations),
         blogs: yield* hosted(ApiHost.blogs),
         webhooks: yield* hosted(ApiHost.webhooks),
         notifications: yield* hosted(ApiHost.notifications),

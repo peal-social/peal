@@ -4,6 +4,7 @@ import AdsPurgeLive from "./Crons/AdsPurge.ts";
 import AdsSweepLive from "./Crons/AdsSweep.ts";
 import AnalyticsExternalSyncLive from "./Crons/AnalyticsExternalSync.ts";
 import AnalyticsPurgeLive from "./Crons/AnalyticsPurge.ts";
+import AutomationsTickLive from "./Crons/AutomationsTick.ts";
 import InboxCommentsSweepLive from "./Crons/InboxCommentsSweep.ts";
 import InboxMessagesSweepLive from "./Crons/InboxMessagesSweep.ts";
 import InboxRetentionLive from "./Crons/InboxRetention.ts";
@@ -32,6 +33,7 @@ export const crons = [
   SignInsPurgeLive,
   QuotaPruneLive,
   WebhooksSettleLive,
+  AutomationsTickLive,
   MediaOrphanSweepLive,
 ] as const;
 
