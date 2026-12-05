@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import * as InMemory from "@alchemy.run/domain/InMemory";
 import * as Config from "effect/Config";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -937,9 +938,10 @@ export const MemoryStores = Layer.mergeAll(
  */
 export const pealInMemory = (
   options: { readonly mail?: Layer.Layer<AuthMail>; readonly mailer?: Layer.Layer<Mailer> } = {},
-) =>
-  hostPeal(
-    Domain.InMemory,
+) => {
+  const memory = InMemory.make();
+  const host = hostPeal(
+    memory.layer,
     MemoryStores,
     AuthLive(MemoryAuthDatabase, {
       secret: inMemorySecret,
@@ -949,6 +951,21 @@ export const pealInMemory = (
     }),
     outsideInMemory(options.mailer === undefined ? {} : { mailer: options.mailer }),
   );
+  // Drain every model's initial empty backfill before callers run commands with
+  // `consistency: "strong"`, so views are already marked complete on first write.
+  const waitIdle: Effect.Effect<void> = Effect.flatMap(memory.control.idle, (isIdle) =>
+    isIdle ? Effect.void : Effect.yieldNow.pipe(Effect.andThen(waitIdle)),
+  );
+  const settled = Layer.effectDiscard(memory.control.drain.pipe(Effect.andThen(waitIdle)));
+  const ready = <A, E, R>(layer: Layer.Layer<A, E, R>): Layer.Layer<A, E, R> =>
+    settled.pipe(Layer.provideMerge(layer));
+  return {
+    ...host,
+    clients: ready(host.clients),
+    models: ready(host.models),
+    serving: ready(host.serving),
+  };
+};
 
 /** Whether the local entry has a mail server to send through: `RESEND_API_KEY` or `SMTP_URL`. */
 const mailConfigured = Effect.gen(function* () {

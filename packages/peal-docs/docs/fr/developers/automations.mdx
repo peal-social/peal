@@ -1,0 +1,65 @@
+---
+title: Automatisations depuis le code
+description: Créer et gérer des automatisations événementielles, des vérifications planifiées, des séquences différées, des workflows de conversation, des règles publicitaires, des contrôles de sécurité, des approbations et des modèles via l'API HTTP, le SDK TypeScript, le CLI et MCP.
+sidebar:
+  icon: workflow
+---
+
+Peal exécute les automatisations directement pour votre espace de travail, sans nécessiter d'infrastructure externe. Chaque type d'automatisation est accessible via `/api/v1/automations`, complété par des routes dédiées pour les séquences, les workflows et les règles publicitaires.
+
+## Catalogue et permissions [#catalog]
+
+Commencez par consulter les déclencheurs, opérateurs de condition, faits et étapes pris en charge par votre serveur :
+
+```sh
+curl -H "Authorization: Bearer $PEAL_API_KEY" \
+  "https://app.peal.social/api/v1/automations/catalog"
+```
+
+| Permission           | Détenue par                              | Ce qu'elle permet                                                                     |
+| -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| `automations:read`   | Propriétaires, administrateurs, éditeurs | Lire les automatisations, séquences, workflows, règles pub, exécutions et modèles.    |
+| `automations:manage` | Propriétaires, administrateurs           | Créer, modifier, activer, mettre en pause, supprimer, tester et installer des règles. |
+| `ads:spend`          | Propriétaires, administrateurs           | Exécuter des actions `ads.*` (dans le plafond et les coupe-circuits du compte pub).   |
+
+## Automatisations événementielles et planifiées [#rules]
+
+Les automatisations événementielles réagissent aux événements du domaine (`post.failed`, `post.published`, `social_account.reconnect_needed`, `comment.received`, `message.received`, `review.received`, `boost.budget_reached`), évaluent des conditions sur les champs, respectent les délais de refroidissement et l'idempotence, puis exécutent des étapes ordonnées (`notify.send`, `webhook.call`, `ads.boost_post`).
+
+Les automatisations planifiées évaluent les sujets correspondants à intervalle régulier (`every`) et appliquent `maxChangesPerDay` pour éviter les modifications excessives.
+
+```sh
+curl -X POST "https://app.peal.social/api/v1/automations" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Alerte publication échouée",
+    "trigger": { "type": "event", "event": "post.failed" },
+    "steps": [
+      {
+        "type": "notify.send",
+        "channel": "email",
+        "target": "ops@example.com",
+        "message": "La publication {{post.id}} a échoué."
+      }
+    ]
+  }'
+```
+
+Les mises à jour utilisent un contrôle de concurrence optimiste via l'en-tête `If-Match`. Testez vos règles avant activation avec `GET /api/v1/automations/{id}/test/sample`, `POST /api/v1/automations/{id}/test` et `POST /api/v1/automations/preview`.
+
+## Séquences différées [#sequences]
+
+Les séquences planifiées envoient des messages successifs (`0m`, `1d`, `3d`) via `/api/v1/sequences` et apparaissent également sous `/api/v1/automations?kind=sequence`. Elles respectent les conditions d'arrêt `stopOn` (comme `reply`), les fenêtres de messagerie de 24 heures avec prise en charge des modèles WhatsApp, et refusent l'étiquette `HUMAN_AGENT` pour les envois automatisés.
+
+## Workflows de conversation [#workflows]
+
+Les graphes conversationnels multi-étapes sous `/api/v1/workflows` (et `/api/v1/automations?kind=workflow`) disposent d'une validation statique du graphe, d'un verrouillage d'édition hors mode brouillon ou pause, d'un historique de versions immuable avec restauration, d'exécutions à blanc, de déclencheurs API, de délais par contact et d'une chronologie d'événements.
+
+## Règles publicitaires et contrôles de sécurité [#ad-rules]
+
+Les règles publicitaires automatisées sous `/api/v1/ads/rules` évaluent les performances des campagnes, ensembles de publicités et annonces sur des fenêtres glissantes pour mettre en pause, reprendre, ajuster le budget ou alerter. Chaque action financière respecte le plafond du compte publicitaire, les coupe-circuits globaux et par compte (`/api/v1/automations/controls`), les limites de hausse quotidienne, les simulations historiques (`/api/v1/automations/backtest`) et l'annulation unitaire.
+
+## Approbations et modèles [#approvals]
+
+Ajoutez une étape `approval.request` pour suspendre les exécutions sensibles jusqu'à validation ou refus d'un opérateur avant expiration. Regroupez les configurations récurrentes en modèles réutilisables sous `/api/v1/automations/templates` et installez-les sur plusieurs cibles en un seul appel.
