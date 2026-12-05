@@ -176,6 +176,11 @@ const adEntries: Readonly<Record<AdNetwork, Omit<PlatformEntry, "group">>> = {
     mark: markOf(siTiktok),
     name: "TikTok Ads",
   },
+  x: {
+    docs: "guides/engage/ads",
+    mark: markOf(siX),
+    name: "X Ads",
+  },
 };
 
 // The contract's chats are those connected with a pasted secret; Slack is

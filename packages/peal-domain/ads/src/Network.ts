@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 /**
  * The ad networks Peal reaches.
  */
-export const Network = Schema.Literals(["meta", "google", "linkedin", "tiktok", "pinterest"]);
+export const Network = Schema.Literals(["meta", "google", "linkedin", "tiktok", "pinterest", "x"]);
 export type Network = typeof Network.Type;
 
 /**
@@ -16,6 +16,7 @@ export const traits = {
   linkedin: { spends: true },
   tiktok: { spends: true },
   pinterest: { spends: true },
+  x: { spends: true },
 } as const satisfies Record<Network, { readonly spends: boolean }>;
 
 /**
@@ -26,7 +27,7 @@ export const traits = {
  * workspace connecting the same account.
  */
 export const NetworkAccountId = Schema.String.check(
-  Schema.isPattern(/^(meta|google|linkedin|tiktok|pinterest):[A-Za-z0-9_-]+$/u),
+  Schema.isPattern(/^(meta|google|linkedin|tiktok|pinterest|x):[A-Za-z0-9_-]+$/u),
 ).pipe(Schema.brand("NetworkAccountId"));
 export type NetworkAccountId = typeof NetworkAccountId.Type;
 

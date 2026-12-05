@@ -146,6 +146,8 @@ export const optionalSettings = [
   "TIKTOK_ADS_APP_SECRET",
   "PINTEREST_ADS_APP_ID",
   "PINTEREST_ADS_APP_SECRET",
+  "X_ADS_CLIENT_ID",
+  "X_ADS_CLIENT_SECRET",
   // Ads.
   "PEAL_ADS",
   "PEAL_ADS_NETWORKS",
