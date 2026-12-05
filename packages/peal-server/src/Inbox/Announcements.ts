@@ -81,6 +81,26 @@ export const AnnouncementsLive = Layer.effect(
               repliedAt: fact.occurredAt,
             },
           });
+        case "ReviewsReceived":
+          return yield* Effect.forEach(
+            fact.reviewIds,
+            (reviewId, n) =>
+              publishEvent({
+                eventId: `${fact.eventId}/${n}`,
+                workspaceId: fact.workspaceId,
+                occurredAt: fact.occurredAt,
+                resourceId: reviewId,
+                socialAccountIds: [fact.socialAccountId],
+                type: "review.received",
+                data: {
+                  socialAccountId: fact.socialAccountId,
+                  reviewId,
+                  threadId: reviewId,
+                  receivedAt: fact.occurredAt,
+                },
+              }),
+            { discard: true },
+          );
         case "ReviewReplied":
           return yield* publishEvent({
             eventId: fact.eventId,

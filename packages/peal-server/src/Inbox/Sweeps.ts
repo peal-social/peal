@@ -17,7 +17,9 @@ import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
 import type { MailboxRow } from "peal-domain-inbox/SocialAccount/MailboxIndex";
 import type { DueRow } from "peal-domain-inbox/Thread/ThreadIndex";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
 import { QuotaLedger } from "../Platforms/Google/Quota.ts";
+import { publishEvent } from "../Webhooks/Publish.ts";
 import { InboxGate } from "./GateLive.ts";
 import { InboxMeter } from "./InboxMeter.ts";
 import type { CommentsRead, InboxRefused } from "./InboxPlatforms.ts";
@@ -250,22 +252,30 @@ export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now:
   const gate = yield* InboxGate;
   const store = yield* ReviewStore;
   const locations = yield* ReviewLocations;
+  const webhooksClient = yield* Effect.serviceOption(WebhooksInternalApi.Client);
   const due = yield* locations.due(now, batch);
   yield* eachAccount(due, 1, (socialAccountId, [location]) =>
     Effect.gen(function* () {
       const row = location as LocationRow;
-      const read = yield* gate
-        .through(socialAccountId, ({ adapter, secret }) =>
+      const result = yield* gate
+        .through(socialAccountId, ({ adapter, secret, platform }) =>
           // A platform whose adapter reads no reviews: put off, nothing asked of it.
           adapter.reviews === undefined
-            ? Effect.succeed({ _tag: "PutOff" as const, until: null })
-            : adapter.reviews.read({ secret }),
+            ? Effect.succeed({
+                platform,
+                read: { _tag: "PutOff" as const, until: null } as const,
+              })
+            : adapter.reviews.read({ secret }).pipe(Effect.map((read) => ({ platform, read }))),
         )
         .pipe(
           Effect.catchTag("InboxRefused", () =>
-            Effect.succeed({ _tag: "PutOff" as const, until: null }),
+            Effect.succeed({
+              platform: "googleBusiness" as const,
+              read: { _tag: "PutOff" as const, until: null } as const,
+            }),
           ),
         );
+      const { read, platform } = result;
       if (read._tag === "PutOff") {
         const hour = DateTime.addDuration(now, Duration.hours(1));
         const until =
@@ -280,8 +290,36 @@ export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now:
         reviewId: ReviewId.make(`${socialAccountId}/${review.platformReviewId}`),
         workspaceId: row.workspaceId,
         socialAccountId,
+        platform,
+        recommendationType: review.recommendationType ?? null,
       }));
-      yield* store.write({ socialAccountId, at: now, complete: read.complete, reviews });
+      const written = yield* store.write({
+        socialAccountId,
+        at: now,
+        complete: read.complete,
+        reviews,
+      });
+      if (written.received.length > 0 && webhooksClient._tag === "Some") {
+        yield* Effect.forEach(
+          written.received,
+          (reviewId) =>
+            publishEvent({
+              eventId: `review-received:${reviewId}`,
+              workspaceId: row.workspaceId,
+              occurredAt: now,
+              resourceId: reviewId,
+              socialAccountIds: [socialAccountId],
+              type: "review.received",
+              data: {
+                socialAccountId,
+                reviewId,
+                threadId: reviewId,
+                receivedAt: now,
+              },
+            }).pipe(Effect.provideService(WebhooksInternalApi.Client, webhooksClient.value)),
+          { discard: true },
+        );
+      }
       for (const doubt of yield* store.doubts(socialAccountId)) {
         if (DateTime.toEpochMillis(doubt.since) > DateTime.toEpochMillis(now)) continue;
         const fact = yield* store.facts(doubt.reviewId);

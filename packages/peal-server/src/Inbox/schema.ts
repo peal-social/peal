@@ -88,20 +88,24 @@ export const commentMarks = inboxSchema.table("comment_marks", {
   archived: boolean("archived").notNull(),
 });
 
-/** Each review as Google gave it, kept 29 days from its `updateTime`. */
+/** Each review as Google Business Profile or Facebook Pages gave it, kept 29 days from its `updatedAt`. */
 export const reviews = inboxSchema.table(
   "reviews",
   {
     reviewId: text("review_id").primaryKey(),
     workspaceId: text("workspace_id").notNull(),
     socialAccountId: text("social_account_id").notNull(),
+    platform: text("platform").notNull().default("googleBusiness"),
     platformReviewId: text("platform_review_id").notNull(),
     reviewer: text("reviewer"),
     stars: integer("stars"),
+    recommendationType: text("recommendation_type"),
     text: text("text").notNull(),
     photos: integer("photos").notNull(),
     updatedAt: at("updated_at").notNull(),
     locationReply: text("location_reply"),
+    archived: boolean("archived").notNull().default(false),
+    replied: boolean("replied").notNull().default(false),
   },
   (table) => [
     index("reviews_social_account").on(table.socialAccountId),

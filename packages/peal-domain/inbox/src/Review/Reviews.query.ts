@@ -10,21 +10,26 @@ import { memberActing } from "../Acting.ts";
 import { Reply } from "../Comment/Reply.ts";
 import { defaultPageSize, InvalidCursor, maxPageSize, parseCursor } from "../Page.ts";
 import { readInbox } from "../Permissions.ts";
+import { Platform } from "../Platform.ts";
 import { Review, type ReviewState, Withdrawal } from "./Review.aggregate.ts";
 import { ReviewId } from "./Review.id.ts";
-import { ReviewStore } from "./ReviewStore.ts";
+import { RecommendationType, ReviewStatus, ReviewStore } from "./ReviewStore.ts";
 
 /**
- * A review on its workspace's list: what Google gave (who wrote it, the
- * stars, the text, how many photos, its `updateTime`, the location's reply
- * as Google shows it) and what the workspace did (Peal's replies, whether
- * it was set aside, the last withdrawal), and whether it still waits.
+ * A review on its workspace's list: what the platform gave (who wrote it,
+ * the stars or recommendation polarity, the text, how many photos, its
+ * `updatedAt`, the location/page reply) and what the workspace did (Peal's
+ * replies, whether it was set aside, the last withdrawal), and whether it
+ * still waits.
  */
 export const ReviewRow = Schema.Struct({
   reviewId: ReviewId,
   socialAccountId: SocialAccountId,
+  platform: Schema.optionalKey(Platform),
+  platformReviewId: Schema.optionalKey(Schema.String),
   reviewer: Schema.NullOr(Schema.String),
   stars: Schema.NullOr(Schema.Int),
+  recommendationType: RecommendationType.pipe(Schema.NullOr, Schema.optionalKey),
   text: Schema.String,
   photos: Schema.Int,
   updatedAt: Schema.DateTimeUtc,
@@ -53,10 +58,10 @@ export const waitingOf = (s: ReviewState, locationReply: string | null): boolean
 };
 
 /**
- * The reviews of the caller's workspace's business locations, latest
- * `updateTime` first: every one, those of one location, or the one
- * `reviewId` names. Google bounds keeping at 30 days, so the list holds the
- * last 29.
+ * The reviews of the caller's workspace's business locations and Facebook
+ * Pages, latest `updatedAt` first: every one, filtered by account,
+ * platform, rating range, reply presence, or status, or the single review
+ * `reviewId` names.
  */
 export class Reviews extends Domain.Query(
   "Reviews",
@@ -64,6 +69,11 @@ export class Reviews extends Domain.Query(
     input: {
       socialAccountId: Schema.optionalKey(SocialAccountId),
       reviewId: Schema.optionalKey(ReviewId),
+      platform: Schema.optionalKey(Platform),
+      minRating: Schema.optionalKey(Schema.Int),
+      maxRating: Schema.optionalKey(Schema.Int),
+      hasReply: Schema.optionalKey(Schema.Boolean),
+      status: Schema.optionalKey(ReviewStatus),
     },
     success: ReviewRow,
     paged: true,
@@ -72,7 +82,7 @@ export class Reviews extends Domain.Query(
   },
   {
     description:
-      "Lists the reviews of the workspace's business locations from the last 29 days, latest first: who wrote each, the stars, the text, the location's reply, Peal's replies, and whether it waits. Filters by location, or reads one review. Needs inbox:read.",
+      "Lists the reviews of the workspace's business locations and Facebook Pages from the last 29 days, latest first: who wrote each, the stars or recommendation polarity, the text, the location reply, Peal's replies, and whether it waits. Filters by social account, platform, rating range, reply state, status, or reads one review. Needs inbox:read.",
   },
 ) {}
 
@@ -96,8 +106,11 @@ export const ReviewsLive = Reviews.toLayer(
         entries.push({
           reviewId: fact.reviewId,
           socialAccountId: fact.socialAccountId,
+          platform: fact.platform ?? "googleBusiness",
+          platformReviewId: fact.platformReviewId,
           reviewer: fact.reviewer,
           stars: fact.stars,
+          recommendationType: fact.recommendationType ?? null,
           text: fact.text,
           photos: fact.photos,
           updatedAt: fact.updatedAt,

@@ -10,24 +10,36 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ReplyId } from "../Comment/Reply.id.ts";
 import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
+import { Platform } from "../Platform.ts";
 import { ReviewId } from "./Review.id.ts";
 
-/** How long a review is kept from Google's own `updateTime`, so no version is held 30 days. */
+/** How long a review is kept from the platform's own `updateTime`, so no version is held 30 days. */
 export const reviewsKeptFor = Duration.days(29);
 
+/** Recommendation polarity for platforms like Facebook Pages where reviews may omit numeric star ratings. */
+export const RecommendationType = Schema.Literals(["positive", "negative"]);
+export type RecommendationType = typeof RecommendationType.Type;
+
+/** Lifecycle status of a review in Peal (`active` or `archived`). */
+export const ReviewStatus = Schema.Literals(["active", "archived"]);
+export type ReviewStatus = typeof ReviewStatus.Type;
+
 /**
- * A review of a business location as Google gave it: who wrote it (their
- * shown name, or none when anonymous), the stars, the text, Google's
- * `updateTime`, how many photos (never the photos), and the location's
- * reply as Google shows it.
+ * A review of a business location or Facebook Page as the platform gave it:
+ * who wrote it (their shown name, or none when anonymous), the stars (null
+ * for Facebook recommendations without numeric ratings), optional
+ * recommendation polarity, the text, `updatedAt`, how many photos (never
+ * the photos), and the location/page reply as the platform shows it.
  */
 export const ReviewFact = Schema.Struct({
   reviewId: ReviewId,
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
+  platform: Schema.optionalKey(Platform),
   platformReviewId: Schema.String,
   reviewer: Schema.NullOr(Schema.String),
   stars: Schema.NullOr(Schema.Int),
+  recommendationType: RecommendationType.pipe(Schema.NullOr, Schema.optionalKey),
   text: Schema.String,
   photos: Schema.Int,
   updatedAt: Schema.DateTimeUtc,
@@ -35,10 +47,15 @@ export const ReviewFact = Schema.Struct({
 });
 export type ReviewFact = typeof ReviewFact.Type;
 
-/** Which of a workspace's reviews a page holds: every one, those of one location, or the one `reviewId` names. */
+/** Which of a workspace's reviews a page holds. */
 export interface ReviewFilter {
   readonly socialAccountId?: SocialAccountId;
   readonly reviewId?: ReviewId;
+  readonly platform?: Platform;
+  readonly minRating?: number;
+  readonly maxRating?: number;
+  readonly hasReply?: boolean;
+  readonly status?: ReviewStatus;
 }
 
 /** One read of one location's reviews, as the collector writes it. */
@@ -89,7 +106,9 @@ export type Doubt = typeof Doubt.Type;
 export class ReviewStore extends Context.Service<
   ReviewStore,
   {
-    readonly write: (read: ReviewRead) => Effect.Effect<void>;
+    readonly write: (read: ReviewRead) => Effect.Effect<{
+      readonly received: ReadonlyArray<ReviewId>;
+    }>;
     readonly facts: (reviewId: ReviewId) => Effect.Effect<Option.Option<ReviewFact>>;
     readonly purge: (now: DateTime.Utc) => Effect.Effect<void>;
     readonly forgetSocialAccount: (socialAccountId: SocialAccountId) => Effect.Effect<void>;
@@ -102,6 +121,10 @@ export class ReviewStore extends Context.Service<
     readonly doubts: (socialAccountId: SocialAccountId) => Effect.Effect<ReadonlyArray<Doubt>>;
     /** Google took the location's reply off the review (`Withdrawal`): it shows none until a read finds one. */
     readonly withdrawn: (reviewId: ReviewId) => Effect.Effect<void>;
+    /** Marks a review archived or active in the store so list filters stay consistent with the aggregate. */
+    readonly setArchived: (reviewId: ReviewId, archived: boolean) => Effect.Effect<void>;
+    /** Marks whether Peal has an active reply on the review so `hasReply` filters stay consistent. */
+    readonly setReplied: (reviewId: ReviewId, replied: boolean) => Effect.Effect<void>;
     /** One page of a workspace's reviews, latest `updateTime` first, those `filter` keeps. */
     readonly page: (
       workspaceId: WorkspaceId,
@@ -117,39 +140,51 @@ const ms = DateTime.toEpochMillis;
 export interface ReviewRows {
   readonly reviews: Map<string, ReviewFact>;
   readonly doubts: Map<string, Doubt>;
+  readonly archived?: Set<string>;
+  readonly replied?: Set<string>;
 }
 
 /** A store in memory, for stories and tests, recording what departures asked of it. */
 export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubts: new Map() }) => {
+  const archived = rows.archived ?? new Set<string>();
+  const replied = rows.replied ?? new Set<string>();
   const calls: Array<string> = [];
+  const dropReview = (id: string) => {
+    rows.reviews.delete(id);
+    archived.delete(id);
+    replied.delete(id);
+  };
   const layer = Layer.succeed(ReviewStore, {
     write: (read) =>
       Effect.sync(() => {
         const keptSince = ms(read.at) - Duration.toMillis(reviewsKeptFor);
         const seen = new Set<string>();
+        const received: Array<ReviewId> = [];
         for (const review of read.reviews) {
           if (ms(review.updatedAt) < keptSince) continue;
           seen.add(review.reviewId);
+          if (!rows.reviews.has(review.reviewId)) received.push(review.reviewId);
           rows.reviews.set(review.reviewId, review);
         }
-        if (!read.complete) return;
-        for (const [id, review] of rows.reviews) {
-          if (review.socialAccountId === read.socialAccountId && !seen.has(id))
-            rows.reviews.delete(id);
+        if (read.complete) {
+          for (const [id, review] of rows.reviews) {
+            if (review.socialAccountId === read.socialAccountId && !seen.has(id)) dropReview(id);
+          }
         }
+        return { received };
       }),
     facts: (reviewId) => Effect.sync(() => Option.fromUndefinedOr(rows.reviews.get(reviewId))),
     purge: (now) =>
       Effect.sync(() => {
         const keptSince = ms(now) - Duration.toMillis(reviewsKeptFor);
         for (const [id, review] of rows.reviews)
-          if (ms(review.updatedAt) < keptSince) rows.reviews.delete(id);
+          if (ms(review.updatedAt) < keptSince) dropReview(id);
       }),
     forgetSocialAccount: (socialAccountId) =>
       Effect.sync(() => {
         calls.push(`forgetSocialAccount:${socialAccountId}`);
         for (const [id, review] of rows.reviews)
-          if (review.socialAccountId === socialAccountId) rows.reviews.delete(id);
+          if (review.socialAccountId === socialAccountId) dropReview(id);
         for (const [id, doubt] of rows.doubts)
           if (doubt.socialAccountId === socialAccountId) rows.doubts.delete(id);
       }),
@@ -158,7 +193,7 @@ export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubt
         calls.push(`removeWorkspace:${workspaceId}`);
         for (const [id, review] of rows.reviews) {
           if (review.workspaceId !== workspaceId) continue;
-          rows.reviews.delete(id);
+          dropReview(id);
           for (const [replyId, doubt] of rows.doubts)
             if (doubt.reviewId === id) rows.doubts.delete(replyId);
         }
@@ -173,17 +208,47 @@ export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubt
       Effect.sync(() => {
         const review = rows.reviews.get(reviewId);
         if (review !== undefined) rows.reviews.set(reviewId, { ...review, locationReply: null });
+        replied.delete(reviewId);
+      }),
+    setArchived: (reviewId, isArchived) =>
+      Effect.sync(() => {
+        if (isArchived) archived.add(reviewId);
+        else archived.delete(reviewId);
+      }),
+    setReplied: (reviewId, isReplied) =>
+      Effect.sync(() => {
+        if (isReplied) replied.add(reviewId);
+        else replied.delete(reviewId);
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
         const all = [...rows.reviews.values()]
-          .filter(
-            (review) =>
-              review.workspaceId === workspaceId &&
-              (filter.socialAccountId === undefined ||
-                review.socialAccountId === filter.socialAccountId) &&
-              (filter.reviewId === undefined || review.reviewId === filter.reviewId),
-          )
+          .filter((review) => {
+            if (review.workspaceId !== workspaceId) return false;
+            if (
+              filter.socialAccountId !== undefined &&
+              review.socialAccountId !== filter.socialAccountId
+            )
+              return false;
+            if (filter.reviewId !== undefined && review.reviewId !== filter.reviewId) return false;
+            const platform = review.platform ?? "googleBusiness";
+            if (filter.platform !== undefined && platform !== filter.platform) return false;
+            if (filter.minRating !== undefined) {
+              if (review.stars === null || review.stars < filter.minRating) return false;
+            }
+            if (filter.maxRating !== undefined) {
+              if (review.stars === null || review.stars > filter.maxRating) return false;
+            }
+            if (filter.hasReply !== undefined) {
+              const has = review.locationReply !== null || replied.has(review.reviewId);
+              if (has !== filter.hasReply) return false;
+            }
+            if (filter.status !== undefined) {
+              const isArchived = archived.has(review.reviewId);
+              if ((filter.status === "archived") !== isArchived) return false;
+            }
+            return true;
+          })
           .map((review) => ({ at: review.updatedAt, id: review.reviewId, review }))
           .sort(newestFirst)
           .filter((entry) =>

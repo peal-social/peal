@@ -25,6 +25,7 @@ import { MessagesGroup } from "./MessagesGroup.ts";
 import { OAuthAppsGroup } from "./OAuthAppsGroup.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { RecyclingGroup } from "./RecyclingGroup.ts";
+import { ReviewsGroup } from "./ReviewsGroup.ts";
 import { ShortLinksGroup } from "./ShortLinksGroup.ts";
 import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts";
 import { TrackingTagsGroup } from "./TrackingTagsGroup.ts";
@@ -74,6 +75,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(InboxPostsGroup)
   .add(AdCommentsGroup)
   .add(MessagesGroup)
+  .add(ReviewsGroup)
   .add(AuditLogsGroup)
   .add(WebhooksGroup)
   .middleware(RequestValidation)

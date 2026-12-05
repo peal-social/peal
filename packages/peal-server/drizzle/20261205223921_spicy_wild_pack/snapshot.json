@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "316cfebf-4b9f-4e82-9563-560dfd0d6768",
+  "prevIds": [
+    "e1d590e8-2362-42f1-acf6-98b6daffcf50"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "reviews",
+        "platform"
+      ],
+      "writes": [
+        "s|col|inbox.reviews.platform",
+        "n|col|inbox.reviews.platform",
+        "e|col|inbox.reviews.platform"
+      ],
+      "reads": [
+        "n|tbl|inbox.reviews",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "reviews",
+        "recommendation_type"
+      ],
+      "writes": [
+        "s|col|inbox.reviews.recommendation_type",
+        "n|col|inbox.reviews.recommendation_type",
+        "e|col|inbox.reviews.recommendation_type"
+      ],
+      "reads": [
+        "n|tbl|inbox.reviews",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "reviews",
+        "archived"
+      ],
+      "writes": [
+        "s|col|inbox.reviews.archived",
+        "n|col|inbox.reviews.archived",
+        "e|col|inbox.reviews.archived"
+      ],
+      "reads": [
+        "n|tbl|inbox.reviews",
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "inbox",
+        "reviews",
+        "replied"
+      ],
+      "writes": [
+        "s|col|inbox.reviews.replied",
+        "n|col|inbox.reviews.replied",
+        "e|col|inbox.reviews.replied"
+      ],
+      "reads": [
+        "n|tbl|inbox.reviews",
+        "n|sch|inbox"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "reviews",
+        "name": "platform",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'googleBusiness'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "reviews",
+        "name": "recommendation_type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "reviews",
+        "name": "archived",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "reviews",
+        "name": "replied",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -101,7 +101,10 @@ export const webhookEventTypes = [
   { type: "media.failed", description: "A file was refused, or could not be read." },
   { type: "comment.received", description: "Peal read a new comment under a live post." },
   { type: "comment.replied", description: "A reply to a comment went out from Peal." },
-  { type: "review.received", description: "Someone reviewed a location. Not sent yet." },
+  {
+    type: "review.received",
+    description: "Peal read a new review or recommendation on a location or Facebook Page.",
+  },
   { type: "review.replied", description: "A reply to a review went out from Peal." },
   {
     type: "message.received",

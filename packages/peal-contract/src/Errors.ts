@@ -1447,3 +1447,48 @@ export class AttachmentNotFound extends Schema.TaggedError<AttachmentNotFound>()
     description: "This message has no attachment at the requested index.",
   },
 ) {}
+
+// Reviews.
+
+export class ReviewNotFound extends Schema.TaggedError<ReviewNotFound>()(
+  "ReviewNotFound",
+  { ...errorEnvelope, reviewId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No review of this workspace has this id." },
+) {}
+
+export class ReviewGone extends Schema.TaggedError<ReviewGone>()(
+  "ReviewGone",
+  { ...errorEnvelope, reviewId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 409, description: "The platform no longer shows this review." },
+) {}
+
+export class ReviewReplyPending extends Schema.TaggedError<ReviewReplyPending>()(
+  "ReviewReplyPending",
+  { ...errorEnvelope, replyId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "A reply to this review is already on its way or being checked.",
+  },
+) {}
+
+export class ReviewReplyUnavailable extends Schema.TaggedError<ReviewReplyUnavailable>()(
+  "ReviewReplyUnavailable",
+  {
+    ...errorEnvelope,
+    standing: Schema.optionalKey(Schema.Literals(["available", "reconnect", "unsupported"])),
+  },
+  {
+    httpApiStatus: 409,
+    description: "This social account cannot reply to reviews right now.",
+  },
+) {}
+
+export class ReviewWithdrawalPending extends Schema.TaggedError<ReviewWithdrawalPending>()(
+  "ReviewWithdrawalPending",
+  { ...errorEnvelope, reviewId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description:
+      "A request to remove the reply from this review is already in flight; wait for it to settle first.",
+  },
+) {}
