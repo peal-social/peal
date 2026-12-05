@@ -7,6 +7,7 @@ import { metaNetworks } from "../Platforms/MetaAds/MetaNetworks.ts";
 import { pinterestNetworks } from "../Platforms/Pinterest/PinterestAdsNetwork.ts";
 import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
 import { redditNetworks } from "../Platforms/Reddit/RedditAdsNetwork.ts";
+import { snapchatNetworks } from "../Platforms/Snapchat/SnapchatAdsNetwork.ts";
 import { tiktokNetworks } from "../Platforms/TikTok/TikTokAdsNetwork.ts";
 import { xNetworks } from "../Platforms/X/XAdsNetwork.ts";
 import { type NetworkAdapter, NetworkAdapters } from "./NetworkAdapter.ts";
@@ -38,6 +39,8 @@ export const RealNetworks: Layer.Layer<NetworkAdapters, never, PlatformHttp> = L
     Object.assign(adapters, yield* xNetworks);
     // Reddit Ads, where its OAuth 2.0 client credentials are set.
     Object.assign(adapters, yield* redditNetworks);
+    // Snapchat Ads, where its OAuth 2.0 client credentials are set.
+    Object.assign(adapters, yield* snapchatNetworks);
     return NetworkAdapters.of({ of: (network) => adapters[network] });
   }),
 );

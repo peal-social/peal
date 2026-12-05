@@ -475,6 +475,7 @@
         "@distilled.cloud/resend": "1.0.0-rc.23",
         "@distilled.cloud/s3": "1.0.0-rc.23",
         "@distilled.cloud/slack": "1.0.0-rc.23",
+        "@distilled.cloud/snapchat": "https://pkg.distilled.cloud/@distilled.cloud/snapchat/pr:2300:62095e5",
         "@distilled.cloud/stripe": "1.0.0-rc.23",
         "@distilled.cloud/telegram": "1.0.0-rc.23",
         "@distilled.cloud/tiktok-business": "https://pkg.distilled.cloud/@distilled.cloud/tiktok-business/pr:2207:d556d63",
@@ -1164,6 +1165,8 @@
     "@distilled.cloud/scaleway": ["@distilled.cloud/scaleway@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-SaS8SqzTNyJfYdi+bHYl9CekWd5ozWOi8U9q8SOQVg+DYo6ATY8ogssGnn1TEA0FigSmCgcuIyYJ13XGGZTxxg=="],
 
     "@distilled.cloud/slack": ["@distilled.cloud/slack@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-WzhejO75DMQJ1SVQL6jDj2QwIencS4xWj8Sh/GOef+onhufPlp39CLgj4Rsx0pDOP01K2K/nE/8qii06Iy8bhQ=="],
+
+    "@distilled.cloud/snapchat": ["@distilled.cloud/snapchat@https://pkg.distilled.cloud/@distilled.cloud/snapchat/pr:2300:62095e5", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/b094dae9c98959ccf5e92761579cf44deb22a61233e9bc1534bb498dd6055498.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-HcZEcU1XgofH/tWgFzmTMWaxkMkwJdkUIlFE32hOOGD77jDPcnHTAjzXmRYmkXWcBavoq14uAJrX8cyGC6qe8A=="],
 
     "@distilled.cloud/stripe": ["@distilled.cloud/stripe@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-CljLXoTC8NctwhnNxgggIX9KVfUq64KglkrPkulA20LyJKhHvoiiD/6wLpqxPd1Xf/t5VvNUAqn85kQ1AUEQGw=="],
 
@@ -4772,6 +4775,8 @@
     "@distilled.cloud/meta-business/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-GkrE5Gzf9CWRzX0pZIQ1aFzk7juy9bBlU8FROCdaD5gNQ5H5cPFBxF/DZa4SIpp+UYzmOslzWLglNF4oUDEBBA=="],
 
     "@distilled.cloud/reddit-ads/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/65b9b616c170c0cfae650def304a5404687f751826a183b2ca9bb12a390be706.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-HIGAJoRk2HJtvTX10xM0QaKm5VdUGtw+INlBITZY44uD57NwoSqfNMKShkbV7IPy4EkveZdDjIJ6vG0WkQb3ZQ=="],
+
+    "@distilled.cloud/snapchat/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/b094dae9c98959ccf5e92761579cf44deb22a61233e9bc1534bb498dd6055498.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-R3EuFCVKGvI776xfcXHTIfWrxmhHZbUg6/PiNqOGo8SICr2B5S9gG5g1HryXvRxqgJk3dRkXUyBLaftjcNIIEw=="],
 
     "@distilled.cloud/tiktok-business/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/487527796ec4d2bae311b64475cd3fdf24e95a624111fcaec68aa2cae39f60c4.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-PI7EPEYkGVNHh7VzWDy6WCE9x35XLYkPqzNIfDSJJF6x/aWLb2ZpzPNALGT4tgsT5mlmo4352/w09ZHrbdj3Fw=="],
 
