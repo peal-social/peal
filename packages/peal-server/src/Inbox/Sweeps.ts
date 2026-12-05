@@ -330,11 +330,28 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
   const store = yield* ConversationStore;
   const matchIndex = yield* MatchIndex;
   const ledger = yield* QuotaLedger;
+  const meter = yield* InboxMeter;
   const due = yield* inbox.DueMailboxes({ before: now, limit: batch }).pipe(Effect.orDie);
   yield* eachAccount(due, 1, (socialAccountId, [mailbox]) =>
     Effect.gen(function* () {
       const row = mailbox as MailboxRow;
       const revisions = yield* store.revisions(socialAccountId);
+      const record = (result: Parameters<typeof inbox.RecordMessagesRead>[0]["result"]) =>
+        inbox
+          .RecordMessagesRead(
+            { socialAccountId, result },
+            { commandId: `messages:${socialAccountId}:${iso(now)}` },
+          )
+          .pipe(
+            Effect.map(({ reply }) => reply.kept),
+            // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
+            // the account's messages are still kept is read now, as the reply would have said it.
+            Effect.catchTag("CommandIdReused", () =>
+              inbox.Kept({ ask: { _tag: "Messages", socialAccountId } }),
+            ),
+            Effect.orDie,
+            Effect.provide(context),
+          );
       // The platform's subscription renewed once a day an account, every runner alike (Meta drops one after failed deliveries).
       yield* gate
         .through(socialAccountId, ({ adapter, secret }) =>
@@ -354,6 +371,16 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
               ),
         )
         .pipe(Effect.ignore);
+      const metering = {
+        workspaceId: row.workspaceId,
+        platform: row.platform,
+        readId: `messages:${socialAccountId}@${iso(now)}`,
+      };
+      const claimed = yield* meter.claim(metering);
+      if (claimed === "refused") {
+        yield* record({ _tag: "PutOff", until: null });
+        return;
+      }
       const read = yield* gate
         .through(socialAccountId, ({ adapter, secret }) =>
           // A platform whose adapter reads no messages: as a sign-in that grants none, nothing asked of it.
@@ -366,22 +393,7 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
             refused.pipe(messagesReadRefused, Effect.succeed),
           ),
         );
-      const record = (result: Parameters<typeof inbox.RecordMessagesRead>[0]["result"]) =>
-        inbox
-          .RecordMessagesRead(
-            { socialAccountId, result },
-            { commandId: `messages:${socialAccountId}:${iso(now)}` },
-          )
-          .pipe(
-            Effect.map(({ reply }) => reply.kept),
-            // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
-            // the account's messages are still kept is read now, as the reply would have said it.
-            Effect.catchTag("CommandIdReused", () =>
-              inbox.Kept({ ask: { _tag: "Messages", socialAccountId } }),
-            ),
-            Effect.orDie,
-            Effect.provide(context),
-          );
+      if (read._tag !== "Read") yield* meter.giveBack(metering, claimed);
       if (read._tag !== "Read") {
         yield* record(
           read._tag === "PutOff" ? { _tag: "PutOff", until: read.until } : { _tag: read._tag },

@@ -93,7 +93,8 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     };
     return { _tag: "NoAnswer", noAnswer };
   }
-  if (error._tag === "XParseError") return { _tag: "Unreadable" };
+  if (error._tag === "XParseError" || error._tag === "AnswerParseError")
+    return { _tag: "Unreadable" };
   const fields = Option.getOrElse(
     Schema.decodeUnknownOption(Fields)(error),
     (): typeof Fields.Type => ({}),

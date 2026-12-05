@@ -204,7 +204,7 @@ describe("turning a social account's messages on", () => {
       accountFacts({
         _tag: "Known",
         workspaceId: ws,
-        platform: "x",
+        platform: "youtube",
         replying: "available",
         moderating: "unsupported",
         messaging: "available",

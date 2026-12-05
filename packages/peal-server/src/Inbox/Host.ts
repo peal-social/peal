@@ -59,8 +59,9 @@ export const hostInbox = <M, EM, RM>(member: Layer.Layer<M, EM, RM>) => {
   ).pipe(Layer.provide(standings));
   // The social accounts' gate as the inbox calls platforms: its `Gate` port, and the sweeps' reads.
   const gateway = InboxGateLive.pipe(Layer.provide(PlatformCallsLive));
+  const meter = InboxMeterLive;
   const ports = Layer.mergeAll(
-    GateLive.pipe(Layer.provide(gateway)),
+    GateLive.pipe(Layer.provide(Layer.mergeAll(gateway, meter))),
     InboxAllowanceLive,
     InboxMembersLive,
   );
@@ -74,9 +75,9 @@ export const hostInbox = <M, EM, RM>(member: Layer.Layer<M, EM, RM>) => {
     Layer.provide(InboxInternalApi.layerClientInProcess.pipe(Layer.provide(core))),
     Layer.provide(InboxReaderSlot),
   );
-  // What the sweeps claim on billing's meters for the reads a platform bills (X's).
+  // What the sweeps claim on billing's meters for the reads and sends a platform bills (X's).
   // And the server's quota ledger, which marks the messages' subscriptions renewed for the day.
-  return Layer.mergeAll(core, fill, gateway, InboxMeterLive, QuotaLedgerFromConfig);
+  return Layer.mergeAll(core, fill, gateway, meter, QuotaLedgerFromConfig);
 };
 
 /** The inbox's long-lived in-process clients, over its host: what the sweeps and the events route call. */

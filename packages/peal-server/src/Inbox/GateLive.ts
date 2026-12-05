@@ -33,6 +33,7 @@ import { PlatformCalls } from "../Platforms/Calls.ts";
 import { MediaFiles } from "../Platforms/MediaFiles.ts";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 import { AccountDirectory } from "./AccountDirectory.ts";
+import { InboxMeter } from "./InboxMeter.ts";
 import {
   type InboxAdapter,
   InboxPlatforms,
@@ -98,7 +99,10 @@ export const InboxGateLive = Layer.effect(
             (grant, access) =>
               Effect.gen(function* () {
                 const platform = access.platform;
-                if (!isInboxPlatform(platform) || !settings.platforms.has(platform)) {
+                if (
+                  !isInboxPlatform(platform) ||
+                  (!settings.platforms.has(platform) && !settings.messages.has(platform))
+                ) {
                   return yield* refused("platformUnavailable");
                 }
                 const adapter = adapters.of(platform);
@@ -159,6 +163,7 @@ export const GateLive = Gate.toLayer(
     const reviews = yield* ReviewStore;
     const conversations = yield* ConversationStore;
     const mediaFilesOption = yield* Effect.serviceOption(MediaFiles);
+    const meterOption = yield* Effect.serviceOption(InboxMeter);
 
     const pendingText = (
       items: ReadonlyArray<{
@@ -290,92 +295,112 @@ export const GateLive = Gate.toLayer(
           ) => Effect.Effect<Sending, InboxRefused>)
         | undefined,
     ) {
-      return yield* inbox.through(args.socialAccountId, ({ adapter, secret }) =>
-        Effect.gen(function* () {
-          const run = pick(adapter);
-          if (run === undefined) return yield* refused("platformUnavailable");
-          const outgoing = yield* reader.conversation(args.conversationId);
-          const item = outgoing.items.find((each) => each.id === args.messageId && each.pending);
-          if (item === undefined && !lookUp) return yield* refused("stranded");
-          if (!lookUp) {
-            const on = yield* reader.messagesSwitch(args.socialAccountId);
-            if (on._tag !== "On" || on.workspaceId !== outgoing.workspaceId)
-              return yield* refused("messagesOff");
-          }
-          const fact = yield* conversations.facts(ConversationId.make(args.conversationId));
-          if (Option.isNone(fact)) return yield* refused("conversationGone");
-          const participant = fact.value.participants[0] ?? null;
-          const rawText = item?.text ?? "";
-          const text = item?.automated === true ? renderTemplate(rawText, participant) : rawText;
-          const dmPayload =
-            item?.dmPayload === undefined
-              ? undefined
-              : item.automated === true
-                ? renderDmRichPayload(item.dmPayload, participant)
-                : item.dmPayload;
-
-          let resolvedAttachments: ReadonlyArray<ResolvedOutgoingAttachment> | undefined;
-          if (!lookUp && item?.attachments !== undefined && item.attachments.length > 0) {
-            const resolved: Array<ResolvedOutgoingAttachment> = [];
-            for (const att of item.attachments) {
-              if (att.attachmentUrl !== undefined) {
-                resolved.push({
-                  type: att.type,
-                  url: att.attachmentUrl,
-                  ...(att.filename === undefined ? {} : { filename: att.filename }),
-                });
-              } else if (att.mediaId !== undefined) {
-                if (Option.isNone(mediaFilesOption) || outgoing.workspaceId === null) {
-                  return yield* refused("refused");
-                }
-                const delivered = yield* mediaFilesOption.value
-                  .deliver({
-                    workspaceId: outgoing.workspaceId,
-                    assetId: att.mediaId,
-                    minutes: 60,
-                  })
-                  .pipe(
-                    Effect.mapError((err) =>
-                      err._tag === "Unavailable"
-                        ? refused("platformUnavailable")
-                        : refused("refused"),
-                    ),
-                  );
-                resolved.push({
-                  type: att.type,
-                  url: delivered.download.url,
-                  mimeType: delivered.contentType,
-                  ...(att.filename === undefined ? {} : { filename: att.filename }),
-                });
-              }
+      return yield* inbox.through(
+        args.socialAccountId,
+        ({ adapter, secret, workspaceId, platform }) =>
+          Effect.gen(function* () {
+            const run = pick(adapter);
+            if (run === undefined) return yield* refused("platformUnavailable");
+            const outgoing = yield* reader.conversation(args.conversationId);
+            const item = outgoing.items.find((each) => each.id === args.messageId && each.pending);
+            if (item === undefined && !lookUp) return yield* refused("stranded");
+            if (!lookUp) {
+              const on = yield* reader.messagesSwitch(args.socialAccountId);
+              if (on._tag !== "On" || on.workspaceId !== outgoing.workspaceId)
+                return yield* refused("messagesOff");
             }
-            resolvedAttachments = resolved;
-          }
-          const hasRich =
-            dmPayload !== undefined ||
-            (resolvedAttachments !== undefined && resolvedAttachments.length > 0) ||
-            (item?.buttons !== undefined && item.buttons.length > 0) ||
-            (item?.quickReplies !== undefined && item.quickReplies.length > 0) ||
-            (item?.cards !== undefined && item.cards.length > 0) ||
-            item?.template !== undefined;
-          if (!lookUp && !hasRich && text.trim() === "") return yield* refused("refused");
+            const fact = yield* conversations.facts(ConversationId.make(args.conversationId));
+            if (Option.isNone(fact)) return yield* refused("conversationGone");
+            const participant = fact.value.participants[0] ?? null;
+            const rawText = item?.text ?? "";
+            const text = item?.automated === true ? renderTemplate(rawText, participant) : rawText;
+            const dmPayload =
+              item?.dmPayload === undefined
+                ? undefined
+                : item.automated === true
+                  ? renderDmRichPayload(item.dmPayload, participant)
+                  : item.dmPayload;
 
-          return yield* run({
-            secret,
-            platformConversationId: fact.value.platformConversationId,
-            text,
-            idempotencyKey: args.messageId,
-            startedAt: args.startedAt,
-            // Whether the model let it go under the Human Agent tag, read at delivery.
-            humanAgent: item?.humanAgent ?? false,
-            ...(dmPayload === undefined ? {} : { dmPayload }),
-            ...(resolvedAttachments === undefined ? {} : { attachments: resolvedAttachments }),
-            ...(item?.buttons === undefined ? {} : { buttons: item.buttons }),
-            ...(item?.quickReplies === undefined ? {} : { quickReplies: item.quickReplies }),
-            ...(item?.cards === undefined ? {} : { cards: item.cards }),
-            ...(item?.template === undefined ? {} : { template: item.template }),
-          });
-        }),
+            let resolvedAttachments: ReadonlyArray<ResolvedOutgoingAttachment> | undefined;
+            if (!lookUp && item?.attachments !== undefined && item.attachments.length > 0) {
+              const resolved: Array<ResolvedOutgoingAttachment> = [];
+              for (const att of item.attachments) {
+                if (att.attachmentUrl !== undefined) {
+                  resolved.push({
+                    type: att.type,
+                    url: att.attachmentUrl,
+                    ...(att.filename === undefined ? {} : { filename: att.filename }),
+                  });
+                } else if (att.mediaId !== undefined) {
+                  if (Option.isNone(mediaFilesOption) || outgoing.workspaceId === null) {
+                    return yield* refused("refused");
+                  }
+                  const delivered = yield* mediaFilesOption.value
+                    .deliver({
+                      workspaceId: outgoing.workspaceId,
+                      assetId: att.mediaId,
+                      minutes: 60,
+                    })
+                    .pipe(
+                      Effect.mapError((err) =>
+                        err._tag === "Unavailable"
+                          ? refused("platformUnavailable")
+                          : refused("refused"),
+                      ),
+                    );
+                  resolved.push({
+                    type: att.type,
+                    url: delivered.download.url,
+                    mimeType: delivered.contentType,
+                    ...(att.filename === undefined ? {} : { filename: att.filename }),
+                  });
+                }
+              }
+              resolvedAttachments = resolved;
+            }
+            const hasRich =
+              dmPayload !== undefined ||
+              (resolvedAttachments !== undefined && resolvedAttachments.length > 0) ||
+              (item?.buttons !== undefined && item.buttons.length > 0) ||
+              (item?.quickReplies !== undefined && item.quickReplies.length > 0) ||
+              (item?.cards !== undefined && item.cards.length > 0) ||
+              item?.template !== undefined;
+            if (!lookUp && !hasRich && text.trim() === "") return yield* refused("refused");
+
+            const metering =
+              !lookUp && Option.isSome(meterOption)
+                ? {
+                    meter: meterOption.value,
+                    key: { workspaceId, platform, readId: `dm-send:${args.messageId}` },
+                  }
+                : null;
+            const claimed = metering === null ? null : yield* metering.meter.claim(metering.key);
+            if (claimed === "refused") {
+              return yield* refused("rateLimited");
+            }
+
+            return yield* run({
+              secret,
+              platformConversationId: fact.value.platformConversationId,
+              text,
+              idempotencyKey: args.messageId,
+              startedAt: args.startedAt,
+              // Whether the model let it go under the Human Agent tag, read at delivery.
+              humanAgent: item?.humanAgent ?? false,
+              ...(dmPayload === undefined ? {} : { dmPayload }),
+              ...(resolvedAttachments === undefined ? {} : { attachments: resolvedAttachments }),
+              ...(item?.buttons === undefined ? {} : { buttons: item.buttons }),
+              ...(item?.quickReplies === undefined ? {} : { quickReplies: item.quickReplies }),
+              ...(item?.cards === undefined ? {} : { cards: item.cards }),
+              ...(item?.template === undefined ? {} : { template: item.template }),
+            }).pipe(
+              Effect.tapError(() =>
+                metering !== null && claimed !== null
+                  ? metering.meter.giveBack(metering.key, claimed)
+                  : Effect.void,
+              ),
+            );
+          }),
       );
     });
 
