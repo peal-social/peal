@@ -45,6 +45,7 @@ export const alchemyPackages = [
   "packages/peal-stacks/servers/**",
   "packages/peal-stacks/telemetry/**",
   "packages/peal-stacks/uptime/**",
+  "packages/peal-stacks/workspace/**",
 ];
 
 // The package that needs the old server, parked until it is ported to

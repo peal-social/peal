@@ -19,11 +19,6 @@ export interface AccountSettings {
   /** The owner's first name, in the name of the policy that lets them in. */
   readonly ownerName: string;
   /**
-   * The addresses on the domain Email Routing forwards to the owner's
-   * mailbox, by their local part.
-   */
-  readonly forwardedLocals: ReadonlyArray<string>;
-  /**
    * The uptime server's name and its status page's, first-level labels of
    * the domain.
    */
@@ -42,6 +37,16 @@ export interface AccountSettings {
    */
   readonly domainVerifications: Readonly<Record<string, string>>;
   /**
+   * Google Workspace DKIM public key, published at `<selector>._domainkey.<domain>`.
+   * Unset, no DKIM record is made.
+   */
+  readonly googleDkim:
+    | {
+        readonly selector: string;
+        readonly value: string;
+      }
+    | undefined;
+  /**
    * How long Cloudflare's edge keeps a resized image of the blog, in
    * seconds: a day. EmDash overwrites a replaced image under the same key,
    * with no hash in its URLs (packages/peal-blog, "Purging an image").
@@ -57,20 +62,25 @@ export const accountSettings: AccountSettings = {
   domain: "peal.social",
   linkDomain: "peal.link",
   ownerName: "Maxime",
-  forwardedLocals: ["developers", "hello", "maxime", "notifications", "sandbox", "security"],
   uptime: { hostname: "uptime", statusHostname: "status" },
   blueskyDid: "did:plc:jttprfxjasemw7ebuk7g4pp4",
   domainVerifications: {
     google: "google-site-verification=0gyfRTApb84oQ70oMMZwW_NdQOU15S0fvTqQ8Xl0pOs",
+    "google-recovery": "google-gws-recovery-domain-verification=78293144",
     tiktok: "tiktok-developers-site-verification=uaLiK7ir8LCIzfP1Q6gwHzDtMsCn2L8x",
+  },
+  googleDkim: {
+    selector: "google",
+    value:
+      "v=DKIM1;k=rsa;p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Ji2B6Iy4zrXr+7FJpcCK1AqfberKrxwIBAUc+dPNFy6V1d7ofTlwgrjRcB1r143XpLSIo1xbaO4zEAp+nhH5oGEgUuv8d9oD33IB3JU3fV+gLYcCa3kPXjNUGz7cGUHre656oJAiM6HZ0tZXQCHcGJ5KZaeZ3/Nfc1pZ+QcXJNN9VDx9TwoJeP/ELiDDJOJFpEo2GupEO7ooJpE0xpDg/UFRqqSJvoor55Tcoc661FJByZx5epRVpVD/atSLpcSzowdpaaTVvhppoJ9BMYTas6s8mdIA67FSPe6mVQF/ZGuRU7PWh27B02VjePxwhcMl5GPFVeKtSAKT0vkYNO2pwIDAQAB",
   },
   blogImageEdgeTtl: 86_400,
 };
 
 /**
  * What the Account stack reads as secrets: the owner's address, which the
- * owner's policy lets in and Email Routing forwards to, and the uptime
- * server's addresses, kept out of Git.
+ * owner's Access policy lets in, and the uptime server's addresses, kept
+ * out of Git.
  */
 export interface AccountSecrets {
   readonly ownerEmail: string;

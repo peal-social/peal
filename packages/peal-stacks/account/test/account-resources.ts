@@ -129,6 +129,20 @@ export const accountResources: ReadonlyArray<Recorded> = [
   },
   {
     type: "Cloudflare.DNS.Record",
+    id: "DomainVerification-google-recovery",
+    props: {
+      ttl: 1,
+      comment: "",
+      zoneId: "lookup-Zone-peal.social-zone-id",
+      name: "peal.social",
+      type: "TXT",
+      content: '"google-gws-recovery-domain-verification=78293144"',
+      proxied: false,
+    },
+    removalPolicy: "destroy",
+  },
+  {
+    type: "Cloudflare.DNS.Record",
     id: "DomainVerification-tiktok",
     props: {
       ttl: 1,
@@ -140,6 +154,58 @@ export const accountResources: ReadonlyArray<Recorded> = [
       proxied: false,
     },
     removalPolicy: "destroy",
+  },
+  {
+    type: "Cloudflare.Email.Routing",
+    id: "EmailRouting",
+    props: {
+      zone: {
+        zoneId: "lookup-Zone-peal.social-zone-id",
+      },
+      enabled: false,
+    },
+    removalPolicy: "destroy",
+  },
+  {
+    type: "Cloudflare.DNS.Record",
+    id: "MailMx",
+    props: {
+      ttl: 1,
+      comment: "",
+      zoneId: "lookup-Zone-peal.social-zone-id",
+      name: "peal.social",
+      type: "MX",
+      content: "smtp.google.com",
+      priority: 1,
+    },
+    removalPolicy: "protect",
+  },
+  {
+    type: "Cloudflare.DNS.Record",
+    id: "MailSpf",
+    props: {
+      ttl: 1,
+      comment: "",
+      zoneId: "lookup-Zone-peal.social-zone-id",
+      name: "peal.social",
+      type: "TXT",
+      content: '"v=spf1 include:_spf.google.com ~all"',
+    },
+    removalPolicy: "protect",
+  },
+  {
+    type: "Cloudflare.DNS.Record",
+    id: "MailDkim",
+    props: {
+      ttl: 1,
+      comment: "",
+      zoneId: "lookup-Zone-peal.social-zone-id",
+      name: "google._domainkey.peal.social",
+      type: "TXT",
+      content:
+        '"v=DKIM1;k=rsa;p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Ji2B6Iy4zrXr+7FJpcCK1AqfberKrxwIBAUc+dPNFy6V1d7ofTlwgrjRcB1r143XpLSIo1xbaO4zEAp+nhH5oGEgUuv8d9oD33IB3JU3fV+gLYcCa3kPXjNUGz7cGUHre656oJAiM6HZ0tZXQCHcGJ5KZaeZ3/Nfc1pZ+QcXJNN9VDx9TwoJeP/ELiDDJOJFpE" "o2GupEO7ooJpE0xpDg/UFRqqSJvoor55Tcoc661FJByZx5epRVpVD/atSLpcSzowdpaaTVvhppoJ9BMYTas6s8mdIA67FSPe6mVQF/ZGuRU7PWh27B02VjePxwhcMl5GPFVeKtSAKT0vkYNO2pwIDAQAB"',
+    },
+    removalPolicy: "protect",
   },
   {
     type: "Cloudflare.DNS.Record",
@@ -442,155 +508,5 @@ export const accountResources: ReadonlyArray<Recorded> = [
       config: {},
     },
     removalPolicy: "protect",
-  },
-  {
-    type: "Cloudflare.Email.Rule",
-    id: "Forward-developers",
-    props: {
-      zone: {
-        zoneId: "lookup-Zone-peal.social-zone-id",
-      },
-      name: "developers",
-      enabled: true,
-      matchers: [
-        {
-          type: "literal",
-          field: "to",
-          value: "developers@peal.social",
-        },
-      ],
-      actions: [
-        {
-          type: "forward",
-          value: ["owner@example.test"],
-        },
-      ],
-    },
-    removalPolicy: "destroy",
-  },
-  {
-    type: "Cloudflare.Email.Rule",
-    id: "Forward-hello",
-    props: {
-      zone: {
-        zoneId: "lookup-Zone-peal.social-zone-id",
-      },
-      name: "hello",
-      enabled: true,
-      matchers: [
-        {
-          type: "literal",
-          field: "to",
-          value: "hello@peal.social",
-        },
-      ],
-      actions: [
-        {
-          type: "forward",
-          value: ["owner@example.test"],
-        },
-      ],
-    },
-    removalPolicy: "destroy",
-  },
-  {
-    type: "Cloudflare.Email.Rule",
-    id: "Forward-maxime",
-    props: {
-      zone: {
-        zoneId: "lookup-Zone-peal.social-zone-id",
-      },
-      name: "maxime",
-      enabled: true,
-      matchers: [
-        {
-          type: "literal",
-          field: "to",
-          value: "maxime@peal.social",
-        },
-      ],
-      actions: [
-        {
-          type: "forward",
-          value: ["owner@example.test"],
-        },
-      ],
-    },
-    removalPolicy: "destroy",
-  },
-  {
-    type: "Cloudflare.Email.Rule",
-    id: "Forward-notifications",
-    props: {
-      zone: {
-        zoneId: "lookup-Zone-peal.social-zone-id",
-      },
-      name: "notifications",
-      enabled: true,
-      matchers: [
-        {
-          type: "literal",
-          field: "to",
-          value: "notifications@peal.social",
-        },
-      ],
-      actions: [
-        {
-          type: "forward",
-          value: ["owner@example.test"],
-        },
-      ],
-    },
-    removalPolicy: "destroy",
-  },
-  {
-    type: "Cloudflare.Email.Rule",
-    id: "Forward-sandbox",
-    props: {
-      zone: {
-        zoneId: "lookup-Zone-peal.social-zone-id",
-      },
-      name: "sandbox",
-      enabled: true,
-      matchers: [
-        {
-          type: "literal",
-          field: "to",
-          value: "sandbox@peal.social",
-        },
-      ],
-      actions: [
-        {
-          type: "forward",
-          value: ["owner@example.test"],
-        },
-      ],
-    },
-    removalPolicy: "destroy",
-  },
-  {
-    type: "Cloudflare.Email.Rule",
-    id: "Forward-security",
-    props: {
-      zone: {
-        zoneId: "lookup-Zone-peal.social-zone-id",
-      },
-      name: "security",
-      enabled: true,
-      matchers: [
-        {
-          type: "literal",
-          field: "to",
-          value: "security@peal.social",
-        },
-      ],
-      actions: [
-        {
-          type: "forward",
-          value: ["owner@example.test"],
-        },
-      ],
-    },
-    removalPolicy: "destroy",
   },
 ];

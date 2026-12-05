@@ -145,6 +145,7 @@ const stacks = [
   "packages/peal-stacks/servers/**",
   "packages/peal-stacks/telemetry/**",
   "packages/peal-stacks/uptime/**",
+  "packages/peal-stacks/workspace/**",
 ];
 
 const tests = ["**/test/**", "**/*.test.ts", "**/*.prove.test.ts"];
@@ -594,6 +595,38 @@ export default defineConfig({
               },
             ],
             patterns: replacedScopes,
+          },
+        ],
+      },
+    },
+    {
+      // @alchemy.run/gcp covers GCP cloud infrastructure, not Google Workspace
+      // Admin Directory (admin_directory_v1) or Gmail (gmail_v1), which
+      // @distilled.cloud/gcp exposes from Google's Discovery APIs.
+      files: ["packages/peal-stacks/providers/src/GoogleWorkspace/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...effectFirstPaths,
+              {
+                name: "effect/unstable/http",
+                message:
+                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
+              },
+              {
+                name: "effect/http/HttpClient",
+                message:
+                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
+              },
+            ],
+            patterns: [
+              ...replacedScopes,
+              ...infrastructureFirst.filter(
+                (entry) => !entry.group.includes("@distilled.cloud/gcp")
+              ),
+            ],
           },
         ],
       },

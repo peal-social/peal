@@ -410,7 +410,7 @@
     },
     "packages/peal-n8n": {
       "name": "@peal-social/n8n-nodes-peal",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "devDependencies": {
         "@n8n/node-cli": "0.59.6",
         "@n8n/scan-community-package": "1.5.0",
@@ -653,6 +653,7 @@
     "packages/peal-stacks/providers": {
       "name": "peal-stacks-providers",
       "dependencies": {
+        "@distilled.cloud/gcp": "1.0.0-rc.23",
         "@distilled.cloud/posthog": "1.0.0-rc.23",
         "@distilled.cloud/resend": "1.0.0-rc.23",
         "alchemy": "2.0.0-beta.88",
@@ -710,6 +711,22 @@
       },
       "devDependencies": {
         "@effect/platform-node": "4.2.0",
+        "@effect/vitest": "4.2.0",
+        "@types/node": "26.6.6",
+        "@varlock/proton-pass-plugin": "2.0.3",
+        "typescript": "7.0.2",
+        "varlock": "1.25.0",
+      },
+    },
+    "packages/peal-stacks/workspace": {
+      "name": "peal-stacks-workspace",
+      "dependencies": {
+        "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "alchemy": "2.0.0-beta.88",
+        "effect": "4.2.0",
+        "peal-stacks-providers": "workspace:*",
+      },
+      "devDependencies": {
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
         "@varlock/proton-pass-plugin": "2.0.3",
@@ -4089,6 +4106,8 @@
 
     "peal-stacks-uptime": ["peal-stacks-uptime@workspace:packages/peal-stacks/uptime"],
 
+    "peal-stacks-workspace": ["peal-stacks-workspace@workspace:packages/peal-stacks/workspace"],
+
     "peal-ui": ["peal-ui@workspace:packages/peal-ui"],
 
     "peal-web": ["peal-web@workspace:packages/peal-web"],
@@ -5510,6 +5529,8 @@
     "p-locate/p-limit": ["p-limit@3.1.0", "", { "dependencies": { "yocto-queue": "^0.1.0" } }, "sha512-TYOanM3wGwNGsZN2cVTYPArw454xnXj5qmWF1bEoAc4+cU/ol7GVh7odevjp1FNHduHc3KZMcFduxU5Xc6uJRQ=="],
 
     "parse5/entities": ["entities@6.0.1", "", {}, "sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g=="],
+
+    "peal-stacks-providers/@distilled.cloud/gcp": ["@distilled.cloud/gcp@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-Ze56apTi/srRdXy6MiAU9aDUjWf9jjsAvEuRKJLaugkAq4eZuaShpJZr5RV+Yaf15CVuTuMtrHrOe75jue/gpQ=="],
 
     "peal-web/@better-auth/oauth-provider": ["@better-auth/oauth-provider@1.7.27", "", { "dependencies": { "jose": "^6.2.3", "zod": "^4.5.4" }, "peerDependencies": { "@better-auth/core": "^1.7.27", "@better-auth/utils": "^0.4.2 || ^0.5.0", "@better-fetch/fetch": "1.3.3", "better-auth": "^1.7.27", "better-call": "~1.4.5" } }, "sha512-OWw+bgmg5nyODINIlUaycT1MzjqxIWR8htOkT3nJMc9E7ONRZ0yTjJ97UERW93AhiAKRRQ/bpjFOSIL+hIrJRw=="],
 

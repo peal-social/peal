@@ -1,7 +1,7 @@
 {
   "name": "peal-stacks-account",
   "private": true,
-  "description": "The Account stack: what Peal's whole Cloudflare account shares, both zones, their rules, Access's policies and Email Routing.",
+  "description": "The Account stack: what Peal's whole Cloudflare account shares, both zones, their rules and Access's policies.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "Apache-2.0",

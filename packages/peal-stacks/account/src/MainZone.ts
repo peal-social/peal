@@ -12,6 +12,19 @@ import type { AccountSecrets, AccountSettings } from "./Settings.ts";
 export const recordDefaults = { ttl: 1, comment: "" } as const;
 
 /**
+ * Formats a TXT record's content into quoted RFC 1035 character-strings of at
+ * most 255 bytes each, as Cloudflare stores and returns long TXT values
+ * (such as 2048-bit DKIM keys).
+ */
+const formatTxtContent = (value: string): string => {
+  const chunks: Array<string> = [];
+  for (let i = 0; i < value.length; i += 255) {
+    chunks.push(`"${value.slice(i, i + 255)}"`);
+  }
+  return chunks.join(" ");
+};
+
+/**
  * The main zone (peal.social) and what applies to all of it. The zone
  * itself was never Peal's to make: it is looked up by name, so neither its
  * id nor the account's is written anywhere. Its settings, rulesets and
@@ -105,6 +118,38 @@ export const mainZone = (settings: AccountSettings, secrets: AccountSecrets) =>
         content: `"${text}"`,
         proxied: false,
       });
+    }
+
+    // Mail on the domain is handled by Google Workspace: Cloudflare Email
+    // Routing stays disabled so its locked MX and SPF records do not
+    // conflict with Google's.
+    const emailRouting = yield* Cloudflare.Email.Routing("EmailRouting", {
+      zone: { zoneId },
+      enabled: false,
+    });
+    yield* Cloudflare.DNS.Record("MailMx", {
+      ...recordDefaults,
+      zoneId: emailRouting.zoneId,
+      name: domain,
+      type: "MX",
+      content: "smtp.google.com",
+      priority: 1,
+    }).pipe(RemovalPolicy.protect());
+    yield* Cloudflare.DNS.Record("MailSpf", {
+      ...recordDefaults,
+      zoneId: emailRouting.zoneId,
+      name: domain,
+      type: "TXT",
+      content: '"v=spf1 include:_spf.google.com ~all"',
+    }).pipe(RemovalPolicy.protect());
+    if (settings.googleDkim !== undefined) {
+      yield* Cloudflare.DNS.Record("MailDkim", {
+        ...recordDefaults,
+        zoneId: emailRouting.zoneId,
+        name: `${settings.googleDkim.selector}._domainkey.${domain}`,
+        type: "TXT",
+        content: formatTxtContent(settings.googleDkim.value),
+      }).pipe(RemovalPolicy.protect());
     }
 
     // blog.<domain> leads to the blog at <domain>/blog, which search engines

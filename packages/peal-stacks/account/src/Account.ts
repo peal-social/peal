@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import { access } from "./Access.ts";
-import { emailRouting } from "./EmailRouting.ts";
 import { linkZone } from "./LinkZone.ts";
 import { mainZone } from "./MainZone.ts";
 import type { AccountSecrets, AccountSettings } from "./Settings.ts";
@@ -15,7 +14,6 @@ export const account = (settings: AccountSettings, secrets: AccountSecrets) =>
     const { zoneId } = yield* mainZone(settings, secrets);
     const { linkZoneId } = yield* linkZone(settings);
     const policies = yield* access(settings, secrets);
-    yield* emailRouting(settings, secrets, zoneId);
 
     return { zoneId, linkZoneId, ...policies };
   });

@@ -49,6 +49,14 @@ const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>>
     name: props["name"],
     accountId: syntheticAccountId,
   }),
+  "Cloudflare.Email.Routing": (id, props) => {
+    const zone = props["zone"];
+    return {
+      routingId: `${id}-id`,
+      zoneId:
+        typeof zone === "object" && zone !== null && "zoneId" in zone ? zone.zoneId : undefined,
+    };
+  },
   "Cloudflare.Access.Policy": (id) => ({ policyId: `${id}-id` }),
   "Cloudflare.Access.IdentityProvider": (id) => ({
     identityProviderId: `${id}-id`,

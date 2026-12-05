@@ -63,6 +63,7 @@ const roots = [
   "packages/peal-stacks/servers",
   "packages/peal-stacks/telemetry",
   "packages/peal-stacks/uptime",
+  "packages/peal-stacks/workspace",
   "packages/peal-ui",
   "packages/peal-web",
 ];
