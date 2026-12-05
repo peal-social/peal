@@ -1169,3 +1169,58 @@ export class TooManyRecyclingRules extends Schema.TaggedError<TooManyRecyclingRu
       "The workspace already has the maximum number of active or paused recycling rules: stop one first.",
   },
 ) {}
+
+// Automated feeds (RSS, Atom, JSON Feed).
+
+export class FeedNotFound extends Schema.TaggedError<FeedNotFound>()(
+  "FeedNotFound",
+  { ...errorEnvelope, feedId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No feed of the workspace has this id." },
+) {}
+
+export class FeedAddressRefused extends Schema.TaggedError<FeedAddressRefused>()(
+  "FeedAddressRefused",
+  {
+    ...errorEnvelope,
+    reason: Schema.optionalKey(
+      Schema.Literals(["credentials", "malformed", "notHttps", "notPublic"]),
+    ),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "Peal does not read this address: give an HTTPS address of a public host, without credentials.",
+  },
+) {}
+
+export class FeedTemplateInvalid extends Schema.TaggedError<FeedTemplateInvalid>()(
+  "FeedTemplateInvalid",
+  {
+    ...errorEnvelope,
+    reason: Schema.optionalKey(Schema.Literals(["empty", "tooLong", "unknownPlaceholder"])),
+    placeholder: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.",
+  },
+) {}
+
+export class TooManyFeeds extends Schema.TaggedError<TooManyFeeds>()(
+  "TooManyFeeds",
+  { ...errorEnvelope, allowed: Schema.optionalKey(Schema.Int) },
+  {
+    httpApiStatus: 409,
+    description: "The workspace follows as many feeds as it may: remove one first.",
+  },
+) {}
+
+export class FeedReadsLimited extends Schema.TaggedError<FeedReadsLimited>()(
+  "FeedReadsLimited",
+  { ...errorEnvelope, retryAfterSeconds: Schema.optionalKey(Schema.Int) },
+  {
+    httpApiStatus: 429,
+    description: "Too many feed addresses read this hour. Try again after `retryAfterSeconds`.",
+  },
+) {}

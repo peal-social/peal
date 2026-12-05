@@ -11445,6 +11445,1187 @@
         "summary": "Stop a recycling rule"
       }
     },
+    "/api/v1/feeds": {
+      "get": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.list",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FeedList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists all automated RSS, Atom, and JSON feeds followed by the workspace. Needs post:read.",
+        "summary": "List feeds"
+      },
+      "post": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.create",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | The workspace follows as many feeds as it may: remove one first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TooManyFeedsEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Peal does not read this address: give an HTTPS address of a public host, without credentials. | The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FeedAddressRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedTemplateInvalidEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many feed addresses read this hour. Try again after `retryAfterSeconds`. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FeedReadsLimitedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Follows an RSS 2.0, Atom 1.0, or JSON Feed 1.1 at a public HTTPS address. The first read establishes a baseline without creating posts; subsequent hourly reads turn newly appearing items into drafts or queued posts (up to 3 per read and 12 per UTC day). Needs post:create, and post:schedule when mode is `queue`.",
+        "summary": "Follow a feed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeed"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/feeds/preview": {
+      "post": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.preview",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PreviewFeedResponse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewFeedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Peal does not read this address: give an HTTPS address of a public host, without credentials. | The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FeedAddressRefusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedTemplateInvalidEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Fetches a feed address once and renders its 5 newest items using the given template (or the default `{title}\\n\\n{link}` template) without following the feed or creating posts. Needs post:create.",
+        "summary": "Preview a feed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewFeedRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/feeds/{feedId}": {
+      "get": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.get",
+        "parameters": [
+          {
+            "name": "feedId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Reads one feed's configuration, polling status, failure state, and next scheduled read time. Needs post:read.",
+        "summary": "Get a feed"
+      },
+      "put": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.update",
+        "parameters": [
+          {
+            "name": "feedId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedTemplateInvalidEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Updates a feed's mode (`draft` or `queue`), target social accounts, and template from the next read onward. Already created posts are unchanged. Needs post:create, and post:schedule when mode is `queue`.",
+        "summary": "Update a feed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeed"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.delete",
+        "parameters": [
+          {
+            "name": "feedId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Stops following a feed and removes it from the workspace. Posts already created from it stay intact. Needs post:create.",
+        "summary": "Remove a feed"
+      }
+    },
+    "/api/v1/feeds/{feedId}/move": {
+      "post": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.move",
+        "parameters": [
+          {
+            "name": "feedId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Peal does not read this address: give an HTTPS address of a public host, without credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedAddressRefusedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many feed addresses read this hour. Try again after `retryAfterSeconds`. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FeedReadsLimitedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Changes the HTTPS address a feed is polled from and runs a fresh baseline read so existing items at the new address are not turned into posts. Needs post:create.",
+        "summary": "Move a feed to a new address",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveFeed"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/feeds/{feedId}/pause": {
+      "post": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.pause",
+        "parameters": [
+          {
+            "name": "feedId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Pauses polling for a feed until resumed. Needs post:create.",
+        "summary": "Pause a feed"
+      }
+    },
+    "/api/v1/feeds/{feedId}/resume": {
+      "post": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.resume",
+        "parameters": [
+          {
+            "name": "feedId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many feed addresses read this hour. Try again after `retryAfterSeconds`. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FeedReadsLimitedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Resumes a paused or stopped feed with a fresh baseline read. If the original starter left the workspace, the caller takes over as starter. Needs post:create.",
+        "summary": "Resume a feed"
+      }
+    },
+    "/api/v1/feeds/{feedId}/items": {
+      "get": {
+        "tags": [
+          "Feeds"
+        ],
+        "operationId": "feeds.items",
+        "parameters": [
+          {
+            "name": "feedId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FeedItems",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedItems"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeedNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns up to 50 newest items encountered by the feed and what became of each (`made`, `heldBack`, `skipped`, `claimed`, or `abandoned`), with reason and created `postId`. Needs post:read.",
+        "summary": "List a feed's recent items"
+      }
+    },
     "/api/v1/tags": {
       "get": {
         "tags": [
@@ -34227,6 +35408,757 @@
         ],
         "additionalProperties": false
       },
+      "FeedNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "FeedNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "feedId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "FeedItems": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedItem"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "FeedItem": {
+        "type": "object",
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedItemOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedItemReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "postId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "digest",
+          "title",
+          "link",
+          "publishedAt",
+          "outcome",
+          "reason",
+          "postId"
+        ],
+        "additionalProperties": false
+      },
+      "FeedItemReason": {
+        "type": "string",
+        "enum": [
+          "existing",
+          "tooMany",
+          "empty",
+          "contentRejected",
+          "planLimit",
+          "queueFull",
+          "noSocialAccounts",
+          "duplicate",
+          "queueGone",
+          "starterGone"
+        ]
+      },
+      "FeedItemOutcome": {
+        "type": "string",
+        "enum": [
+          "made",
+          "heldBack",
+          "skipped",
+          "claimed",
+          "abandoned"
+        ]
+      },
+      "FeedReadsLimitedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "FeedReadsLimited"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "retryAfterSeconds": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "Feed": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FeedMode"
+          },
+          "socialAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedSocialAccount"
+            }
+          },
+          "template": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FeedStatus"
+          },
+          "stopReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedStopReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pausedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stoppedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "type": "string"
+          },
+          "baseline": {
+            "type": "boolean"
+          },
+          "nextReadAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reads": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "failingSince": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastFailure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedReadFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "madeToday": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "address",
+          "title",
+          "mode",
+          "socialAccounts",
+          "template",
+          "status",
+          "stopReason",
+          "pausedAt",
+          "stoppedAt",
+          "since",
+          "baseline",
+          "nextReadAt",
+          "reads",
+          "failingSince",
+          "lastFailure",
+          "madeToday"
+        ],
+        "additionalProperties": false
+      },
+      "FeedReadFailure": {
+        "type": "string",
+        "enum": [
+          "timeout",
+          "rateLimited",
+          "serverError",
+          "notFound",
+          "gone",
+          "notAFeed",
+          "tooLarge",
+          "refused",
+          "unreachable"
+        ]
+      },
+      "FeedStopReason": {
+        "type": "string",
+        "enum": [
+          "unreachable",
+          "notAFeed",
+          "gone",
+          "starterGone",
+          "queueGone"
+        ]
+      },
+      "FeedStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "paused",
+          "stopped"
+        ]
+      },
+      "FeedSocialAccount": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string"
+          },
+          "options": {
+            "$ref": "#/components/schemas/TargetOptions"
+          }
+        },
+        "required": [
+          "socialAccountId"
+        ],
+        "additionalProperties": false
+      },
+      "FeedMode": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "draft"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "queue"
+                ]
+              },
+              "queueId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "queueId"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "FeedAddressRefusedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "FeedAddressRefused"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "credentials",
+              "malformed",
+              "notHttps",
+              "notPublic"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "MoveFeed": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "FeedTemplateInvalidEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "FeedTemplateInvalid"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "empty",
+              "tooLong",
+              "unknownPlaceholder"
+            ]
+          },
+          "placeholder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateFeed": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/FeedModeInput"
+          },
+          "socialAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedSocialAccount"
+            }
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "socialAccounts"
+        ],
+        "additionalProperties": false
+      },
+      "FeedModeInput": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "draft"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "queue"
+                ]
+              },
+              "queueId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "PreviewFeedResponse": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "read"
+                ]
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PreviewFeedItem"
+                }
+              }
+            },
+            "required": [
+              "status",
+              "title",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "failed"
+                ]
+              },
+              "failure": {
+                "$ref": "#/components/schemas/FeedReadFailure"
+              }
+            },
+            "required": [
+              "status",
+              "failure"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "PreviewFeedItem": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "link",
+          "publishedAt",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "PreviewFeedRequest": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "TooManyFeedsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "TooManyFeeds"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "allowed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CreateFeed": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FeedModeInput"
+          },
+          "socialAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedSocialAccount"
+            }
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "mode",
+          "socialAccounts"
+        ],
+        "additionalProperties": false
+      },
+      "FeedList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Feed"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "RecyclingRuleNotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -41077,6 +43009,14 @@
       "description": "Evergreen recycling rules that repeat scheduled or published posts on a DST-safe wall-clock cadence with optional text variants and queue placement.",
       "externalDocs": {
         "description": "Evergreen recycling",
+        "url": "https://docs.peal.social/guides/posts"
+      }
+    },
+    {
+      "name": "Feeds",
+      "description": "Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly appearing items into drafts or queued posts.",
+      "externalDocs": {
+        "description": "Automated feeds",
         "url": "https://docs.peal.social/guides/posts"
       }
     },

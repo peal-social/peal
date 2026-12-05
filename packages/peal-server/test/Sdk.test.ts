@@ -20,6 +20,15 @@ import {
   connectPlatforms,
   connectSecret,
   createPeal,
+  feedsCreate,
+  feedsDelete,
+  feedsItems,
+  feedsList,
+  feedsMove,
+  feedsPause,
+  feedsPreview,
+  feedsResume,
+  feedsUpdate,
   lookupsCreatePinterestBoard,
   lookupsCreateYouTubePlaylist,
   oauthAppsCreate,
@@ -611,6 +620,93 @@ describe("the TypeScript SDK", () => {
         assert.strictEqual(recyclingStopped.response?.status, 200);
         assert.strictEqual(recyclingStopped.data?.status, "ended");
         assert.strictEqual(recyclingStopped.data?.endReason, "stopped");
+
+        // Automated feeds lifecycle through the generated SDK (address validation, create, list, update, move, pause, resume, items, delete).
+        const feedPreviewRefused = yield* Effect.promise(() =>
+          feedsPreview({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-feed-preview" },
+            body: { address: "http://insecure.example/rss.xml" },
+          }),
+        );
+        assert.strictEqual(feedPreviewRefused.response?.status, 422);
+
+        const feedCreated = yield* Effect.promise(() =>
+          feedsCreate({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-feed-create" },
+            body: {
+              address: "https://receiver.fake.invalid/rss.xml",
+              mode: { type: "draft" },
+              socialAccounts: [{ socialAccountId: bskyAccountId }],
+              template: "{title}\n\n{link}",
+            },
+          }),
+        );
+        assert.strictEqual(feedCreated.response?.status, 200, JSON.stringify(feedCreated.error));
+        const feedId = feedCreated.data?.id ?? "";
+
+        const feedsListed = yield* Effect.promise(() => feedsList({ client }));
+        assert.strictEqual(feedsListed.response?.status, 200);
+        assert.strictEqual(feedsListed.data?.items.length, 1);
+
+        const feedUpdated = yield* Effect.promise(() =>
+          feedsUpdate({
+            client,
+            path: { feedId },
+            headers: { "idempotency-key": "synthetic-sdk-feed-update" },
+            body: {
+              mode: { type: "queue", queueId: null },
+              socialAccounts: [{ socialAccountId: bskyAccountId }],
+              template: "{title} — {link}",
+            },
+          }),
+        );
+        assert.strictEqual(feedUpdated.response?.status, 200);
+        assert.strictEqual(feedUpdated.data?.mode.type, "queue");
+
+        const feedMoved = yield* Effect.promise(() =>
+          feedsMove({
+            client,
+            path: { feedId },
+            headers: { "idempotency-key": "synthetic-sdk-feed-move" },
+            body: { address: "https://receiver.fake.invalid/atom.xml" },
+          }),
+        );
+        assert.strictEqual(feedMoved.response?.status, 200);
+
+        const feedPaused = yield* Effect.promise(() =>
+          feedsPause({
+            client,
+            path: { feedId },
+            headers: { "idempotency-key": "synthetic-sdk-feed-pause" },
+          }),
+        );
+        assert.strictEqual(feedPaused.response?.status, 200);
+        assert.strictEqual(feedPaused.data?.status, "paused");
+
+        const feedResumed = yield* Effect.promise(() =>
+          feedsResume({
+            client,
+            path: { feedId },
+            headers: { "idempotency-key": "synthetic-sdk-feed-resume" },
+          }),
+        );
+        assert.strictEqual(feedResumed.response?.status, 200);
+        assert.strictEqual(feedResumed.data?.status, "active");
+
+        const feedItemsRes = yield* Effect.promise(() => feedsItems({ client, path: { feedId } }));
+        assert.strictEqual(feedItemsRes.response?.status, 200);
+        assert.isArray(feedItemsRes.data?.items);
+
+        const feedDeleted = yield* Effect.promise(() =>
+          feedsDelete({
+            client,
+            path: { feedId },
+            headers: { "idempotency-key": "synthetic-sdk-feed-delete" },
+          }),
+        );
+        assert.strictEqual(feedDeleted.response?.status, 204);
       }).pipe(Effect.provide(served())),
     60_000,
   );

@@ -3519,6 +3519,152 @@ export type TagList = {
     items: Array<Tag>;
 };
 
+export type FeedNotFoundEncoded = {
+    _tag: 'FeedNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    feedId?: string;
+};
+
+export type FeedItems = {
+    items: Array<FeedItem>;
+};
+
+export type FeedItem = {
+    digest: string;
+    title: string | null;
+    link: string | null;
+    publishedAt: string | null;
+    outcome: FeedItemOutcome | null;
+    reason: FeedItemReason | null;
+    postId: string | null;
+};
+
+export type FeedItemReason = 'existing' | 'tooMany' | 'empty' | 'contentRejected' | 'planLimit' | 'queueFull' | 'noSocialAccounts' | 'duplicate' | 'queueGone' | 'starterGone';
+
+export type FeedItemOutcome = 'made' | 'heldBack' | 'skipped' | 'claimed' | 'abandoned';
+
+export type FeedReadsLimitedEncoded = {
+    _tag: 'FeedReadsLimited';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    retryAfterSeconds?: number;
+};
+
+export type Feed = {
+    id: string;
+    address: string;
+    title: string | null;
+    mode: FeedMode;
+    socialAccounts: Array<FeedSocialAccount>;
+    template: string;
+    status: FeedStatus;
+    stopReason: FeedStopReason | null;
+    pausedAt: string | null;
+    stoppedAt: string | null;
+    since: string;
+    baseline: boolean;
+    nextReadAt: string | null;
+    reads: number;
+    failingSince: string | null;
+    lastFailure: FeedReadFailure | null;
+    madeToday: number;
+};
+
+export type FeedReadFailure = 'timeout' | 'rateLimited' | 'serverError' | 'notFound' | 'gone' | 'notAFeed' | 'tooLarge' | 'refused' | 'unreachable';
+
+export type FeedStopReason = 'unreachable' | 'notAFeed' | 'gone' | 'starterGone' | 'queueGone';
+
+export type FeedStatus = 'active' | 'paused' | 'stopped';
+
+export type FeedSocialAccount = {
+    socialAccountId: string;
+    options?: TargetOptions;
+};
+
+export type FeedMode = {
+    type: 'draft';
+} | {
+    type: 'queue';
+    queueId: string | null;
+};
+
+export type FeedAddressRefusedEncoded = {
+    _tag: 'FeedAddressRefused';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'credentials' | 'malformed' | 'notHttps' | 'notPublic';
+};
+
+export type MoveFeed = {
+    address: string;
+};
+
+export type FeedTemplateInvalidEncoded = {
+    _tag: 'FeedTemplateInvalid';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'empty' | 'tooLong' | 'unknownPlaceholder';
+    placeholder?: string | null;
+};
+
+export type UpdateFeed = {
+    mode: FeedModeInput;
+    socialAccounts: Array<FeedSocialAccount>;
+    template?: string;
+};
+
+export type FeedModeInput = {
+    type: 'draft';
+} | {
+    type: 'queue';
+    queueId?: string | null;
+};
+
+export type PreviewFeedResponse = {
+    status: 'read';
+    title: string | null;
+    items: Array<PreviewFeedItem>;
+} | {
+    status: 'failed';
+    failure: FeedReadFailure;
+};
+
+export type PreviewFeedItem = {
+    title: string | null;
+    link: string | null;
+    publishedAt: string | null;
+    text: string | null;
+};
+
+export type PreviewFeedRequest = {
+    address: string;
+    template?: string | null;
+};
+
+export type TooManyFeedsEncoded = {
+    _tag: 'TooManyFeeds';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    allowed?: number;
+};
+
+export type CreateFeed = {
+    address: string;
+    mode: FeedModeInput;
+    socialAccounts: Array<FeedSocialAccount>;
+    template?: string;
+};
+
+export type FeedList = {
+    items: Array<Feed>;
+};
+
 export type RecyclingRuleNotFoundEncoded = {
     _tag: 'RecyclingRuleNotFound';
     code?: string;
@@ -9998,6 +10144,538 @@ export type RecyclingStopResponses = {
 };
 
 export type RecyclingStopResponse = RecyclingStopResponses[keyof RecyclingStopResponses];
+
+export type FeedsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/feeds';
+};
+
+export type FeedsListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type FeedsListError = FeedsListErrors[keyof FeedsListErrors];
+
+export type FeedsListResponses = {
+    /**
+     * FeedList
+     */
+    200: FeedList;
+};
+
+export type FeedsListResponse = FeedsListResponses[keyof FeedsListResponses];
+
+export type FeedsCreateData = {
+    body: CreateFeed;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/feeds';
+};
+
+export type FeedsCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | The workspace follows as many feeds as it may: remove one first.
+     */
+    409: IdempotencyKeyReusedEncoded | TooManyFeedsEncoded;
+    /**
+     * Peal does not read this address: give an HTTPS address of a public host, without credentials. | The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.
+     */
+    422: FeedAddressRefusedEncoded | FeedTemplateInvalidEncoded;
+    /**
+     * Too many feed addresses read this hour. Try again after `retryAfterSeconds`. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: FeedReadsLimitedEncoded | RateLimitedEncoded;
+};
+
+export type FeedsCreateError = FeedsCreateErrors[keyof FeedsCreateErrors];
+
+export type FeedsCreateResponses = {
+    /**
+     * Feed
+     */
+    200: Feed;
+};
+
+export type FeedsCreateResponse = FeedsCreateResponses[keyof FeedsCreateResponses];
+
+export type FeedsPreviewData = {
+    body: PreviewFeedRequest;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/feeds/preview';
+};
+
+export type FeedsPreviewErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * Peal does not read this address: give an HTTPS address of a public host, without credentials. | The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.
+     */
+    422: FeedAddressRefusedEncoded | FeedTemplateInvalidEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type FeedsPreviewError = FeedsPreviewErrors[keyof FeedsPreviewErrors];
+
+export type FeedsPreviewResponses = {
+    /**
+     * PreviewFeedResponse
+     */
+    200: PreviewFeedResponse;
+};
+
+export type FeedsPreviewResponse = FeedsPreviewResponses[keyof FeedsPreviewResponses];
+
+export type FeedsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        feedId: string;
+    };
+    query?: never;
+    url: '/api/v1/feeds/{feedId}';
+};
+
+export type FeedsDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | FeedNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type FeedsDeleteError = FeedsDeleteErrors[keyof FeedsDeleteErrors];
+
+export type FeedsDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type FeedsDeleteResponse = FeedsDeleteResponses[keyof FeedsDeleteResponses];
+
+export type FeedsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        feedId: string;
+    };
+    query?: never;
+    url: '/api/v1/feeds/{feedId}';
+};
+
+export type FeedsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | FeedNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type FeedsGetError = FeedsGetErrors[keyof FeedsGetErrors];
+
+export type FeedsGetResponses = {
+    /**
+     * Feed
+     */
+    200: Feed;
+};
+
+export type FeedsGetResponse = FeedsGetResponses[keyof FeedsGetResponses];
+
+export type FeedsUpdateData = {
+    body: UpdateFeed;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        feedId: string;
+    };
+    query?: never;
+    url: '/api/v1/feeds/{feedId}';
+};
+
+export type FeedsUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | FeedNotFoundEncoded;
+    /**
+     * The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.
+     */
+    422: FeedTemplateInvalidEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type FeedsUpdateError = FeedsUpdateErrors[keyof FeedsUpdateErrors];
+
+export type FeedsUpdateResponses = {
+    /**
+     * Feed
+     */
+    200: Feed;
+};
+
+export type FeedsUpdateResponse = FeedsUpdateResponses[keyof FeedsUpdateResponses];
+
+export type FeedsMoveData = {
+    body: MoveFeed;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        feedId: string;
+    };
+    query?: never;
+    url: '/api/v1/feeds/{feedId}/move';
+};
+
+export type FeedsMoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | FeedNotFoundEncoded;
+    /**
+     * Peal does not read this address: give an HTTPS address of a public host, without credentials.
+     */
+    422: FeedAddressRefusedEncoded;
+    /**
+     * Too many feed addresses read this hour. Try again after `retryAfterSeconds`. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: FeedReadsLimitedEncoded | RateLimitedEncoded;
+};
+
+export type FeedsMoveError = FeedsMoveErrors[keyof FeedsMoveErrors];
+
+export type FeedsMoveResponses = {
+    /**
+     * Feed
+     */
+    200: Feed;
+};
+
+export type FeedsMoveResponse = FeedsMoveResponses[keyof FeedsMoveResponses];
+
+export type FeedsPauseData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        feedId: string;
+    };
+    query?: never;
+    url: '/api/v1/feeds/{feedId}/pause';
+};
+
+export type FeedsPauseErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | FeedNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type FeedsPauseError = FeedsPauseErrors[keyof FeedsPauseErrors];
+
+export type FeedsPauseResponses = {
+    /**
+     * Feed
+     */
+    200: Feed;
+};
+
+export type FeedsPauseResponse = FeedsPauseResponses[keyof FeedsPauseResponses];
+
+export type FeedsResumeData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        feedId: string;
+    };
+    query?: never;
+    url: '/api/v1/feeds/{feedId}/resume';
+};
+
+export type FeedsResumeErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | FeedNotFoundEncoded;
+    /**
+     * Too many feed addresses read this hour. Try again after `retryAfterSeconds`. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: FeedReadsLimitedEncoded | RateLimitedEncoded;
+};
+
+export type FeedsResumeError = FeedsResumeErrors[keyof FeedsResumeErrors];
+
+export type FeedsResumeResponses = {
+    /**
+     * Feed
+     */
+    200: Feed;
+};
+
+export type FeedsResumeResponse = FeedsResumeResponses[keyof FeedsResumeResponses];
+
+export type FeedsItemsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        feedId: string;
+    };
+    query?: never;
+    url: '/api/v1/feeds/{feedId}/items';
+};
+
+export type FeedsItemsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | FeedNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type FeedsItemsError = FeedsItemsErrors[keyof FeedsItemsErrors];
+
+export type FeedsItemsResponses = {
+    /**
+     * FeedItems
+     */
+    200: FeedItems;
+};
+
+export type FeedsItemsResponse = FeedsItemsResponses[keyof FeedsItemsResponses];
 
 export type TagsListData = {
     body?: never;

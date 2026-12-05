@@ -7,6 +7,7 @@ import { Authentication, RateLimit, RequestValidation } from "./Authentication.t
 import { AdCommentsGroup, CommentsGroup, InboxPostsGroup } from "./CommentsGroup.ts";
 import { ConnectGroup } from "./ConnectGroup.ts";
 import { docsLink } from "./docs-link.ts";
+import { FeedsGroup } from "./FeedsGroup.ts";
 import {
   QueuesGroup,
   SignaturesGroup,
@@ -48,6 +49,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(PendingApprovalsGroup)
   .add(QueuesGroup)
   .add(RecyclingGroup)
+  .add(FeedsGroup)
   .add(TagsGroup)
   .add(SignaturesGroup)
   .add(SocialAccountSetsGroup)

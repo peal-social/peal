@@ -11,6 +11,7 @@ import {
   InboxPostsGroupLive,
 } from "./CommentsGroupLive.ts";
 import { ConnectGroupLive } from "./ConnectGroupLive.ts";
+import { FeedsGroupLive } from "./FeedsGroupLive.ts";
 import {
   QueuesGroupLive,
   SignaturesGroupLive,
@@ -44,6 +45,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   PendingApprovalsGroupLive,
   QueuesGroupLive,
   RecyclingGroupLive,
+  FeedsGroupLive,
   TagsGroupLive,
   SignaturesGroupLive,
   SocialAccountSetsGroupLive,
