@@ -225,6 +225,35 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
       receivedAt: at,
     },
   }),
+  "workflow.run.started": (at) => ({
+    type: "workflow.run.started",
+    data: {
+      workflowId: "wf_00000000-0000-4000-8000-000000000001",
+      executionId: "exec_00000000-0000-4000-8000-000000000001",
+      triggerType: "inbound_message",
+      startedAt: at,
+    },
+  }),
+  "workflow.run.completed": (at) => ({
+    type: "workflow.run.completed",
+    data: {
+      workflowId: "wf_00000000-0000-4000-8000-000000000001",
+      executionId: "exec_00000000-0000-4000-8000-000000000001",
+      triggerType: "inbound_message",
+      stepsExecuted: 3,
+      completedAt: at,
+    },
+  }),
+  "workflow.run.failed": (at) => ({
+    type: "workflow.run.failed",
+    data: {
+      workflowId: "wf_00000000-0000-4000-8000-000000000001",
+      executionId: "exec_00000000-0000-4000-8000-000000000001",
+      triggerType: "inbound_message",
+      errorCode: "action_failed",
+      failedAt: at,
+    },
+  }),
 };
 
 /** A made-up event of the type, happening at `at`. */

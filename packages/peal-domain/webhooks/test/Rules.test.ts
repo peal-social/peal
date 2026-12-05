@@ -192,7 +192,10 @@ describe("the catalogue", () => {
     ]);
     expect(SubscribableType.literals).toContain("lead.received");
     expect(SubscribableType.literals).toContain("mention.received");
-    expect(SubscribableType.literals).toHaveLength(44);
+    expect(SubscribableType.literals).toContain("workflow.run.started");
+    expect(SubscribableType.literals).toContain("workflow.run.completed");
+    expect(SubscribableType.literals).toContain("workflow.run.failed");
+    expect(SubscribableType.literals).toHaveLength(47);
   });
 
   it("has a sample of every type that decodes as its payload", () => {

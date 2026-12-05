@@ -213,6 +213,26 @@ export const Subscribable = [
     isTest: Schema.Boolean,
     receivedAt: instant,
   }),
+  event("workflow.run.started", {
+    workflowId: Schema.String,
+    executionId: Schema.String,
+    triggerType: Schema.String,
+    startedAt: instant,
+  }),
+  event("workflow.run.completed", {
+    workflowId: Schema.String,
+    executionId: Schema.String,
+    triggerType: Schema.String,
+    stepsExecuted: Schema.Int,
+    completedAt: instant,
+  }),
+  event("workflow.run.failed", {
+    workflowId: Schema.String,
+    executionId: Schema.String,
+    triggerType: Schema.String,
+    errorCode: Schema.String,
+    failedAt: instant,
+  }),
 ] as const;
 
 /** The event a member asks for on one endpoint, whatever it subscribes to. */
@@ -272,6 +292,9 @@ export const SubscribableType = Schema.Literals([
   "article.failed",
   "analytics.synced",
   "lead.received",
+  "workflow.run.started",
+  "workflow.run.completed",
+  "workflow.run.failed",
 ]);
 export type SubscribableType = typeof SubscribableType.Type;
 

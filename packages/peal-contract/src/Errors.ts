@@ -1665,3 +1665,52 @@ export class EnrollmentNotFound extends Schema.TaggedError<EnrollmentNotFound>()
     description: "No active enrollment for this contact exists in the drip sequence.",
   },
 ) {}
+
+export class WorkflowNotFound extends Schema.TaggedError<WorkflowNotFound>()(
+  "WorkflowNotFound",
+  { ...errorEnvelope, workflowId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No chat workflow of the workspace has this id." },
+) {}
+
+export class InvalidWorkflowGraph extends Schema.TaggedError<InvalidWorkflowGraph>()(
+  "InvalidWorkflowGraph",
+  {
+    ...errorEnvelope,
+    violations: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The chat workflow graph failed static validation: `violations` lists each broken structural or platform rule.",
+  },
+) {}
+
+export class WorkflowActiveEditRefused extends Schema.TaggedError<WorkflowActiveEditRefused>()(
+  "WorkflowActiveEditRefused",
+  { ...errorEnvelope, workflowId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description:
+      "Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate.",
+  },
+) {}
+
+export class WorkflowVersionNotFound extends Schema.TaggedError<WorkflowVersionNotFound>()(
+  "WorkflowVersionNotFound",
+  {
+    ...errorEnvelope,
+    workflowId: Schema.optionalKey(Schema.String),
+    version: Schema.optionalKey(Schema.Int),
+  },
+  { httpApiStatus: 404, description: "No version with this number exists on the workflow." },
+) {}
+
+export class WorkflowExecutionNotFound extends Schema.TaggedError<WorkflowExecutionNotFound>()(
+  "WorkflowExecutionNotFound",
+  {
+    ...errorEnvelope,
+    workflowId: Schema.optionalKey(Schema.String),
+    executionId: Schema.optionalKey(Schema.String),
+  },
+  { httpApiStatus: 404, description: "No workflow execution with this id exists." },
+) {}

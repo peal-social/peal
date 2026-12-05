@@ -39,6 +39,7 @@ import { eventRunId } from "../src/Run/Run.id.ts";
 import { MemoryRunStore } from "../src/Run/RunStore.ts";
 import { RunStarted, StartRun } from "../src/Run/StartRun.command.ts";
 import { MemorySequenceStore } from "../src/Sequence/SequenceStore.ts";
+import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 import { EraseWorkspace, WorkspaceErased } from "../src/Workspace/EraseWorkspace.command.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 
@@ -53,7 +54,13 @@ const as = (permissions: ReadonlyArray<string>, workspaceId = ws) =>
 const story = Story.make(Automations, {
   layer: AutomationsHandlers.pipe(
     Layer.provide(
-      Layer.mergeAll(MemoryAutomationIndex, MemorySequenceStore, MemoryRunStore, MemoryContacts),
+      Layer.mergeAll(
+        MemoryAutomationIndex,
+        MemorySequenceStore,
+        MemoryWorkflowStore,
+        MemoryRunStore,
+        MemoryContacts,
+      ),
     ),
   ),
 });

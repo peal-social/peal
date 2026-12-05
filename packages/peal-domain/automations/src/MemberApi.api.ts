@@ -19,15 +19,28 @@ export class MemberApi extends Domain.Api(
       "DeleteSequence",
       "EnrollContact",
       "UnenrollContact",
+      "CreateWorkflow",
+      "UpdateWorkflow",
+      "ActivateWorkflow",
+      "PauseWorkflow",
+      "RestoreWorkflowVersion",
+      "DeleteWorkflow",
       "UpdateControls",
       "UpdateAdAccountControl",
     ],
-    views: ["AutomationDetails", "SequenceDetails", "RunDetails", "WorkspaceControls"],
+    views: [
+      "AutomationDetails",
+      "SequenceDetails",
+      "WorkflowDetails",
+      "RunDetails",
+      "WorkspaceControls",
+    ],
     streams: [],
     queries: [
       "ListAutomations",
       "ListSequences",
       "ListEnrollments",
+      "ListWorkflows",
       "ListRuns",
       "ListChecks",
       "ListActions",
@@ -35,6 +48,6 @@ export class MemberApi extends Domain.Api(
   },
   {
     description:
-      "Create, update, activate, pause, delete, and inspect workspace automations, drip sequences, enrollments, runs, checks, actions, and safety controls.",
+      "Create, update, activate, pause, delete, and inspect workspace automations, drip sequences, chat workflows, runs, checks, actions, and safety controls.",
   },
 ) {}

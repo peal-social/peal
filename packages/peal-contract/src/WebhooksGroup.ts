@@ -153,6 +153,18 @@ export const webhookEventTypes = [
     description:
       "A lead form submission arrived for a workspace ad account (IDs and timestamp only; fetch lead fields via the Ads API).",
   },
+  {
+    type: "workflow.run.started",
+    description: "A chat workflow execution started.",
+  },
+  {
+    type: "workflow.run.completed",
+    description: "A chat workflow execution completed.",
+  },
+  {
+    type: "workflow.run.failed",
+    description: "A chat workflow execution failed.",
+  },
 ] as const satisfies ReadonlyArray<{ readonly type: string; readonly description: string }>;
 
 export const WebhookEventTypeSchema = Schema.Struct({
