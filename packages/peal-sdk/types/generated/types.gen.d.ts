@@ -243,6 +243,201 @@ export type AuditLogActor = {
     type: 'user' | 'apiKey';
     id: string;
 };
+export type BroadcastNotCancellableEncoded = {
+    _tag: 'BroadcastNotCancellable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
+};
+export type BroadcastNotFoundEncoded = {
+    _tag: 'BroadcastNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    broadcastId?: string;
+};
+/**
+ * A multi-recipient messaging broadcast campaign.
+ */
+export type Broadcast = {
+    id: string;
+    socialAccountId: string;
+    platform: InboxPlatform & unknown;
+    name: string;
+    text: string;
+    template?: MessageTemplate | null;
+    tags: Array<string>;
+    status: BroadcastStatus & unknown;
+    scheduledAt: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    counts: BroadcastCounts & unknown;
+    createdAt: string;
+    updatedAt: string;
+};
+/**
+ * Per-status recipient counts for a broadcast.
+ */
+export type BroadcastCounts = {
+    total: number;
+    pending: number;
+    sending: number;
+    sent: number;
+    failed: number;
+    skipped: number;
+};
+/**
+ * Lifecycle status of a broadcast campaign.
+ */
+export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'completed' | 'failed' | 'cancelled';
+/**
+ * An approved message template required outside customer service windows on platforms like WhatsApp Business.
+ */
+export type MessageTemplate = {
+    name: string;
+    language: string;
+    components?: Array<MessageTemplateComponent>;
+};
+/**
+ * One component (`header`, `body`, or `button`) of an approved message template.
+ */
+export type MessageTemplateComponent = {
+    /**
+     * Template component section: `header`, `body`, or `button`.
+     */
+    type: 'header' | 'body' | 'button';
+    /**
+     * Button subtype when `type` is `button`.
+     */
+    subType?: 'quick_reply' | 'url';
+    index?: number;
+    parameters?: Array<MessageTemplateParameter>;
+};
+/**
+ * One parameter substituted into an approved message template component.
+ */
+export type MessageTemplateParameter = {
+    /**
+     * Template parameter type.
+     */
+    type: 'text' | 'image' | 'video' | 'document' | 'currency' | 'date_time';
+    text?: string;
+    url?: string;
+};
+/**
+ * A social or business messaging platform supported by the inbox API.
+ */
+export type InboxPlatform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat' | 'whatsapp';
+export type BroadcastNotSendableEncoded = {
+    _tag: 'BroadcastNotSendable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: string;
+};
+/**
+ * Schedule payload for a broadcast.
+ */
+export type ScheduleBroadcastBody = {
+    /**
+     * ISO-8601 UTC instant when the scheduled broadcast should run.
+     */
+    scheduledAt: unknown;
+};
+/**
+ * One page of broadcast recipients and delivery statuses.
+ */
+export type BroadcastRecipientListResponse = {
+    /**
+     * Recipients of this broadcast.
+     */
+    items: unknown;
+    nextCursor: string | null;
+};
+/**
+ * One recipient and their idempotent delivery status within a broadcast.
+ */
+export type BroadcastRecipient = {
+    contactId: string;
+    platformUserId: string;
+    status: BroadcastRecipientStatus & unknown;
+    platformMessageId: string | null;
+    failureReason: string | null;
+    sentAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+};
+/**
+ * Delivery status of one broadcast recipient.
+ */
+export type BroadcastRecipientStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'skipped';
+export type BroadcastNotEditableEncoded = {
+    _tag: 'BroadcastNotEditable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
+};
+/**
+ * Summary of recipients added to a broadcast.
+ */
+export type AddBroadcastRecipientsResponse = {
+    added: number;
+    totalRecipients: number;
+    skippedUnsubscribed: number;
+    skippedMissingChannel: number;
+};
+/**
+ * Add recipients to a broadcast by explicit `contactIds` and/or contact `tags`. Unsubscribed contacts and contacts without a matching channel on the broadcast's platform are skipped cleanly.
+ */
+export type AddBroadcastRecipientsBody = {
+    contactIds?: Array<string>;
+    tags?: Array<string>;
+};
+/**
+ * Fields to update on a draft or scheduled broadcast.
+ */
+export type UpdateBroadcastBody = {
+    name?: string;
+    text?: string;
+    template?: MessageTemplate | null;
+    tags?: Array<string>;
+};
+export type PlatformNotSupportedEncoded = {
+    _tag: 'PlatformNotSupported';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    platform?: string;
+};
+export type SocialAccountNotFoundEncoded = {
+    _tag: 'SocialAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+/**
+ * Payload for creating a new draft messaging broadcast.
+ */
+export type CreateBroadcastBody = {
+    name: string;
+    socialAccountId: string;
+    text?: string;
+    template?: MessageTemplate | null;
+    tags?: Array<string>;
+};
+/**
+ * One page of workspace broadcasts.
+ */
+export type BroadcastListResponse = {
+    /**
+     * Broadcasts ordered newest first (`createdAt` descending).
+     */
+    items: unknown;
+    nextCursor: string | null;
+};
 export type CustomFieldNotFoundEncoded = {
     _tag: 'CustomFieldNotFound';
     code?: string;
@@ -344,10 +539,6 @@ export type ContactChannel = {
     linkedAt: string;
 };
 /**
- * A social or business messaging platform supported by the inbox API.
- */
-export type InboxPlatform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat' | 'whatsapp';
-/**
  * Value payload for setting one custom field on a contact.
  */
 export type SetContactFieldBody = {
@@ -440,13 +631,6 @@ export type LabelUnavailableEncoded = {
     requestId?: string;
     reason?: string;
 };
-export type PlatformNotSupportedEncoded = {
-    _tag: 'PlatformNotSupported';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    platform?: string;
-};
 export type ConversationNotFoundEncoded = {
     _tag: 'ConversationNotFound';
     code?: string;
@@ -483,13 +667,6 @@ export type ConversationLabelsResponse = {
 export type InboxLabel = {
     id: string;
     name: string;
-};
-export type SocialAccountNotFoundEncoded = {
-    _tag: 'SocialAccountNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    socialAccountId?: string;
 };
 /**
  * Payload to create a new custom label on a Facebook Page.
@@ -887,40 +1064,6 @@ export type SendMessageRequest = {
     quickReplies?: Array<QuickReply>;
     cards?: Array<MessageCard>;
     template?: MessageTemplate;
-};
-/**
- * An approved message template required outside customer service windows on platforms like WhatsApp Business.
- */
-export type MessageTemplate = {
-    name: string;
-    language: string;
-    components?: Array<MessageTemplateComponent>;
-};
-/**
- * One component (`header`, `body`, or `button`) of an approved message template.
- */
-export type MessageTemplateComponent = {
-    /**
-     * Template component section: `header`, `body`, or `button`.
-     */
-    type: 'header' | 'body' | 'button';
-    /**
-     * Button subtype when `type` is `button`.
-     */
-    subType?: 'quick_reply' | 'url';
-    index?: number;
-    parameters?: Array<MessageTemplateParameter>;
-};
-/**
- * One parameter substituted into an approved message template component.
- */
-export type MessageTemplateParameter = {
-    /**
-     * Template parameter type.
-     */
-    type: 'text' | 'image' | 'video' | 'document' | 'currency' | 'date_time';
-    text?: string;
-    url?: string;
 };
 /**
  * A generic template card in a carousel (1–10 cards on Instagram & Facebook).
@@ -18651,6 +18794,534 @@ export type CustomFieldsUpdateResponses = {
     200: CustomField;
 };
 export type CustomFieldsUpdateResponse = CustomFieldsUpdateResponses[keyof CustomFieldsUpdateResponses];
+export type BroadcastsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        status?: BroadcastStatus & unknown;
+        socialAccountId?: string;
+        platform?: InboxPlatform & unknown;
+    };
+    url: '/api/v1/broadcasts';
+};
+export type BroadcastsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsListError = BroadcastsListErrors[keyof BroadcastsListErrors];
+export type BroadcastsListResponses = {
+    /**
+     * One page of workspace broadcasts.
+     */
+    200: BroadcastListResponse;
+};
+export type BroadcastsListResponse = BroadcastsListResponses[keyof BroadcastsListResponses];
+export type BroadcastsCreateData = {
+    body: CreateBroadcastBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/broadcasts';
+};
+export type BroadcastsCreateErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No social account of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: SocialAccountNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsCreateError = BroadcastsCreateErrors[keyof BroadcastsCreateErrors];
+export type BroadcastsCreateResponses = {
+    /**
+     * A multi-recipient messaging broadcast campaign.
+     */
+    200: Broadcast;
+};
+export type BroadcastsCreateResponse = BroadcastsCreateResponses[keyof BroadcastsCreateResponses];
+export type BroadcastsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal broadcast identifier.
+         */
+        broadcastId: string;
+    };
+    query?: never;
+    url: '/api/v1/broadcasts/{broadcastId}';
+};
+export type BroadcastsDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No broadcast of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: BroadcastNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * Only draft or scheduled broadcasts can be modified or have recipients added.
+     */
+    409: BroadcastNotEditableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsDeleteError = BroadcastsDeleteErrors[keyof BroadcastsDeleteErrors];
+export type BroadcastsDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type BroadcastsDeleteResponse = BroadcastsDeleteResponses[keyof BroadcastsDeleteResponses];
+export type BroadcastsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The Peal broadcast identifier.
+         */
+        broadcastId: string;
+    };
+    query?: never;
+    url: '/api/v1/broadcasts/{broadcastId}';
+};
+export type BroadcastsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No broadcast of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: BroadcastNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsGetError = BroadcastsGetErrors[keyof BroadcastsGetErrors];
+export type BroadcastsGetResponses = {
+    /**
+     * A multi-recipient messaging broadcast campaign.
+     */
+    200: Broadcast;
+};
+export type BroadcastsGetResponse = BroadcastsGetResponses[keyof BroadcastsGetResponses];
+export type BroadcastsUpdateData = {
+    body: UpdateBroadcastBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal broadcast identifier.
+         */
+        broadcastId: string;
+    };
+    query?: never;
+    url: '/api/v1/broadcasts/{broadcastId}';
+};
+export type BroadcastsUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No broadcast of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: BroadcastNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * Only draft or scheduled broadcasts can be modified or have recipients added.
+     */
+    409: BroadcastNotEditableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsUpdateError = BroadcastsUpdateErrors[keyof BroadcastsUpdateErrors];
+export type BroadcastsUpdateResponses = {
+    /**
+     * A multi-recipient messaging broadcast campaign.
+     */
+    200: Broadcast;
+};
+export type BroadcastsUpdateResponse = BroadcastsUpdateResponses[keyof BroadcastsUpdateResponses];
+export type BroadcastsListRecipientsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The Peal broadcast identifier.
+         */
+        broadcastId: string;
+    };
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        status?: BroadcastRecipientStatus & unknown;
+    };
+    url: '/api/v1/broadcasts/{broadcastId}/recipients';
+};
+export type BroadcastsListRecipientsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No broadcast of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: BroadcastNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsListRecipientsError = BroadcastsListRecipientsErrors[keyof BroadcastsListRecipientsErrors];
+export type BroadcastsListRecipientsResponses = {
+    /**
+     * One page of broadcast recipients and delivery statuses.
+     */
+    200: BroadcastRecipientListResponse;
+};
+export type BroadcastsListRecipientsResponse = BroadcastsListRecipientsResponses[keyof BroadcastsListRecipientsResponses];
+export type BroadcastsAddRecipientsData = {
+    body: AddBroadcastRecipientsBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal broadcast identifier.
+         */
+        broadcastId: string;
+    };
+    query?: never;
+    url: '/api/v1/broadcasts/{broadcastId}/recipients';
+};
+export type BroadcastsAddRecipientsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No broadcast of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: BroadcastNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * Only draft or scheduled broadcasts can be modified or have recipients added.
+     */
+    409: BroadcastNotEditableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsAddRecipientsError = BroadcastsAddRecipientsErrors[keyof BroadcastsAddRecipientsErrors];
+export type BroadcastsAddRecipientsResponses = {
+    /**
+     * Summary of recipients added to a broadcast.
+     */
+    200: AddBroadcastRecipientsResponse;
+};
+export type BroadcastsAddRecipientsResponse = BroadcastsAddRecipientsResponses[keyof BroadcastsAddRecipientsResponses];
+export type BroadcastsSendData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal broadcast identifier.
+         */
+        broadcastId: string;
+    };
+    query?: never;
+    url: '/api/v1/broadcasts/{broadcastId}/send';
+};
+export type BroadcastsSendErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No broadcast of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: BroadcastNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This broadcast cannot be sent or scheduled in its current state.
+     */
+    409: BroadcastNotSendableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsSendError = BroadcastsSendErrors[keyof BroadcastsSendErrors];
+export type BroadcastsSendResponses = {
+    /**
+     * A multi-recipient messaging broadcast campaign.
+     */
+    200: Broadcast;
+};
+export type BroadcastsSendResponse = BroadcastsSendResponses[keyof BroadcastsSendResponses];
+export type BroadcastsScheduleData = {
+    body: ScheduleBroadcastBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal broadcast identifier.
+         */
+        broadcastId: string;
+    };
+    query?: never;
+    url: '/api/v1/broadcasts/{broadcastId}/schedule';
+};
+export type BroadcastsScheduleErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No broadcast of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: BroadcastNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This broadcast cannot be sent or scheduled in its current state.
+     */
+    409: BroadcastNotSendableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsScheduleError = BroadcastsScheduleErrors[keyof BroadcastsScheduleErrors];
+export type BroadcastsScheduleResponses = {
+    /**
+     * A multi-recipient messaging broadcast campaign.
+     */
+    200: Broadcast;
+};
+export type BroadcastsScheduleResponse = BroadcastsScheduleResponses[keyof BroadcastsScheduleResponses];
+export type BroadcastsCancelData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal broadcast identifier.
+         */
+        broadcastId: string;
+    };
+    query?: never;
+    url: '/api/v1/broadcasts/{broadcastId}/cancel';
+};
+export type BroadcastsCancelErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No broadcast of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: BroadcastNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * Only draft or scheduled broadcasts can be cancelled.
+     */
+    409: BroadcastNotCancellableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type BroadcastsCancelError = BroadcastsCancelErrors[keyof BroadcastsCancelErrors];
+export type BroadcastsCancelResponses = {
+    /**
+     * A multi-recipient messaging broadcast campaign.
+     */
+    200: Broadcast;
+};
+export type BroadcastsCancelResponse = BroadcastsCancelResponses[keyof BroadcastsCancelResponses];
 export type AuditLogsListData = {
     body?: never;
     headers?: {

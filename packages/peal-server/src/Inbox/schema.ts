@@ -386,3 +386,59 @@ export const contactFieldValues = inboxSchema.table(
     index("contact_field_values_workspace_slug").on(table.workspaceId, table.slug),
   ],
 );
+
+/** Multi-recipient messaging broadcast campaigns in a workspace. */
+export const broadcasts = inboxSchema.table(
+  "broadcasts",
+  {
+    broadcastId: text("broadcast_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    socialAccountId: text("social_account_id").notNull(),
+    platform: text("platform").notNull(),
+    name: text("name").notNull(),
+    text: text("text").notNull(),
+    template: jsonb("template").$type<{
+      name: string;
+      language: string;
+      components?: ReadonlyArray<unknown>;
+    }>(),
+    tags: jsonb("tags").$type<ReadonlyArray<string>>().notNull(),
+    status: text("status").notNull().default("draft"),
+    scheduledAt: at("scheduled_at"),
+    startedAt: at("started_at"),
+    completedAt: at("completed_at"),
+    createdAt: at("created_at").notNull(),
+    updatedAt: at("updated_at").notNull(),
+  },
+  (table) => [
+    index("broadcasts_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.broadcastId.desc(),
+    ),
+    index("broadcasts_scheduled").on(table.status, table.scheduledAt),
+    index("broadcasts_social_account").on(table.socialAccountId),
+  ],
+);
+
+/** Per-recipient idempotent delivery state for each broadcast (`(broadcast_id, contact_id)`). */
+export const broadcastRecipients = inboxSchema.table(
+  "broadcast_recipients",
+  {
+    broadcastId: text("broadcast_id").notNull(),
+    contactId: text("contact_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    platformUserId: text("platform_user_id").notNull(),
+    status: text("status").notNull().default("pending"),
+    platformMessageId: text("platform_message_id"),
+    failureReason: text("failure_reason"),
+    sentAt: at("sent_at"),
+    createdAt: at("created_at").notNull(),
+    updatedAt: at("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.broadcastId, table.contactId] }),
+    index("broadcast_recipients_status").on(table.broadcastId, table.status),
+    index("broadcast_recipients_workspace").on(table.workspaceId),
+  ],
+);

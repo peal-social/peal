@@ -31,6 +31,13 @@ import {
   type MessageTriggerKind,
   type MissRow,
 } from "peal-domain-inbox/Automation/MatchIndex";
+import { BroadcastId } from "peal-domain-inbox/Broadcast/Broadcast.id";
+import {
+  type BroadcastCounts,
+  type BroadcastFact,
+  type BroadcastRecipientFact,
+  BroadcastStore,
+} from "peal-domain-inbox/Broadcast/BroadcastStore";
 import {
   CommentStore,
   type CommentFact,
@@ -68,6 +75,8 @@ import { ReviewLocations } from "./ReviewLocations.ts";
 import {
   automationMisses,
   automationTriggerHints,
+  broadcastRecipients,
+  broadcasts,
   commentMarks,
   comments,
   contactChannels,
@@ -2400,6 +2409,395 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     }),
   );
 
+/** The `BroadcastStore` on `inbox.broadcasts` and `inbox.broadcast_recipients`. */
+export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    BroadcastStore,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+
+      const zeroCounts = (): BroadcastCounts => ({
+        total: 0,
+        pending: 0,
+        sending: 0,
+        sent: 0,
+        failed: 0,
+        skipped: 0,
+      });
+
+      const countsByBroadcast = Effect.fn(function* (ids: ReadonlyArray<string>) {
+        const map = new Map<string, BroadcastCounts>();
+        if (ids.length === 0) return map;
+        const rows = yield* run(
+          db
+            .select({
+              broadcastId: broadcastRecipients.broadcastId,
+              status: broadcastRecipients.status,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(broadcastRecipients)
+            .where(inArray(broadcastRecipients.broadcastId, [...ids]))
+            .groupBy(broadcastRecipients.broadcastId, broadcastRecipients.status),
+        );
+        for (const row of rows) {
+          const cur = map.get(row.broadcastId) ?? zeroCounts();
+          const n = Number(row.count);
+          map.set(row.broadcastId, {
+            total: cur.total + n,
+            pending: cur.pending + (row.status === "pending" ? n : 0),
+            sending: cur.sending + (row.status === "sending" ? n : 0),
+            sent: cur.sent + (row.status === "sent" ? n : 0),
+            failed: cur.failed + (row.status === "failed" ? n : 0),
+            skipped: cur.skipped + (row.status === "skipped" ? n : 0),
+          });
+        }
+        return map;
+      });
+
+      const hydrateBroadcasts = Effect.fn(function* (
+        rows: ReadonlyArray<typeof broadcasts.$inferSelect>,
+      ) {
+        if (rows.length === 0) return [] as ReadonlyArray<BroadcastFact>;
+        const counts = yield* countsByBroadcast(rows.map((r) => r.broadcastId));
+        return rows.map((row): BroadcastFact => ({
+          broadcastId: BroadcastId.make(row.broadcastId),
+          workspaceId: WorkspaceId.make(row.workspaceId),
+          socialAccountId: row.socialAccountId as SocialAccountId,
+          platform: row.platform as Platform,
+          name: row.name,
+          text: row.text,
+          ...(row.template === null
+            ? {}
+            : { template: row.template as NonNullable<BroadcastFact["template"]> }),
+          tags: row.tags,
+          status: row.status as BroadcastFact["status"],
+          scheduledAt: utcOrNull(row.scheduledAt),
+          startedAt: utcOrNull(row.startedAt),
+          completedAt: utcOrNull(row.completedAt),
+          counts: counts.get(row.broadcastId) ?? zeroCounts(),
+          createdAt: utcOf(row.createdAt),
+          updatedAt: utcOf(row.updatedAt),
+        }));
+      });
+
+      const recipientOf = (
+        row: typeof broadcastRecipients.$inferSelect,
+      ): BroadcastRecipientFact => ({
+        broadcastId: BroadcastId.make(row.broadcastId),
+        workspaceId: WorkspaceId.make(row.workspaceId),
+        contactId: ContactId.make(row.contactId),
+        platformUserId: row.platformUserId,
+        status: row.status as BroadcastRecipientFact["status"],
+        platformMessageId: row.platformMessageId,
+        failureReason: row.failureReason,
+        sentAt: utcOrNull(row.sentAt),
+        createdAt: utcOf(row.createdAt),
+        updatedAt: utcOf(row.updatedAt),
+      });
+
+      const loadOne = (workspaceId: WorkspaceId, broadcastId: BroadcastId) =>
+        run(
+          db
+            .select()
+            .from(broadcasts)
+            .where(
+              and(eq(broadcasts.workspaceId, workspaceId), eq(broadcasts.broadcastId, broadcastId)),
+            ),
+        ).pipe(
+          Effect.flatMap(hydrateBroadcasts),
+          Effect.map((list) => Option.fromUndefinedOr(list[0])),
+        );
+
+      return {
+        create: (broadcast) =>
+          Effect.gen(function* () {
+            const tags = normalizeTags(broadcast.tags);
+            yield* run(
+              db.insert(broadcasts).values({
+                broadcastId: broadcast.broadcastId,
+                workspaceId: broadcast.workspaceId,
+                socialAccountId: broadcast.socialAccountId,
+                platform: broadcast.platform,
+                name: broadcast.name,
+                text: broadcast.text,
+                template: broadcast.template ?? null,
+                tags,
+                status: broadcast.status,
+                scheduledAt: broadcast.scheduledAt === null ? null : dateOf(broadcast.scheduledAt),
+                startedAt: broadcast.startedAt === null ? null : dateOf(broadcast.startedAt),
+                completedAt: broadcast.completedAt === null ? null : dateOf(broadcast.completedAt),
+                createdAt: dateOf(broadcast.createdAt),
+                updatedAt: dateOf(broadcast.updatedAt),
+              }),
+            );
+            return { ...broadcast, tags, counts: zeroCounts() };
+          }),
+        get: (workspaceId, broadcastId) => loadOne(workspaceId, broadcastId),
+        update: (workspaceId, broadcastId, patch, at) =>
+          Effect.gen(function* () {
+            const existing = yield* loadOne(workspaceId, broadcastId);
+            if (Option.isNone(existing)) return Option.none();
+            yield* run(
+              db
+                .update(broadcasts)
+                .set({
+                  ...(patch.name !== undefined ? { name: patch.name } : {}),
+                  ...(patch.text !== undefined ? { text: patch.text } : {}),
+                  ...(patch.template !== undefined ? { template: patch.template } : {}),
+                  ...(patch.tags !== undefined ? { tags: normalizeTags(patch.tags) } : {}),
+                  updatedAt: dateOf(at),
+                })
+                .where(
+                  and(
+                    eq(broadcasts.workspaceId, workspaceId),
+                    eq(broadcasts.broadcastId, broadcastId),
+                  ),
+                ),
+            );
+            return yield* loadOne(workspaceId, broadcastId);
+          }),
+        delete: (workspaceId, broadcastId) =>
+          Effect.gen(function* () {
+            const removed = yield* run(
+              db
+                .delete(broadcasts)
+                .where(
+                  and(
+                    eq(broadcasts.workspaceId, workspaceId),
+                    eq(broadcasts.broadcastId, broadcastId),
+                  ),
+                )
+                .returning({ id: broadcasts.broadcastId }),
+            );
+            if (removed.length === 0) return false;
+            yield* run(
+              db
+                .delete(broadcastRecipients)
+                .where(eq(broadcastRecipients.broadcastId, broadcastId)),
+            );
+            return true;
+          }),
+        page: (workspaceId, filter, page) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(broadcasts)
+                .where(
+                  and(
+                    eq(broadcasts.workspaceId, workspaceId),
+                    ...(filter.status === undefined ? [] : [eq(broadcasts.status, filter.status)]),
+                    ...(filter.socialAccountId === undefined
+                      ? []
+                      : [eq(broadcasts.socialAccountId, filter.socialAccountId)]),
+                    ...(filter.platform === undefined
+                      ? []
+                      : [eq(broadcasts.platform, filter.platform)]),
+                    ...afterPage(broadcasts.createdAt, broadcasts.broadcastId, page.after),
+                  ),
+                )
+                .orderBy(desc(broadcasts.createdAt), desc(broadcasts.broadcastId))
+                .limit(page.take + 1),
+            );
+            const hydrated = yield* hydrateBroadcasts(rows);
+            return pageOf(hydrated, page.take, (row) => ({
+              at: row.createdAt,
+              id: row.broadcastId,
+            }));
+          }),
+        addRecipients: (workspaceId, broadcastId, recipients, at) =>
+          Effect.gen(function* () {
+            let added = 0;
+            for (const rec of recipients) {
+              const inserted = yield* run(
+                db
+                  .insert(broadcastRecipients)
+                  .values({
+                    broadcastId,
+                    contactId: rec.contactId,
+                    workspaceId,
+                    platformUserId: rec.platformUserId,
+                    status: "pending",
+                    platformMessageId: null,
+                    failureReason: null,
+                    sentAt: null,
+                    createdAt: dateOf(at),
+                    updatedAt: dateOf(at),
+                  })
+                  .onConflictDoNothing({
+                    target: [broadcastRecipients.broadcastId, broadcastRecipients.contactId],
+                  })
+                  .returning({ id: broadcastRecipients.contactId }),
+              );
+              if (inserted.length > 0) added += 1;
+            }
+            const counts = yield* countsByBroadcast([broadcastId]);
+            return { added, total: counts.get(broadcastId)?.total ?? 0 };
+          }),
+        pageRecipients: (workspaceId, broadcastId, filter, page) =>
+          run(
+            db
+              .select()
+              .from(broadcastRecipients)
+              .where(
+                and(
+                  eq(broadcastRecipients.workspaceId, workspaceId),
+                  eq(broadcastRecipients.broadcastId, broadcastId),
+                  ...(filter.status === undefined
+                    ? []
+                    : [eq(broadcastRecipients.status, filter.status)]),
+                  ...afterPage(
+                    broadcastRecipients.createdAt,
+                    broadcastRecipients.contactId,
+                    page.after,
+                  ),
+                ),
+              )
+              .orderBy(desc(broadcastRecipients.createdAt), desc(broadcastRecipients.contactId))
+              .limit(page.take + 1),
+          ).pipe(
+            Effect.map((rows) =>
+              pageOf(rows.map(recipientOf), page.take, (row) => ({
+                at: row.createdAt,
+                id: row.contactId,
+              })),
+            ),
+          ),
+        listPendingRecipients: (broadcastId) =>
+          run(
+            db
+              .select()
+              .from(broadcastRecipients)
+              .where(
+                and(
+                  eq(broadcastRecipients.broadcastId, broadcastId),
+                  eq(broadcastRecipients.status, "pending"),
+                ),
+              ),
+          ).pipe(Effect.map((rows) => rows.map(recipientOf))),
+        claimRecipient: (broadcastId, contactId, at) =>
+          run(
+            db
+              .update(broadcastRecipients)
+              .set({ status: "sending", updatedAt: dateOf(at) })
+              .where(
+                and(
+                  eq(broadcastRecipients.broadcastId, broadcastId),
+                  eq(broadcastRecipients.contactId, contactId),
+                  eq(broadcastRecipients.status, "pending"),
+                ),
+              )
+              .returning({ id: broadcastRecipients.contactId }),
+          ).pipe(Effect.map((rows) => rows.length > 0)),
+        settleRecipient: (broadcastId, contactId, outcome) =>
+          run(
+            db
+              .update(broadcastRecipients)
+              .set(
+                outcome.status === "sent"
+                  ? {
+                      status: "sent",
+                      platformMessageId: outcome.platformMessageId,
+                      failureReason: null,
+                      sentAt: dateOf(outcome.at),
+                      updatedAt: dateOf(outcome.at),
+                    }
+                  : {
+                      status: outcome.status,
+                      failureReason: outcome.reason,
+                      updatedAt: dateOf(outcome.at),
+                    },
+              )
+              .where(
+                and(
+                  eq(broadcastRecipients.broadcastId, broadcastId),
+                  eq(broadcastRecipients.contactId, contactId),
+                ),
+              ),
+          ).pipe(Effect.asVoid),
+        setStatus: (workspaceId, broadcastId, status, fields) =>
+          Effect.gen(function* () {
+            const updated = yield* run(
+              db
+                .update(broadcasts)
+                .set({
+                  status,
+                  ...(fields.scheduledAt !== undefined
+                    ? {
+                        scheduledAt:
+                          fields.scheduledAt === null ? null : dateOf(fields.scheduledAt),
+                      }
+                    : {}),
+                  ...(fields.startedAt !== undefined
+                    ? { startedAt: fields.startedAt === null ? null : dateOf(fields.startedAt) }
+                    : {}),
+                  ...(fields.completedAt !== undefined
+                    ? {
+                        completedAt:
+                          fields.completedAt === null ? null : dateOf(fields.completedAt),
+                      }
+                    : {}),
+                  updatedAt: dateOf(fields.at),
+                })
+                .where(
+                  and(
+                    eq(broadcasts.workspaceId, workspaceId),
+                    eq(broadcasts.broadcastId, broadcastId),
+                  ),
+                )
+                .returning(),
+            );
+            const hydrated = yield* hydrateBroadcasts(updated);
+            return Option.fromUndefinedOr(hydrated[0]);
+          }),
+        dueScheduled: (before, limit) =>
+          run(
+            db
+              .select()
+              .from(broadcasts)
+              .where(
+                and(
+                  eq(broadcasts.status, "scheduled"),
+                  lte(broadcasts.scheduledAt, dateOf(before)),
+                ),
+              )
+              .orderBy(broadcasts.scheduledAt)
+              .limit(limit),
+          ).pipe(Effect.flatMap(hydrateBroadcasts)),
+        forgetSocialAccount: (socialAccountId) =>
+          Effect.gen(function* () {
+            const removed = yield* run(
+              db
+                .delete(broadcasts)
+                .where(eq(broadcasts.socialAccountId, socialAccountId))
+                .returning({ id: broadcasts.broadcastId }),
+            );
+            if (removed.length === 0) return;
+            yield* run(
+              db.delete(broadcastRecipients).where(
+                inArray(
+                  broadcastRecipients.broadcastId,
+                  removed.map((r) => r.id),
+                ),
+              ),
+            );
+          }),
+        removeWorkspace: (workspaceId) =>
+          Effect.all(
+            [
+              run(
+                db
+                  .delete(broadcastRecipients)
+                  .where(eq(broadcastRecipients.workspaceId, workspaceId)),
+              ),
+              run(db.delete(broadcasts).where(eq(broadcasts.workspaceId, workspaceId))),
+            ],
+            { discard: true },
+          ),
+      };
+    }),
+  );
+
 /** Every store of the inbox on Postgres, once the migrations ran (the caller provides `migrate`, as `DrizzleStores` does). */
 export const DrizzleInboxStores = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.mergeAll(
@@ -2408,6 +2806,7 @@ export const DrizzleInboxStores = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     DrizzleReviewStore(url),
     DrizzleMentionStore(url),
     DrizzleContactStore(url),
+    DrizzleBroadcastStore(url),
     DrizzleConversationStore(url),
     DrizzleMailboxIndex(url),
     DrizzleMatchIndex(url),
