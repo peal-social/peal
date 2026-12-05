@@ -14,17 +14,18 @@ import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import { uiTabs } from "peal-ui/effect/overlays";
 import {
-  inputClasses,
   labelClasses,
-  textareaClasses,
   uiAlert,
   uiBadge,
   uiButton,
   uiCheckbox,
   uiEmptyState,
+  uiFileInput,
+  uiInput,
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
+  uiTextarea,
 } from "peal-ui/effect/primitives";
 import { BrowserClientsLayer, PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { MediaApi } from "#api/domain.ts";
@@ -700,26 +701,25 @@ export const PostComposerPage = Html.component({
           .attr("for", "post-title")
           .class(labelClasses)
           .children(tr.t("Articles.editor.title")),
-        h.input
-          .attrs({ id: "post-title", type: "text" })
-          .class(inputClasses)
-          .value(model.title)
-          .on("input", ({ value }) => ComposerMsg.ChangedTitle({ value })),
+        uiInput(h, {
+          id: "post-title",
+          onUpdate: (value) => ComposerMsg.ChangedTitle({ value }),
+          type: "text",
+          value: model.title,
+        }),
       ),
       h.div.class("flex flex-col gap-1.5").children(
         h.label
           .attr("for", "post-text")
           .class(labelClasses)
           .children(tr.t("Posts.Composer.textLabel")),
-        h.textarea
-          .attrs({
-            id: "post-text",
-            placeholder: tr.t("Posts.Composer.textPlaceholder"),
-            rows: "6",
-          })
-          .class(textareaClasses)
-          .value(model.text)
-          .on("input", ({ value }) => ComposerMsg.ChangedText({ value })),
+        uiTextarea(h, {
+          id: "post-text",
+          onUpdate: (value) => ComposerMsg.ChangedText({ value }),
+          placeholder: tr.t("Posts.Composer.textPlaceholder"),
+          rows: 6,
+          value: model.text,
+        }),
       ),
       // Media attachments upload
       h.div.class("flex flex-col gap-2.5").children(
@@ -732,14 +732,10 @@ export const PostComposerPage = Html.component({
             .children(
               icon(h, ImagePlus, "size-3.5"),
               tr.t("Media.library.upload"),
-              h.input
-                .attrs({
-                  accept: "image/*,video/*",
-                  class: "sr-only",
-                  multiple: "",
-                  type: "file",
-                })
-                .on("change", ({ files }) => ComposerMsg.ChoseMediaFiles({ files: [...files] })),
+              uiFileInput(h, {
+                accept: "image/*,video/*",
+                multiple: true,
+              }).on("change", ({ files }) => ComposerMsg.ChoseMediaFiles({ files: [...files] })),
             ),
         ),
         model.attachments.length > 0 &&
@@ -781,31 +777,27 @@ export const PostComposerPage = Html.component({
                   ),
                   att.status === "ready" &&
                     att.contentType.startsWith("image/") &&
-                    h.input
-                      .attrs({
-                        "aria-label": tr.t("Media.uploader.altText"),
-                        placeholder: tr.t("Media.uploader.altTextHint"),
-                        type: "text",
-                      })
-                      .class(inputClasses)
-                      .value(att.altText)
-                      .on("input", ({ value }) =>
+                    uiInput(h, {
+                      ariaLabel: tr.t("Media.uploader.altText"),
+                      onUpdate: (value) =>
                         ComposerMsg.ChangedAttachmentAlt({ localId: att.localId, value }),
-                      ),
+                      placeholder: tr.t("Media.uploader.altTextHint"),
+                      type: "text",
+                      value: att.altText,
+                    }),
                 ),
             ),
           ),
       ),
       // Actions
       h.div.class("flex flex-wrap items-center justify-between gap-3 pt-2").children(
-        h.input
-          .attrs({
-            "aria-label": tr.t("Posts.Composer.scheduleLegend"),
-            type: "datetime-local",
-          })
-          .class(Html.classNames(inputClasses, "w-auto"))
-          .value(model.scheduledAt)
-          .on("input", ({ value }) => ComposerMsg.ChangedScheduledAt({ value })),
+        uiInput(h, {
+          ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
+          className: "w-auto",
+          onUpdate: (value) => ComposerMsg.ChangedScheduledAt({ value }),
+          type: "datetime-local",
+          value: model.scheduledAt,
+        }),
         h.div.class("flex items-center gap-2").children(
           uiButton(h, {
             disabled:
@@ -1329,10 +1321,10 @@ export const PostImportPage = Html.component({
                 "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-10 text-center",
               )
               .children(
-                h.input.attrs({
+                uiFileInput(h, {
                   accept: ".csv,text/csv",
-                  "aria-label": tr.t("Posts.Import.file"),
-                  type: "file",
+                  ariaLabel: tr.t("Posts.Import.file"),
+                  visible: true,
                 }),
               ),
           );

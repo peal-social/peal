@@ -94,11 +94,7 @@ export interface LitCell {
 }
 
 /** The cells of a field of `width` by `height` CSS pixels any glow reaches. */
-export const litCellsOf = (
-  width: number,
-  height: number,
-  glows: readonly Glow[]
-): LitCell[] => {
+export const litCellsOf = (width: number, height: number, glows: readonly Glow[]): LitCell[] => {
   const columns = Math.ceil(width / cell);
   const rows = Math.ceil(height / cell);
   const cells: LitCell[] = [];
@@ -114,8 +110,7 @@ export const litCellsOf = (
 
       for (const [index, glow] of glows.entries()) {
         const distance =
-          Math.hypot(x - glow.x * width, y - glow.y * height) /
-          (glow.radius * width);
+          Math.hypot(x - glow.x * width, y - glow.y * height) / (glow.radius * width);
 
         const near = distance < 1 ? (1 - distance) ** 2 : 0;
 
@@ -176,11 +171,7 @@ const orbitOf = (drift: readonly [number, number], period: number) =>
  * `period` seconds: each layer of noise goes round a circle once, at the
  * speed it drifts at on the site, and the cells twinkle `beats` whole times.
  */
-export const loopedMomentAt = (
-  seconds: number,
-  period: number,
-  beats: number
-): GlowMoment => {
+export const loopedMomentAt = (seconds: number, period: number, beats: number): GlowMoment => {
   const angle = (seconds / period) * Math.PI * 2;
   const slow = orbitOf(slowDrift, period);
   const fast = orbitOf(fastDrift, period);
@@ -201,10 +192,8 @@ export const shadeOf = (lit: LitCell, moment: GlowMoment): number | null => {
   const texture =
     0.7 +
     0.6 *
-      (noise(lit.column / 14 + moment.slow[0], lit.row / 9 + moment.slow[1]) *
-        0.7 +
-        noise(lit.column / 4 + moment.fast[0], lit.row / 4 + moment.fast[1]) *
-          0.3);
+      (noise(lit.column / 14 + moment.slow[0], lit.row / 9 + moment.slow[1]) * 0.7 +
+        noise(lit.column / 4 + moment.fast[0], lit.row / 4 + moment.fast[1]) * 0.3);
 
   const twinkle = 0.12 * Math.sin(moment.beat + lit.phase);
   const level = Math.min(ceiling, lit.reach * (texture + twinkle));

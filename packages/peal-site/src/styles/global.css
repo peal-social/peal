@@ -1,7 +1,28 @@
 /* The site's only stylesheet: peal-ui's theme (Tailwind, the tokens and the
    components' classes, as DESIGN.md sets them) and Tailwind's typography
-   plugin for the legal documents. Pages style themselves with Tailwind
-   classes, but the legal documents, whose Markdown takes none. */
+   plugin for the legal documents and changelog entries. */
 @import "peal-ui/styles/globals.css";
 @import "./legal.css";
 @plugin "@tailwindcss/typography";
+
+/* Bind Tailwind Typography prose colors to Peal's semantic tokens so legal
+   documents and changelog entries maintain WCAG AA contrast in both light and
+   dark themes with zero dark: utilities. */
+.prose {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--brand-text);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--subtle-foreground);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--foreground);
+  --tw-prose-quote-borders: var(--border-strong);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-code: var(--code-foreground);
+  --tw-prose-pre-code: var(--code-foreground);
+  --tw-prose-pre-bg: var(--code-background);
+  --tw-prose-th-borders: var(--border-strong);
+  --tw-prose-td-borders: var(--border);
+}

@@ -9,7 +9,7 @@ import {
   unconfirmedMeters,
 } from "peal-contract/rate-card";
 import type { AccountBand, Meter } from "peal-contract/rate-card";
-import type { RateCardGroup, RateCardRow } from "peal-ui/components/rate-card";
+import type { RateCardGroup, RateCardRow } from "peal-ui/effect/site-types";
 import { siteEntries } from "peal-ui/lib/site/platforms";
 import type { PlatformGroup } from "peal-ui/lib/site/platforms";
 

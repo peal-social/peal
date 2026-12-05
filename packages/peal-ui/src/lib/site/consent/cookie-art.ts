@@ -39,13 +39,7 @@ export interface Cell {
  * `refuse` while the pointer or focus is on an answer (each played forward
  * over `previewMs`), `allowed` and `refused` the exits, equally long.
  */
-export type ArtState =
-  | "allow"
-  | "allowed"
-  | "baking"
-  | "idle"
-  | "refuse"
-  | "refused";
+export type ArtState = "allow" | "allowed" | "baking" | "idle" | "refuse" | "refused";
 
 /** How long an answer's preview plays. */
 export const previewMs = 280;
@@ -60,8 +54,7 @@ const centre = 8;
 
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-const threshold = (x: number, y: number) =>
-  ((bayer[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
+const threshold = (x: number, y: number) => ((bayer[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
 
 // A fixed per-cell order in [0, 1), so cells switch in a scatter.
 const scatter = (x: number, y: number) => {
@@ -72,8 +65,7 @@ const scatter = (x: number, y: number) => {
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
-const easeInOut = (t: number) =>
-  t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
@@ -83,40 +75,36 @@ const inside = ({ x, y }: { readonly x: number; readonly y: number }) =>
   x >= 0 && y >= 0 && x < gridSize && y < gridSize;
 
 // The cookie's own cells: a disc, its outer ring the rim.
-const cookieCells: readonly Cell[] = Array.from(
-  { length: gridSize * gridSize },
-  (_, index) => {
-    const x = index % gridSize;
-    const y = Math.floor(index / gridSize);
-    const distance = Math.hypot(x - centre, y - centre);
+const cookieCells: readonly Cell[] = Array.from({ length: gridSize * gridSize }, (_, index) => {
+  const x = index % gridSize;
+  const y = Math.floor(index / gridSize);
+  const distance = Math.hypot(x - centre, y - centre);
 
-    if (distance > 7.6) {
-      return [];
-    }
-
-    if (distance > 6.4) {
-      return [{ tone: "rim" as const, x, y }];
-    }
-
-    // A baked edge inside the rim, toward the bottom right, so the cookie
-    // reads round.
-    if (distance > 5.4 && x + y > 2 * centre + 1) {
-      return [{ tone: "doughShade" as const, x, y }];
-    }
-
-    // The two tints, dithered, a little more lavender toward the foot.
-    const lean = 0.35 + (y / gridSize) * 0.3;
-
-    return [
-      {
-        tone:
-          threshold(x, y) < lean ? ("doughAlt" as const) : ("dough" as const),
-        x,
-        y,
-      },
-    ];
+  if (distance > 7.6) {
+    return [];
   }
-).flat();
+
+  if (distance > 6.4) {
+    return [{ tone: "rim" as const, x, y }];
+  }
+
+  // A baked edge inside the rim, toward the bottom right, so the cookie
+  // reads round.
+  if (distance > 5.4 && x + y > 2 * centre + 1) {
+    return [{ tone: "doughShade" as const, x, y }];
+  }
+
+  // The two tints, dithered, a little more lavender toward the foot.
+  const lean = 0.35 + (y / gridSize) * 0.3;
+
+  return [
+    {
+      tone: threshold(x, y) < lean ? ("doughAlt" as const) : ("dough" as const),
+      x,
+      y,
+    },
+  ];
+}).flat();
 
 interface Chip {
   readonly cells: readonly { readonly x: number; readonly y: number }[];
@@ -179,15 +167,7 @@ const chips: readonly Chip[] = [
 
 // Peal's mark in pixels, 7 by 7, at the cookie's centre: its top facets
 // yellow, its right ones lavender, its left ones blue, as icon.svg has it.
-const markRows = [
-  "...S...",
-  ".SSSSS.",
-  "BSSSSSL",
-  "BBBSLLL",
-  "BBBBLLL",
-  ".BBBLL.",
-  "...BL..",
-];
+const markRows = ["...S...", ".SSSSS.", "BSSSSSL", "BBBSLLL", "BBBBLLL", ".BBBLL.", "...BL.."];
 
 const markTones = { B: "blue", L: "lavender", S: "sun" } as const;
 
@@ -200,10 +180,8 @@ const lettersOf = (row: string): string[] =>
 
 const markCells: readonly Cell[] = markRows.flatMap((row, y) =>
   lettersOf(row).flatMap((key, x) =>
-    isMarkKey(key)
-      ? [{ tone: markTones[key], x: x + centre - 3, y: y + centre - 3 }]
-      : []
-  )
+    isMarkKey(key) ? [{ tone: markTones[key], x: x + centre - 3, y: y + centre - 3 }] : [],
+  ),
 );
 
 // Each chip cell's place in the mark: the nearest free cell of its colour.
@@ -214,14 +192,10 @@ const chipTargets = (() => {
     chip.cells.map((cell) => {
       const target =
         markCells
-          .filter(
-            (mark) =>
-              mark.tone === chip.tone && !taken.has(mark.y * gridSize + mark.x)
-          )
+          .filter((mark) => mark.tone === chip.tone && !taken.has(mark.y * gridSize + mark.x))
           .toSorted(
             (a, b) =>
-              Math.hypot(a.x - cell.x, a.y - cell.y) -
-              Math.hypot(b.x - cell.x, b.y - cell.y)
+              Math.hypot(a.x - cell.x, a.y - cell.y) - Math.hypot(b.x - cell.x, b.y - cell.y),
           )[0] ?? markCells[0];
 
       if (target !== undefined) {
@@ -229,12 +203,11 @@ const chipTargets = (() => {
       }
 
       return { from: cell, to: target ?? cell, tone: chip.tone };
-    })
+    }),
   );
 })();
 
-const twinkles = (chip: Chip, time: number) =>
-  Math.sin((time / 1000) * 2.4 + chip.phase) > 0.93;
+const twinkles = (chip: Chip, time: number) => Math.sin((time / 1000) * 2.4 + chip.phase) > 0.93;
 
 // Cells drawn later win: one per place.
 const flattened = (cells: readonly Cell[]): Cell[] => {
@@ -258,11 +231,10 @@ const restingCells = (time: number): Cell[] => [
   ...cookieCells,
   ...chips.flatMap((chip) =>
     chip.cells.map((cell, index) => ({
-      tone:
-        index === 0 && twinkles(chip, time) ? ("spark" as const) : chip.tone,
+      tone: index === 0 && twinkles(chip, time) ? ("spark" as const) : chip.tone,
       x: cell.x,
       y: cell.y,
-    }))
+    })),
   ),
 ];
 
@@ -271,9 +243,7 @@ const allowCells = (progress: number): Cell[] => {
   const eased = easeInOut(clamp(progress));
 
   // The mark's other cells fill in, in a scatter, as the chips arrive.
-  const filled = markCells.filter(
-    (cell) => scatter(cell.x, cell.y) * 0.6 + 0.4 < eased
-  );
+  const filled = markCells.filter((cell) => scatter(cell.x, cell.y) * 0.6 + 0.4 < eased);
 
   return [
     ...cookieCells,
@@ -310,25 +280,14 @@ const refuseCells = (progress: number, time: number): Cell[] => {
 
     // The bite's edge darkens into a rim once it is mostly gone.
     const edge =
-      p > 0.5 &&
-      !inBite(cell) &&
-      Math.hypot(cell.x - bite.x, cell.y - bite.y) < bite.radius + 1;
+      p > 0.5 && !inBite(cell) && Math.hypot(cell.x - bite.x, cell.y - bite.y) < bite.radius + 1;
 
-    return [
-      edge && cell.tone.startsWith("dough")
-        ? { ...cell, tone: "rim" as const }
-        : cell,
-    ];
+    return [edge && cell.tone.startsWith("dough") ? { ...cell, tone: "rim" as const } : cell];
   });
 
   const fall = 2 * easeOut(clamp((p - 0.3) / 0.7));
 
-  return [
-    ...kept,
-    ...(p > 0.3
-      ? crumbs.map((crumb) => ({ ...crumb, y: crumb.y + fall }))
-      : []),
-  ];
+  return [...kept, ...(p > 0.3 ? crumbs.map((crumb) => ({ ...crumb, y: crumb.y + fall })) : [])];
 };
 
 // Allowed: the cookie folds into one yellow pixel, which drops off the
@@ -375,7 +334,7 @@ const allowedCells = (time: number): Cell[] => {
           };
         }).filter(
           // Thinning out as it ends, as the slider's burst fades.
-          (_, index) => burstAge < 0.6 || threshold(index, 1) > burstAge - 0.2
+          (_, index) => burstAge < 0.6 || threshold(index, 1) > burstAge - 0.2,
         )
       : [];
 
@@ -403,14 +362,10 @@ const refusedCells = (time: number): Cell[] => {
 
     const drift = (scatter(cell.y, cell.x) - 0.5) * age * 0.006;
 
-    return [
-      { ...cell, x: cell.x + drift, y: cell.y + 0.5 * gravity * age * age },
-    ];
+    return [{ ...cell, x: cell.x + drift, y: cell.y + 0.5 * gravity * age * age }];
   });
 
-  const scanRow = Math.floor(
-    ((time - scanFrom) / (exitMs - scanFrom)) * (gridSize + 1)
-  );
+  const scanRow = Math.floor(((time - scanFrom) / (exitMs - scanFrom)) * (gridSize + 1));
 
   const scan =
     time >= scanFrom && scanRow < gridSize
@@ -418,7 +373,7 @@ const refusedCells = (time: number): Cell[] => {
           // A dithered line, and a fainter trail above it.
           (x + scanRow) % 2 === 0
             ? { tone: "scan" as const, x, y: scanRow }
-            : { tone: "doughShade" as const, x, y: scanRow - 1 }
+            : { tone: "doughShade" as const, x, y: scanRow - 1 },
         )
       : [];
 
@@ -483,18 +438,13 @@ const smallTones: ReadonlyMap<string, Tone> = new Map([
 ]);
 
 /** The phone's cookie, 5 by 5 cells, beside the title. */
-export const smallFrame: readonly Cell[] = [
-  ".RRR.",
-  "RDCDR",
-  "RDDSR",
-  "RLDDR",
-  ".RRR.",
-].flatMap((row, y) =>
-  lettersOf(row).flatMap((key, x) => {
-    const tone = smallTones.get(key);
+export const smallFrame: readonly Cell[] = [".RRR.", "RDCDR", "RDDSR", "RLDDR", ".RRR."].flatMap(
+  (row, y) =>
+    lettersOf(row).flatMap((key, x) => {
+      const tone = smallTones.get(key);
 
-    return tone === undefined ? [] : [{ tone, x, y }];
-  })
+      return tone === undefined ? [] : [{ tone, x, y }];
+    }),
 );
 
 /** Each tone's colour: a token on the canvas, or a literal. */
@@ -526,7 +476,7 @@ export const drawCells = (
   canvas: HTMLCanvasElement,
   cells: readonly Cell[],
   columns: number,
-  cellSide: number = cellSize
+  cellSide: number = cellSize,
 ): void => {
   const context = canvas.getContext("2d");
 
@@ -564,7 +514,7 @@ export const drawCells = (
       edge(cell.x),
       edge(cell.y),
       edge(cell.x + 1) - edge(cell.x),
-      edge(cell.y + 1) - edge(cell.y)
+      edge(cell.y + 1) - edge(cell.y),
     );
   }
 };
@@ -576,7 +526,7 @@ const framesPerSecond = 24;
 /** The art on `canvas`, at rest until asked. */
 export const createCookieArt = (
   canvas: HTMLCanvasElement,
-  cell: number = artCellSize
+  cell: number = artCellSize,
 ): CookieArt => {
   const still = window.matchMedia("(prefers-reduced-motion: reduce)");
   let visible = true;
@@ -621,12 +571,7 @@ export const createCookieArt = (
     }
 
     if (progress > 0) {
-      drawCells(
-        canvas,
-        frameOf(previewed, progress * previewMs),
-        gridSize,
-        cell
-      );
+      drawCells(canvas, frameOf(previewed, progress * previewMs), gridSize, cell);
 
       return;
     }
@@ -637,9 +582,7 @@ export const createCookieArt = (
   // Whether something moves, rather than only twinkles.
   const moving = () =>
     shot !== undefined ||
-    (wanted !== undefined && wanted === previewed
-      ? progress < 1
-      : progress > 0);
+    (wanted !== undefined && wanted === previewed ? progress < 1 : progress > 0);
 
   const loop = (now: number) => {
     frame = 0;
@@ -701,9 +644,7 @@ export const createCookieArt = (
   paint(performance.now());
 
   const play = (state: "allowed" | "baking" | "refused", length: number) => {
-    shot = still.matches
-      ? undefined
-      : { length, since: performance.now(), state };
+    shot = still.matches ? undefined : { length, since: performance.now(), state };
     gone = still.matches && state !== "baking";
     paint(performance.now());
     run();

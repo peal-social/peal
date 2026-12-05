@@ -11,11 +11,11 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import {
-  inputClasses,
   labelClasses,
   uiBadge,
   uiButton,
   uiEmptyState,
+  uiInput,
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
@@ -624,11 +624,12 @@ export const ArticleEditorPage = Html.component({
           .attr("for", "article-title")
           .class(labelClasses)
           .children(tr.t("Articles.editor.title")),
-        h.input
-          .attrs({ id: "article-title", type: "text" })
-          .class(inputClasses)
-          .value(displayedTitle)
-          .on("input", ({ value }) => ArticleMsg.ChangedTitle({ value })),
+        uiInput(h, {
+          id: "article-title",
+          onUpdate: (value) => ArticleMsg.ChangedTitle({ value }),
+          type: "text",
+          value: displayedTitle,
+        }),
       ),
       PealTiptap(h)
         .initialHtml(model.html)

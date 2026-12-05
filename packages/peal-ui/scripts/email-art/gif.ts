@@ -1,5 +1,4 @@
 import { Buffer } from "node:buffer";
-
 import { bitWriter } from "./bits";
 import type { Rgb } from "./colours";
 import type { Picture } from "./picture";
@@ -79,11 +78,7 @@ const leaveInPlace = 1;
 
 const clearAfter = 2;
 
-const frameOf = (
-  { height, pixels, width }: Picture,
-  delay: number,
-  disposal: number
-): number[] => [
+const frameOf = ({ height, pixels, width }: Picture, delay: number, disposal: number): number[] => [
   // How it goes, its delay, and index 0 as the clear one.
   0x21,
   0xf9,
@@ -113,7 +108,7 @@ const frameOf = (
 export const gifOf = (
   frames: readonly Picture[],
   palette: readonly Rgb[],
-  delay: number
+  delay: number,
 ): Uint8Array => {
   const { height, width } = frames[0] ?? { height: 0, width: 0 };
 
@@ -128,11 +123,7 @@ export const gifOf = (
     ...palette.flat(),
     ...Array.from({ length: (colours - palette.length) * 3 }, () => 0),
     ...frames.flatMap((frame, index) =>
-      frameOf(
-        frame,
-        delay,
-        index === frames.length - 1 ? leaveInPlace : clearAfter
-      )
+      frameOf(frame, delay, index === frames.length - 1 ? leaveInPlace : clearAfter),
     ),
     0x3b,
   ]);

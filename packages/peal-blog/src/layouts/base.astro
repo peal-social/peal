@@ -2,8 +2,9 @@
 import { Font } from "astro:assets";
 import type { PublicPageContext } from "emdash";
 import { EmDashBodyEnd, EmDashBodyStart, EmDashHead } from "emdash/ui";
-import { SiteFooter } from "peal-ui/components/site-footer";
-import { SiteHeader } from "peal-ui/components/site-header";
+import { renderEffectIsland } from "peal-ui/effect/astro";
+import { SiteFooterIsland } from "peal-ui/effect/island-footer";
+import { SiteHeaderIsland } from "peal-ui/effect/island-header";
 import { indexable } from "peal-ui/lib/site/links";
 import { pageLocale } from "peal-ui/lib/site/locales";
 import { consentAttributes } from "peal-ui/lib/site/measurement/settings";
@@ -12,25 +13,14 @@ import { THEME_COLORS, themeInitScript } from "peal-ui/lib/theme";
 
 import { chromeProps } from "../chrome.ts";
 import type { Translations } from "../chrome.ts";
+import EffectIsland from "../components/effect-island.astro";
 import { serverSettings } from "../config.ts";
-import { messages } from "../i18n/messages.ts";
 import { repositoryStars } from "../stars.ts";
 import "../styles/global.css";
 
-// The site's layout (packages/peal-site/src/layouts/base.astro), with
-// EmDash's head, body start and body end around it: SEO tags, and the
-// editing toolbar for a signed-in editor.
-
 interface Props {
-  /**
-   * EmDash's description of the page (createPublicPageContext), for its
-   * head and toolbar: its title is the page's <title>, its description the
-   * meta description EmDash writes.
-   */
   readonly page: PublicPageContext;
-  /** Keep the page out of search engines, as a missing page is. */
   readonly noindex?: boolean;
-  /** The page in the other languages; the index where it has none. */
   readonly translations?: Translations;
 }
 
@@ -48,9 +38,11 @@ const { footer, header } = chromeProps({
   translations,
 });
 
+const [renderedHeader, renderedFooter] = await Promise.all([
+  renderEffectIsland("site-header", SiteHeaderIsland, header, "load"),
+  renderEffectIsland("site-footer", SiteFooterIsland, footer, "idle"),
+]);
 
-// The consent notice and measurement, as the site has them; EmDash's admin
-// never renders this layout, so it is never measured.
 const consent =
   settings.measurement === undefined
     ? undefined
@@ -60,7 +52,6 @@ const consent =
         source: "blog",
       });
 
-// The support chat's launcher, as the site has it.
 const support =
   settings.support === undefined
     ? undefined
@@ -86,7 +77,6 @@ const support =
     <Font cssVariable="--font-geist-sans" preload />
     <Font cssVariable="--font-geist-mono" />
     {
-      // Every page until the site is indexable.
       (noindex || !indexable) && (
         <meta name="robots" content="noindex, nofollow" />
       )
@@ -95,17 +85,16 @@ const support =
   <body class="relative flex min-h-dvh flex-col antialiased">
     <EmDashBodyStart page={page} />
     {consent !== undefined && <peal-consent {...consent} />}
-    <!-- The blueprint's rails (DESIGN.md, Site), as the site has them. -->
     <div
       aria-hidden="true"
       class="pointer-events-none absolute inset-y-0 left-1/2 w-full max-w-6xl -translate-x-1/2 border-x"
     >
     </div>
-    <SiteHeader client:load {...header} />
+    <EffectIsland rendered={renderedHeader} />
     <main class="relative flex-1">
       <slot />
     </main>
-    <SiteFooter client:idle {...footer} />
+    <EffectIsland rendered={renderedFooter} />
     <EmDashBodyEnd page={page} />
     {support !== undefined && <peal-support {...support} />}
     <script>

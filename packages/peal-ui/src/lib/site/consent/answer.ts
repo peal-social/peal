@@ -21,8 +21,7 @@ const dayMs = 86_400_000;
 export const dayOf = (time: number): number => Math.floor(time / dayMs);
 
 // `peal.consent=1.<a|r>.<day>`, anywhere in a Cookie header.
-const answerPattern =
-  /(?:^|;\s*)peal\.consent=1\.(?<choice>[ar])\.(?<day>\d{1,6})(?:;|$)/u;
+const answerPattern = /(?:^|;\s*)peal\.consent=1\.(?<choice>[ar])\.(?<day>\d{1,6})(?:;|$)/u;
 
 /** The answer and the day it was given, when one holds on `today`. */
 export interface GivenAnswer {
@@ -31,10 +30,7 @@ export interface GivenAnswer {
 }
 
 /** The answer a Cookie header holds on `today`, with its day. */
-export const givenAnswerOf = (
-  cookieHeader: string,
-  today: number
-): GivenAnswer | undefined => {
+export const givenAnswerOf = (cookieHeader: string, today: number): GivenAnswer | undefined => {
   const groups = answerPattern.exec(cookieHeader)?.groups;
 
   if (groups === undefined) {
@@ -97,6 +93,5 @@ export const browserSignals = (browser: Navigator): Signals =>
   signalsOf({
     doNotTrack: browser.doNotTrack,
     globalPrivacyControl:
-      "globalPrivacyControl" in browser &&
-      browser.globalPrivacyControl === true,
+      "globalPrivacyControl" in browser && browser.globalPrivacyControl === true,
   });

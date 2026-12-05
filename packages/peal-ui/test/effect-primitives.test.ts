@@ -5,7 +5,6 @@ import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
-
 import { uiBarChart, uiLineChart } from "../src/effect/chart.ts";
 import { uiEmojiPicker } from "../src/effect/emoji-picker.ts";
 import {
@@ -57,11 +56,9 @@ import {
 } from "../src/effect/site-blocks.ts";
 
 const runPlay = async <A, E>(
-  effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>
+  effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>,
 ): Promise<A> =>
-  await Effect.runPromise(
-    Effect.scoped(effect.pipe(Effect.provide(TestHost.layer())))
-  );
+  await effect.pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
 
 const NoopMsg = UiSchema.TaggedEnum({
   Noop: {},
@@ -98,7 +95,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
           onClose: () => DialogMsg.Close(),
           open: model.open,
           title: "Workspace settings",
-        })
+        }),
       ),
   });
 
@@ -118,7 +115,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
         yield* play.expect(dialog).toExist();
         yield* play.click(closeBtn);
         yield* play.expect(dialog).toBeAbsent();
-      })
+      }),
     );
   });
 
@@ -152,7 +149,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
           onConfirm: () => AlertMsg.Confirm(),
           open: model.open,
           title: "Delete workspace?",
-        })
+        }),
       ),
   });
 
@@ -163,15 +160,11 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
 
         yield* play.click(HtmlLocator.role("button", { name: "Delete item" }));
         yield* play
-          .expect(
-            HtmlLocator.role("alertdialog", { name: "Delete workspace?" })
-          )
+          .expect(HtmlLocator.role("alertdialog", { name: "Delete workspace?" }))
           .toExist();
-        yield* play.click(
-          HtmlLocator.role("button", { name: "Confirm delete" })
-        );
+        yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
         yield* play.expect(Locator.text("Deleted")).toExist();
-      })
+      }),
     );
   });
 
@@ -214,7 +207,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
         yield* play.click(members);
         yield* play.expect(members).toHaveAttribute("aria-selected", "true");
         yield* play.expect(Locator.text("Panel: members")).toExist();
-      })
+      }),
     );
   });
 
@@ -310,7 +303,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
           key: "faq",
           onChange: (open) => ControlsMsg.ToggleAcc({ open: [...open] }),
           value: model.acc,
-        })
+        }),
       ),
   });
 
@@ -319,22 +312,15 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
       Effect.gen(function* testControls() {
         const play = yield* HtmlPlay.make(ControlsDemo, {});
 
-        yield* play.type(
-          HtmlLocator.role("textbox", { name: "Workspace name" }),
-          "Maple"
-        );
+        yield* play.type(HtmlLocator.role("textbox", { name: "Workspace name" }), "Maple");
         yield* play
           .expect(HtmlLocator.role("textbox", { name: "Workspace name" }))
           .toHaveValue("Maple");
-        yield* play.click(
-          HtmlLocator.role("switch", { name: "Enable alerts" })
-        );
+        yield* play.click(HtmlLocator.role("switch", { name: "Enable alerts" }));
         yield* play
           .expect(HtmlLocator.role("switch", { name: "Enable alerts" }))
           .toHaveAttribute("aria-checked", "true");
-        yield* play.click(
-          HtmlLocator.role("checkbox", { name: "Accept terms" })
-        );
+        yield* play.click(HtmlLocator.role("checkbox", { name: "Accept terms" }));
         yield* play
           .expect(HtmlLocator.role("checkbox", { name: "Accept terms" }))
           .toHaveAttribute("aria-checked", "true");
@@ -344,7 +330,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
           .toHaveAttribute("aria-pressed", "true");
         yield* play.click(HtmlLocator.role("button", { name: "Question one" }));
         yield* play.expect(Locator.text("Answer one")).toExist();
-      })
+      }),
     );
   });
 
@@ -393,7 +379,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
                       { label: "Mon", value: 12 },
                       { label: "Tue", value: 18 },
                     ],
-                    { ariaLabel: "Organic reach" }
+                    { ariaLabel: "Organic reach" },
                   ),
                   uiLineChart(
                     h,
@@ -401,7 +387,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
                       { label: "Mon", value: 4 },
                       { label: "Tue", value: 9 },
                     ],
-                    { ariaLabel: "Impressions" }
+                    { ariaLabel: "Impressions" },
                   ),
                   uiTable(
                     h,
@@ -412,8 +398,8 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
                         h,
                         undefined,
                         uiTableHead(h, undefined, "Account"),
-                        uiTableHead(h, undefined, "Posts")
-                      )
+                        uiTableHead(h, undefined, "Posts"),
+                      ),
                     ),
                     uiTableBody(
                       h,
@@ -421,9 +407,9 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
                         h,
                         undefined,
                         uiTableCell(h, undefined, "@maple"),
-                        uiTableCell(h, undefined, "42")
-                      )
-                    )
+                        uiTableCell(h, undefined, "42"),
+                      ),
+                    ),
                   ),
                   uiListToolbar(h, { leading: h.span.children("Filters") }),
                   uiSelectionBar(h, {
@@ -431,7 +417,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
                     count: 2,
                     countLabel: "2 selected",
                   }),
-                  uiEmptyState(h, { title: "No drafts yet" })
+                  uiEmptyState(h, { title: "No drafts yet" }),
                 ),
                 uiFeatureGrid(h, {
                   features: [
@@ -557,8 +543,8 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
                     },
                   ],
                   copyright: "Peal",
-                })
-              )
+                }),
+              ),
             ),
         });
 
@@ -574,7 +560,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
         expect(html).toContain('data-slot="brand-field"');
         expect(html).toContain('data-slot="site-footer"');
         expect(html).not.toMatch(/\bdark:[a-z]/u);
-      })
+      }),
     );
   });
 });

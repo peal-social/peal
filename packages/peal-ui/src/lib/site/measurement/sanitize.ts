@@ -6,7 +6,7 @@ import type { Schema } from "effect";
 // referrer, the campaign) are not cleaned but recomputed from the page.
 
 /** A property's value, as JSON holds it. */
-export type PropertyValue = typeof Schema.Json.Type;
+export type PropertyValue = Schema.Json;
 
 /** An event's properties, by key. */
 export type EventProperties = Record<string, PropertyValue>;
@@ -119,9 +119,7 @@ export const keptProperties: ReadonlySet<string> = new Set([
  * it stores the event. A followed event is no part of that hash, and would
  * keep it: it goes without.
  */
-export const hashedProperties: ReadonlySet<string> = new Set([
-  "$raw_user_agent",
-]);
+export const hashedProperties: ReadonlySet<string> = new Set(["$raw_user_agent"]);
 
 /** The properties written from the page, never from what the SDK read. */
 export const recomputedProperties: ReadonlySet<string> = new Set([
@@ -150,18 +148,13 @@ export const campaignOf = (search: string): Record<string, string> => {
     campaignKeys.flatMap((key) => {
       const value = query.get(key)?.trim().toLowerCase();
 
-      return value !== undefined && campaignValue.test(value)
-        ? [[key, value]]
-        : [];
-    })
+      return value !== undefined && campaignValue.test(value) ? [[key, value]] : [];
+    }),
   );
 };
 
 /** The host name the visitor came from, when it is another site's. */
-export const referringDomainOf = (
-  referrer: string,
-  host: string
-): string | undefined => {
+export const referringDomainOf = (referrer: string, host: string): string | undefined => {
   const url = URL.parse(referrer);
 
   if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
@@ -180,7 +173,7 @@ export const referringDomainOf = (
 export const sanitized = (
   event: SiteEvent,
   page: PageFacts,
-  common: CommonProperties
+  common: CommonProperties,
 ): SiteEvent | null => {
   if (!siteEvents.has(event.event)) {
     return null;
@@ -190,17 +183,14 @@ export const sanitized = (
 
   const kept = Object.fromEntries(
     Object.entries(event.properties).filter(
-      ([key]) =>
-        keptProperties.has(key) || (counted && hashedProperties.has(key))
-    )
+      ([key]) => keptProperties.has(key) || (counted && hashedProperties.has(key)),
+    ),
   );
 
   const referringDomain = referringDomainOf(page.referrer, page.host);
 
   const referring =
-    referringDomain === undefined
-      ? []
-      : [["$referring_domain", referringDomain] as const];
+    referringDomain === undefined ? [] : [["$referring_domain", referringDomain] as const];
 
   const result: SiteEvent = {
     event: event.event,

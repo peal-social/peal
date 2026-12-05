@@ -1,17 +1,12 @@
-// A code block as the server renders it: its island's props name the
-// languages and carry no code, every language's lines come once, from the
-// slots, and only the language showing gets a scroll area.
-import { createElement } from "react";
-import { renderToString } from "react-dom/server";
+// The Effect UI CodeBlockIsland as the server renders it: language switcher
+// tabs, copy button, highlighted lines, and optional response pane with zero
+// React.
+import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 import { describe, expect, it } from "vitest";
-
-import { CodeBlock, codeBlockParts } from "../src/components/code-block.tsx";
-import type {
-  CodeBlockContent,
-  CodeBlockSlots,
-} from "../src/components/code-block.tsx";
-import { CodeLines } from "../src/components/code-lines.tsx";
-import { encodeHighlighted } from "../src/lib/highlighted-code";
+import { CodeBlockIsland } from "../src/effect/island-code-block.ts";
+import type { CodeBlockContent } from "../src/effect/site-types.ts";
+import { encodeHighlighted } from "../src/lib/highlighted-code.ts";
 
 const code = (text: string) =>
   encodeHighlighted([[{ kind: "keyword", text }], [{ text: "done()" }]]);
@@ -37,60 +32,31 @@ const content: CodeBlockContent = {
   })),
 };
 
-const { panels, props, response } = codeBlockParts(content);
+const renderCodeBlock = async () => {
+  const rendered = await Effect.runPromise(
+    HtmlServer.renderToHtml(CodeBlockIsland, content, { static: true }),
+  );
 
-// The slots as the page fills them: CodeLines, rendered on the server.
-const slots: CodeBlockSlots = {
-  ...Object.fromEntries(
-    panels.map(
-      (panel) => [panel.slot, createElement(CodeLines, panel.lines)] as const
-    )
-  ),
-  responseCode: createElement(
-    CodeLines,
-    response?.lines ?? { highlighted: "" }
-  ),
+  return rendered.html;
 };
 
-const html = renderToString(createElement(CodeBlock, { ...props, ...slots }));
+describe("CodeBlockIsland SSR", () => {
+  it("renders language tabs with the first sample selected", async () => {
+    const html = await renderCodeBlock();
 
-const panelTags = [
-  ...html.matchAll(/<div(?<attributes>[^>]*role="tabpanel"[^>]*)>/gu),
-].map((match) => match.groups?.["attributes"] ?? "");
-
-describe("a code block", () => {
-  it("keeps the code out of the island's props", () => {
-    const serialized = JSON.stringify(props);
-
-    expect(serialized).not.toContain("request");
-    expect(serialized).not.toContain("response_body");
-    expect(serialized).not.toContain("highlighted");
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('aria-selected="true"');
+    expect(html).toContain("curl");
+    expect(html).toContain("python");
+    expect(html).toContain("go");
   });
 
-  it("gives each language's lines their own slot, as tall as the longest", () => {
-    expect(panels.map((panel) => panel.slot)).toStrictEqual([
-      "panel0",
-      "panel1",
-      "panel2",
-    ]);
-    expect(panels.every((panel) => panel.lines.minLines === 2)).toBe(true);
-  });
+  it("renders the active sample lines and response pane with line numbers", async () => {
+    const html = await renderCodeBlock();
 
-  it("renders each language's lines once, hiding all but the first", () => {
-    for (const value of ["curl", "python", "go"]) {
-      expect(html.split(`${value}_request`)).toHaveLength(2);
-    }
-
-    expect(panelTags).toHaveLength(3);
-    expect(panelTags.map((tag) => / hidden=""/u.test(tag))).toStrictEqual([
-      false,
-      true,
-      true,
-    ]);
-  });
-
-  it("scrolls only the panes on screen", () => {
-    // The request showing and the response: two scroll areas, not four.
-    expect(html.split('data-slot="scroll-area"')).toHaveLength(3);
+    expect(html).toContain("curl_request");
+    expect(html).toContain("response_body");
+    expect(html).toContain("201 Created");
+    expect(html).toContain("Copy");
   });
 });

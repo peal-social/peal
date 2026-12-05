@@ -1,10 +1,4 @@
-import {
-  cell,
-  layouts,
-  litCellsOf,
-  loopedMomentAt,
-  shadeOf,
-} from "../../src/lib/pixel-glow";
+import { cell, layouts, litCellsOf, loopedMomentAt, shadeOf } from "../../src/lib/pixel-glow";
 import type { PixelGlowLayout } from "../../src/lib/pixel-glow";
 import { toneIndex } from "./colours";
 import type { Picture } from "./picture";
@@ -33,7 +27,7 @@ export const frameDelay = 13;
 // The piece, `seconds` into its motion.
 const frameAt = (
   { columns: [from, to], field: [width, height], layout }: Piece,
-  seconds: number
+  seconds: number,
 ): Picture => {
   const glows = layouts[layout];
   const moment = loopedMomentAt(seconds, period, beats);
@@ -64,9 +58,8 @@ export const stillOf = (piece: Piece): Picture => frameAt(piece, 0);
 
 /** Every frame of the piece's motion, which ends on the first again. */
 export const framesOf = (piece: Piece): readonly Picture[] => [
-  ...Array.from(
-    { length: Math.round((period * 100) / frameDelay) },
-    (_, index) => frameAt(piece, (index * frameDelay) / 100)
+  ...Array.from({ length: Math.round((period * 100) / frameDelay) }, (_, index) =>
+    frameAt(piece, (index * frameDelay) / 100),
   ),
   stillOf(piece),
 ];

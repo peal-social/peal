@@ -1,22 +1,27 @@
 ---
 import type { GetStaticPaths } from "astro";
-import { ProductPair } from "peal-ui/components/app-mock";
-import { buttonVariants } from "peal-ui/components/button";
-import { ConnectMenu } from "peal-ui/components/connect-menu";
-import { CtaBand } from "peal-ui/components/cta-band";
-import { FaqSection } from "peal-ui/components/faq-section";
-import { FeatureGrid } from "peal-ui/components/feature-cell";
-import { HeroStage } from "peal-ui/components/hero-stage";
-import { PixelGlow } from "peal-ui/components/pixel-glow";
-import { ProductBento } from "peal-ui/components/product-bento";
-import { ProductIntro } from "peal-ui/components/product-intro";
-import { ProductRows } from "peal-ui/components/product-rows";
-import { SectionOpener } from "peal-ui/components/section-opener";
+import { renderEffectIsland, renderEffectView } from "peal-ui/effect/astro";
+import { ConnectMenuIsland } from "peal-ui/effect/island-connect-menu";
+import { FaqSectionIsland } from "peal-ui/effect/island-faq";
+import { HeroStageIsland } from "peal-ui/effect/island-hero-stage";
+import { buttonClasses } from "peal-ui/effect/primitives";
+import {
+  uiPixelGlowCss,
+  uiProductBento,
+  uiProductIntro,
+  uiProductPair,
+  uiProductRowMeta,
+  uiProductStaticRow,
+  uiSiteCtaBand,
+  uiSiteFeatureGrid,
+  uiSiteSectionOpener,
+} from "peal-ui/effect/site-static";
 import { formatStars } from "peal-ui/lib/site/stars";
 
 import { skillDocument, skillsRoot } from "../../agent-skills.ts";
 import { homeCode } from "../../code/home-code.ts";
 import CodeBlock from "../../components/code-block.astro";
+import EffectIsland from "../../components/effect-island.astro";
 import { appLink, docsLink } from "../../config.ts";
 import { faqGroups, faqJsonLdText } from "../../faq.ts";
 import { latestPulls, repositoryStars } from "../../github.ts";
@@ -50,7 +55,6 @@ const t = catalogue.home;
 
 const stars = await repositoryStars();
 
-// Highlighted here, at build time: the page ships runs of text, no highlighter.
 const code = await homeCode();
 
 const settings: HomeSettings = {
@@ -60,7 +64,6 @@ const settings: HomeSettings = {
   stars: stars === undefined ? undefined : formatStars(stars, locale),
 };
 
-// Every section below the hero carries its number, as `[ 01 / 06 ] · Products`.
 const sections = [
   t.sections.platforms,
   t.sections.studio,
@@ -77,10 +80,8 @@ const counter = (index: number) =>
 
 const faq = faqGroups(locale);
 
-// The hero's second button is the Connect menu, not the docs.
 const hero = ctaLinks({ primary: t.hero.primary }, settings);
 
-// The prompt points at the skill this site serves, by its full address.
 const skill =
   Astro.site === undefined
     ? undefined
@@ -93,6 +94,151 @@ const cta = ctaLinks(t.cta, settings);
 const pair = productPair(t);
 
 const bento = studioBento(locale, t, settings);
+
+const rows = apiRows(t, settings);
+
+const codeBlocksBySlot = apiCode(t, code);
+
+const [
+  heroGlowHtml,
+  connectIsland,
+  heroStageIsland,
+  productsOpenerHtml,
+  productPairHtml,
+  studioIntroHtml,
+  studioBentoHtml,
+  apiIntroHtml,
+  openOpenerHtml,
+  openGridHtml,
+  hardPartsOpenerHtml,
+  hardPartsGridHtml,
+  faqIsland,
+  ctaBandHtml,
+  rowViews,
+] = await Promise.all([
+  renderEffectView((h) => uiPixelGlowCss(h, "band")),
+  connect === undefined
+    ? Promise.resolve(undefined)
+    : renderEffectIsland(
+        "connect-menu",
+        ConnectMenuIsland,
+        { ...connect, place: "hero" },
+        "load"
+      ),
+  renderEffectIsland(
+    "hero-stage",
+    HeroStageIsland,
+    {
+      className: "border",
+      code: heroCode(t, code),
+      label: t.hero.stage,
+      tabs: heroTabs(locale, catalogue, settings),
+    },
+    "load"
+  ),
+  renderEffectView((h) =>
+    uiSiteSectionOpener(h, {
+      counter: counter(0),
+      eyebrow: { icon: "layers", label: t.platforms.eyebrow },
+      headingId: "products-title",
+      title: t.platforms.title,
+    })
+  ),
+  renderEffectView((h) =>
+    uiProductPair(h, { mocks: pair.mocks, products: pair.products })
+  ),
+  renderEffectView((h) =>
+    uiProductIntro(h, {
+      action: sectionAction(settings, "guides", t.studio.action),
+      counter: counter(1),
+      eyebrow: { icon: "pen", label: t.studio.eyebrow },
+      headingId: "studio-title",
+      lead: t.studio.lead,
+      title: t.studio.title,
+    })
+  ),
+  renderEffectView((h) =>
+    uiProductBento(h, { cards: bento.cards, tiles: bento.tiles })
+  ),
+  renderEffectView((h) =>
+    uiProductIntro(h, {
+      action: sectionAction(settings, "developers", t.api.action),
+      counter: counter(2),
+      eyebrow: { icon: "braces", label: t.api.eyebrow },
+      headingId: "api-title",
+      lead: t.api.lead,
+      title: t.api.title,
+    })
+  ),
+  renderEffectView((h) =>
+    uiSiteSectionOpener(h, {
+      counter: counter(3),
+      eyebrow: { icon: "pull-request", label: t.open.eyebrow },
+      headingId: "open-title",
+      lead: t.open.lead,
+      title: t.open.title,
+    })
+  ),
+  renderEffectView((h) =>
+    uiSiteFeatureGrid(h, { cells: openCells(locale, t, settings) })
+  ),
+  renderEffectView((h) =>
+    uiSiteSectionOpener(h, {
+      counter: counter(4),
+      eyebrow: { icon: "shield", label: t.hardParts.eyebrow },
+      headingId: "hard-parts-title",
+      lead: t.hardParts.lead,
+      title: t.hardParts.title,
+    })
+  ),
+  renderEffectView((h) =>
+    uiSiteFeatureGrid(h, { cells: hardPartCells(locale, t) })
+  ),
+  renderEffectIsland(
+    "faq-section",
+    FaqSectionIsland,
+    {
+      className: "pt-0 pb-24",
+      counter: counter(5),
+      groups: faq,
+      label: t.faq.label,
+      title: t.faq.title,
+    },
+    "visible"
+  ),
+  renderEffectView((h) =>
+    uiSiteCtaBand(h, {
+      line: t.cta.line,
+      primary: cta.primary,
+      secondary: cta.secondary,
+      title: t.cta.title,
+    })
+  ),
+  Promise.all(
+    rows.map(async (row) => {
+      if (row.demo.kind === "code") {
+        const metaHtml = await renderEffectView((h) =>
+          uiProductRowMeta(h, row)
+        );
+
+        return {
+          block: codeBlocksBySlot[row.demo.slot],
+          kind: "code" as const,
+          metaHtml,
+          title: row.title,
+        };
+      }
+
+      const { demo } = row;
+
+      const html = await renderEffectView((h) =>
+        uiProductStaticRow(h, { ...row, demo })
+      );
+
+      return { html, kind: "static" as const, title: row.title };
+    })
+  ),
+]);
 ---
 
 <Base
@@ -111,12 +257,10 @@ const bento = studioBento(locale, t, settings);
       aria-labelledby="hero-title"
       class="flex flex-col gap-12 pb-24"
     >
-      <!-- The words on the centre line, in a band like the closing one: its
-      glow around them, a rule under it. -->
       <div
-        class="relative isolate overflow-hidden border-b px-4 pt-20 pb-20 sm:px-6 sm:pt-24 sm:pb-24 lg:px-10"
+        class="border-border relative isolate overflow-hidden border-b px-4 pt-20 pb-20 sm:px-6 sm:pt-24 sm:pb-24 lg:px-10"
       >
-        <PixelGlow client:load layout="band" />
+        <Fragment set:html={heroGlowHtml} />
         <div class="mx-auto flex max-w-4xl flex-col items-center text-center">
           <h1
             id="hero-title"
@@ -146,119 +290,70 @@ const bento = studioBento(locale, t, settings);
                   href={hero.primary.href}
                   data-measure-cta="get_started"
                   data-measure-place="hero"
-                  class={buttonVariants({ className: "border-shimmer" })}
+                  class={buttonClasses("default", "default", "border-shimmer")}
                 >
                   {hero.primary.label}
                 </a>
               )
             }
             {
-              connect === undefined ? null : (
-                <ConnectMenu client:load place="hero" {...connect} />
+              connectIsland === undefined ? null : (
+                <EffectIsland rendered={connectIsland} />
               )
             }
           </div>
         </div>
       </div>
       <div class="px-4 sm:px-6 lg:px-10">
-        <HeroStage
-          client:load
-          className="border"
-          label={t.hero.stage}
-          tabs={heroTabs(locale, catalogue, settings)}
-        >
-          <CodeBlock
-            slot="code"
-            block={heroCode(t, code)}
-            class="rounded-none border-0"
-          />
-        </HeroStage>
+        <EffectIsland rendered={heroStageIsland} />
       </div>
     </section>
   </div>
 
   <section id="products" aria-labelledby="products-title" class="scroll-mt-8">
-    <SectionOpener
-      client:visible
-      counter={counter(0)}
-      eyebrow={{ icon: "layers", label: t.platforms.eyebrow }}
-      headingId="products-title"
-      title={t.platforms.title}
-    />
-    <ProductPair mocks={pair.mocks} products={pair.products} />
+    <Fragment set:html={productsOpenerHtml} />
+    <Fragment set:html={productPairHtml} />
   </section>
 
   <section id="studio" aria-labelledby="studio-title" class="scroll-mt-8">
-    <ProductIntro
-      client:visible
-      action={sectionAction(settings, "guides", t.studio.action)}
-      counter={counter(1)}
-      eyebrow={{ icon: "pen", label: t.studio.eyebrow }}
-      headingId="studio-title"
-      lead={t.studio.lead}
-      title={t.studio.title}
-    />
-    <ProductBento client:visible cards={bento.cards} tiles={bento.tiles} />
+    <Fragment set:html={studioIntroHtml} />
+    <Fragment set:html={studioBentoHtml} />
   </section>
 
   <section id="api" aria-labelledby="api-title" class="scroll-mt-8">
-    <ProductIntro
-      client:visible
-      action={sectionAction(settings, "developers", t.api.action)}
-      counter={counter(2)}
-      eyebrow={{ icon: "braces", label: t.api.eyebrow }}
-      headingId="api-title"
-      lead={t.api.lead}
-      title={t.api.title}
-    />
-    <!-- Static: only the code blocks in it hydrate, each on view. -->
-    <ProductRows rows={apiRows(t, settings)}>
+    <Fragment set:html={apiIntroHtml} />
+    <div class="border-border mx-auto max-w-6xl border-t">
       {
-        Object.entries(apiCode(t, code)).map(([slot, block]) => (
-          <CodeBlock slot={slot} block={block} />
-        ))
+        rowViews.map((row) =>
+          row.kind === "static" ? (
+            <Fragment set:html={row.html} />
+          ) : (
+            <section
+              aria-label={row.title}
+              class="border-border grid border-b md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+            >
+              <Fragment set:html={row.metaHtml} />
+              <div class="min-w-0 p-3 sm:p-6">
+                {row.block !== undefined && <CodeBlock block={row.block} />}
+              </div>
+            </section>
+          )
+        )
       }
-    </ProductRows>
+    </div>
   </section>
 
   <section id="open" aria-labelledby="open-title" class="scroll-mt-8">
-    <SectionOpener
-      client:visible
-      counter={counter(3)}
-      eyebrow={{ icon: "pull-request", label: t.open.eyebrow }}
-      headingId="open-title"
-      lead={t.open.lead}
-      title={t.open.title}
-    />
-    <FeatureGrid cells={openCells(locale, t, settings)} />
+    <Fragment set:html={openOpenerHtml} />
+    <Fragment set:html={openGridHtml} />
   </section>
 
   <section id="hard-parts" aria-labelledby="hard-parts-title" class="scroll-mt-8">
-    <SectionOpener
-      client:visible
-      counter={counter(4)}
-      eyebrow={{ icon: "shield", label: t.hardParts.eyebrow }}
-      headingId="hard-parts-title"
-      lead={t.hardParts.lead}
-      title={t.hardParts.title}
-    />
-    <FeatureGrid cells={hardPartCells(locale, t)} />
+    <Fragment set:html={hardPartsOpenerHtml} />
+    <Fragment set:html={hardPartsGridHtml} />
   </section>
 
-  <FaqSection
-    client:visible
-    className="pt-0 pb-24"
-    counter={counter(5)}
-    groups={faq}
-    label={t.faq.label}
-    title={t.faq.title}
-  />
+  <EffectIsland rendered={faqIsland} />
 
-  <CtaBand
-    client:visible
-    line={t.cta.line}
-    primary={cta.primary}
-    secondary={cta.secondary}
-    title={t.cta.title}
-  />
+  <Fragment set:html={ctaBandHtml} />
 </Base>

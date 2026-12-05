@@ -1,5 +1,4 @@
 import type { Html } from "effect/ui/html";
-
 import { cx } from "./cx";
 
 export interface ChartSeriesPoint {
@@ -32,7 +31,7 @@ export const uiBarChart = <Msg>(
     readonly colorIndex?: number;
     readonly secondaryColorIndex?: number;
     readonly className?: string;
-  }
+  },
 ) => {
   const height = options.height ?? 200;
   const width = 560;
@@ -40,17 +39,14 @@ export const uiBarChart = <Msg>(
   const padBottom = 26;
   const innerHeight = Math.max(40, height - padTop - padBottom);
 
-  const maxVal = Math.max(
-    1,
-    ...data.map((d) => Math.max(d.value, d.secondary ?? 0))
-  );
+  const maxVal = Math.max(1, ...data.map((d) => Math.max(d.value, d.secondary ?? 0)));
 
   const slotWidth = data.length > 0 ? width / data.length : width;
   const hasSecondary = data.some((d) => d.secondary !== undefined);
 
   const barWidth = Math.max(
     4,
-    Math.min(hasSecondary ? 14 : 26, slotWidth * (hasSecondary ? 0.34 : 0.58))
+    Math.min(hasSecondary ? 14 : 26, slotWidth * (hasSecondary ? 0.34 : 0.58)),
   );
 
   const primaryFill = chartColorAt(options.colorIndex ?? 0);
@@ -93,9 +89,7 @@ export const uiBarChart = <Msg>(
         const primaryY = padTop + innerHeight - primaryH;
         const centerX = i * slotWidth + slotWidth / 2;
 
-        const primaryX = hasSecondary
-          ? centerX - barWidth - 1.5
-          : centerX - barWidth / 2;
+        const primaryX = hasSecondary ? centerX - barWidth - 1.5 : centerX - barWidth / 2;
 
         const secondaryVal = datum.secondary ?? 0;
         const secondaryH = (secondaryVal / maxVal) * innerHeight;
@@ -135,9 +129,9 @@ export const uiBarChart = <Msg>(
                 x: String(centerX),
                 y: String(height - 6),
               })
-              .children(datum.label)
+              .children(datum.label),
         );
-      })
+      }),
     );
 };
 
@@ -152,7 +146,7 @@ export const uiLineChart = <Msg>(
     readonly height?: number;
     readonly colorIndex?: number;
     readonly className?: string;
-  }
+  },
 ) => {
   const height = options.height ?? 180;
   const width = 560;
@@ -166,9 +160,7 @@ export const uiLineChart = <Msg>(
 
   const points = data.map((d, i) => {
     const x =
-      data.length <= 1
-        ? padX + innerWidth / 2
-        : padX + (i / (data.length - 1)) * innerWidth;
+      data.length <= 1 ? padX + innerWidth / 2 : padX + (i / (data.length - 1)) * innerWidth;
 
     const y = padTop + innerHeight - (d.value / maxVal) * innerHeight;
 
@@ -228,8 +220,8 @@ export const uiLineChart = <Msg>(
                 x: p.x.toFixed(1),
                 y: String(height - 6),
               })
-              .children(p.label)
+              .children(p.label),
         );
-      })
+      }),
     );
 };

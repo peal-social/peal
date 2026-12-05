@@ -15,7 +15,6 @@ import { icon } from "peal-ui/effect/icon";
 import { uiTabs } from "peal-ui/effect/overlays";
 import {
   labelClasses,
-  textareaClasses,
   uiAlert,
   uiBadge,
   uiButton,
@@ -23,6 +22,7 @@ import {
   uiEmptyState,
   uiListFrame,
   uiSkeleton,
+  uiTextarea,
 } from "peal-ui/effect/primitives";
 import { InboxUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { channelTitle } from "#channels/channel-name.ts";
@@ -362,14 +362,12 @@ const CommentItem = Html.component({
               .attr("for", `reply-${h.props.commentId}`)
               .class(labelClasses)
               .children(tr.t("Inbox.box.label", { author: h.props.authorName })),
-            h.textarea
-              .attrs({
-                id: `reply-${h.props.commentId}`,
-                rows: "3",
-              })
-              .class(textareaClasses)
-              .value(model.replyText)
-              .on("input", ({ value }) => CommentItemMsg.ChangedReplyText({ value })),
+            uiTextarea(h, {
+              id: `reply-${h.props.commentId}`,
+              onUpdate: (value) => CommentItemMsg.ChangedReplyText({ value }),
+              rows: 3,
+              value: model.replyText,
+            }),
             h.div.class("flex items-center justify-between gap-2").children(
               h.span.class("text-xs text-muted-foreground").children(tr.t("Inbox.box.public")),
               uiButton(h, {
@@ -749,14 +747,12 @@ const InboxConversationDetail = Html.component({
             .attr("for", `dm-reply-${h.props.conversationId}`)
             .class(labelClasses)
             .children(tr.t("InboxMessages.box.label")),
-          h.textarea
-            .attrs({
-              id: `dm-reply-${h.props.conversationId}`,
-              rows: "3",
-            })
-            .class(textareaClasses)
-            .value(model.text)
-            .on("input", ({ value }) => ConversationDetailMsg.ChangedText({ value })),
+          uiTextarea(h, {
+            id: `dm-reply-${h.props.conversationId}`,
+            onUpdate: (value) => ConversationDetailMsg.ChangedText({ value }),
+            rows: 3,
+            value: model.text,
+          }),
           h.div.class("flex items-center justify-between gap-2").children(
             h.span
               .class("text-xs text-muted-foreground")

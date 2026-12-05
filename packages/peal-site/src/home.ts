@@ -3,19 +3,22 @@ import {
   measureText,
   platformRules,
 } from "peal-domain-publishing/Rules/PostText";
-import type { AppMockProps, ProductSummary } from "peal-ui/components/app-mock";
-import type { CodeBlockContent } from "peal-ui/components/code-block";
-import type { ConnectMenuProps } from "peal-ui/components/connect-menu";
-import type { CtaLink } from "peal-ui/components/cta-band";
-import type { FeatureCellContent } from "peal-ui/components/feature-cell";
-import type { StageChip, StageTab } from "peal-ui/components/hero-stage";
 import type {
+  AppMockProps,
   BentoCard,
   BentoPreview,
   BentoTile,
-} from "peal-ui/components/product-bento";
-import type { ProductRow } from "peal-ui/components/product-rows";
-import type { SiteIcon, SiteMark } from "peal-ui/components/site-icons";
+  CodeBlockContent,
+  ConnectMenuProps,
+  CtaLink,
+  FeatureCellContent,
+  ProductRow,
+  ProductSummary,
+  SiteIcon,
+  SiteMark,
+  StageChip,
+  StageTab,
+} from "peal-ui/effect/site-types";
 import { grokBot, muse, openaiBlossom } from "peal-ui/lib/brand-marks";
 import type { OneColourMark } from "peal-ui/lib/brand-marks";
 import { repository } from "peal-ui/lib/site/navigation";

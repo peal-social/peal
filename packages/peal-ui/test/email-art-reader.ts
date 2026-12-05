@@ -2,21 +2,16 @@
 // bytes say, apart from the code that wrote them.
 import { inflateSync } from "node:zlib";
 
-const uint16 = (bytes: Uint8Array, at: number) =>
-  (bytes[at] ?? 0) + (bytes[at + 1] ?? 0) * 256;
+const uint16 = (bytes: Uint8Array, at: number) => (bytes[at] ?? 0) + (bytes[at + 1] ?? 0) * 256;
 
 const latin1 = new TextDecoder("latin1");
 
 /** A colour as `#rrggbb`, of the three bytes at `at`. */
 const hexAt = (bytes: Uint8Array, at: number) =>
-  `#${[...bytes.subarray(at, at + 3)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("")}`;
+  `#${[...bytes.subarray(at, at + 3)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 
 const coloursOf = (bytes: Uint8Array) =>
-  Array.from({ length: bytes.length / 3 }, (_, index) =>
-    hexAt(bytes, index * 3)
-  );
+  Array.from({ length: bytes.length / 3 }, (_, index) => hexAt(bytes, index * 3));
 
 /** A PNG's chunks, the data of those of one type joined. */
 const pngChunks = (file: Uint8Array): ReadonlyMap<string, Uint8Array> => {
@@ -29,7 +24,7 @@ const pngChunks = (file: Uint8Array): ReadonlyMap<string, Uint8Array> => {
 
     chunks.set(
       latin1.decode(file.subarray(at + 4, at + 8)),
-      file.subarray(at + 8, at + 8 + length)
+      file.subarray(at + 8, at + 8 + length),
     );
     at += length + 12;
   }
@@ -52,10 +47,7 @@ const rowsOf = (file: Uint8Array, stride: number) => {
 export const readPalettePng = (file: Uint8Array, width: number) => ({
   clear: [...(pngChunks(file).get("tRNS") ?? noBytes)],
   colours: coloursOf(pngChunks(file).get("PLTE") ?? noBytes),
-  pixels: rowsOf(file, width / 2).flatMap((byte) => [
-    Math.floor(byte / 16),
-    byte % 16,
-  ]),
+  pixels: rowsOf(file, width / 2).flatMap((byte) => [Math.floor(byte / 16), byte % 16]),
 });
 
 /** An RGBA PNG's pixels, as `#rrggbb` and the alpha byte. */
@@ -72,9 +64,7 @@ export const readRgbaPng = (file: Uint8Array, width: number) => {
 const expanded = (data: readonly number[], indexBits: number): number[] => {
   const clear = 2 ** indexBits;
 
-  const roots = Array.from({ length: clear + 2 }, (_, index) =>
-    index < clear ? [index] : []
-  );
+  const roots = Array.from({ length: clear + 2 }, (_, index) => (index < clear ? [index] : []));
 
   const pixels: number[] = [];
   let table = [...roots];
@@ -108,10 +98,7 @@ const expanded = (data: readonly number[], indexBits: number): number[] => {
 
         if (previous.length > 0 && table.length < 4096) {
           table.push([...previous, entry[0] ?? 0]);
-          codeBits = Math.min(
-            12,
-            Math.max(codeBits, table.length.toString(2).length)
-          );
+          codeBits = Math.min(12, Math.max(codeBits, table.length.toString(2).length));
         }
 
         previous = entry;

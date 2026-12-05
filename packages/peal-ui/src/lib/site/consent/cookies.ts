@@ -3,15 +3,109 @@ import { answerCookieName, consentDays } from "./answer";
 // The cookies the consent notice and measurement write, apart from
 // answer.ts so the script layouts load up front reads without writing.
 
-/** A cookie's attributes, as `js-cookie` writes them. */
+/** A cookie's attributes for native `document.cookie` writes. */
 export interface CookieAttributes {
-  readonly domain: string | undefined;
+  readonly domain?: string | undefined;
   /** Days from now; negative expires it at once. */
-  readonly expires: number;
-  readonly path: "/";
-  readonly sameSite: "lax";
-  readonly secure: boolean;
+  readonly expires?: number;
+  readonly path?: string;
+  readonly sameSite?: "lax" | "strict" | "none";
+  readonly secure?: boolean;
 }
+
+const msPerDay = 86_400_000;
+
+const decodePart = (part: string): string =>
+  part.replaceAll(/(%[\da-f]{2})+/giu, decodeURIComponent);
+
+const encodeName = (name: string): string =>
+  encodeURIComponent(name)
+    .replaceAll(/%(2[346B]|5E|60|7C)/gu, decodeURIComponent)
+    .replaceAll(/[()]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+
+const encodeValue = (value: string): string =>
+  encodeURIComponent(value).replaceAll(
+    /%(2[346BF]|3[AC-F]|40|5[BDE]|60|7[BCD])/gu,
+    decodeURIComponent,
+  );
+
+/** Read every decodable cookie from `document.cookie`, keyed by decoded name. */
+export const readAllCookies = (): Readonly<Record<string, string>> => {
+  const raw = document.cookie;
+
+  if (raw === "") {
+    return {};
+  }
+
+  const jar: Record<string, string> = {};
+
+  for (const entry of raw.split("; ")) {
+    const splitAt = entry.indexOf("=");
+
+    if (splitAt <= 0) {
+      continue;
+    }
+
+    const rawName = entry.slice(0, splitAt);
+    let rawValue = entry.slice(splitAt + 1);
+
+    if (rawValue.startsWith('"') && rawValue.endsWith('"')) {
+      rawValue = rawValue.slice(1, -1);
+    }
+
+    try {
+      const name = decodePart(rawName);
+      const value = decodePart(rawValue);
+
+      if (!(name in jar)) {
+        jar[name] = value;
+      }
+    } catch {
+      // Skip cookies whose percent-encoding cannot be decoded.
+    }
+  }
+
+  return jar;
+};
+
+/** Read a single decodable cookie by name. */
+export const readCookie = (name: string): string | undefined => readAllCookies()[name];
+
+/** Write a cookie to `document.cookie` with optional attributes. */
+export const writeCookie = (
+  name: string,
+  value: string,
+  attributes: CookieAttributes = {},
+): void => {
+  const parts = [`${encodeName(name)}=${encodeValue(value)}`];
+
+  if (attributes.expires !== undefined) {
+    parts.push(`expires=${new Date(Date.now() + attributes.expires * msPerDay).toUTCString()}`);
+  }
+
+  if (attributes.path !== undefined) {
+    parts.push(`path=${attributes.path}`);
+  }
+
+  if (attributes.domain !== undefined) {
+    parts.push(`domain=${attributes.domain}`);
+  }
+
+  if (attributes.sameSite !== undefined) {
+    parts.push(`sameSite=${attributes.sameSite}`);
+  }
+
+  if (attributes.secure === true) {
+    parts.push("secure");
+  }
+
+  document.cookie = parts.join("; ");
+};
+
+/** Expire a cookie immediately on the given path/domain attributes. */
+export const removeCookie = (name: string, attributes: CookieAttributes = {}): void => {
+  writeCookie(name, "", { ...attributes, expires: -1 });
+};
 
 /** A cookie to write: its name, value and attributes. */
 export interface CookieWrite {
@@ -28,7 +122,7 @@ export const answerCookie = (
   answer: "allowed" | "refused",
   today: number,
   domain: string | undefined,
-  secure = true
+  secure = true,
 ): CookieWrite => ({
   attributes: {
     domain,
@@ -45,7 +139,7 @@ export const answerCookie = (
 export const forgottenCookie = (
   name: string,
   domain: string | undefined,
-  secure = true
+  secure = true,
 ): CookieWrite => ({
   attributes: { domain, expires: -1, path: "/", sameSite: "lax", secure },
   name,
@@ -79,17 +173,12 @@ const ipAddress = /^(?:\d{1,3}\.){3}\d{1,3}$|^\[?[\da-f:]+\]?$/iu;
  * but the top level, so a cookie is forgotten wherever the SDK set it,
  * whichever parent it picked.
  */
-export const cookieDomainsOf = (
-  hostname: string
-): readonly (string | undefined)[] => {
+export const cookieDomainsOf = (hostname: string): readonly (string | undefined)[] => {
   if (ipAddress.test(hostname) || !hostname.includes(".")) {
     return [undefined];
   }
 
   const labels = hostname.split(".");
 
-  return [
-    undefined,
-    ...labels.slice(0, -1).map((_, index) => labels.slice(index).join(".")),
-  ];
+  return [undefined, ...labels.slice(0, -1).map((_, index) => labels.slice(index).join("."))];
 };

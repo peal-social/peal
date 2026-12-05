@@ -2,12 +2,7 @@
 // results say whether Peal is up, and anything else says nothing.
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vitest";
-
-import {
-  StatusChecksSchema,
-  statusApiOf,
-  statusOf,
-} from "../src/lib/site/status.ts";
+import { StatusChecksSchema, statusApiOf, statusOf } from "../src/lib/site/status.ts";
 
 const check = (...results: boolean[]) => ({
   group: "Peal production",
@@ -38,9 +33,9 @@ describe("the footer's status", () => {
   });
 
   it("reads the API's own answer", () => {
-    expect(
-      Option.map(decode([check(true), check(false)]), statusOf)
-    ).toStrictEqual(Option.some("degraded"));
+    expect(Option.map(decode([check(true), check(false)]), statusOf)).toStrictEqual(
+      Option.some("degraded"),
+    );
   });
 
   it.each([
@@ -53,7 +48,7 @@ describe("the footer's status", () => {
 
   it("asks the status page's API for each check's last result", () => {
     expect(statusApiOf("https://status.example.com/")).toBe(
-      "https://status.example.com/api/v1/endpoints/statuses?page=1&pageSize=1"
+      "https://status.example.com/api/v1/endpoints/statuses?page=1&pageSize=1",
     );
   });
 });

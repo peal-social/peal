@@ -16,15 +16,15 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import { icon } from "peal-ui/effect/icon";
 import {
-  inputClasses,
   labelClasses,
-  selectClasses,
   uiAlert,
   uiBadge,
   uiButton,
   uiCard,
   uiEmptyState,
+  uiInput,
   uiListFrame,
+  uiNativeSelect,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import {
@@ -356,19 +356,23 @@ export const StaffAuditPage = Html.component({
         h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
           h.div.class("flex flex-col gap-1").children(
             h.label.attr("for", "staff-audit-actor").class(labelClasses).children("Staff user ID"),
-            h.input
-              .attrs({ id: "staff-audit-actor", placeholder: "usr_...", type: "text" })
-              .class(inputClasses)
-              .value(model.staffId)
-              .on("input", ({ value }) => StaffAuditMsg.ChangedStaffId({ value })),
+            uiInput(h, {
+              id: "staff-audit-actor",
+              onUpdate: (value) => StaffAuditMsg.ChangedStaffId({ value }),
+              placeholder: "usr_...",
+              type: "text",
+              value: model.staffId,
+            }),
           ),
           h.div.class("flex flex-col gap-1").children(
             h.label.attr("for", "staff-audit-target").class(labelClasses).children("Target ID"),
-            h.input
-              .attrs({ id: "staff-audit-target", placeholder: "ws_... / code", type: "text" })
-              .class(inputClasses)
-              .value(model.targetId)
-              .on("input", ({ value }) => StaffAuditMsg.ChangedTargetId({ value })),
+            uiInput(h, {
+              id: "staff-audit-target",
+              onUpdate: (value) => StaffAuditMsg.ChangedTargetId({ value }),
+              placeholder: "ws_... / code",
+              type: "text",
+              value: model.targetId,
+            }),
           ),
         ),
       ),
@@ -666,37 +670,41 @@ export const StaffLegalPage = Html.component({
               h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-3").children(
                 h.div.class("flex flex-col gap-1").children(
                   h.label.attr("for", "legal-authority").class(labelClasses).children("Authority"),
-                  h.input
-                    .attrs({ id: "legal-authority", required: "", type: "text" })
-                    .class(inputClasses)
-                    .value(model.authority)
-                    .on("input", ({ value }) => StaffLegalMsg.ChangedAuthority({ value })),
+                  uiInput(h, {
+                    id: "legal-authority",
+                    onUpdate: (value) => StaffLegalMsg.ChangedAuthority({ value }),
+                    required: true,
+                    type: "text",
+                    value: model.authority,
+                  }),
                 ),
                 h.div.class("flex flex-col gap-1").children(
                   h.label.attr("for", "legal-reference").class(labelClasses).children("Reference"),
-                  h.input
-                    .attrs({ id: "legal-reference", required: "", type: "text" })
-                    .class(inputClasses)
-                    .value(model.reference)
-                    .on("input", ({ value }) => StaffLegalMsg.ChangedReference({ value })),
+                  uiInput(h, {
+                    id: "legal-reference",
+                    onUpdate: (value) => StaffLegalMsg.ChangedReference({ value }),
+                    required: true,
+                    type: "text",
+                    value: model.reference,
+                  }),
                 ),
                 h.div.class("flex flex-col gap-1").children(
                   h.label.attr("for", "legal-basis").class(labelClasses).children("Legal basis"),
-                  h.input
-                    .attrs({ id: "legal-basis", required: "", type: "text" })
-                    .class(inputClasses)
-                    .value(model.legalBasis)
-                    .on("input", ({ value }) => StaffLegalMsg.ChangedLegalBasis({ value })),
+                  uiInput(h, {
+                    id: "legal-basis",
+                    onUpdate: (value) => StaffLegalMsg.ChangedLegalBasis({ value }),
+                    required: true,
+                    type: "text",
+                    value: model.legalBasis,
+                  }),
                 ),
               ),
               h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
                 h.div.class("flex flex-col gap-1").children(
                   h.label.attr("for", "legal-kind").class(labelClasses).children("Subject kind"),
-                  h.select
-                    .attr("id", "legal-kind")
-                    .class(selectClasses)
-                    .value(model.kind)
-                    .on("change", ({ value }) =>
+                  uiNativeSelect(h, {
+                    id: "legal-kind",
+                    onChange: (value) =>
                       StaffLegalMsg.ChangedKind({
                         kind:
                           value === "userId"
@@ -705,20 +713,23 @@ export const StaffLegalPage = Html.component({
                               ? "workspaceId"
                               : "email",
                       }),
-                    )
-                    .children(
-                      h.option.attr("value", "email").children("Email"),
-                      h.option.attr("value", "userId").children("User ID"),
-                      h.option.attr("value", "workspaceId").children("Workspace ID"),
-                    ),
+                    options: [
+                      { label: "Email", value: "email" },
+                      { label: "User ID", value: "userId" },
+                      { label: "Workspace ID", value: "workspaceId" },
+                    ],
+                    value: model.kind,
+                  }),
                 ),
                 h.div.class("flex flex-col gap-1").children(
                   h.label.attr("for", "legal-subject").class(labelClasses).children("Identifier"),
-                  h.input
-                    .attrs({ id: "legal-subject", required: "", type: "text" })
-                    .class(inputClasses)
-                    .value(model.identifier)
-                    .on("input", ({ value }) => StaffLegalMsg.ChangedIdentifier({ value })),
+                  uiInput(h, {
+                    id: "legal-subject",
+                    onUpdate: (value) => StaffLegalMsg.ChangedIdentifier({ value }),
+                    required: true,
+                    type: "text",
+                    value: model.identifier,
+                  }),
                 ),
               ),
               h.div.class("flex flex-wrap gap-2").children(
@@ -1071,17 +1082,13 @@ const StaffWorkspaceDetail = Html.component({
                           .attr("for", "staff-partner-name")
                           .class(labelClasses)
                           .children("Grant partner account"),
-                        h.input
-                          .attrs({
-                            id: "staff-partner-name",
-                            placeholder: "Partner display name",
-                            type: "text",
-                          })
-                          .class(inputClasses)
-                          .value(model.partnerName)
-                          .on("input", ({ value }) =>
-                            StaffWorkspacesMsg.ChangedPartnerName({ value }),
-                          ),
+                        uiInput(h, {
+                          id: "staff-partner-name",
+                          onUpdate: (value) => StaffWorkspacesMsg.ChangedPartnerName({ value }),
+                          placeholder: "Partner display name",
+                          type: "text",
+                          value: model.partnerName,
+                        }),
                       ),
                       uiButton(h, {
                         disabled: model.granting,
@@ -1143,15 +1150,13 @@ export const StaffWorkspacesPage = Html.component({
                 .attr("for", "staff-ws-lookup")
                 .class(labelClasses)
                 .children("Workspace ID or slug"),
-              h.input
-                .attrs({
-                  id: "staff-ws-lookup",
-                  placeholder: "ws_... or northstar-studio",
-                  type: "text",
-                })
-                .class(inputClasses)
-                .value(model.draftLookup)
-                .on("input", ({ value }) => StaffWorkspacesMsg.ChangedLookup({ value })),
+              uiInput(h, {
+                id: "staff-ws-lookup",
+                onUpdate: (value) => StaffWorkspacesMsg.ChangedLookup({ value }),
+                placeholder: "ws_... or northstar-studio",
+                type: "text",
+                value: model.draftLookup,
+              }),
             ),
             uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
           ),
@@ -1352,15 +1357,13 @@ const StaffShortLinkDetail = Html.component({
                           .attr("for", "staff-link-reason")
                           .class(labelClasses)
                           .children("Reason"),
-                        h.input
-                          .attrs({
-                            id: "staff-link-reason",
-                            placeholder: "Abuse report / verification reference",
-                            type: "text",
-                          })
-                          .class(inputClasses)
-                          .value(model.reason)
-                          .on("input", ({ value }) => StaffShortLinkMsg.ChangedReason({ value })),
+                        uiInput(h, {
+                          id: "staff-link-reason",
+                          onUpdate: (value) => StaffShortLinkMsg.ChangedReason({ value }),
+                          placeholder: "Abuse report / verification reference",
+                          type: "text",
+                          value: model.reason,
+                        }),
                       ),
                       state.disabledAt === null
                         ? uiButton(h, {
@@ -1439,11 +1442,13 @@ export const StaffShortLinksPage = Html.component({
                 .attr("for", "staff-link-code")
                 .class(labelClasses)
                 .children("Short code or URL"),
-              h.input
-                .attrs({ id: "staff-link-code", placeholder: "abc123", type: "text" })
-                .class(inputClasses)
-                .value(model.draftCode)
-                .on("input", ({ value }) => StaffShortLinkMsg.ChangedCode({ value })),
+              uiInput(h, {
+                id: "staff-link-code",
+                onUpdate: (value) => StaffShortLinkMsg.ChangedCode({ value }),
+                placeholder: "abc123",
+                type: "text",
+                value: model.draftCode,
+              }),
             ),
             uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
           ),
@@ -1635,11 +1640,12 @@ const StaffBillingCustomerPanel = Html.component({
                       .attr("for", "staff-billing-reason")
                       .class(labelClasses)
                       .children("Reason"),
-                    h.input
-                      .attrs({ id: "staff-billing-reason", type: "text" })
-                      .class(inputClasses)
-                      .value(model.reason)
-                      .on("input", ({ value }) => StaffBillingCustomerMsg.ChangedReason({ value })),
+                    uiInput(h, {
+                      id: "staff-billing-reason",
+                      onUpdate: (value) => StaffBillingCustomerMsg.ChangedReason({ value }),
+                      type: "text",
+                      value: model.reason,
+                    }),
                   ),
                   s.freeTier
                     ? uiButton(h, {
@@ -1791,11 +1797,13 @@ export const StaffBillingAccountsPage = Html.component({
                 .attr("for", "staff-customer-id")
                 .class(labelClasses)
                 .children("Paying workspace ID"),
-              h.input
-                .attrs({ id: "staff-customer-id", placeholder: "ws_...", type: "text" })
-                .class(inputClasses)
-                .value(model.draftCustomerId)
-                .on("input", ({ value }) => StaffBillingMsg.ChangedCustomerId({ value })),
+              uiInput(h, {
+                id: "staff-customer-id",
+                onUpdate: (value) => StaffBillingMsg.ChangedCustomerId({ value }),
+                placeholder: "ws_...",
+                type: "text",
+                value: model.draftCustomerId,
+              }),
             ),
             uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
           ),
@@ -1816,16 +1824,18 @@ export const StaffBillingAccountsPage = Html.component({
             tr,
           }),
         h.div.class("mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-          h.input
-            .attrs({ placeholder: "Settlement reason", type: "text" })
-            .class(inputClasses)
-            .value(model.reason)
-            .on("input", ({ value }) => StaffBillingMsg.ChangedReason({ value })),
-          h.input
-            .attrs({ placeholder: "Refund ID (optional)", type: "text" })
-            .class(inputClasses)
-            .value(model.refundId)
-            .on("input", ({ value }) => StaffBillingMsg.ChangedRefundId({ value })),
+          uiInput(h, {
+            onUpdate: (value) => StaffBillingMsg.ChangedReason({ value }),
+            placeholder: "Settlement reason",
+            type: "text",
+            value: model.reason,
+          }),
+          uiInput(h, {
+            onUpdate: (value) => StaffBillingMsg.ChangedRefundId({ value }),
+            placeholder: "Refund ID (optional)",
+            type: "text",
+            value: model.refundId,
+          }),
         ),
         Option.match(AsyncResult.value(h.queries.problems), {
           onNone: () =>
@@ -2059,16 +2069,18 @@ export const StaffContractRequestsPage = Html.component({
         }),
       uiCard(h).children(
         h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-          h.input
-            .attrs({ placeholder: "Paying workspace ID (for Apply)", type: "text" })
-            .class(inputClasses)
-            .value(model.customerId)
-            .on("input", ({ value }) => StaffContractsMsg.ChangedCustomerId({ value })),
-          h.input
-            .attrs({ placeholder: "Staff reason", type: "text" })
-            .class(inputClasses)
-            .value(model.reason)
-            .on("input", ({ value }) => StaffContractsMsg.ChangedReason({ value })),
+          uiInput(h, {
+            onUpdate: (value) => StaffContractsMsg.ChangedCustomerId({ value }),
+            placeholder: "Paying workspace ID (for Apply)",
+            type: "text",
+            value: model.customerId,
+          }),
+          uiInput(h, {
+            onUpdate: (value) => StaffContractsMsg.ChangedReason({ value }),
+            placeholder: "Staff reason",
+            type: "text",
+            value: model.reason,
+          }),
         ),
       ),
       Option.match(AsyncResult.value(h.queries.openRequests), {
@@ -2252,16 +2264,18 @@ export const StaffUsersPage = Html.component({
           .on("submit", () => StaffUsersMsg.SubmittedSearch(), { preventDefault: true })
           .class("grid grid-cols-1 gap-3 sm:grid-cols-3")
           .children(
-            h.input
-              .attrs({ placeholder: "Search by email or name", type: "text" })
-              .class(inputClasses)
-              .value(model.draftQuery)
-              .on("input", ({ value }) => StaffUsersMsg.ChangedQuery({ value })),
-            h.input
-              .attrs({ placeholder: "Staff reason (required for actions)", type: "text" })
-              .class(inputClasses)
-              .value(model.reason)
-              .on("input", ({ value }) => StaffUsersMsg.ChangedReason({ value })),
+            uiInput(h, {
+              onUpdate: (value) => StaffUsersMsg.ChangedQuery({ value }),
+              placeholder: "Search by email or name",
+              type: "text",
+              value: model.draftQuery,
+            }),
+            uiInput(h, {
+              onUpdate: (value) => StaffUsersMsg.ChangedReason({ value }),
+              placeholder: "Staff reason (required for actions)",
+              type: "text",
+              value: model.reason,
+            }),
             uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
           ),
       ),
@@ -2439,21 +2453,26 @@ export const StaffRateLimitsPage = Html.component({
           .on("submit", () => StaffRateLimitsMsg.Submitted(), { preventDefault: true })
           .class("grid grid-cols-1 gap-2 sm:grid-cols-4")
           .children(
-            h.input
-              .attrs({ placeholder: "Workspace ID", required: "", type: "text" })
-              .class(inputClasses)
-              .value(model.workspaceId)
-              .on("input", ({ value }) => StaffRateLimitsMsg.ChangedWorkspaceId({ value })),
-            h.input
-              .attrs({ placeholder: "Req / min (blank = default)", type: "text" })
-              .class(inputClasses)
-              .value(model.limitText)
-              .on("input", ({ value }) => StaffRateLimitsMsg.ChangedLimit({ value })),
-            h.input
-              .attrs({ placeholder: "Reason", required: "", type: "text" })
-              .class(inputClasses)
-              .value(model.reason)
-              .on("input", ({ value }) => StaffRateLimitsMsg.ChangedReason({ value })),
+            uiInput(h, {
+              onUpdate: (value) => StaffRateLimitsMsg.ChangedWorkspaceId({ value }),
+              placeholder: "Workspace ID",
+              required: true,
+              type: "text",
+              value: model.workspaceId,
+            }),
+            uiInput(h, {
+              onUpdate: (value) => StaffRateLimitsMsg.ChangedLimit({ value }),
+              placeholder: "Req / min (blank = default)",
+              type: "text",
+              value: model.limitText,
+            }),
+            uiInput(h, {
+              onUpdate: (value) => StaffRateLimitsMsg.ChangedReason({ value }),
+              placeholder: "Reason",
+              required: true,
+              type: "text",
+              value: model.reason,
+            }),
             uiButton(h, { disabled: model.submitting, size: "sm", type: "submit" }).children(
               "Save override",
             ),

@@ -1,13 +1,17 @@
 ---
 import type { GetStaticPaths } from "astro";
 import { getRelativeLocaleUrl } from "astro:i18n";
-import { AccountPricer } from "peal-ui/components/account-pricer";
-import { buttonVariants } from "peal-ui/components/button";
-import { CtaBand } from "peal-ui/components/cta-band";
-import { PixelGlow } from "peal-ui/components/pixel-glow";
-import { RateCard } from "peal-ui/components/rate-card";
-import { Eyebrow } from "peal-ui/components/section-opener";
+import { renderEffectIsland, renderEffectView } from "peal-ui/effect/astro";
+import { AccountPricerIsland } from "peal-ui/effect/island-account-pricer";
+import { RateCardIsland } from "peal-ui/effect/island-rate-card";
+import {
+  uiPixelGlowCss,
+  uiSiteCtaBand,
+  uiSiteEyebrow,
+} from "peal-ui/effect/site-static";
+import type { AccountPricerSidePlan } from "peal-ui/effect/site-types";
 
+import EffectIsland from "../../components/effect-island.astro";
 import { appLink, docsLink } from "../../config.ts";
 import { ctaLinks } from "../../home.ts";
 import { localePaths, pageLocale } from "../../i18n/locales.ts";
@@ -34,7 +38,6 @@ const cta =
 
 const selfHosting = docsLink(locale, "self-hosting");
 
-// The closing band, as the home page's.
 const closing = ctaLinks(catalogue.home.cta, {
   app: (path) => appLink(locale, path),
   docs: (path) => docsLink(locale, path),
@@ -42,11 +45,15 @@ const closing = ctaLinks(catalogue.home.cta, {
 
 const [cloudPlan, enterprisePlan] = page.rateCard.plans;
 
-// The rate card's plans, with the build's ways in.
 const plans = [
   ...(cloudPlan === undefined
     ? []
-    : [{ ...cloudPlan, action: cta === undefined ? undefined : { ...cta, primary: true } }]),
+    : [
+        {
+          ...cloudPlan,
+          action: cta === undefined ? undefined : { ...cta, primary: true },
+        },
+      ]),
   ...(enterprisePlan === undefined
     ? []
     : [
@@ -57,6 +64,83 @@ const plans = [
       ]),
 ];
 
+const sidePlans: readonly AccountPricerSidePlan[] = [
+  {
+    action: {
+      href: page.enterprise.href,
+      label: page.enterprise.talk,
+      measure: "talk_to_sales",
+    },
+    items: page.enterprise.items,
+    line: page.enterprise.line,
+    price: page.enterprise.price,
+    title: page.enterprise.title,
+  },
+  {
+    action:
+      selfHosting === undefined
+        ? undefined
+        : {
+            href: selfHosting,
+            label: t.selfHosted.link,
+            measure: "self_host",
+          },
+    items: t.selfHosted.items,
+    line: t.selfHost,
+    price: t.selfHosted.price,
+    title: t.selfHosted.title,
+  },
+];
+
+const [glowHtml, eyebrowHtml, pricerIsland, rateCardIsland, ctaBandHtml] =
+  await Promise.all([
+    renderEffectView((h) => uiPixelGlowCss(h, "band")),
+    renderEffectView((h) =>
+      uiSiteEyebrow(h, { icon: "scale", label: t.title })
+    ),
+    renderEffectIsland(
+      "account-pricer",
+      AccountPricerIsland,
+      {
+        ...page.calculator,
+        cta,
+        sidePlans,
+      },
+      "visible"
+    ),
+    renderEffectIsland(
+      "rate-card",
+      RateCardIsland,
+      {
+        eyebrow: { icon: "layers", label: page.rateCard.eyebrow },
+        groups: page.rateCard.groups,
+        headingId: "pricing-features",
+        note: {
+          link: {
+            href: getRelativeLocaleUrl(locale, "terms"),
+            label: t.legal.terms,
+          },
+          text: page.vat,
+        },
+        plans,
+        rows: page.rateCard.rows,
+        title: page.rateCard.title,
+      },
+      "visible"
+    ),
+    renderEffectView((h) =>
+      uiSiteCtaBand(h, {
+        line: catalogue.home.cta.line,
+        primary: closing.primary,
+        secondary: {
+          href: page.enterprise.href,
+          label: page.enterprise.talk,
+          measure: "talk_to_sales",
+        },
+        title: catalogue.home.cta.title,
+      })
+    ),
+  ]);
 ---
 
 <Base
@@ -66,12 +150,12 @@ const plans = [
   title={`${t.title} · Peal`}
 >
   <div class="relative isolate mx-auto max-w-6xl overflow-hidden">
-    <PixelGlow client:load />
+    <Fragment set:html={glowHtml} />
     <section
       aria-labelledby="pricing-title"
       class="mx-auto flex max-w-3xl flex-col items-center gap-5 px-6 pt-20 pb-16 text-center sm:pt-24"
     >
-      <Eyebrow icon="scale" label={t.title} />
+      <Fragment set:html={eyebrowHtml} />
       <h1
         id="pricing-title"
         class="text-4xl leading-[1.05] font-semibold tracking-[-0.025em] sm:text-[56px]"
@@ -87,126 +171,19 @@ const plans = [
 
   <section
     aria-label={t.calculator.label}
-    class="mx-auto max-w-6xl border-y"
+    class="border-border mx-auto max-w-6xl border-y"
   >
-    <AccountPricer client:visible {...page.calculator} cta={cta}>
-      <div
-        class="flex flex-col gap-6 border-b p-6 sm:p-8 lg:row-span-4 lg:grid lg:grid-rows-subgrid lg:border-e lg:border-b-0"
-      >
-        <div>
-          <h3 class="text-[15px] font-semibold">{page.enterprise.title}</h3>
-          <p class="text-muted-foreground mt-1 text-sm">
-            {page.enterprise.line}
-          </p>
-        </div>
-        <p
-          class="text-[40px] leading-none font-semibold tracking-[-0.025em]"
-        >
-          {page.enterprise.price}
-        </p>
-        <a
-          href={page.enterprise.href}
-          data-measure-cta="talk_to_sales"
-          data-measure-place="pricing"
-          class={buttonVariants({ className: "w-fit", variant: "outline" })}
-        >
-          {page.enterprise.talk}
-        </a>
-        <ul
-          class="text-muted-foreground flex flex-col gap-1.5 border-t pt-5 text-sm"
-        >
-          {
-            page.enterprise.items.map((item) => (
-              <li class="flex gap-2">
-                <span
-                  aria-hidden="true"
-                  class="bg-brand mt-[7px] size-[5px] shrink-0"
-                />
-                {item}
-              </li>
-            ))
-          }
-        </ul>
-      </div>
-      <div
-        class="flex flex-col gap-6 p-6 sm:p-8 lg:row-span-4 lg:grid lg:grid-rows-subgrid"
-      >
-        <div>
-          <h3 class="text-[15px] font-semibold">{t.selfHosted.title}</h3>
-          <p class="text-muted-foreground mt-1 text-sm">{t.selfHost}</p>
-        </div>
-        <p
-          class="text-[40px] leading-none font-semibold tracking-[-0.025em]"
-        >
-          {t.selfHosted.price}
-        </p>
-        {
-          selfHosting === undefined ? (
-            <span />
-          ) : (
-            <a
-              href={selfHosting}
-              data-measure-cta="self_host"
-              data-measure-place="pricing"
-              class={buttonVariants({ className: "w-fit", variant: "outline" })}
-            >
-              {t.selfHosted.link}
-            </a>
-          )
-        }
-        <ul
-          class="text-muted-foreground flex flex-col gap-1.5 border-t pt-5 text-sm"
-        >
-          {
-            t.selfHosted.items.map((item) => (
-              <li class="flex gap-2">
-                <span
-                  aria-hidden="true"
-                  class="bg-brand mt-[7px] size-[5px] shrink-0"
-                />
-                {item}
-              </li>
-            ))
-          }
-        </ul>
-      </div>
-    </AccountPricer>
+    <EffectIsland rendered={pricerIsland} />
   </section>
 
   <section
     aria-labelledby="pricing-features"
     class="mx-auto max-w-6xl pt-16 pb-24"
   >
-    <div class="border-y">
-      <RateCard
-        client:visible
-        eyebrow={{ icon: "layers", label: page.rateCard.eyebrow }}
-        groups={page.rateCard.groups}
-        headingId="pricing-features"
-        note={{
-          link: {
-            href: getRelativeLocaleUrl(locale, "terms"),
-            label: t.legal.terms,
-          },
-          text: page.vat,
-        }}
-        plans={plans}
-        rows={page.rateCard.rows}
-        title={page.rateCard.title}
-      />
+    <div class="border-border border-y">
+      <EffectIsland rendered={rateCardIsland} />
     </div>
   </section>
 
-  <CtaBand
-    client:visible
-    line={catalogue.home.cta.line}
-    primary={closing.primary}
-    secondary={{
-      href: page.enterprise.href,
-      label: page.enterprise.talk,
-      measure: "talk_to_sales",
-    }}
-    title={catalogue.home.cta.title}
-  />
+  <Fragment set:html={ctaBandHtml} />
 </Base>
-
