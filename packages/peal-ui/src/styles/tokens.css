@@ -1,40 +1,86 @@
-/* DESIGN.md's values as plain CSS variables, with nothing that needs
-   Tailwind: the web app reads them through globals.css, and the docs and
-   the site import this file on its own, so all three show the same colours
-   and radius. DESIGN.md, at the repository's root, says what each is for;
-   change both together (tokens.test.ts compares them). */
+/* DESIGN.md's dual-theme values as plain CSS variables, with nothing that
+   needs Tailwind: the web app reads them through globals.css, and the docs,
+   site, and blog import this file so every surface shares one token ladder.
+   DESIGN.md at the repository root defines every token; tokens.test.ts
+   enforces exact lockstep and WCAG AA contrast in both light and dark modes. */
 :root {
   color-scheme: light;
+  /* Surface ladder */
   --background: #fafaf9;
-  --foreground: #0c0a09;
+  --canvas: #fafaf9;
   --card: #ffffff;
-  --card-foreground: #0c0a09;
+  --surface-1: #ffffff;
+  --muted: #f5f5f4;
+  --secondary: #f5f5f4;
+  --surface-2: #f5f5f4;
+  --accent: #efeeec;
+  --surface-3: #efeeec;
   --popover: #ffffff;
+  --surface-4: #ffffff;
+  --surface-highlight: rgb(255 255 255 / 80%);
+
+  /* 4-step ink hierarchy (every pair >= 4.5:1 on Canvas through Surface 3) */
+  --foreground: #0c0a09;
+  --ink: #0c0a09;
+  --ink-muted: #44403c;
+  --ink-subtle: #57534e;
+  --ink-tertiary: #716b66;
+  --muted-foreground: #716b66;
+  --card-foreground: #0c0a09;
   --popover-foreground: #0c0a09;
   --primary: #0c0a09;
   --primary-foreground: #fafaf9;
-  --secondary: #f5f5f4;
   --secondary-foreground: #1c1917;
-  /* Muted text passes WCAG's 4.5:1 on every surface: 4.8:1 on muted. */
-  --muted: #f5f5f4;
-  --muted-foreground: #716b66;
-  --accent: #efeeec;
   --accent-foreground: #0c0a09;
-  /* White on destructive is 4.8:1. */
-  --destructive: #d92d20;
-  /* Destructive text on a destructive tint, past WCAG's 4.5:1: 5.7:1 on
-     bg-destructive/10 and 4.8:1 on the /20 hover. */
-  --destructive-text: #b42318;
+
+  /* 3-step hairline ladder */
+  --hairline-tertiary: #efeeec;
   --border: #e7e5e4;
+  --hairline: #e7e5e4;
   --input: #d6d3d1;
-  /* Focus rings in the mark's blue: 5:1 against the background. */
+  --hairline-strong: #d6d3d1;
+
+  /* Peal brand ramp (single chromatic UI accent; lavender & sun are art/fills only) */
+  --brand: #415eee;
+  --brand-hover: #2f47c9;
+  --brand-pressed: #22339a;
+  --brand-focus: #415eee;
+  --brand-tint: #e8ecfd;
+  --brand-text: #2f47c9;
   --ring: #415eee;
+  --lavender: #b9a6ff;
+  --sun: #ffca00;
+
+  /* Semantic states */
+  --success: #16a34a;
+  --success-text: #166534;
+  --success-tint: #ecfdf3;
+  --warning: #e0a800;
+  --warning-text: #854d0e;
+  --warning-tint: #fef9c3;
+  --destructive: #d92d20;
+  --destructive-text: #b42318;
+  --destructive-tint: #fef2f2;
+  --unconfirmed: #a8a29e;
+  --unconfirmed-text: #57534e;
+  --unconfirmed-tint: #f5f5f4;
+
+  /* Charts */
   --chart-1: #415eee;
   --chart-2: #b9a6ff;
   --chart-3: #ffca00;
   --chart-4: #22339a;
   --chart-5: #716b66;
+
+  /* Geometry & floating overlay elevation */
   --radius: 0.5rem;
+  --radius-frame: 1rem;
+  --shadow-overlay:
+    0 4px 12px -2px rgb(12 10 9 / 8%), 0 2px 4px -2px rgb(12 10 9 / 6%);
+  --shadow-dialog:
+    0 18px 40px -12px rgb(12 10 9 / 18%), 0 4px 12px -4px rgb(12 10 9 / 8%);
+
+  /* Sidebar */
   --sidebar: #fafaf9;
   --sidebar-foreground: #292524;
   --sidebar-primary: #0c0a09;
@@ -43,17 +89,8 @@
   --sidebar-accent-foreground: #0c0a09;
   --sidebar-border: #e7e5e4;
   --sidebar-ring: #415eee;
-  /* The mark's three colours. Only blue carries meaning; lavender and sun
-     fail contrast on white and are fills, never text. */
-  --brand: #415eee;
-  --brand-hover: #2f47c9;
-  --brand-tint: #e8ecfd;
-  --brand-text: #2f47c9;
-  --lavender: #b9a6ff;
-  --sun: #ffca00;
-  /* Code's syntax (DESIGN.md, Code): text colours the palette already
-     has, on muted, each past 4.5:1 there. The site's Shiki theme names
-     these variables, never the values. */
+
+  /* Code syntax on --code-background (= --muted), every token >= 4.5:1 */
   --code-background: #f5f5f4;
   --code-foreground: #0c0a09;
   --code-comment: #716b66;
@@ -63,10 +100,8 @@
   --code-constant: #5b45c7;
   --code-type: #7a5b00;
   --code-deleted: #b42318;
-  /* The brand field (DESIGN.md): the social banners' gradient, for the
-     site's hero, a closing call-to-action band and covers. Glow sizes and
-     blur are fractions of --m, the field's width or 2.2 times its height,
-     whichever is larger; their centres are percentages of the field. */
+
+  /* BrandField: intentional deep indigo hero/CTA anchor shared by both themes */
   --field-base: radial-gradient(
     120% 140% at 50% 50%,
     #1e2d8c 0%,
@@ -118,7 +153,8 @@
   --field-rail: rgb(255 255 255 / 16%);
   --field-tick: rgb(255 255 255 / 55%);
   --field-caption: rgb(255 255 255 / 60%);
-  /* The palette tags take their colour from, by name. */
+
+  /* Tag palette dots */
   --tag-gray: oklch(0.556 0 0);
   --tag-red: oklch(0.577 0.215 27);
   --tag-orange: oklch(0.646 0.19 45);
@@ -128,4 +164,118 @@
   --tag-blue: oklch(0.56 0.19 255);
   --tag-purple: oklch(0.56 0.21 300);
   --tag-pink: oklch(0.62 0.21 355);
+}
+
+/* Dark theme: indigo-tinted near-black floor (#090a0f, never #000000) with a
+   4-step charcoal surface ladder and 3-step hairlines derived from Peal's
+   deep indigo (#0f1650) and warm ink (#0c0a09). */
+:root.dark,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* 4-step dark surface ladder */
+  --background: #090a0f;
+  --canvas: #090a0f;
+  --card: #101219;
+  --surface-1: #101219;
+  --muted: #161923;
+  --secondary: #161923;
+  --surface-2: #161923;
+  --accent: #1d202d;
+  --surface-3: #1d202d;
+  --popover: #222636;
+  --surface-4: #222636;
+  --surface-highlight: rgb(255 255 255 / 6%);
+
+  /* 4-step ink hierarchy (every pair >= 4.5:1 on Canvas through Surface 4) */
+  --foreground: #f5f5f4;
+  --ink: #f5f5f4;
+  --ink-muted: #c2c6d6;
+  --ink-subtle: #a3a8bc;
+  --ink-tertiary: #9298ae;
+  --muted-foreground: #a3a8bc;
+  --card-foreground: #f5f5f4;
+  --popover-foreground: #f5f5f4;
+  --primary: #f5f5f4;
+  --primary-foreground: #090a0f;
+  --secondary-foreground: #e4e6ef;
+  --accent-foreground: #f5f5f4;
+
+  /* 3-step hairline ladder */
+  --hairline-tertiary: #1a1d28;
+  --border: #252836;
+  --hairline: #252836;
+  --input: #35394b;
+  --hairline-strong: #35394b;
+
+  /* Peal brand ramp (dark) */
+  --brand: #415eee;
+  --brand-hover: #4b67f4;
+  --brand-pressed: #3551dc;
+  --brand-focus: #6b84ff;
+  --brand-tint: #16204a;
+  --brand-text: #8da4ff;
+  --ring: #6b84ff;
+  --lavender: #b9a6ff;
+  --sun: #ffca00;
+
+  /* Semantic states (dark) */
+  --success: #22c55e;
+  --success-text: #4ade80;
+  --success-tint: #102b1d;
+  --warning: #f59e0b;
+  --warning-text: #fbbf24;
+  --warning-tint: #30240c;
+  --destructive: #d92d20;
+  --destructive-text: #fca5a5;
+  --destructive-tint: #3a1518;
+  --unconfirmed: #7d8398;
+  --unconfirmed-text: #a3a8bc;
+  --unconfirmed-tint: #1d202d;
+
+  /* Charts (dark) */
+  --chart-1: #6b84ff;
+  --chart-2: #b9a6ff;
+  --chart-3: #ffca00;
+  --chart-4: #8da4ff;
+  --chart-5: #9298ae;
+
+  /* Floating overlay elevation (dark ambient occlusion + top hairline glow) */
+  --shadow-overlay:
+    0 12px 32px -4px rgb(0 0 0 / 55%), 0 2px 6px -1px rgb(0 0 0 / 40%),
+    inset 0 1px 0 0 var(--surface-highlight);
+  --shadow-dialog:
+    0 24px 64px -12px rgb(0 0 0 / 70%), 0 4px 16px -4px rgb(0 0 0 / 45%),
+    inset 0 1px 0 0 var(--surface-highlight);
+
+  /* Sidebar (dark) */
+  --sidebar: #101219;
+  --sidebar-foreground: #c2c6d6;
+  --sidebar-primary: #f5f5f4;
+  --sidebar-primary-foreground: #090a0f;
+  --sidebar-accent: #1d202d;
+  --sidebar-accent-foreground: #f5f5f4;
+  --sidebar-border: #252836;
+  --sidebar-ring: #6b84ff;
+
+  /* Code syntax on --code-background (= --muted #161923), every token >= 4.5:1 */
+  --code-background: #161923;
+  --code-foreground: #f5f5f4;
+  --code-comment: #9298ae;
+  --code-punctuation: #a3a8bc;
+  --code-keyword: #8da4ff;
+  --code-string: #6ee7a0;
+  --code-constant: #c8b8ff;
+  --code-type: #ffd75e;
+  --code-deleted: #fca5a5;
+
+  /* Tag palette dots (luminance-tuned for dark cards) */
+  --tag-gray: oklch(0.68 0 0);
+  --tag-red: oklch(0.68 0.2 25);
+  --tag-orange: oklch(0.74 0.18 48);
+  --tag-amber: oklch(0.8 0.16 82);
+  --tag-green: oklch(0.72 0.17 150);
+  --tag-teal: oklch(0.72 0.12 190);
+  --tag-blue: oklch(0.7 0.18 258);
+  --tag-purple: oklch(0.72 0.19 298);
+  --tag-pink: oklch(0.72 0.2 355);
 }

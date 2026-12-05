@@ -24,9 +24,7 @@ peal-support {
   border-radius: var(--radius);
   background: var(--card);
   /* A popover's shadow, as the consent notice has it. */
-  box-shadow:
-    0 4px 6px -1px rgb(0 0 0 / 10%),
-    0 2px 4px -2px rgb(0 0 0 / 10%);
+  box-shadow: var(--shadow-overlay);
   cursor: pointer;
   transition:
     background-color 150ms ease,
@@ -94,7 +92,7 @@ peal-support {
   padding: 0 3px;
   border-radius: 2px;
   background: var(--sun);
-  color: var(--foreground);
+  color: #0c0a09;
   font-family: var(--font-geist-mono, ui-monospace, monospace);
   font-size: 10px;
   font-weight: 600;

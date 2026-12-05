@@ -3,6 +3,29 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fafaf9" />
+    <script>
+      (() => {
+        try {
+          var k = "peal-theme",
+            r = document.documentElement,
+            p = localStorage.getItem(k);
+          p = p === "light" || p === "dark" ? p : "system";
+          var d =
+              p === "dark" ||
+              (p === "system" &&
+                matchMedia("(prefers-color-scheme: dark)").matches),
+            t = d ? "dark" : "light";
+          r.classList.toggle("dark", d);
+          r.dataset.theme = t;
+          r.dataset.themePreference = p;
+          r.style.colorScheme = t;
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.content = d ? "#090a0f" : "#fafaf9";
+        } catch {}
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-icon.png" />
     <link rel="stylesheet" href="/src/styles.css" />

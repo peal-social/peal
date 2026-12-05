@@ -291,7 +291,7 @@ describe("brand, light-only, and HTML safety invariants", () => {
     expect(hits).toStrictEqual([]);
   });
 
-  it("keeps Peal light-only with zero dark: utility classes in first-party UI code", () => {
+  it("keeps theme switching strictly on semantic CSS tokens with zero dark: utility classes in first-party UI code", () => {
     const dirs = [
       "packages/peal-web/src",
       "packages/peal-site/src",

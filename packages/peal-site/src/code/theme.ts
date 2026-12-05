@@ -76,7 +76,7 @@ const plain = [
   "string.unquoted.argument",
 ];
 
-/** The theme, light only, on `muted`. Nothing bold or italic. */
+/** Dual-theme Shiki registration driven by `--code-*` CSS variables. Nothing bold or italic. */
 export const pealTheme: ThemeRegistration = {
   colors: {
     "editor.background": colour("background"),

@@ -2,6 +2,7 @@ import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
+import { getResolvedTheme, subscribeTheme } from "peal-ui/lib/theme";
 import QRCode from "qrcode";
 
 // ---------------------------------------------------------------------------
@@ -246,6 +247,7 @@ export const registerTurnstileElement = (): void => {
   class PealTurnstileElement extends HTMLElement {
     #siteKey = "";
     #widgetId: string | null = null;
+    #unsubscribeTheme: (() => void) | null = null;
 
     get siteKey(): string {
       return this.#siteKey;
@@ -258,6 +260,23 @@ export const registerTurnstileElement = (): void => {
 
     connectedCallback(): void {
       this.#mount();
+      this.#unsubscribeTheme ??= subscribeTheme(() => {
+        if (this.#widgetId !== null) {
+          this.#teardown();
+          this.#mount();
+        }
+      });
+    }
+
+    #teardown(): void {
+      if (this.#widgetId !== null) {
+        const { turnstile } = globalThis as unknown as {
+          turnstile?: { remove: (id: string) => void };
+        };
+
+        turnstile?.remove(this.#widgetId);
+        this.#widgetId = null;
+      }
     }
 
     #mount(): void {
@@ -275,7 +294,7 @@ export const registerTurnstileElement = (): void => {
                 callback: (token: string) => void;
                 "expired-callback": () => void;
                 sitekey: string;
-                theme: "light";
+                theme: "dark" | "light";
               },
             ) => string;
           };
@@ -303,7 +322,7 @@ export const registerTurnstileElement = (): void => {
             );
           },
           sitekey: this.#siteKey,
-          theme: "light",
+          theme: getResolvedTheme(),
         });
       };
 
@@ -325,14 +344,9 @@ export const registerTurnstileElement = (): void => {
     }
 
     disconnectedCallback(): void {
-      if (this.#widgetId !== null) {
-        const { turnstile } = globalThis as unknown as {
-          turnstile?: { remove: (id: string) => void };
-        };
-
-        turnstile?.remove(this.#widgetId);
-        this.#widgetId = null;
-      }
+      this.#unsubscribeTheme?.();
+      this.#unsubscribeTheme = null;
+      this.#teardown();
     }
   }
 

@@ -8,6 +8,7 @@ import { indexable } from "peal-ui/lib/site/links";
 import { pageLocale } from "peal-ui/lib/site/locales";
 import { consentAttributes } from "peal-ui/lib/site/measurement/settings";
 import { supportAttributes } from "peal-ui/lib/support/settings";
+import { THEME_COLORS, themeInitScript } from "peal-ui/lib/theme";
 
 import { chromeProps } from "../chrome.ts";
 import type { Translations } from "../chrome.ts";
@@ -75,7 +76,9 @@ const support =
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content={THEME_COLORS.light} />
+    <script is:inline set:html={themeInitScript} />
     <title>{page.pageTitle ?? page.title}</title>
     <EmDashHead page={page} />
     <link rel="icon" href={`${settings.site}/favicon.svg`} type="image/svg+xml" />

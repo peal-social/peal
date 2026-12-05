@@ -1,8 +1,6 @@
-/* The design system: shadcn/ui's Nova style on a warm grey base with the
-   mark's blue as the accent, for Tailwind CSS v4. DESIGN.md, at the
-   repository's root, says what each value is for; change both together. An app imports this once from its global stylesheet and puts the
-   GeistSans and GeistMono `variable` class names from "peal-ui/lib/fonts" on
-   <html>. */
+/* The Peal dual-theme design system for Tailwind CSS v4. DESIGN.md at the
+   repository root defines every value; tokens.css holds light (:root) and
+   dark (:root.dark / :root[data-theme="dark"]) custom properties. */
 /* ui-sdk adds the little CSS its behaviours need in this layer; declared
    first, it ranks below Tailwind's, so the components' classes win. */
 @layer ui-sdk;
@@ -14,21 +12,50 @@
 /* Tailwind scans the app that imports this file; this adds the components'
    own classes. */
 @source "../components";
+@source "../effect";
+@source "../recipes";
 
-/* Light only (DESIGN.md): the `dark:` variant matches a class nothing sets,
-   so the `dark:` classes shadcn/ui's components carry stay inert. */
-@custom-variant dark (&:where(.dark, .dark *));
+/* Theme switching is strictly token-only via semantic CSS variables in
+   tokens.css; keep the dark: variant bound to nothing so legacy third-party
+   classes never drift from Peal's semantic token ladder. */
+@custom-variant dark (&:where([data-peal-never-match]));
 
 @theme inline {
   --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--canvas);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-hairline-tertiary: var(--hairline-tertiary);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-ink-tertiary: var(--ink-tertiary);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
+  --color-brand-pressed: var(--brand-pressed);
+  --color-brand-focus: var(--brand-focus);
   --color-brand-tint: var(--brand-tint);
   --color-brand-text: var(--brand-text);
   --color-lavender: var(--lavender);
   --color-sun: var(--sun);
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-success-tint: var(--success-tint);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-warning-tint: var(--warning-tint);
+  --color-destructive-tint: var(--destructive-tint);
+  --color-unconfirmed: var(--unconfirmed);
+  --color-unconfirmed-text: var(--unconfirmed-text);
+  --color-unconfirmed-tint: var(--unconfirmed-tint);
+  --shadow-overlay: var(--shadow-overlay);
+  --shadow-dialog: var(--shadow-dialog);
   --color-code-background: var(--code-background);
   --color-code-foreground: var(--code-foreground);
   --color-code-comment: var(--code-comment);
@@ -81,9 +108,8 @@
   --color-background: var(--background);
   /* DESIGN.md's radii, all from --radius (8 px): 4 px (keys, badges, state
      chips), 6 px (tags, filter chips, a menu's rows), 8 px (controls, menus,
-     popovers, toasts) and 12 px (the panel, cards, lists, tables, dialogs).
-     The larger steps stay at 12 px, so a class copied from a reference
-     cannot bring another. */
+     popovers, toasts), 12 px (the panel, cards, lists, tables, dialogs),
+     and 16 px (`rounded-frame`) for product showcase frames. */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -91,6 +117,7 @@
   --radius-2xl: calc(var(--radius) + 4px);
   --radius-3xl: calc(var(--radius) + 4px);
   --radius-4xl: calc(var(--radius) + 4px);
+  --radius-frame: var(--radius-frame);
 }
 
 /* A toast's time left (DESIGN.md, "Toasts and undo"): its bar is covered
@@ -285,4 +312,39 @@
   html {
     @apply font-sans;
   }
+}
+
+/* Lifted dark panels gain a crisp 1px top inner highlight without drop shadows. */
+@utility surface-highlight {
+  box-shadow: inset 0 1px 0 0 var(--surface-highlight);
+}
+
+/* Touch targets expand to >= 44px on coarse pointers (DESIGN.md). */
+@media (pointer: coarse) {
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="select-trigger"],
+  [data-slot="tabs-trigger"],
+  [data-slot="switch"],
+  [data-slot="checkbox"],
+  [data-slot="theme-toggle"] {
+    min-height: 2.75rem;
+  }
+}
+
+/* Shotstack Studio CSS-only theme bridge (packages/peal-web/AGENTS.md):
+   restyle embedded Studio chrome solely via CSS custom properties so it
+   matches Peal's light and dark ladders without touching Studio internals. */
+[data-slot="studio-frame"],
+.shotstack-studio {
+  --studio-bg: var(--background);
+  --studio-surface: var(--card);
+  --studio-surface-elevated: var(--muted);
+  --studio-border: var(--border);
+  --studio-text: var(--foreground);
+  --studio-text-muted: var(--muted-foreground);
+  --studio-accent: var(--brand);
+  background-color: var(--card);
+  color: var(--foreground);
+  border-color: var(--border);
 }

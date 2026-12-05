@@ -1,11 +1,12 @@
 /**
- * Executable single source of truth for Peal's design tokens, palette,
- * brand-field geometry, syntax colours, radii, and control heights.
+ * Executable single source of truth for Peal's dual-theme design tokens,
+ * light and dark surface/ink/hairline/brand/semantic ladders, brand-field
+ * geometry, syntax colours, radii, typography, and control heights.
  *
  * `packages/peal-ui/test/tokens.test.ts`, `heights.test.ts`, and
- * `packages/peal-emails/test/theme.test.ts` assert that `tokens.css`,
- * UI primitives/recipes, WCAG contrast ratios, and email inline styles
- * match these typed values.
+ * `packages/peal-emails/test/theme.test.ts` assert that `DESIGN.md`,
+ * `tokens.css`, UI primitives/recipes, dual-mode WCAG AA contrast ratios,
+ * and email inline styles stay in lockstep with these typed values.
  */
 
 export const neutrals = {
@@ -14,6 +15,10 @@ export const neutrals = {
   border: "#e7e5e4",
   card: "#ffffff",
   foreground: "#0c0a09",
+  "hairline-tertiary": "#efeeec",
+  "ink-muted": "#44403c",
+  "ink-subtle": "#57534e",
+  "ink-tertiary": "#716b66",
   input: "#d6d3d1",
   muted: "#f5f5f4",
   "muted-foreground": "#716b66",
@@ -21,11 +26,41 @@ export const neutrals = {
   secondary: "#f5f5f4",
 } as const;
 
+export const darkNeutrals = {
+  accent: "#1d202d",
+  background: "#090a0f",
+  border: "#252836",
+  card: "#101219",
+  foreground: "#f5f5f4",
+  "hairline-tertiary": "#1a1d28",
+  "ink-muted": "#c2c6d6",
+  "ink-subtle": "#a3a8bc",
+  "ink-tertiary": "#9298ae",
+  input: "#35394b",
+  muted: "#161923",
+  "muted-foreground": "#a3a8bc",
+  popover: "#222636",
+  secondary: "#161923",
+} as const;
+
 export const brand = {
   brand: "#415eee",
+  "brand-focus": "#415eee",
   "brand-hover": "#2f47c9",
+  "brand-pressed": "#22339a",
   "brand-text": "#2f47c9",
   "brand-tint": "#e8ecfd",
+  lavender: "#b9a6ff",
+  sun: "#ffca00",
+} as const;
+
+export const darkBrand = {
+  brand: "#415eee",
+  "brand-focus": "#6b84ff",
+  "brand-hover": "#4b67f4",
+  "brand-pressed": "#3551dc",
+  "brand-text": "#8da4ff",
+  "brand-tint": "#16204a",
   lavender: "#b9a6ff",
   sun: "#ffca00",
 } as const;
@@ -33,6 +68,53 @@ export const brand = {
 export const destructive = {
   destructive: "#d92d20",
   "destructive-text": "#b42318",
+  "destructive-tint": "#fef2f2",
+} as const;
+
+export const darkDestructive = {
+  destructive: "#d92d20",
+  "destructive-text": "#fca5a5",
+  "destructive-tint": "#3a1518",
+} as const;
+
+export const semantic = {
+  success: "#16a34a",
+  "success-text": "#166534",
+  "success-tint": "#ecfdf3",
+  unconfirmed: "#a8a29e",
+  "unconfirmed-text": "#57534e",
+  "unconfirmed-tint": "#f5f5f4",
+  warning: "#e0a800",
+  "warning-text": "#854d0e",
+  "warning-tint": "#fef9c3",
+} as const;
+
+export const darkSemantic = {
+  success: "#22c55e",
+  "success-text": "#4ade80",
+  "success-tint": "#102b1d",
+  unconfirmed: "#7d8398",
+  "unconfirmed-text": "#a3a8bc",
+  "unconfirmed-tint": "#1d202d",
+  warning: "#f59e0b",
+  "warning-text": "#fbbf24",
+  "warning-tint": "#30240c",
+} as const;
+
+export const charts = {
+  "chart-1": "#415eee",
+  "chart-2": "#b9a6ff",
+  "chart-3": "#ffca00",
+  "chart-4": "#22339a",
+  "chart-5": "#716b66",
+} as const;
+
+export const darkCharts = {
+  "chart-1": "#6b84ff",
+  "chart-2": "#b9a6ff",
+  "chart-3": "#ffca00",
+  "chart-4": "#8da4ff",
+  "chart-5": "#9298ae",
 } as const;
 
 export const stateDots = {
@@ -160,18 +242,45 @@ export const codeSyntax: readonly CodeSyntaxToken[] = [
   { hex: "#b42318", minContrastOnMuted: 6, token: "code-deleted" },
 ];
 
+export const darkCodeSyntax: readonly CodeSyntaxToken[] = [
+  { hex: "#f5f5f4", minContrastOnMuted: 16, token: "code-foreground" },
+  { hex: "#9298ae", minContrastOnMuted: 6.1, token: "code-comment" },
+  { hex: "#a3a8bc", minContrastOnMuted: 7.4, token: "code-punctuation" },
+  { hex: "#8da4ff", minContrastOnMuted: 7.4, token: "code-keyword" },
+  { hex: "#6ee7a0", minContrastOnMuted: 11.3, token: "code-string" },
+  { hex: "#c8b8ff", minContrastOnMuted: 9.8, token: "code-constant" },
+  { hex: "#ffd75e", minContrastOnMuted: 12.6, token: "code-type" },
+  { hex: "#fca5a5", minContrastOnMuted: 9.2, token: "code-deleted" },
+];
+
 export const radiusPx = 8;
+
+export const radiiPx = {
+  frame: 16,
+  lg: 12,
+  md: 8,
+  sm: 6,
+  xs: 4,
+} as const;
 
 export const controlHeightsPx = {
   control: 34,
   search: 38,
   small: 30,
+  touchMin: 44,
 } as const;
 
 export const designTokens = {
   brand,
+  charts,
   codeSyntax,
   controlHeightsPx,
+  darkBrand,
+  darkCharts,
+  darkCodeSyntax,
+  darkDestructive,
+  darkNeutrals,
+  darkSemantic,
   destructive,
   emailColors,
   fieldBase,
@@ -179,6 +288,8 @@ export const designTokens = {
   fieldGrainOpacity,
   fieldOverlays,
   neutrals,
+  radiiPx,
   radiusPx,
+  semantic,
   stateDots,
 } as const;

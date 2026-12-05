@@ -13,6 +13,12 @@ peal-consent {
   display: contents;
 }
 
+:root.dark peal-consent,
+:root[data-theme="dark"] peal-consent {
+  --consent-lavender-tint: #231e42;
+  --consent-lavender-shade: #4c3f8a;
+}
+
 .peal-consent {
   position: fixed;
   z-index: 60;
@@ -35,9 +41,7 @@ peal-consent {
   background: var(--card);
   color: var(--card-foreground);
   /* A popover's shadow, as the menus have it. */
-  box-shadow:
-    0 4px 6px -1px rgb(0 0 0 / 10%),
-    0 2px 4px -2px rgb(0 0 0 / 10%);
+  box-shadow: var(--shadow-overlay);
   font-family: var(--font-geist-sans, inherit);
   font-size: 14px;
   line-height: 1.45;

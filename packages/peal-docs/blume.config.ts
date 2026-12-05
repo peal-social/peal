@@ -174,13 +174,12 @@ export default defineConfig({
       spec: "../peal-contract/out/openapi.json",
     }),
   ],
-  // Light only, in the mark's blue and Geist, as DESIGN.md has it: no
-  // toggle, and no reader's earlier choice of dark.
+  // Dual-theme (light + dark) in Peal's brand blue and Geist, matching DESIGN.md.
   theme: {
     accent: "#415EEE",
     fonts: { body: "geist", display: "geist", mono: "geist-mono" },
-    mode: "light",
-    toggle: false,
+    mode: "system",
+    toggle: true,
   },
   title: "Peal",
   // The plans' prices and limits, from the contract's catalogue, and the
