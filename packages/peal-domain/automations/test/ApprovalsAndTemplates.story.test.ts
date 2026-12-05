@@ -42,7 +42,6 @@ import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 
 const ws = WorkspaceId.make("ws-appr-1");
 const user = UserId.make("user-approver");
-const now = DateTime.makeUnsafe("2026-12-05T16:00:00Z");
 
 const makeLayer = (opts: {
   readonly notifications: Array<NotifyRequest>;
@@ -145,6 +144,7 @@ describe("Human-in-the-loop Approvals & Reusable Templates", () => {
       const notices: Array<ApprovalNotice> = [];
 
       return Effect.gen(function* () {
+        const now = yield* DateTime.now;
         const api = yield* MemberApi.Client;
         const approvalStore = yield* ApprovalStore;
         const runStore = yield* RunStore;
