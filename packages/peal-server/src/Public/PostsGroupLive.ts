@@ -19,8 +19,11 @@ import {
   NotChangeable,
   PlanLimitReached,
   PostNotFound,
+  PostNotRecyclable,
   QueueHasNoRoom,
   QueueNotFound,
+  RecyclingEndsTooSoon,
+  RecyclingPlatformNotSupported,
   RowsRepeat,
   RowsUnreadable,
   ScheduleInPast,
@@ -28,6 +31,7 @@ import {
   SlotTaken,
   TagNotFound,
   TargetNotFound,
+  TooManyRecyclingRules,
   TooManyTags,
   UnknownMedia,
   UnknownSocialAccounts,
@@ -49,6 +53,8 @@ import { Content } from "peal-domain-publishing/Post/Content";
 import { type PostState } from "peal-domain-publishing/Post/PostState";
 import { Destination, isRetryable, type Target } from "peal-domain-publishing/Post/Target";
 import { QueueId, queueOfSlot } from "peal-domain-publishing/Queue/Slot.id";
+import { isRecyclingExcluded } from "peal-domain-publishing/Recycling/Exclusions";
+import { RecyclingRuleId } from "peal-domain-publishing/Recycling/RecyclingRule.id";
 import { Schedule, When } from "peal-domain-publishing/Schedule/Schedule";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { fromWallClock, LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
@@ -57,11 +63,19 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { isSocial } from "peal-domain-social-accounts/Platform";
 import { StoredFiles } from "../Media/StoredFiles.ts";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
 import { MediaAnswers, PostAnswers } from "./Answering.ts";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 import { importMediaFromUrl } from "./MediaImport.ts";
+import {
+  decodeRecyclingEnding,
+  decodeRecyclingInterval,
+  decodeRecyclingQueueId,
+  decodeRecyclingVariants,
+} from "./RecyclingGroupLive.ts";
 import { defaultQueueOf } from "./Shelf.ts";
 
 type PublicContent = typeof ContentSchema.Type;
@@ -305,6 +319,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
     const answers = yield* PostAnswers;
     const media = yield* MediaApi.Client;
     const mediaAnswers = yield* MediaAnswers;
+    const socialAccountsInternal = yield* SocialAccountsInternalApi.Client;
     const files = yield* StoredFiles;
     const http = yield* PublicHttp;
 
@@ -483,6 +498,58 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           const content = yield* contentOf(resolved);
           const targets = yield* destinationsOf(payload.targets, keys.idOf);
           const exists = { PostExists: IdempotencyKeyReused, DuplicateSocialAccount };
+          if (payload.recycling !== undefined && payload.schedule === undefined) {
+            return yield* PostNotRecyclable.make({ postId, reason: "draft" });
+          }
+          const inlineRecycling =
+            payload.recycling === undefined
+              ? undefined
+              : {
+                  interval: yield* decodeRecyclingInterval(payload.recycling.interval, [
+                    "body",
+                    "recycling",
+                    "interval",
+                  ]),
+                  ending: yield* decodeRecyclingEnding(payload.recycling.ending, [
+                    "body",
+                    "recycling",
+                    "ending",
+                  ]),
+                  variants: yield* decodeRecyclingVariants(payload.recycling.variants, [
+                    "body",
+                    "recycling",
+                    "variants",
+                  ]),
+                  queueId: yield* decodeRecyclingQueueId(payload.recycling.queueId, [
+                    "body",
+                    "recycling",
+                    "queueId",
+                  ]),
+                };
+          if (inlineRecycling !== undefined) {
+            const excluded = new Set<string>();
+            for (const target of targets) {
+              const access = yield* socialAccountsInternal.Access.get(target.socialAccountId, {
+                atLeast: [],
+              }).pipe(Effect.orDie);
+              if (
+                access !== null &&
+                access._tag === "Connected" &&
+                access.workspaceId === workspaceId &&
+                isSocial(access.platform) &&
+                isRecyclingExcluded(access.platform)
+              ) {
+                excluded.add(access.platform);
+              }
+            }
+            if (excluded.size > 0) {
+              return yield* RecyclingPlatformNotSupported.make({
+                postId,
+                platforms: [...excluded].toSorted(),
+              });
+            }
+          }
+          let recyclingRuleId: RecyclingRuleId | undefined;
           if (payload.schedule === undefined) {
             yield* publishing
               .CreatePost({ postId, workspaceId, content, targets }, options)
@@ -507,11 +574,46 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                 options,
               )
               .pipe(answer({ ...exists, ...scheduling, DuplicatePost }));
+            if (inlineRecycling !== undefined) {
+              const ruleId = RecyclingRuleId.make(keys.idOf("recycling-rule"));
+              const recyclingOptions = {
+                ...options,
+                ...(options.commandId === undefined
+                  ? {}
+                  : { commandId: `${options.commandId}/recycling` }),
+              };
+              yield* publishing
+                .StartRecycling(
+                  {
+                    ruleId,
+                    workspaceId,
+                    postId,
+                    interval: inlineRecycling.interval,
+                    ending: inlineRecycling.ending,
+                    variants: inlineRecycling.variants,
+                    queueId: inlineRecycling.queueId,
+                  },
+                  recyclingOptions,
+                )
+                .pipe(
+                  answer({
+                    RecyclingRuleExists: () => IdempotencyKeyReused.make({}),
+                    PostNotFound: () => PostNotRecyclable.make({ postId, reason: "draft" }),
+                    PostNotRecyclable,
+                    RecyclingPlatformNotSupported,
+                    QueueNotFound,
+                    RecyclingEndsTooSoon,
+                    TooManyRecyclingRules,
+                  }),
+                );
+              recyclingRuleId = ruleId;
+            }
           }
           // Just written with strong consistency: a post not found now is the server's fault.
-          return yield* read(postId, request.headers, answers).pipe(
+          const post = yield* read(postId, request.headers, answers).pipe(
             Effect.catchTag("PostNotFound", Effect.die),
           );
+          return recyclingRuleId === undefined ? post : { ...post, recyclingRuleId };
         }),
       )
       .handle(

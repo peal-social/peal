@@ -39,6 +39,11 @@ import {
   queuesNextSlot,
   queuesPreview,
   queuesReshuffle,
+  recyclingCreate,
+  recyclingList,
+  recyclingPause,
+  recyclingResume,
+  recyclingStop,
   socialAccountsHealth,
   socialAccountsHealthSummary,
   socialAccountsListPosts,
@@ -549,6 +554,63 @@ describe("the TypeScript SDK", () => {
           "2027-07-16T10:00:00.000Z",
         );
         assert.strictEqual(editedScheduleRes.data?.revision, 2);
+
+        // Evergreen recycling lifecycle through the generated SDK.
+        const recyclingCreated = yield* Effect.promise(() =>
+          recyclingCreate({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-recycling-create" },
+            body: {
+              postId: staggeredRes.data?.id ?? "",
+              interval: { count: 2, unit: "weeks" },
+              ending: { count: 5 },
+              variants: [{ text: "SDK recycling variant" }],
+            },
+          }),
+        );
+        assert.strictEqual(
+          recyclingCreated.response?.status,
+          200,
+          JSON.stringify(recyclingCreated.error),
+        );
+        const ruleId = recyclingCreated.data?.id ?? "";
+        assert.strictEqual(recyclingCreated.data?.status, "active");
+
+        const recyclingListed = yield* Effect.promise(() => recyclingList({ client }));
+        assert.strictEqual(recyclingListed.response?.status, 200);
+        assert.strictEqual(recyclingListed.data?.items.length, 1);
+
+        const recyclingPaused = yield* Effect.promise(() =>
+          recyclingPause({
+            client,
+            path: { ruleId },
+            headers: { "idempotency-key": "synthetic-sdk-recycling-pause" },
+          }),
+        );
+        assert.strictEqual(recyclingPaused.response?.status, 200);
+        assert.strictEqual(recyclingPaused.data?.status, "paused");
+
+        const recyclingResumed = yield* Effect.promise(() =>
+          recyclingResume({
+            client,
+            path: { ruleId },
+            headers: { "idempotency-key": "synthetic-sdk-recycling-resume" },
+            body: {},
+          }),
+        );
+        assert.strictEqual(recyclingResumed.response?.status, 200);
+        assert.strictEqual(recyclingResumed.data?.status, "active");
+
+        const recyclingStopped = yield* Effect.promise(() =>
+          recyclingStop({
+            client,
+            path: { ruleId },
+            headers: { "idempotency-key": "synthetic-sdk-recycling-stop" },
+          }),
+        );
+        assert.strictEqual(recyclingStopped.response?.status, 200);
+        assert.strictEqual(recyclingStopped.data?.status, "ended");
+        assert.strictEqual(recyclingStopped.data?.endReason, "stopped");
       }).pipe(Effect.provide(served())),
     60_000,
   );

@@ -1,10 +1,14 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { Post } from "../Post/Post.aggregate.ts";
+import { Known } from "../Rules/Known.context.ts";
 import { RecyclingChanged } from "./ChangeRecycling.command.ts";
+import { excludedPlatformsOf } from "./Exclusions.ts";
 import { isWithinEnding, later, nextDueAfter } from "./Interval.ts";
 import { PostNotRecyclable } from "./PostNotRecyclable.rejection.ts";
 import { RecyclingEndsTooSoon } from "./RecyclingEndsTooSoon.rejection.ts";
+import { RecyclingPlatformNotSupported } from "./RecyclingPlatformNotSupported.rejection.ts";
 import { RecyclingRule } from "./RecyclingRule.aggregate.ts";
 import { RecyclingRuleEnded } from "./RecyclingRuleEnded.rejection.ts";
 import { RecyclingRuleNotFound } from "./RecyclingRuleNotFound.rejection.ts";
@@ -30,14 +34,29 @@ import { mayChange } from "./Who.ts";
  * latest one.
  */
 export class Resuming extends Domain.Decision(ResumeRecycling, {
-  reads: { rule: RecyclingRule, source: Repeated, rules: RecyclingRules },
-  keyOf: (cmd) => ({ rule: cmd.ruleId, source: cmd.postId, rules: cmd.workspaceId }),
-  decide: Effect.fn(function* ({ rule, source, rules }, cmd, { now }) {
+  reads: { rule: RecyclingRule, post: Post, source: Repeated, rules: RecyclingRules },
+  keyOf: (cmd) => ({
+    rule: cmd.ruleId,
+    post: cmd.postId,
+    source: cmd.postId,
+    rules: cmd.workspaceId,
+  }),
+  decide: Effect.fn(function* ({ rule, post, source, rules }, cmd, { now }) {
     const s = rule.state;
     if (s._tag !== "Kept" || s.workspaceId !== cmd.workspaceId || s.sourcePostId !== cmd.postId) {
       return yield* RecyclingRuleNotFound.make({ ruleId: cmd.ruleId });
     }
     yield* mayChange(s.workspaceId, s.starter);
+    const known = yield* Known;
+    if (post.state._tag === "Created") {
+      const excluded = excludedPlatformsOf(post.state.targets, known.socialAccounts);
+      if (excluded.length > 0) {
+        return yield* RecyclingPlatformNotSupported.make({
+          postId: cmd.postId,
+          platforms: excluded,
+        });
+      }
+    }
     const status = s.status;
     const variants = cmd.variants ?? s.variants;
     // An active rule goes on as it is, with the variants given.

@@ -135,11 +135,15 @@ export const RecyclerLive = Recycler.toLayer(
         postId,
         workspaceId: rule.workspaceId,
         content: saying(post.content, variantFor(rule.variants, occurrence)),
-        targets: post.targets.map((target, index) => ({
-          targetId: occurrenceTargetOf(postId, index),
-          socialAccountId: target.socialAccountId,
-          ...(target.options === undefined ? {} : { options: target.options }),
-        })),
+        targets: post.targets
+          .filter(
+            (target) => !(target.status._tag === "Cancelled" && target.status.dropped === true),
+          )
+          .map((target, index) => ({
+            targetId: occurrenceTargetOf(postId, index),
+            socialAccountId: target.socialAccountId,
+            ...(target.options === undefined ? {} : { options: target.options }),
+          })),
         when: { _tag: "Instant", at: schedule.at, timeZone: schedule.timeZone },
         queueId: rule.queueId,
         allowDuplicate: true,

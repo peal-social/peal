@@ -103,7 +103,11 @@ export class Shelf extends Domain.View(
       }),
       FeedFollowed: (s, e) => ({ ...s, feed: added(s.feed, e.feedId) }),
       Unfollowed: (s, e) => ({ ...s, feed: without(s.feed, e.feedId) }),
-      RecyclingRuleCounted: (s, e) => ({ ...s, recyclingRule: added(s.recyclingRule, e.ruleId) }),
+      RecyclingRuleCounted: (s, e) => ({
+        ...s,
+        recyclingRule: added(s.recyclingRule, e.ruleId),
+        endedRecyclingRule: without(s.endedRecyclingRule, e.ruleId),
+      }),
       RecyclingRuleUncounted: (s, e) => ({
         ...s,
         recyclingRule: without(s.recyclingRule, e.ruleId),

@@ -5,9 +5,11 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { LookUp } from "../Rules/LookUp.middleware.ts";
 import { RecyclingChanged } from "./ChangeRecycling.command.ts";
 import { PostNotRecyclable } from "./PostNotRecyclable.rejection.ts";
 import { RecyclingEndsTooSoon } from "./RecyclingEndsTooSoon.rejection.ts";
+import { RecyclingPlatformNotSupported } from "./RecyclingPlatformNotSupported.rejection.ts";
 import { RecyclingRuleId } from "./RecyclingRule.id.ts";
 import { RecyclingRuleEnded } from "./RecyclingRuleEnded.rejection.ts";
 import { RecyclingRuleNotFound } from "./RecyclingRuleNotFound.rejection.ts";
@@ -33,7 +35,7 @@ export class RecyclingResumed extends Domain.Event("RecyclingResumed", {
 export class ResumeRecycling extends Domain.Command(
   "ResumeRecycling",
   {
-    middleware: [Session, Audited],
+    middleware: [Session, LookUp, Audited],
     input: {
       ruleId: RecyclingRuleId,
       workspaceId: WorkspaceId,
@@ -48,6 +50,7 @@ export class ResumeRecycling extends Domain.Command(
       RecyclingRuleEnded,
       RecyclingEndsTooSoon,
       PostNotRecyclable,
+      RecyclingPlatformNotSupported,
       TooManyRecyclingRules,
     ],
     reply: RuleReply,

@@ -5385,11 +5385,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Post",
+            "description": "CreatedPost",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Post"
+                  "$ref": "#/components/schemas/CreatedPost"
                 }
               }
             }
@@ -5469,7 +5469,7 @@
             }
           },
           "409": {
-            "description": "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another post (`postId`) sends the same content to this social account within 23 hours. Send `allowDuplicate: true` to send it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.",
+            "description": "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another post (`postId`) sends the same content to this social account within 23 hours. Send `allowDuplicate: true` to send it anyway. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5479,6 +5479,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/DuplicatePostEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostNotRecyclableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TooManyRecyclingRulesEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/SlotTakenEncoded"
@@ -5512,7 +5518,7 @@
             }
           },
           "422": {
-            "description": "The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
+            "description": "The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok). | The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5522,6 +5528,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/MediaRejectedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingPlatformNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingEndsTooSoonEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ScheduleInPastEncoded"
@@ -5557,7 +5569,7 @@
             }
           }
         },
-        "description": "Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time, and media:upload when importing inline URLs.",
+        "description": "Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Pass `recycling` alongside `schedule` to start an evergreen recycling rule in the same request. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time or recycle, and media:upload when importing inline URLs.",
         "summary": "Create a post",
         "externalDocs": {
           "description": "Create a post",
@@ -10531,6 +10543,906 @@
         },
         "description": "Moves the queue's waiting posts (scheduled or pending approval) onto its current weekly timetable from now on, preserving their order; posts already on their target slot stay put. Answers how many posts moved and the updated queue. Needs post:schedule.",
         "summary": "Reshuffle a queue"
+      }
+    },
+    "/api/v1/recycling": {
+      "get": {
+        "tags": [
+          "Recycling"
+        ],
+        "operationId": "recycling.list",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "paused",
+                "ended",
+                "all"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "RecyclingRuleList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRuleList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists the workspace's evergreen recycling rules. Omit `status` to list active and paused rules; pass `status=ended` or `status=all` to include ended rules. Needs post:read.",
+        "summary": "List recycling rules"
+      },
+      "post": {
+        "tags": [
+          "Recycling"
+        ],
+        "operationId": "recycling.create",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "RecyclingRule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | No queue of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QueueNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostNotRecyclableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TooManyRecyclingRulesEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok). | The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecyclingPlatformNotSupportedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingEndsTooSoonEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Starts an evergreen recycling rule for a scheduled, publishing, or published post. Each occurrence repeats at the same wall-clock time in the post's time zone (DST-safe), optionally routed through a queue and rotating through up to 10 text variants. Posts targeting excluded platforms (YouTube, TikTok) are rejected with `recycling_platform_not_supported`. Needs post:schedule.",
+        "summary": "Start evergreen recycling",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecyclingRule"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/recycling/{ruleId}": {
+      "get": {
+        "tags": [
+          "Recycling"
+        ],
+        "operationId": "recycling.get",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "RecyclingRule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingRuleNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Reads one evergreen recycling rule, including its cadence, variants, occurrence count, next due instant, and current status. Needs post:read.",
+        "summary": "Get a recycling rule"
+      },
+      "put": {
+        "tags": [
+          "Recycling"
+        ],
+        "operationId": "recycling.update",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "RecyclingRule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingRuleNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRuleEndedEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingEndsTooSoonEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Replaces a recycling rule's ending and/or text variants. Refused if the rule has ended or if the new ending excludes the next planned occurrence. Needs post:schedule, or to be the rule's starter.",
+        "summary": "Update a recycling rule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecyclingRule"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/recycling/{ruleId}/pause": {
+      "post": {
+        "tags": [
+          "Recycling"
+        ],
+        "operationId": "recycling.pause",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "RecyclingRule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingRuleNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRuleEndedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Pauses an active recycling rule so no further occurrences are generated until resumed. Needs post:schedule, or to be the rule's starter.",
+        "summary": "Pause a recycling rule"
+      }
+    },
+    "/api/v1/recycling/{ruleId}/resume": {
+      "post": {
+        "tags": [
+          "Recycling"
+        ],
+        "operationId": "recycling.resume",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "RecyclingRule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingRuleNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecyclingRuleEndedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostNotRecyclableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TooManyRecyclingRulesEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall. | Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecyclingEndsTooSoonEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingPlatformNotSupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Resumes a paused recycling rule, or one that ended for a recoverable reason (`contentRejected`, `noSocialAccounts`, `planLimit`, `queueFull`, `sourceWithdrawn`), optionally replacing its text variants. Needs post:schedule, or to be the rule's starter.",
+        "summary": "Resume a recycling rule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeRecyclingRule"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/recycling/{ruleId}/stop": {
+      "post": {
+        "tags": [
+          "Recycling"
+        ],
+        "operationId": "recycling.stop",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "RecyclingRule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecyclingRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecyclingRuleNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Permanently stops a recycling rule (`status: ended`, `endReason: stopped`). Occurrences already created keep their scheduled times. Needs post:schedule, or to be the rule's starter.",
+        "summary": "Stop a recycling rule"
       }
     },
     "/api/v1/tags": {
@@ -33315,6 +34227,577 @@
         ],
         "additionalProperties": false
       },
+      "RecyclingRuleNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RecyclingRuleNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sourcePostId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecyclingStatus"
+          },
+          "endReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecyclingEndReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "anchorAt": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "interval": {
+            "$ref": "#/components/schemas/RecyclingInterval"
+          },
+          "ending": {
+            "$ref": "#/components/schemas/RecyclingEnding"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecyclingVariant"
+            }
+          },
+          "queueId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "made": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "lastDueAt": {
+            "type": "string"
+          },
+          "nextDueAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pausedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resumptions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "sourcePostId",
+          "status",
+          "endReason",
+          "anchorAt",
+          "timeZone",
+          "interval",
+          "ending",
+          "variants",
+          "queueId",
+          "made",
+          "lastDueAt",
+          "nextDueAt",
+          "pausedAt",
+          "endedAt",
+          "resumptions"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingVariant": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecyclingVariantOverride"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "overrides"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingVariantOverride": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingEnding": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "count",
+          "until"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingInterval": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "unit": {
+            "$ref": "#/components/schemas/RecyclingUnit"
+          }
+        },
+        "required": [
+          "count",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingUnit": {
+        "type": "string",
+        "enum": [
+          "days",
+          "weeks",
+          "months"
+        ]
+      },
+      "RecyclingEndReason": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "stopped",
+          "sourceGone",
+          "starterGone",
+          "noSocialAccounts",
+          "contentRejected",
+          "planLimit",
+          "queueGone",
+          "queueFull",
+          "sourceWithdrawn"
+        ]
+      },
+      "RecyclingStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "paused",
+          "ended"
+        ]
+      },
+      "RecyclingPlatformNotSupportedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RecyclingPlatformNotSupported"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "string"
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingEndsTooSoonEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RecyclingEndsTooSoon"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "firstDueAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "TooManyRecyclingRulesEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "TooManyRecyclingRules"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "maximum": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PostNotRecyclableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostNotRecyclable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "awaitingApproval",
+              "cancelled",
+              "repeating",
+              "occurrence"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingRuleEndedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RecyclingRuleEnded"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ResumeRecyclingRule": {
+        "type": "object",
+        "properties": {
+          "variants": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RecyclingVariantInput"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecyclingVariantInput": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecyclingVariantOverride"
+            }
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateRecyclingRule": {
+        "type": "object",
+        "properties": {
+          "ending": {
+            "$ref": "#/components/schemas/RecyclingEndingInput"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecyclingVariantInput"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecyclingEndingInput": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "QueueNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "QueueNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "queueId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CreateRecyclingRule": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string"
+          },
+          "interval": {
+            "$ref": "#/components/schemas/RecyclingInterval"
+          },
+          "ending": {
+            "$ref": "#/components/schemas/RecyclingEndingInput"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecyclingVariantInput"
+            }
+          },
+          "queueId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "postId",
+          "interval"
+        ],
+        "additionalProperties": false
+      },
+      "RecyclingRuleList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecyclingRule"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "QueueHasNoRoomEncoded": {
         "type": "object",
         "properties": {
@@ -33339,33 +34822,6 @@
               "noSlots",
               "full"
             ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "QueueNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "QueueNotFound"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "queueId": {
-            "type": "string"
           }
         },
         "required": [
@@ -36589,6 +38045,97 @@
         ],
         "additionalProperties": false
       },
+      "CreatedPost": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PostStatus"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduledAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeZone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/PostContent"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostTarget"
+            }
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authorId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "recyclingRuleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "result",
+          "scheduledAt",
+          "timeZone",
+          "content",
+          "targets",
+          "approval",
+          "authorId",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
       "NewPost": {
         "type": "object",
         "properties": {
@@ -36608,11 +38155,45 @@
           },
           "allowDuplicate": {
             "type": "boolean"
+          },
+          "recycling": {
+            "$ref": "#/components/schemas/InlineRecycling"
           }
         },
         "required": [
           "content",
           "targets"
+        ],
+        "additionalProperties": false
+      },
+      "InlineRecycling": {
+        "type": "object",
+        "properties": {
+          "interval": {
+            "$ref": "#/components/schemas/RecyclingInterval"
+          },
+          "ending": {
+            "$ref": "#/components/schemas/RecyclingEndingInput"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecyclingVariantInput"
+            }
+          },
+          "queueId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "interval"
         ],
         "additionalProperties": false
       },
@@ -39489,6 +41070,14 @@
       "externalDocs": {
         "description": "Queues",
         "url": "https://docs.peal.social/developers/posting/queues"
+      }
+    },
+    {
+      "name": "Recycling",
+      "description": "Evergreen recycling rules that repeat scheduled or published posts on a DST-safe wall-clock cadence with optional text variants and queue placement.",
+      "externalDocs": {
+        "description": "Evergreen recycling",
+        "url": "https://docs.peal.social/guides/posts"
       }
     },
     {

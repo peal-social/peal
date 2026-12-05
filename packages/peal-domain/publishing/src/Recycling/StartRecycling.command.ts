@@ -9,10 +9,12 @@ import { Starter } from "../Post/Behalf.ts";
 import { PostNotFound } from "../Post/PostNotFound.rejection.ts";
 import { QueueNotFound } from "../Queue/QueueNotFound.rejection.ts";
 import { QueueId } from "../Queue/Slot.id.ts";
+import { LookUp } from "../Rules/LookUp.middleware.ts";
 import { TimeZone } from "../Schedule/TimeZone.ts";
 import { Ending, Interval } from "./Interval.ts";
 import { PostNotRecyclable } from "./PostNotRecyclable.rejection.ts";
 import { RecyclingEndsTooSoon } from "./RecyclingEndsTooSoon.rejection.ts";
+import { RecyclingPlatformNotSupported } from "./RecyclingPlatformNotSupported.rejection.ts";
 import { RecyclingRuleId } from "./RecyclingRule.id.ts";
 import { RecyclingRuleCounted } from "./RecyclingRules.aggregate.ts";
 import { SourceTaken } from "./Repeated.aggregate.ts";
@@ -53,7 +55,7 @@ export class RecyclingStarted extends Domain.Event("RecyclingStarted", {
 export class StartRecycling extends Domain.Command(
   "StartRecycling",
   {
-    middleware: [Session, Audited],
+    middleware: [Session, LookUp, Audited],
     input: {
       ruleId: RecyclingRuleId,
       workspaceId: WorkspaceId,
@@ -70,6 +72,7 @@ export class StartRecycling extends Domain.Command(
       RecyclingRuleExists,
       PostNotFound,
       PostNotRecyclable,
+      RecyclingPlatformNotSupported,
       QueueNotFound,
       RecyclingEndsTooSoon,
       TooManyRecyclingRules,

@@ -4,6 +4,7 @@ import { member } from "peal-domain-shared/Actor";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Allowance } from "../src/Allowance/Allowance.external.ts";
 import { digestOf } from "../src/Duplicates/Digest.ts";
 import { FingerprintKept } from "../src/Duplicates/FingerprintKept.event.ts";
@@ -11,6 +12,7 @@ import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
 import { PostCancelled } from "../src/Post/CancelPost.command.ts";
 import type { Content } from "../src/Post/Content.ts";
 import { PostCreated } from "../src/Post/CreatePost.command.ts";
+import { TargetDropped } from "../src/Post/DropTarget.command.ts";
 import { Members } from "../src/Post/Members.external.ts";
 import { Post } from "../src/Post/Post.aggregate.ts";
 import { PostNotFound } from "../src/Post/PostNotFound.rejection.ts";
@@ -25,6 +27,7 @@ import { PauseRecycling, RecyclingPaused } from "../src/Recycling/PauseRecycling
 import { PostNotRecyclable } from "../src/Recycling/PostNotRecyclable.rejection.ts";
 import { OccurrenceMade, RecordOccurrence } from "../src/Recycling/RecordOccurrence.command.ts";
 import { RecyclingEndsTooSoon } from "../src/Recycling/RecyclingEndsTooSoon.rejection.ts";
+import { RecyclingPlatformNotSupported } from "../src/Recycling/RecyclingPlatformNotSupported.rejection.ts";
 import { RecyclingRule } from "../src/Recycling/RecyclingRule.aggregate.ts";
 import {
   occurrencePostOf,
@@ -59,6 +62,7 @@ import {
   contributor,
   created,
   hello,
+  known,
   mastodon,
   otherWs,
   paris,
@@ -68,6 +72,8 @@ import {
   scheduled,
   scheduler,
   story,
+  t1,
+  t2,
   text,
   ws,
 } from "./fixtures.ts";
@@ -167,6 +173,7 @@ describe("starting a rule", () => {
       Story.clock("2026-11-30T08:00:00Z"),
       Story.given(post, ...source),
       as(scheduler),
+      known(),
       Story.when(start()),
       Story.then(rule, startedEvent()),
       Story.then(repeated, SourceTaken.make({ ruleId })),
@@ -180,6 +187,7 @@ describe("starting a rule", () => {
       Story.clock("2026-11-30T08:00:00Z"),
       Story.given(post, created()),
       as(scheduler),
+      known(),
       Story.when(start()),
       Story.rejected(PostNotRecyclable.make({ postId, reason: "draft" })),
       Story.given(
@@ -212,6 +220,7 @@ describe("starting a rule", () => {
       Story.given(repeated, SourceTaken.make({ ruleId: RecyclingRuleId.make("rule-0") })),
       Story.given(Post.ref(occurrencePostOf(RecyclingRuleId.make("rule-0"), 2)), ...source),
       as(scheduler),
+      known(),
       Story.when(start()),
       Story.rejected(PostNotRecyclable.make({ postId, reason: "repeating" })),
       Story.when(start({ postId: occurrencePostOf(RecyclingRuleId.make("rule-0"), 2) })),
@@ -229,6 +238,7 @@ describe("starting a rule", () => {
       Story.clock("2026-11-30T08:00:00Z"),
       Story.given(post, ...source),
       as(scheduler),
+      known(),
       Story.provide(CurrentActor, member(otherWs, scheduler)),
       Story.when(StartRecycling.make({ ...start(), workspaceId: otherWs })),
       Story.rejected(PostNotFound.make({ postId })),
@@ -243,6 +253,7 @@ describe("starting a rule", () => {
       Story.clock("2026-11-30T08:00:00Z"),
       Story.given(post, ...source),
       as(scheduler),
+      known(),
       Story.when(start({ ending: { count: null, until: { year: 2026, month: 12, day: 6 } } })),
       Story.rejected(RecyclingEndsTooSoon.make({ firstDueAt: at("2026-12-07T09:00:00Z") })),
       Story.given(
@@ -262,6 +273,7 @@ describe("starting a rule", () => {
       Story.given(post, ...source),
       Story.given(rule, startedEvent()),
       as(["post:read", "post:approve"]),
+      known(),
       Story.when(start()),
       Story.rejected(MissingPermission.make({ permission: "post:schedule" })),
       as(scheduler),
@@ -269,6 +281,62 @@ describe("starting a rule", () => {
       Story.rejected(RecyclingRuleExists.make({ ruleId })),
     ),
   );
+
+  it.effect("rejects evergreen recycling on excluded platforms (YouTube and TikTok)", () => {
+    const youtube = SocialAccountId.make("social-account-youtube");
+    const tiktok = SocialAccountId.make("social-account-tiktok");
+    return story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(
+        post,
+        created(hello, [
+          { targetId: t1, socialAccountId: youtube },
+          { targetId: t2, socialAccountId: tiktok },
+        ]),
+        scheduled("2026-11-30T09:00:00Z"),
+      ),
+      as(scheduler),
+      known({
+        socialAccounts: [
+          ...socialAccounts,
+          { socialAccountId: youtube, platform: "youtube", login: null },
+          { socialAccountId: tiktok, platform: "tiktok", login: null },
+        ],
+      }),
+      Story.when(start()),
+      Story.rejected(
+        RecyclingPlatformNotSupported.make({ postId, platforms: ["tiktok", "youtube"] }),
+      ),
+      Story.then(rule),
+    );
+  });
+
+  it.effect("allows recycling once an excluded target was dropped", () => {
+    const youtube = SocialAccountId.make("social-account-youtube");
+    return story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(
+        post,
+        created(hello, [
+          { targetId: t1, socialAccountId: mastodon },
+          { targetId: t2, socialAccountId: youtube },
+        ]),
+        scheduled("2026-11-30T09:00:00Z"),
+        TargetDropped.make({ targetId: t2 }),
+      ),
+      as(scheduler),
+      known({
+        socialAccounts: [
+          ...socialAccounts,
+          { socialAccountId: youtube, platform: "youtube", login: null },
+        ],
+      }),
+      Story.when(start()),
+      Story.then(rule, startedEvent()),
+      Story.then(repeated, SourceTaken.make({ ruleId })),
+      Story.then(counted, RecyclingRuleCounted.make({ ruleId })),
+    );
+  });
 });
 
 describe("making occurrences", () => {
@@ -279,6 +347,7 @@ describe("making occurrences", () => {
         Story.clock("2026-11-30T08:00:00Z"),
         Story.given(post, ...source),
         as(scheduler),
+        known(),
         Story.when(start()),
         Story.then(rule, startedEvent()),
         Story.then(repeated, SourceTaken.make({ ruleId })),
@@ -484,6 +553,7 @@ describe("members change, pause, resume and stop a rule", () => {
       Story.given(repeated, SourceTaken.make({ ruleId })),
       Story.given(counted, RecyclingRuleCounted.make({ ruleId })),
       as(scheduler),
+      known(),
       Story.when(PauseRecycling.make({ ruleId })),
       Story.then(rule, RecyclingPaused.make()),
       Story.replied({ status: "Paused" as const, made: 1, nextDueAt: at("2026-12-07T09:00:00Z") }),
@@ -507,6 +577,7 @@ describe("members change, pause, resume and stop a rule", () => {
         Story.clock("2026-12-08T09:00:00Z"),
         Story.given(rule, startedEvent(), RecyclingEnded.make({ reason: "planLimit" })),
         as(scheduler),
+        known(),
         Story.when(ResumeRecycling.make({ ruleId, workspaceId: ws, postId, variants: null })),
         Story.then(
           rule,
@@ -531,6 +602,7 @@ describe("members change, pause, resume and stop a rule", () => {
       Story.given(repeated, SourceTaken.make({ ruleId })),
       Story.given(counted, RecyclingRuleCounted.make({ ruleId })),
       as(scheduler),
+      known(),
       Story.when(StopRecycling.make({ ruleId })),
       Story.then(rule, RecyclingEnded.make({ reason: "stopped" })),
       ...tidied,
@@ -583,12 +655,35 @@ describe("members change, pause, resume and stop a rule", () => {
   it.effect("a rule never started is not found", () =>
     story(
       as(scheduler),
+      known(),
       Story.when(StopRecycling.make({ ruleId })),
       Story.rejected(RecyclingRuleNotFound.make({ ruleId })),
       Story.when(ResumeRecycling.make({ ruleId, workspaceId: ws, postId, variants: null })),
       Story.rejected(RecyclingRuleNotFound.make({ ruleId })),
     ),
   );
+
+  it.effect("resuming a paused rule is refused if its source targets an excluded platform", () => {
+    const tiktok = SocialAccountId.make("social-account-tiktok");
+    return story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(
+        post,
+        created(hello, [{ targetId: t1, socialAccountId: tiktok }]),
+        scheduled("2026-11-30T09:00:00Z"),
+      ),
+      Story.given(rule, startedEvent(), RecyclingPaused.make()),
+      as(scheduler),
+      known({
+        socialAccounts: [
+          ...socialAccounts,
+          { socialAccountId: tiktok, platform: "tiktok", login: null },
+        ],
+      }),
+      Story.when(ResumeRecycling.make({ ruleId, workspaceId: ws, postId, variants: null })),
+      Story.rejected(RecyclingPlatformNotSupported.make({ postId, platforms: ["tiktok"] })),
+    );
+  });
 });
 
 describe("tidying after a rule ends", () => {

@@ -1097,3 +1097,75 @@ export class PinPending extends Schema.TaggedError<PinPending>()(
     description: "Another pin or unpin action on this comment is already in progress.",
   },
 ) {}
+
+// Evergreen recycling.
+
+export class RecyclingRuleNotFound extends Schema.TaggedError<RecyclingRuleNotFound>()(
+  "RecyclingRuleNotFound",
+  { ...errorEnvelope, ruleId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No recycling rule of the workspace has this id." },
+) {}
+
+export class PostNotRecyclable extends Schema.TaggedError<PostNotRecyclable>()(
+  "PostNotRecyclable",
+  {
+    ...errorEnvelope,
+    postId: Schema.optionalKey(Schema.String),
+    reason: Schema.optionalKey(
+      Schema.Literals(["draft", "awaitingApproval", "cancelled", "repeating", "occurrence"]),
+    ),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it.",
+  },
+) {}
+
+export class RecyclingPlatformNotSupported extends Schema.TaggedError<RecyclingPlatformNotSupported>()(
+  "RecyclingPlatformNotSupported",
+  {
+    ...errorEnvelope,
+    postId: Schema.optionalKey(Schema.String),
+    platforms: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok).",
+  },
+) {}
+
+export class RecyclingEndsTooSoon extends Schema.TaggedError<RecyclingEndsTooSoon>()(
+  "RecyclingEndsTooSoon",
+  { ...errorEnvelope, firstDueAt: Schema.optionalKey(Schema.DateTimeUtc) },
+  {
+    httpApiStatus: 422,
+    description:
+      "The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall.",
+  },
+) {}
+
+export class RecyclingRuleEnded extends Schema.TaggedError<RecyclingRuleEnded>()(
+  "RecyclingRuleEnded",
+  {
+    ...errorEnvelope,
+    ruleId: Schema.optionalKey(Schema.String),
+    reason: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`.",
+  },
+) {}
+
+export class TooManyRecyclingRules extends Schema.TaggedError<TooManyRecyclingRules>()(
+  "TooManyRecyclingRules",
+  { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
+  {
+    httpApiStatus: 409,
+    description:
+      "The workspace already has the maximum number of active or paused recycling rules: stop one first.",
+  },
+) {}

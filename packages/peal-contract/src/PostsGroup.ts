@@ -26,8 +26,11 @@ import {
   NotChangeable,
   PlanLimitReached,
   PostNotFound,
+  PostNotRecyclable,
   QueueHasNoRoom,
   QueueNotFound,
+  RecyclingEndsTooSoon,
+  RecyclingPlatformNotSupported,
   RowsRepeat,
   RowsUnreadable,
   ScheduleInPast,
@@ -36,6 +39,7 @@ import {
   StorageFull,
   TagNotFound,
   TargetNotFound,
+  TooManyRecyclingRules,
   TooManyTags,
   UnknownMedia,
   UnknownSocialAccounts,
@@ -44,6 +48,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
+import { InlineRecyclingSchema } from "./RecyclingGroup.ts";
 
 // A workspace's posts, `/api/v1/posts`: written, given a time or sent now,
 // taken back, cancelled or deleted; what went out on each social account,
@@ -198,6 +203,8 @@ export const NewPostSchema = Schema.Struct({
   schedule: Schema.optionalKey(ScheduleSchema),
   /** Send it even if another post sends the same content to one of its social accounts within 23 hours. */
   allowDuplicate: Schema.optionalKey(Schema.Boolean),
+  /** Optional evergreen recycling rule to start immediately for this scheduled post. */
+  recycling: InlineRecyclingSchema.pipe(Schema.optionalKey),
 }).annotate({ identifier: "NewPost" });
 
 export const EditPostSchema = Schema.Struct({
@@ -308,6 +315,12 @@ export const PostSchema = Schema.Struct({
   /** Raised each time the post gets a time or loses one. */
   revision: Schema.Int,
 }).annotate({ identifier: "Post" });
+
+export const CreatedPostSchema = Schema.Struct({
+  ...PostSchema.fields,
+  /** Recycling rule id created inline with this post, when `recycling` was requested on creation. */
+  recyclingRuleId: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "CreatedPost" });
 
 export const PostItemSchema = Schema.Struct({
   id: Schema.String,
@@ -506,7 +519,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
     HttpApiEndpoint.post("create", "/", {
       headers: commandHeaders,
       payload: NewPostSchema,
-      success: PostSchema,
+      success: CreatedPostSchema,
       error: [
         ...workspaceErrors,
         IdempotencyKeyReused,
@@ -518,12 +531,16 @@ export class PostsGroup extends HttpApiGroup.make("posts")
         AltTextTooLong,
         StorageFull,
         MediaRejected,
+        PostNotRecyclable,
+        RecyclingPlatformNotSupported,
+        RecyclingEndsTooSoon,
+        TooManyRecyclingRules,
         ...scheduling,
       ],
     }).annotateMerge(
       doc(
         "Create a post",
-        "Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time, and media:upload when importing inline URLs.",
+        "Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Pass `recycling` alongside `schedule` to start an evergreen recycling rule in the same request. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time or recycle, and media:upload when importing inline URLs.",
         "/developers/posting",
       ),
     ),

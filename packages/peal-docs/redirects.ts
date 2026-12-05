@@ -184,12 +184,30 @@ export const formerReferencePages: [string, string][] = [
   ],
   ["/reference/automations/automations-queues-slots", "/guides/posts"],
   ["/reference/automations/automations-queues-update", "/guides/posts"],
-  ["/reference/automations/automations-recycling-create", "/guides/posts"],
-  ["/reference/automations/automations-recycling-delete", "/guides/posts"],
-  ["/reference/automations/automations-recycling-get", "/guides/posts"],
-  ["/reference/automations/automations-recycling-list", "/guides/posts"],
-  ["/reference/automations/automations-recycling-resume", "/guides/posts"],
-  ["/reference/automations/automations-recycling-update", "/guides/posts"],
+  [
+    "/reference/automations/automations-recycling-create",
+    "/reference/recycling/recycling-create",
+  ],
+  [
+    "/reference/automations/automations-recycling-delete",
+    "/reference/recycling/recycling-stop",
+  ],
+  [
+    "/reference/automations/automations-recycling-get",
+    "/reference/recycling/recycling-get",
+  ],
+  [
+    "/reference/automations/automations-recycling-list",
+    "/reference/recycling/recycling-list",
+  ],
+  [
+    "/reference/automations/automations-recycling-resume",
+    "/reference/recycling/recycling-resume",
+  ],
+  [
+    "/reference/automations/automations-recycling-update",
+    "/reference/recycling/recycling-update",
+  ],
   [
     "/reference/billing-accounts-desk/billing-accounts-desk-account",
     "/self-hosting/staff",
@@ -729,12 +747,10 @@ export const formerReferencePages: [string, string][] = [
   ["/reference/queues/queues-delete", "/reference/queues/queues-remove"],
   ["/reference/queues/queues-slots", "/reference/queues/queues-preview"],
   ["/reference/queues/queues-update", "/reference/queues/queues-replace"],
-  ["/reference/recycling/recycling-create", "/guides/posts"],
-  ["/reference/recycling/recycling-delete", "/guides/posts"],
-  ["/reference/recycling/recycling-get", "/guides/posts"],
-  ["/reference/recycling/recycling-list", "/guides/posts"],
-  ["/reference/recycling/recycling-resume", "/guides/posts"],
-  ["/reference/recycling/recycling-update", "/guides/posts"],
+  [
+    "/reference/recycling/recycling-delete",
+    "/reference/recycling/recycling-stop",
+  ],
   ["/reference/review-link/review-link-approve", "/guides/posts/review"],
   ["/reference/review-link/review-link-comment", "/guides/posts/review"],
   ["/reference/review-link/review-link-open", "/guides/posts/review"],

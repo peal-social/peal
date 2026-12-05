@@ -3519,12 +3519,119 @@ export type TagList = {
     items: Array<Tag>;
 };
 
-export type QueueHasNoRoomEncoded = {
-    _tag: 'QueueHasNoRoom';
+export type RecyclingRuleNotFoundEncoded = {
+    _tag: 'RecyclingRuleNotFound';
     code?: string;
     message?: string;
     requestId?: string;
-    reason?: 'noSlots' | 'full';
+    ruleId?: string;
+};
+
+export type RecyclingRule = {
+    id: string;
+    sourcePostId: string;
+    status: RecyclingStatus;
+    endReason: RecyclingEndReason | null;
+    anchorAt: string;
+    timeZone: string;
+    interval: RecyclingInterval;
+    ending: RecyclingEnding;
+    variants: Array<RecyclingVariant>;
+    queueId: string | null;
+    made: number;
+    lastDueAt: string;
+    nextDueAt: string | null;
+    pausedAt: string | null;
+    endedAt: string | null;
+    resumptions: number;
+};
+
+export type RecyclingVariant = {
+    text: string;
+    overrides: Array<RecyclingVariantOverride>;
+};
+
+export type RecyclingVariantOverride = {
+    socialAccountId: string;
+    text: string;
+};
+
+export type RecyclingEnding = {
+    count: number | null;
+    until: string | null;
+};
+
+export type RecyclingInterval = {
+    count: number;
+    unit: RecyclingUnit;
+};
+
+export type RecyclingUnit = 'days' | 'weeks' | 'months';
+
+export type RecyclingEndReason = 'completed' | 'stopped' | 'sourceGone' | 'starterGone' | 'noSocialAccounts' | 'contentRejected' | 'planLimit' | 'queueGone' | 'queueFull' | 'sourceWithdrawn';
+
+export type RecyclingStatus = 'active' | 'paused' | 'ended';
+
+export type RecyclingPlatformNotSupportedEncoded = {
+    _tag: 'RecyclingPlatformNotSupported';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    postId?: string;
+    platforms?: Array<string>;
+};
+
+export type RecyclingEndsTooSoonEncoded = {
+    _tag: 'RecyclingEndsTooSoon';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    firstDueAt?: string;
+};
+
+export type TooManyRecyclingRulesEncoded = {
+    _tag: 'TooManyRecyclingRules';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    maximum?: number;
+};
+
+export type PostNotRecyclableEncoded = {
+    _tag: 'PostNotRecyclable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    postId?: string;
+    reason?: 'draft' | 'awaitingApproval' | 'cancelled' | 'repeating' | 'occurrence';
+};
+
+export type RecyclingRuleEndedEncoded = {
+    _tag: 'RecyclingRuleEnded';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    ruleId?: string;
+    reason?: string;
+};
+
+export type ResumeRecyclingRule = {
+    variants?: Array<RecyclingVariantInput> | null;
+};
+
+export type RecyclingVariantInput = {
+    text: string;
+    overrides?: Array<RecyclingVariantOverride>;
+};
+
+export type UpdateRecyclingRule = {
+    ending?: RecyclingEndingInput;
+    variants?: Array<RecyclingVariantInput>;
+};
+
+export type RecyclingEndingInput = {
+    count?: number | null;
+    until?: string | null;
 };
 
 export type QueueNotFoundEncoded = {
@@ -3533,6 +3640,26 @@ export type QueueNotFoundEncoded = {
     message?: string;
     requestId?: string;
     queueId?: string;
+};
+
+export type CreateRecyclingRule = {
+    postId: string;
+    interval: RecyclingInterval;
+    ending?: RecyclingEndingInput;
+    variants?: Array<RecyclingVariantInput>;
+    queueId?: string | null;
+};
+
+export type RecyclingRuleList = {
+    items: Array<RecyclingRule>;
+};
+
+export type QueueHasNoRoomEncoded = {
+    _tag: 'QueueHasNoRoom';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'noSlots' | 'full';
 };
 
 export type QueueReshuffleResult = {
@@ -4280,11 +4407,33 @@ export type BulkImport = {
     importKey?: string;
 };
 
+export type CreatedPost = {
+    id: string;
+    status: PostStatus;
+    result: PostResult | null;
+    scheduledAt: string | null;
+    timeZone: string | null;
+    content: PostContent;
+    targets: Array<PostTarget>;
+    approval: ApprovalRequest | null;
+    authorId: string | null;
+    revision: number;
+    recyclingRuleId?: string;
+};
+
 export type NewPost = {
     content: PostContent;
     targets: Array<NewPostTarget>;
     schedule?: Schedule;
     allowDuplicate?: boolean;
+    recycling?: InlineRecycling;
+};
+
+export type InlineRecycling = {
+    interval: RecyclingInterval;
+    ending?: RecyclingEndingInput;
+    variants?: Array<RecyclingVariantInput>;
+    queueId?: string | null;
 };
 
 export type MediaInUseEncoded = {
@@ -7304,9 +7453,9 @@ export type PostsCreateErrors = {
      */
     404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
     /**
-     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another post (`postId`) sends the same content to this social account within 23 hours. Send `allowDuplicate: true` to send it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another post (`postId`) sends the same content to this social account within 23 hours. Send `allowDuplicate: true` to send it anyway. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
      */
-    409: IdempotencyKeyReusedEncoded | DuplicatePostEncoded | SlotTakenEncoded | QueueHasNoRoomEncoded;
+    409: IdempotencyKeyReusedEncoded | DuplicatePostEncoded | PostNotRecyclableEncoded | TooManyRecyclingRulesEncoded | SlotTakenEncoded | QueueHasNoRoomEncoded;
     /**
      * The file is larger than Peal stores for its kind (`maxByteSize`).
      */
@@ -7316,9 +7465,9 @@ export type PostsCreateErrors = {
      */
     415: UnsupportedMediaTypeEncoded;
     /**
-     * The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     * The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok). | The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
-    422: ImportFailedEncoded | MediaRejectedEncoded | ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
+    422: ImportFailedEncoded | MediaRejectedEncoded | RecyclingPlatformNotSupportedEncoded | RecyclingEndsTooSoonEncoded | ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
     /**
      * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
      */
@@ -7329,9 +7478,9 @@ export type PostsCreateError = PostsCreateErrors[keyof PostsCreateErrors];
 
 export type PostsCreateResponses = {
     /**
-     * Post
+     * CreatedPost
      */
-    200: Post;
+    200: CreatedPost;
 };
 
 export type PostsCreateResponse = PostsCreateResponses[keyof PostsCreateResponses];
@@ -9460,6 +9609,395 @@ export type QueuesReshuffleResponses = {
 };
 
 export type QueuesReshuffleResponse = QueuesReshuffleResponses[keyof QueuesReshuffleResponses];
+
+export type RecyclingListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        status?: 'active' | 'paused' | 'ended' | 'all';
+    };
+    url: '/api/v1/recycling';
+};
+
+export type RecyclingListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type RecyclingListError = RecyclingListErrors[keyof RecyclingListErrors];
+
+export type RecyclingListResponses = {
+    /**
+     * RecyclingRuleList
+     */
+    200: RecyclingRuleList;
+};
+
+export type RecyclingListResponse = RecyclingListResponses[keyof RecyclingListResponses];
+
+export type RecyclingCreateData = {
+    body: CreateRecyclingRule;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/recycling';
+};
+
+export type RecyclingCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.
+     */
+    409: IdempotencyKeyReusedEncoded | PostNotRecyclableEncoded | TooManyRecyclingRulesEncoded;
+    /**
+     * Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok). | The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall.
+     */
+    422: RecyclingPlatformNotSupportedEncoded | RecyclingEndsTooSoonEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type RecyclingCreateError = RecyclingCreateErrors[keyof RecyclingCreateErrors];
+
+export type RecyclingCreateResponses = {
+    /**
+     * RecyclingRule
+     */
+    200: RecyclingRule;
+};
+
+export type RecyclingCreateResponse = RecyclingCreateResponses[keyof RecyclingCreateResponses];
+
+export type RecyclingGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/recycling/{ruleId}';
+};
+
+export type RecyclingGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | RecyclingRuleNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type RecyclingGetError = RecyclingGetErrors[keyof RecyclingGetErrors];
+
+export type RecyclingGetResponses = {
+    /**
+     * RecyclingRule
+     */
+    200: RecyclingRule;
+};
+
+export type RecyclingGetResponse = RecyclingGetResponses[keyof RecyclingGetResponses];
+
+export type RecyclingUpdateData = {
+    body: UpdateRecyclingRule;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/recycling/{ruleId}';
+};
+
+export type RecyclingUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | RecyclingRuleNotFoundEncoded;
+    /**
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`.
+     */
+    409: RecyclingRuleEndedEncoded;
+    /**
+     * The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall.
+     */
+    422: RecyclingEndsTooSoonEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type RecyclingUpdateError = RecyclingUpdateErrors[keyof RecyclingUpdateErrors];
+
+export type RecyclingUpdateResponses = {
+    /**
+     * RecyclingRule
+     */
+    200: RecyclingRule;
+};
+
+export type RecyclingUpdateResponse = RecyclingUpdateResponses[keyof RecyclingUpdateResponses];
+
+export type RecyclingPauseData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/recycling/{ruleId}/pause';
+};
+
+export type RecyclingPauseErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | RecyclingRuleNotFoundEncoded;
+    /**
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`.
+     */
+    409: RecyclingRuleEndedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type RecyclingPauseError = RecyclingPauseErrors[keyof RecyclingPauseErrors];
+
+export type RecyclingPauseResponses = {
+    /**
+     * RecyclingRule
+     */
+    200: RecyclingRule;
+};
+
+export type RecyclingPauseResponse = RecyclingPauseResponses[keyof RecyclingPauseResponses];
+
+export type RecyclingResumeData = {
+    body: ResumeRecyclingRule;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/recycling/{ruleId}/resume';
+};
+
+export type RecyclingResumeErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | RecyclingRuleNotFoundEncoded;
+    /**
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.
+     */
+    409: RecyclingRuleEndedEncoded | PostNotRecyclableEncoded | TooManyRecyclingRulesEncoded;
+    /**
+     * The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall. | Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok).
+     */
+    422: RecyclingEndsTooSoonEncoded | RecyclingPlatformNotSupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type RecyclingResumeError = RecyclingResumeErrors[keyof RecyclingResumeErrors];
+
+export type RecyclingResumeResponses = {
+    /**
+     * RecyclingRule
+     */
+    200: RecyclingRule;
+};
+
+export type RecyclingResumeResponse = RecyclingResumeResponses[keyof RecyclingResumeResponses];
+
+export type RecyclingStopData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        ruleId: string;
+    };
+    query?: never;
+    url: '/api/v1/recycling/{ruleId}/stop';
+};
+
+export type RecyclingStopErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | RecyclingRuleNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type RecyclingStopError = RecyclingStopErrors[keyof RecyclingStopErrors];
+
+export type RecyclingStopResponses = {
+    /**
+     * RecyclingRule
+     */
+    200: RecyclingRule;
+};
+
+export type RecyclingStopResponse = RecyclingStopResponses[keyof RecyclingStopResponses];
 
 export type TagsListData = {
     body?: never;

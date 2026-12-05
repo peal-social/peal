@@ -4,9 +4,12 @@ import { Post } from "../Post/Post.aggregate.ts";
 import { PostNotFound } from "../Post/PostNotFound.rejection.ts";
 import { keptIn, Queue } from "../Queue/Queue.aggregate.ts";
 import { QueueNotFound } from "../Queue/QueueNotFound.rejection.ts";
+import { Known } from "../Rules/Known.context.ts";
+import { excludedPlatformsOf } from "./Exclusions.ts";
 import { isWithinEnding, later, nextDueAfter } from "./Interval.ts";
 import { PostNotRecyclable } from "./PostNotRecyclable.rejection.ts";
 import { RecyclingEndsTooSoon } from "./RecyclingEndsTooSoon.rejection.ts";
+import { RecyclingPlatformNotSupported } from "./RecyclingPlatformNotSupported.rejection.ts";
 import { RecyclingRule } from "./RecyclingRule.aggregate.ts";
 import { isOccurrence } from "./RecyclingRule.id.ts";
 import {
@@ -60,6 +63,14 @@ export class Starting extends Domain.Decision(StartRecycling, {
     }
     if (status._tag === "Cancelled")
       return yield* PostNotRecyclable.make({ postId: cmd.postId, reason: "cancelled" });
+    const known = yield* Known;
+    const excluded = excludedPlatformsOf(s.targets, known.socialAccounts);
+    if (excluded.length > 0) {
+      return yield* RecyclingPlatformNotSupported.make({
+        postId: cmd.postId,
+        platforms: excluded,
+      });
+    }
     if (source.state._tag === "Repeated" && source.state.ruleId !== cmd.ruleId) {
       return yield* PostNotRecyclable.make({ postId: cmd.postId, reason: "repeating" });
     }

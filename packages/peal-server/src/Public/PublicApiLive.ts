@@ -22,6 +22,7 @@ import { MediaGroupLive } from "./MediaGroupLive.ts";
 import { PublicMiddlewareLive } from "./Middleware.ts";
 import { OAuthAppsGroupLive } from "./OAuthAppsGroupLive.ts";
 import { ApprovalsGroupLive, PendingApprovalsGroupLive, PostsGroupLive } from "./PostsGroupLive.ts";
+import { RecyclingGroupLive } from "./RecyclingGroupLive.ts";
 import { ShortLinksGroupLive } from "./ShortLinksGroupLive.ts";
 import { ConnectLinksGroupLive, SocialAccountsGroupLive } from "./SocialAccountsGroupLive.ts";
 import { ValidateGroupLive } from "./ValidateGroupLive.ts";
@@ -42,6 +43,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   ApprovalsGroupLive,
   PendingApprovalsGroupLive,
   QueuesGroupLive,
+  RecyclingGroupLive,
   TagsGroupLive,
   SignaturesGroupLive,
   SocialAccountSetsGroupLive,
