@@ -16,6 +16,7 @@ import { Ads, AdsHandlers } from "../src/Ads.model.ts";
 import { MemoryBoostIndex } from "../src/Boost/BoostIndex.ts";
 import { Boosts } from "../src/Boost/Boosts.query.ts";
 import { type Modes, modesOf } from "../src/Mode.ts";
+import { Network as AdNetwork, traits } from "../src/Network.ts";
 import { CallStarted } from "../src/Placement/CallStarted.event.ts";
 import { CallEnded } from "../src/Placement/EndCall.command.ts";
 import { MemoryGate } from "../src/Placement/Gate.ts";
@@ -263,11 +264,20 @@ describe("what the server offers, and who may sign in", () => {
   it.effect("a member reads each network's mode", () =>
     story(
       as(editorPermissions),
-      Story.query(Networks, {}, [
-        { network: "meta", mode: "spend", spends: true },
-        { network: "google", mode: "read", spends: true },
-        { network: "linkedin", mode: "off", spends: true },
-      ]),
+      Story.query(
+        Networks,
+        {},
+        AdNetwork.literals.map((network) => ({
+          network,
+          mode:
+            network === "meta"
+              ? ("spend" as const)
+              : network === "google"
+                ? ("read" as const)
+                : ("off" as const),
+          spends: traits[network].spends,
+        })),
+      ),
     ),
   );
 

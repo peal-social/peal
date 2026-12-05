@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
 /** The ad networks Peal reaches. */
-export const AdNetworkSchema = Schema.Literals(["meta", "google", "linkedin"]).annotate({
+export const AdNetworkSchema = Schema.Literals(["meta", "google", "linkedin", "tiktok"]).annotate({
   description:
     "An ad network: `meta` (Facebook and Instagram), `google` (Google Ads; write gated behind `PEAL_ADS_GOOGLE_WRITE=on`), or `linkedin` (LinkedIn Ads).",
   identifier: "AdNetwork",
