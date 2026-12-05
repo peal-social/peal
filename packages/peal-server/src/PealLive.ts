@@ -68,6 +68,8 @@ import { PartneringLive } from "./Access/PartneringLive.ts";
 import { type AdsStores, hostAds, MemoryAdsStores } from "./Ads/AdsHost.ts";
 import { AlertDismissals } from "./Ads/AlertDismissals.ts";
 import { AnnouncementsLive as AdsAnnouncementsLive } from "./Ads/Announcements.ts";
+import { ConversionDedup } from "./Ads/ConversionDedup.ts";
+import { LeadMetadata } from "./Ads/LeadMetadata.ts";
 import { ManagedAds, ManagedAdsLive } from "./Ads/ManagedAds.ts";
 import { Reaching as AdsReaching } from "./Ads/NetworkLive.ts";
 import { PostsLive as AdsPostsLive } from "./Ads/PostsLive.ts";
@@ -732,6 +734,8 @@ export const hostPeal = <RP = never, RS = never>(
     onlyThe(AdsInsights, adsHost.sweeping),
     onlyThe(AlertDismissals, adsHost.sweeping),
     onlyThe(StagedChanges, adsHost.sweeping),
+    onlyThe(LeadMetadata, adsHost.sweeping),
+    onlyThe(ConversionDedup, adsHost.sweeping),
     legalClient,
     LegalApi.layerClientInProcess.pipe(Layer.provide(legal)),
     LegalStaffApi.layerClientInProcess.pipe(Layer.provide(legal)),
