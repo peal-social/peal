@@ -5,14 +5,17 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { Freed } from "./Freed.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
+import { PostFinished } from "./PostFinished.event.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 import { Standing } from "./Standing.ts";
+import { TargetSettled } from "./TargetSettled.event.ts";
 
 /**
  * A member cancelled the post. One that had not started is cancelled whole,
  * every target with it. One that is publishing keeps what went out: each
  * target still sending lets a call in flight end, starts no other, and is
- * cancelled at its next step.
+ * cancelled at its next step; any staggered target still waiting is cancelled
+ * at once.
  */
 export class PostCancelled extends Domain.Event("PostCancelled", { freed: Freed }) {}
 
@@ -22,7 +25,7 @@ export class CancelPost extends Domain.Command(
   {
     middleware: [Session, Audited],
     input: { postId: PostId },
-    events: [PostCancelled],
+    events: [PostCancelled, TargetSettled, PostFinished],
     rejects: [MissingPermission, PostNotFound, InvalidTransition],
     reply: Standing,
   },

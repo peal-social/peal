@@ -174,10 +174,13 @@ describe("a post's round, told to the models that watch it", () => {
             assert.deepStrictEqual(told.followed, [expected]);
             assert.deepStrictEqual(told.tracked, [expected]);
             assert.deepStrictEqual(told.failed, []);
-            // The author hears it went live, keyed by the settled event.
+            // The author hears it went live, and the post finished announcement fires once.
             assert.deepStrictEqual(
               told.announced.map((fact) => [fact._tag, fact.eventId]),
-              [["Live", "Post/post-1:6"]],
+              [
+                ["Live", "Post/post-1:6"],
+                ["Finished", "Post/post-1:7"],
+              ],
             );
           }),
         ),
@@ -231,7 +234,10 @@ describe("a post's round, told to the models that watch it", () => {
             ]);
             assert.deepStrictEqual(told.followed, []);
             assert.deepStrictEqual(told.tracked, []);
-            assert.deepStrictEqual(told.announced, []);
+            assert.deepStrictEqual(
+              told.announced.map((fact) => [fact._tag, fact.eventId]),
+              [["Finished", "Post/post-1:7"]],
+            );
           }),
         ),
       );

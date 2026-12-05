@@ -615,9 +615,9 @@ export const postsGet = <ThrowOnError extends boolean = false>(options: Options<
 });
 
 /**
- * Edit a draft
+ * Edit a post
  *
- * Replaces what a draft says and the social accounts it goes to. Only a draft changes: unschedule a post with a time first. Needs post:update.
+ * Replaces what a draft, scheduled, or pending-approval post says and the social accounts (and optional per-target schedules) it goes to. Provide `schedule` to reschedule atomically (pass `queueId: null` to detach from a queue), `schedule: null` to unschedule back to draft, or omit `schedule` to keep the current schedule. Posts already publishing, finished, or cancelled are refused. Needs post:update, plus post:schedule when changing or keeping a schedule, and media:upload when importing inline URLs.
  */
 export const postsEdit = <ThrowOnError extends boolean = false>(options: Options<PostsEditData, ThrowOnError>): RequestResult<PostsEditResponses, PostsEditErrors, ThrowOnError> => (options.client ?? client).put<PostsEditResponses, PostsEditErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

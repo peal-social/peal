@@ -5076,6 +5076,22 @@
                   },
                   "options": {
                     "$ref": "#/$defs/TargetOptions"
+                  },
+                  "schedule": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "timeZone"
+                    ],
+                    "additionalProperties": true
                   }
                 },
                 "required": [
@@ -6687,6 +6703,22 @@
                   },
                   "options": {
                     "$ref": "#/$defs/TargetOptions"
+                  },
+                  "schedule": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "timeZone"
+                    ],
+                    "additionalProperties": true
                   }
                 },
                 "required": [
@@ -8293,6 +8325,22 @@
                   },
                   "options": {
                     "$ref": "#/$defs/TargetOptions"
+                  },
+                  "schedule": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "timeZone"
+                    ],
+                    "additionalProperties": true
                   }
                 },
                 "required": [
@@ -10522,6 +10570,22 @@
                   },
                   "options": {
                     "$ref": "#/$defs/TargetOptions"
+                  },
+                  "schedule": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "timeZone"
+                    ],
+                    "additionalProperties": true
                   }
                 },
                 "required": [
@@ -17481,6 +17545,22 @@
                       },
                       "options": {
                         "$ref": "#/$defs/TargetOptions"
+                      },
+                      "schedule": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "timeZone": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "timeZone"
+                        ],
+                        "additionalProperties": true
                       },
                       "round": {
                         "type": "integer",
@@ -26853,6 +26933,22 @@
                   },
                   "options": {
                     "$ref": "#/$defs/TargetOptions"
+                  },
+                  "schedule": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "timeZone"
+                    ],
+                    "additionalProperties": true
                   }
                 },
                 "required": [

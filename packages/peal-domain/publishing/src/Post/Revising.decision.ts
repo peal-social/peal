@@ -18,7 +18,7 @@ import { PostNotFound } from "./PostNotFound.rejection.ts";
 import type { Written } from "./PostState.ts";
 import { RevisePost } from "./RevisePost.command.ts";
 import { DuplicatePost } from "./SendPost.command.ts";
-import type { Destination, Target } from "./Target.ts";
+import { type Destination, type Target, targetScheduleOf } from "./Target.ts";
 
 /** Whether the post holds its files now: it has a time, or waits for an approval. */
 const holdsFiles = (post: Written): boolean =>
@@ -81,9 +81,17 @@ export class Revising extends Domain.Decision(RevisePost, {
     });
     // As SendPost: the same content to one of its social accounts within the window of its new time is refused unless allowed.
     const digest = digestOf(cmd.content);
+    const targetAt = (socialAccountId: string) => {
+      const target = cmd.targets.find(
+        (each: Destination) => each.socialAccountId === socialAccountId,
+      );
+      return target === undefined
+        ? placed.schedule.at
+        : targetScheduleOf(target, placed.schedule).at;
+    };
     if (cmd.allowDuplicate !== true) {
       for (const socialAccount of fingerprints) {
-        const clash = clashOf(socialAccount.state, cmd.postId, digest, placed.schedule.at);
+        const clash = clashOf(socialAccount.state, cmd.postId, digest, targetAt(socialAccount.id));
         if (clash !== undefined)
           return yield* DuplicatePost.make({
             socialAccountId: socialAccount.id,
@@ -118,7 +126,11 @@ export class Revising extends Domain.Decision(RevisePost, {
       // Kept in the same step, so a post sent at once reads it: two such posts cannot both pass.
       ...fingerprints.map((socialAccount: (typeof fingerprints)[number]) =>
         socialAccount.record(
-          FingerprintKept.make({ postId: cmd.postId, digest, at: placed.schedule.at }),
+          FingerprintKept.make({
+            postId: cmd.postId,
+            digest,
+            at: targetAt(socialAccount.id),
+          }),
         ),
       ),
     ];

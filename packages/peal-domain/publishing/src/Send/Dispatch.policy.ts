@@ -37,6 +37,7 @@ export const DispatchLive = Dispatch.toLayer(
       if (post._tag !== "Created") return;
       for (const target of post.targets) {
         if (target.status._tag !== "Publishing") continue;
+        if (event.targetIds !== undefined && !event.targetIds.includes(target.targetId)) continue;
         yield* sends.start(roundIdOf(target.targetId, target.round), {
           postId: source.id,
           targetId: target.targetId,

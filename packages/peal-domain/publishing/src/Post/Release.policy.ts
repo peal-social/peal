@@ -14,7 +14,7 @@ import { TargetDropped } from "./DropTarget.command.ts";
 import { PostEdited } from "./EditPost.command.ts";
 import { Post } from "./Post.aggregate.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
-import { isDropped } from "./Target.ts";
+import { isDropped, targetScheduleOf } from "./Target.ts";
 import { PostUnscheduled } from "./UnschedulePost.command.ts";
 
 /**
@@ -94,7 +94,7 @@ export const ReleaseLive = Release.toLayer(
               socialAccountId: target.socialAccountId,
               postId: source.id,
               digest,
-              at: status.schedule.at,
+              at: targetScheduleOf(target, status.schedule).at,
             }),
           );
         } else if (status._tag === "Draft" || status._tag === "Cancelled") {

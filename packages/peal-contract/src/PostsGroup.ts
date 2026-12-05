@@ -117,19 +117,45 @@ export const TargetOptionsSchema = Schema.Record(Schema.String, Schema.Unknown).
   identifier: "TargetOptions",
 });
 
+const timeZone = Schema.String.annotate({
+  description: "An IANA time zone, such as `Europe/Paris`.",
+});
+
+/**
+ * Optional per-target schedule override: publish this social account at a
+ * different instant or wall-clock time than the post-level schedule.
+ */
+export const TargetScheduleSchema = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("at"),
+    at: Schema.DateTimeUtc,
+    timeZone: Schema.optionalKey(timeZone),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("wallClock"),
+    /** `2026-12-24` */
+    date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
+    /** `09:30` */
+    time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)),
+    timeZone,
+  }),
+]).annotate({
+  identifier: "TargetSchedule",
+  description:
+    "Optional per-target publish time override (`at` an instant, or `wallClock` in a time zone with DST-safe resolution). Defaults to the post-level schedule when omitted.",
+});
+
 export const NewTargetSchema = Schema.Struct({
   socialAccountId: Schema.String,
   options: Schema.optionalKey(TargetOptionsSchema),
+  /** Optional schedule override for this social account; defaults to the post-level schedule when omitted. */
+  schedule: Schema.optionalKey(TargetScheduleSchema),
 }).annotate({ identifier: "NewPostTarget" });
 
 const targets = Schema.Array(NewTargetSchema).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(maxTargets),
 );
-
-const timeZone = Schema.String.annotate({
-  description: "An IANA time zone, such as `Europe/Paris`.",
-});
 
 /**
  * When a post goes out: now, at an instant, at a date and time on a zone's
@@ -141,8 +167,8 @@ export const ScheduleSchema = Schema.Union([
     type: Schema.Literal("at"),
     at: Schema.DateTimeUtc,
     timeZone: Schema.optionalKey(timeZone),
-    /** A queue whose time this is, which the post then holds. */
-    queueId: Schema.optionalKey(Schema.String),
+    /** A queue whose time this is, which the post then holds; pass `null` to detach from a queue. */
+    queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   }),
   Schema.Struct({
     type: Schema.Literal("wallClock"),
@@ -151,7 +177,8 @@ export const ScheduleSchema = Schema.Union([
     /** `09:30` */
     time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)),
     timeZone,
-    queueId: Schema.optionalKey(Schema.String),
+    /** A queue whose time this is, which the post then holds; pass `null` to detach from a queue. */
+    queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   }),
   Schema.Struct({
     type: Schema.Literal("nextSlot"),
@@ -173,7 +200,18 @@ export const NewPostSchema = Schema.Struct({
   allowDuplicate: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "NewPost" });
 
-export const EditPostSchema = Schema.Struct({ content: ContentSchema, targets }).annotate({
+export const EditPostSchema = Schema.Struct({
+  content: ContentSchema,
+  targets,
+  /**
+   * Optional schedule update: provide a `Schedule` to move or schedule the post atomically (pass `queueId: null`
+   * on `at`/`wallClock` to detach from a queue), pass `null` to unschedule back to draft while editing, or omit
+   * to keep the post's current schedule (or draft status).
+   */
+  schedule: ScheduleSchema.pipe(Schema.NullOr, Schema.optionalKey),
+  /** Send it even if another post sends the same content to one of its social accounts within 23 hours. */
+  allowDuplicate: Schema.optionalKey(Schema.Boolean),
+}).annotate({
   identifier: "EditPost",
 });
 
@@ -221,6 +259,10 @@ export const TargetSchema = Schema.Struct({
   id: Schema.String,
   socialAccountId: Schema.String,
   options: Schema.NullOr(TargetOptionsSchema),
+  /** Effective UTC instant when this target publishes (its override when set, else the post's `scheduledAt`); `null` on a draft without a target override. */
+  scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
+  /** Effective IANA time zone for this target's schedule; `null` on a draft without a target override. */
+  timeZone: Schema.NullOr(Schema.String),
   status: TargetStatusSchema,
   publishedAt: Schema.NullOr(Schema.DateTimeUtc),
   platformPostId: Schema.NullOr(Schema.String),
@@ -531,11 +573,24 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       params: postId,
       payload: EditPostSchema,
       success: PostSchema,
-      error: [...found, InvalidTransition, DuplicateSocialAccount, ContentRejected],
+      error: [
+        ...found,
+        IdempotencyKeyReused,
+        InvalidTransition,
+        DuplicateSocialAccount,
+        DuplicatePost,
+        ImportFailed,
+        UnsupportedMediaType,
+        MediaTooLarge,
+        AltTextTooLong,
+        StorageFull,
+        MediaRejected,
+        ...scheduling,
+      ],
     }).annotateMerge(
       doc(
-        "Edit a draft",
-        "Replaces what a draft says and the social accounts it goes to. Only a draft changes: unschedule a post with a time first. Needs post:update.",
+        "Edit a post",
+        "Replaces what a draft, scheduled, or pending-approval post says and the social accounts (and optional per-target schedules) it goes to. Provide `schedule` to reschedule atomically (pass `queueId: null` to detach from a queue), `schedule: null` to unschedule back to draft, or omit `schedule` to keep the current schedule. Posts already publishing, finished, or cancelled are refused. Needs post:update, plus post:schedule when changing or keeping a schedule, and media:upload when importing inline URLs.",
       ),
     ),
   )

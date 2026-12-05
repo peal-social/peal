@@ -28,6 +28,7 @@ import {
   postsBulkImport,
   postsCopy,
   postsCreate,
+  postsEdit,
   postsList,
   postsPinTarget,
   postsRetry,
@@ -484,6 +485,70 @@ describe("the TypeScript SDK", () => {
         assert.strictEqual(reshuffleRes.response?.status, 200);
         assert.strictEqual(reshuffleRes.data?.moved, 0);
         assert.strictEqual(reshuffleRes.data?.queue.id, queueId);
+
+        // Staggered per-target scheduling and schedule editing via PUT /api/v1/posts/{postId}.
+        const bskyAccountId =
+          connectedSecret.data?.status === "connected"
+            ? (connectedSecret.data.socialAccountIds[0] ?? "")
+            : "";
+        const staggeredRes = yield* Effect.promise(() =>
+          postsCreate({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-staggered" },
+            body: {
+              content: { parts: [{ text: "Staggered launch through the SDK" }] },
+              targets: [
+                {
+                  socialAccountId: bskyAccountId,
+                  schedule: {
+                    type: "wallClock",
+                    date: "2027-07-15",
+                    time: "14:00",
+                    timeZone: "Europe/Paris",
+                  },
+                },
+              ],
+              schedule: {
+                type: "at",
+                at: "2027-07-15T09:00:00Z",
+                timeZone: "UTC",
+              },
+            },
+          }),
+        );
+        assert.strictEqual(staggeredRes.response?.status, 200, JSON.stringify(staggeredRes.error));
+        assert.strictEqual(staggeredRes.data?.status, "scheduled");
+        assert.strictEqual(staggeredRes.data?.targets[0]?.scheduledAt, "2027-07-15T12:00:00.000Z");
+        assert.strictEqual(staggeredRes.data?.targets[0]?.timeZone, "Europe/Paris");
+
+        const editedScheduleRes = yield* Effect.promise(() =>
+          postsEdit({
+            client,
+            path: { postId: staggeredRes.data?.id ?? "" },
+            headers: { "idempotency-key": "synthetic-sdk-staggered-edit" },
+            body: {
+              content: { parts: [{ text: "Rescheduled through the SDK" }] },
+              targets: [{ socialAccountId: bskyAccountId }],
+              schedule: {
+                type: "at",
+                at: "2027-07-16T10:00:00Z",
+                timeZone: "UTC",
+                queueId: null,
+              },
+            },
+          }),
+        );
+        assert.strictEqual(
+          editedScheduleRes.response?.status,
+          200,
+          JSON.stringify(editedScheduleRes.error),
+        );
+        assert.strictEqual(editedScheduleRes.data?.scheduledAt, "2027-07-16T10:00:00.000Z");
+        assert.strictEqual(
+          editedScheduleRes.data?.targets[0]?.scheduledAt,
+          "2027-07-16T10:00:00.000Z",
+        );
+        assert.strictEqual(editedScheduleRes.data?.revision, 2);
       }).pipe(Effect.provide(served())),
     60_000,
   );

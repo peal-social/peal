@@ -169,6 +169,29 @@ export const AnnouncementsLive = Layer.effect(
             { _tag: "PostCommented", postId: fact.postId, by: fact.by },
             { author: fact.authorId, except: fact.commenter },
           );
+        case "Finished":
+          return yield* tell(
+            fact,
+            "post.finished",
+            fact.postId,
+            fact.targets.map((target) => target.socialAccountId),
+            {
+              postId: fact.postId,
+              finishedAt: fact.occurredAt,
+              outcome: fact.outcome,
+              round: fact.round,
+              targets: yield* Effect.forEach(fact.targets, (target) =>
+                Effect.map(platformOf(target.socialAccountId), (platform) => ({
+                  socialAccountId: target.socialAccountId,
+                  platform,
+                  targetId: target.targetId,
+                  status: target.status,
+                  failureReason: target.failureReason,
+                  permalink: target.permalink,
+                })),
+              ),
+            },
+          );
         case "Live":
           return yield* notice(
             fact,

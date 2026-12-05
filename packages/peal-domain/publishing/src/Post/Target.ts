@@ -1,8 +1,10 @@
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Change } from "../Change/Change.ts";
 import { TargetOptionsSchema } from "../Rules/TargetOptions.ts";
+import { Schedule } from "../Schedule/Schedule.ts";
 
 /**
  * Why a post did not go out on a social account. Stored in events: add a name,
@@ -207,6 +209,8 @@ export const Target = Schema.Struct({
   socialAccountId: SocialAccountId,
   // What only the social account's platform knows: a video's title, a board.
   options: Schema.optionalKey(TargetOptionsSchema),
+  // Optional per-target schedule override when this social account fires at a different time than the post.
+  schedule: Schema.optionalKey(Schedule),
   round: Schema.Int,
   liveParts: Schema.Array(LivePart),
   calls: Schema.Array(Call),
@@ -232,8 +236,25 @@ export const Destination = Schema.Struct({
   targetId: PostTargetId,
   socialAccountId: SocialAccountId,
   options: Schema.optionalKey(TargetOptionsSchema),
+  schedule: Schema.optionalKey(Schedule),
 });
 export type Destination = typeof Destination.Type;
+
+/** The effective schedule for one target: its own override when given, else the post's schedule. */
+export const targetScheduleOf = (
+  target: Pick<Destination, "schedule">,
+  postSchedule: Schedule,
+): Schedule => target.schedule ?? postSchedule;
+
+/** Whether any target fires at a different instant than the post-level schedule. */
+export const hasStaggeredTargets = (
+  targets: ReadonlyArray<Pick<Destination, "schedule">>,
+  postSchedule: Schedule,
+): boolean =>
+  targets.some(
+    (target) =>
+      target.schedule !== undefined && !DateTime.Equivalence(target.schedule.at, postSchedule.at),
+  );
 
 /** How a target's round ended, as recorded when it settles. */
 export const Settlement = Schema.Union([

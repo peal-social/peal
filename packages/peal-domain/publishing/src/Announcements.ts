@@ -21,6 +21,15 @@ export interface OnSocialAccount {
   readonly socialAccountId: SocialAccountId;
 }
 
+/** One settled target of a finished post, as `post.finished` reports it. */
+export interface FinishedTarget {
+  readonly targetId: PostTargetId;
+  readonly socialAccountId: SocialAccountId;
+  readonly status: "published" | "failed" | "unconfirmed" | "cancelled";
+  readonly failureReason: string | null;
+  readonly permalink: string | null;
+}
+
 /** Who decided in a post's review, by kind only: never a visitor's name. */
 export type Party = "member" | "visitor" | "application";
 
@@ -92,6 +101,13 @@ export type Fact =
       readonly by: Party;
       readonly commenter: UserId | null;
       readonly authorId: UserId | null;
+    })
+  | (Told & {
+      readonly _tag: "Finished";
+      readonly postId: PostId;
+      readonly outcome: string;
+      readonly round: number;
+      readonly targets: ReadonlyArray<FinishedTarget>;
     })
   | (Told & {
       readonly _tag: "Live";

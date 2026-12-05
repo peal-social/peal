@@ -78,11 +78,13 @@ import {
   type After,
   callOf,
   hasCallInFlight,
+  isDropped,
   isRetryable,
   isSettled,
   resultOf,
   type Settlement,
   type Target,
+  targetScheduleOf,
 } from "./Target.ts";
 import { TargetSettled } from "./TargetSettled.event.ts";
 import { PostUnscheduled, UnschedulePost } from "./UnschedulePost.command.ts";
@@ -264,7 +266,7 @@ export class Post extends Domain.Aggregate(
         }
         return [PostUnscheduled.make({ revision: post.revision + 1, freed: freedBy(post) })];
       }),
-      CancelPost: Effect.fn(function* (s, cmd) {
+      CancelPost: Effect.fn(function* (s, cmd, { now }) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
         yield* memberOf(post, post.status._tag === "Draft" ? updatePosts : schedulePosts);
@@ -273,12 +275,27 @@ export class Post extends Domain.Aggregate(
           case "Scheduled":
           case "PendingApproval":
             return [PostCancelled.make({ freed: freedBy(post) })];
-          case "Publishing":
-            return post.targets.some(
+          case "Publishing": {
+            const pending = post.targets.filter((target) => target.status._tag === "Pending");
+            const sending = post.targets.some(
               (target) => target.status._tag === "Publishing" && !target.status.cancelRequested,
-            )
-              ? [PostCancelled.make({ freed: nothingFreed })]
-              : [];
+            );
+            if (pending.length === 0 && !sending) return [];
+            const cancelled = PostCancelled.make({ freed: nothingFreed });
+            const settled = pending.map((target) =>
+              TargetSettled.make({
+                targetId: target.targetId,
+                round: target.round,
+                settlement: { _tag: "Cancelled" },
+              }),
+            );
+            const events = [cancelled, ...settled] as const;
+            const after = applyAll(post, events, now);
+            const targets = after._tag === "Created" ? after.targets : [];
+            return pending.length > 0 && targets.every(isSettled)
+              ? [...events, PostFinished.make({ result: resultOf(targets) })]
+              : [...events];
+          }
           default:
             return yield* invalid(post, "cancel");
         }
@@ -316,12 +333,56 @@ export class Post extends Domain.Aggregate(
         }
       }),
       StartPublishing: (s, cmd, { now }) => {
-        if (s._tag !== "Created" || s.status._tag !== "Scheduled" || s.revision !== cmd.revision)
+        if (
+          s._tag !== "Created" ||
+          (s.status._tag !== "Scheduled" && s.status._tag !== "Publishing") ||
+          s.revision !== cmd.revision
+        )
           return [];
-        if (DateTime.isLessThan(now, s.status.schedule.at)) return [];
-        return isTooLate(s.status.schedule.at, now)
-          ? [PostMissed.make({ revision: cmd.revision })]
-          : [PublishingStarted.make({ revision: cmd.revision })];
+        const postSchedule = s.status.schedule;
+        const pending = s.targets.filter((target) => target.status._tag === "Pending");
+        const due = pending.filter(
+          (target) => !DateTime.isLessThan(now, targetScheduleOf(target, postSchedule).at),
+        );
+        if (due.length === 0) return [];
+        const missed = due.filter((target) =>
+          isTooLate(targetScheduleOf(target, postSchedule).at, now),
+        );
+        const ready = due.filter(
+          (target) => !isTooLate(targetScheduleOf(target, postSchedule).at, now),
+        );
+        // Non-staggered full transition: preserve exact single-event emission.
+        if (s.status._tag === "Scheduled" && due.length === pending.length) {
+          if (missed.length === pending.length)
+            return [PostMissed.make({ revision: cmd.revision })];
+          if (ready.length === pending.length)
+            return [PublishingStarted.make({ revision: cmd.revision })];
+        }
+        const events: Array<PublishingStarted | PostMissed | PostFinished> = [];
+        if (missed.length > 0) {
+          events.push(
+            PostMissed.make({
+              revision: cmd.revision,
+              targetIds: missed.map((target) => target.targetId),
+            }),
+          );
+        }
+        if (ready.length > 0) {
+          events.push(
+            PublishingStarted.make({
+              revision: cmd.revision,
+              targetIds: ready.map((target) => target.targetId),
+            }),
+          );
+        }
+        if (missed.length > 0 && ready.length === 0) {
+          const after = applyAll(s, events, now);
+          const targets = after._tag === "Created" ? after.targets : [];
+          if (targets.every(isSettled)) {
+            events.push(PostFinished.make({ result: resultOf(targets) }));
+          }
+        }
+        return events;
       },
       StartCall: (s, cmd, { now }) => {
         if (s._tag !== "Created") return [];
@@ -490,7 +551,12 @@ export class Post extends Domain.Aggregate(
         if (isApplication(actor.via) && pending.asker === "application") {
           return yield* MissingPermission.make({ permission: approvePosts });
         }
-        const late = isPast(pending.schedule, now);
+        const late =
+          isPast(pending.schedule, now) ||
+          post.targets.some(
+            (target) =>
+              !isDropped(target) && target.schedule !== undefined && isPast(target.schedule, now),
+          );
         // The post holds its month's unit since it asked, and billing asks
         // again whether the workspace is within its plan: one now over it
         // approves nothing that would go out. A late approval sends nothing.

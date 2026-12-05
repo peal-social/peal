@@ -5968,13 +5968,16 @@
             }
           },
           "400": {
-            "description": "The post names a social account, or a target id, more than once. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "description": "The post names a social account, or a target id, more than once. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/DuplicateSocialAccountEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AltTextTooLongEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/InvalidRequestEncoded"
@@ -5994,6 +5997,23 @@
               }
             }
           },
+          "402": {
+            "description": "The workspace's storage has no room for this file: delete files, or move to a larger plan. | The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StorageFullEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlanLimitReachedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "403": {
             "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
             "content": {
@@ -6005,7 +6025,7 @@
             }
           },
           "404": {
-            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.",
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | No queue of the workspace has this id.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6015,6 +6035,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/PostNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QueueNotFoundEncoded"
                     }
                   ]
                 }
@@ -6022,21 +6045,82 @@
             }
           },
           "409": {
-            "description": "Where the post stands (`status`) does not allow this (`action`).",
+            "description": "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Where the post stands (`status`) does not allow this (`action`). | Another post (`postId`) sends the same content to this social account within 23 hours. Send `allowDuplicate: true` to send it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidTransitionEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTransitionEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DuplicatePostEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SlotTakenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QueueHasNoRoomEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than Peal stores for its kind (`maxByteSize`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaTooLargeEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Peal does not store files of this content type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                 }
               }
             }
           },
           "422": {
-            "description": "What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
+            "description": "The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ContentRejectedEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportFailedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MediaRejectedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScheduleInPastEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SlotNeedsTimeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EmptyPartEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnknownSocialAccountsEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnknownMediaEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ContentRejectedEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -6052,8 +6136,8 @@
             }
           }
         },
-        "description": "Replaces what a draft says and the social accounts it goes to. Only a draft changes: unschedule a post with a time first. Needs post:update.",
-        "summary": "Edit a draft",
+        "description": "Replaces what a draft, scheduled, or pending-approval post says and the social accounts (and optional per-target schedules) it goes to. Provide `schedule` to reschedule atomically (pass `queueId: null` to detach from a queue), `schedule: null` to unschedule back to draft, or omit `schedule` to keep the current schedule. Posts already publishing, finished, or cancelled are refused. Needs post:update, plus post:schedule when changing or keeping a schedule, and media:upload when importing inline URLs.",
+        "summary": "Edit a post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -34490,7 +34574,14 @@
                 "description": "An IANA time zone, such as `Europe/Paris`."
               },
               "queueId": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -34521,7 +34612,14 @@
                 "description": "An IANA time zone, such as `Europe/Paris`."
               },
               "queueId": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -34561,12 +34659,73 @@
           },
           "options": {
             "$ref": "#/components/schemas/TargetOptions"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/TargetSchedule"
           }
         },
         "required": [
           "socialAccountId"
         ],
         "additionalProperties": false
+      },
+      "TargetSchedule": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "at"
+                ]
+              },
+              "at": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string",
+                "description": "An IANA time zone, such as `Europe/Paris`."
+              }
+            },
+            "required": [
+              "type",
+              "at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "wallClock"
+                ]
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "time": {
+                "type": "string",
+                "pattern": "^\\d{2}:\\d{2}$"
+              },
+              "timeZone": {
+                "type": "string",
+                "description": "An IANA time zone, such as `Europe/Paris`."
+              }
+            },
+            "required": [
+              "type",
+              "date",
+              "time",
+              "timeZone"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Optional per-target publish time override (`at` an instant, or `wallClock` in a time zone with DST-safe resolution). Defaults to the post-level schedule when omitted."
       },
       "PostContent": {
         "type": "object",
@@ -34867,6 +35026,26 @@
               }
             ]
           },
+          "scheduledAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeZone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/TargetStatus"
           },
@@ -34984,6 +35163,8 @@
           "id",
           "socialAccountId",
           "options",
+          "scheduledAt",
+          "timeZone",
           "status",
           "publishedAt",
           "platformPostId",
@@ -35557,6 +35738,147 @@
         ],
         "additionalProperties": false
       },
+      "StorageFullEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "StorageFull"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "allowance": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "used": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "requested": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "MediaTooLargeEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MediaTooLarge"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "byteSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string"
+          },
+          "maxByteSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "MediaRejectedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MediaRejected"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "sizeMismatch",
+              "typeMismatch"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AltTextTooLongEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AltTextTooLong"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "length": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "maxLength": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "DuplicateSocialAccountEncoded": {
         "type": "object",
         "properties": {
@@ -35581,6 +35903,36 @@
         ],
         "additionalProperties": false
       },
+      "DuplicatePostEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "DuplicatePost"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "socialAccountId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "EditPost": {
         "type": "object",
         "properties": {
@@ -35594,6 +35946,19 @@
             },
             "minItems": 1,
             "maxItems": 50
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowDuplicate": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -36221,177 +36586,6 @@
         },
         "required": [
           "csv"
-        ],
-        "additionalProperties": false
-      },
-      "StorageFullEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "StorageFull"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "allowance": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "used": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "requested": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "MediaTooLargeEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "MediaTooLarge"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "byteSize": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "kind": {
-            "type": "string"
-          },
-          "maxByteSize": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "MediaRejectedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "MediaRejected"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "sizeMismatch",
-              "typeMismatch"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AltTextTooLongEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AltTextTooLong"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "length": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "maxLength": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "DuplicatePostEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "DuplicatePost"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "socialAccountId": {
-            "type": "string"
-          },
-          "postId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
         ],
         "additionalProperties": false
       },

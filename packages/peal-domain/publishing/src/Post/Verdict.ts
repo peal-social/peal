@@ -11,12 +11,12 @@ import { type QueueId, SlotId, slotIdOf } from "../Queue/Slot.id.ts";
 import { draftViolations, unknownIn, violationsOf } from "../Rules/Check.ts";
 import type { Facts } from "../Rules/Known.context.ts";
 import { Violation } from "../Rules/Violation.ts";
-import { instantOf, type Schedule, scheduleOf, type When } from "../Schedule/Schedule.ts";
+import { instantOf, isPast, type Schedule, scheduleOf, type When } from "../Schedule/Schedule.ts";
 import { TimeZone } from "../Schedule/TimeZone.ts";
 import { type Content, isEmpty } from "./Content.ts";
 import { repeats } from "./CreatePost.command.ts";
 import type { PostState } from "./PostState.ts";
-import type { Destination } from "./Target.ts";
+import { type Destination, targetScheduleOf } from "./Target.ts";
 
 /** Where the post's time stands: the time it would take, or one already past. */
 export const TimeVerdict = Schema.Union([
@@ -155,20 +155,27 @@ export const verdictOf = (w: Weighed): Verdict => {
       }
     }
   })();
+  const pastTarget = timed
+    ? w.targets.find((target) => target.schedule !== undefined && isPast(target.schedule, w.now))
+    : undefined;
   const time: TimeVerdict | null =
     w.when === null
       ? null
-      : schedule !== undefined
-        ? { _tag: "Kept", at: schedule.at, timeZone: schedule.timeZone }
-        : w.when._tag === "NextSlot"
-          ? null
-          : { _tag: "InPast", at: instantOf(w.when, w.now) };
+      : pastTarget?.schedule !== undefined
+        ? { _tag: "InPast", at: pastTarget.schedule.at }
+        : schedule !== undefined
+          ? { _tag: "Kept", at: schedule.at, timeZone: schedule.timeZone }
+          : w.when._tag === "NextSlot"
+            ? null
+            : { _tag: "InPast", at: instantOf(w.when, w.now) };
   const digest = digestOf(w.content);
   const duplicates =
     schedule === undefined || w.allowDuplicate
       ? []
       : w.fingerprints.flatMap(({ socialAccountId, state }) => {
-          const clash = clashOf(state, w.postId, digest, schedule.at);
+          const target = w.targets.find((each) => each.socialAccountId === socialAccountId);
+          const at = target === undefined ? schedule.at : targetScheduleOf(target, schedule).at;
+          const clash = clashOf(state, w.postId, digest, at);
           return clash === undefined ? [] : [{ socialAccountId, postId: clash.postId }];
         });
   const repeated = repeats(w.targets);

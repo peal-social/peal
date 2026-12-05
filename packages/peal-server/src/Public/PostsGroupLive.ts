@@ -48,8 +48,10 @@ import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api
 import { Content } from "peal-domain-publishing/Post/Content";
 import { type PostState } from "peal-domain-publishing/Post/PostState";
 import { Destination, isRetryable, type Target } from "peal-domain-publishing/Post/Target";
-import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
-import { When } from "peal-domain-publishing/Schedule/Schedule";
+import { QueueId, queueOfSlot } from "peal-domain-publishing/Queue/Slot.id";
+import { Schedule, When } from "peal-domain-publishing/Schedule/Schedule";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { fromWallClock, LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -100,18 +102,52 @@ export const contentOf = (content: PublicContent) =>
     ...(content.poll === undefined ? {} : { poll: content.poll }),
   });
 
+const targetScheduleOf = (schedule: NonNullable<PublicTarget["schedule"]>, index: number) =>
+  Effect.gen(function* () {
+    const path = ["body", "targets", index, "schedule"] as const;
+    if (schedule.type === "at") {
+      return yield* decodeWith(
+        Schedule,
+        path,
+      )({
+        at: schedule.at,
+        timeZone: schedule.timeZone ?? "UTC",
+      });
+    }
+    const [year, month, day] = schedule.date.split("-").map(Number);
+    const [hour, minute] = schedule.time.split(":").map(Number);
+    const parsed = yield* decodeWith(
+      Schema.Struct({ date: LocalDate, time: LocalTime, timeZone: TimeZone }),
+      path,
+    )({ date: { year, month, day }, time: { hour, minute }, timeZone: schedule.timeZone });
+    return {
+      at: fromWallClock(parsed.date, parsed.time, parsed.timeZone),
+      timeZone: parsed.timeZone,
+    };
+  });
+
 /** The post's targets, one per social account, each with an id drawn from the request's key or fresh. */
 export const destinationsOf = (
   targets: ReadonlyArray<PublicTarget>,
   idOf: (kind: string) => string,
 ) =>
-  decodeWith(Schema.Array(Destination), ["body", "targets"])(
-    targets.map((target, index) => ({
-      targetId: idOf(`target-${index}`),
-      socialAccountId: target.socialAccountId,
-      ...(target.options === undefined ? {} : { options: target.options }),
-    })),
-  );
+  Effect.gen(function* () {
+    const prepared = yield* Effect.forEach(targets, (target, index) =>
+      Effect.gen(function* () {
+        const schedule =
+          target.schedule === undefined
+            ? undefined
+            : yield* targetScheduleOf(target.schedule, index);
+        return {
+          targetId: idOf(`target-${index}`),
+          socialAccountId: target.socialAccountId,
+          ...(target.options === undefined ? {} : { options: target.options }),
+          ...(schedule === undefined ? {} : { schedule }),
+        };
+      }),
+    );
+    return yield* decodeWith(Schema.Array(Destination), ["body", "targets"])(prepared);
+  });
 
 /** When a request asks a post to go out, in the model's shape, with the queue whose time it takes. */
 export const whenOf = (schedule: PublicSchedule, defaultQueueId: QueueId | null = null) =>
@@ -130,7 +166,10 @@ export const whenOf = (schedule: PublicSchedule, defaultQueueId: QueueId | null 
             at: schedule.at,
             timeZone: schedule.timeZone ?? "UTC",
           }),
-          queueId: schedule.queueId === undefined ? null : QueueId.make(schedule.queueId),
+          queueId:
+            schedule.queueId === undefined || schedule.queueId === null
+              ? null
+              : QueueId.make(schedule.queueId),
         };
       case "wallClock": {
         const [year, month, day] = schedule.date.split("-").map(Number);
@@ -142,7 +181,10 @@ export const whenOf = (schedule: PublicSchedule, defaultQueueId: QueueId | null 
             time: { hour, minute },
             timeZone: schedule.timeZone,
           }),
-          queueId: schedule.queueId === undefined ? null : QueueId.make(schedule.queueId),
+          queueId:
+            schedule.queueId === undefined || schedule.queueId === null
+              ? null
+              : QueueId.make(schedule.queueId),
         };
       }
       case "nextSlot":
@@ -162,13 +204,16 @@ export const listedStatus = {
   Cancelled: "cancelled",
 } as const;
 
-const targetOf = (target: Target): PublicPost["targets"][number] => {
+const targetOf = (target: Target, postSchedule: Schedule | null): PublicPost["targets"][number] => {
   const { status } = target;
   const published = status._tag === "Published" ? status : undefined;
+  const effectiveSchedule = target.schedule ?? postSchedule;
   return {
     id: target.targetId,
     socialAccountId: target.socialAccountId,
     options: target.options === undefined ? null : { ...target.options },
+    scheduledAt: effectiveSchedule?.at ?? null,
+    timeZone: effectiveSchedule?.timeZone ?? null,
     status:
       status._tag === "Pending"
         ? "pending"
@@ -235,7 +280,7 @@ export const postOf = (
         ? {}
         : { poll: { ...state.content.poll, choices: [...state.content.poll.choices] } }),
     },
-    targets: state.targets.map(targetOf),
+    targets: state.targets.map((target) => targetOf(target, schedule)),
     approval:
       status._tag === "PendingApproval"
         ? {
@@ -648,25 +693,110 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         "edit",
         Effect.fn(function* ({ headers, params, payload, request }) {
           // The post's own targets: one key on edits of two posts names two sets.
-          const { keys, options } = yield* prepare(
+          const { workspaceId, keys, options } = yield* prepare(
             request,
             headers,
             "posts.edit",
             { params, payload },
             params.postId,
           );
-          const content = yield* contentOf(payload.content);
+          const resolved = yield* resolveInlineMedia(
+            payload.content,
+            workspaceId,
+            keys,
+            request.headers,
+          );
+          const content = yield* contentOf(resolved);
           const targets = yield* destinationsOf(payload.targets, keys.idOf);
-          yield* publishing
-            .EditPost({ postId: PostId.make(params.postId), content, targets }, options)
-            .pipe(
-              answer({
-                PostNotFound,
-                InvalidTransition,
-                DuplicateSocialAccount,
-                ContentRejected: scheduling.ContentRejected,
-              }),
-            );
+          const postId = PostId.make(params.postId);
+
+          if (payload.schedule !== undefined && payload.schedule !== null) {
+            const defaultQueueId =
+              payload.schedule.type === "nextSlot" && payload.schedule.queueId === undefined
+                ? yield* defaultQueueOf(workspaceId, request.headers, answers)
+                : null;
+            const { when, queueId } = yield* whenOf(payload.schedule, defaultQueueId);
+            yield* publishing
+              .RevisePost(
+                {
+                  postId,
+                  workspaceId,
+                  content,
+                  targets,
+                  when,
+                  queueId,
+                  allowDuplicate: payload.allowDuplicate ?? false,
+                },
+                options,
+              )
+              .pipe(
+                answer({
+                  PostNotFound,
+                  InvalidTransition,
+                  DuplicateSocialAccount,
+                  DuplicatePost,
+                  ...scheduling,
+                }),
+              );
+            return yield* read(params.postId, request.headers, answers);
+          }
+
+          const current = yield* answers.Details.get(postId, {
+            headers: atSurface("api", request.headers),
+          }).pipe(answer({ PostNotFound }));
+
+          if (
+            payload.schedule === null &&
+            current !== null &&
+            current._tag === "Created" &&
+            (current.status._tag === "Scheduled" || current.status._tag === "PendingApproval")
+          ) {
+            yield* publishing
+              .UnschedulePost({ postId }, { headers: options.headers, consistency: "strong" })
+              .pipe(answer({ PostNotFound, InvalidTransition }));
+          } else if (
+            payload.schedule === undefined &&
+            current !== null &&
+            current._tag === "Created" &&
+            (current.status._tag === "Scheduled" || current.status._tag === "PendingApproval")
+          ) {
+            yield* publishing
+              .RevisePost(
+                {
+                  postId,
+                  workspaceId,
+                  content,
+                  targets,
+                  when: {
+                    _tag: "Instant",
+                    at: current.status.schedule.at,
+                    timeZone: current.status.schedule.timeZone,
+                  },
+                  queueId: current.status.slot === null ? null : queueOfSlot(current.status.slot),
+                  allowDuplicate: payload.allowDuplicate ?? false,
+                },
+                options,
+              )
+              .pipe(
+                answer({
+                  PostNotFound,
+                  InvalidTransition,
+                  DuplicateSocialAccount,
+                  DuplicatePost,
+                  ...scheduling,
+                }),
+              );
+            return yield* read(params.postId, request.headers, answers);
+          }
+
+          yield* publishing.EditPost({ postId, content, targets }, options).pipe(
+            answer({
+              PostNotFound,
+              InvalidTransition,
+              DuplicateSocialAccount,
+              ContentRejected: scheduling.ContentRejected,
+            }),
+          );
           return yield* read(params.postId, request.headers, answers);
         }),
       )

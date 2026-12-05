@@ -1,13 +1,15 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { Announcements, type OnSocialAccount } from "../Announcements.ts";
+import { Announcements, type FinishedTarget, type OnSocialAccount } from "../Announcements.ts";
 import { PostApproved } from "../Approval/ApprovePost.command.ts";
 import { PostRejected } from "../Approval/RejectPost.command.ts";
 import { ChangeFailed, TargetEdited, TargetRemoved } from "../Change/EndChangeCall.command.ts";
 import { PostCancelled } from "./CancelPost.command.ts";
 import { Post } from "./Post.aggregate.ts";
+import { PostFinished } from "./PostFinished.event.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
+import { isDropped } from "./Target.ts";
 import { TargetSettled } from "./TargetSettled.event.ts";
 import { PostUnscheduled } from "./UnschedulePost.command.ts";
 
@@ -29,6 +31,7 @@ export class Announcing extends Domain.Policy(
       PostApproved,
       PostRejected,
       TargetSettled,
+      PostFinished,
       TargetRemoved,
       TargetEdited,
       ChangeFailed,
@@ -128,6 +131,36 @@ export const AnnouncingLive = Announcing.toLayer(
             });
           }
           return;
+        }
+        case "PostFinished": {
+          const kept = post.targets.filter((each) => !isDropped(each));
+          const list = kept.length === 0 ? post.targets : kept;
+          const finishedTargets: ReadonlyArray<FinishedTarget> = list.map((each) => {
+            const st = each.status;
+            return {
+              targetId: each.targetId,
+              socialAccountId: each.socialAccountId,
+              status:
+                st._tag === "Published"
+                  ? "published"
+                  : st._tag === "Failed"
+                    ? "failed"
+                    : st._tag === "Unconfirmed"
+                      ? "unconfirmed"
+                      : "cancelled",
+              failureReason: st._tag === "Failed" ? st.reason : null,
+              permalink: st._tag === "Published" ? st.permalink : null,
+            };
+          });
+          const round = list.reduce((max, each) => Math.max(max, each.round), 1);
+          return yield* announcements.announce({
+            ...told,
+            _tag: "Finished",
+            postId,
+            outcome: event.result,
+            round,
+            targets: finishedTargets,
+          });
         }
         case "TargetRemoved": {
           const on = target(event.targetId);

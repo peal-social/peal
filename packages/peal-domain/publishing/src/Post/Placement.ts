@@ -19,6 +19,7 @@ import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
 import { UnknownSocialAccounts } from "../Rules/UnknownSocialAccounts.rejection.ts";
 import {
   instantOf,
+  isPast,
   monthOf,
   type Month,
   type Schedule,
@@ -121,6 +122,11 @@ export const place = Effect.fn(function* (asked: Asked) {
   const schedule = scheduleOf(asked.when, asked.now, placed?.next);
   if (schedule === undefined) {
     return yield* ScheduleInPast.make({ at: instantOf(asked.when, asked.now), now: asked.now });
+  }
+  for (const target of asked.targets) {
+    if (target.schedule !== undefined && isPast(target.schedule, asked.now)) {
+      return yield* ScheduleInPast.make({ at: target.schedule.at, now: asked.now });
+    }
   }
   const month = monthOf(schedule.at);
   const claim = yield* AllowanceClaim;

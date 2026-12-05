@@ -13,6 +13,7 @@ import { viaOf } from "./Origin.ts";
 import { place, queueAsked, standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
 import { DuplicatePost, SendPost } from "./SendPost.command.ts";
+import { type Destination, targetScheduleOf } from "./Target.ts";
 
 /**
  * Write a post and give it its time in one decision, across the post, the
@@ -62,9 +63,17 @@ export class Sending extends Domain.Decision(SendPost, {
     });
     const shortened = yield* shortensLinks(cmd.shortenLinks);
     const digest = digestOf(content);
+    const targetAt = (socialAccountId: string) => {
+      const target = cmd.targets.find(
+        (each: Destination) => each.socialAccountId === socialAccountId,
+      );
+      return target === undefined
+        ? placed.schedule.at
+        : targetScheduleOf(target, placed.schedule).at;
+    };
     if (!cmd.allowDuplicate) {
       for (const socialAccount of fingerprints) {
-        const clash = clashOf(socialAccount.state, cmd.postId, digest, placed.schedule.at);
+        const clash = clashOf(socialAccount.state, cmd.postId, digest, targetAt(socialAccount.id));
         if (clash !== undefined)
           return yield* DuplicatePost.make({
             socialAccountId: socialAccount.id,
@@ -90,7 +99,11 @@ export class Sending extends Domain.Decision(SendPost, {
         : []),
       ...fingerprints.map((socialAccount: (typeof fingerprints)[number]) =>
         socialAccount.record(
-          FingerprintKept.make({ postId: cmd.postId, digest, at: placed.schedule.at }),
+          FingerprintKept.make({
+            postId: cmd.postId,
+            digest,
+            at: targetAt(socialAccount.id),
+          }),
         ),
       ),
     ];

@@ -41,9 +41,12 @@ import type { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts
 import type { PostMissed, PublishingStarted } from "./StartPublishing.command.ts";
 import {
   type Destination,
+  isSettled,
+  resultOf,
   type Settlement,
   type Status as TargetStatus,
   Target,
+  targetScheduleOf,
 } from "./Target.ts";
 import type { TargetSettled } from "./TargetSettled.event.ts";
 import type { PostUnscheduled } from "./UnschedulePost.command.ts";
@@ -149,6 +152,7 @@ const pendingTarget = (destination: Destination): Target => ({
   targetId: destination.targetId,
   socialAccountId: destination.socialAccountId,
   ...(destination.options === undefined ? {} : { options: destination.options }),
+  ...(destination.schedule === undefined ? {} : { schedule: destination.schedule }),
   round: 1,
   liveParts: [],
   calls: [],
@@ -291,58 +295,70 @@ export const fold = {
     ),
   PostDeleted: (s: PostState, _: PostDeleted): PostState =>
     s._tag === "Created" ? { _tag: "Deleted", workspaceId: s.workspaceId } : s,
-  PublishingStarted: (s: PostState, _: PublishingStarted, at: DateTime.Utc): PostState =>
-    written(s, (post) =>
-      post.status._tag !== "Scheduled"
-        ? post
-        : {
-            ...post,
-            targets: post.targets.map((target) =>
-              target.status._tag === "Pending"
-                ? {
-                    ...target,
-                    dueAt: post.status._tag === "Scheduled" ? post.status.schedule.at : at,
-                    status: { _tag: "Publishing" as const, startedAt: at, cancelRequested: false },
-                  }
-                : target,
-            ),
-            status: {
-              _tag: "Publishing",
-              schedule: post.status.schedule,
-              startedAt: at,
-              month: post.status.month,
-            },
-          },
-    ),
-  PostMissed: (s: PostState, _: PostMissed, at: DateTime.Utc): PostState =>
-    written(s, (post) =>
-      post.status._tag !== "Scheduled"
-        ? post
-        : {
-            ...post,
-            targets: post.targets.map((target) =>
-              target.status._tag === "Pending"
-                ? {
-                    ...target,
-                    status: {
-                      _tag: "Failed" as const,
-                      failedAt: at,
-                      reason: "missed" as const,
-                      code: null,
-                    },
-                  }
-                : target,
-            ),
-            status: {
+  PublishingStarted: (s: PostState, e: PublishingStarted, at: DateTime.Utc): PostState =>
+    written(s, (post) => {
+      if (post.status._tag !== "Scheduled" && post.status._tag !== "Publishing") return post;
+      const postSchedule = post.status.schedule;
+      const startedAt = post.status._tag === "Publishing" ? post.status.startedAt : at;
+      return {
+        ...post,
+        targets: post.targets.map((target) =>
+          target.status._tag === "Pending" &&
+          (e.targetIds === undefined || e.targetIds.includes(target.targetId))
+            ? {
+                ...target,
+                dueAt: targetScheduleOf(target, postSchedule).at,
+                status: { _tag: "Publishing" as const, startedAt: at, cancelRequested: false },
+              }
+            : target,
+        ),
+        status: {
+          _tag: "Publishing",
+          schedule: postSchedule,
+          startedAt,
+          month: post.status.month,
+        },
+      };
+    }),
+  PostMissed: (s: PostState, e: PostMissed, at: DateTime.Utc): PostState =>
+    written(s, (post) => {
+      if (post.status._tag !== "Scheduled" && post.status._tag !== "Publishing") return post;
+      const postSchedule = post.status.schedule;
+      const startedAt = post.status._tag === "Publishing" ? post.status.startedAt : at;
+      const targets = post.targets.map((target) =>
+        target.status._tag === "Pending" &&
+        (e.targetIds === undefined || e.targetIds.includes(target.targetId))
+          ? {
+              ...target,
+              status: {
+                _tag: "Failed" as const,
+                failedAt: at,
+                reason: "missed" as const,
+                code: null,
+              },
+            }
+          : target,
+      );
+      return {
+        ...post,
+        targets,
+        status: targets.every(isSettled)
+          ? {
               _tag: "Finished",
-              schedule: post.status.schedule,
-              startedAt: at,
+              schedule: postSchedule,
+              startedAt,
               finishedAt: at,
               month: post.status.month,
-              result: "failed",
+              result: resultOf(targets),
+            }
+          : {
+              _tag: "Publishing",
+              schedule: postSchedule,
+              startedAt,
+              month: post.status.month,
             },
-          },
-    ),
+      };
+    }),
   CallStarted: (s: PostState, e: CallStarted, at: DateTime.Utc): PostState =>
     written(s, (post) => withTarget(post, e.targetId, (target) => started(target, e, at))),
   CallDispatched: (s: PostState, e: CallDispatched): PostState =>
