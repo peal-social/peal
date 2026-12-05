@@ -7,6 +7,11 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import {
+  AdRuleActivityRow,
+  AdRuleRow,
+  AdRuleStore,
+} from "peal-domain-automations/AdRule/AdRuleStore";
 import { AutomationIndex, AutomationRow } from "peal-domain-automations/Automation/AutomationIndex";
 import { type ContactRecord, Contacts } from "peal-domain-automations/Ports/Contacts";
 import { ActionRow, CheckRow, RunRow, RunStore } from "peal-domain-automations/Run/RunStore";
@@ -23,6 +28,8 @@ import {
 } from "peal-domain-automations/Workflow/WorkflowStore";
 import {
   actions,
+  adRuleActivity,
+  adRules,
   automatedOutputs,
   checks,
   contacts,
@@ -1265,12 +1272,267 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
     }),
   );
 
+const decodeAdRuleRow = Schema.decodeUnknownEffect(AdRuleRow);
+const decodeAdRuleActivityRow = Schema.decodeUnknownEffect(AdRuleActivityRow);
+
+const toAdRuleRow = (row: typeof adRules.$inferSelect) =>
+  decodeAdRuleRow({
+    ruleId: row.ruleId,
+    workspaceId: row.workspaceId,
+    adAccountId: row.adAccountId,
+    level: row.level,
+    name: row.name,
+    description: row.description,
+    status: row.status,
+    version: row.version,
+    spec: row.spec,
+    createdAt: DateTime.makeUnsafe(row.createdAt),
+    updatedAt: DateTime.makeUnsafe(row.updatedAt),
+  }).pipe(Effect.orDie);
+
+const toAdRuleActivityRow = (row: typeof adRuleActivity.$inferSelect) =>
+  decodeAdRuleActivityRow({
+    activityId: row.activityId,
+    workspaceId: row.workspaceId,
+    ruleId: row.ruleId,
+    adAccountId: row.adAccountId,
+    objectId: row.objectId,
+    level: row.level,
+    action: row.action,
+    status: row.status,
+    previousState: row.previousState,
+    appliedState: row.appliedState,
+    budgetRaiseAmount: row.budgetRaiseAmount,
+    budgetRaisePercent: row.budgetRaisePercent,
+    reason: row.reason,
+    executedAt: DateTime.makeUnsafe(row.executedAt),
+    undoneAt: row.undoneAt === null ? null : DateTime.makeUnsafe(row.undoneAt),
+  }).pipe(Effect.orDie);
+
+/** Postgres implementation of `AdRuleStore` (`automations.ad_rules`, `ad_rule_activity`). */
+export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    AdRuleStore,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return AdRuleStore.of({
+        putRule: (row) =>
+          run(
+            db
+              .insert(adRules)
+              .values({
+                ruleId: row.ruleId,
+                workspaceId: row.workspaceId,
+                adAccountId: row.adAccountId,
+                level: row.level,
+                name: row.name,
+                description: row.description,
+                status: row.status,
+                version: row.version,
+                spec: row.spec,
+                createdAt: toDate(row.createdAt),
+                updatedAt: toDate(row.updatedAt),
+              })
+              .onConflictDoUpdate({
+                target: adRules.ruleId,
+                set: {
+                  adAccountId: row.adAccountId,
+                  level: row.level,
+                  name: row.name,
+                  description: row.description,
+                  status: row.status,
+                  version: row.version,
+                  spec: row.spec,
+                  updatedAt: toDate(row.updatedAt),
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        getRule: (ruleId) =>
+          Effect.flatMap(
+            run(db.select().from(adRules).where(eq(adRules.ruleId, ruleId)).limit(1)),
+            (rows) => (rows[0] === undefined ? Effect.succeed(null) : toAdRuleRow(rows[0])),
+          ),
+        removeRule: (ruleId) =>
+          run(db.delete(adRules).where(eq(adRules.ruleId, ruleId))).pipe(Effect.asVoid),
+        pageRules: ({ workspaceId, status, adAccountId, level, after, take }) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(adRules)
+                .where(
+                  and(
+                    eq(adRules.workspaceId, workspaceId),
+                    ...Option.match(status, {
+                      onNone: () => [],
+                      onSome: (s) => [eq(adRules.status, s)],
+                    }),
+                    ...Option.match(adAccountId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(adRules.adAccountId, id)],
+                    }),
+                    ...Option.match(level, {
+                      onNone: () => [],
+                      onSome: (l) => [eq(adRules.level, l)],
+                    }),
+                  ),
+                )
+                .orderBy(desc(adRules.createdAt), desc(adRules.ruleId)),
+            );
+            const all = yield* Effect.forEach(rows, toAdRuleRow);
+            const start = Option.match(after, {
+              onNone: () => 0,
+              onSome: (cursor) => {
+                const idx = all.findIndex((r) => r.ruleId === cursor);
+                return idx === -1 ? all.length : idx + 1;
+              },
+            });
+            const slice = all.slice(start, start + take + 1);
+            const entries = slice.slice(0, take);
+            return {
+              entries,
+              cursor: slice.length > take ? (entries.at(-1)?.ruleId ?? null) : null,
+            };
+          }),
+        listActiveRules: () =>
+          Effect.flatMap(
+            run(db.select().from(adRules).where(eq(adRules.status, "active"))),
+            (rows) => Effect.forEach(rows, toAdRuleRow),
+          ),
+        ofWorkspaceRules: (workspaceId) =>
+          Effect.flatMap(
+            run(db.select().from(adRules).where(eq(adRules.workspaceId, workspaceId))),
+            (rows) => Effect.forEach(rows, toAdRuleRow),
+          ),
+        putActivity: (row) =>
+          run(
+            db
+              .insert(adRuleActivity)
+              .values({
+                activityId: row.activityId,
+                workspaceId: row.workspaceId,
+                ruleId: row.ruleId,
+                adAccountId: row.adAccountId,
+                objectId: row.objectId,
+                level: row.level,
+                action: row.action,
+                status: row.status,
+                previousState: row.previousState,
+                appliedState: row.appliedState,
+                budgetRaiseAmount: row.budgetRaiseAmount,
+                budgetRaisePercent: row.budgetRaisePercent,
+                reason: row.reason,
+                executedAt: toDate(row.executedAt),
+                undoneAt: row.undoneAt === null ? null : toDate(row.undoneAt),
+              })
+              .onConflictDoUpdate({
+                target: adRuleActivity.activityId,
+                set: {
+                  status: row.status,
+                  reason: row.reason,
+                  undoneAt: row.undoneAt === null ? null : toDate(row.undoneAt),
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        getActivity: (activityId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(adRuleActivity)
+                .where(eq(adRuleActivity.activityId, activityId))
+                .limit(1),
+            ),
+            (rows) => (rows[0] === undefined ? Effect.succeed(null) : toAdRuleActivityRow(rows[0])),
+          ),
+        pageActivity: ({ workspaceId, ruleId, adAccountId, after, take }) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(adRuleActivity)
+                .where(
+                  and(
+                    eq(adRuleActivity.workspaceId, workspaceId),
+                    ...Option.match(ruleId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(adRuleActivity.ruleId, id)],
+                    }),
+                    ...Option.match(adAccountId, {
+                      onNone: () => [],
+                      onSome: (id) => [eq(adRuleActivity.adAccountId, id)],
+                    }),
+                  ),
+                )
+                .orderBy(desc(adRuleActivity.executedAt), desc(adRuleActivity.activityId)),
+            );
+            const all = yield* Effect.forEach(rows, toAdRuleActivityRow);
+            const start = Option.match(after, {
+              onNone: () => 0,
+              onSome: (cursor) => {
+                const idx = all.findIndex((a) => a.activityId === cursor);
+                return idx === -1 ? all.length : idx + 1;
+              },
+            });
+            const slice = all.slice(start, start + take + 1);
+            const entries = slice.slice(0, take);
+            return {
+              entries,
+              cursor: slice.length > take ? (entries.at(-1)?.activityId ?? null) : null,
+            };
+          }),
+        sumDailyRaises: ({ workspaceId, adAccountId, dayUtc }) => {
+          const start = DateTime.makeUnsafe(`${dayUtc}T00:00:00Z`);
+          const end = DateTime.add(start, { days: 1 });
+          return Effect.map(
+            run(
+              db
+                .select({
+                  amount: adRuleActivity.budgetRaiseAmount,
+                  percent: adRuleActivity.budgetRaisePercent,
+                })
+                .from(adRuleActivity)
+                .where(
+                  and(
+                    eq(adRuleActivity.workspaceId, workspaceId),
+                    eq(adRuleActivity.adAccountId, adAccountId),
+                    eq(adRuleActivity.status, "applied"),
+                    gte(adRuleActivity.executedAt, toDate(start)),
+                    lt(adRuleActivity.executedAt, toDate(end)),
+                  ),
+                ),
+            ),
+            (rows) => {
+              let totalAmount = 0;
+              let totalPercent = 0;
+              for (const r of rows) {
+                totalAmount += r.amount;
+                totalPercent += r.percent;
+              }
+              return { totalAmount, totalPercent };
+            },
+          );
+        },
+        removeWorkspace: (workspaceId) =>
+          Effect.all(
+            [
+              run(db.delete(adRuleActivity).where(eq(adRuleActivity.workspaceId, workspaceId))),
+              run(db.delete(adRules).where(eq(adRules.workspaceId, workspaceId))),
+            ],
+            { discard: true },
+          ),
+      });
+    }),
+  );
+
 /** Every automations store on Postgres. */
 export const DrizzleAutomationsStores = <E, R>(url: Url<E, R>) =>
   Layer.mergeAll(
     DrizzleAutomationIndex(url),
     DrizzleSequenceStore(url),
     DrizzleWorkflowStore(url),
+    DrizzleAdRuleStore(url),
     DrizzleRunStore(url),
     DrizzleContacts(url),
   );

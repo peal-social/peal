@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { type AdRuleStore, MemoryAdRuleStore } from "peal-domain-automations/AdRule/AdRuleStore";
 import {
   type AutomationIndex,
   MemoryAutomationIndex,
@@ -36,6 +37,7 @@ export type AutomationsStores =
   | AutomationIndex
   | SequenceStore
   | WorkflowStore
+  | AdRuleStore
   | RunStore
   | Contacts;
 
@@ -44,6 +46,7 @@ export const MemoryAutomationsStores = Layer.mergeAll(
   MemoryAutomationIndex,
   MemorySequenceStore,
   MemoryWorkflowStore,
+  MemoryAdRuleStore,
   MemoryRunStore,
   MemoryContacts,
 );

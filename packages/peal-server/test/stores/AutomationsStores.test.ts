@@ -3,6 +3,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { AdRuleActivityId, AdRuleId } from "peal-domain-automations/AdRule/AdRule.id";
+import { AdRuleStore, MemoryAdRuleStore } from "peal-domain-automations/AdRule/AdRuleStore";
 import { AutomationId } from "peal-domain-automations/Automation/Automation.id";
 import {
   AutomationIndex,
@@ -22,7 +24,7 @@ import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.t
 // Every automations store port run against both memory and Postgres (Drizzle).
 // Synthetic ids and data only.
 
-type Stores = AutomationIndex | SequenceStore | WorkflowStore | RunStore | Contacts;
+type Stores = AutomationIndex | SequenceStore | WorkflowStore | AdRuleStore | RunStore | Contacts;
 
 const implementations: ReadonlyArray<readonly [string, Layer.Layer<Stores>, boolean]> = [
   [
@@ -32,6 +34,7 @@ const implementations: ReadonlyArray<readonly [string, Layer.Layer<Stores>, bool
         MemoryAutomationIndex,
         MemorySequenceStore,
         MemoryWorkflowStore,
+        MemoryAdRuleStore,
         MemoryRunStore,
         MemoryContacts,
       ),
@@ -436,6 +439,73 @@ for (const [name, stores, available] of implementations) {
               assert.isNull(yield* store.getWorkflow(wfId));
               assert.isNull(yield* store.getExecution(execId));
               assert.strictEqual((yield* store.listExecutionEvents(execId)).length, 0);
+            }),
+        );
+
+        it.effect(
+          "AdRuleStore puts/pages ad rules & activity, sums daily raises, and erases workspace",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* AdRuleStore;
+              const n = unique();
+              const ws = WorkspaceId.make(`ws-adr-${n}`);
+              const ruleId = AdRuleId.make(`adr-${n}`);
+              const actId = AdRuleActivityId.make(`adact-${n}`);
+              const now = at("2026-12-05T15:00:00Z");
+
+              yield* store.putRule({
+                ruleId,
+                workspaceId: ws,
+                adAccountId: "adacct-1",
+                level: "campaign",
+                name: "Scale winners",
+                description: null,
+                status: "active",
+                version: 1,
+                spec: {
+                  name: "Scale winners",
+                  adAccountId: "adacct-1",
+                  level: "campaign",
+                  every: "1h",
+                  lookback: "7d",
+                  action: { type: "rebudget", mode: "percent", delta: 15 },
+                },
+                createdAt: now,
+                updatedAt: now,
+              });
+
+              const active = yield* store.listActiveRules();
+              assert.isTrue(active.some((r) => r.ruleId === ruleId));
+
+              yield* store.putActivity({
+                activityId: actId,
+                workspaceId: ws,
+                ruleId,
+                adAccountId: "adacct-1",
+                objectId: "camp-1",
+                level: "campaign",
+                action: "rebudget",
+                status: "applied",
+                previousState: { status: "active", budgetAmount: 1000 },
+                appliedState: { status: "active", budgetAmount: 1150 },
+                budgetRaiseAmount: 150,
+                budgetRaisePercent: 15,
+                reason: null,
+                executedAt: now,
+                undoneAt: null,
+              });
+
+              const raises = yield* store.sumDailyRaises({
+                workspaceId: ws,
+                adAccountId: "adacct-1",
+                dayUtc: "2026-12-05",
+              });
+              assert.strictEqual(raises.totalAmount, 150);
+              assert.strictEqual(raises.totalPercent, 15);
+
+              yield* store.removeWorkspace(ws);
+              assert.isNull(yield* store.getRule(ruleId));
+              assert.isNull(yield* store.getActivity(actId));
             }),
         );
       });

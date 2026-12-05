@@ -9,6 +9,7 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { MemoryAdRuleStore } from "../src/AdRule/AdRuleStore.ts";
 import { AutomationId } from "../src/Automation/Automation.id.ts";
 import { AutomationIndex, MemoryAutomationIndex } from "../src/Automation/AutomationIndex.ts";
 import { Automations, AutomationsHandlers } from "../src/Automations.model.ts";
@@ -44,6 +45,7 @@ const makeTestLayer = (options?: {
     MemoryAutomationIndex,
     MemorySequenceStore,
     MemoryWorkflowStore,
+    MemoryAdRuleStore,
     MemoryRunStore,
     MemoryContacts,
   );
