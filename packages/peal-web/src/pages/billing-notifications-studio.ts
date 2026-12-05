@@ -11,15 +11,15 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { icon } from "peal-ui/effect/icon";
 import {
-  inputClasses,
   labelClasses,
-  selectClasses,
   uiAlert,
   uiBadge,
   uiButton,
   uiCard,
   uiEmptyState,
+  uiInput,
   uiListFrame,
+  uiNativeSelect,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { AssistantUI, BillingUI, MediaUI, NotificationsUI } from "#api/domain-ui.ts";
@@ -616,20 +616,20 @@ export const StudioEditorPage = Html.component({
                   .children(tr.t("WorkspaceShell.pages.editor")),
               ),
             h.div.class("flex items-center gap-2").children(
-              h.select
-                .attr("aria-label", "Aspect ratio")
-                .class(Html.classNames(selectClasses, "w-24"))
-                .value(model.aspect)
-                .on("change", ({ value }) =>
+              uiNativeSelect(h, {
+                ariaLabel: "Aspect ratio",
+                className: "w-24",
+                onChange: (value) =>
                   StudioMsg.ChangedAspect({
                     aspect: value === "9:16" ? "9:16" : value === "1:1" ? "1:1" : "16:9",
                   }),
-                )
-                .children(
-                  h.option.attr("value", "16:9").children("16:9"),
-                  h.option.attr("value", "9:16").children("9:16"),
-                  h.option.attr("value", "1:1").children("1:1"),
-                ),
+                options: [
+                  { label: "16:9", value: "16:9" },
+                  { label: "9:16", value: "9:16" },
+                  { label: "1:1", value: "1:1" },
+                ],
+                value: model.aspect,
+              }),
               uiButton(h, {
                 disabled: model.clips.length === 0,
                 onPress: StudioMsg.ClickedClearDraft(),
@@ -649,11 +649,13 @@ export const StudioEditorPage = Html.component({
                 .attr("for", "studio-title-clip")
                 .class(labelClasses)
                 .children("Add title clip"),
-              h.input
-                .attrs({ id: "studio-title-clip", placeholder: "Slide headline", type: "text" })
-                .class(inputClasses)
-                .value(model.titleText)
-                .on("input", ({ value }) => StudioMsg.ChangedTitleText({ value })),
+              uiInput(h, {
+                id: "studio-title-clip",
+                onUpdate: (value) => StudioMsg.ChangedTitleText({ value }),
+                placeholder: "Slide headline",
+                type: "text",
+                value: model.titleText,
+              }),
             ),
             uiButton(h, {
               onPress: StudioMsg.ClickedAddTitle(),

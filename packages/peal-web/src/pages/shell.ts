@@ -33,7 +33,8 @@ import {
 import type { IconNode } from "lucide";
 import { icon } from "peal-ui/effect/icon";
 import { pealMark } from "peal-ui/effect/peal-mark";
-import { uiButton, uiLinkButton } from "peal-ui/effect/primitives";
+import { uiButton, uiKbd, uiLinkButton, uiThemeToggle } from "peal-ui/effect/primitives";
+import type { ThemePreference } from "peal-ui/lib/theme";
 import type { SessionUser } from "#app-context.ts";
 import type { Translator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
@@ -75,7 +76,7 @@ export const plainFrame = <Msg, R = never>(
           ),
         h.div
           .class(
-            "rounded-xl border border-border bg-card p-6 text-sm text-card-foreground shadow-xs",
+            "surface-highlight rounded-xl border border-border bg-card p-6 text-sm text-card-foreground",
           )
           .children(content),
         h.div
@@ -179,7 +180,10 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly onToggleMobileMenu: Msg;
   readonly onSignOut: Msg;
   readonly onOpenCommandMenu?: Msg;
+  readonly onOpenShortcuts?: Msg;
   readonly onStopImpersonating?: Msg;
+  readonly theme?: ThemePreference;
+  readonly onChangeTheme?: (preference: ThemePreference) => Msg;
   readonly actions?: View.Content<Msg, R>;
   readonly pageTitleOverride?: string;
 }
@@ -249,9 +253,7 @@ export const workspaceFrame = <Msg, R = never>(
             h.span
               .class("inline-flex items-center gap-2")
               .children(icon(h, Search, "size-3.5"), options.tr.t("CommandMenu.trigger")),
-            h.kbd
-              .class("rounded-sm bg-muted px-1 font-mono text-[11px] text-muted-foreground")
-              .children("⌘K"),
+            uiKbd(h, "⌘K"),
           ),
         uiLinkButton(h, {
           className: "w-full justify-start",
@@ -372,7 +374,7 @@ export const workspaceFrame = <Msg, R = never>(
       h.div
         .attr("role", "status")
         .class(
-          "flex items-center justify-between gap-3 bg-amber-100 px-4 py-1.5 text-xs font-medium text-amber-950",
+          "flex items-center justify-between gap-3 border-b border-warning/30 bg-warning-tint px-4 py-1.5 text-xs font-medium text-warning-text",
         )
         .children(
           h.span(
@@ -394,19 +396,22 @@ export const workspaceFrame = <Msg, R = never>(
       h.aside.class("hidden w-60 shrink-0 md:block").children(sidebarContent),
       // Mobile drawer overlay
       options.mobileMenuOpen &&
-        h.div
-          .class("fixed inset-0 z-40 flex md:hidden")
-          .children(
-            h.div.class("w-64 bg-background shadow-xl").children(sidebarContent),
-            h.button
-              .attr("aria-label", "Close menu")
-              .on("click", options.onToggleMobileMenu)
-              .class("flex-1 bg-black/25"),
-          ),
-      // White rounded panel (12px radius, 1px hairline border — DESIGN.md)
+        h.div.class("fixed inset-0 z-40 flex md:hidden").children(
+          h.div
+            .class("w-64 border-e border-border bg-background shadow-overlay")
+            .children(sidebarContent),
+          uiButton(h, {
+            ariaLabel: "Close menu",
+            className:
+              "h-full flex-1 rounded-none border-0 bg-background/60 backdrop-blur-xs hover:bg-background/60",
+            onPress: options.onToggleMobileMenu,
+            variant: "ghost",
+          }),
+        ),
+      // Main rounded panel (12px radius, 1px hairline border — DESIGN.md)
       h.div
         .class(
-          "m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card",
+          "surface-highlight m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card",
         )
         .children(
           // 48px panel header
@@ -511,6 +516,20 @@ export const workspaceFrame = <Msg, R = never>(
               .children(icon(h, Shield, "size-3.5"), "Admin"),
         ),
         h.div.class("flex items-center gap-2").children(
+          options.theme !== undefined &&
+            options.onChangeTheme !== undefined &&
+            uiThemeToggle(h, {
+              compact: true,
+              onChange: options.onChangeTheme,
+              preference: options.theme,
+            }),
+          options.onOpenShortcuts !== undefined &&
+            uiButton(h, {
+              ariaLabel: "Keyboard shortcuts",
+              onPress: options.onOpenShortcuts,
+              size: "xs",
+              variant: "ghost",
+            }).children(uiKbd(h, "?")),
           h.a
             .attr("href", "https://peal.social/docs")
             .attrs({ rel: "noreferrer", target: "_blank" })

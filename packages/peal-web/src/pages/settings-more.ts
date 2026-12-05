@@ -23,16 +23,15 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import {
-  inputClasses,
   labelClasses,
-  selectClasses,
-  textareaClasses,
   uiAlert,
   uiBadge,
   uiButton,
   uiEmptyState,
+  uiInput,
   uiLinkButton,
   uiListFrame,
+  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -40,6 +39,7 @@ import {
   uiSettingsRow,
   uiSkeleton,
   uiSwitch,
+  uiTextarea,
 } from "peal-ui/effect/primitives";
 import { deskOf } from "#agent/ids.ts";
 import { usableSkillsOf } from "#agent/skills.ts";
@@ -432,20 +432,20 @@ export const SignaturesSettingsPage = Html.component({
               .on("submit", () => SignaturesMsg.Submitted(), { preventDefault: true })
               .class("flex flex-col gap-3")
               .children(
-                h.input
-                  .attrs({ placeholder: "Signature name", required: "", type: "text" })
-                  .class(inputClasses)
-                  .value(model.name)
-                  .on("input", ({ value }) => SignaturesMsg.ChangedName({ value })),
-                h.textarea
-                  .attrs({
-                    placeholder: "Sign-off or hashtags appended to posts",
-                    required: "",
-                    rows: "3",
-                  })
-                  .class(textareaClasses)
-                  .value(model.text)
-                  .on("input", ({ value }) => SignaturesMsg.ChangedText({ value })),
+                uiInput(h, {
+                  onUpdate: (value) => SignaturesMsg.ChangedName({ value }),
+                  placeholder: "Signature name",
+                  required: true,
+                  type: "text",
+                  value: model.name,
+                }),
+                uiTextarea(h, {
+                  onUpdate: (value) => SignaturesMsg.ChangedText({ value }),
+                  placeholder: "Sign-off or hashtags appended to posts",
+                  required: true,
+                  rows: 3,
+                  value: model.text,
+                }),
                 h.div.class("flex justify-end").children(
                   uiButton(h, {
                     disabled: model.submitting,
@@ -1029,14 +1029,12 @@ export const MessagesSettingsPage = Html.component({
                 .attr("for", "messages-app-client-id")
                 .class(labelClasses)
                 .children(tr.t("InboxMessages.settings.clientId")),
-              h.input
-                .attrs({
-                  id: "messages-app-client-id",
-                  type: "text",
-                })
-                .class(inputClasses)
-                .value(model.clientId)
-                .on("input", ({ value }) => MessagesSettingsMsg.ChangedClientId({ value })),
+              uiInput(h, {
+                id: "messages-app-client-id",
+                onUpdate: (value) => MessagesSettingsMsg.ChangedClientId({ value }),
+                type: "text",
+                value: model.clientId,
+              }),
             ),
             uiButton(h, {
               disabled: model.appPending || model.clientId.trim() === "",
@@ -2168,16 +2166,14 @@ export const ApiKeysSettingsPage = Html.component({
               .children(
                 h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
                   h.label.attr("for", "api-key-name").class(labelClasses).children("Key name"),
-                  h.input
-                    .attrs({
-                      id: "api-key-name",
-                      placeholder: "CI / automation",
-                      required: "",
-                      type: "text",
-                    })
-                    .class(inputClasses)
-                    .value(model.name)
-                    .on("input", ({ value }) => ApiKeysMsg.ChangedName({ value })),
+                  uiInput(h, {
+                    id: "api-key-name",
+                    onUpdate: (value) => ApiKeysMsg.ChangedName({ value }),
+                    placeholder: "CI / automation",
+                    required: true,
+                    type: "text",
+                    value: model.name,
+                  }),
                 ),
                 uiButton(h, { disabled: model.submitting, size: "sm", type: "submit" }).children(
                   "Create key",
@@ -2420,13 +2416,13 @@ export const PartnerSettingsPage = Html.component({
                                 .attr("for", "partner-name")
                                 .class(labelClasses)
                                 .children("Partner display name"),
-                              h.input
-                                .attrs({ id: "partner-name", required: "", type: "text" })
-                                .class(inputClasses)
-                                .value(model.name)
-                                .on("input", ({ value }) =>
-                                  PartnerSettingsMsg.ChangedName({ value }),
-                                ),
+                              uiInput(h, {
+                                id: "partner-name",
+                                onUpdate: (value) => PartnerSettingsMsg.ChangedName({ value }),
+                                required: true,
+                                type: "text",
+                                value: model.name,
+                              }),
                             ),
                             uiButton(h, {
                               disabled: model.submitting,
@@ -2740,33 +2736,33 @@ export const AgentSettingsPage = Html.component({
               .class("flex flex-col gap-3")
               .children(
                 h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-                  h.input
-                    .attrs({ placeholder: "Skill name", required: "", type: "text" })
-                    .class(inputClasses)
-                    .value(model.name)
-                    .on("input", ({ value }) => AgentSettingsMsg.ChangedName({ value })),
-                  h.select
-                    .class(selectClasses)
-                    .value(model.scope)
-                    .on("change", ({ value }) =>
+                  uiInput(h, {
+                    onUpdate: (value) => AgentSettingsMsg.ChangedName({ value }),
+                    placeholder: "Skill name",
+                    required: true,
+                    type: "text",
+                    value: model.name,
+                  }),
+                  uiNativeSelect(h, {
+                    ariaLabel: "Skill scope",
+                    onChange: (value) =>
                       AgentSettingsMsg.ChangedScope({
                         scope: value === "workspace" ? "workspace" : "personal",
                       }),
-                    )
-                    .children(
-                      h.option.attr("value", "personal").children("Personal"),
-                      h.option.attr("value", "workspace").children("Workspace"),
-                    ),
+                    options: [
+                      { label: "Personal", value: "personal" },
+                      { label: "Workspace", value: "workspace" },
+                    ],
+                    value: model.scope,
+                  }),
                 ),
-                h.textarea
-                  .attrs({
-                    placeholder: "Skill instructions for the agent",
-                    required: "",
-                    rows: "3",
-                  })
-                  .class(textareaClasses)
-                  .value(model.instructions)
-                  .on("input", ({ value }) => AgentSettingsMsg.ChangedInstructions({ value })),
+                uiTextarea(h, {
+                  onUpdate: (value) => AgentSettingsMsg.ChangedInstructions({ value }),
+                  placeholder: "Skill instructions for the agent",
+                  required: true,
+                  rows: 3,
+                  value: model.instructions,
+                }),
                 h.div.class("flex justify-end").children(
                   uiButton(h, {
                     disabled: model.submitting,

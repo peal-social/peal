@@ -10,12 +10,12 @@ import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Pl
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import {
-  inputClasses,
   labelClasses,
   uiAlert,
   uiBadge,
   uiButton,
   uiEmptyState,
+  uiInput,
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
@@ -653,39 +653,39 @@ export const NewChannelPage = Html.component({
                       .attr("for", "connect-server")
                       .class(labelClasses)
                       .children(tr.t("ChannelsPage.websiteAddress")),
-                    h.input
-                      .attrs({
-                        id: "connect-server",
-                        placeholder: "https://example.com",
-                        type: "url",
-                      })
-                      .class(inputClasses)
-                      .value(model.server)
-                      .on("input", ({ value }) => NewChannelMsg.ChangedServer({ value })),
+                    uiInput(h, {
+                      id: "connect-server",
+                      onUpdate: (value) => NewChannelMsg.ChangedServer({ value }),
+                      placeholder: "https://example.com",
+                      type: "url",
+                      value: model.server,
+                    }),
                   ),
                 h.div.class("flex flex-col gap-1.5").children(
                   h.label
                     .attr("for", "connect-identifier")
                     .class(labelClasses)
                     .children(tr.t("ChannelsPage.handle")),
-                  h.input
-                    .attrs({ id: "connect-identifier", type: "text" })
-                    .class(inputClasses)
-                    .value(model.identifier)
-                    .on("input", ({ value }) => NewChannelMsg.ChangedIdentifier({ value })),
+                  uiInput(h, {
+                    id: "connect-identifier",
+                    onUpdate: (value) => NewChannelMsg.ChangedIdentifier({ value }),
+                    type: "text",
+                    value: model.identifier,
+                  }),
                 ),
                 h.div.class("flex flex-col gap-1.5").children(
                   h.label
                     .attr("for", "connect-secret")
                     .class(labelClasses)
                     .children(tr.t("ChannelsPage.secret.secret", { platform })),
-                  h.input
-                    .attrs({ id: "connect-secret", required: "", type: "password" })
-                    .class(inputClasses)
-                    .value(Redacted.value(model.secret))
-                    .on("input", ({ value }) =>
+                  uiInput(h, {
+                    id: "connect-secret",
+                    onUpdate: (value) =>
                       NewChannelMsg.ChangedSecret({ value: Redacted.make(value) }),
-                    ),
+                    required: true,
+                    type: "password",
+                    value: Redacted.value(model.secret),
+                  }),
                 ),
                 uiButton(h, {
                   disabled: model.connecting || Redacted.value(model.secret).trim() === "",
@@ -707,15 +707,13 @@ export const NewChannelPage = Html.component({
                     .attr("for", "connect-instance")
                     .class(labelClasses)
                     .children(tr.t("ChannelsPage.instance")),
-                  h.input
-                    .attrs({
-                      id: "connect-instance",
-                      placeholder: "mastodon.social",
-                      type: "text",
-                    })
-                    .class(inputClasses)
-                    .value(model.server)
-                    .on("input", ({ value }) => NewChannelMsg.ChangedServer({ value })),
+                  uiInput(h, {
+                    id: "connect-instance",
+                    onUpdate: (value) => NewChannelMsg.ChangedServer({ value }),
+                    placeholder: "mastodon.social",
+                    type: "text",
+                    value: model.server,
+                  }),
                 ),
               logins.length > 1
                 ? h.div.class("flex flex-col gap-3").children(
@@ -767,15 +765,15 @@ export const NewChannelPage = Html.component({
           );
 
     return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
-      h.input
-        .attrs({
-          "aria-label": "Search platforms",
-          placeholder: "Search platforms",
-          type: "search",
-        })
-        .class(Html.classNames(inputClasses, "max-w-xs"))
-        .value(model.query)
-        .on("input", ({ value }) => NewChannelMsg.ChangedQuery({ value })),
+      uiInput(h, {
+        ariaLabel: "Search platforms",
+        className: "max-w-xs",
+        onUpdate: (value) => NewChannelMsg.ChangedQuery({ value }),
+        placeholder: "Search platforms",
+        size: "search",
+        type: "search",
+        value: model.query,
+      }),
       h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(
         ...visible.map((p) =>
           h.a

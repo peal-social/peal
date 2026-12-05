@@ -204,6 +204,7 @@ const uiInput = <Msg>(
     readonly value: string;
     readonly onUpdate: (value: string) => Msg;
     readonly disabled?: boolean;
+    readonly required?: boolean;
     readonly type?: string;
     readonly placeholder?: string;
     readonly name?: string;
@@ -211,6 +212,12 @@ const uiInput = <Msg>(
     readonly ariaLabel?: string;
     readonly invalid?: boolean;
     readonly autocomplete?: string;
+    readonly inputMode?: string;
+    readonly min?: string;
+    readonly max?: string;
+    readonly step?: string;
+    readonly minLength?: number;
+    readonly maxLength?: number;
     readonly className?: string;
     readonly size?: "default" | "search" | "sm";
   }
@@ -251,8 +258,36 @@ const uiInput = <Msg>(
     el = el.attr("aria-invalid", "true");
   }
 
+  if (options.required === true) {
+    el = el.attr("required", "");
+  }
+
   if (options.autocomplete !== undefined) {
     el = el.attr("autocomplete", options.autocomplete);
+  }
+
+  if (options.inputMode !== undefined) {
+    el = el.attr("inputmode", options.inputMode);
+  }
+
+  if (options.min !== undefined) {
+    el = el.attr("min", options.min);
+  }
+
+  if (options.max !== undefined) {
+    el = el.attr("max", options.max);
+  }
+
+  if (options.step !== undefined) {
+    el = el.attr("step", options.step);
+  }
+
+  if (options.minLength !== undefined) {
+    el = el.attr("minlength", String(options.minLength));
+  }
+
+  if (options.maxLength !== undefined) {
+    el = el.attr("maxlength", String(options.maxLength));
   }
 
   return el;
@@ -264,6 +299,7 @@ const uiTextarea = <Msg>(
     readonly value: string;
     readonly onUpdate: (value: string) => Msg;
     readonly disabled?: boolean;
+    readonly required?: boolean;
     readonly placeholder?: string;
     readonly name?: string;
     readonly id?: string;
@@ -281,6 +317,10 @@ const uiTextarea = <Msg>(
 
   if (options.disabled === true) {
     el = el.attr("disabled", "").attr("data-disabled", "");
+  }
+
+  if (options.required === true) {
+    el = el.attr("required", "");
   }
 
   if (options.placeholder !== undefined) {
@@ -305,6 +345,107 @@ const uiTextarea = <Msg>(
 
   if (options.invalid === true) {
     el = el.attr("aria-invalid", "true");
+  }
+
+  return el;
+};
+
+/** Styled native `<select>` primitive for compact forms and dense toolbars. */
+const uiNativeSelect = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly value: string;
+    readonly onChange: (value: string) => Msg;
+    readonly options: readonly {
+      readonly value: string;
+      readonly label: string;
+      readonly disabled?: boolean;
+    }[];
+    readonly id?: string;
+    readonly name?: string;
+    readonly ariaLabel?: string;
+    readonly disabled?: boolean;
+    readonly className?: string;
+  }
+) => {
+  let el = h.select
+    .attr("data-slot", "native-select")
+    .class(cx(selectClasses, options.className))
+    .prop("value", options.value)
+    .on("change", ({ value }) => options.onChange(value));
+
+  if (options.id !== undefined) {
+    el = el.attr("id", options.id);
+  }
+
+  if (options.name !== undefined) {
+    el = el.attr("name", options.name);
+  }
+
+  if (options.ariaLabel !== undefined) {
+    el = el.attr("aria-label", options.ariaLabel);
+  }
+
+  if (options.disabled === true) {
+    el = el.attr("disabled", "").attr("data-disabled", "");
+  }
+
+  return el.children(
+    ...options.options.map((item) => {
+      let opt = h.option
+        .key(item.value)
+        .attr("value", item.value)
+        .prop("selected", item.value === options.value);
+
+      if (item.disabled === true) {
+        opt = opt.attr("disabled", "");
+      }
+
+      return opt.children(item.label);
+    })
+  );
+};
+
+/** Styled or visually hidden `<input type="file">` primitive. */
+const uiFileInput = <Msg>(
+  h: Html.H<Msg>,
+  options?: {
+    readonly accept?: string;
+    readonly ariaLabel?: string;
+    readonly multiple?: boolean;
+    readonly name?: string;
+    readonly id?: string;
+    readonly visible?: boolean;
+    readonly className?: string;
+  }
+) => {
+  let el = h.input
+    .attr("data-slot", "file-input")
+    .attr("type", "file")
+    .class(
+      options?.visible === true
+        ? cx(inputClasses, "py-1.5", options.className)
+        : cx("sr-only", options?.className)
+    );
+
+  if (options?.multiple === true) {
+    el = el.attr("multiple", "");
+  }
+
+  if (options?.accept !== undefined) {
+    el = el.attr("accept", options.accept);
+  }
+
+  if (options?.ariaLabel !== undefined) {
+    el = el.attr("aria-label", options.ariaLabel);
+  }
+
+  if (options?.name !== undefined) {
+    el = el.attr("name", options.name);
+  }
+
+  if (options?.id !== undefined) {
+    el = el.attr("id", options.id);
   }
 
   return el;
@@ -1597,6 +1738,7 @@ export {
   uiField,
   uiFieldset,
   uiFileDrop,
+  uiFileInput,
   uiForm,
   uiInput,
   uiKbd,
@@ -1604,6 +1746,7 @@ export {
   uiLinkButton,
   uiListFrame,
   uiListToolbar,
+  uiNativeSelect,
   uiProgress,
   uiRadioGroup,
   uiScrollArea,

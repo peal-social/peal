@@ -7,13 +7,13 @@ import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
-  inputClasses,
-  selectClasses,
   uiAlert,
   uiBadge,
   uiButton,
   uiEmptyState,
+  uiInput,
   uiListFrame,
+  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -127,11 +127,13 @@ export const GeneralSettingsPage = Html.component({
             h,
             { htmlFor: "ws-rename", label: tr.t("WorkspaceSettings.general.name") },
             h.div.class("flex items-center gap-2").children(
-              h.input
-                .attrs({ id: "ws-rename", type: "text" })
-                .class(Html.classNames(inputClasses, "w-56"))
-                .value(model.name)
-                .on("input", ({ value }) => GeneralSettingsMsg.ChangedName({ value })),
+              uiInput(h, {
+                className: "w-56",
+                id: "ws-rename",
+                onUpdate: (value) => GeneralSettingsMsg.ChangedName({ value }),
+                type: "text",
+                value: model.name,
+              }),
               uiButton(h, {
                 disabled: model.saving,
                 onPress: GeneralSettingsMsg.ClickedSave(),
@@ -823,19 +825,19 @@ export const AccountPreferencesPage = Html.component({
               htmlFor: "account-language",
               label: tr.t("AccountSettings.language.label"),
             },
-            h.select
-              .attr("id", "account-language")
-              .class(Html.classNames(selectClasses, "w-44"))
-              .value(model.language)
-              .on("change", ({ value }) =>
+            uiNativeSelect(h, {
+              className: "w-44",
+              id: "account-language",
+              onChange: (value) =>
                 PreferencesMsg.ChangedLanguage({
                   language: value === "fr" ? "fr" : "en",
                 }),
-              )
-              .children(
-                h.option.attr("value", "en").children("English"),
-                h.option.attr("value", "fr").children("Français"),
-              ),
+              options: [
+                { label: "English", value: "en" },
+                { label: "Français", value: "fr" },
+              ],
+              value: model.language,
+            }),
           ),
         ),
       ),
