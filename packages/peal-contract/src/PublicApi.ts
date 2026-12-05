@@ -2,6 +2,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as OpenApi from "effect/http-api/OpenApi";
 import { AdsCreativesGroup } from "./AdsCreativesGroup.ts";
 import { AdsGroup } from "./AdsGroup.ts";
+import { AdsLeadsGroup } from "./AdsLeadsGroup.ts";
 import { AdsTargetingGroup } from "./AdsTargetingGroup.ts";
 import { AnalyticsGroup } from "./AnalyticsGroup.ts";
 import { AuditLogsGroup } from "./AuditLogsGroup.ts";
@@ -9,6 +10,7 @@ import { Authentication, RateLimit, RequestValidation } from "./Authentication.t
 import { CommentAutomationsGroup } from "./CommentAutomationsGroup.ts";
 import { AdCommentsGroup, CommentsGroup, InboxPostsGroup } from "./CommentsGroup.ts";
 import { ConnectGroup } from "./ConnectGroup.ts";
+import { ConversionEventsGroup } from "./ConversionEventsGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import { FeedsGroup } from "./FeedsGroup.ts";
 import {
@@ -25,6 +27,7 @@ import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.
 import { RecyclingGroup } from "./RecyclingGroup.ts";
 import { ShortLinksGroup } from "./ShortLinksGroup.ts";
 import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts";
+import { TrackingTagsGroup } from "./TrackingTagsGroup.ts";
 import { ValidateGroup } from "./ValidateGroup.ts";
 import { apiVersion } from "./Version.ts";
 import { WebhooksGroup } from "./WebhooksGroup.ts";
@@ -63,6 +66,9 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(AdsGroup)
   .add(AdsCreativesGroup)
   .add(AdsTargetingGroup)
+  .add(AdsLeadsGroup)
+  .add(TrackingTagsGroup)
+  .add(ConversionEventsGroup)
   .add(CommentsGroup)
   .add(CommentAutomationsGroup)
   .add(InboxPostsGroup)

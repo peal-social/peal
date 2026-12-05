@@ -195,6 +195,15 @@ export const Subscribable = [
     targetId: Schema.NullOr(PostTargetId),
     syncedAt: instant,
   }),
+  event("lead.received", {
+    leadId: Schema.String,
+    formId: Schema.String,
+    adAccountId: Schema.String,
+    adId: Schema.NullOr(Schema.String),
+    network: Schema.String,
+    isTest: Schema.Boolean,
+    receivedAt: instant,
+  }),
 ] as const;
 
 /** The event a member asks for on one endpoint, whatever it subscribes to. */
@@ -252,6 +261,7 @@ export const SubscribableType = Schema.Literals([
   "article.published",
   "article.failed",
   "analytics.synced",
+  "lead.received",
 ]);
 export type SubscribableType = typeof SubscribableType.Type;
 

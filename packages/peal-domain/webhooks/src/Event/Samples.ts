@@ -202,6 +202,18 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
       syncedAt: at,
     },
   }),
+  "lead.received": (at) => ({
+    type: "lead.received",
+    data: {
+      leadId: "lead_synthetic_01",
+      formId: "form_synthetic_01",
+      adAccountId: "meta:2001@ws_synthetic",
+      adId: "ad_synthetic_01",
+      network: "meta",
+      isTest: true,
+      receivedAt: at,
+    },
+  }),
 };
 
 /** A made-up event of the type, happening at `at`. */
