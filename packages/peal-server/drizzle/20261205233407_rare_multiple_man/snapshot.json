@@ -1,0 +1,743 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a201b24d-376e-4480-8b2b-2d8d911afae2",
+  "prevIds": [
+    "2cbe2f42-2c5b-40eb-98eb-4f40e6cab95f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "automations",
+        "ad_rule_activity"
+      ],
+      "writes": [
+        "s|tbl|automations.ad_rule_activity",
+        "n|tbl|automations.ad_rule_activity",
+        "e|tbl|automations.ad_rule_activity",
+        "n|rel|automations.ad_rule_activity",
+        "n|type|automations.ad_rule_activity",
+        "n|rel|automations.ad_rule_activity_pkey"
+      ],
+      "reads": [
+        "n|sch|automations"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "automations",
+        "ad_rules"
+      ],
+      "writes": [
+        "s|tbl|automations.ad_rules",
+        "n|tbl|automations.ad_rules",
+        "e|tbl|automations.ad_rules",
+        "n|rel|automations.ad_rules",
+        "n|type|automations.ad_rules",
+        "n|rel|automations.ad_rules_pkey"
+      ],
+      "reads": [
+        "n|sch|automations"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "ad_rule_activity",
+        "automations_ad_rule_activity_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_ad_rule_activity_workspace_newest",
+        "n|idx|automations.automations_ad_rule_activity_workspace_newest",
+        "e|idx|automations.automations_ad_rule_activity_workspace_newest",
+        "n|rel|automations.automations_ad_rule_activity_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.ad_rule_activity",
+        "n|sch|automations",
+        "n|col|automations.ad_rule_activity.workspace_id",
+        "n|col|automations.ad_rule_activity.executed_at",
+        "n|col|automations.ad_rule_activity.activity_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "ad_rule_activity",
+        "automations_ad_rule_activity_daily_raises"
+      ],
+      "writes": [
+        "s|idx|automations.automations_ad_rule_activity_daily_raises",
+        "n|idx|automations.automations_ad_rule_activity_daily_raises",
+        "e|idx|automations.automations_ad_rule_activity_daily_raises",
+        "n|rel|automations.automations_ad_rule_activity_daily_raises"
+      ],
+      "reads": [
+        "n|tbl|automations.ad_rule_activity",
+        "n|sch|automations",
+        "n|col|automations.ad_rule_activity.workspace_id",
+        "n|col|automations.ad_rule_activity.ad_account_id",
+        "n|col|automations.ad_rule_activity.status",
+        "n|col|automations.ad_rule_activity.executed_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "ad_rules",
+        "automations_ad_rules_workspace_created"
+      ],
+      "writes": [
+        "s|idx|automations.automations_ad_rules_workspace_created",
+        "n|idx|automations.automations_ad_rules_workspace_created",
+        "e|idx|automations.automations_ad_rules_workspace_created",
+        "n|rel|automations.automations_ad_rules_workspace_created"
+      ],
+      "reads": [
+        "n|tbl|automations.ad_rules",
+        "n|sch|automations",
+        "n|col|automations.ad_rules.workspace_id",
+        "n|col|automations.ad_rules.created_at",
+        "n|col|automations.ad_rules.rule_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "ad_rules",
+        "automations_ad_rules_active"
+      ],
+      "writes": [
+        "s|idx|automations.automations_ad_rules_active",
+        "n|idx|automations.automations_ad_rules_active",
+        "e|idx|automations.automations_ad_rules_active",
+        "n|rel|automations.automations_ad_rules_active"
+      ],
+      "reads": [
+        "n|tbl|automations.ad_rules",
+        "n|sch|automations",
+        "n|col|automations.ad_rules.status"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "name": "ad_rule_activity",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "name": "ad_rules",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "activity_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "rule_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "ad_account_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "object_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "level",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "action",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "previous_state",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "applied_state",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "budget_raise_amount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "budget_raise_percent",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "executed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "undone_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "rule_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "ad_account_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "level",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "spec",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "automations_ad_rule_activity_workspace_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "executed_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "activity_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "automations_ad_rule_activity_daily_raises",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "ad_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "executed_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "automations_ad_rules_workspace_created",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "rule_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "automations_ad_rules_active",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "ad_rule_activity_pkey",
+        "columns": [
+          "activity_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rules",
+        "name": "ad_rules_pkey",
+        "columns": [
+          "rule_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
