@@ -54,10 +54,18 @@ export const modesConfig = Effect.gen(function* () {
     }
     named.add(network.value);
   }
+  const googleWriteRaw = Option.getOrElse(
+    yield* Config.option(Config.String("PEAL_ADS_GOOGLE_WRITE")),
+    () => "",
+  )
+    .trim()
+    .toLowerCase();
+  const googleWrite = googleWriteRaw === "on" || googleWriteRaw === "true";
   const of = (network: Network): Mode => (named.has(network) ? mode.value : "off");
+  const googleMode = of("google");
   const modes: Modes = {
     meta: of("meta"),
-    google: of("google") === "spend" ? "read" : of("google"),
+    google: googleMode === "spend" && !googleWrite ? "read" : googleMode,
   };
   return modes;
 });

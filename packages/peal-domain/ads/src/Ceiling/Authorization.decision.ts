@@ -7,7 +7,7 @@ import { AdAccountNotFound } from "../AdAccount/AdAccountNotFound.rejection.ts";
 import { CurrencyMismatch } from "../CurrencyMismatch.rejection.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { spends } from "../Mode.ts";
-import { networkOf, traits } from "../Network.ts";
+import { networkOf } from "../Network.ts";
 import { authorizeAds } from "../Permissions.ts";
 import { single } from "../Single.ts";
 import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
@@ -35,7 +35,7 @@ export class Authorization extends Domain.Decision(AllowSpending, {
     if (a._tag !== "Connected")
       return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     const network = networkOf(ceiling.id);
-    if (!traits[network].spends || !spends(yield* CurrentModes, network)) {
+    if (!spends(yield* CurrentModes, network)) {
       return yield* SpendingUnavailable.make({ network });
     }
     if (cmd.ceiling.currency !== a.currency) {

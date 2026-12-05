@@ -265,7 +265,7 @@ describe("what the server offers, and who may sign in", () => {
       as(editorPermissions),
       Story.query(Networks, {}, [
         { network: "meta", mode: "spend", spends: true },
-        { network: "google", mode: "read", spends: false },
+        { network: "google", mode: "read", spends: true },
       ]),
     ),
   );

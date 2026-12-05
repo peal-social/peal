@@ -1,8 +1,9 @@
 import * as Schema from "effect/Schema";
 
 /**
- * The ad networks Peal reaches. `meta` (Facebook and Instagram) is read and
- * spends; `google` (Google Ads) is read only.
+ * The ad networks Peal reaches. `meta` (Facebook and Instagram) and `google`
+ * (Google Ads, behind the operator's `PEAL_ADS_GOOGLE_WRITE` switch) support
+ * both reading and spending.
  */
 export const Network = Schema.Literals(["meta", "google"]);
 export type Network = typeof Network.Type;
@@ -13,7 +14,7 @@ export type Network = typeof Network.Type;
  */
 export const traits = {
   meta: { spends: true },
-  google: { spends: false },
+  google: { spends: true },
 } as const satisfies Record<Network, { readonly spends: boolean }>;
 
 /**
@@ -30,4 +31,4 @@ export type NetworkAccountId = typeof NetworkAccountId.Type;
 
 /** The network a network account is on. */
 export const networkOf = (account: NetworkAccountId): Network =>
-  account.slice(0, account.indexOf(":")) === "google" ? "google" : "meta";
+  account.slice(0, account.indexOf(":")) as Network;

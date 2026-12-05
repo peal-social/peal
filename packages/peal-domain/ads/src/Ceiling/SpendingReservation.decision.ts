@@ -12,7 +12,7 @@ import { AccountUnusable, InvalidBoost } from "../Boost/RequestBoost.command.ts"
 import { CurrencyMismatch } from "../CurrencyMismatch.rejection.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { spends } from "../Mode.ts";
-import { networkOf, traits } from "../Network.ts";
+import { networkOf } from "../Network.ts";
 import { spendAds } from "../Permissions.ts";
 import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
 import { admit } from "./Admission.ts";
@@ -44,7 +44,7 @@ export class SpendingReservation extends Domain.Decision(ReserveSpend, {
       return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     }
     const network = networkOf(ceiling.id);
-    if (!traits[network].spends || !spends(yield* CurrentModes, network)) {
+    if (!spends(yield* CurrentModes, network)) {
       return yield* SpendingUnavailable.make({ network });
     }
     if (a.status !== "active") {

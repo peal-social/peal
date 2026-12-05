@@ -29,6 +29,7 @@ import { SignInFailed } from "../../Ads/SignInFailed.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
 import { type GoogleClient, googleOAuth, googleOAuthEndpoints } from "../Google/GoogleOAuth.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
+import { makeGoogleAdsManagement } from "./GoogleAdsManagement.ts";
 
 // Google Ads, read only, from the old server's client (`ads/infrastructure/google/`
 // on main), on the ads model's `NetworkAdapter`, through `@distilled.cloud/gcp`
@@ -50,6 +51,8 @@ export interface GoogleAdsSettings {
   readonly client: GoogleClient;
   /** `GOOGLE_ADS_DEVELOPER_TOKEN`, sent as `developer-token` when set. */
   readonly developerToken: Redacted.Redacted<string> | null;
+  /** `PEAL_ADS_GOOGLE_WRITE=on`: lifts read-only guard on write mutations. */
+  readonly writeEnabled?: boolean;
 }
 
 // A search's pages at most: 10,000 rows each.
@@ -488,6 +491,12 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
           };
           return snapshot;
         }),
+      management: makeGoogleAdsManagement({
+        http,
+        headers,
+        writeEnabled: settings.writeEnabled === true,
+        accessFor,
+      }),
     };
     return adapter;
   });
