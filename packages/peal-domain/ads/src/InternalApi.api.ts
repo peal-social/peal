@@ -12,7 +12,13 @@ export class InternalApi extends Domain.Api(
   "ads-internal",
   {
     model: Ads,
-    commands: ["RecordSignIn", "RejectToken", "ConnectAdAccount", "RecordAccountFacts"],
+    commands: [
+      "RecordSignIn",
+      "RejectToken",
+      "ConnectAdAccount",
+      "RecordAccountFacts",
+      "AdjustCommitment",
+    ],
     views: ["Placing"],
     streams: [],
     queries: [],

@@ -809,6 +809,72 @@ export class PostNotPromotable extends Schema.TaggedError<PostNotPromotable>()(
   },
 ) {}
 
+export class AdObjectNotFound extends Schema.TaggedError<AdObjectNotFound>()(
+  "AdObjectNotFound",
+  {
+    ...errorEnvelope,
+    objectKind: Schema.optionalKey(Schema.String),
+    objectId: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 404,
+    description: "No campaign, ad set, ad, creative, audience, lead form, or alert has this id.",
+  },
+) {}
+
+export class AdNetworkRefused extends Schema.TaggedError<AdNetworkRefused>()(
+  "AdNetworkRefused",
+  {
+    ...errorEnvelope,
+    /** Categorized refusal kind (`budgetTooLow`, `accountUnusable`, `permission`, `postNotPromotable`, `other`). */
+    kind: Schema.optionalKey(Schema.String),
+    /** The ad network's coded refusal (never raw message text). */
+    networkCode: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The ad network refused the request with a coded error (`networkCode`). Nothing was spent.",
+  },
+) {}
+
+export class AdNetworkUnavailable extends Schema.TaggedError<AdNetworkUnavailable>()(
+  "AdNetworkUnavailable",
+  {
+    ...errorEnvelope,
+    networkCode: Schema.optionalKey(Schema.String),
+    retryAfterSeconds: Schema.optionalKey(Schema.Int),
+  },
+  {
+    httpApiStatus: 503,
+    description:
+      "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+  },
+) {}
+
+export class AdReconnectNeeded extends Schema.TaggedError<AdReconnectNeeded>()(
+  "AdReconnectNeeded",
+  { ...errorEnvelope, adAccountId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description:
+      "The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.",
+  },
+) {}
+
+export class AdOperationUnsupported extends Schema.TaggedError<AdOperationUnsupported>()(
+  "AdOperationUnsupported",
+  {
+    ...errorEnvelope,
+    network: Schema.optionalKey(Schema.String),
+    operation: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 422,
+    description: "This ad network does not support the requested operation.",
+  },
+) {}
+
 // Bulk CSV imports.
 
 export class ImportNotFound extends Schema.TaggedError<ImportNotFound>()(

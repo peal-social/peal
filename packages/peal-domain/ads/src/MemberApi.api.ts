@@ -8,6 +8,7 @@ export class MemberApi extends Domain.Api(
     model: Ads,
     commands: [
       "RequestBoost",
+      "ReserveSpend",
       "StopBoost",
       "PauseBoost",
       "ResumeBoost",

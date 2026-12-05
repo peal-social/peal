@@ -24,6 +24,7 @@ import { Ceiling } from "./Ceiling/Ceiling.aggregate.ts";
 import { Commitments, CommitmentsLive } from "./Ceiling/Commitments.policy.ts";
 import { Revocation } from "./Ceiling/Revocation.decision.ts";
 import { Spending, SpendingLive } from "./Ceiling/Spending.view.ts";
+import { SpendingReservation } from "./Ceiling/SpendingReservation.decision.ts";
 import { Activation } from "./Placement/Activation.decision.ts";
 import { Dispatch, DispatchLive } from "./Placement/Dispatch.policy.ts";
 import { Pauses, PausesLive } from "./Placement/Pauses.policy.ts";
@@ -51,7 +52,15 @@ export class Ads extends Domain.Model(
   "Ads",
   {
     aggregates: [Connection, AdAccount, Ceiling, Boost],
-    decisions: [Booking, Authorization, Revocation, Disconnection, Activation, Resumption],
+    decisions: [
+      Booking,
+      SpendingReservation,
+      Authorization,
+      Revocation,
+      Disconnection,
+      Activation,
+      Resumption,
+    ],
     views: [Account, Spending, Details, Placing, SignIns],
     policies: [
       Dispatch,

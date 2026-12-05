@@ -52,6 +52,24 @@ export class Admit extends Domain.Command(
   { description: "Booking's step on the ceiling, for its proof." },
 ) {}
 
+/** `SpendingReservation`'s step on the ceiling: standalone ad / hierarchy spend reservation via `admit`. */
+export class Reserve extends Domain.Command(
+  "Reserve",
+  {
+    input: {
+      networkAccountId: NetworkAccountId,
+      commitmentId: BoostId,
+      workspaceId: WorkspaceId,
+      currency: Currency,
+      months: Schema.Array(Month),
+      committed: Amount,
+    },
+    events: [SpendCommitted],
+    rejects: [BoostExists, SpendingOff, HeldElsewhere, CurrencyMismatch, CeilingExceeded],
+  },
+  { description: "SpendingReservation's step on the ceiling, for its proof." },
+) {}
+
 /** `Activation`'s step on the ceiling, for a boost refused at its last check. */
 export class Close extends Domain.Command(
   "Close",
@@ -65,12 +83,22 @@ export class Ledger extends Domain.Aggregate(
     id: NetworkAccountId,
     state: CeilingState,
     initial: { spending: { _tag: "Off" }, commitments: [] },
-    commands: [Admit, Close, AdjustCommitment],
+    commands: [Admit, Reserve, Close, AdjustCommitment],
     events: [],
     keyOf: (cmd) => cmd.networkAccountId,
     decide: {
       Admit: (s, cmd) => {
         const admitted = admit(s, cmd);
+        return admitted._tag === "SpendCommitted" ? [admitted] : admitted;
+      },
+      Reserve: (s, cmd) => {
+        const admitted = admit(s, {
+          boostId: cmd.commitmentId,
+          workspaceId: cmd.workspaceId,
+          currency: cmd.currency,
+          months: cmd.months,
+          committed: cmd.committed,
+        });
         return admitted._tag === "SpendCommitted" ? [admitted] : admitted;
       },
       Close: (_, cmd) => [closing(cmd.boostId)],

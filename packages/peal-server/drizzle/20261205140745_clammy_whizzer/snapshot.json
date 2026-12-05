@@ -1,0 +1,103 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "cd9f2d57-a695-4178-b381-1ab8a71a3591",
+  "prevIds": [
+    "7aa3554b-6afb-45e1-afa9-c62629ecea9c"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "ads",
+        "alert_dismissals"
+      ],
+      "writes": [
+        "s|tbl|ads.alert_dismissals",
+        "n|tbl|ads.alert_dismissals",
+        "e|tbl|ads.alert_dismissals",
+        "n|rel|ads.alert_dismissals",
+        "n|type|ads.alert_dismissals",
+        "n|rel|ads.alert_dismissals_pkey"
+      ],
+      "reads": [
+        "n|sch|ads"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "name": "alert_dismissals",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "alert_dismissals",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "alert_dismissals",
+        "name": "alert_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "alert_dismissals",
+        "name": "dismissed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "alert_dismissals",
+        "name": "alert_dismissals_pkey",
+        "columns": [
+          "workspace_id",
+          "alert_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

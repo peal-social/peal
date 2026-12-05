@@ -64,6 +64,7 @@ import {
   versioned,
 } from "../Meta/Graph.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
+import { metaAdsManagement } from "./MetaAdsManagement.ts";
 
 // Meta's ad network, for boosts of Facebook Page posts and Instagram media,
 // from the old server's Marketing API client (`ads/infrastructure/meta/` on
@@ -898,6 +899,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
       read,
       adStories,
       adStory,
+      management: metaAdsManagement(on, readFailure, writeFailure),
     };
     return adapter;
   });

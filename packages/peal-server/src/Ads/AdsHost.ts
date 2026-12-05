@@ -11,6 +11,7 @@ import type { Audited } from "peal-domain-shared/Audit.middleware";
 import type { Session } from "peal-domain-shared/Session.middleware";
 import type { TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { type AdsModes, OperatorLive, SettingsLive } from "./AdsSettings.ts";
+import { type AlertDismissals, MemoryAlertDismissals } from "./AlertDismissals.ts";
 import { ConnectionTokensLive } from "./ConnectionTokens.ts";
 import { type ManagedAds, MeteringLive, NoManagedAds } from "./ManagedAds.ts";
 import type { NetworkAdapters } from "./NetworkAdapter.ts";
@@ -20,7 +21,7 @@ import { fillPlacings, NoPromotedPosts, PlacingsSlot, type PromotedPosts } from 
 export { grants, personOnly } from "peal-domain-ads/Permissions";
 
 /** The stores the ads model and its server keep outside the model. */
-export type AdsStores = AccountIndex | BoostIndex | Insights | ListingPace;
+export type AdsStores = AccountIndex | BoostIndex | Insights | ListingPace | AlertDismissals;
 
 /** Every ads store in memory, fresh each time it is built. */
 export const MemoryAdsStores = Layer.mergeAll(
@@ -28,6 +29,7 @@ export const MemoryAdsStores = Layer.mergeAll(
   MemoryBoostIndex,
   MemoryInsights,
   MemoryListingPace,
+  MemoryAlertDismissals,
 );
 
 /** The Apis the routes serve: members' only. `ads-internal` is served in process, never over the network. */

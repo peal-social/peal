@@ -4,10 +4,41 @@ import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { AdNetworkSchema } from "./ad-network.ts";
+import {
+  AdAlertListSchema,
+  AdCampaignDetailsSchema,
+  AdPageSchema,
+  AdReviewSchema,
+  AdSchema,
+  AdSetPageSchema,
+  AdSetSchema,
+  AdTreeSchema,
+  BulkCampaignStatusResultSchema,
+  BulkCampaignStatusSchema,
+  CreateAdSetSchema,
+  CreateCampaignSchema,
+  CreateStandaloneAdSchema,
+  defaultAdPageSize,
+  defaultAdSetPageSize,
+  DuplicateAdObjectResultSchema,
+  DuplicateAdObjectSchema,
+  maxAdPageSize,
+  maxAdSetPageSize,
+  SetAdStatusSchema,
+  StandaloneAdResultSchema,
+  UpdateAdSchema,
+  UpdateAdSetSchema,
+  UpdateCampaignSchema,
+} from "./AdsSchemas.ts";
 import { docsLink } from "./docs-link.ts";
 import {
   AccountUnusable,
   AdAccountNotFound,
+  AdNetworkRefused,
+  AdNetworkUnavailable,
+  AdObjectNotFound,
+  AdOperationUnsupported,
+  AdReconnectNeeded,
   BoostExists,
   BoostNotFound,
   BoostsRunning,
@@ -662,6 +693,52 @@ const adAccountIdParam = {
   }),
 };
 
+const campaignIdParam = {
+  campaignId: Schema.String.annotate({ description: "The campaign id at the ad network." }),
+};
+
+const adSetIdParam = {
+  adSetId: Schema.String.annotate({ description: "The ad set / ad group id at the ad network." }),
+};
+
+const adIdParam = {
+  adId: Schema.String.annotate({ description: "The ad id at the ad network." }),
+};
+
+const alertIdParam = {
+  alertId: Schema.String.annotate({ description: "The ads alert id." }),
+};
+
+const adAccountQuery = {
+  adAccountId: Schema.String.annotate({
+    description: "The connected ad account id (`<network>:<id>@<workspaceId>`).",
+  }),
+};
+
+const networkErrors = [
+  AdAccountNotFound,
+  AdObjectNotFound,
+  AdNetworkRefused,
+  AdNetworkUnavailable,
+  AdReconnectNeeded,
+  AdOperationUnsupported,
+] as const;
+
+const spendErrors = [
+  ...workspaceErrors,
+  ...networkErrors,
+  IdempotencyKeyReused,
+  SpendingUnavailable,
+  AccountUnusable,
+  CurrencyMismatch,
+  InvalidBoost,
+  SpendingOff,
+  HeldElsewhere,
+  CeilingExceeded,
+  BoostExists,
+  ManagedAdsLimitReached,
+] as const;
+
 const adsDocs = OpenApi.annotations({
   externalDocs: docsLink("/developers/ads#api", "Ads"),
 });
@@ -940,6 +1017,386 @@ export class AdsGroup extends HttpApiGroup.make("ads")
       OpenApi.annotations({
         summary: "Get paid insights for a post",
         description: `Returns every boost of a post in the workspace, newest first (${maxPostInsightsBoosts} at most), with its status and lifetime campaign spend (in minor units of its ad account's currency), impressions, clicks and results as last read from the ad network. Needs ads:read.`,
+      }),
+    ),
+  )
+  // --- Phase B1: Standalone Ads & Full Hierarchy CRUD ---------------------
+  .add(
+    HttpApiEndpoint.post("createStandaloneAd", "/create", {
+      headers: commandHeaders,
+      payload: CreateStandaloneAdSchema,
+      success: StandaloneAdResultSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Create a standalone ad",
+        description:
+          "Atomically reserves budget against the ad account's monthly ceiling, creates a campaign, ad set, and ad paused (default `PAUSED`), and when `activate: true` activates innermost-out (ad -> ad set -> campaign). Supports `validateOnly: true` dry-run and `Idempotency-Key`. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("createCampaign", "/campaigns", {
+      headers: commandHeaders,
+      payload: CreateCampaignSchema,
+      success: AdCampaignDetailsSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Create a campaign",
+        description:
+          "Creates a campaign on a connected ad account (defaults to `paused`). Budgeted or active campaigns atomically reserve spend against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("bulkSetCampaignStatus", "/campaigns/bulk-status", {
+      headers: commandHeaders,
+      payload: BulkCampaignStatusSchema,
+      success: BulkCampaignStatusResultSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Bulk update campaign statuses",
+        description:
+          "Transitions up to 50 campaigns on one ad account through its serial gate. Turning campaigns `active` checks spending authorization, monthly ceiling standing, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getCampaign", "/campaigns/:campaignId", {
+      headers: workspaceHeaders,
+      params: campaignIdParam,
+      query: adAccountQuery,
+      success: AdCampaignDetailsSchema,
+      error: [...workspaceErrors, ...networkErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get a campaign",
+        description: "Reads one campaign's full details from its ad network. Needs ads:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("updateCampaign", "/campaigns/:campaignId", {
+      headers: commandHeaders,
+      params: campaignIdParam,
+      payload: UpdateCampaignSchema,
+      success: AdCampaignDetailsSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Update a campaign",
+        description:
+          "Updates mutable fields of a campaign. Budget changes validate currency, rules, `managedAds` allowance, and reserve additional commitment against the monthly ceiling. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("deleteCampaign", "/campaigns/:campaignId", {
+      headers: commandHeaders,
+      params: campaignIdParam,
+      query: adAccountQuery,
+      success: HttpApiSchema.NoContent,
+      error: [...workspaceErrors, ...networkErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Delete a campaign",
+        description: "Deletes a campaign at its ad network. Needs ads:spend or ads:manage.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("setCampaignStatus", "/campaigns/:campaignId/status", {
+      headers: commandHeaders,
+      params: campaignIdParam,
+      payload: SetAdStatusSchema,
+      success: AdCampaignDetailsSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Change a campaign's status",
+        description:
+          "Transitions a campaign to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance; a lost activation answer returns `unconfirmed`. Needs ads:spend (or ads:manage when pausing/archiving).",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("duplicateCampaign", "/campaigns/:campaignId/duplicate", {
+      headers: commandHeaders,
+      params: campaignIdParam,
+      payload: DuplicateAdObjectSchema,
+      success: DuplicateAdObjectResultSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Duplicate a campaign",
+        description:
+          "Duplicates a campaign at its ad network (defaults to `paused`). Activating the copy requires spending authorization and `managedAds` allowance. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getAdsTree", "/tree", {
+      headers: workspaceHeaders,
+      query: {
+        ...adAccountQuery,
+        since: Schema.optionalKey(AdCalendarDaySchema),
+        until: Schema.optionalKey(AdCalendarDaySchema),
+        compareSince: Schema.optionalKey(AdCalendarDaySchema),
+        compareUntil: Schema.optionalKey(AdCalendarDaySchema),
+      },
+      success: AdTreeSchema,
+      error: [...workspaceErrors, ...networkErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get unified campaign -> ad set -> ad tree",
+        description:
+          "Returns the ad account's full campaign -> ad set -> ad hierarchy with aggregated spend/impression/click/result metrics and optional period-over-period comparison. Needs ads:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("listAdSets", "/ad-sets", {
+      headers: workspaceHeaders,
+      query: {
+        ...adAccountQuery,
+        campaignId: Schema.optionalKey(Schema.String),
+        ...pageQuery(maxAdSetPageSize),
+      },
+      success: AdSetPageSchema,
+      error: [...workspaceErrors, ...networkErrors, InvalidCursor],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List ad sets",
+        description: `Lists ad sets / ad groups on a connected ad account, optionally filtered by \`campaignId\`, ${defaultAdSetPageSize} a page unless \`limit\` says otherwise. Needs ads:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("createAdSet", "/ad-sets", {
+      headers: commandHeaders,
+      payload: CreateAdSetSchema,
+      success: AdSetSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Create an ad set",
+        description:
+          "Creates an ad set under a campaign (defaults to `paused`) after reserving its budget atomically against the monthly ceiling and checking `managedAds` allowance. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getAdSet", "/ad-sets/:adSetId", {
+      headers: workspaceHeaders,
+      params: adSetIdParam,
+      query: adAccountQuery,
+      success: AdSetSchema,
+      error: [...workspaceErrors, ...networkErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get an ad set",
+        description: "Reads one ad set's full details from its ad network. Needs ads:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("updateAdSet", "/ad-sets/:adSetId", {
+      headers: commandHeaders,
+      params: adSetIdParam,
+      payload: UpdateAdSetSchema,
+      success: AdSetSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Update an ad set",
+        description:
+          "Updates mutable fields of an ad set. Budget increases reserve commitment against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("deleteAdSet", "/ad-sets/:adSetId", {
+      headers: commandHeaders,
+      params: adSetIdParam,
+      query: adAccountQuery,
+      success: HttpApiSchema.NoContent,
+      error: [...workspaceErrors, ...networkErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Delete an ad set",
+        description: "Deletes an ad set at its ad network. Needs ads:spend or ads:manage.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("setAdSetStatus", "/ad-sets/:adSetId/status", {
+      headers: commandHeaders,
+      params: adSetIdParam,
+      payload: SetAdStatusSchema,
+      success: AdSetSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Change an ad set's status",
+        description:
+          "Transitions an ad set to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("duplicateAdSet", "/ad-sets/:adSetId/duplicate", {
+      headers: commandHeaders,
+      params: adSetIdParam,
+      payload: DuplicateAdObjectSchema,
+      success: DuplicateAdObjectResultSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Duplicate an ad set",
+        description:
+          "Duplicates an ad set at its ad network (defaults to `paused`). Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("listAlerts", "/alerts", {
+      headers: workspaceHeaders,
+      query: {
+        adAccountId: Schema.optionalKey(Schema.String),
+        includeDismissed: Schema.optionalKey(
+          Schema.Literals(["true", "false"]).annotate({
+            description: "Set to `true` to include dismissed alerts.",
+          }),
+        ),
+      },
+      success: AdAlertListSchema,
+      error: [...workspaceErrors, AdAccountNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List ads alerts",
+        description:
+          "Lists actionable ads alerts across the workspace's connected ad accounts (disapproved ads, unusable accounts, unconfirmed boosts, spending cap alerts). Needs ads:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("dismissAlert", "/alerts/:alertId/dismiss", {
+      headers: commandHeaders,
+      params: alertIdParam,
+      success: HttpApiSchema.NoContent,
+      error: [...workspaceErrors, AdObjectNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Dismiss an ads alert",
+        description:
+          "Marks an ads alert as dismissed for this workspace. Needs ads:manage or ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("listAds", "/", {
+      headers: workspaceHeaders,
+      query: {
+        ...adAccountQuery,
+        campaignId: Schema.optionalKey(Schema.String),
+        adSetId: Schema.optionalKey(Schema.String),
+        ...pageQuery(maxAdPageSize),
+      },
+      success: AdPageSchema,
+      error: [...workspaceErrors, ...networkErrors, InvalidCursor],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List ads",
+        description: `Lists ads on a connected ad account, optionally filtered by \`campaignId\` or \`adSetId\`, ${defaultAdPageSize} a page unless \`limit\` says otherwise. Needs ads:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getAd", "/:adId", {
+      headers: workspaceHeaders,
+      params: adIdParam,
+      query: adAccountQuery,
+      success: AdSchema,
+      error: [...workspaceErrors, ...networkErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get an ad",
+        description: "Reads one ad's full details from its ad network. Needs ads:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("updateAd", "/:adId", {
+      headers: commandHeaders,
+      params: adIdParam,
+      payload: UpdateAdSchema,
+      success: AdSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Update an ad",
+        description:
+          "Updates mutable fields (name or creative) of an existing ad. Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("deleteAd", "/:adId", {
+      headers: commandHeaders,
+      params: adIdParam,
+      query: adAccountQuery,
+      success: HttpApiSchema.NoContent,
+      error: [...workspaceErrors, ...networkErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Delete an ad",
+        description: "Deletes an ad at its ad network. Needs ads:spend or ads:manage.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("setAdStatus", "/:adId/status", {
+      headers: commandHeaders,
+      params: adIdParam,
+      payload: SetAdStatusSchema,
+      success: AdSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Change an ad's status",
+        description:
+          "Transitions an ad to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("duplicateAd", "/:adId/duplicate", {
+      headers: commandHeaders,
+      params: adIdParam,
+      payload: DuplicateAdObjectSchema,
+      success: DuplicateAdObjectResultSchema,
+      error: spendErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Duplicate an ad",
+        description: "Duplicates an ad at its ad network (defaults to `paused`). Needs ads:spend.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getAdReview", "/:adId/review", {
+      headers: workspaceHeaders,
+      params: adIdParam,
+      query: adAccountQuery,
+      success: AdReviewSchema,
+      error: [...workspaceErrors, ...networkErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get an ad's review verdict",
+        description:
+          "Returns the ad network's review status and coded policy/delivery issues for one ad (never raw network error messages). Needs ads:read.",
       }),
     ),
   )

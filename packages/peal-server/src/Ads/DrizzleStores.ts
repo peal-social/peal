@@ -19,7 +19,17 @@ import {
   operationsPerWorkspaceDay,
 } from "peal-domain-ads/Reads/ListingPace";
 import { dateAt } from "../Dates.ts";
-import { accounts, boosts, campaigns, facts, insightDays, listings, sweeps } from "./schema.ts";
+import { AlertDismissals } from "./AlertDismissals.ts";
+import {
+  accounts,
+  alertDismissals,
+  boosts,
+  campaigns,
+  facts,
+  insightDays,
+  listings,
+  sweeps,
+} from "./schema.ts";
 
 /** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
 const runner = Effect.gen(function* () {
@@ -507,6 +517,32 @@ export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
     }),
   );
 
+/** Dismissed ads alerts on Postgres (`ads.alert_dismissals`). */
+export const DrizzleAlertDismissals = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    AlertDismissals,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return AlertDismissals.of({
+        list: (workspaceId) =>
+          run(
+            db
+              .select({ alertId: alertDismissals.alertId })
+              .from(alertDismissals)
+              .where(eq(alertDismissals.workspaceId, workspaceId)),
+          ).pipe(Effect.map((rows) => new Set(rows.map((row) => row.alertId)))),
+        dismiss: (workspaceId, alertId, now) =>
+          run(
+            db
+              .insert(alertDismissals)
+              .values({ workspaceId, alertId, dismissedAt: now })
+              .onConflictDoNothing(),
+          ).pipe(Effect.asVoid),
+      });
+    }),
+  );
+
 /** Every ads store on Postgres. */
 export const DrizzleAdsStores = <E, R>(url: Url<E, R>) =>
   Layer.mergeAll(
@@ -514,4 +550,5 @@ export const DrizzleAdsStores = <E, R>(url: Url<E, R>) =>
     DrizzleBoostIndex(url),
     DrizzleInsights(url),
     DrizzleListingPace(url),
+    DrizzleAlertDismissals(url),
   );

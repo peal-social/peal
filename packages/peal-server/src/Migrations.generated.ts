@@ -13,4 +13,5 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
   { name: "20261205101100_inbox_automation_trigger_hints", sql: "CREATE TABLE \"inbox\".\"automation_trigger_hints\" (\n\t\"social_account_id\" text,\n\t\"platform_message_id\" text,\n\t\"kind\" text NOT NULL,\n\t\"at\" timestamp with time zone NOT NULL,\n\tCONSTRAINT \"automation_trigger_hints_pkey\" PRIMARY KEY(\"social_account_id\",\"platform_message_id\")\n);\n--> statement-breakpoint\nCREATE INDEX \"automation_trigger_hints_at\" ON \"inbox\".\"automation_trigger_hints\" (\"at\");" },
   { name: "20261205114051_sweet_jamie_braddock", sql: "ALTER TABLE \"inbox\".\"messages\" ADD COLUMN \"attachments\" jsonb;" },
   { name: "20261205115137_red_albert_cleary", sql: "ALTER TABLE \"inbox\".\"conversations\" ADD COLUMN \"status\" text DEFAULT 'active' NOT NULL;" },
+  { name: "20261205140745_clammy_whizzer", sql: "CREATE TABLE \"ads\".\"alert_dismissals\" (\n\t\"workspace_id\" text,\n\t\"alert_id\" text,\n\t\"dismissed_at\" timestamp with time zone NOT NULL,\n\tCONSTRAINT \"alert_dismissals_pkey\" PRIMARY KEY(\"workspace_id\",\"alert_id\")\n);\n" },
 ];

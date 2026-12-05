@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -15,6 +16,13 @@ import {
 import type { RefusalKind } from "peal-domain-ads/Placement/Refusal";
 import type { Snapshot } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
+import type {
+  ManagedAd,
+  ManagedAdReview,
+  ManagedAdSet,
+  ManagedCampaign,
+  NetworkManagementAdapter,
+} from "./ManagementTypes.ts";
 import type { AdStory, ListedAccount, NetworkAdapter } from "./NetworkAdapter.ts";
 import { SignInFailed } from "./SignInFailed.ts";
 
@@ -82,6 +90,7 @@ export class FakeNetwork extends Context.Service<
       networkAccountId: NetworkAccountId,
       stories: ReadonlyArray<AdStory>,
     ) => Effect.Effect<void>;
+    readonly reviewAs: (adId: string, review: ManagedAdReview) => Effect.Effect<void>;
     /** What a sign-in's token reaches from now on; by default one active account, `meta:2001` or `google:2001`. */
     readonly listsAs: (accounts: ReadonlyArray<ListedAccount>) => Effect.Effect<void>;
     readonly calls: Effect.Effect<ReadonlyArray<FakeCall>>;
@@ -111,6 +120,10 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
   const facts = new Map<string, AccountFacts>();
   const snapshots = new Map<string, Snapshot>();
   const stories = new Map<string, ReadonlyArray<AdStory>>();
+  const managedCampaigns = new Map<string, ManagedCampaign & { readonly account: string }>();
+  const managedAdSets = new Map<string, ManagedAdSet & { readonly account: string }>();
+  const managedAds = new Map<string, ManagedAd & { readonly account: string }>();
+  const managedReviews = new Map<string, ManagedAdReview>();
   let listing: ReadonlyArray<ListedAccount> | undefined;
   let made = 0;
 
@@ -234,21 +247,51 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
     isRunning: (reach) =>
       Effect.suspend((): ReturnType<NetworkAdapter["isRunning"]> => {
         const target = objectById(reach.objectId);
+        const managedCampaign = managedCampaigns.get(reach.objectId);
+        const managedAdSet = managedAdSets.get(reach.objectId);
+        const managedAd = managedAds.get(reach.objectId);
         const given = take(
           {
             op: "isRunning",
             networkAccountId: reach.networkAccountId,
-            object: target?.object ?? null,
+            object:
+              target?.object ??
+              (managedCampaign !== undefined
+                ? "campaign"
+                : managedAdSet !== undefined
+                  ? "adSet"
+                  : managedAd !== undefined
+                    ? "ad"
+                    : null),
             running: null,
           },
           reach.token,
         );
         if (given._tag === "lose") return lostRead;
-        if (given._tag === "unknown" || target === undefined)
-          return Effect.succeed({ _tag: "Unknown" as const });
+        if (given._tag === "unknown") return Effect.succeed({ _tag: "Unknown" as const });
         const refused = refusal(given);
         if (refused !== undefined) return refused;
-        return Effect.succeed({ _tag: "Found" as const, running: target.running });
+        if (target !== undefined)
+          return Effect.succeed({ _tag: "Found" as const, running: target.running });
+        if (managedCampaign !== undefined) {
+          return Effect.succeed({
+            _tag: "Found" as const,
+            running: managedCampaign.status === "active",
+          });
+        }
+        if (managedAdSet !== undefined) {
+          return Effect.succeed({
+            _tag: "Found" as const,
+            running: managedAdSet.status === "active",
+          });
+        }
+        if (managedAd !== undefined) {
+          return Effect.succeed({
+            _tag: "Found" as const,
+            running: managedAd.status === "active",
+          });
+        }
+        return Effect.succeed({ _tag: "Unknown" as const });
       }),
     // The sign-in: a code `refused` is refused; any other is traded for a synthetic token naming it.
     signIn: {
@@ -295,6 +338,487 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
           (stories.get(reach.networkAccountId) ?? []).find((each) => each.adId === reach.adId) ??
           null,
       ),
+    management: ((): NetworkManagementAdapter => {
+      const stripAccount = <T extends { readonly account: string }>(row: T): Omit<T, "account"> => {
+        const { account: _a, ...rest } = row;
+        return rest;
+      };
+      const paginate = <T extends { readonly id: string }>(
+        rows: ReadonlyArray<T>,
+        limit = 50,
+        cursor?: string,
+      ) => {
+        const start =
+          cursor === undefined ? 0 : Math.max(0, rows.findIndex((r) => r.id === cursor) + 1);
+        const slice = rows.slice(start, start + limit);
+        const next = start + limit < rows.length ? (slice[slice.length - 1]?.id ?? null) : null;
+        return { items: slice, nextCursor: next };
+      };
+      const checkRead = (reach: {
+        readonly networkAccountId: NetworkAccountId;
+        readonly token: Redacted.Redacted<string>;
+      }) => {
+        const given = take(
+          { op: "read", networkAccountId: reach.networkAccountId, object: null, running: null },
+          reach.token,
+        );
+        if (given._tag === "lose") return lostRead;
+        return refusal(given);
+      };
+      const checkWrite = (
+        reach: {
+          readonly networkAccountId: NetworkAccountId;
+          readonly token: Redacted.Redacted<string>;
+        },
+        op: FakeOp,
+        object: ObjectKind | null,
+        running: boolean | null,
+      ) => {
+        const given = take(
+          { op, networkAccountId: reach.networkAccountId, object, running },
+          reach.token,
+        );
+        return { given, refused: refusal(given) };
+      };
+      return {
+        listCampaigns: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              {
+                readonly items: ReadonlyArray<ManagedCampaign>;
+                readonly nextCursor: string | null;
+              },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              const rows = [...managedCampaigns.values()]
+                .filter((r) => r.account === reach.networkAccountId)
+                .map(stripAccount);
+              return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
+            },
+          ),
+        getCampaign: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedCampaign | null, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const found = managedCampaigns.get(reach.campaignId);
+            return Effect.succeed(
+              found !== undefined && found.account === reach.networkAccountId
+                ? stripAccount(found)
+                : null,
+            );
+          }),
+        createCampaign: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedCampaign, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", "campaign", null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            made += 1;
+            const now = DateTime.nowUnsafe();
+            const row = {
+              account: reach.networkAccountId,
+              id: `fake-campaign-${made}`,
+              name: reach.name,
+              status: "paused" as const,
+              objective: reach.objective,
+              buyingType: "AUCTION",
+              dailyBudget: reach.budget?.type === "daily" ? reach.budget.amount : null,
+              lifetimeBudget: reach.budget?.type === "lifetime" ? reach.budget.amount : null,
+              spendCap: reach.spendCap ?? null,
+              createdAt: now,
+              updatedAt: now,
+            };
+            managedCampaigns.set(row.id, row);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(row));
+          }),
+        updateCampaign: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedCampaign, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", "campaign", null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedCampaigns.get(reach.campaignId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const updated = {
+              ...existing,
+              ...(reach.name === undefined ? {} : { name: reach.name }),
+              ...(reach.budget === undefined
+                ? {}
+                : {
+                    dailyBudget: reach.budget.type === "daily" ? reach.budget.amount : null,
+                    lifetimeBudget: reach.budget.type === "lifetime" ? reach.budget.amount : null,
+                  }),
+              ...(reach.spendCap === undefined ? {} : { spendCap: reach.spendCap }),
+              updatedAt: DateTime.nowUnsafe(),
+            };
+            managedCampaigns.set(updated.id, updated);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(updated));
+          }),
+        deleteCampaign: (reach) =>
+          Effect.suspend((): Effect.Effect<void, Writes> => {
+            const { given, refused } = checkWrite(reach, "setRunning", "campaign", false);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedCampaigns.get(reach.campaignId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            managedCampaigns.delete(reach.campaignId);
+            return given._tag === "lose" ? Effect.fail(OutcomeUnknown.make()) : Effect.void;
+          }),
+        setCampaignStatus: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedCampaign, Writes> => {
+            const { given, refused } = checkWrite(
+              reach,
+              "setRunning",
+              "campaign",
+              reach.status === "active",
+            );
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedCampaigns.get(reach.campaignId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const updated = { ...existing, status: reach.status, updatedAt: DateTime.nowUnsafe() };
+            managedCampaigns.set(updated.id, updated);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(updated));
+          }),
+        duplicateCampaign: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<{ readonly copiedId: string; readonly status: "paused" }, Writes> => {
+              const { given, refused } = checkWrite(reach, "create", "campaign", null);
+              if (refused !== undefined) return refused;
+              if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+              const existing = managedCampaigns.get(reach.objectId);
+              if (existing === undefined || existing.account !== reach.networkAccountId) {
+                return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+              }
+              made += 1;
+              const copiedId = `fake-campaign-${made}`;
+              const now = DateTime.nowUnsafe();
+              managedCampaigns.set(copiedId, {
+                ...existing,
+                id: copiedId,
+                name: reach.name ?? `${existing.name} (Copy)`,
+                status: "paused",
+                createdAt: now,
+                updatedAt: now,
+              });
+              return given._tag === "lose"
+                ? Effect.fail(OutcomeUnknown.make())
+                : Effect.succeed({ copiedId, status: "paused" as const });
+            },
+          ),
+        listAdSets: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              { readonly items: ReadonlyArray<ManagedAdSet>; readonly nextCursor: string | null },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              const rows = [...managedAdSets.values()]
+                .filter(
+                  (r) =>
+                    r.account === reach.networkAccountId &&
+                    (reach.campaignId === undefined || r.campaignId === reach.campaignId),
+                )
+                .map(stripAccount);
+              return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
+            },
+          ),
+        getAdSet: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAdSet | null, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const found = managedAdSets.get(reach.adSetId);
+            return Effect.succeed(
+              found !== undefined && found.account === reach.networkAccountId
+                ? stripAccount(found)
+                : null,
+            );
+          }),
+        createAdSet: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAdSet, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", "adSet", null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            made += 1;
+            const row = {
+              account: reach.networkAccountId,
+              id: `fake-adset-${made}`,
+              campaignId: reach.campaignId,
+              name: reach.name,
+              status: "paused" as const,
+              optimizationGoal: reach.optimizationGoal ?? "linkClicks",
+              billingEvent: "IMPRESSIONS",
+              bidStrategy: reach.bidStrategy ?? "lowestCost",
+              bidAmount: reach.bidAmount ?? null,
+              dailyBudget: reach.budget.type === "daily" ? reach.budget.amount : null,
+              lifetimeBudget: reach.budget.type === "lifetime" ? reach.budget.amount : null,
+              startsAt: reach.startsAt,
+              endsAt: reach.endsAt,
+              targeting: reach.targeting,
+            };
+            managedAdSets.set(row.id, row);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(row));
+          }),
+        updateAdSet: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAdSet, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", "adSet", null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAdSets.get(reach.adSetId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const updated = {
+              ...existing,
+              ...(reach.name === undefined ? {} : { name: reach.name }),
+              ...(reach.budget === undefined
+                ? {}
+                : {
+                    dailyBudget: reach.budget.type === "daily" ? reach.budget.amount : null,
+                    lifetimeBudget: reach.budget.type === "lifetime" ? reach.budget.amount : null,
+                  }),
+              ...(reach.bidAmount === undefined ? {} : { bidAmount: reach.bidAmount }),
+              ...(reach.endsAt === undefined ? {} : { endsAt: reach.endsAt }),
+              ...(reach.targeting === undefined ? {} : { targeting: reach.targeting }),
+            };
+            managedAdSets.set(updated.id, updated);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(updated));
+          }),
+        deleteAdSet: (reach) =>
+          Effect.suspend((): Effect.Effect<void, Writes> => {
+            const { given, refused } = checkWrite(reach, "setRunning", "adSet", false);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAdSets.get(reach.adSetId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            managedAdSets.delete(reach.adSetId);
+            return given._tag === "lose" ? Effect.fail(OutcomeUnknown.make()) : Effect.void;
+          }),
+        setAdSetStatus: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAdSet, Writes> => {
+            const { given, refused } = checkWrite(
+              reach,
+              "setRunning",
+              "adSet",
+              reach.status === "active",
+            );
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAdSets.get(reach.adSetId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const updated = { ...existing, status: reach.status };
+            managedAdSets.set(updated.id, updated);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(updated));
+          }),
+        duplicateAdSet: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<{ readonly copiedId: string; readonly status: "paused" }, Writes> => {
+              const { given, refused } = checkWrite(reach, "create", "adSet", null);
+              if (refused !== undefined) return refused;
+              if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+              const existing = managedAdSets.get(reach.objectId);
+              if (existing === undefined || existing.account !== reach.networkAccountId) {
+                return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+              }
+              made += 1;
+              const copiedId = `fake-adset-${made}`;
+              managedAdSets.set(copiedId, {
+                ...existing,
+                id: copiedId,
+                campaignId: reach.parentId ?? existing.campaignId,
+                name: reach.name ?? `${existing.name} (Copy)`,
+                status: "paused",
+              });
+              return given._tag === "lose"
+                ? Effect.fail(OutcomeUnknown.make())
+                : Effect.succeed({ copiedId, status: "paused" as const });
+            },
+          ),
+        listAds: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              { readonly items: ReadonlyArray<ManagedAd>; readonly nextCursor: string | null },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              const rows = [...managedAds.values()]
+                .filter(
+                  (r) =>
+                    r.account === reach.networkAccountId &&
+                    (reach.campaignId === undefined || r.campaignId === reach.campaignId) &&
+                    (reach.adSetId === undefined || r.adSetId === reach.adSetId),
+                )
+                .map(stripAccount);
+              return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
+            },
+          ),
+        getAd: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAd | null, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const found = managedAds.get(reach.adId);
+            return Effect.succeed(
+              found !== undefined && found.account === reach.networkAccountId
+                ? stripAccount(found)
+                : null,
+            );
+          }),
+        createAd: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAd, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", "ad", null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            made += 1;
+            const adSet = managedAdSets.get(reach.adSetId);
+            const row = {
+              account: reach.networkAccountId,
+              id: `fake-ad-${made}`,
+              campaignId: adSet?.campaignId ?? null,
+              adSetId: reach.adSetId,
+              creativeId: reach.creative.creativeId ?? `fake-creative-${made}`,
+              name: reach.name,
+              status: "paused" as const,
+              effectiveStatus: "PAUSED",
+              createdAt: DateTime.nowUnsafe(),
+            };
+            managedAds.set(row.id, row);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(row));
+          }),
+        updateAd: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAd, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", "ad", null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAds.get(reach.adId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const updated = {
+              ...existing,
+              ...(reach.name === undefined ? {} : { name: reach.name }),
+              ...(reach.creative?.creativeId === undefined
+                ? {}
+                : { creativeId: reach.creative.creativeId }),
+            };
+            managedAds.set(updated.id, updated);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(updated));
+          }),
+        deleteAd: (reach) =>
+          Effect.suspend((): Effect.Effect<void, Writes> => {
+            const { given, refused } = checkWrite(reach, "setRunning", "ad", false);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAds.get(reach.adId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            managedAds.delete(reach.adId);
+            return given._tag === "lose" ? Effect.fail(OutcomeUnknown.make()) : Effect.void;
+          }),
+        setAdStatus: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAd, Writes> => {
+            const { given, refused } = checkWrite(
+              reach,
+              "setRunning",
+              "ad",
+              reach.status === "active",
+            );
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAds.get(reach.adId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const updated = {
+              ...existing,
+              status: reach.status,
+              effectiveStatus: reach.status.toUpperCase(),
+            };
+            managedAds.set(updated.id, updated);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(updated));
+          }),
+        duplicateAd: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<{ readonly copiedId: string; readonly status: "paused" }, Writes> => {
+              const { given, refused } = checkWrite(reach, "create", "ad", null);
+              if (refused !== undefined) return refused;
+              if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+              const existing = managedAds.get(reach.objectId);
+              if (existing === undefined || existing.account !== reach.networkAccountId) {
+                return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+              }
+              made += 1;
+              const copiedId = `fake-ad-${made}`;
+              managedAds.set(copiedId, {
+                ...existing,
+                id: copiedId,
+                adSetId: reach.parentId ?? existing.adSetId,
+                name: reach.name ?? `${existing.name} (Copy)`,
+                status: "paused",
+                effectiveStatus: "PAUSED",
+                createdAt: DateTime.nowUnsafe(),
+              });
+              return given._tag === "lose"
+                ? Effect.fail(OutcomeUnknown.make())
+                : Effect.succeed({ copiedId, status: "paused" as const });
+            },
+          ),
+        getAdReview: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAdReview | null, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const custom = managedReviews.get(reach.adId);
+            if (custom !== undefined) return Effect.succeed(custom);
+            const found = managedAds.get(reach.adId);
+            if (found === undefined || found.account !== reach.networkAccountId) {
+              return Effect.succeed(null);
+            }
+            return Effect.succeed({
+              adId: found.id,
+              reviewStatus:
+                found.status === "rejected"
+                  ? ("rejected" as const)
+                  : found.status === "inReview"
+                    ? ("inReview" as const)
+                    : found.status === "paused"
+                      ? ("paused" as const)
+                      : ("approved" as const),
+              effectiveStatus: found.effectiveStatus,
+              issues: [],
+            });
+          }),
+      };
+    })(),
   });
 
   return FakeNetwork.of({
@@ -309,6 +833,7 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
       Effect.sync(() => void snapshots.set(networkAccountId, snapshot)),
     adStoriesAs: (networkAccountId, given) =>
       Effect.sync(() => void stories.set(networkAccountId, given)),
+    reviewAs: (adId, review) => Effect.sync(() => void managedReviews.set(adId, review)),
     listsAs: (accounts) => Effect.sync(() => void (listing = accounts)),
     calls: Effect.sync(() => [...calls]),
     objects: Effect.sync(() => [...objects.values()]),

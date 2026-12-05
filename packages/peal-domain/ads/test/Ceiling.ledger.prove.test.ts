@@ -10,11 +10,13 @@ const rules = ["OneCommitmentPerBoost", "NothingIsAddedPastTheCeiling", "Commitm
 
 describe("the ceiling's rules are proved (ledger)", () => {
   it.effect(
-    "on the ceiling's arithmetic: what Booking admits, what Activation closes, what AdjustCommitment follows",
+    "on the ceiling's arithmetic: what Booking admits, what SpendingReservation reserves, what Activation closes, what AdjustCommitment follows",
     () =>
       Effect.gen(function* () {
         const report = yield* Prove.report(Ledger, { source: at("test/Ceiling.ledger.ts") });
-        expect(holdsFor(report, rules, ["Admit", "Close", "AdjustCommitment"])).toEqual([]);
+        expect(holdsFor(report, rules, ["Admit", "Reserve", "Close", "AdjustCommitment"])).toEqual(
+          [],
+        );
       }).pipe(Effect.provide(NodeServices.layer)),
     proofLimit,
   );

@@ -16,6 +16,7 @@ import type {
 } from "peal-domain-ads/Placement/NetworkErrors";
 import type { Snapshot } from "peal-domain-ads/Reads/Insights";
 import type { TimeZone } from "peal-domain-ads/TimeZone";
+import type { NetworkManagementAdapter } from "./ManagementTypes.ts";
 import type { Placed } from "./Placings.ts";
 import type { SignInFailed } from "./SignInFailed.ts";
 
@@ -132,6 +133,8 @@ export interface NetworkAdapter {
   readonly adStory?: (
     reach: Reach & { readonly adId: string },
   ) => Effect.Effect<AdStory | null, Reads>;
+  /** Full ad hierarchy, creative, targeting, audience, lead, and conversion operations when supported. */
+  readonly management?: NetworkManagementAdapter;
 }
 
 /** The adapters this server has, by network: none for a network it cannot reach. */

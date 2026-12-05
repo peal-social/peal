@@ -9,6 +9,8 @@ import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { Gate as AdsGate } from "peal-domain-ads/Placement/Gate";
+import { Insights as AdsInsights } from "peal-domain-ads/Reads/Insights";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import type { Snapshots } from "peal-domain-analytics/Snapshots";
 import { AuditLogs, AuditLogsHandlers } from "peal-domain-audit-logs/AuditLogs.model";
@@ -64,8 +66,10 @@ import { erasureSlot } from "./Access/ErasureLive.ts";
 import { InviteeAddressesLive } from "./Access/InviteeAddresses.ts";
 import { PartneringLive } from "./Access/PartneringLive.ts";
 import { type AdsStores, hostAds, MemoryAdsStores } from "./Ads/AdsHost.ts";
+import { AlertDismissals } from "./Ads/AlertDismissals.ts";
 import { AnnouncementsLive as AdsAnnouncementsLive } from "./Ads/Announcements.ts";
 import { ManagedAds, ManagedAdsLive } from "./Ads/ManagedAds.ts";
+import { Reaching as AdsReaching } from "./Ads/NetworkLive.ts";
 import { PostsLive as AdsPostsLive } from "./Ads/PostsLive.ts";
 import { PromotedPostsLive as AdsPromotedPostsLive } from "./Ads/PromotedPostsLive.ts";
 import { AdsSignInLive } from "./Ads/SignIn.ts";
@@ -720,8 +724,12 @@ export const hostPeal = <RP = never, RS = never>(
     inboxClient,
     blogsHost.clients,
     adsHost.clients,
-    // Managed ads billing room check for dry-run boost validation (`validateOnly: true`).
+    // Managed ads billing room, network reaching, serial gate, insights, and alert dismissals for Public Ads API.
     onlyThe(ManagedAds, adsHost.sweeping),
+    onlyThe(AdsReaching, adsHost.sweeping),
+    onlyThe(AdsGate, adsHost.sweeping),
+    onlyThe(AdsInsights, adsHost.sweeping),
+    onlyThe(AlertDismissals, adsHost.sweeping),
     legalClient,
     LegalApi.layerClientInProcess.pipe(Layer.provide(legal)),
     LegalStaffApi.layerClientInProcess.pipe(Layer.provide(legal)),

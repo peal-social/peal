@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   adsGetPostInsights,
   adsListAccounts,
+  adsListAlerts,
   adsListBoosts,
   adsListNetworks,
   analyticsContentDecay,
@@ -720,6 +721,10 @@ describe("the TypeScript SDK", () => {
         assert.strictEqual(unreadRes.response?.status, 200);
         assert.strictEqual(unreadRes.data?.total, 0);
         assert.deepStrictEqual(unreadRes.data?.bySocialAccount, []);
+
+        const alertsRes = yield* Effect.promise(() => adsListAlerts({ client }));
+        assert.strictEqual(alertsRes.response?.status, 200);
+        assert.deepStrictEqual(alertsRes.data?.items, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

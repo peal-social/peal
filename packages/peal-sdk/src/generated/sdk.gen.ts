@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.ts';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.ts';
-import type { AdCommentsDeleteData, AdCommentsDeleteErrors, AdCommentsDeleteResponses, AdCommentsListData, AdCommentsListErrors, AdCommentsListResponses, AdCommentsReplyData, AdCommentsReplyErrors, AdCommentsReplyResponses, AdsAllowSpendingData, AdsAllowSpendingErrors, AdsAllowSpendingResponses, AdsBoostData, AdsBoostErrors, AdsBoostResponses, AdsDisconnectAccountData, AdsDisconnectAccountErrors, AdsDisconnectAccountResponses, AdsGetAccountData, AdsGetAccountErrors, AdsGetAccountInsightsData, AdsGetAccountInsightsErrors, AdsGetAccountInsightsResponses, AdsGetAccountResponses, AdsGetBoostData, AdsGetBoostErrors, AdsGetBoostResponses, AdsGetCampaignInsightsData, AdsGetCampaignInsightsErrors, AdsGetCampaignInsightsResponses, AdsGetPostInsightsData, AdsGetPostInsightsErrors, AdsGetPostInsightsResponses, AdsListAccountsData, AdsListAccountsErrors, AdsListAccountsResponses, AdsListBoostsData, AdsListBoostsErrors, AdsListBoostsResponses, AdsListCampaignsData, AdsListCampaignsErrors, AdsListCampaignsResponses, AdsListNetworksData, AdsListNetworksErrors, AdsListNetworksResponses, AdsPauseBoostData, AdsPauseBoostErrors, AdsPauseBoostResponses, AdsResumeBoostData, AdsResumeBoostErrors, AdsResumeBoostResponses, AdsStopBoostData, AdsStopBoostErrors, AdsStopBoostResponses, AdsStopSpendingData, AdsStopSpendingErrors, AdsStopSpendingResponses, AnalyticsBestTimeData, AnalyticsBestTimeErrors, AnalyticsBestTimeResponses, AnalyticsContentDecayData, AnalyticsContentDecayErrors, AnalyticsContentDecayResponses, AnalyticsDailyMetricsData, AnalyticsDailyMetricsErrors, AnalyticsDailyMetricsResponses, AnalyticsDashboardData, AnalyticsDashboardErrors, AnalyticsDashboardResponses, AnalyticsDeltaData, AnalyticsDeltaErrors, AnalyticsDeltaResponses, AnalyticsExportData, AnalyticsExportErrors, AnalyticsExportResponses, AnalyticsExternalPostsData, AnalyticsExternalPostsErrors, AnalyticsExternalPostsResponses, AnalyticsFacebookPageDemographicsData, AnalyticsFacebookPageDemographicsErrors, AnalyticsFacebookPageDemographicsResponses, AnalyticsFacebookPageInsightsData, AnalyticsFacebookPageInsightsErrors, AnalyticsFacebookPageInsightsResponses, AnalyticsFacebookPostReactionsData, AnalyticsFacebookPostReactionsErrors, AnalyticsFacebookPostReactionsResponses, AnalyticsFollowerStatsData, AnalyticsFollowerStatsErrors, AnalyticsFollowerStatsResponses, AnalyticsGoogleBusinessPerformanceData, AnalyticsGoogleBusinessPerformanceErrors, AnalyticsGoogleBusinessPerformanceResponses, AnalyticsGoogleBusinessSearchKeywordsData, AnalyticsGoogleBusinessSearchKeywordsErrors, AnalyticsGoogleBusinessSearchKeywordsResponses, AnalyticsInstagramAccountInsightsData, AnalyticsInstagramAccountInsightsErrors, AnalyticsInstagramAccountInsightsResponses, AnalyticsInstagramDemographicsData, AnalyticsInstagramDemographicsErrors, AnalyticsInstagramDemographicsResponses, AnalyticsInstagramFollowerHistoryData, AnalyticsInstagramFollowerHistoryErrors, AnalyticsInstagramFollowerHistoryResponses, AnalyticsInstagramOnlineFollowersData, AnalyticsInstagramOnlineFollowersErrors, AnalyticsInstagramOnlineFollowersResponses, AnalyticsLinkedinFollowerDemographicsData, AnalyticsLinkedinFollowerDemographicsErrors, AnalyticsLinkedinFollowerDemographicsResponses, AnalyticsLinkedinOrganizationInsightsData, AnalyticsLinkedinOrganizationInsightsErrors, AnalyticsLinkedinOrganizationInsightsResponses, AnalyticsLinkedinPostReactionsData, AnalyticsLinkedinPostReactionsErrors, AnalyticsLinkedinPostReactionsResponses, AnalyticsPostingFrequencyData, AnalyticsPostingFrequencyErrors, AnalyticsPostingFrequencyResponses, AnalyticsPostsData, AnalyticsPostsErrors, AnalyticsPostsResponses, AnalyticsPostTimelineData, AnalyticsPostTimelineErrors, AnalyticsPostTimelineResponses, AnalyticsSyncExternalPostsData, AnalyticsSyncExternalPostsErrors, AnalyticsSyncExternalPostsResponses, AnalyticsTiktokAccountInsightsData, AnalyticsTiktokAccountInsightsErrors, AnalyticsTiktokAccountInsightsResponses, AnalyticsTiktokDemographicsData, AnalyticsTiktokDemographicsErrors, AnalyticsTiktokDemographicsResponses, AnalyticsYoutubeChannelInsightsData, AnalyticsYoutubeChannelInsightsErrors, AnalyticsYoutubeChannelInsightsResponses, AnalyticsYoutubeDailyViewsData, AnalyticsYoutubeDailyViewsErrors, AnalyticsYoutubeDailyViewsResponses, AnalyticsYoutubeDemographicsData, AnalyticsYoutubeDemographicsErrors, AnalyticsYoutubeDemographicsResponses, AnalyticsYoutubeVideoRetentionData, AnalyticsYoutubeVideoRetentionErrors, AnalyticsYoutubeVideoRetentionResponses, ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, CommentAutomationsCreateData, CommentAutomationsCreateErrors, CommentAutomationsCreateResponses, CommentAutomationsDeleteData, CommentAutomationsDeleteErrors, CommentAutomationsDeleteResponses, CommentAutomationsGetData, CommentAutomationsGetErrors, CommentAutomationsGetResponses, CommentAutomationsListData, CommentAutomationsListErrors, CommentAutomationsListResponses, CommentAutomationsLogsData, CommentAutomationsLogsErrors, CommentAutomationsLogsResponses, CommentAutomationsPauseData, CommentAutomationsPauseErrors, CommentAutomationsPauseResponses, CommentAutomationsResumeData, CommentAutomationsResumeErrors, CommentAutomationsResumeResponses, CommentAutomationsUpdateData, CommentAutomationsUpdateErrors, CommentAutomationsUpdateResponses, CommentsArchiveData, CommentsArchiveErrors, CommentsArchiveResponses, CommentsConfirmData, CommentsConfirmErrors, CommentsConfirmResponses, CommentsGetData, CommentsGetErrors, CommentsGetResponses, CommentsHideData, CommentsHideErrors, CommentsHideResponses, CommentsLikeData, CommentsLikeErrors, CommentsLikeResponses, CommentsListData, CommentsListErrors, CommentsListResponses, CommentsPinData, CommentsPinErrors, CommentsPinResponses, CommentsPrivateReplyData, CommentsPrivateReplyErrors, CommentsPrivateReplyResponses, CommentsRemoveData, CommentsRemoveErrors, CommentsRemoveResponses, CommentsReopenData, CommentsReopenErrors, CommentsReopenResponses, CommentsReplyData, CommentsReplyErrors, CommentsReplyResponses, CommentsSetModerationStatusData, CommentsSetModerationStatusErrors, CommentsSetModerationStatusResponses, CommentsUnhideData, CommentsUnhideErrors, CommentsUnhideResponses, CommentsUnlikeData, CommentsUnlikeErrors, CommentsUnlikeResponses, CommentsUnpinData, CommentsUnpinErrors, CommentsUnpinResponses, ConnectCallbackData, ConnectCallbackErrors, ConnectCallbackResponses, ConnectChooseData, ConnectChooseErrors, ConnectChooseResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, ConnectPlatformsData, ConnectPlatformsErrors, ConnectPlatformsResponses, ConnectSecretData, ConnectSecretErrors, ConnectSecretResponses, ConnectStartData, ConnectStartErrors, ConnectStartResponses, FeedsCreateData, FeedsCreateErrors, FeedsCreateResponses, FeedsDeleteData, FeedsDeleteErrors, FeedsDeleteResponses, FeedsGetData, FeedsGetErrors, FeedsGetResponses, FeedsItemsData, FeedsItemsErrors, FeedsItemsResponses, FeedsListData, FeedsListErrors, FeedsListResponses, FeedsMoveData, FeedsMoveErrors, FeedsMoveResponses, FeedsPauseData, FeedsPauseErrors, FeedsPauseResponses, FeedsPreviewData, FeedsPreviewErrors, FeedsPreviewResponses, FeedsResumeData, FeedsResumeErrors, FeedsResumeResponses, FeedsUpdateData, FeedsUpdateErrors, FeedsUpdateResponses, InboxPostsLikeData, InboxPostsLikeErrors, InboxPostsLikeResponses, InboxPostsUnlikeData, InboxPostsUnlikeErrors, InboxPostsUnlikeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsCreatePinterestBoardData, LookupsCreatePinterestBoardErrors, LookupsCreatePinterestBoardResponses, LookupsCreateYouTubePlaylistData, LookupsCreateYouTubePlaylistErrors, LookupsCreateYouTubePlaylistResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaPrepareData, MediaPrepareErrors, MediaPrepareResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, MessagesAcceptData, MessagesAcceptErrors, MessagesAcceptResponses, MessagesAddReactionData, MessagesAddReactionErrors, MessagesAddReactionResponses, MessagesConfirmData, MessagesConfirmErrors, MessagesConfirmResponses, MessagesCreateData, MessagesCreateErrors, MessagesCreateResponses, MessagesDeleteData, MessagesDeleteErrors, MessagesDeleteMessageData, MessagesDeleteMessageErrors, MessagesDeleteMessageResponses, MessagesDeleteResponses, MessagesEditMessageData, MessagesEditMessageErrors, MessagesEditMessageResponses, MessagesGetAttachmentData, MessagesGetAttachmentErrors, MessagesGetAttachmentResponses, MessagesGetData, MessagesGetErrors, MessagesGetResponses, MessagesListData, MessagesListErrors, MessagesListMessagesData, MessagesListMessagesErrors, MessagesListMessagesResponses, MessagesListResponses, MessagesMarkReadData, MessagesMarkReadErrors, MessagesMarkReadResponses, MessagesRemoveReactionData, MessagesRemoveReactionErrors, MessagesRemoveReactionResponses, MessagesSearchData, MessagesSearchErrors, MessagesSearchResponses, MessagesSendData, MessagesSendErrors, MessagesSendResponses, MessagesThreadControlData, MessagesThreadControlErrors, MessagesThreadControlResponses, MessagesTypingData, MessagesTypingErrors, MessagesTypingResponses, MessagesUnreadCountData, MessagesUnreadCountErrors, MessagesUnreadCountResponses, MessagesUpdateData, MessagesUpdateErrors, MessagesUpdateResponses, OauthAppsCreateData, OauthAppsCreateErrors, OauthAppsCreateResponses, OauthAppsGetData, OauthAppsGetErrors, OauthAppsGetResponses, OauthAppsListData, OauthAppsListErrors, OauthAppsListResponses, OauthAppsRemoveData, OauthAppsRemoveErrors, OauthAppsRemoveResponses, OauthAppsUpdateData, OauthAppsUpdateErrors, OauthAppsUpdateResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsBulkImportData, PostsBulkImportErrors, PostsBulkImportResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCopyData, PostsCopyErrors, PostsCopyResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetBulkImportData, PostsGetBulkImportErrors, PostsGetBulkImportResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsPinTargetData, PostsPinTargetErrors, PostsPinTargetResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryData, PostsRetryErrors, PostsRetryResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsSetCommentsEnabledData, PostsSetCommentsEnabledErrors, PostsSetCommentsEnabledResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpinTargetData, PostsUnpinTargetErrors, PostsUnpinTargetResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, PostsUpdateTargetMetadataData, PostsUpdateTargetMetadataErrors, PostsUpdateTargetMetadataResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesNextSlotData, QueuesNextSlotErrors, QueuesNextSlotResponses, QueuesPreviewData, QueuesPreviewErrors, QueuesPreviewResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, QueuesReshuffleData, QueuesReshuffleErrors, QueuesReshuffleResponses, RecyclingCreateData, RecyclingCreateErrors, RecyclingCreateResponses, RecyclingGetData, RecyclingGetErrors, RecyclingGetResponses, RecyclingListData, RecyclingListErrors, RecyclingListResponses, RecyclingPauseData, RecyclingPauseErrors, RecyclingPauseResponses, RecyclingResumeData, RecyclingResumeErrors, RecyclingResumeResponses, RecyclingStopData, RecyclingStopErrors, RecyclingStopResponses, RecyclingUpdateData, RecyclingUpdateErrors, RecyclingUpdateResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsClearDefaultsData, SocialAccountsClearDefaultsErrors, SocialAccountsClearDefaultsResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetDefaultsData, SocialAccountsGetDefaultsErrors, SocialAccountsGetDefaultsResponses, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsHealthData, SocialAccountsHealthErrors, SocialAccountsHealthResponses, SocialAccountsHealthSummaryData, SocialAccountsHealthSummaryErrors, SocialAccountsHealthSummaryResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListPostsData, SocialAccountsListPostsErrors, SocialAccountsListPostsResponses, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, SocialAccountsSetDefaultsData, SocialAccountsSetDefaultsErrors, SocialAccountsSetDefaultsResponses, SocialAccountsSetMessagesData, SocialAccountsSetMessagesErrors, SocialAccountsSetMessagesResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, ValidateMediaData, ValidateMediaErrors, ValidateMediaResponses, ValidatePostData, ValidatePostErrors, ValidatePostLengthData, ValidatePostLengthErrors, ValidatePostLengthResponses, ValidatePostResponses, WebhooksCreateData, WebhooksCreateErrors, WebhooksCreateResponses, WebhooksDeleteData, WebhooksDeleteErrors, WebhooksDeleteResponses, WebhooksEventTypesData, WebhooksEventTypesErrors, WebhooksEventTypesResponses, WebhooksGetData, WebhooksGetErrors, WebhooksGetResponses, WebhooksListData, WebhooksListErrors, WebhooksListResponses, WebhooksRotateSecretData, WebhooksRotateSecretErrors, WebhooksRotateSecretResponses, WebhooksTestData, WebhooksTestErrors, WebhooksTestResponses, WebhooksUpdateData, WebhooksUpdateErrors, WebhooksUpdateResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
+import type { AdCommentsDeleteData, AdCommentsDeleteErrors, AdCommentsDeleteResponses, AdCommentsListData, AdCommentsListErrors, AdCommentsListResponses, AdCommentsReplyData, AdCommentsReplyErrors, AdCommentsReplyResponses, AdsAllowSpendingData, AdsAllowSpendingErrors, AdsAllowSpendingResponses, AdsBoostData, AdsBoostErrors, AdsBoostResponses, AdsBulkSetCampaignStatusData, AdsBulkSetCampaignStatusErrors, AdsBulkSetCampaignStatusResponses, AdsCreateAdSetData, AdsCreateAdSetErrors, AdsCreateAdSetResponses, AdsCreateCampaignData, AdsCreateCampaignErrors, AdsCreateCampaignResponses, AdsCreateStandaloneAdData, AdsCreateStandaloneAdErrors, AdsCreateStandaloneAdResponses, AdsDeleteAdData, AdsDeleteAdErrors, AdsDeleteAdResponses, AdsDeleteAdSetData, AdsDeleteAdSetErrors, AdsDeleteAdSetResponses, AdsDeleteCampaignData, AdsDeleteCampaignErrors, AdsDeleteCampaignResponses, AdsDisconnectAccountData, AdsDisconnectAccountErrors, AdsDisconnectAccountResponses, AdsDismissAlertData, AdsDismissAlertErrors, AdsDismissAlertResponses, AdsDuplicateAdData, AdsDuplicateAdErrors, AdsDuplicateAdResponses, AdsDuplicateAdSetData, AdsDuplicateAdSetErrors, AdsDuplicateAdSetResponses, AdsDuplicateCampaignData, AdsDuplicateCampaignErrors, AdsDuplicateCampaignResponses, AdsGetAccountData, AdsGetAccountErrors, AdsGetAccountInsightsData, AdsGetAccountInsightsErrors, AdsGetAccountInsightsResponses, AdsGetAccountResponses, AdsGetAdData, AdsGetAdErrors, AdsGetAdResponses, AdsGetAdReviewData, AdsGetAdReviewErrors, AdsGetAdReviewResponses, AdsGetAdSetData, AdsGetAdSetErrors, AdsGetAdSetResponses, AdsGetAdsTreeData, AdsGetAdsTreeErrors, AdsGetAdsTreeResponses, AdsGetBoostData, AdsGetBoostErrors, AdsGetBoostResponses, AdsGetCampaignData, AdsGetCampaignErrors, AdsGetCampaignInsightsData, AdsGetCampaignInsightsErrors, AdsGetCampaignInsightsResponses, AdsGetCampaignResponses, AdsGetPostInsightsData, AdsGetPostInsightsErrors, AdsGetPostInsightsResponses, AdsListAccountsData, AdsListAccountsErrors, AdsListAccountsResponses, AdsListAdsData, AdsListAdsErrors, AdsListAdSetsData, AdsListAdSetsErrors, AdsListAdSetsResponses, AdsListAdsResponses, AdsListAlertsData, AdsListAlertsErrors, AdsListAlertsResponses, AdsListBoostsData, AdsListBoostsErrors, AdsListBoostsResponses, AdsListCampaignsData, AdsListCampaignsErrors, AdsListCampaignsResponses, AdsListNetworksData, AdsListNetworksErrors, AdsListNetworksResponses, AdsPauseBoostData, AdsPauseBoostErrors, AdsPauseBoostResponses, AdsResumeBoostData, AdsResumeBoostErrors, AdsResumeBoostResponses, AdsSetAdSetStatusData, AdsSetAdSetStatusErrors, AdsSetAdSetStatusResponses, AdsSetAdStatusData, AdsSetAdStatusErrors, AdsSetAdStatusResponses, AdsSetCampaignStatusData, AdsSetCampaignStatusErrors, AdsSetCampaignStatusResponses, AdsStopBoostData, AdsStopBoostErrors, AdsStopBoostResponses, AdsStopSpendingData, AdsStopSpendingErrors, AdsStopSpendingResponses, AdsUpdateAdData, AdsUpdateAdErrors, AdsUpdateAdResponses, AdsUpdateAdSetData, AdsUpdateAdSetErrors, AdsUpdateAdSetResponses, AdsUpdateCampaignData, AdsUpdateCampaignErrors, AdsUpdateCampaignResponses, AnalyticsBestTimeData, AnalyticsBestTimeErrors, AnalyticsBestTimeResponses, AnalyticsContentDecayData, AnalyticsContentDecayErrors, AnalyticsContentDecayResponses, AnalyticsDailyMetricsData, AnalyticsDailyMetricsErrors, AnalyticsDailyMetricsResponses, AnalyticsDashboardData, AnalyticsDashboardErrors, AnalyticsDashboardResponses, AnalyticsDeltaData, AnalyticsDeltaErrors, AnalyticsDeltaResponses, AnalyticsExportData, AnalyticsExportErrors, AnalyticsExportResponses, AnalyticsExternalPostsData, AnalyticsExternalPostsErrors, AnalyticsExternalPostsResponses, AnalyticsFacebookPageDemographicsData, AnalyticsFacebookPageDemographicsErrors, AnalyticsFacebookPageDemographicsResponses, AnalyticsFacebookPageInsightsData, AnalyticsFacebookPageInsightsErrors, AnalyticsFacebookPageInsightsResponses, AnalyticsFacebookPostReactionsData, AnalyticsFacebookPostReactionsErrors, AnalyticsFacebookPostReactionsResponses, AnalyticsFollowerStatsData, AnalyticsFollowerStatsErrors, AnalyticsFollowerStatsResponses, AnalyticsGoogleBusinessPerformanceData, AnalyticsGoogleBusinessPerformanceErrors, AnalyticsGoogleBusinessPerformanceResponses, AnalyticsGoogleBusinessSearchKeywordsData, AnalyticsGoogleBusinessSearchKeywordsErrors, AnalyticsGoogleBusinessSearchKeywordsResponses, AnalyticsInstagramAccountInsightsData, AnalyticsInstagramAccountInsightsErrors, AnalyticsInstagramAccountInsightsResponses, AnalyticsInstagramDemographicsData, AnalyticsInstagramDemographicsErrors, AnalyticsInstagramDemographicsResponses, AnalyticsInstagramFollowerHistoryData, AnalyticsInstagramFollowerHistoryErrors, AnalyticsInstagramFollowerHistoryResponses, AnalyticsInstagramOnlineFollowersData, AnalyticsInstagramOnlineFollowersErrors, AnalyticsInstagramOnlineFollowersResponses, AnalyticsLinkedinFollowerDemographicsData, AnalyticsLinkedinFollowerDemographicsErrors, AnalyticsLinkedinFollowerDemographicsResponses, AnalyticsLinkedinOrganizationInsightsData, AnalyticsLinkedinOrganizationInsightsErrors, AnalyticsLinkedinOrganizationInsightsResponses, AnalyticsLinkedinPostReactionsData, AnalyticsLinkedinPostReactionsErrors, AnalyticsLinkedinPostReactionsResponses, AnalyticsPostingFrequencyData, AnalyticsPostingFrequencyErrors, AnalyticsPostingFrequencyResponses, AnalyticsPostsData, AnalyticsPostsErrors, AnalyticsPostsResponses, AnalyticsPostTimelineData, AnalyticsPostTimelineErrors, AnalyticsPostTimelineResponses, AnalyticsSyncExternalPostsData, AnalyticsSyncExternalPostsErrors, AnalyticsSyncExternalPostsResponses, AnalyticsTiktokAccountInsightsData, AnalyticsTiktokAccountInsightsErrors, AnalyticsTiktokAccountInsightsResponses, AnalyticsTiktokDemographicsData, AnalyticsTiktokDemographicsErrors, AnalyticsTiktokDemographicsResponses, AnalyticsYoutubeChannelInsightsData, AnalyticsYoutubeChannelInsightsErrors, AnalyticsYoutubeChannelInsightsResponses, AnalyticsYoutubeDailyViewsData, AnalyticsYoutubeDailyViewsErrors, AnalyticsYoutubeDailyViewsResponses, AnalyticsYoutubeDemographicsData, AnalyticsYoutubeDemographicsErrors, AnalyticsYoutubeDemographicsResponses, AnalyticsYoutubeVideoRetentionData, AnalyticsYoutubeVideoRetentionErrors, AnalyticsYoutubeVideoRetentionResponses, ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, CommentAutomationsCreateData, CommentAutomationsCreateErrors, CommentAutomationsCreateResponses, CommentAutomationsDeleteData, CommentAutomationsDeleteErrors, CommentAutomationsDeleteResponses, CommentAutomationsGetData, CommentAutomationsGetErrors, CommentAutomationsGetResponses, CommentAutomationsListData, CommentAutomationsListErrors, CommentAutomationsListResponses, CommentAutomationsLogsData, CommentAutomationsLogsErrors, CommentAutomationsLogsResponses, CommentAutomationsPauseData, CommentAutomationsPauseErrors, CommentAutomationsPauseResponses, CommentAutomationsResumeData, CommentAutomationsResumeErrors, CommentAutomationsResumeResponses, CommentAutomationsUpdateData, CommentAutomationsUpdateErrors, CommentAutomationsUpdateResponses, CommentsArchiveData, CommentsArchiveErrors, CommentsArchiveResponses, CommentsConfirmData, CommentsConfirmErrors, CommentsConfirmResponses, CommentsGetData, CommentsGetErrors, CommentsGetResponses, CommentsHideData, CommentsHideErrors, CommentsHideResponses, CommentsLikeData, CommentsLikeErrors, CommentsLikeResponses, CommentsListData, CommentsListErrors, CommentsListResponses, CommentsPinData, CommentsPinErrors, CommentsPinResponses, CommentsPrivateReplyData, CommentsPrivateReplyErrors, CommentsPrivateReplyResponses, CommentsRemoveData, CommentsRemoveErrors, CommentsRemoveResponses, CommentsReopenData, CommentsReopenErrors, CommentsReopenResponses, CommentsReplyData, CommentsReplyErrors, CommentsReplyResponses, CommentsSetModerationStatusData, CommentsSetModerationStatusErrors, CommentsSetModerationStatusResponses, CommentsUnhideData, CommentsUnhideErrors, CommentsUnhideResponses, CommentsUnlikeData, CommentsUnlikeErrors, CommentsUnlikeResponses, CommentsUnpinData, CommentsUnpinErrors, CommentsUnpinResponses, ConnectCallbackData, ConnectCallbackErrors, ConnectCallbackResponses, ConnectChooseData, ConnectChooseErrors, ConnectChooseResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, ConnectPlatformsData, ConnectPlatformsErrors, ConnectPlatformsResponses, ConnectSecretData, ConnectSecretErrors, ConnectSecretResponses, ConnectStartData, ConnectStartErrors, ConnectStartResponses, FeedsCreateData, FeedsCreateErrors, FeedsCreateResponses, FeedsDeleteData, FeedsDeleteErrors, FeedsDeleteResponses, FeedsGetData, FeedsGetErrors, FeedsGetResponses, FeedsItemsData, FeedsItemsErrors, FeedsItemsResponses, FeedsListData, FeedsListErrors, FeedsListResponses, FeedsMoveData, FeedsMoveErrors, FeedsMoveResponses, FeedsPauseData, FeedsPauseErrors, FeedsPauseResponses, FeedsPreviewData, FeedsPreviewErrors, FeedsPreviewResponses, FeedsResumeData, FeedsResumeErrors, FeedsResumeResponses, FeedsUpdateData, FeedsUpdateErrors, FeedsUpdateResponses, InboxPostsLikeData, InboxPostsLikeErrors, InboxPostsLikeResponses, InboxPostsUnlikeData, InboxPostsUnlikeErrors, InboxPostsUnlikeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsCreatePinterestBoardData, LookupsCreatePinterestBoardErrors, LookupsCreatePinterestBoardResponses, LookupsCreateYouTubePlaylistData, LookupsCreateYouTubePlaylistErrors, LookupsCreateYouTubePlaylistResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaPrepareData, MediaPrepareErrors, MediaPrepareResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, MessagesAcceptData, MessagesAcceptErrors, MessagesAcceptResponses, MessagesAddReactionData, MessagesAddReactionErrors, MessagesAddReactionResponses, MessagesConfirmData, MessagesConfirmErrors, MessagesConfirmResponses, MessagesCreateData, MessagesCreateErrors, MessagesCreateResponses, MessagesDeleteData, MessagesDeleteErrors, MessagesDeleteMessageData, MessagesDeleteMessageErrors, MessagesDeleteMessageResponses, MessagesDeleteResponses, MessagesEditMessageData, MessagesEditMessageErrors, MessagesEditMessageResponses, MessagesGetAttachmentData, MessagesGetAttachmentErrors, MessagesGetAttachmentResponses, MessagesGetData, MessagesGetErrors, MessagesGetResponses, MessagesListData, MessagesListErrors, MessagesListMessagesData, MessagesListMessagesErrors, MessagesListMessagesResponses, MessagesListResponses, MessagesMarkReadData, MessagesMarkReadErrors, MessagesMarkReadResponses, MessagesRemoveReactionData, MessagesRemoveReactionErrors, MessagesRemoveReactionResponses, MessagesSearchData, MessagesSearchErrors, MessagesSearchResponses, MessagesSendData, MessagesSendErrors, MessagesSendResponses, MessagesThreadControlData, MessagesThreadControlErrors, MessagesThreadControlResponses, MessagesTypingData, MessagesTypingErrors, MessagesTypingResponses, MessagesUnreadCountData, MessagesUnreadCountErrors, MessagesUnreadCountResponses, MessagesUpdateData, MessagesUpdateErrors, MessagesUpdateResponses, OauthAppsCreateData, OauthAppsCreateErrors, OauthAppsCreateResponses, OauthAppsGetData, OauthAppsGetErrors, OauthAppsGetResponses, OauthAppsListData, OauthAppsListErrors, OauthAppsListResponses, OauthAppsRemoveData, OauthAppsRemoveErrors, OauthAppsRemoveResponses, OauthAppsUpdateData, OauthAppsUpdateErrors, OauthAppsUpdateResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsBulkImportData, PostsBulkImportErrors, PostsBulkImportResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCopyData, PostsCopyErrors, PostsCopyResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetBulkImportData, PostsGetBulkImportErrors, PostsGetBulkImportResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsPinTargetData, PostsPinTargetErrors, PostsPinTargetResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryData, PostsRetryErrors, PostsRetryResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsSetCommentsEnabledData, PostsSetCommentsEnabledErrors, PostsSetCommentsEnabledResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpinTargetData, PostsUnpinTargetErrors, PostsUnpinTargetResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, PostsUpdateTargetMetadataData, PostsUpdateTargetMetadataErrors, PostsUpdateTargetMetadataResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesNextSlotData, QueuesNextSlotErrors, QueuesNextSlotResponses, QueuesPreviewData, QueuesPreviewErrors, QueuesPreviewResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, QueuesReshuffleData, QueuesReshuffleErrors, QueuesReshuffleResponses, RecyclingCreateData, RecyclingCreateErrors, RecyclingCreateResponses, RecyclingGetData, RecyclingGetErrors, RecyclingGetResponses, RecyclingListData, RecyclingListErrors, RecyclingListResponses, RecyclingPauseData, RecyclingPauseErrors, RecyclingPauseResponses, RecyclingResumeData, RecyclingResumeErrors, RecyclingResumeResponses, RecyclingStopData, RecyclingStopErrors, RecyclingStopResponses, RecyclingUpdateData, RecyclingUpdateErrors, RecyclingUpdateResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsClearDefaultsData, SocialAccountsClearDefaultsErrors, SocialAccountsClearDefaultsResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetDefaultsData, SocialAccountsGetDefaultsErrors, SocialAccountsGetDefaultsResponses, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsHealthData, SocialAccountsHealthErrors, SocialAccountsHealthResponses, SocialAccountsHealthSummaryData, SocialAccountsHealthSummaryErrors, SocialAccountsHealthSummaryResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListPostsData, SocialAccountsListPostsErrors, SocialAccountsListPostsResponses, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, SocialAccountsSetDefaultsData, SocialAccountsSetDefaultsErrors, SocialAccountsSetDefaultsResponses, SocialAccountsSetMessagesData, SocialAccountsSetMessagesErrors, SocialAccountsSetMessagesResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, ValidateMediaData, ValidateMediaErrors, ValidateMediaResponses, ValidatePostData, ValidatePostErrors, ValidatePostLengthData, ValidatePostLengthErrors, ValidatePostLengthResponses, ValidatePostResponses, WebhooksCreateData, WebhooksCreateErrors, WebhooksCreateResponses, WebhooksDeleteData, WebhooksDeleteErrors, WebhooksDeleteResponses, WebhooksEventTypesData, WebhooksEventTypesErrors, WebhooksEventTypesResponses, WebhooksGetData, WebhooksGetErrors, WebhooksGetResponses, WebhooksListData, WebhooksListErrors, WebhooksListResponses, WebhooksRotateSecretData, WebhooksRotateSecretErrors, WebhooksRotateSecretResponses, WebhooksTestData, WebhooksTestErrors, WebhooksTestResponses, WebhooksUpdateData, WebhooksUpdateErrors, WebhooksUpdateResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -2012,6 +2012,21 @@ export const adsListCampaigns = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * Create a campaign
+ *
+ * Creates a campaign on a connected ad account (defaults to `paused`). Budgeted or active campaigns atomically reserve spend against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.
+ */
+export const adsCreateCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsCreateCampaignData, ThrowOnError>): RequestResult<AdsCreateCampaignResponses, AdsCreateCampaignErrors, ThrowOnError> => (options.client ?? client).post<AdsCreateCampaignResponses, AdsCreateCampaignErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/campaigns',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Get account ad insights
  *
  * Returns daily spend (in minor units of the account's currency), impressions, clicks and results for a connected ad account from `since` to `until` (both included, at most 396 days), with totals over the range. Days with no read data are omitted. Needs ads:read.
@@ -2041,6 +2056,318 @@ export const adsGetCampaignInsights = <ThrowOnError extends boolean = false>(opt
 export const adsGetPostInsights = <ThrowOnError extends boolean = false>(options: Options<AdsGetPostInsightsData, ThrowOnError>): RequestResult<AdsGetPostInsightsResponses, AdsGetPostInsightsErrors, ThrowOnError> => (options.client ?? client).get<AdsGetPostInsightsResponses, AdsGetPostInsightsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/ads/insights/posts',
+    ...options
+});
+
+/**
+ * Create a standalone ad
+ *
+ * Atomically reserves budget against the ad account's monthly ceiling, creates a campaign, ad set, and ad paused (default `PAUSED`), and when `activate: true` activates innermost-out (ad -> ad set -> campaign). Supports `validateOnly: true` dry-run and `Idempotency-Key`. Needs ads:spend.
+ */
+export const adsCreateStandaloneAd = <ThrowOnError extends boolean = false>(options: Options<AdsCreateStandaloneAdData, ThrowOnError>): RequestResult<AdsCreateStandaloneAdResponses, AdsCreateStandaloneAdErrors, ThrowOnError> => (options.client ?? client).post<AdsCreateStandaloneAdResponses, AdsCreateStandaloneAdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/create',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Bulk update campaign statuses
+ *
+ * Transitions up to 50 campaigns on one ad account through its serial gate. Turning campaigns `active` checks spending authorization, monthly ceiling standing, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+ */
+export const adsBulkSetCampaignStatus = <ThrowOnError extends boolean = false>(options: Options<AdsBulkSetCampaignStatusData, ThrowOnError>): RequestResult<AdsBulkSetCampaignStatusResponses, AdsBulkSetCampaignStatusErrors, ThrowOnError> => (options.client ?? client).post<AdsBulkSetCampaignStatusResponses, AdsBulkSetCampaignStatusErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/campaigns/bulk-status',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a campaign
+ *
+ * Deletes a campaign at its ad network. Needs ads:spend or ads:manage.
+ */
+export const adsDeleteCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsDeleteCampaignData, ThrowOnError>): RequestResult<AdsDeleteCampaignResponses, AdsDeleteCampaignErrors, ThrowOnError> => (options.client ?? client).delete<AdsDeleteCampaignResponses, AdsDeleteCampaignErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/campaigns/{campaignId}',
+    ...options
+});
+
+/**
+ * Get a campaign
+ *
+ * Reads one campaign's full details from its ad network. Needs ads:read.
+ */
+export const adsGetCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsGetCampaignData, ThrowOnError>): RequestResult<AdsGetCampaignResponses, AdsGetCampaignErrors, ThrowOnError> => (options.client ?? client).get<AdsGetCampaignResponses, AdsGetCampaignErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/campaigns/{campaignId}',
+    ...options
+});
+
+/**
+ * Update a campaign
+ *
+ * Updates mutable fields of a campaign. Budget changes validate currency, rules, `managedAds` allowance, and reserve additional commitment against the monthly ceiling. Needs ads:spend.
+ */
+export const adsUpdateCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsUpdateCampaignData, ThrowOnError>): RequestResult<AdsUpdateCampaignResponses, AdsUpdateCampaignErrors, ThrowOnError> => (options.client ?? client).put<AdsUpdateCampaignResponses, AdsUpdateCampaignErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/campaigns/{campaignId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Change a campaign's status
+ *
+ * Transitions a campaign to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance; a lost activation answer returns `unconfirmed`. Needs ads:spend (or ads:manage when pausing/archiving).
+ */
+export const adsSetCampaignStatus = <ThrowOnError extends boolean = false>(options: Options<AdsSetCampaignStatusData, ThrowOnError>): RequestResult<AdsSetCampaignStatusResponses, AdsSetCampaignStatusErrors, ThrowOnError> => (options.client ?? client).put<AdsSetCampaignStatusResponses, AdsSetCampaignStatusErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/campaigns/{campaignId}/status',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Duplicate a campaign
+ *
+ * Duplicates a campaign at its ad network (defaults to `paused`). Activating the copy requires spending authorization and `managedAds` allowance. Needs ads:spend.
+ */
+export const adsDuplicateCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsDuplicateCampaignData, ThrowOnError>): RequestResult<AdsDuplicateCampaignResponses, AdsDuplicateCampaignErrors, ThrowOnError> => (options.client ?? client).post<AdsDuplicateCampaignResponses, AdsDuplicateCampaignErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/campaigns/{campaignId}/duplicate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get unified campaign -> ad set -> ad tree
+ *
+ * Returns the ad account's full campaign -> ad set -> ad hierarchy with aggregated spend/impression/click/result metrics and optional period-over-period comparison. Needs ads:read.
+ */
+export const adsGetAdsTree = <ThrowOnError extends boolean = false>(options: Options<AdsGetAdsTreeData, ThrowOnError>): RequestResult<AdsGetAdsTreeResponses, AdsGetAdsTreeErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAdsTreeResponses, AdsGetAdsTreeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/tree',
+    ...options
+});
+
+/**
+ * List ad sets
+ *
+ * Lists ad sets / ad groups on a connected ad account, optionally filtered by `campaignId`, 50 a page unless `limit` says otherwise. Needs ads:read.
+ */
+export const adsListAdSets = <ThrowOnError extends boolean = false>(options: Options<AdsListAdSetsData, ThrowOnError>): RequestResult<AdsListAdSetsResponses, AdsListAdSetsErrors, ThrowOnError> => (options.client ?? client).get<AdsListAdSetsResponses, AdsListAdSetsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/ad-sets',
+    ...options
+});
+
+/**
+ * Create an ad set
+ *
+ * Creates an ad set under a campaign (defaults to `paused`) after reserving its budget atomically against the monthly ceiling and checking `managedAds` allowance. Needs ads:spend.
+ */
+export const adsCreateAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsCreateAdSetData, ThrowOnError>): RequestResult<AdsCreateAdSetResponses, AdsCreateAdSetErrors, ThrowOnError> => (options.client ?? client).post<AdsCreateAdSetResponses, AdsCreateAdSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/ad-sets',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete an ad set
+ *
+ * Deletes an ad set at its ad network. Needs ads:spend or ads:manage.
+ */
+export const adsDeleteAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsDeleteAdSetData, ThrowOnError>): RequestResult<AdsDeleteAdSetResponses, AdsDeleteAdSetErrors, ThrowOnError> => (options.client ?? client).delete<AdsDeleteAdSetResponses, AdsDeleteAdSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/ad-sets/{adSetId}',
+    ...options
+});
+
+/**
+ * Get an ad set
+ *
+ * Reads one ad set's full details from its ad network. Needs ads:read.
+ */
+export const adsGetAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsGetAdSetData, ThrowOnError>): RequestResult<AdsGetAdSetResponses, AdsGetAdSetErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAdSetResponses, AdsGetAdSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/ad-sets/{adSetId}',
+    ...options
+});
+
+/**
+ * Update an ad set
+ *
+ * Updates mutable fields of an ad set. Budget increases reserve commitment against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.
+ */
+export const adsUpdateAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsUpdateAdSetData, ThrowOnError>): RequestResult<AdsUpdateAdSetResponses, AdsUpdateAdSetErrors, ThrowOnError> => (options.client ?? client).put<AdsUpdateAdSetResponses, AdsUpdateAdSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/ad-sets/{adSetId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Change an ad set's status
+ *
+ * Transitions an ad set to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+ */
+export const adsSetAdSetStatus = <ThrowOnError extends boolean = false>(options: Options<AdsSetAdSetStatusData, ThrowOnError>): RequestResult<AdsSetAdSetStatusResponses, AdsSetAdSetStatusErrors, ThrowOnError> => (options.client ?? client).put<AdsSetAdSetStatusResponses, AdsSetAdSetStatusErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/ad-sets/{adSetId}/status',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Duplicate an ad set
+ *
+ * Duplicates an ad set at its ad network (defaults to `paused`). Needs ads:spend.
+ */
+export const adsDuplicateAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsDuplicateAdSetData, ThrowOnError>): RequestResult<AdsDuplicateAdSetResponses, AdsDuplicateAdSetErrors, ThrowOnError> => (options.client ?? client).post<AdsDuplicateAdSetResponses, AdsDuplicateAdSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/ad-sets/{adSetId}/duplicate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List ads alerts
+ *
+ * Lists actionable ads alerts across the workspace's connected ad accounts (disapproved ads, unusable accounts, unconfirmed boosts, spending cap alerts). Needs ads:read.
+ */
+export const adsListAlerts = <ThrowOnError extends boolean = false>(options?: Options<AdsListAlertsData, ThrowOnError>): RequestResult<AdsListAlertsResponses, AdsListAlertsErrors, ThrowOnError> => (options?.client ?? client).get<AdsListAlertsResponses, AdsListAlertsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/alerts',
+    ...options
+});
+
+/**
+ * Dismiss an ads alert
+ *
+ * Marks an ads alert as dismissed for this workspace. Needs ads:manage or ads:spend.
+ */
+export const adsDismissAlert = <ThrowOnError extends boolean = false>(options: Options<AdsDismissAlertData, ThrowOnError>): RequestResult<AdsDismissAlertResponses, AdsDismissAlertErrors, ThrowOnError> => (options.client ?? client).post<AdsDismissAlertResponses, AdsDismissAlertErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/alerts/{alertId}/dismiss',
+    ...options
+});
+
+/**
+ * List ads
+ *
+ * Lists ads on a connected ad account, optionally filtered by `campaignId` or `adSetId`, 50 a page unless `limit` says otherwise. Needs ads:read.
+ */
+export const adsListAds = <ThrowOnError extends boolean = false>(options: Options<AdsListAdsData, ThrowOnError>): RequestResult<AdsListAdsResponses, AdsListAdsErrors, ThrowOnError> => (options.client ?? client).get<AdsListAdsResponses, AdsListAdsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads',
+    ...options
+});
+
+/**
+ * Delete an ad
+ *
+ * Deletes an ad at its ad network. Needs ads:spend or ads:manage.
+ */
+export const adsDeleteAd = <ThrowOnError extends boolean = false>(options: Options<AdsDeleteAdData, ThrowOnError>): RequestResult<AdsDeleteAdResponses, AdsDeleteAdErrors, ThrowOnError> => (options.client ?? client).delete<AdsDeleteAdResponses, AdsDeleteAdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/{adId}',
+    ...options
+});
+
+/**
+ * Get an ad
+ *
+ * Reads one ad's full details from its ad network. Needs ads:read.
+ */
+export const adsGetAd = <ThrowOnError extends boolean = false>(options: Options<AdsGetAdData, ThrowOnError>): RequestResult<AdsGetAdResponses, AdsGetAdErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAdResponses, AdsGetAdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/{adId}',
+    ...options
+});
+
+/**
+ * Update an ad
+ *
+ * Updates mutable fields (name or creative) of an existing ad. Needs ads:spend.
+ */
+export const adsUpdateAd = <ThrowOnError extends boolean = false>(options: Options<AdsUpdateAdData, ThrowOnError>): RequestResult<AdsUpdateAdResponses, AdsUpdateAdErrors, ThrowOnError> => (options.client ?? client).put<AdsUpdateAdResponses, AdsUpdateAdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/{adId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Change an ad's status
+ *
+ * Transitions an ad to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+ */
+export const adsSetAdStatus = <ThrowOnError extends boolean = false>(options: Options<AdsSetAdStatusData, ThrowOnError>): RequestResult<AdsSetAdStatusResponses, AdsSetAdStatusErrors, ThrowOnError> => (options.client ?? client).put<AdsSetAdStatusResponses, AdsSetAdStatusErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/{adId}/status',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Duplicate an ad
+ *
+ * Duplicates an ad at its ad network (defaults to `paused`). Needs ads:spend.
+ */
+export const adsDuplicateAd = <ThrowOnError extends boolean = false>(options: Options<AdsDuplicateAdData, ThrowOnError>): RequestResult<AdsDuplicateAdResponses, AdsDuplicateAdErrors, ThrowOnError> => (options.client ?? client).post<AdsDuplicateAdResponses, AdsDuplicateAdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/{adId}/duplicate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get an ad's review verdict
+ *
+ * Returns the ad network's review status and coded policy/delivery issues for one ad (never raw network error messages). Needs ads:read.
+ */
+export const adsGetAdReview = <ThrowOnError extends boolean = false>(options: Options<AdsGetAdReviewData, ThrowOnError>): RequestResult<AdsGetAdReviewResponses, AdsGetAdReviewErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAdReviewResponses, AdsGetAdReviewErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/ads/{adId}/review',
     ...options
 });
 

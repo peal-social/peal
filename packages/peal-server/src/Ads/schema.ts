@@ -126,3 +126,14 @@ export const listings = adsSchema.table(
   },
   (table) => [index("listings_taken").on(table.takenAt)],
 );
+
+/** Ads alerts dismissed by a workspace member. */
+export const alertDismissals = adsSchema.table(
+  "alert_dismissals",
+  {
+    workspaceId: text("workspace_id").notNull(),
+    alertId: text("alert_id").notNull(),
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.alertId] })],
+);
