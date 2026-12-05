@@ -1,21 +1,38 @@
 import {
   createAdAccountAdcreatives,
+  createAdAccountAdimages,
   createAdAccountAds,
   createAdAccountAdsets,
+  createAdAccountAdvideos,
   createAdAccountCampaigns,
+  createAdAccountInsights,
   createAdCopies,
   createAdSetCopies,
   createCampaignCopies,
   deleteAd,
+  deleteAdCreative,
   deleteAdSet,
+  deleteAdVideo,
   deleteCampaign,
   getAd,
+  getAdCreative,
+  getAdReportRun,
   getAdSet,
   getCampaign,
+  listAdAccountAdcreatives,
+  listAdAccountAdimages,
   listAdAccountAds,
   listAdAccountAdsets,
+  listAdAccountAdvideos,
   listAdAccountCampaigns,
+  listAdAccountGeneratepreviews,
+  listAdAccountInsights,
+  listAdInsights,
+  listAdPreviews,
+  listAdReportRunInsights,
+  listCampaignInsights,
   updateAd,
+  updateAdCreative,
   updateAdSet,
   updateCampaign,
 } from "@distilled.cloud/meta-business/meta-business";
@@ -34,12 +51,17 @@ import type {
   AdTargetingSpec,
   AdWritableStatus,
 } from "peal-contract/AdsSchemas";
+import type { AdInsightRow, AdPreview } from "peal-contract/AdsSchemasB2";
 import { NetworkRefused } from "peal-domain-ads/Placement/NetworkErrors";
 import type {
   ManagedAd,
   ManagedAdReview,
   ManagedAdSet,
   ManagedCampaign,
+  ManagedCreative,
+  ManagedImage,
+  ManagedReport,
+  ManagedVideo,
   ManagementReads,
   ManagementWrites,
   NetworkManagementAdapter,
@@ -120,6 +142,211 @@ const Copied = Schema.Struct({
   copied_ad_id: Schema.optional(IdText),
   id: Schema.optional(IdText),
 });
+
+const CreativeDetail = Schema.Struct({
+  id: IdText,
+  name: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  body: Schema.optional(Schema.String),
+  call_to_action_type: Schema.optional(Schema.String),
+  link_url: Schema.optional(Schema.String),
+  image_hash: Schema.optional(Schema.String),
+  image_url: Schema.optional(Schema.String),
+  video_id: Schema.optional(IdText),
+  thumbnail_url: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.String),
+});
+const CreativePage = Schema.Struct({ data: Schema.Array(CreativeDetail), paging: Paging });
+
+const ImageDetail = Schema.Struct({
+  hash: Schema.String,
+  name: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
+  width: Schema.optional(Schema.Number),
+  height: Schema.optional(Schema.Number),
+  created_time: Schema.optional(Schema.String),
+});
+const ImagePage = Schema.Struct({ data: Schema.Array(ImageDetail), paging: Paging });
+const ImageUploadAnswer = Schema.Struct({
+  images: Schema.optional(Schema.Record(Schema.String, ImageDetail)),
+});
+
+const VideoDetail = Schema.Struct({
+  id: IdText,
+  title: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  length: Schema.optional(Schema.Number),
+  picture: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.Struct({ video_status: Schema.optional(Schema.String) })),
+  created_time: Schema.optional(Schema.String),
+});
+const VideoPage = Schema.Struct({ data: Schema.Array(VideoDetail), paging: Paging });
+
+const PreviewPage = Schema.Struct({
+  data: Schema.Array(Schema.Struct({ body: Schema.optional(Schema.String) })),
+});
+
+const LiveInsightRow = Schema.Struct({
+  campaign_id: Schema.optional(IdText),
+  campaign_name: Schema.optional(Schema.String),
+  adset_id: Schema.optional(IdText),
+  adset_name: Schema.optional(Schema.String),
+  ad_id: Schema.optional(IdText),
+  ad_name: Schema.optional(Schema.String),
+  account_id: Schema.optional(IdText),
+  account_name: Schema.optional(Schema.String),
+  date_start: Schema.optional(Schema.String),
+  spend: Schema.optional(Text),
+  impressions: Schema.optional(Text),
+  reach: Schema.optional(Text),
+  clicks: Schema.optional(Text),
+  age: Schema.optional(Schema.String),
+  gender: Schema.optional(Schema.String),
+  country: Schema.optional(Schema.String),
+  region: Schema.optional(Schema.String),
+  publisher_platform: Schema.optional(Schema.String),
+  device_platform: Schema.optional(Schema.String),
+  actions: Schema.Struct({ action_type: Schema.String, value: Text }).pipe(
+    Schema.Array,
+    Schema.optional,
+  ),
+});
+const LiveInsightPage = Schema.Struct({ data: Schema.Array(LiveInsightRow), paging: Paging });
+
+const ReportRunDetail = Schema.Struct({
+  id: Schema.optional(IdText),
+  report_run_id: Schema.optional(IdText),
+  async_status: Schema.optional(Schema.String),
+  async_percent_completion: Schema.optional(Schema.Number),
+});
+
+const creativeFields = [
+  "id",
+  "name",
+  "title",
+  "body",
+  "call_to_action_type",
+  "link_url",
+  "image_hash",
+  "image_url",
+  "video_id",
+  "thumbnail_url",
+  "status",
+];
+
+const imageFields = ["hash", "name", "url", "width", "height", "created_time"];
+const videoFields = ["id", "title", "description", "length", "picture", "status", "created_time"];
+
+const wholeUnitCurrencies: ReadonlySet<string> = new Set([
+  "CLP",
+  "COP",
+  "CRC",
+  "HUF",
+  "IDR",
+  "ISK",
+  "JPY",
+  "KRW",
+  "PYG",
+  "TWD",
+  "VND",
+]);
+
+const minorUnitsFromDecimal = (written: string | number | undefined, currency: string): number => {
+  if (written === undefined) return 0;
+  const text = String(written);
+  const match = /^(?<whole>\d{1,13})(?:\.(?<fraction>\d{1,6}))?$/u.exec(text)?.groups;
+  if (match === undefined) return 0;
+  const digits = wholeUnitCurrencies.has(currency) ? 0 : 2;
+  const frac = (match["fraction"] ?? "").padEnd(6, "0");
+  return (
+    Number(`${match["whole"] ?? "0"}${frac.slice(0, digits)}`) +
+    (/[1-9]/u.test(frac.slice(digits)) ? 1 : 0)
+  );
+};
+
+const toManagedCreative = (row: typeof CreativeDetail.Type): ManagedCreative => ({
+  id: idOf(row.id),
+  name: row.name ?? idOf(row.id),
+  title: row.title ?? null,
+  body: row.body ?? null,
+  callToAction: row.call_to_action_type ?? null,
+  destinationUrl: row.link_url ?? null,
+  imageHash: row.image_hash ?? null,
+  imageUrl: row.image_url ?? null,
+  videoId: row.video_id === undefined ? null : idOf(row.video_id),
+  thumbnailUrl: row.thumbnail_url ?? null,
+  status: row.status ?? null,
+});
+
+const toManagedImage = (row: typeof ImageDetail.Type): ManagedImage => ({
+  hash: row.hash,
+  name: row.name ?? null,
+  url: row.url ?? null,
+  width: row.width === undefined ? null : Math.trunc(row.width),
+  height: row.height === undefined ? null : Math.trunc(row.height),
+  createdAt: dateOf(row.created_time),
+});
+
+const toManagedVideo = (row: typeof VideoDetail.Type): ManagedVideo => ({
+  id: idOf(row.id),
+  title: row.title ?? null,
+  description: row.description ?? null,
+  lengthSeconds: row.length ?? null,
+  thumbnailUrl: row.picture ?? null,
+  status: row.status?.video_status ?? null,
+  createdAt: dateOf(row.created_time),
+});
+
+const toInsightRow = (
+  row: typeof LiveInsightRow.Type,
+  currency: string,
+  level: "account" | "campaign" | "adSet" | "ad",
+): AdInsightRow => {
+  const spend = minorUnitsFromDecimal(row.spend, currency);
+  const impressions = intOf(row.impressions) ?? 0;
+  const clicks = intOf(row.clicks) ?? 0;
+  const reach = intOf(row.reach);
+  const firstAction = row.actions?.[0];
+  const results = firstAction === undefined ? null : intOf(firstAction.value);
+  const breakdowns: Record<string, string> = {};
+  if (row.age !== undefined) breakdowns["age"] = row.age;
+  if (row.gender !== undefined) breakdowns["gender"] = row.gender;
+  if (row.country !== undefined) breakdowns["country"] = row.country;
+  if (row.region !== undefined) breakdowns["region"] = row.region;
+  if (row.publisher_platform !== undefined)
+    breakdowns["publisher_platform"] = row.publisher_platform;
+  if (row.device_platform !== undefined) breakdowns["device_platform"] = row.device_platform;
+  const objectId =
+    level === "ad"
+      ? row.ad_id
+      : level === "adSet"
+        ? row.adset_id
+        : level === "campaign"
+          ? row.campaign_id
+          : row.account_id;
+  const objectName =
+    level === "ad"
+      ? row.ad_name
+      : level === "adSet"
+        ? row.adset_name
+        : level === "campaign"
+          ? row.campaign_name
+          : row.account_name;
+  return {
+    objectId: objectId === undefined ? null : idOf(objectId),
+    objectName: objectName ?? null,
+    day: row.date_start ?? null,
+    spend,
+    impressions,
+    reach,
+    clicks,
+    results,
+    ctr: impressions > 0 ? Number(((clicks / impressions) * 100).toFixed(4)) : null,
+    cpc: clicks > 0 ? Math.round(spend / clicks) : null,
+    cpm: impressions > 0 ? Math.round((spend * 1000) / impressions) : null,
+    breakdowns,
+  };
+};
 
 const actOf = (reach: Pick<Reach, "networkAccountId">) =>
   `act_${reach.networkAccountId.slice(reach.networkAccountId.indexOf(":") + 1)}`;
@@ -825,6 +1052,334 @@ export const metaAdsManagement = (
         }),
         Effect.mapError(readFailure),
       ),
+
+    listCreatives: (reach) =>
+      on(
+        reach.token,
+        listAdAccountAdcreatives({
+          ad_account_id: actOf(reach),
+          fields: creativeFields,
+          limit: reach.limit ?? 50,
+          ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(CreativePage)),
+        Effect.map((page) => ({
+          items: page.data.map(toManagedCreative),
+          nextCursor: nextCursor(page.paging),
+        })),
+        Effect.mapError(readFailure),
+      ),
+
+    getCreative: (reach) =>
+      on(
+        reach.token,
+        getAdCreative({ ad_creative_id: reach.creativeId, fields: creativeFields }),
+      ).pipe(
+        Effect.flatMap(decoded(CreativeDetail)),
+        Effect.map(toManagedCreative),
+        Effect.mapError(readFailure),
+      ),
+
+    createCreative: (reach) =>
+      Effect.gen(function* () {
+        const created = yield* on(
+          reach.token,
+          createAdAccountAdcreatives({
+            ad_account_id: actOf(reach),
+            name: reach.name,
+            ...buildInlineCreativeSpec(reach.creative),
+          }),
+        ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
+        return {
+          id: idOf(created.id),
+          name: reach.name,
+          title: reach.creative.headline ?? null,
+          body: reach.creative.primaryText ?? null,
+          callToAction: reach.creative.callToAction ?? null,
+          destinationUrl: reach.creative.destinationUrl ?? null,
+          imageHash: reach.creative.imageHash ?? null,
+          imageUrl: reach.creative.imageUrl ?? null,
+          videoId: reach.creative.videoId ?? null,
+          thumbnailUrl: reach.creative.imageUrl ?? null,
+          status: "ACTIVE",
+        };
+      }),
+
+    updateCreative: (reach) =>
+      Effect.gen(function* () {
+        yield* on(
+          reach.token,
+          updateAdCreative({
+            ad_creative_id: reach.creativeId,
+            ...(reach.name === undefined ? {} : { name: reach.name }),
+            ...(reach.status === undefined ? {} : { status: reach.status.toUpperCase() }),
+          }),
+        ).pipe(Effect.mapError(writeFailure));
+        return yield* on(
+          reach.token,
+          getAdCreative({ ad_creative_id: reach.creativeId, fields: creativeFields }),
+        ).pipe(
+          Effect.flatMap(decoded(CreativeDetail)),
+          Effect.map(toManagedCreative),
+          Effect.mapError(readFailure),
+        );
+      }),
+
+    deleteCreative: (reach) =>
+      on(reach.token, deleteAdCreative({ ad_creative_id: reach.creativeId })).pipe(
+        Effect.mapError(writeFailure),
+        Effect.asVoid,
+      ),
+
+    listImages: (reach) =>
+      on(
+        reach.token,
+        listAdAccountAdimages({
+          ad_account_id: actOf(reach),
+          fields: imageFields,
+          limit: reach.limit ?? 50,
+          ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(ImagePage)),
+        Effect.map((page) => ({
+          items: page.data.map(toManagedImage),
+          nextCursor: nextCursor(page.paging),
+        })),
+        Effect.mapError(readFailure),
+      ),
+
+    uploadImage: (reach) =>
+      on(
+        reach.token,
+        createAdAccountAdimages({
+          ad_account_id: actOf(reach),
+          ...(reach.bytesBase64 === undefined ? {} : { bytes: reach.bytesBase64 }),
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(ImageUploadAnswer)),
+        Effect.mapError(writeFailure),
+        Effect.flatMap((answer) => {
+          const first = answer.images === undefined ? undefined : Object.values(answer.images)[0];
+          if (first === undefined) {
+            return Effect.fail(NetworkRefused.make({ kind: "other", code: "unreadableImage" }));
+          }
+          return Effect.succeed(toManagedImage(first));
+        }),
+      ),
+
+    listVideos: (reach) =>
+      on(
+        reach.token,
+        listAdAccountAdvideos({
+          ad_account_id: actOf(reach),
+          fields: videoFields,
+          limit: reach.limit ?? 50,
+          ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(VideoPage)),
+        Effect.map((page) => ({
+          items: page.data.map(toManagedVideo),
+          nextCursor: nextCursor(page.paging),
+        })),
+        Effect.mapError(readFailure),
+      ),
+
+    uploadVideo: (reach) =>
+      Effect.gen(function* () {
+        const created = yield* on(
+          reach.token,
+          createAdAccountAdvideos({
+            ad_account_id: actOf(reach),
+            file_url: reach.fileUrl,
+            ...(reach.title === undefined ? {} : { title: reach.title }),
+            ...(reach.description === undefined ? {} : { description: reach.description }),
+          }),
+        ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
+        const now = yield* DateTime.now;
+        return {
+          id: idOf(created.id),
+          title: reach.title ?? null,
+          description: reach.description ?? null,
+          lengthSeconds: null,
+          thumbnailUrl: null,
+          status: "processing",
+          createdAt: now,
+        };
+      }),
+
+    deleteVideo: (reach) =>
+      on(reach.token, deleteAdVideo({ ad_video_id: reach.videoId })).pipe(
+        Effect.mapError(writeFailure),
+        Effect.asVoid,
+      ),
+
+    generatePreview: (reach) =>
+      on(
+        reach.token,
+        listAdAccountGeneratepreviews({
+          ad_account_id: actOf(reach),
+          ad_format: reach.format,
+          creative:
+            reach.creative.creativeId !== undefined
+              ? { id: reach.creative.creativeId }
+              : buildInlineCreativeSpec(reach.creative),
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(PreviewPage)),
+        Effect.map((page): AdPreview => ({
+          format: reach.format,
+          iframeHtml: page.data[0]?.body ?? null,
+          previewUrl: null,
+        })),
+        Effect.mapError(readFailure),
+      ),
+
+    getAdPreview: (reach) =>
+      on(
+        reach.token,
+        listAdPreviews({
+          ad_id: reach.adId,
+          ad_format: reach.format,
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(PreviewPage)),
+        Effect.map((page): AdPreview => ({
+          format: reach.format,
+          iframeHtml: page.data[0]?.body ?? null,
+          previewUrl: null,
+        })),
+        Effect.mapError(readFailure),
+      ),
+
+    queryInsights: (reach) => {
+      const fields = [
+        "account_id",
+        "account_name",
+        "campaign_id",
+        "campaign_name",
+        "adset_id",
+        "adset_name",
+        "ad_id",
+        "ad_name",
+        "spend",
+        "impressions",
+        "reach",
+        "clicks",
+        "actions",
+      ];
+      const metaLevel = reach.level === "adSet" ? "adset" : reach.level;
+      const commonParams = {
+        time_range: { since: reach.since, until: reach.until },
+        time_increment: reach.timeIncrement ?? "1",
+        ...(reach.breakdowns.length > 0 ? { breakdowns: [...reach.breakdowns] } : {}),
+        fields,
+        limit: reach.limit ?? 200,
+      };
+      const call =
+        reach.level === "ad" && reach.objectId !== undefined
+          ? on(reach.token, listAdInsights({ ad_id: reach.objectId, ...commonParams }))
+          : reach.level === "campaign" && reach.objectId !== undefined
+            ? on(
+                reach.token,
+                listCampaignInsights({ campaign_id: reach.objectId, ...commonParams }),
+              )
+            : on(
+                reach.token,
+                listAdAccountInsights({
+                  ad_account_id: actOf(reach),
+                  level: metaLevel,
+                  ...commonParams,
+                }),
+              );
+      return call.pipe(
+        Effect.flatMap(decoded(LiveInsightPage)),
+        Effect.map((page) =>
+          page.data.map((row) => toInsightRow(row, reach.currency, reach.level)),
+        ),
+        Effect.mapError(readFailure),
+      );
+    },
+
+    createReport: (reach) => {
+      const metaLevel = reach.level === "adSet" ? "adset" : reach.level;
+      return on(
+        reach.token,
+        createAdAccountInsights({
+          ad_account_id: actOf(reach),
+          level: metaLevel,
+          time_range: { since: reach.since, until: reach.until },
+          time_increment: reach.timeIncrement ?? "1",
+          ...(reach.breakdowns.length > 0 ? { breakdowns: [...reach.breakdowns] } : {}),
+          fields: [
+            "campaign_id",
+            "campaign_name",
+            "ad_id",
+            "ad_name",
+            "spend",
+            "impressions",
+            "reach",
+            "clicks",
+            "actions",
+          ],
+        }),
+      ).pipe(
+        Effect.flatMap(decoded(ReportRunDetail)),
+        Effect.mapError(writeFailure),
+        Effect.flatMap((run) => {
+          const reportId = run.report_run_id ?? run.id;
+          if (reportId === undefined) {
+            return Effect.fail(NetworkRefused.make({ kind: "other", code: "unreadableReport" }));
+          }
+          return Effect.succeed<ManagedReport>({
+            reportId: idOf(reportId),
+            status: "pending",
+            percentComplete: run.async_percent_completion ?? 0,
+            rows: [],
+          });
+        }),
+      );
+    },
+
+    getReport: (reach) =>
+      Effect.gen(function* () {
+        const run = yield* on(
+          reach.token,
+          getAdReportRun({
+            ad_report_run_id: reach.reportId,
+            fields: ["id", "async_status", "async_percent_completion"],
+          }),
+        ).pipe(Effect.flatMap(decoded(ReportRunDetail)));
+        const asyncStatus = run.async_status ?? "";
+        const status: ManagedReport["status"] =
+          asyncStatus === "Job Completed"
+            ? "completed"
+            : asyncStatus === "Job Failed" || asyncStatus === "Job Skipped"
+              ? "failed"
+              : asyncStatus === "Job Started" || asyncStatus === "Job Running"
+                ? "running"
+                : "pending";
+        const rows =
+          status === "completed"
+            ? yield* on(
+                reach.token,
+                listAdReportRunInsights({ ad_report_run_id: reach.reportId, limit: 500 }),
+              ).pipe(
+                Effect.flatMap(decoded(LiveInsightPage)),
+                Effect.map((page) =>
+                  page.data.map((row) => toInsightRow(row, reach.currency, "campaign")),
+                ),
+              )
+            : [];
+        return {
+          reportId: reach.reportId,
+          status,
+          percentComplete: run.async_percent_completion ?? (status === "completed" ? 100 : 0),
+          rows,
+        };
+      }).pipe(Effect.mapError(readFailure)),
   };
 
   return management;

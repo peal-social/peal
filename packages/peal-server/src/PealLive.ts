@@ -73,6 +73,7 @@ import { Reaching as AdsReaching } from "./Ads/NetworkLive.ts";
 import { PostsLive as AdsPostsLive } from "./Ads/PostsLive.ts";
 import { PromotedPostsLive as AdsPromotedPostsLive } from "./Ads/PromotedPostsLive.ts";
 import { AdsSignInLive } from "./Ads/SignIn.ts";
+import { StagedChanges } from "./Ads/StagedChanges.ts";
 import { agentApis, hostAgent, ServerHarness } from "./Agent/Host.ts";
 import { hostAnalytics, MemoryAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
 import { AnalyticsAnnouncementsLive } from "./Analytics/Announcements.ts";
@@ -730,6 +731,7 @@ export const hostPeal = <RP = never, RS = never>(
     onlyThe(AdsGate, adsHost.sweeping),
     onlyThe(AdsInsights, adsHost.sweeping),
     onlyThe(AlertDismissals, adsHost.sweeping),
+    onlyThe(StagedChanges, adsHost.sweeping),
     legalClient,
     LegalApi.layerClientInProcess.pipe(Layer.provide(legal)),
     LegalStaffApi.layerClientInProcess.pipe(Layer.provide(legal)),

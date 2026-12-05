@@ -28,8 +28,10 @@ import {
   facts,
   insightDays,
   listings,
+  stagedChanges,
   sweeps,
 } from "./schema.ts";
+import { type StagedChangeRow, StagedChanges } from "./StagedChanges.ts";
 
 /** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
 const runner = Effect.gen(function* () {
@@ -543,6 +545,131 @@ export const DrizzleAlertDismissals = <E, R>(url: Url<E, R>) =>
     }),
   );
 
+/** Staged ad changes on Postgres (`ads.staged_changes`). */
+export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    StagedChanges,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      const toRow = (raw: typeof stagedChanges.$inferSelect): StagedChangeRow => ({
+        id: raw.id,
+        workspaceId: raw.workspaceId as StagedChangeRow["workspaceId"],
+        adAccountId: raw.adAccountId,
+        kind: raw.kind as StagedChangeRow["kind"],
+        targetId: raw.targetId,
+        summary: raw.summary,
+        payload: raw.payload,
+        estimatedSpend: raw.estimatedSpend,
+        currency: raw.currency,
+        status: raw.status as StagedChangeRow["status"],
+        resultObjectId: raw.resultObjectId,
+        failureCode: raw.failureCode,
+        createdBy: raw.createdBy,
+        createdAt: DateTime.makeUnsafe(raw.createdAt),
+        updatedAt: DateTime.makeUnsafe(raw.updatedAt),
+        confirmedAt: raw.confirmedAt === null ? null : DateTime.makeUnsafe(raw.confirmedAt),
+      });
+      return StagedChanges.of({
+        put: (row) =>
+          run(
+            db
+              .insert(stagedChanges)
+              .values({
+                id: row.id,
+                workspaceId: row.workspaceId,
+                adAccountId: row.adAccountId,
+                kind: row.kind,
+                targetId: row.targetId,
+                summary: row.summary,
+                payload: { ...row.payload },
+                estimatedSpend: row.estimatedSpend,
+                currency: row.currency,
+                status: row.status,
+                resultObjectId: row.resultObjectId,
+                failureCode: row.failureCode,
+                createdBy: row.createdBy,
+                createdAt: toDate(row.createdAt),
+                updatedAt: toDate(row.updatedAt),
+                confirmedAt: row.confirmedAt === null ? null : toDate(row.confirmedAt),
+              })
+              .onConflictDoUpdate({
+                target: stagedChanges.id,
+                set: {
+                  summary: row.summary,
+                  payload: { ...row.payload },
+                  estimatedSpend: row.estimatedSpend,
+                  status: row.status,
+                  resultObjectId: row.resultObjectId,
+                  failureCode: row.failureCode,
+                  updatedAt: toDate(row.updatedAt),
+                  confirmedAt: row.confirmedAt === null ? null : toDate(row.confirmedAt),
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        get: (workspaceId, changeId) =>
+          run(
+            db
+              .select()
+              .from(stagedChanges)
+              .where(
+                and(eq(stagedChanges.id, changeId), eq(stagedChanges.workspaceId, workspaceId)),
+              ),
+          ).pipe(Effect.map((rows) => (rows[0] === undefined ? null : toRow(rows[0])))),
+        list: (workspaceId, filter) =>
+          run(
+            db
+              .select()
+              .from(stagedChanges)
+              .where(
+                and(
+                  eq(stagedChanges.workspaceId, workspaceId),
+                  ...(filter?.adAccountId === undefined
+                    ? []
+                    : [eq(stagedChanges.adAccountId, filter.adAccountId)]),
+                  ...(filter?.status === undefined
+                    ? []
+                    : [eq(stagedChanges.status, filter.status)]),
+                ),
+              )
+              .orderBy(desc(stagedChanges.createdAt)),
+          ).pipe(Effect.map((rows) => rows.map(toRow))),
+        update: (workspaceId, changeId, patch) =>
+          Effect.gen(function* () {
+            const set: Record<string, unknown> = {};
+            if (patch.summary !== undefined) set["summary"] = patch.summary;
+            if (patch.payload !== undefined) set["payload"] = { ...patch.payload };
+            if (patch.estimatedSpend !== undefined) set["estimatedSpend"] = patch.estimatedSpend;
+            if (patch.status !== undefined) set["status"] = patch.status;
+            if (patch.resultObjectId !== undefined) set["resultObjectId"] = patch.resultObjectId;
+            if (patch.failureCode !== undefined) set["failureCode"] = patch.failureCode;
+            if (patch.updatedAt !== undefined) set["updatedAt"] = toDate(patch.updatedAt);
+            if (patch.confirmedAt !== undefined)
+              set["confirmedAt"] = patch.confirmedAt === null ? null : toDate(patch.confirmedAt);
+            const updated = yield* run(
+              db
+                .update(stagedChanges)
+                .set(set)
+                .where(
+                  and(eq(stagedChanges.id, changeId), eq(stagedChanges.workspaceId, workspaceId)),
+                )
+                .returning(),
+            );
+            return updated[0] === undefined ? null : toRow(updated[0]);
+          }),
+        remove: (workspaceId, changeId) =>
+          run(
+            db
+              .delete(stagedChanges)
+              .where(
+                and(eq(stagedChanges.id, changeId), eq(stagedChanges.workspaceId, workspaceId)),
+              )
+              .returning({ id: stagedChanges.id }),
+          ).pipe(Effect.map((rows) => rows.length > 0)),
+      });
+    }),
+  );
+
 /** Every ads store on Postgres. */
 export const DrizzleAdsStores = <E, R>(url: Url<E, R>) =>
   Layer.mergeAll(
@@ -551,4 +678,5 @@ export const DrizzleAdsStores = <E, R>(url: Url<E, R>) =>
     DrizzleInsights(url),
     DrizzleListingPace(url),
     DrizzleAlertDismissals(url),
+    DrizzleStagedChanges(url),
   );
