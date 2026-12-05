@@ -1603,24 +1603,320 @@ export type AdAccountNotFoundEncoded = {
     adAccountId?: string;
 };
 
-export type AdSavedAudiencePage = {
-    items: Array<AdSavedAudience>;
-    nextCursor: string | null;
+/**
+ * Outcome of forwarding server-side conversion events, including deduplication counts and Event Match Quality feedback.
+ */
+export type SendConversionEventsResult = {
+    adAccountId: string;
+    tagId: string;
+    forwardedCount: number;
+    deduplicatedCount: number;
+    hashedServerSide: true;
+    testMode: boolean;
+    eventMatchQualityScore: number | 'Infinity' | '-Infinity' | 'NaN';
+    eventMatchQualityHints: Array<string>;
 };
 
 /**
- * A reusable saved targeting audience on a connected ad account.
+ * Forward deduplicated server-side conversion events to the connected ad network (Meta CAPI, Google, LinkedIn, TikTok, etc.).
  */
-export type AdSavedAudience = {
+export type SendConversionEvents = {
+    adAccountId: string;
+    tagId: string;
+    testEventCode?: string;
+    events: Array<ConversionEventInput>;
+};
+
+/**
+ * One deduplicated server-side conversion event.
+ */
+export type ConversionEventInput = {
+    eventId: string;
+    eventName: string;
+    eventTime: string;
+    actionSource?: 'website' | 'app' | 'email' | 'phoneCall' | 'chat' | 'physicalStore' | 'other';
+    eventSourceUrl?: string;
+    value?: number | 'Infinity' | '-Infinity' | 'NaN';
+    currency?: string;
+    orderId?: string;
+    userData: ConversionUserData;
+    customData?: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * Customer matching parameters for server-side Conversions API. PII fields are normalized and SHA-256 hashed server-side before leaving Peal and never stored.
+ */
+export type ConversionUserData = {
+    email?: string;
+    phone?: string;
+    firstName?: string;
+    lastName?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    postalCode?: string;
+    externalId?: string;
+    clientIpAddress?: string;
+    clientUserAgent?: string;
+    clickId?: string;
+    browserId?: string;
+};
+
+/**
+ * Distinct conversion event types recently observed on a tracking tag.
+ */
+export type TrackingTagEvents = {
+    tagId: string;
+    adAccountId: string;
+    events: Array<{
+        eventName: string;
+        count: number;
+        lastSeenAt: string | null;
+    }>;
+};
+
+/**
+ * Aggregated stats for a tracking tag.
+ */
+export type TrackingTagStats = {
+    tagId: string;
+    adAccountId: string;
+    stats: Array<TrackingTagStat>;
+};
+
+/**
+ * Aggregated event count for a tracking tag.
+ */
+export type TrackingTagStat = {
+    event: string;
+    count: number;
+    period: string | null;
+};
+
+/**
+ * Diagnostic checks for a tracking tag.
+ */
+export type TrackingTagDiagnostics = {
+    tagId: string;
+    adAccountId: string;
+    checks: Array<TrackingTagDiagnostic>;
+};
+
+/**
+ * One diagnostic health check on a tracking tag / pixel.
+ */
+export type TrackingTagDiagnostic = {
+    key: string;
+    title: string;
+    result: string;
+    description: string | null;
+};
+
+/**
+ * A pixel, conversion tag, or UET tag belonging to a connected ad account.
+ */
+export type AdTrackingTag = {
     id: string;
     adAccountId: string;
     name: string;
-    description: string | null;
-    approximateCountLowerBound: number | null;
-    approximateCountUpperBound: number | null;
-    targeting: AdTargetingSpec | null;
+    platform: string;
+    status: string | null;
+    snippet: string | null;
+    automaticMatchingEnabled: boolean | null;
+    lastFiredAt: string | null;
     createdAt: string | null;
-    updatedAt: string | null;
+};
+
+/**
+ * Update a tracking tag's name or automatic matching settings.
+ */
+export type UpdateTrackingTag = {
+    adAccountId: string;
+    name?: string;
+    automaticMatchingEnabled?: boolean;
+};
+
+/**
+ * Create a pixel or conversion tracking tag on the connected ad account.
+ */
+export type CreateTrackingTag = {
+    adAccountId: string;
+    name: string;
+};
+
+/**
+ * Tracking tags associated with an ad or social account.
+ */
+export type AdTrackingTagList = {
+    items: Array<AdTrackingTag>;
+};
+
+/**
+ * Tracking tag ids attached to an ad for conversion attribution.
+ */
+export type AdAssignedTrackingTags = {
+    adId: string;
+    adAccountId: string;
+    tagIds: Array<string>;
+};
+
+/**
+ * Attach or replace tracking tags assigned to an ad.
+ */
+export type UpdateAdTrackingTags = {
+    adAccountId: string;
+    tagIds: Array<string>;
+};
+
+export type ManagedAdsLimitReachedEncoded = {
+    _tag: 'ManagedAdsLimitReached';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: string;
+    resetsAt?: string;
+};
+
+export type BoostExistsEncoded = {
+    _tag: 'BoostExists';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    boostId?: string;
+};
+
+export type CeilingExceededEncoded = {
+    _tag: 'CeilingExceeded';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    ceiling?: {
+        amount: number;
+        currency: string;
+    };
+    month?: string;
+    committed?: number;
+    requested?: number;
+};
+
+export type HeldElsewhereEncoded = {
+    _tag: 'HeldElsewhere';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type SpendingOffEncoded = {
+    _tag: 'SpendingOff';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type AccountUnusableEncoded = {
+    _tag: 'AccountUnusable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
+};
+
+export type SpendingUnavailableEncoded = {
+    _tag: 'SpendingUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    network?: string;
+};
+
+export type InvalidBoostEncoded = {
+    _tag: 'InvalidBoost';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    violations?: Array<string>;
+};
+
+export type CurrencyMismatchEncoded = {
+    _tag: 'CurrencyMismatch';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    expected?: string;
+    given?: string;
+};
+
+/**
+ * Created hierarchy ids, ceiling commitment, and status (or dry-run validation).
+ */
+export type StandaloneAdResult = {
+    dryRun: boolean;
+    status: 'paused' | 'active' | 'unconfirmed' | 'failed';
+    commitmentId: string;
+    adAccountId: string;
+    campaignId: string | null;
+    adSetId: string | null;
+    adId: string | null;
+    creativeId: string | null;
+    committed: number;
+    currency: string;
+    months: Array<string>;
+    startsAt: string;
+    endsAt: string;
+};
+
+/**
+ * Create a Click-to-Call ad atomically under the account's spending ceiling (created PAUSED by default).
+ */
+export type CreateCallAd = {
+    adAccountId: string;
+    name: string;
+    phoneNumber: string;
+    countryCode?: string;
+    pageId?: string;
+    budget: AdBudgetInput;
+    currency: string;
+    startsAt?: string | null;
+    endsAt: string;
+    targeting: AdTargetingSpec;
+    creative: AdCreativeSpec;
+    bidStrategy?: AdBidStrategy;
+    bidAmount?: number;
+    specialAdCategory?: string;
+    beneficiary?: string | null;
+    payer?: string | null;
+    commitmentId?: string;
+    activate?: boolean;
+    validateOnly?: boolean;
+};
+
+/**
+ * Bidding strategy for an ad set or campaign.
+ */
+export type AdBidStrategy = 'lowestCost' | 'costCap' | 'bidCap' | 'targetRoas' | 'manualCpc';
+
+/**
+ * Reference an existing `creativeId` or supply inline copy, media, CTA, and destination.
+ */
+export type AdCreativeSpec = {
+    creativeId?: string;
+    name?: string;
+    headline?: string;
+    primaryText?: string;
+    description?: string;
+    callToAction?: string;
+    destinationUrl?: string;
+    imageHash?: string;
+    imageUrl?: string;
+    videoId?: string;
+    pageId?: string;
+    instagramAccountId?: string;
+    postId?: string;
+    leadFormId?: string;
+    phoneNumber?: string;
+    messagingChannel?: 'whatsapp' | 'messenger' | 'instagram_direct';
 };
 
 /**
@@ -1645,6 +1941,164 @@ export type AdTargetingSpec = {
     industries?: Array<string>;
     companySizes?: Array<string>;
     seniorities?: Array<string>;
+};
+
+/**
+ * Daily or lifetime budget in integer minor units of the account's currency.
+ */
+export type AdBudgetInput = {
+    type: 'daily';
+    amount: number;
+} | {
+    type: 'lifetime';
+    amount: number;
+};
+
+/**
+ * Create a Click-to-WhatsApp, Click-to-Messenger, or Click-to-Instagram-Direct messaging ad atomically under the account's spending ceiling (created PAUSED by default).
+ */
+export type CreateMessagingAd = {
+    adAccountId: string;
+    name: string;
+    channel: AdMessagingChannel;
+    pageId?: string;
+    whatsappPhoneNumber?: string;
+    welcomeMessage?: string;
+    budget: AdBudgetInput;
+    currency: string;
+    startsAt?: string | null;
+    endsAt: string;
+    targeting: AdTargetingSpec;
+    creative: AdCreativeSpec;
+    bidStrategy?: AdBidStrategy;
+    bidAmount?: number;
+    specialAdCategory?: string;
+    beneficiary?: string | null;
+    payer?: string | null;
+    commitmentId?: string;
+    activate?: boolean;
+    validateOnly?: boolean;
+};
+
+/**
+ * Messaging destination channel (`whatsapp`, `messenger`, or `instagramDirect`).
+ */
+export type AdMessagingChannel = 'whatsapp' | 'messenger' | 'instagramDirect';
+
+/**
+ * A lead fetched from an ad network with workspace CRM status metadata (lead answers are never persisted in Peal event history).
+ */
+export type AdLead = {
+    id: string;
+    adAccountId: string;
+    formId: string;
+    adId: string | null;
+    campaignId: string | null;
+    isTest: boolean;
+    status: AdLeadStatus;
+    notes: string | null;
+    fields: Array<AdLeadField>;
+    createdAt: string | null;
+};
+
+/**
+ * One submitted question answer on a lead.
+ */
+export type AdLeadField = {
+    name: string;
+    values: Array<string>;
+};
+
+/**
+ * Workspace CRM workflow status for a lead.
+ */
+export type AdLeadStatus = 'new' | 'contacted' | 'qualified' | 'converted' | 'disqualified' | 'archived';
+
+/**
+ * Update workspace CRM status or notes for a lead.
+ */
+export type UpdateAdLead = {
+    adAccountId: string;
+    formId?: string;
+    status?: AdLeadStatus;
+    notes?: string | null;
+};
+
+export type AdLeadPage = {
+    items: Array<AdLead>;
+    nextCursor: string | null;
+};
+
+/**
+ * Create a synthetic test lead on a lead generation form.
+ */
+export type CreateTestLead = {
+    adAccountId: string;
+    fields?: Array<AdLeadField>;
+};
+
+/**
+ * A native lead generation form (Meta or LinkedIn).
+ */
+export type AdLeadForm = {
+    id: string;
+    adAccountId: string;
+    pageId: string | null;
+    name: string;
+    status: string | null;
+    locale: string | null;
+    privacyPolicyUrl: string | null;
+    leadsCount: number | null;
+    questions: Array<AdLeadFormQuestion>;
+    createdAt: string | null;
+};
+
+/**
+ * One field or question on a lead generation form.
+ */
+export type AdLeadFormQuestion = {
+    key: string;
+    type: 'EMAIL' | 'FULL_NAME' | 'FIRST_NAME' | 'LAST_NAME' | 'PHONE' | 'CITY' | 'COUNTRY' | 'COMPANY_NAME' | 'JOB_TITLE' | 'CUSTOM';
+    label?: string;
+    options?: Array<string>;
+};
+
+/**
+ * Create a native lead generation form on a page or organization.
+ */
+export type CreateAdLeadForm = {
+    adAccountId: string;
+    pageId: string;
+    name: string;
+    locale?: string;
+    privacyPolicyUrl: string;
+    followUpActionUrl?: string;
+    questions: Array<AdLeadFormQuestion>;
+};
+
+export type AdLeadFormPage = {
+    items: Array<AdLeadForm>;
+    nextCursor: string | null;
+};
+
+export type AdSavedAudiencePage = {
+    items: Array<AdSavedAudience>;
+    nextCursor: string | null;
+};
+
+/**
+ * A reusable saved targeting audience on a connected ad account.
+ */
+export type AdSavedAudience = {
+    id: string;
+    adAccountId: string;
+    name: string;
+    description: string | null;
+    approximateCountLowerBound: number | null;
+    approximateCountUpperBound: number | null;
+    targeting: AdTargetingSpec | null;
+    createdAt: string | null;
+    updatedAt: string | null;
 };
 
 /**
@@ -1955,84 +2409,6 @@ export type StagedChangeStatus = 'pending' | 'confirmed' | 'unconfirmed' | 'fail
  */
 export type StagedChangeKind = 'createStandaloneAd' | 'createCampaign' | 'updateCampaign' | 'setCampaignStatus' | 'createAdSet' | 'updateAdSet' | 'setAdSetStatus' | 'updateAd' | 'setAdStatus';
 
-export type ManagedAdsLimitReachedEncoded = {
-    _tag: 'ManagedAdsLimitReached';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    reason?: string;
-    resetsAt?: string;
-};
-
-export type BoostExistsEncoded = {
-    _tag: 'BoostExists';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    boostId?: string;
-};
-
-export type CeilingExceededEncoded = {
-    _tag: 'CeilingExceeded';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    ceiling?: {
-        amount: number;
-        currency: string;
-    };
-    month?: string;
-    committed?: number;
-    requested?: number;
-};
-
-export type HeldElsewhereEncoded = {
-    _tag: 'HeldElsewhere';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
-
-export type SpendingOffEncoded = {
-    _tag: 'SpendingOff';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
-
-export type AccountUnusableEncoded = {
-    _tag: 'AccountUnusable';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    status?: string;
-};
-
-export type SpendingUnavailableEncoded = {
-    _tag: 'SpendingUnavailable';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    network?: string;
-};
-
-export type InvalidBoostEncoded = {
-    _tag: 'InvalidBoost';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    violations?: Array<string>;
-};
-
-export type CurrencyMismatchEncoded = {
-    _tag: 'CurrencyMismatch';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    expected?: string;
-    given?: string;
-};
-
 /**
  * Edit a pending staged change's summary, payload, or spend estimate before confirmation.
  */
@@ -2151,28 +2527,6 @@ export type GenerateAdPreview = {
     adAccountId: string;
     format: AdPreviewFormat;
     creative: AdCreativeSpec;
-};
-
-/**
- * Reference an existing `creativeId` or supply inline copy, media, CTA, and destination.
- */
-export type AdCreativeSpec = {
-    creativeId?: string;
-    name?: string;
-    headline?: string;
-    primaryText?: string;
-    description?: string;
-    callToAction?: string;
-    destinationUrl?: string;
-    imageHash?: string;
-    imageUrl?: string;
-    videoId?: string;
-    pageId?: string;
-    instagramAccountId?: string;
-    postId?: string;
-    leadFormId?: string;
-    phoneNumber?: string;
-    messagingChannel?: 'whatsapp' | 'messenger' | 'instagram_direct';
 };
 
 /**
@@ -2419,17 +2773,6 @@ export type UpdateAdSet = {
 };
 
 /**
- * Daily or lifetime budget in integer minor units of the account's currency.
- */
-export type AdBudgetInput = {
-    type: 'daily';
-    amount: number;
-} | {
-    type: 'lifetime';
-    amount: number;
-};
-
-/**
  * Create an ad set under an existing campaign (defaults to `paused`; reserves spend against Ceiling).
  */
 export type CreateAdSet = {
@@ -2449,11 +2792,6 @@ export type CreateAdSet = {
     beneficiary?: string | null;
     payer?: string | null;
 };
-
-/**
- * Bidding strategy for an ad set or campaign.
- */
-export type AdBidStrategy = 'lowestCost' | 'costCap' | 'bidCap' | 'targetRoas' | 'manualCpc';
 
 export type AdSetPage = {
     items: Array<AdSet>;
@@ -2598,25 +2936,6 @@ export type CreateCampaign = {
  * Campaign objective (`awareness`, `traffic`, `engagement`, `leads`, `appPromotion`, `sales`, `videoViews`, `messages`, or `calls`).
  */
 export type AdObjective = 'awareness' | 'traffic' | 'engagement' | 'leads' | 'appPromotion' | 'sales' | 'videoViews' | 'messages' | 'calls';
-
-/**
- * Created hierarchy ids, ceiling commitment, and status (or dry-run validation).
- */
-export type StandaloneAdResult = {
-    dryRun: boolean;
-    status: 'paused' | 'active' | 'unconfirmed' | 'failed';
-    commitmentId: string;
-    adAccountId: string;
-    campaignId: string | null;
-    adSetId: string | null;
-    adId: string | null;
-    creativeId: string | null;
-    committed: number;
-    currency: string;
-    months: Array<string>;
-    startsAt: string;
-    endsAt: string;
-};
 
 /**
  * Atomically creates a standalone campaign, ad set, and ad under the ad account's monthly spending ceiling.
@@ -20749,6 +21068,1474 @@ export type AdsTargetingListSavedAudiencesResponses = {
 };
 
 export type AdsTargetingListSavedAudiencesResponse = AdsTargetingListSavedAudiencesResponses[keyof AdsTargetingListSavedAudiencesResponses];
+
+export type AdsLeadsListLeadFormsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        pageId?: string;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/lead-forms';
+};
+
+export type AdsLeadsListLeadFormsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsListLeadFormsError = AdsLeadsListLeadFormsErrors[keyof AdsLeadsListLeadFormsErrors];
+
+export type AdsLeadsListLeadFormsResponses = {
+    /**
+     * AdLeadFormPage
+     */
+    200: AdLeadFormPage;
+};
+
+export type AdsLeadsListLeadFormsResponse = AdsLeadsListLeadFormsResponses[keyof AdsLeadsListLeadFormsResponses];
+
+export type AdsLeadsCreateLeadFormData = {
+    body: CreateAdLeadForm;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/lead-forms';
+};
+
+export type AdsLeadsCreateLeadFormErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsCreateLeadFormError = AdsLeadsCreateLeadFormErrors[keyof AdsLeadsCreateLeadFormErrors];
+
+export type AdsLeadsCreateLeadFormResponses = {
+    /**
+     * A native lead generation form (Meta or LinkedIn).
+     */
+    200: AdLeadForm;
+};
+
+export type AdsLeadsCreateLeadFormResponse = AdsLeadsCreateLeadFormResponses[keyof AdsLeadsCreateLeadFormResponses];
+
+export type AdsLeadsDeleteLeadFormData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The lead generation form id.
+         */
+        formId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/ads/lead-forms/{formId}';
+};
+
+export type AdsLeadsDeleteLeadFormErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsDeleteLeadFormError = AdsLeadsDeleteLeadFormErrors[keyof AdsLeadsDeleteLeadFormErrors];
+
+export type AdsLeadsDeleteLeadFormResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type AdsLeadsDeleteLeadFormResponse = AdsLeadsDeleteLeadFormResponses[keyof AdsLeadsDeleteLeadFormResponses];
+
+export type AdsLeadsGetLeadFormData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The lead generation form id.
+         */
+        formId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/ads/lead-forms/{formId}';
+};
+
+export type AdsLeadsGetLeadFormErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsGetLeadFormError = AdsLeadsGetLeadFormErrors[keyof AdsLeadsGetLeadFormErrors];
+
+export type AdsLeadsGetLeadFormResponses = {
+    /**
+     * A native lead generation form (Meta or LinkedIn).
+     */
+    200: AdLeadForm;
+};
+
+export type AdsLeadsGetLeadFormResponse = AdsLeadsGetLeadFormResponses[keyof AdsLeadsGetLeadFormResponses];
+
+export type AdsLeadsListFormLeadsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The lead generation form id.
+         */
+        formId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/lead-forms/{formId}/leads';
+};
+
+export type AdsLeadsListFormLeadsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsListFormLeadsError = AdsLeadsListFormLeadsErrors[keyof AdsLeadsListFormLeadsErrors];
+
+export type AdsLeadsListFormLeadsResponses = {
+    /**
+     * AdLeadPage
+     */
+    200: AdLeadPage;
+};
+
+export type AdsLeadsListFormLeadsResponse = AdsLeadsListFormLeadsResponses[keyof AdsLeadsListFormLeadsResponses];
+
+export type AdsLeadsCreateTestLeadData = {
+    body: CreateTestLead;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The lead generation form id.
+         */
+        formId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/lead-forms/{formId}/test-leads';
+};
+
+export type AdsLeadsCreateTestLeadErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsCreateTestLeadError = AdsLeadsCreateTestLeadErrors[keyof AdsLeadsCreateTestLeadErrors];
+
+export type AdsLeadsCreateTestLeadResponses = {
+    /**
+     * A lead fetched from an ad network with workspace CRM status metadata (lead answers are never persisted in Peal event history).
+     */
+    200: AdLead;
+};
+
+export type AdsLeadsCreateTestLeadResponse = AdsLeadsCreateTestLeadResponses[keyof AdsLeadsCreateTestLeadResponses];
+
+export type AdsLeadsDeleteTestLeadData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The lead generation form id.
+         */
+        formId: string;
+        /**
+         * The lead id.
+         */
+        leadId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/ads/lead-forms/{formId}/test-leads/{leadId}';
+};
+
+export type AdsLeadsDeleteTestLeadErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsDeleteTestLeadError = AdsLeadsDeleteTestLeadErrors[keyof AdsLeadsDeleteTestLeadErrors];
+
+export type AdsLeadsDeleteTestLeadResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type AdsLeadsDeleteTestLeadResponse = AdsLeadsDeleteTestLeadResponses[keyof AdsLeadsDeleteTestLeadResponses];
+
+export type AdsLeadsListLeadsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+        formId?: string;
+        adId?: string;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/ads/leads';
+};
+
+export type AdsLeadsListLeadsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsListLeadsError = AdsLeadsListLeadsErrors[keyof AdsLeadsListLeadsErrors];
+
+export type AdsLeadsListLeadsResponses = {
+    /**
+     * AdLeadPage
+     */
+    200: AdLeadPage;
+};
+
+export type AdsLeadsListLeadsResponse = AdsLeadsListLeadsResponses[keyof AdsLeadsListLeadsResponses];
+
+export type AdsLeadsDeleteLeadData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The lead id.
+         */
+        leadId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/ads/leads/{leadId}';
+};
+
+export type AdsLeadsDeleteLeadErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsDeleteLeadError = AdsLeadsDeleteLeadErrors[keyof AdsLeadsDeleteLeadErrors];
+
+export type AdsLeadsDeleteLeadResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type AdsLeadsDeleteLeadResponse = AdsLeadsDeleteLeadResponses[keyof AdsLeadsDeleteLeadResponses];
+
+export type AdsLeadsUpdateLeadData = {
+    body: UpdateAdLead;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The lead id.
+         */
+        leadId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/leads/{leadId}';
+};
+
+export type AdsLeadsUpdateLeadErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsUpdateLeadError = AdsLeadsUpdateLeadErrors[keyof AdsLeadsUpdateLeadErrors];
+
+export type AdsLeadsUpdateLeadResponses = {
+    /**
+     * A lead fetched from an ad network with workspace CRM status metadata (lead answers are never persisted in Peal event history).
+     */
+    200: AdLead;
+};
+
+export type AdsLeadsUpdateLeadResponse = AdsLeadsUpdateLeadResponses[keyof AdsLeadsUpdateLeadResponses];
+
+export type AdsLeadsCreateMessagingAdData = {
+    body: CreateMessagingAd;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/messaging';
+};
+
+export type AdsLeadsCreateMessagingAdErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's managed ads meter is paused for this month: `reason` says why and `resetsAt` says when the month resets. Nothing was reserved.
+     */
+    402: ManagedAdsLimitReachedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     */
+    409: AdReconnectNeededEncoded | IdempotencyKeyReusedEncoded | SpendingUnavailableEncoded | AccountUnusableEncoded | SpendingOffEncoded | HeldElsewhereEncoded | CeilingExceededEncoded | BoostExistsEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded | CurrencyMismatchEncoded | InvalidBoostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsCreateMessagingAdError = AdsLeadsCreateMessagingAdErrors[keyof AdsLeadsCreateMessagingAdErrors];
+
+export type AdsLeadsCreateMessagingAdResponses = {
+    /**
+     * Created hierarchy ids, ceiling commitment, and status (or dry-run validation).
+     */
+    200: StandaloneAdResult;
+};
+
+export type AdsLeadsCreateMessagingAdResponse = AdsLeadsCreateMessagingAdResponses[keyof AdsLeadsCreateMessagingAdResponses];
+
+export type AdsLeadsCreateCallAdData = {
+    body: CreateCallAd;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ads/call';
+};
+
+export type AdsLeadsCreateCallAdErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's managed ads meter is paused for this month: `reason` says why and `resetsAt` says when the month resets. Nothing was reserved.
+     */
+    402: ManagedAdsLimitReachedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     */
+    409: AdReconnectNeededEncoded | IdempotencyKeyReusedEncoded | SpendingUnavailableEncoded | AccountUnusableEncoded | SpendingOffEncoded | HeldElsewhereEncoded | CeilingExceededEncoded | BoostExistsEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded | CurrencyMismatchEncoded | InvalidBoostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsCreateCallAdError = AdsLeadsCreateCallAdErrors[keyof AdsLeadsCreateCallAdErrors];
+
+export type AdsLeadsCreateCallAdResponses = {
+    /**
+     * Created hierarchy ids, ceiling commitment, and status (or dry-run validation).
+     */
+    200: StandaloneAdResult;
+};
+
+export type AdsLeadsCreateCallAdResponse = AdsLeadsCreateCallAdResponses[keyof AdsLeadsCreateCallAdResponses];
+
+export type AdsLeadsGetAdTrackingTagsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The ad id at the ad network.
+         */
+        adId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/ads/{adId}/tracking-tags';
+};
+
+export type AdsLeadsGetAdTrackingTagsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsGetAdTrackingTagsError = AdsLeadsGetAdTrackingTagsErrors[keyof AdsLeadsGetAdTrackingTagsErrors];
+
+export type AdsLeadsGetAdTrackingTagsResponses = {
+    /**
+     * Tracking tag ids attached to an ad for conversion attribution.
+     */
+    200: AdAssignedTrackingTags;
+};
+
+export type AdsLeadsGetAdTrackingTagsResponse = AdsLeadsGetAdTrackingTagsResponses[keyof AdsLeadsGetAdTrackingTagsResponses];
+
+export type AdsLeadsUpdateAdTrackingTagsData = {
+    body: UpdateAdTrackingTags;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The ad id at the ad network.
+         */
+        adId: string;
+    };
+    query?: never;
+    url: '/api/v1/ads/{adId}/tracking-tags';
+};
+
+export type AdsLeadsUpdateAdTrackingTagsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type AdsLeadsUpdateAdTrackingTagsError = AdsLeadsUpdateAdTrackingTagsErrors[keyof AdsLeadsUpdateAdTrackingTagsErrors];
+
+export type AdsLeadsUpdateAdTrackingTagsResponses = {
+    /**
+     * Tracking tag ids attached to an ad for conversion attribution.
+     */
+    200: AdAssignedTrackingTags;
+};
+
+export type AdsLeadsUpdateAdTrackingTagsResponse = AdsLeadsUpdateAdTrackingTagsResponses[keyof AdsLeadsUpdateAdTrackingTagsResponses];
+
+export type TrackingTagsListTrackingTagsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The connected social account id associated with the ad account.
+         */
+        socialAccountId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags';
+};
+
+export type TrackingTagsListTrackingTagsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type TrackingTagsListTrackingTagsError = TrackingTagsListTrackingTagsErrors[keyof TrackingTagsListTrackingTagsErrors];
+
+export type TrackingTagsListTrackingTagsResponses = {
+    /**
+     * Tracking tags associated with an ad or social account.
+     */
+    200: AdTrackingTagList;
+};
+
+export type TrackingTagsListTrackingTagsResponse = TrackingTagsListTrackingTagsResponses[keyof TrackingTagsListTrackingTagsResponses];
+
+export type TrackingTagsCreateTrackingTagData = {
+    body: CreateTrackingTag;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The connected social account id associated with the ad account.
+         */
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags';
+};
+
+export type TrackingTagsCreateTrackingTagErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type TrackingTagsCreateTrackingTagError = TrackingTagsCreateTrackingTagErrors[keyof TrackingTagsCreateTrackingTagErrors];
+
+export type TrackingTagsCreateTrackingTagResponses = {
+    /**
+     * A pixel, conversion tag, or UET tag belonging to a connected ad account.
+     */
+    200: AdTrackingTag;
+};
+
+export type TrackingTagsCreateTrackingTagResponse = TrackingTagsCreateTrackingTagResponses[keyof TrackingTagsCreateTrackingTagResponses];
+
+export type TrackingTagsUpdateTrackingTagData = {
+    body: UpdateTrackingTag;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The connected social account id associated with the ad account.
+         */
+        socialAccountId: string;
+        /**
+         * The pixel / tracking tag id.
+         */
+        tagId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}';
+};
+
+export type TrackingTagsUpdateTrackingTagErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type TrackingTagsUpdateTrackingTagError = TrackingTagsUpdateTrackingTagErrors[keyof TrackingTagsUpdateTrackingTagErrors];
+
+export type TrackingTagsUpdateTrackingTagResponses = {
+    /**
+     * A pixel, conversion tag, or UET tag belonging to a connected ad account.
+     */
+    200: AdTrackingTag;
+};
+
+export type TrackingTagsUpdateTrackingTagResponse = TrackingTagsUpdateTrackingTagResponses[keyof TrackingTagsUpdateTrackingTagResponses];
+
+export type TrackingTagsGetTrackingTagDiagnosticsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The connected social account id associated with the ad account.
+         */
+        socialAccountId: string;
+        /**
+         * The pixel / tracking tag id.
+         */
+        tagId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/diagnostics';
+};
+
+export type TrackingTagsGetTrackingTagDiagnosticsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type TrackingTagsGetTrackingTagDiagnosticsError = TrackingTagsGetTrackingTagDiagnosticsErrors[keyof TrackingTagsGetTrackingTagDiagnosticsErrors];
+
+export type TrackingTagsGetTrackingTagDiagnosticsResponses = {
+    /**
+     * Diagnostic checks for a tracking tag.
+     */
+    200: TrackingTagDiagnostics;
+};
+
+export type TrackingTagsGetTrackingTagDiagnosticsResponse = TrackingTagsGetTrackingTagDiagnosticsResponses[keyof TrackingTagsGetTrackingTagDiagnosticsResponses];
+
+export type TrackingTagsGetTrackingTagStatsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The connected social account id associated with the ad account.
+         */
+        socialAccountId: string;
+        /**
+         * The pixel / tracking tag id.
+         */
+        tagId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/stats';
+};
+
+export type TrackingTagsGetTrackingTagStatsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type TrackingTagsGetTrackingTagStatsError = TrackingTagsGetTrackingTagStatsErrors[keyof TrackingTagsGetTrackingTagStatsErrors];
+
+export type TrackingTagsGetTrackingTagStatsResponses = {
+    /**
+     * Aggregated stats for a tracking tag.
+     */
+    200: TrackingTagStats;
+};
+
+export type TrackingTagsGetTrackingTagStatsResponse = TrackingTagsGetTrackingTagStatsResponses[keyof TrackingTagsGetTrackingTagStatsResponses];
+
+export type TrackingTagsGetTrackingTagEventsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The connected social account id associated with the ad account.
+         */
+        socialAccountId: string;
+        /**
+         * The pixel / tracking tag id.
+         */
+        tagId: string;
+    };
+    query: {
+        /**
+         * The connected ad account id (`<network>:<id>@<workspaceId>`).
+         */
+        adAccountId: string;
+    };
+    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/events';
+};
+
+export type TrackingTagsGetTrackingTagEventsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type TrackingTagsGetTrackingTagEventsError = TrackingTagsGetTrackingTagEventsErrors[keyof TrackingTagsGetTrackingTagEventsErrors];
+
+export type TrackingTagsGetTrackingTagEventsResponses = {
+    /**
+     * Distinct conversion event types recently observed on a tracking tag.
+     */
+    200: TrackingTagEvents;
+};
+
+export type TrackingTagsGetTrackingTagEventsResponse = TrackingTagsGetTrackingTagEventsResponses[keyof TrackingTagsGetTrackingTagEventsResponses];
+
+export type ConversionEventsSendConversionEventsData = {
+    body: SendConversionEvents;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/events';
+};
+
+export type ConversionEventsSendConversionEventsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
+     */
+    404: WorkspaceNotFoundEncoded | AdAccountNotFoundEncoded | AdObjectNotFoundEncoded;
+    /**
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     */
+    409: AdReconnectNeededEncoded;
+    /**
+     * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
+     */
+    422: AdNetworkRefusedEncoded | AdOperationUnsupportedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.
+     */
+    503: AdNetworkUnavailableEncoded;
+};
+
+export type ConversionEventsSendConversionEventsError = ConversionEventsSendConversionEventsErrors[keyof ConversionEventsSendConversionEventsErrors];
+
+export type ConversionEventsSendConversionEventsResponses = {
+    /**
+     * Outcome of forwarding server-side conversion events, including deduplication counts and Event Match Quality feedback.
+     */
+    200: SendConversionEventsResult;
+};
+
+export type ConversionEventsSendConversionEventsResponse = ConversionEventsSendConversionEventsResponses[keyof ConversionEventsSendConversionEventsResponses];
 
 export type CommentsListData = {
     body?: never;

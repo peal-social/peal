@@ -23,13 +23,14 @@ import type {
   AdTargetingOption,
   AdTargetingOptionType,
 } from "peal-contract/AdsSchemasC1";
+import type { AdLeadField, AdLeadFormQuestion } from "peal-contract/AdsSchemasC2";
 import type {
   NetworkRefused,
   NetworkUnavailable,
   OutcomeUnknown,
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
-import type { HashedAudienceUser } from "./AudienceHashing.ts";
+import type { HashedAudienceUser, HashedConversionEvent } from "./AudienceHashing.ts";
 import type { Reach } from "./NetworkAdapter.ts";
 
 export type ManagementReads = NetworkRefused | NetworkUnavailable | TokenRejected;
@@ -251,6 +252,52 @@ export interface ManagedSavedAudience {
   readonly targeting: AdTargetingSpec | null;
   readonly createdAt: DateTime.Utc | null;
   readonly updatedAt: DateTime.Utc | null;
+}
+
+export interface ManagedLeadForm {
+  readonly id: string;
+  readonly pageId: string | null;
+  readonly name: string;
+  readonly status: string | null;
+  readonly locale: string | null;
+  readonly privacyPolicyUrl: string | null;
+  readonly leadsCount: number | null;
+  readonly questions: ReadonlyArray<AdLeadFormQuestion>;
+  readonly createdAt: DateTime.Utc | null;
+}
+
+export interface ManagedLead {
+  readonly id: string;
+  readonly formId: string;
+  readonly adId: string | null;
+  readonly campaignId: string | null;
+  readonly isTest: boolean;
+  readonly fields: ReadonlyArray<AdLeadField>;
+  readonly createdAt: DateTime.Utc | null;
+}
+
+export interface ManagedTrackingTag {
+  readonly id: string;
+  readonly name: string;
+  readonly platform: string;
+  readonly status: string | null;
+  readonly snippet: string | null;
+  readonly automaticMatchingEnabled: boolean | null;
+  readonly lastFiredAt: DateTime.Utc | null;
+  readonly createdAt: DateTime.Utc | null;
+}
+
+export interface ManagedTrackingTagDiagnostic {
+  readonly key: string;
+  readonly title: string;
+  readonly result: string;
+  readonly description: string | null;
+}
+
+export interface ManagedTrackingTagStat {
+  readonly event: string;
+  readonly count: number;
+  readonly period: string | null;
 }
 
 /**
@@ -482,4 +529,65 @@ export interface NetworkManagementAdapter {
   readonly listSavedAudiences?: (
     reach: Reach & { readonly limit?: number; readonly cursor?: string },
   ) => Effect.Effect<ManagedPage<ManagedSavedAudience>, ManagementReads>;
+
+  // Phase C2: Lead Gen, Pixels / Tracking Tags & Server-Side Conversions API
+  readonly listLeadForms?: (
+    reach: Reach & { readonly pageId?: string; readonly limit?: number; readonly cursor?: string },
+  ) => Effect.Effect<ManagedPage<ManagedLeadForm>, ManagementReads>;
+  readonly getLeadForm?: (
+    reach: Reach & { readonly formId: string },
+  ) => Effect.Effect<ManagedLeadForm | null, ManagementReads>;
+  readonly createLeadForm?: (
+    reach: Reach & {
+      readonly pageId: string;
+      readonly name: string;
+      readonly locale?: string | undefined;
+      readonly privacyPolicyUrl: string;
+      readonly followUpActionUrl?: string | undefined;
+      readonly questions: ReadonlyArray<AdLeadFormQuestion>;
+    },
+  ) => Effect.Effect<ManagedLeadForm, ManagementWrites>;
+  readonly deleteLeadForm?: (
+    reach: Reach & { readonly formId: string },
+  ) => Effect.Effect<void, ManagementWrites>;
+  readonly listLeads?: (
+    reach: Reach & {
+      readonly formId?: string;
+      readonly adId?: string;
+      readonly limit?: number;
+      readonly cursor?: string;
+    },
+  ) => Effect.Effect<ManagedPage<ManagedLead>, ManagementReads>;
+  readonly createTestLead?: (
+    reach: Reach & { readonly formId: string; readonly fields?: ReadonlyArray<AdLeadField> },
+  ) => Effect.Effect<ManagedLead, ManagementWrites>;
+  readonly deleteLead?: (
+    reach: Reach & { readonly leadId: string },
+  ) => Effect.Effect<void, ManagementWrites>;
+  readonly listTrackingTags?: (
+    reach: Reach,
+  ) => Effect.Effect<ReadonlyArray<ManagedTrackingTag>, ManagementReads>;
+  readonly createTrackingTag?: (
+    reach: Reach & { readonly name: string },
+  ) => Effect.Effect<ManagedTrackingTag, ManagementWrites>;
+  readonly updateTrackingTag?: (
+    reach: Reach & {
+      readonly tagId: string;
+      readonly name?: string | undefined;
+      readonly automaticMatchingEnabled?: boolean | undefined;
+    },
+  ) => Effect.Effect<ManagedTrackingTag, ManagementWrites>;
+  readonly getTrackingTagDiagnostics?: (
+    reach: Reach & { readonly tagId: string },
+  ) => Effect.Effect<ReadonlyArray<ManagedTrackingTagDiagnostic>, ManagementReads>;
+  readonly getTrackingTagStats?: (
+    reach: Reach & { readonly tagId: string },
+  ) => Effect.Effect<ReadonlyArray<ManagedTrackingTagStat>, ManagementReads>;
+  readonly sendConversionEvents?: (
+    reach: Reach & {
+      readonly tagId: string;
+      readonly testEventCode?: string | undefined;
+      readonly events: ReadonlyArray<HashedConversionEvent>;
+    },
+  ) => Effect.Effect<{ readonly receivedCount: number }, ManagementWrites>;
 }

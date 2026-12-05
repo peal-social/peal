@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import { PublicApi } from "peal-contract/PublicApi";
 import { AdsCreativesGroupLive } from "./AdsCreativesGroupLive.ts";
 import { AdsGroupLive } from "./AdsGroupLive.ts";
+import { AdsLeadsGroupLive } from "./AdsLeadsGroupLive.ts";
 import { AdsTargetingGroupLive } from "./AdsTargetingGroupLive.ts";
 import { AnalyticsGroupLive } from "./AnalyticsGroupLive.ts";
 import { AnswersLive } from "./Answers.ts";
@@ -30,6 +31,7 @@ import { ApprovalsGroupLive, PendingApprovalsGroupLive, PostsGroupLive } from ".
 import { RecyclingGroupLive } from "./RecyclingGroupLive.ts";
 import { ShortLinksGroupLive } from "./ShortLinksGroupLive.ts";
 import { ConnectLinksGroupLive, SocialAccountsGroupLive } from "./SocialAccountsGroupLive.ts";
+import { ConversionEventsGroupLive, TrackingTagsGroupLive } from "./TrackingTagsGroupLive.ts";
 import { ValidateGroupLive } from "./ValidateGroupLive.ts";
 import { WebhooksGroupLive } from "./WebhooksGroupLive.ts";
 import { UsageGroupLive, WorkspaceGroupLive } from "./WorkspaceGroupsLive.ts";
@@ -59,6 +61,9 @@ export const PublicGroupsLive = Layer.mergeAll(
   AdsGroupLive,
   AdsCreativesGroupLive,
   AdsTargetingGroupLive,
+  AdsLeadsGroupLive,
+  TrackingTagsGroupLive,
+  ConversionEventsGroupLive,
   CommentsGroupLive,
   CommentAutomationsGroupLive,
   AdCommentsGroupLive,

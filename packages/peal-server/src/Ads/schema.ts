@@ -162,3 +162,47 @@ export const stagedChanges = adsSchema.table(
   },
   (table) => [index("staged_changes_workspace").on(table.workspaceId, table.createdAt.desc())],
 );
+
+/** Workspace-local CRM status and notes for ad leads (never stores lead PII). */
+export const leadMetadata = adsSchema.table(
+  "lead_metadata",
+  {
+    workspaceId: text("workspace_id").notNull(),
+    leadId: text("lead_id").notNull(),
+    adAccountId: text("ad_account_id").notNull(),
+    formId: text("form_id"),
+    status: text("status").notNull(),
+    notes: text("notes"),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.leadId] })],
+);
+
+/** Tracking tag ids assigned to an ad for conversion attribution. */
+export const adTrackingTags = adsSchema.table(
+  "ad_tracking_tags",
+  {
+    workspaceId: text("workspace_id").notNull(),
+    adAccountId: text("ad_account_id").notNull(),
+    adId: text("ad_id").notNull(),
+    tagIds: jsonb("tag_ids").$type<Array<string>>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.adAccountId, table.adId] })],
+);
+
+/** Deduplication keys for server-side Conversions API events (event IDs only, never PII). */
+export const conversionDedup = adsSchema.table(
+  "conversion_dedup",
+  {
+    workspaceId: text("workspace_id").notNull(),
+    adAccountId: text("ad_account_id").notNull(),
+    tagId: text("tag_id").notNull(),
+    eventId: text("event_id").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.adAccountId, table.tagId, table.eventId] }),
+    index("conversion_dedup_recorded").on(table.recordedAt),
+  ],
+);

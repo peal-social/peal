@@ -18,7 +18,7 @@ import {
 import type { RefusalKind } from "peal-domain-ads/Placement/Refusal";
 import type { Snapshot } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
-import type { HashedAudienceUser } from "./AudienceHashing.ts";
+import type { HashedAudienceUser, HashedConversionEvent } from "./AudienceHashing.ts";
 import type {
   ManagedAd,
   ManagedAdReview,
@@ -27,8 +27,13 @@ import type {
   ManagedCampaign,
   ManagedCreative,
   ManagedImage,
+  ManagedLead,
+  ManagedLeadForm,
   ManagedReport,
   ManagedSavedAudience,
+  ManagedTrackingTag,
+  ManagedTrackingTagDiagnostic,
+  ManagedTrackingTagStat,
   ManagedVideo,
   NetworkManagementAdapter,
 } from "./ManagementTypes.ts";
@@ -114,6 +119,10 @@ export class FakeNetwork extends Context.Service<
     readonly audienceUsers: (
       audienceId: string,
     ) => Effect.Effect<ReadonlyArray<HashedAudienceUser>>;
+    /** The SHA-256 hashed conversion events received by the adapter for a tag (never raw PII). */
+    readonly conversionEvents: (
+      tagId: string,
+    ) => Effect.Effect<ReadonlyArray<HashedConversionEvent>>;
     readonly adapter: (network: Network) => NetworkAdapter;
   }
 >()("Peal/Ads/FakeNetwork") {}
@@ -152,6 +161,10 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
     string,
     ManagedSavedAudience & { readonly account: string }
   >();
+  const managedLeadForms = new Map<string, ManagedLeadForm & { readonly account: string }>();
+  const managedLeads = new Map<string, ManagedLead & { readonly account: string }>();
+  const managedTrackingTags = new Map<string, ManagedTrackingTag & { readonly account: string }>();
+  const managedConversionEvents = new Map<string, Array<HashedConversionEvent>>();
   let listing: ReadonlyArray<ListedAccount> | undefined;
   let made = 0;
 
@@ -1407,6 +1420,233 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
+        listLeadForms: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              {
+                readonly items: ReadonlyArray<ManagedLeadForm>;
+                readonly nextCursor: string | null;
+              },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              const rows = [...managedLeadForms.values()]
+                .filter(
+                  (r) =>
+                    r.account === reach.networkAccountId &&
+                    (reach.pageId === undefined || r.pageId === reach.pageId),
+                )
+                .map(stripAccount);
+              return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
+            },
+          ),
+        getLeadForm: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedLeadForm | null, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const found = managedLeadForms.get(reach.formId);
+            return Effect.succeed(
+              found !== undefined && found.account === reach.networkAccountId
+                ? stripAccount(found)
+                : null,
+            );
+          }),
+        createLeadForm: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedLeadForm, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", null, null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            made += 1;
+            const row = {
+              account: reach.networkAccountId,
+              id: `fake-form-${made}`,
+              pageId: reach.pageId,
+              name: reach.name,
+              status: "ACTIVE",
+              locale: reach.locale ?? "en_US",
+              privacyPolicyUrl: reach.privacyPolicyUrl,
+              leadsCount: 0,
+              questions: [...reach.questions],
+              createdAt: DateTime.nowUnsafe(),
+            };
+            managedLeadForms.set(row.id, row);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(row));
+          }),
+        deleteLeadForm: (reach) =>
+          Effect.suspend((): Effect.Effect<void, Writes> => {
+            const { given, refused } = checkWrite(reach, "setRunning", null, false);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedLeadForms.get(reach.formId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            managedLeadForms.delete(reach.formId);
+            return given._tag === "lose" ? Effect.fail(OutcomeUnknown.make()) : Effect.void;
+          }),
+        listLeads: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              { readonly items: ReadonlyArray<ManagedLead>; readonly nextCursor: string | null },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              const rows = [...managedLeads.values()]
+                .filter(
+                  (r) =>
+                    r.account === reach.networkAccountId &&
+                    (reach.formId === undefined || r.formId === reach.formId) &&
+                    (reach.adId === undefined || r.adId === reach.adId),
+                )
+                .map(stripAccount);
+              return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
+            },
+          ),
+        createTestLead: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedLead, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", null, null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const form = managedLeadForms.get(reach.formId);
+            if (form === undefined || form.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            made += 1;
+            const lead = {
+              account: reach.networkAccountId,
+              id: `fake-lead-${made}`,
+              formId: reach.formId,
+              adId: null,
+              campaignId: null,
+              isTest: true,
+              fields: reach.fields ?? [
+                { name: "email", values: ["synthetic-test@example.invalid"] },
+              ],
+              createdAt: DateTime.nowUnsafe(),
+            };
+            managedLeads.set(lead.id, lead);
+            managedLeadForms.set(form.id, { ...form, leadsCount: (form.leadsCount ?? 0) + 1 });
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(lead));
+          }),
+        deleteLead: (reach) =>
+          Effect.suspend((): Effect.Effect<void, Writes> => {
+            const { given, refused } = checkWrite(reach, "setRunning", null, false);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedLeads.get(reach.leadId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            managedLeads.delete(reach.leadId);
+            return given._tag === "lose" ? Effect.fail(OutcomeUnknown.make()) : Effect.void;
+          }),
+        listTrackingTags: (reach) =>
+          Effect.suspend((): Effect.Effect<ReadonlyArray<ManagedTrackingTag>, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            return Effect.succeed(
+              [...managedTrackingTags.values()]
+                .filter((r) => r.account === reach.networkAccountId)
+                .map(stripAccount),
+            );
+          }),
+        createTrackingTag: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedTrackingTag, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", null, null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            made += 1;
+            const row = {
+              account: reach.networkAccountId,
+              id: `fake-pixel-${made}`,
+              name: reach.name,
+              platform: reach.networkAccountId.split(":")[0] ?? "meta",
+              status: "active",
+              snippet: `<script>/* synthetic pixel ${made} */</script>`,
+              automaticMatchingEnabled: true,
+              lastFiredAt: null,
+              createdAt: DateTime.nowUnsafe(),
+            };
+            managedTrackingTags.set(row.id, row);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(row));
+          }),
+        updateTrackingTag: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedTrackingTag, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", null, null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedTrackingTags.get(reach.tagId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const updated = {
+              ...existing,
+              ...(reach.name === undefined ? {} : { name: reach.name }),
+              ...(reach.automaticMatchingEnabled === undefined
+                ? {}
+                : { automaticMatchingEnabled: reach.automaticMatchingEnabled }),
+            };
+            managedTrackingTags.set(updated.id, updated);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(updated));
+          }),
+        getTrackingTagDiagnostics: (reach) =>
+          Effect.suspend((): Effect.Effect<ReadonlyArray<ManagedTrackingTagDiagnostic>, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const existing = managedTrackingTags.get(reach.tagId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            return Effect.succeed([
+              {
+                key: "event_deduplication",
+                title: "Event Deduplication",
+                result: "passed",
+                description: "Server-side event_id deduplication active.",
+              },
+            ]);
+          }),
+        getTrackingTagStats: (reach) =>
+          Effect.suspend((): Effect.Effect<ReadonlyArray<ManagedTrackingTagStat>, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const existing = managedTrackingTags.get(reach.tagId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const forwarded = managedConversionEvents.get(reach.tagId) ?? [];
+            const counts = new Map<string, number>();
+            for (const e of forwarded) counts.set(e.eventName, (counts.get(e.eventName) ?? 0) + 1);
+            return Effect.succeed(
+              [...counts.entries()].map(([event, count]) => ({ event, count, period: null })),
+            );
+          }),
+        sendConversionEvents: (reach) =>
+          Effect.suspend((): Effect.Effect<{ readonly receivedCount: number }, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", null, null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const list = managedConversionEvents.get(reach.tagId) ?? [];
+            list.push(...reach.events);
+            managedConversionEvents.set(reach.tagId, list);
+            const tag = managedTrackingTags.get(reach.tagId);
+            if (tag !== undefined) {
+              managedTrackingTags.set(reach.tagId, { ...tag, lastFiredAt: DateTime.nowUnsafe() });
+            }
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed({ receivedCount: reach.events.length });
+          }),
       };
     })(),
   });
@@ -1432,6 +1672,7 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
     tokens: Effect.sync(() => [...tokens]),
     audienceUsers: (audienceId) =>
       Effect.sync(() => [...(managedAudienceUsers.get(audienceId) ?? [])]),
+    conversionEvents: (tagId) => Effect.sync(() => [...(managedConversionEvents.get(tagId) ?? [])]),
     adapter,
   });
 });

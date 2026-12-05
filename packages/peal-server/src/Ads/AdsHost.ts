@@ -13,6 +13,8 @@ import type { TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { type AdsModes, OperatorLive, SettingsLive } from "./AdsSettings.ts";
 import { type AlertDismissals, MemoryAlertDismissals } from "./AlertDismissals.ts";
 import { ConnectionTokensLive } from "./ConnectionTokens.ts";
+import { type ConversionDedup, MemoryConversionDedup } from "./ConversionDedup.ts";
+import { type LeadMetadata, MemoryLeadMetadata } from "./LeadMetadata.ts";
 import { type ManagedAds, MeteringLive, NoManagedAds } from "./ManagedAds.ts";
 import type { NetworkAdapters } from "./NetworkAdapter.ts";
 import { NetworkLive, ReachingLive } from "./NetworkLive.ts";
@@ -28,7 +30,9 @@ export type AdsStores =
   | Insights
   | ListingPace
   | AlertDismissals
-  | StagedChanges;
+  | StagedChanges
+  | LeadMetadata
+  | ConversionDedup;
 
 /** Every ads store in memory, fresh each time it is built. */
 export const MemoryAdsStores = Layer.mergeAll(
@@ -38,6 +42,8 @@ export const MemoryAdsStores = Layer.mergeAll(
   MemoryListingPace,
   MemoryAlertDismissals,
   MemoryStagedChanges,
+  MemoryLeadMetadata,
+  MemoryConversionDedup,
 );
 
 /** The Apis the routes serve: members' only. `ads-internal` is served in process, never over the network. */

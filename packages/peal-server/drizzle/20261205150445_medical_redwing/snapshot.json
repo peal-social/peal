@@ -1,0 +1,458 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e1d590e8-2362-42f1-acf6-98b6daffcf50",
+  "prevIds": [
+    "397021a5-cfcc-4cac-ae2d-127887e248dd"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "ads",
+        "ad_tracking_tags"
+      ],
+      "writes": [
+        "s|tbl|ads.ad_tracking_tags",
+        "n|tbl|ads.ad_tracking_tags",
+        "e|tbl|ads.ad_tracking_tags",
+        "n|rel|ads.ad_tracking_tags",
+        "n|type|ads.ad_tracking_tags",
+        "n|rel|ads.ad_tracking_tags_pkey"
+      ],
+      "reads": [
+        "n|sch|ads"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "ads",
+        "conversion_dedup"
+      ],
+      "writes": [
+        "s|tbl|ads.conversion_dedup",
+        "n|tbl|ads.conversion_dedup",
+        "e|tbl|ads.conversion_dedup",
+        "n|rel|ads.conversion_dedup",
+        "n|type|ads.conversion_dedup",
+        "n|rel|ads.conversion_dedup_pkey"
+      ],
+      "reads": [
+        "n|sch|ads"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "ads",
+        "lead_metadata"
+      ],
+      "writes": [
+        "s|tbl|ads.lead_metadata",
+        "n|tbl|ads.lead_metadata",
+        "e|tbl|ads.lead_metadata",
+        "n|rel|ads.lead_metadata",
+        "n|type|ads.lead_metadata",
+        "n|rel|ads.lead_metadata_pkey"
+      ],
+      "reads": [
+        "n|sch|ads"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "conversion_dedup",
+        "conversion_dedup_recorded"
+      ],
+      "writes": [
+        "s|idx|ads.conversion_dedup_recorded",
+        "n|idx|ads.conversion_dedup_recorded",
+        "e|idx|ads.conversion_dedup_recorded",
+        "n|rel|ads.conversion_dedup_recorded"
+      ],
+      "reads": [
+        "n|tbl|ads.conversion_dedup",
+        "n|sch|ads",
+        "n|col|ads.conversion_dedup.recorded_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "name": "ad_tracking_tags",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "name": "conversion_dedup",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "name": "lead_metadata",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "ad_tracking_tags",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "ad_tracking_tags",
+        "name": "ad_account_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "ad_tracking_tags",
+        "name": "ad_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "ad_tracking_tags",
+        "name": "tag_ids",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "ad_tracking_tags",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "conversion_dedup",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "conversion_dedup",
+        "name": "ad_account_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "conversion_dedup",
+        "name": "tag_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "conversion_dedup",
+        "name": "event_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "conversion_dedup",
+        "name": "recorded_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "lead_metadata",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "lead_metadata",
+        "name": "lead_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "lead_metadata",
+        "name": "ad_account_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "lead_metadata",
+        "name": "form_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "lead_metadata",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "lead_metadata",
+        "name": "notes",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "lead_metadata",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "conversion_dedup",
+        "name": "conversion_dedup_recorded",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "recorded_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "ad_tracking_tags",
+        "name": "ad_tracking_tags_pkey",
+        "columns": [
+          "workspace_id",
+          "ad_account_id",
+          "ad_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "conversion_dedup",
+        "name": "conversion_dedup_pkey",
+        "columns": [
+          "workspace_id",
+          "ad_account_id",
+          "tag_id",
+          "event_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "lead_metadata",
+        "name": "lead_metadata_pkey",
+        "columns": [
+          "workspace_id",
+          "lead_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

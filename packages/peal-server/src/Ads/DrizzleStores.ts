@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import type { AdLeadStatus } from "peal-contract/AdsSchemasC2";
 import { AccountIndex, AccountRow } from "peal-domain-ads/AdAccount/AccountIndex";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { BoostIndex, BoostRow, cursorOf } from "peal-domain-ads/Boost/BoostIndex";
@@ -18,15 +19,21 @@ import {
   operationsPerDay,
   operationsPerWorkspaceDay,
 } from "peal-domain-ads/Reads/ListingPace";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
 import { AlertDismissals } from "./AlertDismissals.ts";
+import { ConversionDedup } from "./ConversionDedup.ts";
+import { LeadMetadata, type LeadMetadataRow } from "./LeadMetadata.ts";
 import {
   accounts,
+  adTrackingTags,
   alertDismissals,
   boosts,
   campaigns,
+  conversionDedup,
   facts,
   insightDays,
+  leadMetadata,
   listings,
   stagedChanges,
   sweeps,
@@ -670,6 +677,150 @@ export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
     }),
   );
 
+export const DrizzleLeadMetadata = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    LeadMetadata,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      const toRow = (row: typeof leadMetadata.$inferSelect): LeadMetadataRow => ({
+        workspaceId: row.workspaceId as WorkspaceId,
+        leadId: row.leadId,
+        adAccountId: row.adAccountId,
+        formId: row.formId,
+        status: row.status as AdLeadStatus,
+        notes: row.notes,
+        updatedAt: DateTime.makeUnsafe(row.updatedAt),
+      });
+      return LeadMetadata.of({
+        get: (workspaceId, leadId) =>
+          run(
+            db
+              .select()
+              .from(leadMetadata)
+              .where(
+                and(eq(leadMetadata.workspaceId, workspaceId), eq(leadMetadata.leadId, leadId)),
+              ),
+          ).pipe(Effect.map((rows) => (rows[0] === undefined ? null : toRow(rows[0])))),
+        getMany: (workspaceId, leadIds) =>
+          Effect.gen(function* () {
+            if (leadIds.length === 0) return new Map<string, LeadMetadataRow>();
+            const rows = yield* run(
+              db
+                .select()
+                .from(leadMetadata)
+                .where(
+                  and(
+                    eq(leadMetadata.workspaceId, workspaceId),
+                    inArray(leadMetadata.leadId, [...leadIds]),
+                  ),
+                ),
+            );
+            return new Map(rows.map((r) => [r.leadId, toRow(r)]));
+          }),
+        upsert: (row) =>
+          run(
+            db
+              .insert(leadMetadata)
+              .values({
+                workspaceId: row.workspaceId,
+                leadId: row.leadId,
+                adAccountId: row.adAccountId,
+                formId: row.formId,
+                status: row.status,
+                notes: row.notes,
+                updatedAt: toDate(row.updatedAt),
+              })
+              .onConflictDoUpdate({
+                target: [leadMetadata.workspaceId, leadMetadata.leadId],
+                set: {
+                  formId: row.formId,
+                  status: row.status,
+                  notes: row.notes,
+                  updatedAt: toDate(row.updatedAt),
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        remove: (workspaceId, leadId) =>
+          run(
+            db
+              .delete(leadMetadata)
+              .where(
+                and(eq(leadMetadata.workspaceId, workspaceId), eq(leadMetadata.leadId, leadId)),
+              ),
+          ).pipe(Effect.asVoid),
+      });
+    }),
+  );
+
+export const DrizzleConversionDedup = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    ConversionDedup,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return ConversionDedup.of({
+        claimNewEvents: ({ workspaceId, adAccountId, tagId, eventIds, recordedAt }) =>
+          Effect.gen(function* () {
+            const unique = [...new Set(eventIds)];
+            if (unique.length === 0) return new Set<string>();
+            const inserted = yield* run(
+              db
+                .insert(conversionDedup)
+                .values(
+                  unique.map((eventId) => ({
+                    workspaceId,
+                    adAccountId,
+                    tagId,
+                    eventId,
+                    recordedAt: toDate(recordedAt),
+                  })),
+                )
+                .onConflictDoNothing()
+                .returning({ eventId: conversionDedup.eventId }),
+            );
+            return new Set(inserted.map((r) => r.eventId));
+          }),
+        getAdTrackingTags: (workspaceId, adAccountId, adId) =>
+          run(
+            db
+              .select({ tagIds: adTrackingTags.tagIds })
+              .from(adTrackingTags)
+              .where(
+                and(
+                  eq(adTrackingTags.workspaceId, workspaceId),
+                  eq(adTrackingTags.adAccountId, adAccountId),
+                  eq(adTrackingTags.adId, adId),
+                ),
+              ),
+          ).pipe(Effect.map((rows) => rows[0]?.tagIds ?? [])),
+        setAdTrackingTags: ({ workspaceId, adAccountId, adId, tagIds, updatedAt }) =>
+          run(
+            db
+              .insert(adTrackingTags)
+              .values({
+                workspaceId,
+                adAccountId,
+                adId,
+                tagIds: [...tagIds],
+                updatedAt: toDate(updatedAt),
+              })
+              .onConflictDoUpdate({
+                target: [
+                  adTrackingTags.workspaceId,
+                  adTrackingTags.adAccountId,
+                  adTrackingTags.adId,
+                ],
+                set: {
+                  tagIds: [...tagIds],
+                  updatedAt: toDate(updatedAt),
+                },
+              }),
+          ).pipe(Effect.asVoid),
+      });
+    }),
+  );
+
 /** Every ads store on Postgres. */
 export const DrizzleAdsStores = <E, R>(url: Url<E, R>) =>
   Layer.mergeAll(
@@ -679,4 +830,6 @@ export const DrizzleAdsStores = <E, R>(url: Url<E, R>) =>
     DrizzleListingPace(url),
     DrizzleAlertDismissals(url),
     DrizzleStagedChanges(url),
+    DrizzleLeadMetadata(url),
+    DrizzleConversionDedup(url),
   );
