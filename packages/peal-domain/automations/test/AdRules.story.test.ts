@@ -13,6 +13,7 @@ import { AdRuleId } from "../src/AdRule/AdRule.id.ts";
 import type { AdRuleSpec } from "../src/AdRule/AdRuleSpec.ts";
 import { AdRuleStore, MemoryAdRuleStore } from "../src/AdRule/AdRuleStore.ts";
 import { backtestAdRule, runDueAdRules, undoAdRuleActivity } from "../src/AdRuleEngine.ts";
+import { MemoryApprovalStore } from "../src/Approval/ApprovalStore.ts";
 import { AutomationIndex, MemoryAutomationIndex } from "../src/Automation/AutomationIndex.ts";
 import { Automations, AutomationsHandlers } from "../src/Automations.model.ts";
 import { InternalApi } from "../src/InternalApi.api.ts";
@@ -28,6 +29,7 @@ import { Metering } from "../src/Ports/Metering.ts";
 import { Triggers } from "../src/Ports/Triggers.ts";
 import { MemoryRunStore } from "../src/Run/RunStore.ts";
 import { MemorySequenceStore } from "../src/Sequence/SequenceStore.ts";
+import { MemoryTemplateStore } from "../src/Template/TemplateStore.ts";
 import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 
 const ws = WorkspaceId.make("ws-adrules-1");
@@ -59,6 +61,8 @@ const makeLayer = (opts: {
     MemorySequenceStore,
     MemoryWorkflowStore,
     MemoryAdRuleStore,
+    MemoryApprovalStore,
+    MemoryTemplateStore,
     MemoryRunStore,
     MemoryContacts,
   );

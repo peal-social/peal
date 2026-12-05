@@ -12,6 +12,8 @@ export class InternalApi extends Domain.Api(
       "EnrollContactInternal",
       "AdvanceEnrollment",
       "StopEnrollment",
+      "RequestApproval",
+      "ExpireApproval",
       "SetAllowancePause",
       "EraseWorkspace",
     ],

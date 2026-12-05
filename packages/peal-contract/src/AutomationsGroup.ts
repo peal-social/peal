@@ -6,8 +6,13 @@ import * as Schema from "effect/Schema";
 import { AdObjectLevelSchema, AdRuleSpecInputSchema } from "./AdRulesGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import {
+  AutomationApprovalAlreadyDecided,
+  AutomationApprovalExpired,
+  AutomationApprovalNotFound,
   AutomationNotFound,
   AutomationRunNotFound,
+  AutomationTemplateNotFound,
+  BuiltInTemplateImmutable,
   commandHeaders,
   IdempotencyKeyReused,
   InvalidAdRuleSpec,
@@ -166,11 +171,21 @@ export const AutomationEnrollSequenceStepSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "AutomationEnrollSequenceStep" });
 
+export const AutomationApprovalRequestStepSchema = Schema.Struct({
+  type: Schema.Literal("approval.request"),
+  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  summary: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
+  expiresIn: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/^\d+[mhd]$/u), Schema.isMaxLength(16)),
+  ),
+}).annotate({ identifier: "AutomationApprovalRequestStep" });
+
 export const AutomationStepSchema = Schema.Union([
   AutomationNotifyStepSchema,
   AutomationWebhookStepSchema,
   AutomationBoostPostStepSchema,
   AutomationEnrollSequenceStepSchema,
+  AutomationApprovalRequestStepSchema,
 ]).annotate({ identifier: "AutomationStep" });
 
 export const AutomationSpecInputSchema = Schema.Struct({
@@ -426,7 +441,228 @@ export const BacktestReportSchema = Schema.Struct({
   events: Schema.Array(BacktestMatchEventSchema),
 }).annotate({ identifier: "BacktestReport" });
 
+export const AutomationApprovalStatusSchema = Schema.Literals([
+  "pending",
+  "approved",
+  "rejected",
+  "expired",
+]).annotate({ identifier: "AutomationApprovalStatus" });
+
+export const AutomationApprovalSummarySchema = Schema.Struct({
+  id: Schema.String,
+  automationId: Schema.String,
+  runId: Schema.String,
+  stepIndex: Schema.Int,
+  actionType: Schema.String,
+  title: Schema.String,
+  summary: Schema.NullOr(Schema.String),
+  status: AutomationApprovalStatusSchema,
+  decidedBy: Schema.NullOr(Schema.String),
+  decisionReason: Schema.NullOr(Schema.String),
+  expiresAt: Schema.DateTimeUtc,
+  decidedAt: Schema.NullOr(Schema.DateTimeUtc),
+  createdAt: Schema.DateTimeUtc,
+}).annotate({ identifier: "AutomationApprovalSummary" });
+
+export const AutomationApprovalPageSchema = Schema.Struct({
+  items: Schema.Array(AutomationApprovalSummarySchema),
+  nextCursor: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "AutomationApprovalPage" });
+
+export const ApproveAutomationBodySchema = Schema.Struct({
+  note: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
+}).annotate({ identifier: "ApproveAutomationBody" });
+
+export const RejectAutomationBodySchema = Schema.Struct({
+  reason: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
+}).annotate({ identifier: "RejectAutomationBody" });
+
+export const TemplateCategorySchema = Schema.Literals([
+  "alerts",
+  "growth",
+  "messaging",
+  "ads",
+  "compliance",
+]).annotate({ identifier: "AutomationTemplateCategory" });
+
+export const AutomationTemplateSummarySchema = Schema.Struct({
+  id: Schema.String,
+  builtIn: Schema.Boolean,
+  name: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  category: TemplateCategorySchema,
+  kind: AutomationKindSchema,
+  spec: Schema.Record(Schema.String, Schema.Unknown),
+  tags: Schema.Array(Schema.String),
+  createdAt: Schema.DateTimeUtc,
+  updatedAt: Schema.DateTimeUtc,
+}).annotate({ identifier: "AutomationTemplateSummary" });
+
+export const AutomationTemplatePageSchema = Schema.Struct({
+  items: Schema.Array(AutomationTemplateSummarySchema),
+  nextCursor: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "AutomationTemplatePage" });
+
+export const CreateAutomationTemplateBodySchema = Schema.Struct({
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
+  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
+  category: TemplateCategorySchema,
+  kind: AutomationKindSchema,
+  spec: Schema.Record(Schema.String, Schema.Unknown),
+  tags: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))).check(
+      Schema.isMaxLength(12),
+    ),
+  ),
+}).annotate({ identifier: "CreateAutomationTemplateBody" });
+
+export const UpdateAutomationTemplateBodySchema = Schema.Struct({
+  name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))),
+  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
+  category: Schema.optionalKey(TemplateCategorySchema),
+  spec: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  tags: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))).check(
+      Schema.isMaxLength(12),
+    ),
+  ),
+}).annotate({ identifier: "UpdateAutomationTemplateBody" });
+
+export const TemplateInstallTargetSchema = Schema.Struct({
+  name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))),
+  activate: Schema.optionalKey(Schema.Boolean),
+  overrides: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+}).annotate({ identifier: "TemplateInstallTarget" });
+
+export const InstallAutomationTemplateBodySchema = Schema.Struct({
+  targets: Schema.Array(TemplateInstallTargetSchema).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(25),
+  ),
+}).annotate({ identifier: "InstallAutomationTemplateBody" });
+
+export const TemplateInstallTargetResultSchema = Schema.Struct({
+  index: Schema.Int,
+  ok: Schema.Boolean,
+  id: Schema.NullOr(Schema.String),
+  kind: AutomationKindSchema,
+  errorCode: Schema.NullOr(Schema.String),
+  violations: Schema.Array(Schema.String),
+}).annotate({ identifier: "TemplateInstallTargetResult" });
+
+const templateInstallResultFields = {
+  templateId: Schema.String,
+  kind: AutomationKindSchema,
+  succeededCount: Schema.Int,
+  failedCount: Schema.Int,
+  results: Schema.Array(TemplateInstallTargetResultSchema),
+};
+
+export const TemplateInstallCreatedSchema = Schema.Struct({
+  outcome: Schema.Literal("created"),
+  ...templateInstallResultFields,
+}).annotate({ identifier: "TemplateInstallCreated" });
+
+export const TemplateInstallPartialSchema = Schema.Struct({
+  outcome: Schema.Literal("partial"),
+  ...templateInstallResultFields,
+}).annotate({ identifier: "TemplateInstallPartial" });
+
 export class AutomationsGroup extends HttpApiGroup.make("automations")
+  .add(
+    HttpApiEndpoint.get("listTemplates", "/templates", {
+      headers: workspaceHeaders,
+      query: {
+        kind: Schema.optionalKey(AutomationKindSchema),
+        category: Schema.optionalKey(TemplateCategorySchema),
+        includeBuiltIn: Schema.optionalKey(Schema.Boolean),
+        ...pageQuery(maxAutomationsPageSize),
+      },
+      success: AutomationTemplatePageSchema,
+      error: workspaceErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List automation templates",
+        description:
+          "Lists reusable automation templates (both workspace-owned and built-in Peal templates). Filterable by `kind` and `category`. Needs automations:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("createTemplate", "/templates", {
+      headers: commandHeaders,
+      payload: CreateAutomationTemplateBodySchema,
+      success: AutomationTemplateSummarySchema.pipe(HttpApiSchema.status(201)),
+      error: [...workspaceErrors, IdempotencyKeyReused],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Create a reusable automation template",
+        description:
+          "Saves a parameterized workspace automation template supporting `{{key}}` overrides on install. Needs automations:manage.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getTemplate", "/templates/:templateId", {
+      headers: workspaceHeaders,
+      params: { templateId: Schema.String },
+      success: AutomationTemplateSummarySchema,
+      error: [...workspaceErrors, AutomationTemplateNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get an automation template",
+        description:
+          "Returns a single built-in or workspace-owned automation template. Needs automations:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("updateTemplate", "/templates/:templateId", {
+      headers: commandHeaders,
+      params: { templateId: Schema.String },
+      payload: UpdateAutomationTemplateBodySchema,
+      success: AutomationTemplateSummarySchema,
+      error: [...workspaceErrors, AutomationTemplateNotFound, BuiltInTemplateImmutable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Update a workspace automation template",
+        description:
+          "Updates a custom workspace automation template. Returns `409 BuiltInTemplateImmutable` for built-in Peal templates. Needs automations:manage.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("removeTemplate", "/templates/:templateId", {
+      headers: commandHeaders,
+      params: { templateId: Schema.String },
+      success: HttpApiSchema.NoContent,
+      error: [...workspaceErrors, AutomationTemplateNotFound, BuiltInTemplateImmutable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Delete a workspace automation template",
+        description:
+          "Deletes a custom workspace automation template. Returns `409 BuiltInTemplateImmutable` for built-in templates. Needs automations:manage.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("installTemplate", "/templates/:templateId/install", {
+      headers: commandHeaders,
+      params: { templateId: Schema.String },
+      payload: InstallAutomationTemplateBodySchema,
+      success: [
+        TemplateInstallCreatedSchema.pipe(HttpApiSchema.status(201)),
+        TemplateInstallPartialSchema.pipe(HttpApiSchema.status(207)),
+      ],
+      error: [...workspaceErrors, AutomationTemplateNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Install a template across one or more targets",
+        description:
+          "Instantiates a built-in or workspace template across 1–25 targets with per-target `overrides`. Returns `201 Created` when all targets succeed or `207 Multi-Status` when one or more targets fail validation. Needs automations:manage.",
+      }),
+    ),
+  )
   .add(
     HttpApiEndpoint.get("controls", "/controls", {
       headers: workspaceHeaders,
@@ -728,6 +964,78 @@ export class AutomationsGroup extends HttpApiGroup.make("automations")
         summary: "Backtest an existing ad rule",
         description:
           "Replays a saved automated ad rule over 30–90 days of historical insights without mutating any ad account. Needs automations:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("listApprovals", "/:automationId/approvals", {
+      headers: workspaceHeaders,
+      params: { automationId: Schema.String },
+      query: {
+        status: Schema.optionalKey(AutomationApprovalStatusSchema),
+        ...pageQuery(maxAutomationsPageSize),
+      },
+      success: AutomationApprovalPageSchema,
+      error: [...workspaceErrors, AutomationNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List automation approval requests",
+        description:
+          "Lists human-in-the-loop approval requests created by `approval.request` steps on this automation, newest first. Needs automations:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getApproval", "/:automationId/approvals/:approvalId", {
+      headers: workspaceHeaders,
+      params: { automationId: Schema.String, approvalId: Schema.String },
+      success: AutomationApprovalSummarySchema,
+      error: [...workspaceErrors, AutomationNotFound, AutomationApprovalNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get an automation approval request",
+        description: "Returns a single human-in-the-loop approval request. Needs automations:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("approveRequest", "/:automationId/approvals/:approvalId/approve", {
+      headers: commandHeaders,
+      params: { automationId: Schema.String, approvalId: Schema.String },
+      payload: ApproveAutomationBodySchema,
+      success: AutomationApprovalSummarySchema,
+      error: [
+        ...workspaceErrors,
+        AutomationNotFound,
+        AutomationApprovalNotFound,
+        AutomationApprovalAlreadyDecided,
+        AutomationApprovalExpired,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Approve a pending automation request",
+        description:
+          "Approves a pending `approval.request` step and immediately resumes execution of the run's remaining steps. Needs automations:approve.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("rejectRequest", "/:automationId/approvals/:approvalId/reject", {
+      headers: commandHeaders,
+      params: { automationId: Schema.String, approvalId: Schema.String },
+      payload: RejectAutomationBodySchema,
+      success: AutomationApprovalSummarySchema,
+      error: [
+        ...workspaceErrors,
+        AutomationNotFound,
+        AutomationApprovalNotFound,
+        AutomationApprovalAlreadyDecided,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Reject a pending automation request",
+        description:
+          "Rejects a pending `approval.request` step and marks the paused run as skipped (`approval_rejected`). Needs automations:approve.",
       }),
     ),
   )

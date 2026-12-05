@@ -157,12 +157,25 @@ export const EnrollSequenceStep = Schema.Struct({
 });
 export type EnrollSequenceStep = typeof EnrollSequenceStep.Type;
 
+/** Pause an automation run and wait for human approval before running subsequent steps. */
+export const ApprovalRequestStep = Schema.Struct({
+  type: Schema.Literal("approval.request"),
+  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  summary: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
+  /** Expiration duration such as `1h`, `24h`, `7d` (defaults to `24h`). */
+  expiresIn: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/^\d+[mhd]$/u), Schema.isMaxLength(16)),
+  ),
+});
+export type ApprovalRequestStep = typeof ApprovalRequestStep.Type;
+
 /** Action steps an automation executes in sequence. */
 export const AutomationStep = Schema.Union([
   NotifyStep,
   WebhookCallStep,
   BoostPostStep,
   EnrollSequenceStep,
+  ApprovalRequestStep,
 ]);
 export type AutomationStep = typeof AutomationStep.Type;
 

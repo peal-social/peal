@@ -1752,3 +1752,54 @@ export class AdRuleActivityNotUndoable extends Schema.TaggedError<AdRuleActivity
       "This ad rule activity entry cannot be undone (already undone, alert-only, or blocked).",
   },
 ) {}
+
+export class AutomationApprovalNotFound extends Schema.TaggedError<AutomationApprovalNotFound>()(
+  "AutomationApprovalNotFound",
+  { ...errorEnvelope, approvalId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No automation approval request with this id exists." },
+) {}
+
+export class AutomationApprovalAlreadyDecided extends Schema.TaggedError<AutomationApprovalAlreadyDecided>()(
+  "AutomationApprovalAlreadyDecided",
+  {
+    ...errorEnvelope,
+    approvalId: Schema.optionalKey(Schema.String),
+    status: Schema.optionalKey(Schema.Literals(["approved", "rejected", "expired"])),
+  },
+  {
+    httpApiStatus: 409,
+    description: "This automation approval request was already approved, rejected, or expired.",
+  },
+) {}
+
+export class AutomationApprovalExpired extends Schema.TaggedError<AutomationApprovalExpired>()(
+  "AutomationApprovalExpired",
+  {
+    ...errorEnvelope,
+    approvalId: Schema.optionalKey(Schema.String),
+    expiresAt: Schema.optionalKey(Schema.DateTimeUtc),
+  },
+  {
+    httpApiStatus: 409,
+    description: "This automation approval request has expired and can no longer be approved.",
+  },
+) {}
+
+export class AutomationTemplateNotFound extends Schema.TaggedError<AutomationTemplateNotFound>()(
+  "AutomationTemplateNotFound",
+  { ...errorEnvelope, templateId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 404,
+    description: "No automation template with this id exists in this workspace.",
+  },
+) {}
+
+export class BuiltInTemplateImmutable extends Schema.TaggedError<BuiltInTemplateImmutable>()(
+  "BuiltInTemplateImmutable",
+  { ...errorEnvelope, templateId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description:
+      "Built-in Peal automation templates are read-only and cannot be modified or deleted.",
+  },
+) {}

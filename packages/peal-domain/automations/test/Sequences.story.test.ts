@@ -10,6 +10,7 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryAdRuleStore } from "../src/AdRule/AdRuleStore.ts";
+import { MemoryApprovalStore } from "../src/Approval/ApprovalStore.ts";
 import { AutomationId } from "../src/Automation/Automation.id.ts";
 import { AutomationIndex, MemoryAutomationIndex } from "../src/Automation/AutomationIndex.ts";
 import { Automations, AutomationsHandlers } from "../src/Automations.model.ts";
@@ -18,6 +19,7 @@ import { InternalApi } from "../src/InternalApi.api.ts";
 import { MemberApi } from "../src/MemberApi.api.ts";
 import { Actions, type AutomatedMessageRequest } from "../src/Ports/Actions.ts";
 import { AdsActions } from "../src/Ports/AdsActions.ts";
+import { NoopApprovalsPort } from "../src/Ports/Approvals.ts";
 import { Contacts, MemoryContacts } from "../src/Ports/Contacts.ts";
 import { Metering } from "../src/Ports/Metering.ts";
 import { Triggers } from "../src/Ports/Triggers.ts";
@@ -27,6 +29,7 @@ import { enrollmentIdOf, SequenceId } from "../src/Sequence/Sequence.id.ts";
 import type { SequenceSpec } from "../src/Sequence/SequenceSpec.ts";
 import { MemorySequenceStore, SequenceStore } from "../src/Sequence/SequenceStore.ts";
 import { computeNextDueAt, runDueSequenceSteps } from "../src/SequenceEngine.ts";
+import { MemoryTemplateStore } from "../src/Template/TemplateStore.ts";
 import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 
 const ws = WorkspaceId.make("ws-seq-1");
@@ -47,7 +50,10 @@ const makeTestLayer = (opts: {
     MemorySequenceStore,
     MemoryWorkflowStore,
     MemoryAdRuleStore,
+    MemoryApprovalStore,
+    MemoryTemplateStore,
     MemoryRunStore,
+    NoopApprovalsPort,
     opts.lastInboundAt === undefined
       ? MemoryContacts
       : Layer.succeed(
