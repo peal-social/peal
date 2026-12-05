@@ -72,6 +72,7 @@ export interface ReadReview {
   readonly platformReviewId: string;
   readonly reviewer: string | null;
   readonly stars: number | null;
+  readonly recommendationType?: "positive" | "negative" | null;
   readonly text: string;
   readonly photos: number;
   readonly updatedAt: DateTime.Utc;

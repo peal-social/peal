@@ -2152,7 +2152,7 @@ SUBCOMMANDS
   messages            Lists one conversation's messages, latest first: who sent each, its text, when, and how many files it carried. Needs messages:read.
   unread-count        Counts unread direct conversations across the workspace, optionally filtered by social account or platform. Needs messages:read.
   automations         Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and actions, whether it is paused and today's replies. Needs inbox:read.
-  reviews             Lists the reviews of the workspace's business locations from the last 29 days, latest first: who wrote each, the stars, the text, the location's reply, Peal's replies, and whether it waits. Filters by location, or reads one review. Needs inbox:read.
+  reviews             Lists the reviews of the workspace's business locations and Facebook Pages from the last 29 days, latest first: who wrote each, the stars or recommendation polarity, the text, the location reply, Peal's replies, and whether it waits. Filters by social account, platform, rating range, reply state, status, or reads one review. Needs inbox:read.
   abilities           Says what the inbox can do for one social account now: answer its comments, hide or delete them, answer an author in private, its direct messages and automations, each available, needing a reconnect, or unsupported. Needs inbox:read.
 
 $ peal inbox reply-to-comment --help
@@ -3090,7 +3090,7 @@ GLOBAL FLAGS
 
 $ peal inbox reviews --help
 DESCRIPTION
-  Lists the reviews of the workspace's business locations from the last 29 days, latest first: who wrote each, the stars, the text, the location's reply, Peal's replies, and whether it waits. Filters by location, or reads one review. Needs inbox:read.
+  Lists the reviews of the workspace's business locations and Facebook Pages from the last 29 days, latest first: who wrote each, the stars or recommendation polarity, the text, the location reply, Peal's replies, and whether it waits. Filters by social account, platform, rating range, reply state, status, or reads one review. Needs inbox:read.
 
 USAGE
   peal inbox reviews [flags]
@@ -3099,6 +3099,11 @@ FLAGS
   --json json                   The flags as one JSON object. Flags given as well override its fields.
   --social-account-id string    
   --review-id string            
+  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat, whatsapp)
+  --min-rating number           
+  --max-rating number           
+  --has-reply                   
+  --status choice               (choices: active, archived)
   --at-least json               A JSON value.
   --after string                
   --take number                 

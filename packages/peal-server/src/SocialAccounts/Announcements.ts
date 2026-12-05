@@ -1,10 +1,12 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { Announcements, type Fact } from "peal-domain-social-accounts/Announcements";
 import { trackConnected, untrackDisconnected } from "../Analytics/Reactions.ts";
+import { ReviewLocations } from "../Inbox/ReviewLocations.ts";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
 
@@ -53,6 +55,7 @@ export const AnnouncementsLive = Layer.effect(
   Announcements,
   Effect.gen(function* () {
     const inbox = yield* InboxInternalApi.Client;
+    const reviewLocations = yield* Effect.serviceOption(ReviewLocations);
     const context = yield* Effect.context<
       | Publishing
       | Issuing
@@ -93,8 +96,21 @@ export const AnnouncementsLive = Layer.effect(
                 },
               });
             case "Connected":
+              if (
+                Option.isSome(reviewLocations) &&
+                (fact.platform === "googleBusiness" || fact.platform === "facebook")
+              ) {
+                yield* reviewLocations.value.follow(
+                  fact.socialAccountId,
+                  fact.workspaceId,
+                  fact.occurredAt,
+                );
+              }
               return yield* trackConnected(fact);
             case "Disconnected":
+              if (Option.isSome(reviewLocations)) {
+                yield* reviewLocations.value.forget(fact.socialAccountId);
+              }
               yield* untrackDisconnected(fact.socialAccountId, fact.cause);
               return yield* inbox
                 .ForgetSocialAccount(

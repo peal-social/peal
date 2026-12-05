@@ -10,6 +10,7 @@ import {
   deletePostLikes,
   getPage,
   listCommentComments,
+  listPageRatings,
   listPostComments,
   updateComment,
 } from "@distilled.cloud/meta-business/meta-business";
@@ -22,6 +23,9 @@ import {
   InboxRefused,
   type InboxAdapter,
   type ReadComment,
+  type ReadReview,
+  type ReviewCalls,
+  type ReviewsRead,
   type Sending,
   type CommentCalls,
 } from "../../Inbox/InboxPlatforms.ts";
@@ -79,10 +83,49 @@ const Comments = Schema.Struct({
   paging: Paging,
 });
 const Made = Schema.Struct({ id: Schema.String });
+const Ratings = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      created_time: Schema.String,
+      has_rating: Schema.optional(Schema.Boolean),
+      has_review: Schema.optional(Schema.Boolean),
+      rating: Schema.optional(Schema.Number),
+      recommendation_type: Schema.optional(Schema.String),
+      review_text: Schema.optional(Schema.String),
+      reviewer: Schema.optional(
+        Schema.Struct({
+          id: Schema.optional(IdText),
+          name: Schema.optional(Schema.String),
+        }),
+      ),
+      open_graph_story: Schema.optional(
+        Schema.Struct({
+          id: Schema.optional(Schema.String),
+          comments: Schema.optional(
+            Schema.Struct({
+              data: Schema.Array(
+                Schema.Struct({
+                  id: Schema.String,
+                  from: Schema.optional(Schema.Struct({ id: IdText })),
+                  message: Schema.optional(Schema.String),
+                }),
+              ),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+  paging: Paging,
+});
+
+const fbSyntheticReviewPrefix = "fb-rec:";
 
 /** Twenty pages of 25 comments a read at most: past them the read is not complete. */
 const commentsPerPage = 25;
 const maxPages = 20;
+const ratingsPerPage = 50;
+const maxRatingPages = 10;
 
 export const facebookInbox = (settings: {
   readonly app: MetaApp;
@@ -281,6 +324,168 @@ export const facebookInbox = (settings: {
         Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
       );
 
+    const readReviews: ReviewCalls["read"] = ({ secret }) =>
+      Effect.gen(function* () {
+        if (secret.scopes !== undefined && !secret.scopes.includes(facebookCommentScopes[0]))
+          return { _tag: "PutOff", until: null } satisfies ReviewsRead;
+        const pageId = pageOf(secret);
+        if (pageId === "") return { _tag: "PutOff", until: null } satisfies ReviewsRead;
+        const reviews: Array<ReadReview> = [];
+        const usage = inboxUsage();
+        let after: string | null = null;
+        for (let page = 0; page < maxRatingPages; page += 1) {
+          if (usage.past())
+            return reviews.length === 0
+              ? yield* usage.putOff
+              : ({ _tag: "Read", complete: false, reviews } satisfies ReviewsRead);
+          const listed = yield* on(
+            secret,
+            listPageRatings({
+              page_id: pageId,
+              fields: [
+                "created_time",
+                "has_rating",
+                "has_review",
+                "rating",
+                "recommendation_type",
+                "review_text",
+                "reviewer{id,name}",
+                "open_graph_story{id,comments.limit(10){id,from{id},message}}",
+              ],
+              limit: ratingsPerPage,
+              ...(after === null ? {} : { after }),
+            }),
+            usage.observe,
+          ).pipe(Effect.flatMap(decoded(Ratings)));
+          for (const item of listed.data) {
+            const created = instantOf(item.created_time);
+            if (created === null) continue;
+            const storyId = item.open_graph_story?.id;
+            const platformReviewId =
+              storyId !== undefined && storyId !== ""
+                ? storyId
+                : `${fbSyntheticReviewPrefix}${item.reviewer?.id === undefined ? "anon" : String(item.reviewer.id)}:${item.created_time}`;
+            const rawRating = item.rating;
+            const stars =
+              typeof rawRating === "number" &&
+              Number.isInteger(rawRating) &&
+              rawRating >= 1 &&
+              rawRating <= 5
+                ? rawRating
+                : null;
+            const recommendationType =
+              item.recommendation_type === "positive"
+                ? ("positive" as const)
+                : item.recommendation_type === "negative"
+                  ? ("negative" as const)
+                  : null;
+            const pageReply = (item.open_graph_story?.comments?.data ?? []).find(
+              (c) =>
+                c.from !== undefined && String(c.from.id) === pageId && c.message !== undefined,
+            );
+            reviews.push({
+              platformReviewId,
+              reviewer: item.reviewer?.name ?? null,
+              stars,
+              recommendationType,
+              text: item.review_text ?? "",
+              photos: 0,
+              updatedAt: DateTime.makeUnsafe(created.getTime()),
+              locationReply: pageReply?.message ?? null,
+            });
+          }
+          after = nextCursor(listed.paging);
+          if (after === null)
+            return { _tag: "Read", complete: true, reviews } satisfies ReviewsRead;
+        }
+        return { _tag: "Read", complete: false, reviews } satisfies ReviewsRead;
+      }).pipe(
+        Effect.catch((failed) => {
+          if (failed._tag === "Answered") {
+            const refusal = refusalOf(failed);
+            if (refusal._tag === "token" && refusal.permission)
+              return Effect.succeed<ReviewsRead>({ _tag: "PutOff", until: null });
+          }
+          return readFailed(failed);
+        }),
+      );
+
+    const replyToReview: ReviewCalls["reply"] = ({ secret, platformReviewId, text }) =>
+      platformReviewId.startsWith(fbSyntheticReviewPrefix)
+        ? Effect.fail(InboxRefused.make({ reason: "refused" }))
+        : on(secret, createPostComments({ post_id: platformReviewId, message: text })).pipe(
+            Effect.flatMap(decoded(Made)),
+            Effect.matchEffect({
+              onFailure: (failed) =>
+                sendFailed(failed, (code, subcode) =>
+                  code === 100 && subcode === 33 ? "reviewGone" : replyCodes(code, subcode),
+                ),
+              onSuccess: ({ id }) =>
+                Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
+            }),
+          );
+
+    const findReviewReply: ReviewCalls["findReply"] = ({ secret, platformReviewId, text }) =>
+      platformReviewId.startsWith(fbSyntheticReviewPrefix)
+        ? Effect.succeed("NotShown" as const)
+        : on(
+            secret,
+            listPostComments({
+              post_id: platformReviewId,
+              fields: ["id", "from{id}", "message", "created_time"],
+              limit: 100,
+            }),
+          ).pipe(
+            Effect.flatMap(decoded(Comments)),
+            Effect.map(({ data }) =>
+              data.some(
+                (each) =>
+                  each.from !== undefined &&
+                  String(each.from.id) === pageOf(secret) &&
+                  (each.message ?? "").trim() === text.trim(),
+              )
+                ? ("Shown" as const)
+                : ("NotShown" as const),
+            ),
+            Effect.catch((failed) =>
+              Effect.succeed(
+                failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
+                  ? ("NotShown" as const)
+                  : ("Unknown" as const),
+              ),
+            ),
+          );
+
+    const deleteReviewReply: NonNullable<ReviewCalls["deleteReply"]> = ({
+      secret,
+      platformReviewId,
+    }) =>
+      Effect.gen(function* () {
+        if (platformReviewId.startsWith(fbSyntheticReviewPrefix)) {
+          return yield* InboxRefused.make({ reason: "refused" });
+        }
+        const listed = yield* on(
+          secret,
+          listPostComments({
+            post_id: platformReviewId,
+            fields: ["id", "from{id}", "message", "created_time"],
+            limit: 100,
+          }),
+        ).pipe(
+          Effect.flatMap(decoded(Comments)),
+          Effect.catch((failed) =>
+            failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
+              ? Effect.succeed({ data: [], paging: undefined })
+              : Effect.fail(refusedAs(failed)),
+          ),
+        );
+        const own = listed.data.find(
+          (each) => each.from !== undefined && String(each.from.id) === pageOf(secret),
+        );
+        if (own === undefined) return;
+        yield* moderated("delete", on(secret, deleteComment({ comment_id: own.id })));
+      });
+
     const messages = metaMessages(
       http,
       as,
@@ -293,6 +498,12 @@ export const facebookInbox = (settings: {
 
     const adapter = {
       comments: { read: readComments, reply, findReply, comment, findComment },
+      reviews: {
+        read: readReviews,
+        reply: replyToReview,
+        findReply: findReviewReply,
+        deleteReply: deleteReviewReply,
+      },
       // Hides, shows or deletes someone's comment under the Page's post (`POST /{comment}` `is_hidden`, `DELETE /{comment}`).
       moderate: ({ secret, platformCommentId, action }) =>
         action !== "hide" && action !== "unhide" && action !== "delete"

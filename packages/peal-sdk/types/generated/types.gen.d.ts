@@ -243,6 +243,147 @@ export type AuditLogActor = {
     type: 'user' | 'apiKey';
     id: string;
 };
+export type ReviewNotFoundEncoded = {
+    _tag: 'ReviewNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reviewId?: string;
+};
+/**
+ * A customer review or recommendation on a connected Google Business Profile location or Facebook Page.
+ */
+export type Review = {
+    id: string;
+    platformReviewId: string;
+    socialAccountId: string;
+    platform: ReviewPlatform & unknown;
+    reviewer: string | null;
+    rating: number | null;
+    recommendationType: ReviewRecommendationType | null;
+    text: string;
+    photoCount: number;
+    updatedAt: string;
+    locationReply: string | null;
+    hasReply: boolean;
+    status: ReviewStatus & unknown;
+    waiting: boolean;
+    replies: Array<ReviewOutgoingReply>;
+    withdrawal: ReviewWithdrawal | null;
+};
+/**
+ * State of the latest request to remove the business's reply from a review.
+ */
+export type ReviewWithdrawal = {
+    /**
+     * Status of the latest request to delete the review's reply.
+     */
+    status: 'pending' | 'done' | 'failed';
+    at: string | null;
+    failureReason: string | null;
+};
+/**
+ * A reply to a review initiated through Peal and its delivery status.
+ */
+export type ReviewOutgoingReply = {
+    id: string;
+    text: string;
+    status: ReviewOutgoingReplyStatus & unknown;
+    writtenAt: string;
+    settledAt: string | null;
+    failureReason: string | null;
+    unconfirmedReason: string | null;
+};
+/**
+ * Delivery state of a review reply written through Peal: `pending`, `sent`, `failed`, or `unconfirmed`.
+ */
+export type ReviewOutgoingReplyStatus = 'pending' | 'sent' | 'failed' | 'unconfirmed';
+/**
+ * Lifecycle status of a review in Peal: `active` or `archived`.
+ */
+export type ReviewStatus = 'active' | 'archived';
+/**
+ * Recommendation polarity on Facebook Pages (`positive` or `negative`); null on numeric-only reviews.
+ */
+export type ReviewRecommendationType = 'positive' | 'negative';
+/**
+ * Platform a review or recommendation came from: `googleBusiness` or `facebook`.
+ */
+export type ReviewPlatform = 'googleBusiness' | 'facebook';
+export type ReviewReplyPendingEncoded = {
+    _tag: 'ReviewReplyPending';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    replyId?: string;
+};
+export type ReviewReplyUnavailableEncoded = {
+    _tag: 'ReviewReplyUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    standing?: 'available' | 'reconnect' | 'unsupported';
+};
+/**
+ * Receipt for removing the business's reply from a review.
+ */
+export type ReviewWithdrawalAccepted = {
+    reviewId: string;
+    /**
+     * Current status of the reply withdrawal request.
+     */
+    status: 'pending' | 'done' | 'failed';
+    failureReason: string | null;
+};
+export type ReplyTooLongEncoded = {
+    _tag: 'ReplyTooLong';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    length?: number;
+    maximum?: number;
+};
+export type ReplyEmptyEncoded = {
+    _tag: 'ReplyEmpty';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type ReviewWithdrawalPendingEncoded = {
+    _tag: 'ReviewWithdrawalPending';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reviewId?: string;
+};
+export type ReviewGoneEncoded = {
+    _tag: 'ReviewGone';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reviewId?: string;
+};
+/**
+ * Receipt for a review reply queued for delivery.
+ */
+export type ReviewReplyAccepted = {
+    reviewId: string;
+    replyId: string;
+    status: ReviewOutgoingReplyStatus & unknown;
+};
+/**
+ * Request body for replying to a customer review.
+ */
+export type ReplyToReviewRequest = {
+    text: string;
+};
+/**
+ * One page of workspace reviews.
+ */
+export type ReviewPage = {
+    items: Array<Review>;
+    nextCursor: string | null;
+};
 export type PayloadNotSupportedEncoded = {
     _tag: 'PayloadNotSupported';
     code?: string;
@@ -363,20 +504,6 @@ export type ResolvedAttachment = {
  * Attachment media type: `image`, `video`, `audio`, or `file`.
  */
 export type MessageAttachmentType = 'image' | 'video' | 'audio' | 'file';
-export type ReplyTooLongEncoded = {
-    _tag: 'ReplyTooLong';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    length?: number;
-    maximum?: number;
-};
-export type ReplyEmptyEncoded = {
-    _tag: 'ReplyEmpty';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
 export type MessagePendingEncoded = {
     _tag: 'MessagePending';
     code?: string;
@@ -16740,6 +16867,337 @@ export type MessagesEditMessageResponses = {
     200: EditMessageResult;
 };
 export type MessagesEditMessageResponse = MessagesEditMessageResponses[keyof MessagesEditMessageResponses];
+export type ReviewsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        /**
+         * Filter reviews to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: ReviewPlatform & unknown;
+        minRating?: string;
+        maxRating?: string;
+        /**
+         * Filter by whether the review already has a reply (`true` or `false`).
+         */
+        hasReply?: 'true' | 'false';
+        status?: ReviewStatus & unknown;
+    };
+    url: '/api/v1/inbox/reviews';
+};
+export type ReviewsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type ReviewsListError = ReviewsListErrors[keyof ReviewsListErrors];
+export type ReviewsListResponses = {
+    /**
+     * One page of workspace reviews.
+     */
+    200: ReviewPage;
+};
+export type ReviewsListResponse = ReviewsListResponses[keyof ReviewsListResponses];
+export type ReviewsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe review identifier (`id` from list reviews).
+         */
+        reviewId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/reviews/{reviewId}';
+};
+export type ReviewsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No review of this workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ReviewNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type ReviewsGetError = ReviewsGetErrors[keyof ReviewsGetErrors];
+export type ReviewsGetResponses = {
+    /**
+     * A customer review or recommendation on a connected Google Business Profile location or Facebook Page.
+     */
+    200: Review;
+};
+export type ReviewsGetResponse = ReviewsGetResponses[keyof ReviewsGetResponses];
+export type ReviewsDeleteReplyData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe review identifier (`id` from list reviews).
+         */
+        reviewId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/reviews/{reviewId}/reply';
+};
+export type ReviewsDeleteReplyErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No review of this workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ReviewNotFoundEncoded;
+    /**
+     * This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: ReviewReplyUnavailableEncoded | ReviewReplyPendingEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type ReviewsDeleteReplyError = ReviewsDeleteReplyErrors[keyof ReviewsDeleteReplyErrors];
+export type ReviewsDeleteReplyResponses = {
+    /**
+     * Receipt for removing the business's reply from a review.
+     */
+    200: ReviewWithdrawalAccepted;
+};
+export type ReviewsDeleteReplyResponse = ReviewsDeleteReplyResponses[keyof ReviewsDeleteReplyResponses];
+export type ReviewsReplyData = {
+    body: ReplyToReviewRequest;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe review identifier (`id` from list reviews).
+         */
+        reviewId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/reviews/{reviewId}/reply';
+};
+export type ReviewsReplyErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No review of this workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ReviewNotFoundEncoded;
+    /**
+     * The platform no longer shows this review. | This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | A request to remove the reply from this review is already in flight; wait for it to settle first. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: ReviewGoneEncoded | ReviewReplyUnavailableEncoded | ReviewReplyPendingEncoded | ReviewWithdrawalPendingEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The reply has no text. | The reply is longer than this platform allows (`maximum`).
+     */
+    422: ReplyEmptyEncoded | ReplyTooLongEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type ReviewsReplyError = ReviewsReplyErrors[keyof ReviewsReplyErrors];
+export type ReviewsReplyResponses = {
+    /**
+     * Receipt for a review reply queued for delivery.
+     */
+    200: ReviewReplyAccepted;
+};
+export type ReviewsReplyResponse = ReviewsReplyResponses[keyof ReviewsReplyResponses];
+export type ReviewsArchiveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe review identifier (`id` from list reviews).
+         */
+        reviewId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/reviews/{reviewId}/archive';
+};
+export type ReviewsArchiveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No review of this workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ReviewNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type ReviewsArchiveError = ReviewsArchiveErrors[keyof ReviewsArchiveErrors];
+export type ReviewsArchiveResponses = {
+    /**
+     * A customer review or recommendation on a connected Google Business Profile location or Facebook Page.
+     */
+    200: Review;
+};
+export type ReviewsArchiveResponse = ReviewsArchiveResponses[keyof ReviewsArchiveResponses];
+export type ReviewsReopenData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe review identifier (`id` from list reviews).
+         */
+        reviewId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/reviews/{reviewId}/reopen';
+};
+export type ReviewsReopenErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No review of this workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ReviewNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type ReviewsReopenError = ReviewsReopenErrors[keyof ReviewsReopenErrors];
+export type ReviewsReopenResponses = {
+    /**
+     * A customer review or recommendation on a connected Google Business Profile location or Facebook Page.
+     */
+    200: Review;
+};
+export type ReviewsReopenResponse = ReviewsReopenResponses[keyof ReviewsReopenResponses];
 export type AuditLogsListData = {
     body?: never;
     headers?: {

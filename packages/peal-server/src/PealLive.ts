@@ -647,7 +647,13 @@ export const hostPeal = <RP = never, RS = never>(
     socialAccountsTelling.fill(
       SocialAccountsAnnouncementsLive.pipe(
         Layer.provide(
-          Layer.mergeAll(webhooksClient, notificationsClient, inboxClient, analyticsHost.clients),
+          Layer.mergeAll(
+            shared,
+            webhooksClient,
+            notificationsClient,
+            inboxClient,
+            analyticsHost.clients,
+          ),
         ),
       ),
     ),

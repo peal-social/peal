@@ -8,12 +8,14 @@ import { replyIdOf } from "../src/Comment/Reply.id.ts";
 import { ReplyEmpty } from "../src/Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../src/Comment/ReplyTooLong.rejection.ts";
 import { Gate, ReplyRefused } from "../src/Gate.external.ts";
+import { ArchiveReview, ReviewArchived } from "../src/Review/ArchiveReview.command.ts";
 import { ReviewReplyAttempted } from "../src/Review/AttemptReviewReply.command.ts";
 import {
   ReviewReplyFailed,
   ReviewReplySent,
   ReviewReplyUnconfirmed,
 } from "../src/Review/EndReviewReply.command.ts";
+import { OpenReview, ReviewOpened } from "../src/Review/OpenReview.command.ts";
 import {
   ReplyToReview,
   ReviewGone,
@@ -26,12 +28,15 @@ import { Review } from "../src/Review/Review.aggregate.ts";
 import { ReviewId } from "../src/Review/Review.id.ts";
 import { ReviewDelivery } from "../src/Review/ReviewDelivery.saga.ts";
 import { type ReviewFactsValue, ReviewFacts } from "../src/Review/ReviewFacts.context.ts";
+import { Reviews } from "../src/Review/Reviews.query.ts";
 import { SettleReviewReply } from "../src/Review/SettleReviewReply.command.ts";
 import {
   SocialAccountGone,
   ForgetSocialAccount,
 } from "../src/SocialAccount/ForgetSocialAccount.command.ts";
 import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
+import { EraseWorkspace, WorkspaceErased } from "../src/Workspace/EraseWorkspace.command.ts";
+import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 import { answerer, as, at, makeStory, otherWs, reader, userId, ws } from "./fixtures.ts";
 
 const { story } = makeStory();
@@ -285,6 +290,130 @@ describe("a location's social account leaves", () => {
     ).pipe(
       Effect.tap(() =>
         Effect.sync(() => expect(reviewCalls).toEqual([`forgetSocialAccount:${location}`])),
+      ),
+    );
+  });
+});
+
+describe("review filtering, Facebook recommendations, and workspace erasure", () => {
+  it.effect(
+    "filters by platform, rating range, reply state, and archive status while keeping Facebook recommendations with null rating",
+    () => {
+      const { story, memory } = makeStory();
+      const fbPage = SocialAccountId.make("social-account-fb-page");
+      const gbpHigh = ReviewId.make(`${location}/gbp-5`);
+      const gbpLow = ReviewId.make(`${location}/gbp-2`);
+      const fbRec = ReviewId.make(`${fbPage}/fb-rec-1`);
+      memory.reviews.reviews.set(gbpHigh, {
+        reviewId: gbpHigh,
+        workspaceId: ws,
+        socialAccountId: location,
+        platform: "googleBusiness",
+        platformReviewId: "gbp-5",
+        reviewer: "Nora",
+        stars: 5,
+        recommendationType: null,
+        text: "Excellent coffee",
+        photos: 1,
+        updatedAt: at("2026-11-30T11:00:00Z"),
+        locationReply: "Thank you!",
+      });
+      memory.reviews.reviews.set(gbpLow, {
+        reviewId: gbpLow,
+        workspaceId: ws,
+        socialAccountId: location,
+        platform: "googleBusiness",
+        platformReviewId: "gbp-2",
+        reviewer: "Leo",
+        stars: 2,
+        recommendationType: null,
+        text: "Long wait",
+        photos: 0,
+        updatedAt: at("2026-11-30T10:00:00Z"),
+        locationReply: null,
+      });
+      memory.reviews.reviews.set(fbRec, {
+        reviewId: fbRec,
+        workspaceId: ws,
+        socialAccountId: fbPage,
+        platform: "facebook",
+        platformReviewId: "fb-rec-1",
+        reviewer: "Sam",
+        stars: null,
+        recommendationType: "positive",
+        text: "Highly recommend!",
+        photos: 0,
+        updatedAt: at("2026-11-30T12:00:00Z"),
+        locationReply: null,
+      });
+      return story(
+        Story.clock(noon),
+        as(answerer),
+        Story.provide(ReviewFacts, {
+          _tag: "Known",
+          workspaceId: ws,
+          socialAccountId: location,
+          shown: true,
+          replying: "available",
+        }),
+        Story.when(ArchiveReview.make({ reviewId: gbpLow })),
+        Story.then(
+          Review.ref(gbpLow),
+          ReviewArchived.make({ workspaceId: ws, socialAccountId: location }),
+        ),
+        Story.query(Reviews, { platform: "facebook" }, (page) => {
+          expect(page.entries.map((r) => [r.reviewId, r.stars, r.recommendationType])).toEqual([
+            [fbRec, null, "positive"],
+          ]);
+        }),
+        Story.query(Reviews, { minRating: 4 }, (page) => {
+          expect(page.entries.map((r) => r.reviewId)).toEqual([gbpHigh]);
+        }),
+        Story.query(Reviews, { hasReply: true }, (page) => {
+          expect(page.entries.map((r) => r.reviewId)).toEqual([gbpHigh]);
+        }),
+        Story.query(Reviews, { status: "archived" }, (page) => {
+          expect(page.entries.map((r) => r.reviewId)).toEqual([gbpLow]);
+        }),
+        Story.query(Reviews, { status: "active" }, (page) => {
+          expect(page.entries.map((r) => r.reviewId)).toEqual([fbRec, gbpHigh]);
+        }),
+        Story.when(OpenReview.make({ reviewId: gbpLow })),
+        Story.then(Review.ref(gbpLow), ReviewOpened.make()),
+        Story.query(Reviews, { status: "archived" }, (page) => {
+          expect(page.entries).toEqual([]);
+        }),
+      );
+    },
+  );
+
+  it.effect("erasing a workspace wipes all its reviews from the store", () => {
+    const { story, memory, reviewCalls } = makeStory();
+    const gbpId = ReviewId.make(`${location}/gbp-erase-1`);
+    memory.reviews.reviews.set(gbpId, {
+      reviewId: gbpId,
+      workspaceId: ws,
+      socialAccountId: location,
+      platform: "googleBusiness",
+      platformReviewId: "gbp-erase-1",
+      reviewer: "Maya",
+      stars: 5,
+      recommendationType: null,
+      text: "Great!",
+      photos: 0,
+      updatedAt: at("2026-11-30T11:00:00Z"),
+      locationReply: null,
+    });
+    return story(
+      Story.clock(noon),
+      Story.when(EraseWorkspace.make({ workspaceId: ws })),
+      Story.then(Workspace.ref(ws), WorkspaceErased.make({ socialAccounts: [], automations: [] })),
+    ).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          expect(reviewCalls).toContain(`removeWorkspace:${ws}`);
+          expect(memory.reviews.reviews.size).toBe(0);
+        }),
       ),
     );
   });

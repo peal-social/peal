@@ -52,6 +52,10 @@ export const FakeReview = Schema.Struct({
   platformReviewId: Schema.String,
   reviewer: Schema.NullOr(Schema.String),
   stars: Schema.NullOr(Schema.Number),
+  recommendationType: Schema.Literals(["positive", "negative"]).pipe(
+    Schema.NullOr,
+    Schema.optionalKey,
+  ),
   text: Schema.String,
   photos: Schema.Int,
   updatedAt: Schema.DateTimeUtc,

@@ -42,6 +42,10 @@ export type Fact =
       readonly replyId: string;
       readonly permalink: string | null;
     })
+  | (Told & {
+      readonly _tag: "ReviewsReceived";
+      readonly reviewIds: ReadonlyArray<string>;
+    })
   | (Told & { readonly _tag: "ReviewReplied"; readonly reviewId: string; readonly replyId: string })
   | (Told & {
       readonly _tag: "MessageReceived";

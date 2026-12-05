@@ -38793,7 +38793,7 @@
   },
   {
     "name": "inbox_Reviews_ask",
-    "description": "Ask the Reviews query for a page of entries. Lists the reviews of the workspace's business locations from the last 29 days, latest first: who wrote each, the stars, the text, the location's reply, Peal's replies, and whether it waits. Filters by location, or reads one review. Needs inbox:read.",
+    "description": "Ask the Reviews query for a page of entries. Lists the reviews of the workspace's business locations and Facebook Pages from the last 29 days, latest first: who wrote each, the stars or recommendation polarity, the text, the location reply, Peal's replies, and whether it waits. Filters by social account, platform, rating range, reply state, status, or reads one review. Needs inbox:read.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -38811,6 +38811,47 @@
             },
             "reviewId": {
               "type": "string"
+            },
+            "platform": {
+              "type": "string",
+              "enum": [
+                "x",
+                "linkedin",
+                "bluesky",
+                "mastodon",
+                "threads",
+                "instagram",
+                "facebook",
+                "tiktok",
+                "youtube",
+                "pinterest",
+                "googleBusiness",
+                "discord",
+                "telegram",
+                "slack",
+                "snapchat",
+                "whatsapp"
+              ]
+            },
+            "minRating": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maxRating": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "hasReply": {
+              "type": "boolean"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "active",
+                "archived"
+              ]
             }
           },
           "additionalProperties": true
@@ -38949,6 +38990,30 @@
               "socialAccountId": {
                 "type": "string"
               },
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "linkedin",
+                  "bluesky",
+                  "mastodon",
+                  "threads",
+                  "instagram",
+                  "facebook",
+                  "tiktok",
+                  "youtube",
+                  "pinterest",
+                  "googleBusiness",
+                  "discord",
+                  "telegram",
+                  "slack",
+                  "snapchat",
+                  "whatsapp"
+                ]
+              },
+              "platformReviewId": {
+                "type": "string"
+              },
               "reviewer": {
                 "anyOf": [
                   {
@@ -38965,6 +39030,20 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "recommendationType": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "positive",
+                      "negative"
+                    ]
                   },
                   {
                     "type": "null"
