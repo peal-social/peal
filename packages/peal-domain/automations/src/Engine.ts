@@ -4,7 +4,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { AutomationId } from "./Automation/Automation.id.ts";
 import { AutomationIndex, type AutomationRow } from "./Automation/AutomationIndex.ts";
 import { type ControlsState, initialControls } from "./Controls/Controls.aggregate.ts";
-import { evaluateConditions, renderTemplate } from "./Evaluator.ts";
+import { evaluateConditions, renderTemplate, resolvePath } from "./Evaluator.ts";
 import { InternalApi } from "./InternalApi.api.ts";
 import { Actions } from "./Ports/Actions.ts";
 import { AdsActions } from "./Ports/AdsActions.ts";
@@ -19,6 +19,8 @@ import {
 import { eventRunId, type RunId, scheduleRunId } from "./Run/Run.id.ts";
 import { RunStore } from "./Run/RunStore.ts";
 import type { RunStatus, StepOutcome } from "./Run/StartRun.command.ts";
+import { SequenceId } from "./Sequence/Sequence.id.ts";
+import { enrollContactFromAutomation, handleInboundReplyForSequences } from "./SequenceEngine.ts";
 
 /** Inbound domain event envelope forwarded from Peal Announcements. */
 export interface IncomingAutomationEvent {
@@ -198,6 +200,55 @@ export const runAutomationSteps = (args: {
               }),
             );
           outcomes.push(outcome);
+          break;
+        }
+        case "enroll_sequence": {
+          const contactFromPath =
+            step.contactIdPath !== undefined
+              ? resolvePath(args.facts, step.contactIdPath)
+              : (resolvePath(args.facts, "contact.id") ??
+                resolvePath(args.facts, "message.conversationId") ??
+                args.subjectId);
+          const contactId =
+            typeof contactFromPath === "string" && contactFromPath.length > 0
+              ? contactFromPath
+              : null;
+          if (contactId === null) {
+            firstError ??= "missing_contact_id";
+            outcomes.push({
+              stepIndex: index,
+              stepType: step.type,
+              status: "failed",
+              actionId,
+              errorCode: "missing_contact_id",
+            });
+            break;
+          }
+          const now = yield* DateTime.now;
+          const enrolled = yield* enrollContactFromAutomation({
+            workspaceId: args.workspaceId,
+            sequenceId: SequenceId.make(step.sequenceId),
+            contactId,
+            now,
+          });
+          if (!enrolled.enrolled) {
+            firstError ??= enrolled.reason;
+            outcomes.push({
+              stepIndex: index,
+              stepType: step.type,
+              status: "failed",
+              actionId,
+              errorCode: enrolled.reason,
+            });
+          } else {
+            outcomes.push({
+              stepIndex: index,
+              stepType: step.type,
+              status: "succeeded",
+              actionId,
+              errorCode: null,
+            });
+          }
           break;
         }
       }
@@ -504,6 +555,21 @@ export const dispatchAutomationEvent = (event: IncomingAutomationEvent) =>
     if (event.automated === true) return [] as ReadonlyArray<RunExecutionResult>;
     if (yield* store.isAutomatedOutput(event.workspaceId, event.resourceId)) {
       return [] as ReadonlyArray<RunExecutionResult>;
+    }
+
+    // Inbound contact replies automatically stop active drip sequences configured with stopOn: ["reply"].
+    if (event.type === "message.received") {
+      const contactIdRaw =
+        resolvePath(event.facts, "contact.id") ??
+        resolvePath(event.facts, "message.contactId") ??
+        resolvePath(event.facts, "message.conversationId");
+      if (typeof contactIdRaw === "string" && contactIdRaw.length > 0) {
+        yield* handleInboundReplyForSequences({
+          workspaceId: event.workspaceId,
+          contactId: contactIdRaw,
+          now: event.occurredAt,
+        });
+      }
     }
 
     const matching = yield* index.listActiveByEvent(event.workspaceId, event.type);

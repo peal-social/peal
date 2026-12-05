@@ -19,37 +19,53 @@ import { ListRuns, ListRunsLive } from "./Run/ListRuns.query.ts";
 import { Run } from "./Run/Run.aggregate.ts";
 import { RunDetails, RunDetailsLive } from "./Run/RunDetails.view.ts";
 import { RunLedger, RunLedgerLive } from "./Run/RunLedger.projection.ts";
+import { Enrollment } from "./Sequence/Enrollment.aggregate.ts";
+import { ListEnrollments, ListEnrollmentsLive } from "./Sequence/ListEnrollments.query.ts";
+import { ListSequences, ListSequencesLive } from "./Sequence/ListSequences.query.ts";
+import { Sequence } from "./Sequence/Sequence.aggregate.ts";
+import { SequenceDetails, SequenceDetailsLive } from "./Sequence/SequenceDetails.view.ts";
+import {
+  EnrollmentLedger,
+  EnrollmentLedgerLive,
+  SequenceLedger,
+  SequenceLedgerLive,
+} from "./Sequence/SequenceLedger.projection.ts";
 import { Erasing, ErasingLive } from "./Workspace/Erasing.policy.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 
 /**
- * Peal's automations domain model: event & scheduled automations, safety controls,
- * idempotent execution runs, and workspace erasure. Strictly isolated from sibling
- * domain models behind typed ports (`Actions`, `Triggers`, `Contacts`, `AdsActions`,
- * `ApprovalsPort`, `Metering`, `Announcements`).
+ * Peal's automations domain model: event & scheduled automations, drip sequences,
+ * safety controls, idempotent execution runs, and workspace erasure. Strictly isolated
+ * from sibling domain models behind typed ports (`Actions`, `Triggers`, `Contacts`,
+ * `AdsActions`, `ApprovalsPort`, `Metering`, `Announcements`).
  */
 export class Automations extends Domain.Model(
   "Automations",
   {
-    aggregates: [Automation, Run, Controls, Workspace],
-    views: [AutomationDetails, RunDetails, WorkspaceControls, InternalControls],
+    aggregates: [Automation, Sequence, Enrollment, Run, Controls, Workspace],
+    views: [AutomationDetails, SequenceDetails, RunDetails, WorkspaceControls, InternalControls],
     policies: [Erasing],
-    projections: [AutomationLedger, RunLedger],
-    queries: [ListAutomations, ListRuns, ListChecks, ListActions],
+    projections: [AutomationLedger, SequenceLedger, EnrollmentLedger, RunLedger],
+    queries: [ListAutomations, ListSequences, ListEnrollments, ListRuns, ListChecks, ListActions],
   },
   {
     description:
-      "Peal's unified automations engine: event and scheduled automations, execution runs, safety controls, and workspace erasure.",
+      "Peal's unified automations engine: event and scheduled automations, drip sequences, execution runs, safety controls, and workspace erasure.",
   },
 ) {}
 
 /**
- * Handlers for `Automations`. Requires `AutomationIndex`, `RunStore`, and `Contacts`.
+ * Handlers for `Automations`. Requires `AutomationIndex`, `SequenceStore`, `RunStore`, and `Contacts`.
  */
 export const AutomationsHandlers = Layer.mergeAll(
   AutomationDetailsLive,
   AutomationLedgerLive,
   ListAutomationsLive,
+  SequenceDetailsLive,
+  SequenceLedgerLive,
+  EnrollmentLedgerLive,
+  ListSequencesLive,
+  ListEnrollmentsLive,
   RunDetailsLive,
   RunLedgerLive,
   ListRunsLive,

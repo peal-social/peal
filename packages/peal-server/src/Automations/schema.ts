@@ -171,3 +171,59 @@ export const contacts = automationsSchema.table(
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.contactId] })],
 );
+
+export const sequences = automationsSchema.table(
+  "sequences",
+  {
+    sequenceId: text("sequence_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    status: text("status").notNull(),
+    version: integer("version").notNull(),
+    spec: jsonb("spec").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    index("automations_sequences_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.sequenceId.desc(),
+    ),
+  ],
+);
+
+export const enrollments = automationsSchema.table(
+  "enrollments",
+  {
+    enrollmentId: text("enrollment_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    sequenceId: text("sequence_id").notNull(),
+    contactId: text("contact_id").notNull(),
+    socialAccountId: text("social_account_id"),
+    conversationId: text("conversation_id"),
+    platform: text("platform"),
+    status: text("status").notNull(),
+    currentStepIndex: integer("current_step_index").notNull(),
+    totalSteps: integer("total_steps").notNull(),
+    nextDueAt: timestamp("next_due_at", { withTimezone: true, mode: "date" }),
+    stopReason: text("stop_reason"),
+    enrolledAt: timestamp("enrolled_at", { withTimezone: true, mode: "date" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    index("automations_enrollments_sequence_newest").on(
+      table.workspaceId,
+      table.sequenceId,
+      table.enrolledAt.desc(),
+      table.enrollmentId.desc(),
+    ),
+    index("automations_enrollments_due").on(table.status, table.nextDueAt),
+    index("automations_enrollments_contact_active").on(
+      table.workspaceId,
+      table.contactId,
+      table.status,
+    ),
+  ],
+);

@@ -14,6 +14,10 @@ import { type Contacts, MemoryContacts } from "peal-domain-automations/Ports/Con
 import { type Metering } from "peal-domain-automations/Ports/Metering";
 import { type Triggers } from "peal-domain-automations/Ports/Triggers";
 import { MemoryRunStore, type RunStore } from "peal-domain-automations/Run/RunStore";
+import {
+  MemorySequenceStore,
+  type SequenceStore,
+} from "peal-domain-automations/Sequence/SequenceStore";
 import type { Audited } from "peal-domain-shared/Audit.middleware";
 import type { Session } from "peal-domain-shared/Session.middleware";
 import { AutomationsEventBridge } from "./EventBridge.ts";
@@ -21,11 +25,12 @@ import { AutomationsEventBridge } from "./EventBridge.ts";
 export { grants } from "peal-domain-automations/Grants";
 
 /** The stores kept outside the automations model. */
-export type AutomationsStores = AutomationIndex | RunStore | Contacts;
+export type AutomationsStores = AutomationIndex | SequenceStore | RunStore | Contacts;
 
 /** Every automations store in memory, fresh each time it is built. */
 export const MemoryAutomationsStores = Layer.mergeAll(
   MemoryAutomationIndex,
+  MemorySequenceStore,
   MemoryRunStore,
   MemoryContacts,
 );
@@ -57,7 +62,9 @@ export const hostAutomations = <S, ES, RS, EM, RM, EP, RP>(options: {
     Effect.gen(function* () {
       const ctx = yield* Effect.context<
         | AutomationIndex
+        | SequenceStore
         | RunStore
+        | Contacts
         | Actions
         | AdsActions
         | Metering

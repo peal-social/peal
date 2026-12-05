@@ -1416,3 +1416,48 @@ export class AutomationRunNotFound extends Schema.TaggedError<AutomationRunNotFo
   { ...errorEnvelope, runId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No automation run of the workspace has this id." },
 ) {}
+
+export class SequenceNotFound extends Schema.TaggedError<SequenceNotFound>()(
+  "SequenceNotFound",
+  { ...errorEnvelope, sequenceId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No drip sequence of the workspace has this id." },
+) {}
+
+export class InvalidSequenceSpec extends Schema.TaggedError<InvalidSequenceSpec>()(
+  "InvalidSequenceSpec",
+  {
+    ...errorEnvelope,
+    violations: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The drip sequence specification failed static validation: `violations` lists each broken rule.",
+  },
+) {}
+
+export class SequenceNotActive extends Schema.TaggedError<SequenceNotActive>()(
+  "SequenceNotActive",
+  {
+    ...errorEnvelope,
+    sequenceId: Schema.optionalKey(Schema.String),
+    status: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 409,
+    description: "Contacts can only be enrolled while the drip sequence is active.",
+  },
+) {}
+
+export class EnrollmentNotFound extends Schema.TaggedError<EnrollmentNotFound>()(
+  "EnrollmentNotFound",
+  {
+    ...errorEnvelope,
+    sequenceId: Schema.optionalKey(Schema.String),
+    contactId: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 404,
+    description: "No active enrollment for this contact exists in the drip sequence.",
+  },
+) {}

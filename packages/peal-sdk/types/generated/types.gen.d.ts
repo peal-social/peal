@@ -243,6 +243,128 @@ export type AuditLogActor = {
     type: 'user' | 'apiKey';
     id: string;
 };
+export type SequenceNotFoundEncoded = {
+    _tag: 'SequenceNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    sequenceId?: string;
+};
+export type EnrollmentPage = {
+    items: Array<EnrollmentSummary>;
+    nextCursor: string | null;
+};
+export type EnrollmentSummary = {
+    id: string;
+    sequenceId: string;
+    contactId: string;
+    socialAccountId: string | null;
+    conversationId: string | null;
+    platform: string | null;
+    status: EnrollmentStatus;
+    currentStepIndex: number;
+    totalSteps: number;
+    nextDueAt: string | null;
+    stopReason: string | null;
+    enrolledAt: string;
+    updatedAt: string;
+};
+/**
+ * Current state of a contact's enrollment in a drip sequence.
+ */
+export type EnrollmentStatus = 'active' | 'completed' | 'stopped';
+export type EnrollmentNotFoundEncoded = {
+    _tag: 'EnrollmentNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    sequenceId?: string;
+    contactId?: string;
+};
+export type SequenceNotActiveEncoded = {
+    _tag: 'SequenceNotActive';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    sequenceId?: string;
+    status?: string;
+};
+export type EnrollContactBody = {
+    contactId: string;
+    socialAccountId?: string | null;
+    conversationId?: string | null;
+    platform?: string | null;
+};
+export type SequenceSummary = {
+    id: string;
+    name: string;
+    description: string | null;
+    status: SequenceStatus;
+    version: number;
+    socialAccountId: string | null;
+    platform: string | null;
+    stopOn: Array<SequenceStopCondition>;
+    steps: Array<SequenceStepInput>;
+    createdAt: string;
+    updatedAt: string;
+};
+export type SequenceStepInput = {
+    after: string;
+    channel?: 'dm' | 'whatsapp_template';
+    text?: string;
+    mediaUrls?: Array<string>;
+    template?: WhatsAppTemplatePayload;
+    tag?: string;
+};
+export type WhatsAppTemplatePayload = {
+    name: string;
+    language: string;
+    parameters?: Array<string>;
+};
+/**
+ * Event condition that automatically stops an active enrollment.
+ */
+export type SequenceStopCondition = 'reply' | 'tag_added' | 'unsubscribe';
+/**
+ * Lifecycle status of a drip sequence.
+ */
+export type SequenceStatus = 'draft' | 'active' | 'paused';
+export type InvalidSequenceSpecEncoded = {
+    _tag: 'InvalidSequenceSpec';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    violations?: Array<string>;
+};
+export type VersionConflictEncoded = {
+    _tag: 'VersionConflict';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    expected?: number;
+    actual?: number;
+};
+export type SequenceSpecInput = {
+    name: string;
+    description?: string | null;
+    socialAccountId?: string | null;
+    platform?: string | null;
+    stopOn?: Array<SequenceStopCondition>;
+    steps: Array<SequenceStepInput>;
+};
+export type CreateSequenceBody = {
+    name: string;
+    description?: string | null;
+    socialAccountId?: string | null;
+    platform?: string | null;
+    stopOn?: Array<SequenceStopCondition>;
+    steps: Array<SequenceStepInput>;
+    activate?: boolean;
+};
+export type SequencePage = {
+    items: Array<SequenceSummary>;
+    nextCursor: string | null;
+};
 export type AutomationNotFoundEncoded = {
     _tag: 'AutomationNotFound';
     code?: string;
@@ -353,7 +475,12 @@ export type AutomationSpecInput = {
     cooldownSeconds?: number;
     maxChangesPerDay?: number | null;
 };
-export type AutomationStep = AutomationNotifyStep | AutomationWebhookStep | AutomationBoostPostStep;
+export type AutomationStep = AutomationNotifyStep | AutomationWebhookStep | AutomationBoostPostStep | AutomationEnrollSequenceStep;
+export type AutomationEnrollSequenceStep = {
+    type: 'enroll_sequence';
+    sequenceId: string;
+    contactIdPath?: string;
+};
 export type AutomationBoostPostStep = {
     type: 'ads.boost_post';
     adAccountId: string;
@@ -423,14 +550,6 @@ export type InvalidAutomationSpecEncoded = {
     message?: string;
     requestId?: string;
     violations?: Array<string>;
-};
-export type VersionConflictEncoded = {
-    _tag: 'VersionConflict';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    expected?: number;
-    actual?: number;
 };
 export type CreateAutomationBody = {
     name: string;
@@ -17765,6 +17884,509 @@ export type AutomationsPreviewResponses = {
     200: AutomationSimulationResult;
 };
 export type AutomationsPreviewResponse = AutomationsPreviewResponses[keyof AutomationsPreviewResponses];
+export type SequencesListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        status?: SequenceStatus;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/sequences';
+};
+export type SequencesListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesListError = SequencesListErrors[keyof SequencesListErrors];
+export type SequencesListResponses = {
+    /**
+     * SequencePage
+     */
+    200: SequencePage;
+};
+export type SequencesListResponse = SequencesListResponses[keyof SequencesListResponses];
+export type SequencesCreateData = {
+    body: CreateSequenceBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/sequences';
+};
+export type SequencesCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The drip sequence specification failed static validation: `violations` lists each broken rule.
+     */
+    422: InvalidSequenceSpecEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesCreateError = SequencesCreateErrors[keyof SequencesCreateErrors];
+export type SequencesCreateResponses = {
+    /**
+     * SequenceSummary
+     */
+    201: SequenceSummary;
+};
+export type SequencesCreateResponse = SequencesCreateResponses[keyof SequencesCreateResponses];
+export type SequencesRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        sequenceId: string;
+    };
+    query?: never;
+    url: '/api/v1/sequences/{sequenceId}';
+};
+export type SequencesRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SequenceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesRemoveError = SequencesRemoveErrors[keyof SequencesRemoveErrors];
+export type SequencesRemoveResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type SequencesRemoveResponse = SequencesRemoveResponses[keyof SequencesRemoveResponses];
+export type SequencesGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        sequenceId: string;
+    };
+    query?: never;
+    url: '/api/v1/sequences/{sequenceId}';
+};
+export type SequencesGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SequenceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesGetError = SequencesGetErrors[keyof SequencesGetErrors];
+export type SequencesGetResponses = {
+    /**
+     * SequenceSummary
+     */
+    200: SequenceSummary;
+};
+export type SequencesGetResponse = SequencesGetResponses[keyof SequencesGetResponses];
+export type SequencesUpdateData = {
+    body: SequenceSpecInput;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+        /**
+         * Optional optimistic concurrency version guard (e.g. `"2"` or `2`). Returns `412 VersionConflict` if stale.
+         */
+        'if-match'?: string;
+    };
+    path: {
+        sequenceId: string;
+    };
+    query?: never;
+    url: '/api/v1/sequences/{sequenceId}';
+};
+export type SequencesUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SequenceNotFoundEncoded;
+    /**
+     * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
+     */
+    412: VersionConflictEncoded;
+    /**
+     * The drip sequence specification failed static validation: `violations` lists each broken rule.
+     */
+    422: InvalidSequenceSpecEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesUpdateError = SequencesUpdateErrors[keyof SequencesUpdateErrors];
+export type SequencesUpdateResponses = {
+    /**
+     * SequenceSummary
+     */
+    200: SequenceSummary;
+};
+export type SequencesUpdateResponse = SequencesUpdateResponses[keyof SequencesUpdateResponses];
+export type SequencesActivateData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        sequenceId: string;
+    };
+    query?: never;
+    url: '/api/v1/sequences/{sequenceId}/activate';
+};
+export type SequencesActivateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SequenceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesActivateError = SequencesActivateErrors[keyof SequencesActivateErrors];
+export type SequencesActivateResponses = {
+    /**
+     * SequenceSummary
+     */
+    200: SequenceSummary;
+};
+export type SequencesActivateResponse = SequencesActivateResponses[keyof SequencesActivateResponses];
+export type SequencesPauseData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        sequenceId: string;
+    };
+    query?: never;
+    url: '/api/v1/sequences/{sequenceId}/pause';
+};
+export type SequencesPauseErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SequenceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesPauseError = SequencesPauseErrors[keyof SequencesPauseErrors];
+export type SequencesPauseResponses = {
+    /**
+     * SequenceSummary
+     */
+    200: SequenceSummary;
+};
+export type SequencesPauseResponse = SequencesPauseResponses[keyof SequencesPauseResponses];
+export type SequencesEnrollData = {
+    body: EnrollContactBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        sequenceId: string;
+    };
+    query?: never;
+    url: '/api/v1/sequences/{sequenceId}/enroll';
+};
+export type SequencesEnrollErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SequenceNotFoundEncoded;
+    /**
+     * Contacts can only be enrolled while the drip sequence is active.
+     */
+    409: SequenceNotActiveEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesEnrollError = SequencesEnrollErrors[keyof SequencesEnrollErrors];
+export type SequencesEnrollResponses = {
+    /**
+     * EnrollmentSummary
+     */
+    201: EnrollmentSummary;
+};
+export type SequencesEnrollResponse = SequencesEnrollResponses[keyof SequencesEnrollResponses];
+export type SequencesUnenrollData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        sequenceId: string;
+        contactId: string;
+    };
+    query?: never;
+    url: '/api/v1/sequences/{sequenceId}/enroll/{contactId}';
+};
+export type SequencesUnenrollErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id. | No active enrollment for this contact exists in the drip sequence.
+     */
+    404: WorkspaceNotFoundEncoded | SequenceNotFoundEncoded | EnrollmentNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesUnenrollError = SequencesUnenrollErrors[keyof SequencesUnenrollErrors];
+export type SequencesUnenrollResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type SequencesUnenrollResponse = SequencesUnenrollResponses[keyof SequencesUnenrollResponses];
+export type SequencesListEnrollmentsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        sequenceId: string;
+    };
+    query?: {
+        status?: EnrollmentStatus;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/sequences/{sequenceId}/enrollments';
+};
+export type SequencesListEnrollmentsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SequenceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SequencesListEnrollmentsError = SequencesListEnrollmentsErrors[keyof SequencesListEnrollmentsErrors];
+export type SequencesListEnrollmentsResponses = {
+    /**
+     * EnrollmentPage
+     */
+    200: EnrollmentPage;
+};
+export type SequencesListEnrollmentsResponse = SequencesListEnrollmentsResponses[keyof SequencesListEnrollmentsResponses];
 export type AuditLogsListData = {
     body?: never;
     headers?: {

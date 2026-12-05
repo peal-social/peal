@@ -11,6 +11,8 @@ import {
 import { Contacts, MemoryContacts } from "peal-domain-automations/Ports/Contacts";
 import { RunId } from "peal-domain-automations/Run/Run.id";
 import { MemoryRunStore, RunStore } from "peal-domain-automations/Run/RunStore";
+import { enrollmentIdOf, SequenceId } from "peal-domain-automations/Sequence/Sequence.id";
+import { MemorySequenceStore, SequenceStore } from "peal-domain-automations/Sequence/SequenceStore";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { DrizzleAutomationsStores } from "../../src/Automations/DrizzleStores.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
@@ -18,12 +20,14 @@ import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.t
 // Every automations store port run against both memory and Postgres (Drizzle).
 // Synthetic ids and data only.
 
-type Stores = AutomationIndex | RunStore | Contacts;
+type Stores = AutomationIndex | SequenceStore | RunStore | Contacts;
 
 const implementations: ReadonlyArray<readonly [string, Layer.Layer<Stores>, boolean]> = [
   [
     "memory",
-    Layer.suspend(() => Layer.mergeAll(MemoryAutomationIndex, MemoryRunStore, MemoryContacts)),
+    Layer.suspend(() =>
+      Layer.mergeAll(MemoryAutomationIndex, MemorySequenceStore, MemoryRunStore, MemoryContacts),
+    ),
     true,
   ],
   ["drizzle", DrizzleAutomationsStores(url).pipe(Layer.provide(Migrated)), databaseUrl !== ""],
@@ -265,6 +269,65 @@ for (const [name, stores, available] of implementations) {
             yield* contactsPort.removeWorkspace(ws);
             assert.isNull(yield* contactsPort.getContact(ws, cid));
           }),
+        );
+
+        it.effect(
+          "SequenceStore puts/pages sequences & enrollments, lists due enrollments & active contact enrollments, and erases workspace",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* SequenceStore;
+              const n = unique();
+              const ws = WorkspaceId.make(`ws-seq-${n}`);
+              const seqId = SequenceId.make(`seq-${n}`);
+              const now = at("2026-12-05T12:00:00Z");
+
+              yield* store.putSequence({
+                sequenceId: seqId,
+                workspaceId: ws,
+                name: "Onboarding",
+                description: null,
+                status: "active",
+                version: 1,
+                spec: {
+                  name: "Onboarding",
+                  stopOn: ["reply"],
+                  steps: [{ after: "0m", channel: "dm", text: "Hello!" }],
+                },
+                createdAt: now,
+                updatedAt: now,
+              });
+
+              const fetchedSeq = yield* store.getSequence(seqId);
+              assert.strictEqual(fetchedSeq?.name, "Onboarding");
+
+              const enrId = enrollmentIdOf(seqId, `c-${n}`);
+              yield* store.putEnrollment({
+                enrollmentId: enrId,
+                workspaceId: ws,
+                sequenceId: seqId,
+                contactId: `c-${n}`,
+                socialAccountId: "sa-1",
+                conversationId: "conv-1",
+                platform: "whatsapp",
+                status: "active",
+                currentStepIndex: 0,
+                totalSteps: 1,
+                nextDueAt: now,
+                stopReason: null,
+                enrolledAt: now,
+                updatedAt: now,
+              });
+
+              const due = yield* store.listDueEnrollments(at("2026-12-05T12:05:00Z"), 50);
+              assert.isTrue(due.some((row) => row.enrollmentId === enrId));
+
+              const byContact = yield* store.listActiveEnrollmentsForContact(ws, `c-${n}`);
+              assert.strictEqual(byContact.length, 1);
+
+              yield* store.removeWorkspace(ws);
+              assert.isNull(yield* store.getSequence(seqId));
+              assert.isNull(yield* store.getEnrollment(enrId));
+            }),
         );
       });
     },

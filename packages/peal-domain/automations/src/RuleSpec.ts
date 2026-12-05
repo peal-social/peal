@@ -147,8 +147,23 @@ export const BoostPostStep = Schema.Struct({
 });
 export type BoostPostStep = typeof BoostPostStep.Type;
 
+/** Enroll a contact into an active drip sequence. */
+export const EnrollSequenceStep = Schema.Struct({
+  type: Schema.Literal("enroll_sequence"),
+  sequenceId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
+  contactIdPath: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
+  ),
+});
+export type EnrollSequenceStep = typeof EnrollSequenceStep.Type;
+
 /** Action steps an automation executes in sequence. */
-export const AutomationStep = Schema.Union([NotifyStep, WebhookCallStep, BoostPostStep]);
+export const AutomationStep = Schema.Union([
+  NotifyStep,
+  WebhookCallStep,
+  BoostPostStep,
+  EnrollSequenceStep,
+]);
 export type AutomationStep = typeof AutomationStep.Type;
 
 /** Full automation rule configuration (no end-user PII). */
