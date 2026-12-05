@@ -28,6 +28,19 @@ const weekdayNumbers: Readonly<Record<Weekday, number>> = {
   saturday: 6,
 };
 
+const weekdaysByNumber: ReadonlyArray<Weekday> = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+];
+
+/** The weekday for a JavaScript / Effect DateTime `weekDay` number (0 = Sunday .. 6 = Saturday). */
+export const weekdayOfNumber = (day: number): Weekday => weekdaysByNumber[day] ?? "sunday";
+
 /** A time of the week: a weekday and a wall-clock time, to the minute. */
 export const WeeklyTime = Schema.Struct({ day: Weekday, time: LocalTime });
 export type WeeklyTime = typeof WeeklyTime.Type;
@@ -49,6 +62,29 @@ export const isWeekday = (date: LocalDate, weekday: Weekday): boolean =>
 /** The date an instant falls on in a zone. */
 export const localDateOf = (at: DateTime.Utc, timeZone: TimeZone): LocalDate =>
   dateOf(DateTime.setZone(at, zoneOf(timeZone)));
+
+/** The wall-clock date, time, and weekday an instant shows in a zone. */
+export const wallClockOf = (
+  at: DateTime.Utc,
+  timeZone: TimeZone,
+): { readonly date: LocalDate; readonly time: LocalTime; readonly day: Weekday } => {
+  const parts = DateTime.toParts(DateTime.setZone(at, zoneOf(timeZone)));
+  return {
+    date: { year: parts.year, month: parts.month, day: parts.day },
+    time: { hour: parts.hour, minute: parts.minute },
+    day: weekdayOfNumber(parts.weekDay),
+  };
+};
+
+const pad2 = (value: number): string => String(value).padStart(2, "0");
+
+/** Formats a local date as `YYYY-MM-DD`. */
+export const formatLocalDate = (date: LocalDate): string =>
+  `${String(date.year).padStart(4, "0")}-${pad2(date.month)}-${pad2(date.day)}`;
+
+/** Formats a local time as `HH:MM`. */
+export const formatLocalTime = (time: LocalTime): string =>
+  `${pad2(time.hour)}:${pad2(time.minute)}`;
 
 const minutesOf = (time: LocalTime) => time.hour * 60 + time.minute;
 

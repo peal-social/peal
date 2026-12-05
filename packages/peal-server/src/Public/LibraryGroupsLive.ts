@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
@@ -8,16 +9,31 @@ import {
   LimitReached,
   NameInUse,
   OptionsWithoutSocialAccount,
+  QueueHasNoRoom,
   QueueNotFound,
   SignatureNotFound,
   SocialAccountSetNotFound,
   TagNotFound,
 } from "peal-contract/Errors";
-import type { SignatureScopeSchema, WriteQueueSchema } from "peal-contract/LibraryGroups";
+import {
+  defaultQueuePreviewCount,
+  type SignatureScopeSchema,
+  type WriteQueueSchema,
+} from "peal-contract/LibraryGroups";
 import { PublicApi } from "peal-contract/PublicApi";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { QueueDetails } from "peal-domain-publishing/Queue/CreateQueue.command";
+import {
+  nextSlotOf,
+  type PreviewSlot,
+  previewSlotsOf,
+} from "peal-domain-publishing/Queue/Queue.aggregate";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
+import {
+  formatLocalDate,
+  formatLocalTime,
+  wallClockOf,
+} from "peal-domain-publishing/Schedule/Week";
 import { SetDetails } from "peal-domain-publishing/Set/CreateSocialAccountSet.command";
 import { SocialAccountSetId } from "peal-domain-publishing/Set/SocialAccountSet.id";
 import { SignatureDetails } from "peal-domain-publishing/Signature/CreateSignature.command";
@@ -28,7 +44,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PostAnswers } from "./Answering.ts";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 import type { ShelfKind } from "./Shelf.ts";
-import { shelved } from "./Shelf.ts";
+import { defaultQueueOf, shelfOf, shelved } from "./Shelf.ts";
 
 // Queues, tags, signatures and social account sets: the publishing Api's
 // commands and cards, in process, as the request's caller.
@@ -89,12 +105,21 @@ const scopeOf = (scope: typeof SignatureScopeSchema.Type) =>
       ? { _tag: "platform", platform: scope.platform }
       : { _tag: "socialAccount", socialAccountId: scope.socialAccountId };
 
+const publicSlotOf = (slot: PreviewSlot) => ({
+  at: slot.at,
+  date: formatLocalDate(slot.date),
+  time: formatLocalTime(slot.time),
+  day: slot.day,
+  status: slot.status,
+  postId: slot.postId,
+});
+
 export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     // A command answers what it wrote through `answers` (`Answering.ts`).
     const answers = yield* PostAnswers;
-    const read = Effect.fn(function* (
+    const readTimetable = Effect.fn(function* (
       id: string,
       headers: Headers.Headers,
       from: typeof publishing = publishing,
@@ -104,6 +129,19 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
       }).pipe(answer({ QueueNotFound }));
       if (state === null || state._tag !== "Kept")
         return yield* QueueNotFound.make({ queueId: id });
+      return state;
+    });
+    const read = Effect.fn(function* (
+      id: string,
+      headers: Headers.Headers,
+      from: typeof publishing = publishing,
+      knownDefaultQueue?: QueueId | null,
+    ) {
+      const state = yield* readTimetable(id, headers, from);
+      const defaultQueueId =
+        knownDefaultQueue !== undefined
+          ? knownDefaultQueue
+          : yield* defaultQueueOf(state.workspaceId, headers, from);
       return {
         id,
         name: state.name,
@@ -113,6 +151,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
         })),
         timeZone: state.timeZone,
         socialAccountIds: [...state.socialAccountIds],
+        isDefault: defaultQueueId === id,
         held: state.held.map(({ at, postId }) => ({ at, postId })),
       };
     });
@@ -121,11 +160,14 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
         "list",
         Effect.fn(function* ({ headers, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const ids = yield* shelved(workspaceId, "queue" satisfies ShelfKind, request.headers);
+          const shelf = yield* shelfOf(workspaceId, request.headers);
+          const ids = shelf === null ? [] : shelf.queue;
+          const defaultQueueId =
+            shelf === null || shelf.defaultQueue === null ? null : QueueId.make(shelf.defaultQueue);
           const items = yield* Effect.forEach(
             ids,
             (id) =>
-              read(id, request.headers).pipe(
+              read(id, request.headers, publishing, defaultQueueId).pipe(
                 Effect.map((item) => [item]),
                 Effect.catchTag("QueueNotFound", () => Effect.succeed([])),
               ),
@@ -194,6 +236,54 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
           yield* publishing
             .RemoveQueue({ queueId: QueueId.make(params.queueId) }, options)
             .pipe(answer({ QueueNotFound }));
+        }),
+      )
+      .handle(
+        "nextSlot",
+        Effect.fn(function* ({ headers, params, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const state = yield* readTimetable(params.queueId, request.headers);
+          const now = yield* DateTime.now;
+          const next = nextSlotOf(state, undefined, now);
+          if (next._tag === "None") {
+            return yield* QueueHasNoRoom.make({ reason: next.reason });
+          }
+          const clock = wallClockOf(next.at, state.timeZone);
+          return {
+            queueId: params.queueId,
+            at: next.at,
+            date: formatLocalDate(clock.date),
+            time: formatLocalTime(clock.time),
+            day: clock.day,
+            timeZone: state.timeZone,
+          };
+        }),
+      )
+      .handle(
+        "preview",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const state = yield* readTimetable(params.queueId, request.headers);
+          const now = yield* DateTime.now;
+          const preview = previewSlotsOf(state, now, query.count ?? defaultQueuePreviewCount);
+          return {
+            queueId: params.queueId,
+            timeZone: state.timeZone,
+            slots: preview.slots.map(publicSlotOf),
+            free: preview.free.map(publicSlotOf),
+            occupied: preview.occupied.map(publicSlotOf),
+          };
+        }),
+      )
+      .handle(
+        "reshuffle",
+        Effect.fn(function* ({ headers, params, request }) {
+          const { options } = yield* prepare(request.headers, headers, "queues.reshuffle", params);
+          const receipt = yield* publishing
+            .ReshuffleQueue({ queueId: QueueId.make(params.queueId) }, options)
+            .pipe(answer({ QueueNotFound, QueueHasNoRoom }));
+          const queue = yield* read(params.queueId, request.headers, answers);
+          return { moved: receipt.reply.moved, queue };
         }),
       );
   }),

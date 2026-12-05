@@ -9,7 +9,8 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { schedulePosts, updatePosts } from "../Permissions.ts";
 import { nameKeyOf } from "../Saved/Name.id.ts";
 import { TimeZone } from "../Schedule/TimeZone.ts";
-import { firstInstant, WeeklyTime } from "../Schedule/Week.ts";
+import { type LocalDate, type LocalTime } from "../Schedule/WallClock.ts";
+import { firstInstant, wallClockOf, type Weekday, WeeklyTime } from "../Schedule/Week.ts";
 import { QueueChanged } from "./ChangeQueue.command.ts";
 import { QueueCreated } from "./CreateQueue.command.ts";
 import { FreeSlot, SlotFreed } from "./FreeSlot.command.ts";
@@ -54,11 +55,12 @@ export const holderOf = (queue: Kept, at: DateTime.Utc): PostId | undefined =>
  * The time a post added to the queue at `now` takes: the first of its week
  * strictly after now that no other post holds, within `horizonDays`.
  * `noSlots` for a week without times, `full` when every time within the
- * horizon is held.
+ * horizon is held. Pass `undefined` as `postId` to preview without
+ * matching an existing holder.
  */
 export const nextSlotOf = (
   queue: Kept,
-  postId: PostId,
+  postId: PostId | undefined,
   now: DateTime.Utc,
 ):
   | { readonly _tag: "Free"; readonly at: DateTime.Utc }
@@ -71,10 +73,36 @@ export const nextSlotOf = (
     DateTime.add(now, { days: horizonDays }),
     (candidate) => {
       const holder = holderOf(queue, candidate);
-      return holder === undefined || holder === postId;
+      return holder === undefined || (postId !== undefined && holder === postId);
     },
   );
   return at === undefined ? { _tag: "None", reason: "full" } : { _tag: "Free", at };
+};
+
+/** One upcoming slot of a queue, free or held by a post, with its wall-clock time in the queue's zone. */
+export interface PreviewSlot {
+  readonly at: DateTime.Utc;
+  readonly date: LocalDate;
+  readonly time: LocalTime;
+  readonly day: Weekday;
+  readonly status: "free" | "occupied";
+  readonly postId: PostId | null;
+}
+
+const previewSlotOf = (
+  at: DateTime.Utc,
+  timeZone: TimeZone,
+  postId: PostId | null,
+): PreviewSlot => {
+  const clock = wallClockOf(at, timeZone);
+  return {
+    at,
+    date: clock.date,
+    time: clock.time,
+    day: clock.day,
+    status: postId === null ? "free" : "occupied",
+    postId,
+  };
 };
 
 // From packages/peal-server/src/publishing/domain/queue-reshuffle.ts on main.
@@ -82,6 +110,49 @@ export const nextSlotOf = (
 const byTimeThenId = (one: Held, other: Held): number =>
   DateTime.toEpochMillis(one.at) - DateTime.toEpochMillis(other.at) ||
   (one.postId < other.postId ? -1 : one.postId > other.postId ? 1 : 0);
+
+/**
+ * The next `count` free slots of a queue strictly after `now` (within
+ * `horizonDays`), its future occupied slots, and the chronological merged
+ * timeline covering up through the last returned free slot (or all future
+ * occupied slots when no free slots exist). Never mutates or locks anything.
+ */
+export const previewSlotsOf = (
+  queue: Kept,
+  now: DateTime.Utc,
+  count: number,
+): {
+  readonly slots: ReadonlyArray<PreviewSlot>;
+  readonly free: ReadonlyArray<PreviewSlot>;
+  readonly occupied: ReadonlyArray<PreviewSlot>;
+} => {
+  const occupied = queue.held
+    .filter((held) => DateTime.isGreaterThan(held.at, now))
+    .toSorted(byTimeThenId)
+    .map((held) => previewSlotOf(held.at, queue.timeZone, held.postId));
+
+  const free: Array<PreviewSlot> = [];
+  if (count > 0 && queue.week.length > 0) {
+    const until = DateTime.add(now, { days: horizonDays });
+    firstInstant(queue.week, queue.timeZone, now, until, (candidate) => {
+      if (holderOf(queue, candidate) === undefined) {
+        free.push(previewSlotOf(candidate, queue.timeZone, null));
+      }
+      return free.length >= count;
+    });
+  }
+
+  const lastFree = free.at(-1)?.at;
+  const occupiedInWindow =
+    lastFree === undefined
+      ? occupied
+      : occupied.filter((slot) => !DateTime.isGreaterThan(slot.at, lastFree));
+  const slots = [...free, ...occupiedInWindow].toSorted(
+    (left, right) => DateTime.toEpochMillis(left.at) - DateTime.toEpochMillis(right.at),
+  );
+
+  return { slots, free, occupied };
+};
 
 /**
  * Where a reshuffle puts the queue's waiting posts (those holding a time

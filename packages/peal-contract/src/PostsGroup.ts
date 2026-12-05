@@ -153,11 +153,15 @@ export const ScheduleSchema = Schema.Union([
     timeZone,
     queueId: Schema.optionalKey(Schema.String),
   }),
-  Schema.Struct({ type: Schema.Literal("nextSlot"), queueId: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("nextSlot"),
+    /** The queue whose next free time to take; omit to use the workspace's default queue. */
+    queueId: Schema.optionalKey(Schema.String),
+  }),
 ]).annotate({
   identifier: "Schedule",
   description:
-    "`now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the queue's next free time. A time up to a minute ago means now.",
+    "`now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the named queue's (or workspace default queue's) next free time. A time up to a minute ago means now.",
 });
 
 export const NewPostSchema = Schema.Struct({

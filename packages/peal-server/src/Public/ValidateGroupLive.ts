@@ -34,8 +34,10 @@ import { loadSharp } from "../Media/FileProbe.ts";
 import { fetchForImport } from "../Media/Import.ts";
 import { agrees } from "../Media/Signature.ts";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
+import { PostAnswers } from "./Answering.ts";
 import { answer, atSurface, callerOf, decodeWith, workspaceOf } from "./Domain.ts";
 import { contentOf, destinationsOf, listedStatus, whenOf } from "./PostsGroupLive.ts";
+import { defaultQueueOf } from "./Shelf.ts";
 
 type PublicPostValidation = typeof PostValidationSchema.Type;
 
@@ -81,6 +83,7 @@ const positiveInt = (value: number | undefined): number | null =>
 export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
+    const answers = yield* PostAnswers;
     const media = yield* MediaApi.Client;
     const http = yield* PublicHttp;
     const sharp = yield* loadSharp;
@@ -111,10 +114,14 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
             payload.targets,
             (kind) => `${kind}-${randomUUID()}`,
           );
+          const defaultQueueId =
+            payload.schedule?.type === "nextSlot" && payload.schedule.queueId === undefined
+              ? yield* defaultQueueOf(workspaceId, request.headers, answers)
+              : null;
           const schedule =
             payload.schedule === undefined
               ? { when: null, queueId: null }
-              : yield* whenOf(payload.schedule);
+              : yield* whenOf(payload.schedule, defaultQueueId);
           const verdict = yield* publishing
             .Validation(
               {

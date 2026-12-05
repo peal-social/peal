@@ -34,6 +34,10 @@ import {
   postsSetCommentsEnabled,
   postsUnpinTarget,
   postsUpdateTargetMetadata,
+  queuesCreate,
+  queuesNextSlot,
+  queuesPreview,
+  queuesReshuffle,
   socialAccountsHealth,
   socialAccountsHealthSummary,
   socialAccountsListPosts,
@@ -106,6 +110,7 @@ describe("the TypeScript SDK", () => {
           "social-accounts:connect",
           "post:read",
           "post:create",
+          "post:update",
           "ads:read",
           "analytics:read",
           "inbox:read",
@@ -434,6 +439,51 @@ describe("the TypeScript SDK", () => {
         );
         assert.strictEqual(freqRes.response?.status, 200);
         assert.isNull(freqRes.data?.correlation);
+
+        // Queue next-slot, preview, reshuffle, and default-queue scheduling through the generated SDK.
+        const createdQueue = yield* Effect.promise(() =>
+          queuesCreate({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-queue" },
+            body: {
+              name: "SDK Mornings",
+              week: [
+                { day: "monday", time: "09:00" },
+                { day: "thursday", time: "09:00" },
+              ],
+              timeZone: "Europe/Paris",
+              socialAccountIds: [],
+            },
+          }),
+        );
+        assert.strictEqual(createdQueue.response?.status, 200, JSON.stringify(createdQueue.error));
+        assert.strictEqual(createdQueue.data?.isDefault, true);
+        const queueId = createdQueue.data?.id ?? "";
+
+        const nextSlotRes = yield* Effect.promise(() =>
+          queuesNextSlot({ client, path: { queueId } }),
+        );
+        assert.strictEqual(nextSlotRes.response?.status, 200);
+        assert.strictEqual(nextSlotRes.data?.timeZone, "Europe/Paris");
+        assert.strictEqual(nextSlotRes.data?.time, "09:00");
+
+        const previewRes = yield* Effect.promise(() =>
+          queuesPreview({ client, path: { queueId }, query: { count: "3" } }),
+        );
+        assert.strictEqual(previewRes.response?.status, 200);
+        assert.strictEqual(previewRes.data?.free.length, 3);
+        assert.strictEqual(previewRes.data?.free[0]?.at, nextSlotRes.data?.at);
+
+        const reshuffleRes = yield* Effect.promise(() =>
+          queuesReshuffle({
+            client,
+            path: { queueId },
+            headers: { "idempotency-key": "synthetic-sdk-queue-reshuffle" },
+          }),
+        );
+        assert.strictEqual(reshuffleRes.response?.status, 200);
+        assert.strictEqual(reshuffleRes.data?.moved, 0);
+        assert.strictEqual(reshuffleRes.data?.queue.id, queueId);
       }).pipe(Effect.provide(served())),
     60_000,
   );

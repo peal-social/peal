@@ -352,7 +352,7 @@ export class SlotNeedsTime extends Schema.TaggedError<SlotNeedsTime>()(
   {
     httpApiStatus: 422,
     description:
-      "A queue's slot is a time: give one, not now. Only a queue has a next free time: name one.",
+      "A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue.",
   },
 ) {}
 

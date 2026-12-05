@@ -60,6 +60,7 @@ import { PublicHttp } from "../Outbound/PublicHttp.ts";
 import { MediaAnswers, PostAnswers } from "./Answering.ts";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 import { importMediaFromUrl } from "./MediaImport.ts";
+import { defaultQueueOf } from "./Shelf.ts";
 
 type PublicContent = typeof ContentSchema.Type;
 type PublicSchedule = typeof ScheduleSchema.Type;
@@ -113,7 +114,7 @@ export const destinationsOf = (
   );
 
 /** When a request asks a post to go out, in the model's shape, with the queue whose time it takes. */
-export const whenOf = (schedule: PublicSchedule) =>
+export const whenOf = (schedule: PublicSchedule, defaultQueueId: QueueId | null = null) =>
   Effect.gen(function* () {
     const decode = decodeWith(When, ["body", "schedule"]);
     switch (schedule.type) {
@@ -147,7 +148,7 @@ export const whenOf = (schedule: PublicSchedule) =>
       case "nextSlot":
         return {
           when: yield* decode({ _tag: "NextSlot" }),
-          queueId: QueueId.make(schedule.queueId),
+          queueId: schedule.queueId === undefined ? defaultQueueId : QueueId.make(schedule.queueId),
         };
     }
   });
@@ -442,7 +443,11 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               .CreatePost({ postId, workspaceId, content, targets }, options)
               .pipe(answer({ ...exists, ContentRejected: scheduling.ContentRejected }));
           } else {
-            const { when, queueId } = yield* whenOf(payload.schedule);
+            const defaultQueueId =
+              payload.schedule.type === "nextSlot" && payload.schedule.queueId === undefined
+                ? yield* defaultQueueOf(workspaceId, request.headers, answers)
+                : null;
+            const { when, queueId } = yield* whenOf(payload.schedule, defaultQueueId);
             yield* publishing
               .SendPost(
                 {
@@ -700,7 +705,11 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
             params,
             payload,
           });
-          const { when, queueId } = yield* whenOf(payload.schedule);
+          const defaultQueueId =
+            payload.schedule.type === "nextSlot" && payload.schedule.queueId === undefined
+              ? yield* defaultQueueOf(workspaceId, request.headers, answers)
+              : null;
+          const { when, queueId } = yield* whenOf(payload.schedule, defaultQueueId);
           yield* publishing
             .SchedulePost(
               { postId: PostId.make(params.postId), workspaceId, when, queueId },

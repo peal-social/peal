@@ -11,6 +11,7 @@ import {
   LimitReached,
   NameInUse,
   OptionsWithoutSocialAccount,
+  QueueHasNoRoom,
   QueueNotFound,
   SignatureNotFound,
   SocialAccountSetNotFound,
@@ -68,9 +69,62 @@ export const QueueSchema = Schema.Struct({
   week: Schema.Array(QueueTimeSchema),
   timeZone: Schema.String,
   socialAccountIds: Schema.Array(Schema.String),
+  /** Whether this is the workspace's default queue, used when `{ type: "nextSlot" }` omits `queueId`. */
+  isDefault: Schema.Boolean,
   /** The times posts hold from now on, one post a time. */
   held: Schema.Array(Schema.Struct({ at: Schema.DateTimeUtc, postId: Schema.String })),
 }).annotate({ identifier: "Queue" });
+
+export const maxQueuePreviewCount = 100;
+export const defaultQueuePreviewCount = 10;
+
+export const QueueNextSlotSchema = Schema.Struct({
+  queueId: Schema.String,
+  /** The next available UTC instant; read-only and never locks the slot. */
+  at: Schema.DateTimeUtc,
+  /** The calendar date on the queue's wall clock (`YYYY-MM-DD`). */
+  date: Schema.String,
+  /** The time of day on the queue's wall clock (`HH:MM`). */
+  time: Schema.String,
+  /** The weekday on the queue's wall clock. */
+  day: WeekdaySchema,
+  /** The queue's IANA time zone. */
+  timeZone: Schema.String,
+}).annotate({ identifier: "QueueNextSlot" });
+
+export const QueueSlotSchema = Schema.Struct({
+  /** The slot's UTC instant. */
+  at: Schema.DateTimeUtc,
+  /** The calendar date on the queue's wall clock (`YYYY-MM-DD`). */
+  date: Schema.String,
+  /** The time of day on the queue's wall clock (`HH:MM`). */
+  time: Schema.String,
+  /** The weekday on the queue's wall clock. */
+  day: WeekdaySchema,
+  /** Whether a post currently holds this slot (`occupied`) or it is open (`free`). */
+  status: Schema.Literals(["free", "occupied"]),
+  /** The post holding this slot when `status` is `occupied`; `null` when `free`. */
+  postId: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "QueueSlot" });
+
+export const QueuePreviewSchema = Schema.Struct({
+  queueId: Schema.String,
+  /** The queue's IANA time zone. */
+  timeZone: Schema.String,
+  /** Chronological timeline combining the next free slots and any occupied slots within that window. */
+  slots: Schema.Array(QueueSlotSchema),
+  /** The next free slots available on this queue, up to `count` within a year. */
+  free: Schema.Array(QueueSlotSchema),
+  /** All currently occupied future slots held on this queue. */
+  occupied: Schema.Array(QueueSlotSchema),
+}).annotate({ identifier: "QueuePreview" });
+
+export const QueueReshuffleResultSchema = Schema.Struct({
+  /** How many waiting posts moved onto the queue's current weekly slots. */
+  moved: Schema.Int,
+  /** The queue after reshuffling. */
+  queue: QueueSchema,
+}).annotate({ identifier: "QueueReshuffleResult" });
 
 export class QueuesGroup extends HttpApiGroup.make("queues")
   .add(
@@ -132,6 +186,56 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
       doc(
         "Remove a queue",
         "Removes a queue. Posts it already served keep what they took. Needs post:update.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("nextSlot", "/:queueId/next-slot", {
+      headers: workspaceHeaders,
+      params: { queueId: Schema.String },
+      success: QueueNextSlotSchema,
+      error: [...workspaceErrors, QueueNotFound, QueueHasNoRoom],
+    }).annotateMerge(
+      doc(
+        "Get a queue's next available slot",
+        "Answers the next free UTC instant and wall-clock date/time in the queue's time zone without locking the slot. Fails with `queue_has_no_room` if the queue has no weekly times or every slot within a year is held. Needs post:read.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("preview", "/:queueId/preview", {
+      headers: workspaceHeaders,
+      params: { queueId: Schema.String },
+      query: {
+        count: Schema.optionalKey(
+          Schema.NumberFromString.pipe(
+            Schema.decodeTo(
+              Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxQueuePreviewCount })),
+            ),
+          ).annotate({
+            description: `How many upcoming free slots to return, 1 to ${maxQueuePreviewCount}; defaults to ${defaultQueuePreviewCount}.`,
+          }),
+        ),
+      },
+      success: QueuePreviewSchema,
+      error: [...workspaceErrors, QueueNotFound],
+    }).annotateMerge(
+      doc(
+        "Preview upcoming queue slots",
+        `Lists the next \`count\` free slots (default ${defaultQueuePreviewCount}, up to ${maxQueuePreviewCount}) and currently occupied future slots from the queue's timetable in its time zone, without locking any slot. Needs post:read.`,
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("reshuffle", "/:queueId/reshuffle", {
+      headers: commandHeaders,
+      params: { queueId: Schema.String },
+      success: QueueReshuffleResultSchema,
+      error: [...workspaceErrors, QueueNotFound, QueueHasNoRoom],
+    }).annotateMerge(
+      doc(
+        "Reshuffle a queue",
+        "Moves the queue's waiting posts (scheduled or pending approval) onto its current weekly timetable from now on, preserving their order; posts already on their target slot stay put. Answers how many posts moved and the updated queue. Needs post:schedule.",
       ),
     ),
   )

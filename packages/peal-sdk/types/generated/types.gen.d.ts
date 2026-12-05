@@ -3272,6 +3272,13 @@ export type WriteTag = {
 export type TagList = {
     items: Array<Tag>;
 };
+export type QueueHasNoRoomEncoded = {
+    _tag: 'QueueHasNoRoom';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'noSlots' | 'full';
+};
 export type QueueNotFoundEncoded = {
     _tag: 'QueueNotFound';
     code?: string;
@@ -3279,12 +3286,17 @@ export type QueueNotFoundEncoded = {
     requestId?: string;
     queueId?: string;
 };
+export type QueueReshuffleResult = {
+    moved: number;
+    queue: Queue;
+};
 export type Queue = {
     id: string;
     name: string;
     week: Array<QueueTime>;
     timeZone: string;
     socialAccountIds: Array<string>;
+    isDefault: boolean;
     held: Array<{
         at: string;
         postId: string;
@@ -3293,6 +3305,29 @@ export type Queue = {
 export type QueueTime = {
     day: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
     time: string;
+};
+export type QueuePreview = {
+    queueId: string;
+    timeZone: string;
+    slots: Array<QueueSlot>;
+    free: Array<QueueSlot>;
+    occupied: Array<QueueSlot>;
+};
+export type QueueSlot = {
+    at: string;
+    date: string;
+    time: string;
+    day: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+    status: 'free' | 'occupied';
+    postId: string | null;
+};
+export type QueueNextSlot = {
+    queueId: string;
+    at: string;
+    date: string;
+    time: string;
+    day: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+    timeZone: string;
 };
 export type WriteQueue = {
     /**
@@ -3487,7 +3522,7 @@ export type ValidatePost = {
     postId?: string;
 };
 /**
- * `now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the queue's next free time. A time up to a minute ago means now.
+ * `now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the named queue's (or workspace default queue's) next free time. A time up to a minute ago means now.
  */
 export type Schedule = {
     type: 'now';
@@ -3514,7 +3549,7 @@ export type Schedule = {
     queueId?: string;
 } | {
     type: 'nextSlot';
-    queueId: string;
+    queueId?: string;
 };
 export type NewPostTarget = {
     socialAccountId: string;
@@ -3710,13 +3745,6 @@ export type ScheduleInPastEncoded = {
     requestId?: string;
     at?: string;
     now?: string;
-};
-export type QueueHasNoRoomEncoded = {
-    _tag: 'QueueHasNoRoom';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    reason?: 'noSlots' | 'full';
 };
 export type SlotTakenEncoded = {
     _tag: 'SlotTaken';
@@ -6638,7 +6666,7 @@ export type PostsCreateErrors = {
      */
     415: UnsupportedMediaTypeEncoded;
     /**
-     * The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     * The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: ImportFailedEncoded | MediaRejectedEncoded | ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
     /**
@@ -6996,7 +7024,7 @@ export type PostsScheduleErrors = {
      */
     409: InvalidTransitionEncoded | SlotTakenEncoded | QueueHasNoRoomEncoded;
     /**
-     * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
     /**
@@ -7056,7 +7084,7 @@ export type PostsSendErrors = {
      */
     409: InvalidTransitionEncoded | SlotTakenEncoded | QueueHasNoRoomEncoded;
     /**
-     * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
     /**
@@ -8431,6 +8459,152 @@ export type QueuesReplaceResponses = {
     200: Queue;
 };
 export type QueuesReplaceResponse = QueuesReplaceResponses[keyof QueuesReplaceResponses];
+export type QueuesNextSlotData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        queueId: string;
+    };
+    query?: never;
+    url: '/api/v1/queues/{queueId}/next-slot';
+};
+export type QueuesNextSlotErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * The queue has no free time within a year: it has no times, or every one is held.
+     */
+    409: QueueHasNoRoomEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type QueuesNextSlotError = QueuesNextSlotErrors[keyof QueuesNextSlotErrors];
+export type QueuesNextSlotResponses = {
+    /**
+     * QueueNextSlot
+     */
+    200: QueueNextSlot;
+};
+export type QueuesNextSlotResponse = QueuesNextSlotResponses[keyof QueuesNextSlotResponses];
+export type QueuesPreviewData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        queueId: string;
+    };
+    query?: {
+        count?: string;
+    };
+    url: '/api/v1/queues/{queueId}/preview';
+};
+export type QueuesPreviewErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type QueuesPreviewError = QueuesPreviewErrors[keyof QueuesPreviewErrors];
+export type QueuesPreviewResponses = {
+    /**
+     * QueuePreview
+     */
+    200: QueuePreview;
+};
+export type QueuesPreviewResponse = QueuesPreviewResponses[keyof QueuesPreviewResponses];
+export type QueuesReshuffleData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        queueId: string;
+    };
+    query?: never;
+    url: '/api/v1/queues/{queueId}/reshuffle';
+};
+export type QueuesReshuffleErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * The queue has no free time within a year: it has no times, or every one is held.
+     */
+    409: QueueHasNoRoomEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type QueuesReshuffleError = QueuesReshuffleErrors[keyof QueuesReshuffleErrors];
+export type QueuesReshuffleResponses = {
+    /**
+     * QueueReshuffleResult
+     */
+    200: QueueReshuffleResult;
+};
+export type QueuesReshuffleResponse = QueuesReshuffleResponses[keyof QueuesReshuffleResponses];
 export type TagsListData = {
     body?: never;
     headers?: {
