@@ -3,13 +3,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
-import {
-  inputClasses,
-  labelClasses,
-  uiAlert,
-  uiButton,
-  uiCheckbox,
-} from "peal-ui/effect/primitives";
+import { labelClasses, uiAlert, uiButton, uiCheckbox, uiInput } from "peal-ui/effect/primitives";
 import { loadAnew } from "#app-context.ts";
 import { authClient } from "#auth/client.ts";
 import { confirmationResultOf } from "#auth/email-confirmation.ts";
@@ -248,21 +242,17 @@ export const LoginPage = Html.component({
                 }),
               h.div.class("flex flex-col gap-1.5").children(
                 h.label.attr("for", "totp-code").class(labelClasses).children(tr.t("TwoStep.code")),
-                h.input
-                  .attrs({
-                    autocomplete: "one-time-code",
-                    id: "totp-code",
-                    inputmode: "numeric",
-                    name: "code",
-                    placeholder: tr.t("TwoStep.enterCode"),
-                    required: "",
-                    type: "text",
-                  })
-                  .class(inputClasses)
-                  .value(Redacted.value(model.code))
-                  .on("input", ({ value }) =>
-                    LoginMsg.ChangedCode({ value: Redacted.make(value) }),
-                  ),
+                uiInput(h, {
+                  autocomplete: "one-time-code",
+                  id: "totp-code",
+                  inputMode: "numeric",
+                  name: "code",
+                  onUpdate: (value) => LoginMsg.ChangedCode({ value: Redacted.make(value) }),
+                  placeholder: tr.t("TwoStep.enterCode"),
+                  required: true,
+                  type: "text",
+                  value: Redacted.value(model.code),
+                }),
               ),
               h.label
                 .attr("for", "trust-device")
@@ -292,17 +282,15 @@ export const LoginPage = Html.component({
                 }),
               h.div.class("flex flex-col gap-1.5").children(
                 h.label.attr("for", "login-email").class(labelClasses).children(tr.t("Auth.email")),
-                h.input
-                  .attrs({
-                    autocomplete: "email",
-                    id: "login-email",
-                    name: "email",
-                    required: "",
-                    type: "email",
-                  })
-                  .class(inputClasses)
-                  .value(model.email)
-                  .on("input", ({ value }) => LoginMsg.ChangedEmail({ value })),
+                uiInput(h, {
+                  autocomplete: "email",
+                  id: "login-email",
+                  name: "email",
+                  onUpdate: (value) => LoginMsg.ChangedEmail({ value }),
+                  required: true,
+                  type: "email",
+                  value: model.email,
+                }),
               ),
               h.div.class("flex flex-col gap-1.5").children(
                 h.div
@@ -317,19 +305,15 @@ export const LoginPage = Html.component({
                       .class("text-xs text-muted-foreground hover:text-foreground")
                       .children(tr.t("SignInPage.forgotPassword")),
                   ),
-                h.input
-                  .attrs({
-                    autocomplete: "current-password",
-                    id: "login-password",
-                    name: "password",
-                    required: "",
-                    type: "password",
-                  })
-                  .class(inputClasses)
-                  .value(Redacted.value(model.password))
-                  .on("input", ({ value }) =>
-                    LoginMsg.ChangedPassword({ value: Redacted.make(value) }),
-                  ),
+                uiInput(h, {
+                  autocomplete: "current-password",
+                  id: "login-password",
+                  name: "password",
+                  onUpdate: (value) => LoginMsg.ChangedPassword({ value: Redacted.make(value) }),
+                  required: true,
+                  type: "password",
+                  value: Redacted.value(model.password),
+                }),
               ),
               uiButton(h, {
                 className: "w-full",
@@ -512,54 +496,46 @@ export const SignupPage = Html.component({
                 }),
               h.div.class("flex flex-col gap-1.5").children(
                 h.label.attr("for", "signup-name").class(labelClasses).children(tr.t("Auth.name")),
-                h.input
-                  .attrs({
-                    autocomplete: "name",
-                    id: "signup-name",
-                    name: "name",
-                    required: "",
-                    type: "text",
-                  })
-                  .class(inputClasses)
-                  .value(model.name)
-                  .on("input", ({ value }) => SignupMsg.ChangedName({ value })),
+                uiInput(h, {
+                  autocomplete: "name",
+                  id: "signup-name",
+                  name: "name",
+                  onUpdate: (value) => SignupMsg.ChangedName({ value }),
+                  required: true,
+                  type: "text",
+                  value: model.name,
+                }),
               ),
               h.div.class("flex flex-col gap-1.5").children(
                 h.label
                   .attr("for", "signup-email")
                   .class(labelClasses)
                   .children(tr.t("Auth.email")),
-                h.input
-                  .attrs({
-                    autocomplete: "email",
-                    id: "signup-email",
-                    name: "email",
-                    required: "",
-                    type: "email",
-                  })
-                  .class(inputClasses)
-                  .value(model.email)
-                  .on("input", ({ value }) => SignupMsg.ChangedEmail({ value })),
+                uiInput(h, {
+                  autocomplete: "email",
+                  id: "signup-email",
+                  name: "email",
+                  onUpdate: (value) => SignupMsg.ChangedEmail({ value }),
+                  required: true,
+                  type: "email",
+                  value: model.email,
+                }),
               ),
               h.div.class("flex flex-col gap-1.5").children(
                 h.label
                   .attr("for", "signup-password")
                   .class(labelClasses)
                   .children(tr.t("Auth.password")),
-                h.input
-                  .attrs({
-                    autocomplete: "new-password",
-                    id: "signup-password",
-                    minlength: "12",
-                    name: "password",
-                    required: "",
-                    type: "password",
-                  })
-                  .class(inputClasses)
-                  .value(Redacted.value(model.password))
-                  .on("input", ({ value }) =>
-                    SignupMsg.ChangedPassword({ value: Redacted.make(value) }),
-                  ),
+                uiInput(h, {
+                  autocomplete: "new-password",
+                  id: "signup-password",
+                  minLength: 12,
+                  name: "password",
+                  onUpdate: (value) => SignupMsg.ChangedPassword({ value: Redacted.make(value) }),
+                  required: true,
+                  type: "password",
+                  value: Redacted.value(model.password),
+                }),
                 h.p.class("text-xs text-muted-foreground").children(tr.t("Auth.passwordHint")),
               ),
               uiButton(h, {
@@ -800,16 +776,14 @@ export const ForgotPasswordPage = Html.component({
                   .attr("for", "forgot-email")
                   .class(labelClasses)
                   .children(tr.t("Auth.email")),
-                h.input
-                  .attrs({
-                    autocomplete: "email",
-                    id: "forgot-email",
-                    required: "",
-                    type: "email",
-                  })
-                  .class(inputClasses)
-                  .value(model.email)
-                  .on("input", ({ value }) => ForgotMsg.ChangedEmail({ value })),
+                uiInput(h, {
+                  autocomplete: "email",
+                  id: "forgot-email",
+                  onUpdate: (value) => ForgotMsg.ChangedEmail({ value }),
+                  required: true,
+                  type: "email",
+                  value: model.email,
+                }),
               ),
               uiButton(h, {
                 className: "w-full",
@@ -925,20 +899,16 @@ export const ResetPasswordPage = Html.component({
                   .attr("for", "reset-password")
                   .class(labelClasses)
                   .children(tr.t("Auth.newPassword")),
-                h.input
-                  .attrs({
-                    autocomplete: "new-password",
-                    id: "reset-password",
-                    minlength: "12",
-                    name: "newPassword",
-                    required: "",
-                    type: "password",
-                  })
-                  .class(inputClasses)
-                  .value(Redacted.value(model.password))
-                  .on("input", ({ value }) =>
-                    ResetMsg.ChangedPassword({ value: Redacted.make(value) }),
-                  ),
+                uiInput(h, {
+                  autocomplete: "new-password",
+                  id: "reset-password",
+                  minLength: 12,
+                  name: "newPassword",
+                  onUpdate: (value) => ResetMsg.ChangedPassword({ value: Redacted.make(value) }),
+                  required: true,
+                  type: "password",
+                  value: Redacted.value(model.password),
+                }),
               ),
               uiButton(h, {
                 className: "w-full",

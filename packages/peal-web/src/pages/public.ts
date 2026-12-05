@@ -8,16 +8,16 @@ import { LinkId } from "peal-domain-publishing/Review/Link.id";
 import { ThreadId } from "peal-domain-publishing/Review/Thread.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
-  inputClasses,
   labelClasses,
-  textareaClasses,
   uiAlert,
   uiBadge,
   uiButton,
   uiCard,
   uiEmptyState,
+  uiInput,
   uiListFrame,
   uiSkeleton,
+  uiTextarea,
 } from "peal-ui/effect/primitives";
 import { AccessUI, CheckExistingWorkspaceCommand, ReviewVisitorUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
@@ -305,32 +305,28 @@ export const CreateWorkspaceComponent = Html.component({
             .attr("for", "ws-name")
             .class(labelClasses)
             .children(tr.t("AppPage.workspaceName")),
-          h.input
-            .attrs({
-              id: "ws-name",
-              name: "name",
-              required: "",
-              type: "text",
-            })
-            .class(inputClasses)
-            .value(model.name)
-            .on("input", ({ value }) => CreateWsMsg.ChangedName({ value })),
+          uiInput(h, {
+            id: "ws-name",
+            name: "name",
+            onUpdate: (value) => CreateWsMsg.ChangedName({ value }),
+            required: true,
+            type: "text",
+            value: model.name,
+          }),
         ),
         h.div.class("flex flex-col gap-1.5").children(
           h.label
             .attr("for", "ws-slug")
             .class(labelClasses)
             .children(tr.t("AppPage.address.label")),
-          h.input
-            .attrs({
-              id: "ws-slug",
-              name: "slug",
-              required: "",
-              type: "text",
-            })
-            .class(inputClasses)
-            .value(model.slug)
-            .on("input", ({ value }) => CreateWsMsg.ChangedSlug({ value })),
+          uiInput(h, {
+            id: "ws-slug",
+            name: "slug",
+            onUpdate: (value) => CreateWsMsg.ChangedSlug({ value }),
+            required: true,
+            type: "text",
+            value: model.slug,
+          }),
         ),
         uiButton(h, {
           className: "w-full",
@@ -565,18 +561,14 @@ export const DevicePage = Html.component({
                   .attr("for", "device-code")
                   .class(labelClasses)
                   .children(tr.t("OAuth.device.code")),
-                h.input
-                  .attrs({
-                    id: "device-code",
-                    name: "userCode",
-                    required: "",
-                    type: "text",
-                  })
-                  .class(inputClasses)
-                  .value(Redacted.value(model.code))
-                  .on("input", ({ value }) =>
-                    DeviceMsg.ChangedCode({ value: Redacted.make(value) }),
-                  ),
+                uiInput(h, {
+                  id: "device-code",
+                  name: "userCode",
+                  onUpdate: (value) => DeviceMsg.ChangedCode({ value: Redacted.make(value) }),
+                  required: true,
+                  type: "text",
+                  value: Redacted.value(model.code),
+                }),
               ),
               uiButton(h, {
                 className: "w-full",
@@ -1322,17 +1314,15 @@ export const ConnectLinkPage = Html.component({
                 .attr("for", "connect-handle")
                 .class(labelClasses)
                 .children(tr.t("ConnectLink.input.handle.label")),
-              h.input
-                .attrs({
-                  id: "connect-handle",
-                  name: "handle",
-                  placeholder: "name.bsky.social",
-                  required: "",
-                  type: "text",
-                })
-                .class(inputClasses)
-                .value(model.handle)
-                .on("input", ({ value }) => ConnectLinkMsg.ChangedHandle({ value })),
+              uiInput(h, {
+                id: "connect-handle",
+                name: "handle",
+                onUpdate: (value) => ConnectLinkMsg.ChangedHandle({ value }),
+                placeholder: "name.bsky.social",
+                required: true,
+                type: "text",
+                value: model.handle,
+              }),
             ),
           model.input === "secret" &&
             h.div.class("flex flex-col gap-1.5").children(
@@ -1340,18 +1330,14 @@ export const ConnectLinkPage = Html.component({
                 .attr("for", "connect-secret")
                 .class(labelClasses)
                 .children(tr.t("ConnectLink.input.secret.label")),
-              h.input
-                .attrs({
-                  id: "connect-secret",
-                  name: "secret",
-                  required: "",
-                  type: "password",
-                })
-                .class(inputClasses)
-                .value(Redacted.value(model.secret))
-                .on("input", ({ value }) =>
-                  ConnectLinkMsg.ChangedSecret({ value: Redacted.make(value) }),
-                ),
+              uiInput(h, {
+                id: "connect-secret",
+                name: "secret",
+                onUpdate: (value) => ConnectLinkMsg.ChangedSecret({ value: Redacted.make(value) }),
+                required: true,
+                type: "password",
+                value: Redacted.value(model.secret),
+              }),
             ),
           uiButton(h, {
             className: "w-full",
@@ -1718,22 +1704,25 @@ const ReviewVisitView = Html.component({
                         .attr("for", "review-visitor-name")
                         .class(labelClasses)
                         .children("Your name"),
-                      h.input
-                        .attrs({ id: "review-visitor-name", required: "", type: "text" })
-                        .class(inputClasses)
-                        .value(model.visitorName)
-                        .on("input", ({ value }) => ReviewVisitMsg.ChangedVisitorName({ value })),
+                      uiInput(h, {
+                        id: "review-visitor-name",
+                        onUpdate: (value) => ReviewVisitMsg.ChangedVisitorName({ value }),
+                        required: true,
+                        type: "text",
+                        value: model.visitorName,
+                      }),
                     ),
                     h.div.class("flex flex-col gap-1").children(
                       h.label
                         .attr("for", "review-comment-text")
                         .class(labelClasses)
                         .children("Comment"),
-                      h.textarea
-                        .attrs({ id: "review-comment-text", rows: "3" })
-                        .class(textareaClasses)
-                        .value(model.commentText)
-                        .on("input", ({ value }) => ReviewVisitMsg.ChangedComment({ value })),
+                      uiTextarea(h, {
+                        id: "review-comment-text",
+                        onUpdate: (value) => ReviewVisitMsg.ChangedComment({ value }),
+                        rows: 3,
+                        value: model.commentText,
+                      }),
                     ),
                     h.div.class("flex flex-wrap gap-2").children(
                       uiButton(h, {

@@ -40,7 +40,6 @@ import {
   Webhook,
 } from "lucide";
 import type { IconNode } from "lucide";
-
 import { cx } from "./cx";
 import { icon } from "./icon";
 
@@ -101,17 +100,10 @@ export type SiteMark =
     }
   | { readonly kind: "letters"; readonly letters: string };
 
-export const uiSiteIcon = <Msg>(
-  h: Html.H<Msg>,
-  name: SiteIcon,
-  className = "size-4 shrink-0"
-) => icon(h, siteIconNodes[name], className);
+export const uiSiteIcon = <Msg>(h: Html.H<Msg>, name: SiteIcon, className = "size-4 shrink-0") =>
+  icon(h, siteIconNodes[name], className);
 
-export const uiSiteMark = <Msg>(
-  h: Html.H<Msg>,
-  mark: SiteMark,
-  className?: string
-) =>
+export const uiSiteMark = <Msg>(h: Html.H<Msg>, mark: SiteMark, className?: string) =>
   mark.kind === "path"
     ? h.svg
         .attrs({
@@ -123,14 +115,14 @@ export const uiSiteMark = <Msg>(
         .children(
           mark.fillRule === undefined
             ? h.path.attr("d", mark.path)
-            : h.path.attrs({ d: mark.path, "fill-rule": mark.fillRule })
+            : h.path.attrs({ d: mark.path, "fill-rule": mark.fillRule }),
         )
     : h.span
         .attr("aria-hidden", "true")
         .class(
           cx(
             "bg-foreground text-background flex size-4 shrink-0 items-center justify-center rounded-sm text-[9px] leading-none font-semibold",
-            className
-          )
+            className,
+          ),
         )
         .children(mark.letters);

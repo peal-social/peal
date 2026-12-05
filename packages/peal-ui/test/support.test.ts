@@ -1,7 +1,6 @@
 import { Option, Predicate, Schema } from "effect";
 import { retentionPeriods } from "peal-contract/data-processing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
 import {
   conversationCookieSeconds,
   hasConversation,
@@ -18,18 +17,13 @@ import {
   typingDot,
 } from "../src/lib/support/launcher-art";
 import { launcherLabel, supportMessages } from "../src/lib/support/messages";
-import {
-  supportAttributes,
-  supportWebsiteId,
-} from "../src/lib/support/settings";
+import { supportAttributes, supportWebsiteId } from "../src/lib/support/settings";
 
 const website = "4d7aa8f1-6f97-4c6a-bcd8-79850beab6dc";
 
 describe("the support chat's settings", () => {
   it("turns the chat off when unset or blank", () => {
-    expect(
-      supportWebsiteId(undefined, "SITE_CRISP_WEBSITE_ID")
-    ).toBeUndefined();
+    expect(supportWebsiteId(undefined, "SITE_CRISP_WEBSITE_ID")).toBeUndefined();
     expect(supportWebsiteId("  ", "SITE_CRISP_WEBSITE_ID")).toBeUndefined();
   });
 
@@ -38,9 +32,9 @@ describe("the support chat's settings", () => {
   });
 
   it("refuses anything else, naming the setting", () => {
-    expect(() =>
-      supportWebsiteId("not-an-id", "DOCS_CRISP_WEBSITE_ID")
-    ).toThrow(/DOCS_CRISP_WEBSITE_ID/u);
+    expect(() => supportWebsiteId("not-an-id", "DOCS_CRISP_WEBSITE_ID")).toThrow(
+      /DOCS_CRISP_WEBSITE_ID/u,
+    );
   });
 
   it("names the person only where one is given", () => {
@@ -49,7 +43,7 @@ describe("the support chat's settings", () => {
         locale: "fr",
         placement: "float",
         source: "site",
-      })
+      }),
     ).toStrictEqual({
       "data-art": "pixel",
       "data-email": undefined,
@@ -89,10 +83,7 @@ describe("the glue to Crisp", () => {
     expect(hasConversation(`${name}=`, website)).toBe(false);
     expect(hasConversation("a=1", website)).toBe(false);
     expect(
-      hasConversation(
-        `${sessionCookieName("00000000-0000-4000-8000-000000000000")}=s`,
-        website
-      )
+      hasConversation(`${sessionCookieName("00000000-0000-4000-8000-000000000000")}=s`, website),
     ).toBe(false);
   });
 
@@ -103,7 +94,7 @@ describe("the glue to Crisp", () => {
         name: "Ada",
         userId: "user-1",
         workspaceId: "workspace-1",
-      })
+      }),
     ).toStrictEqual([
       ["user_id", "user-1"],
       ["workspace_id", "workspace-1"],
@@ -111,25 +102,20 @@ describe("the glue to Crisp", () => {
   });
 
   it("keeps the conversation's cookie as long as the privacy policy says", () => {
-    expect(conversationCookieSeconds).toBe(
-      retentionPeriods.supportCookie.days * 86_400
-    );
+    expect(conversationCookieSeconds).toBe(retentionPeriods.supportCookie.days * 86_400);
   });
 });
 
 // What the page's stand-in for Crisp reads of a command: a handler
 // (`on`, an event, a function), and any command's verb and its name.
-const isHandler = (input: unknown): input is () => void =>
-  Predicate.isFunction(input);
+const isHandler = (input: unknown): input is () => void => Predicate.isFunction(input);
 
 const decodeHandler = Schema.decodeUnknownOption(
-  Schema.Tuple([Schema.Literal("on"), Schema.String, Schema.declare(isHandler)])
+  Schema.Tuple([Schema.Literal("on"), Schema.String, Schema.declare(isHandler)]),
 );
 
 const decodeStep = Schema.decodeUnknownOption(
-  Schema.TupleWithRest(Schema.Tuple([Schema.String, Schema.String]), [
-    Schema.Unknown,
-  ])
+  Schema.TupleWithRest(Schema.Tuple([Schema.String, Schema.String]), [Schema.Unknown]),
 );
 
 // A page with Crisp's queue and its cookie, which writes down, in order,
@@ -142,9 +128,7 @@ const pageWithConversation = () => {
   vi.stubGlobal("window", {
     $crisp: {
       push: (command: readonly unknown[]) => {
-        for (const [, event, handler] of Option.toArray(
-          decodeHandler(command)
-        )) {
+        for (const [, event, handler] of Option.toArray(decodeHandler(command))) {
           handlers.set(event, handler);
         }
 
@@ -171,7 +155,7 @@ const pageWithConversation = () => {
       done.push(
         `expire ${decodeURIComponent(pair.slice(0, pair.indexOf("=")))} ${
           domain === undefined ? "host" : domain.slice("domain=".length)
-        }`
+        }`,
       );
     },
     head: {
@@ -257,8 +241,7 @@ describe("the launcher's art", () => {
   it("lifts the typing dot in yellow, and keeps the others white at rest", () => {
     const frame = launcherFrame("active", 0);
 
-    const top = (x: number) =>
-      frame.findLast((cell) => cell.x === x && cell.y === 3)?.tone;
+    const top = (x: number) => frame.findLast((cell) => cell.x === x && cell.y === 3)?.tone;
 
     expect(top(2)).toBe("typing");
     expect(top(5)).toBe("body");
@@ -274,16 +257,12 @@ describe("the launcher's art", () => {
 
 describe("the launcher's strings", () => {
   it("have the same keys in English and French", () => {
-    expect(Object.keys(supportMessages.fr)).toStrictEqual(
-      Object.keys(supportMessages.en)
-    );
+    expect(Object.keys(supportMessages.fr)).toStrictEqual(Object.keys(supportMessages.en));
   });
 
   it("say how many replies wait", () => {
     expect(launcherLabel(supportMessages.en, 0)).toBe("Chat with Peal");
-    expect(launcherLabel(supportMessages.en, 2)).toBe(
-      "Chat with Peal, 2 unread"
-    );
+    expect(launcherLabel(supportMessages.en, 2)).toBe("Chat with Peal, 2 unread");
   });
 });
 
@@ -295,8 +274,7 @@ const person = {
 };
 
 // The server's signature of the address, which Crisp verifies.
-const signature =
-  "a4c921058897c197f1db3c26023ca8bc06b14a14eb1ae2d0d81967327859471b";
+const signature = "a4c921058897c197f1db3c26023ca8bc06b14a14eb1ae2d0d81967327859471b";
 
 describe("the person the chat names", () => {
   afterEach(() => {
@@ -304,17 +282,15 @@ describe("the person the chat names", () => {
   });
 
   it("is named with the email and its signature, as Crisp verifies it", () => {
-    expect(
-      identityCommandsOf({ ...person, emailSignature: signature })[0]
-    ).toStrictEqual(["set", "user:email", [person.email, signature]]);
+    expect(identityCommandsOf({ ...person, emailSignature: signature })[0]).toStrictEqual([
+      "set",
+      "user:email",
+      [person.email, signature],
+    ]);
   });
 
   it("is named with the email alone where the server signs nothing", () => {
-    expect(identityCommandsOf(person)[0]).toStrictEqual([
-      "set",
-      "user:email",
-      [person.email],
-    ]);
+    expect(identityCommandsOf(person)[0]).toStrictEqual(["set", "user:email", [person.email]]);
   });
 
   it("reaches Crisp's queue with the pair", () => {
@@ -346,7 +322,7 @@ describe("the person the chat names", () => {
         person: { ...person, emailSignature: signature },
         placement: "menu",
         source: "app",
-      })["data-email-signature"]
+      })["data-email-signature"],
     ).toBe(signature);
   });
 });

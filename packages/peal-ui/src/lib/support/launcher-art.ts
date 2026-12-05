@@ -70,10 +70,7 @@ const idleEvery = 4000;
 const idleBeat = 260;
 
 /** Which dot types at `time`, or none. */
-export const typingDot = (
-  state: LauncherState,
-  time: number
-): number | undefined => {
+export const typingDot = (state: LauncherState, time: number): number | undefined => {
   if (state === "idle") {
     const into = time % idleEvery;
 
@@ -84,10 +81,7 @@ export const typingDot = (
 };
 
 /** The cells lit for `state` at `time`, in milliseconds since it began. */
-export const launcherFrame = (
-  state: LauncherState,
-  time: number
-): readonly LauncherCell[] => {
+export const launcherFrame = (state: LauncherState, time: number): readonly LauncherCell[] => {
   const typing = typingDot(state, time);
   const dotTone: LauncherTone = state === "unread" ? "typing" : "dot";
   const cells: LauncherCell[] = [];
@@ -123,9 +117,7 @@ export const launcherFrame = (
 };
 
 /** The frame drawn with reduced motion, and before anything plays. */
-export const stillLauncherFrame = (
-  state: LauncherState
-): readonly LauncherCell[] =>
+export const stillLauncherFrame = (state: LauncherState): readonly LauncherCell[] =>
   launcherFrame(state === "unread" ? "unread" : "idle", idleEvery - 1);
 
 /** Each tone's colour: a token of tokens.css on the canvas. */
@@ -164,7 +156,7 @@ const draw = (canvas: HTMLCanvasElement, cells: readonly LauncherCell[]) => {
       edge(cell.x),
       edge(cell.y),
       edge(cell.x + 1) - edge(cell.x),
-      edge(cell.y + 1) - edge(cell.y)
+      edge(cell.y + 1) - edge(cell.y),
     );
   }
 };

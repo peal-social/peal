@@ -1,14 +1,7 @@
 // The pixel glow's geometry, which the site's canvas and the emails' art
 // share: what a change here moves, both show.
 import { describe, expect, it } from "vitest";
-
-import {
-  layouts,
-  litCellsOf,
-  loopedMomentAt,
-  momentAt,
-  shadeOf,
-} from "../src/lib/pixel-glow";
+import { layouts, litCellsOf, loopedMomentAt, momentAt, shadeOf } from "../src/lib/pixel-glow";
 import type { GlowMoment } from "../src/lib/pixel-glow";
 
 const width = 600;
@@ -22,11 +15,7 @@ const cells = {
 
 const still = momentAt(0);
 
-const numbersOf = ({ beat, fast, slow }: GlowMoment) => [
-  Math.sin(beat),
-  ...fast,
-  ...slow,
-];
+const numbersOf = ({ beat, fast, slow }: GlowMoment) => [Math.sin(beat), ...fast, ...slow];
 
 describe("the cells a layout's glows reach", () => {
   it.each([
@@ -43,16 +32,11 @@ describe("the cells a layout's glows reach", () => {
     ({ faintest, layout, middle, reached, strongest }) => {
       const shades = cells[layout].map((lit) => shadeOf(lit, still));
 
-      const counted = (tone: number) =>
-        shades.filter((shade) => shade === tone).length;
+      const counted = (tone: number) => shades.filter((shade) => shade === tone).length;
 
       expect(shades).toHaveLength(reached);
-      expect([0, 1, 2].map(counted)).toStrictEqual([
-        strongest,
-        middle,
-        faintest,
-      ]);
-    }
+      expect([0, 1, 2].map(counted)).toStrictEqual([strongest, middle, faintest]);
+    },
   );
 
   it.each([
@@ -69,20 +53,16 @@ describe("the cells a layout's glows reach", () => {
   ] as const)(
     "show glow $glow at column $column and row $row of the $layout layout",
     ({ column, glow, layout, reach, row, shade }) => {
-      const lit = cells[layout].find(
-        (found) => found.column === column && found.row === row
-      );
+      const lit = cells[layout].find((found) => found.column === column && found.row === row);
 
       expect(lit?.glow).toBe(glow);
       expect(lit?.reach).toBeCloseTo(reach, 3);
       expect(lit === undefined ? undefined : shadeOf(lit, still)).toBe(shade);
-    }
+    },
   );
 
   it("leave the left of the hero, where the headline is, clear", () => {
-    expect(
-      cells.hero.filter(({ column, glow }) => column < 60 && glow !== 3)
-    ).toStrictEqual([]);
+    expect(cells.hero.filter(({ column, glow }) => column < 60 && glow !== 3)).toStrictEqual([]);
   });
 });
 
@@ -97,10 +77,7 @@ describe(momentAt, () => {
 });
 
 // How fast a layer moves, a second into the motion.
-const speedOf = (
-  layer: "fast" | "slow",
-  momentOf: (seconds: number) => GlowMoment
-) => {
+const speedOf = (layer: "fast" | "slow", momentOf: (seconds: number) => GlowMoment) => {
   const [x, y] = momentOf(1)[layer];
   const [nextX, nextY] = momentOf(1.001)[layer];
 
@@ -111,18 +88,17 @@ describe(loopedMomentAt, () => {
   it("ends where it started", () => {
     const end = numbersOf(loopedMomentAt(4.8, 4.8, 2));
 
-    for (const [index, start] of numbersOf(
-      loopedMomentAt(0, 4.8, 2)
-    ).entries()) {
+    for (const [index, start] of numbersOf(loopedMomentAt(0, 4.8, 2)).entries()) {
       expect(end[index]).toBeCloseTo(start, 12);
     }
   });
 
   it("moves each layer as fast as the site does", () => {
     for (const layer of ["fast", "slow"] as const) {
-      expect(
-        speedOf(layer, (seconds) => loopedMomentAt(seconds, 4.8, 2))
-      ).toBeCloseTo(speedOf(layer, momentAt), 4);
+      expect(speedOf(layer, (seconds) => loopedMomentAt(seconds, 4.8, 2))).toBeCloseTo(
+        speedOf(layer, momentAt),
+        4,
+      );
     }
   });
 });

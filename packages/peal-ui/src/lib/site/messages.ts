@@ -359,8 +359,7 @@ const fr: ChromeMessages = {
 
 const catalogues: Record<Locale, ChromeMessages> = { en, fr };
 
-export const chromeMessages = (locale: Locale): ChromeMessages =>
-  catalogues[locale];
+export const chromeMessages = (locale: Locale): ChromeMessages => catalogues[locale];
 
 /** Each locale's name, written in that language, for the language switcher. */
 export const localeNames: Record<Locale, string> = {

@@ -1,7 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Input, VirtualList } from "effect/ui/kit";
 import { Search } from "lucide";
-
 import { cx } from "./cx";
 import { icon } from "./icon";
 
@@ -13,10 +12,7 @@ export interface EmojiEntry {
 
 const COLUMNS = 8;
 
-const chunkRows = <T>(
-  items: readonly T[],
-  size: number
-): readonly (readonly T[])[] => {
+const chunkRows = <T>(items: readonly T[], size: number): readonly (readonly T[])[] => {
   const rows: T[][] = [];
 
   for (let i = 0; i < items.length; i += size) {
@@ -42,7 +38,7 @@ export const uiEmojiPicker = <Msg>(
     readonly onQueryChange: (query: string) => Msg;
     readonly onPick: (emoji: string) => Msg;
     readonly className?: string;
-  }
+  },
 ) => {
   const needle = options.query.trim().toLowerCase();
 
@@ -52,8 +48,7 @@ export const uiEmojiPicker = <Msg>(
       : options.entries.filter(
           (entry) =>
             entry.label.toLowerCase().includes(needle) ||
-            (entry.keywords?.some((kw) => kw.toLowerCase().includes(needle)) ??
-              false)
+            (entry.keywords?.some((kw) => kw.toLowerCase().includes(needle)) ?? false),
         );
 
   const rows = chunkRows(filtered, COLUMNS);
@@ -63,26 +58,24 @@ export const uiEmojiPicker = <Msg>(
     .class(
       cx(
         "border-hairline-strong bg-popover text-popover-foreground shadow-overlay flex w-72 flex-col overflow-hidden rounded-lg border",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
-      h.div
-        .class("border-border flex items-center gap-2 border-b px-2.5")
-        .children(
-          icon(h, Search, "size-3.5 text-muted-foreground"),
-          Input(h, {
-            onUpdate: ({ value }) => options.onQueryChange(value),
-            props: { value: options.query },
+      h.div.class("border-border flex items-center gap-2 border-b px-2.5").children(
+        icon(h, Search, "size-3.5 text-muted-foreground"),
+        Input(h, {
+          onUpdate: ({ value }) => options.onQueryChange(value),
+          props: { value: options.query },
+        })
+          .attrs({
+            "aria-label": options.placeholder ?? "Search emoji",
+            placeholder: options.placeholder ?? "Search emoji…",
           })
-            .attrs({
-              "aria-label": options.placeholder ?? "Search emoji",
-              placeholder: options.placeholder ?? "Search emoji…",
-            })
-            .class(
-              "h-8.5 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
-            )
-        ),
+          .class(
+            "h-8.5 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none",
+          ),
+      ),
       rows.length === 0
         ? h.p
             .class("px-3 py-8 text-center text-xs text-muted-foreground")
@@ -98,7 +91,7 @@ export const uiEmojiPicker = <Msg>(
                 .viewport(
                   h.div
                     .attr("data-slot", "emoji-picker-viewport")
-                    .class("h-56 overflow-y-auto p-1.5")
+                    .class("h-56 overflow-y-auto p-1.5"),
                 )
                 .children(
                   list.list(h.div.class("flex flex-col")).children(
@@ -107,9 +100,7 @@ export const uiEmojiPicker = <Msg>(
 
                       return list
                         .item({
-                          element: h.div
-                            .key(String(index))
-                            .class("grid grid-cols-8 gap-0.5"),
+                          element: h.div.key(String(index)).class("grid grid-cols-8 gap-0.5"),
                           index,
                         })
                         .children(
@@ -122,15 +113,15 @@ export const uiEmojiPicker = <Msg>(
                                 type: "button",
                               })
                               .class(
-                                "hover:bg-accent focus-visible:ring-ring inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-base transition-colors outline-none focus-visible:ring-2"
+                                "hover:bg-accent focus-visible:ring-ring inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-base transition-colors outline-none focus-visible:ring-2",
                               )
                               .on("click", () => options.onPick(entry.emoji))
-                              .children(entry.emoji)
-                          )
+                              .children(entry.emoji),
+                          ),
                         );
-                    })
-                  )
+                    }),
+                  ),
                 ),
-          })
+          }),
     );
 };

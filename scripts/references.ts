@@ -48,17 +48,9 @@ const references: readonly Reference[] = [
   },
   {
     name: "tiptap",
-    packageName: "@tiptap/react",
+    packageName: "@tiptap/core",
     repository: "ueberdosis/tiptap",
     tag: (version) => `v${version}`,
-  },
-  {
-    // One monorepo for the core and each framework's package, tagged per
-    // package: the React tag carries the core it was released with.
-    name: "ui-sdk",
-    packageName: "@ui-sdk/react",
-    repository: "vercel-labs/ui",
-    tag: (version) => `@ui-sdk/react@${version}`,
   },
   {
     // One monorepo for the emails' components, their renderer and their

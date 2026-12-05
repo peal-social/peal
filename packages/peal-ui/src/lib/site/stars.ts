@@ -1,5 +1,4 @@
 import { Option, Schema } from "effect";
-
 import type { Locale } from "./locales";
 
 // The header's star count, read from GitHub's API without a token: the
@@ -13,18 +12,14 @@ const RepositorySchema = Schema.Struct({
 });
 
 /** The star count in GitHub's answer for a repository, if it holds one. */
-export const starsFrom = async (
-  response: Response
-): Promise<number | undefined> => {
+export const starsFrom = async (response: Response): Promise<number | undefined> => {
   if (!response.ok) {
     return undefined;
   }
 
-  return Schema.decodeUnknownOption(RepositorySchema)(
-    await response.json()
-  ).pipe(
+  return Schema.decodeUnknownOption(RepositorySchema)(await response.json()).pipe(
     Option.map((repository) => repository.stargazers_count),
-    Option.getOrUndefined
+    Option.getOrUndefined,
   );
 };
 
@@ -37,7 +32,7 @@ export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
  */
 export const fetchStars = async (
   fetcher: Fetch = fetch,
-  userAgent = "peal-site-build"
+  userAgent = "peal-site-build",
 ): Promise<number | undefined> => {
   try {
     const response = await fetcher(repositoryApi, {

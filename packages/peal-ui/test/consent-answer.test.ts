@@ -1,6 +1,5 @@
 import { retentionPeriods } from "peal-contract/data-processing";
 import { describe, expect, it } from "vitest";
-
 import {
   answerOf,
   consentDays,
@@ -67,9 +66,7 @@ describe("the answer cookie", () => {
       name: "peal.consent",
       value: `1.r.${String(today)}`,
     });
-    expect(
-      answerCookie("allowed", today, undefined, false).attributes
-    ).toStrictEqual({
+    expect(answerCookie("allowed", today, undefined, false).attributes).toStrictEqual({
       domain: undefined,
       expires: 183,
       path: "/",
@@ -95,24 +92,16 @@ describe("the answer cookie", () => {
 
 describe("a page's mode", () => {
   it("is off while measurement is not configured", () => {
-    expect(
-      modeOf({ answer: "allowed", configured: false, signals: noSignal })
-    ).toBe("off");
+    expect(modeOf({ answer: "allowed", configured: false, signals: noSignal })).toBe("off");
   });
 
   it("is counted with no answer, an expired one or a refusal", () => {
-    expect(
-      modeOf({ answer: "none", configured: true, signals: noSignal })
-    ).toBe("counted");
-    expect(
-      modeOf({ answer: "refused", configured: true, signals: noSignal })
-    ).toBe("counted");
+    expect(modeOf({ answer: "none", configured: true, signals: noSignal })).toBe("counted");
+    expect(modeOf({ answer: "refused", configured: true, signals: noSignal })).toBe("counted");
   });
 
   it("is followed once allowed", () => {
-    expect(
-      modeOf({ answer: "allowed", configured: true, signals: noSignal })
-    ).toBe("followed");
+    expect(modeOf({ answer: "allowed", configured: true, signals: noSignal })).toBe("followed");
   });
 
   it("is off whatever the answer when the browser sends Do Not Track or Global Privacy Control", () => {
@@ -131,9 +120,7 @@ describe("a page's mode", () => {
     expect(signalsOf({ doNotTrack: "yes" }).doNotTrack).toBe(true);
     expect(signalsOf({ doNotTrack: "0" }).doNotTrack).toBe(false);
     expect(signalsOf({ doNotTrack: null }).doNotTrack).toBe(false);
-    expect(signalsOf({ globalPrivacyControl: true }).globalPrivacyControl).toBe(
-      true
-    );
+    expect(signalsOf({ globalPrivacyControl: true }).globalPrivacyControl).toBe(true);
     expect(signalsOf({}).globalPrivacyControl).toBe(false);
   });
 });

@@ -2,9 +2,7 @@
 // byte for byte, and what its files say.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-
 import { describe, expect, it } from "vitest";
-
 import { emailArt } from "../scripts/email-art/art";
 import { artSources, assetsFolder } from "../scripts/email-art/files";
 import { facetsOf } from "../scripts/email-art/mark";
@@ -15,8 +13,7 @@ const sources = artSources();
 
 const drawn = emailArt(sources);
 
-const committed = (name: string) =>
-  Uint8Array.from(readFileSync(path.join(assetsFolder, name)));
+const committed = (name: string) => Uint8Array.from(readFileSync(path.join(assetsFolder, name)));
 
 const kilobyte = 1024;
 
@@ -26,18 +23,15 @@ const tones = new Set(
     glows.flatMap((glow) =>
       glow.tones.map((tone) =>
         tone.startsWith("--")
-          ? new RegExp(`${tone}: (?<value>[^;]+);`, "u").exec(sources.tokens)
-              ?.groups?.["value"]
-          : tone
-      )
-    )
-  )
+          ? new RegExp(`${tone}: (?<value>[^;]+);`, "u").exec(sources.tokens)?.groups?.["value"]
+          : tone,
+      ),
+    ),
+  ),
 );
 
 const usedColours = (colours: readonly string[], pixels: readonly number[]) =>
-  [...new Set(pixels)].flatMap((index) =>
-    index === 0 ? [] : [colours[index]]
-  );
+  [...new Set(pixels)].flatMap((index) => (index === 0 ? [] : [colours[index]]));
 
 describe("the emails' art", () => {
   it("is four files", () => {
@@ -53,15 +47,12 @@ describe("the emails' art", () => {
     "%s is committed as the script draws it (if not, run `bun nx run peal-ui:email-art`)",
     (name, bytes) => {
       expect(Buffer.compare(committed(name), bytes)).toBe(0);
-    }
+    },
   );
 
-  it.each(["footer.png", "header.png", "mark.png"])(
-    "%s is at most 4 kB",
-    (name) => {
-      expect(committed(name).length).toBeLessThanOrEqual(4 * kilobyte);
-    }
-  );
+  it.each(["footer.png", "header.png", "mark.png"])("%s is at most 4 kB", (name) => {
+    expect(committed(name).length).toBeLessThanOrEqual(4 * kilobyte);
+  });
 
   it("header.gif is at most 200 kB", () => {
     expect(committed("header.gif").length).toBeLessThanOrEqual(200 * kilobyte);
@@ -76,9 +67,7 @@ describe("the moving header", () => {
     expect([gif.width, gif.height]).toStrictEqual([600, 180]);
     expect(gif.frames).toHaveLength(38);
     expect(gif.applications).toStrictEqual([]);
-    expect(
-      Buffer.from(committed("header.gif")).includes("NETSCAPE2.0")
-    ).toBeFalsy();
+    expect(Buffer.from(committed("header.gif")).includes("NETSCAPE2.0")).toBeFalsy();
   });
 
   it("lasts 4.8 s before its last frame, under the five of WCAG 2.2.2", () => {
@@ -107,8 +96,7 @@ describe("the moving header", () => {
       .slice(1)
       .map(
         ({ pixels }, index) =>
-          pixels.filter((pixel, at) => pixel !== gif.frames[index]?.pixels[at])
-            .length
+          pixels.filter((pixel, at) => pixel !== gif.frames[index]?.pixels[at]).length,
       );
 
     expect(Math.min(...changes)).toBeGreaterThan(0);
@@ -116,9 +104,7 @@ describe("the moving header", () => {
   });
 
   it("holds the glow's tones alone, on nothing", () => {
-    const used = gif.frames.flatMap(({ pixels }) =>
-      usedColours(gif.colours, pixels)
-    );
+    const used = gif.frames.flatMap(({ pixels }) => usedColours(gif.colours, pixels));
 
     expect(used.filter((colour) => !tones.has(colour))).toStrictEqual([]);
   });
@@ -128,19 +114,16 @@ describe("the stills", () => {
   it.each([
     { height: 180, name: "header.png", width: 600 },
     { height: 160, name: "footer.png", width: 1200 },
-  ])(
-    "$name holds the glow's tones alone, on a clear ground",
-    ({ height, name, width }) => {
-      const { clear, colours, pixels } = readPalettePng(committed(name), width);
+  ])("$name holds the glow's tones alone, on a clear ground", ({ height, name, width }) => {
+    const { clear, colours, pixels } = readPalettePng(committed(name), width);
 
-      const used = usedColours(colours, pixels);
+    const used = usedColours(colours, pixels);
 
-      expect(pixels).toHaveLength(width * height);
-      expect(clear).toStrictEqual([0]);
-      expect(used.length).toBeGreaterThan(3);
-      expect(used.filter((colour) => !tones.has(colour))).toStrictEqual([]);
-    }
-  );
+    expect(pixels).toHaveLength(width * height);
+    expect(clear).toStrictEqual([0]);
+    expect(used.length).toBeGreaterThan(3);
+    expect(used.filter((colour) => !tones.has(colour))).toStrictEqual([]);
+  });
 });
 
 describe("the mark", () => {
@@ -154,9 +137,7 @@ describe("the mark", () => {
     const pixels = readRgbaPng(committed("mark.png"), 112);
 
     const shown = new Set(
-      pixels
-        .filter(({ alpha }) => alpha > 0)
-        .map(({ alpha, colour }) => `${colour} ${alpha}`)
+      pixels.filter(({ alpha }) => alpha > 0).map(({ alpha, colour }) => `${colour} ${alpha}`),
     );
 
     expect(pixels).toHaveLength(112 * 112);
@@ -165,9 +146,9 @@ describe("the mark", () => {
       facets
         .map(
           ({ colour: [red, green, blue], opacity }) =>
-            `#${Buffer.from([red, green, blue]).toString("hex")} ${Math.round(opacity * 255)}`
+            `#${Buffer.from([red, green, blue]).toString("hex")} ${Math.round(opacity * 255)}`,
         )
-        .filter((fill) => !shown.has(fill))
+        .filter((fill) => !shown.has(fill)),
     ).toStrictEqual([]);
   });
 });

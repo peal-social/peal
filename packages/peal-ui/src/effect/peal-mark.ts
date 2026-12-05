@@ -28,7 +28,7 @@ const pealMark = <Msg>(h: Html.H<Msg>, sizeClass = "size-6") =>
         d: "M32 32L11.22 44L11.22 20Z",
         fill: "#415eee",
         "fill-opacity": "0.85",
-      })
+      }),
     );
 
 export { pealMark };

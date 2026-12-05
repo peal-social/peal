@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-
 import type { Cta } from "../lib/site/measurement/events";
 import type { SiteStatus } from "../lib/site/status";
 import type { SiteIcon, SiteMark } from "./site-icons";
@@ -443,7 +442,7 @@ export const SiteMenuLinkSchema = Schema.Struct({
     Schema.Struct({
       body: Schema.String,
       headline: Schema.String,
-    })
+    }),
   ),
   mark: Schema.optional(SiteMarkSchema),
   title: Schema.String,
@@ -466,7 +465,7 @@ export const SiteMenuFeatureSchema = Schema.Struct({
   description: Schema.String,
   href: Schema.String,
   illustration: Schema.optional(Schema.Literal("fan-out")),
-  marks: Schema.optional(Schema.Array(SiteMarkSchema)),
+  marks: Schema.Array(SiteMarkSchema).pipe(Schema.optional),
   title: Schema.String,
 });
 
@@ -505,10 +504,7 @@ export interface SiteNavLink extends SiteLink {
   readonly kind: "link";
 }
 
-export const SiteNavItemSchema = Schema.Union([
-  SiteMenuSchema,
-  SiteNavLinkSchema,
-]);
+export const SiteNavItemSchema = Schema.Union([SiteMenuSchema, SiteNavLinkSchema]);
 
 export type SiteNavItem = SiteMenu | SiteNavLink;
 
@@ -520,7 +516,7 @@ export const SiteHeaderPropsSchema = Schema.Struct({
       label: Schema.String,
       mark: SiteMarkSchema,
       measure: Schema.optional(Schema.String),
-    })
+    }),
   ),
   drawer: Schema.Struct({
     close: Schema.String,
@@ -536,7 +532,7 @@ export const SiteHeaderPropsSchema = Schema.Struct({
       measure: Schema.optional(Schema.String),
       stars: Schema.optional(Schema.String),
       starsLabel: Schema.String,
-    })
+    }),
   ),
   home: Schema.Struct({
     href: Schema.String,
@@ -624,7 +620,7 @@ export const SiteFooterPropsSchema = Schema.Struct({
     Schema.Struct({
       end: Schema.optional(Schema.String),
       start: Schema.optional(Schema.String),
-    })
+    }),
   ),
   className: Schema.optional(Schema.String),
   columns: Schema.Array(SiteFooterColumnSchema),
@@ -637,7 +633,7 @@ export const SiteFooterPropsSchema = Schema.Struct({
     Schema.Struct({
       label: Schema.String,
       links: Schema.Array(LanguageMenuLinkSchema),
-    })
+    }),
   ),
   status: Schema.optional(FooterStatusSchema),
 });
@@ -686,7 +682,7 @@ export const RateCardPlanSchema = Schema.Struct({
       href: Schema.String,
       label: Schema.String,
       primary: Schema.optional(Schema.Boolean),
-    })
+    }),
   ),
   line: Schema.String,
   name: Schema.String,
@@ -696,7 +692,7 @@ export type RateCardPlan = typeof RateCardPlanSchema.Type;
 
 export const RateCardRowSchema = Schema.Struct({
   check: Schema.optional(Schema.Boolean),
-  marks: Schema.optional(Schema.Array(SiteMarkSchema)),
+  marks: Schema.Array(SiteMarkSchema).pipe(Schema.optional),
   name: Schema.String,
   note: Schema.optional(Schema.String),
   tag: Schema.optional(Schema.String),
@@ -721,7 +717,7 @@ export const AccountPricerSidePlanSchema = Schema.Struct({
       href: Schema.String,
       label: Schema.String,
       measure: Schema.optional(Schema.String),
-    })
+    }),
   ),
   items: Schema.Array(Schema.String),
   line: Schema.String,

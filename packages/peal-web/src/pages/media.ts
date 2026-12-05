@@ -7,10 +7,11 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { icon } from "peal-ui/effect/icon";
 import {
-  inputClasses,
   uiBadge,
   uiButton,
   uiEmptyState,
+  uiFileInput,
+  uiInput,
   uiListFrame,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
@@ -118,19 +119,19 @@ export const MediaPage = Html.component({
             .children(
               icon(h, Upload, "size-3.5"),
               tr.t("Media.library.upload"),
-              h.input.attrs({ class: "sr-only", multiple: "", type: "file" }),
+              uiFileInput(h, { multiple: true }),
             ),
         ),
       h.div.class("flex flex-wrap items-center gap-2").children(
-        h.input
-          .attrs({
-            "aria-label": "Search the library",
-            placeholder: "Search the library",
-            type: "search",
-          })
-          .class(Html.classNames(inputClasses, "max-w-xs"))
-          .value(model.search)
-          .on("input", ({ value }) => MediaMsg.ChangedSearch({ value })),
+        uiInput(h, {
+          ariaLabel: "Search the library",
+          className: "max-w-xs",
+          onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
+          placeholder: "Search the library",
+          size: "search",
+          type: "search",
+          value: model.search,
+        }),
         h.div.class("flex items-center gap-1").children(
           uiButton(h, {
             onPress: MediaMsg.ChangedKind({ kind: "" }),

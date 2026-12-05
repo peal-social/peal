@@ -33,10 +33,7 @@ const scatter = (column: number, row: number) => {
  * already on the page, into cell coverage. Strokes and fills in
  * `currentColor` are drawn in black, since only coverage counts.
  */
-export const rasterise = async (
-  svg: SVGSVGElement,
-  cells = iconCells
-): Promise<PixelIcon> => {
+export const rasterise = async (svg: SVGSVGElement, cells = iconCells): Promise<PixelIcon> => {
   const size = cells * sample;
   const copy = svg.cloneNode(true);
 
@@ -49,9 +46,7 @@ export const rasterise = async (
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   copy.removeAttribute("class");
 
-  const markup = new XMLSerializer()
-    .serializeToString(copy)
-    .replaceAll("currentColor", "#000");
+  const markup = new XMLSerializer().serializeToString(copy).replaceAll("currentColor", "#000");
 
   const image = new Image(size, size);
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
@@ -110,10 +105,7 @@ const dissolveMs = 280;
 
 const sweepMs = 2600;
 
-export const createPixelArt = (
-  canvas: HTMLCanvasElement,
-  palette: PixelPalette
-): PixelArt => {
+export const createPixelArt = (canvas: HTMLCanvasElement, palette: PixelPalette): PixelArt => {
   const context = canvas.getContext("2d");
   let current: PixelIcon | undefined;
   let previous: PixelIcon | undefined;
@@ -177,7 +169,7 @@ export const createPixelArt = (
             Math.round(column * cellSize * ratio),
             Math.round(row * cellSize * ratio),
             Math.round(cellSize * ratio),
-            Math.round(cellSize * ratio)
+            Math.round(cellSize * ratio),
           );
         }
       }

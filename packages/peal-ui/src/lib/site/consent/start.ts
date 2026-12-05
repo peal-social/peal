@@ -32,17 +32,9 @@ const opens = (event: MouseEvent) => {
 
   // A click that opens a new tab or window keeps its link's own way.
   const modified =
-    event.button !== 0 ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey;
+    event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-  if (
-    opener === null ||
-    modified ||
-    document.querySelector("peal-consent") === null
-  ) {
+  if (opener === null || modified || document.querySelector("peal-consent") === null) {
     return;
   }
 

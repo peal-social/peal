@@ -60,9 +60,26 @@ const replaced: readonly (readonly [
     ["@distilled.cloud/gcp"],
     "Import @distilled.cloud/gcp/<service> by subpath, never the package root.",
   ],
+  [
+    [
+      "class-variance-authority",
+      "frimousse",
+      "lucide-react",
+      "react-day-picker",
+      "recharts",
+      "shadcn",
+      "tw-animate-css",
+    ],
+    "Use Effect-native primitives from peal-ui/effect/* and effect/ui/kit.",
+  ],
 ];
 
 const replacedScopes = [
+  {
+    group: ["@ui-sdk/*"],
+    message:
+      "Use Effect-native primitives from peal-ui/effect/* and effect/ui/kit.",
+  },
   {
     group: ["**/.repos/**", ".repos/**"],
     message:
@@ -408,8 +425,11 @@ export default defineConfig({
     },
     {
       // The web app's Node HTTP server streams static files and proxies
-      // WebSockets directly; its scripts run standalone under Node/Bun.
+      // WebSockets directly; its scripts and peal-ui's email-art generator run
+      // standalone under Node/Bun.
       files: [
+        "packages/peal-ui/scripts/email-art.ts",
+        "packages/peal-ui/scripts/email-art/files.ts",
         "packages/peal-web/src/server.ts",
         "packages/peal-web/scripts/relay-studio-assets.ts",
         "packages/peal-web/scripts/smoke.ts",

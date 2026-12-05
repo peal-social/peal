@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import {
   blumeTrackOf,
   consentAnswered,
@@ -14,8 +13,7 @@ interface Dispatched {
   readonly props?: Readonly<Record<string, number | string>>;
 }
 
-const track = (detail: Dispatched) =>
-  blumeTrackOf(new CustomEvent("blume:track", { detail }));
+const track = (detail: Dispatched) => blumeTrackOf(new CustomEvent("blume:track", { detail }));
 
 describe("the site's own events", () => {
   it("count a call to action only from the lists", () => {
@@ -53,7 +51,7 @@ describe("the site's own events", () => {
         position: undefined,
         queryChars: undefined,
         results: undefined,
-      }
+      },
     );
 
     expect(sent).toStrictEqual({
@@ -84,9 +82,7 @@ describe("the site's own events", () => {
       props: { question: "how do I", questionChars: 8 },
     });
 
-    expect(
-      selected === undefined ? undefined : docsTracked(selected)
-    ).toStrictEqual({
+    expect(selected === undefined ? undefined : docsTracked(selected)).toStrictEqual({
       event: "docs_search_result_opened",
       properties: { position: 2 },
     });
@@ -100,7 +96,7 @@ describe("the site's own events", () => {
     expect(blumeTrackOf(new Event("blume:track"))).toBeUndefined();
     expect(track({ props: {} })).toBeUndefined();
     expect(
-      docsTracked({ event: "feedback", position: 1, queryChars: 1, results: 1 })
+      docsTracked({ event: "feedback", position: 1, queryChars: 1, results: 1 }),
     ).toBeUndefined();
   });
 
