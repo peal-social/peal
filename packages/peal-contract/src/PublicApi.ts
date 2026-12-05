@@ -10,6 +10,7 @@ import { Authentication, RateLimit, RequestValidation } from "./Authentication.t
 import { CommentAutomationsGroup } from "./CommentAutomationsGroup.ts";
 import { AdCommentsGroup, CommentsGroup, InboxPostsGroup } from "./CommentsGroup.ts";
 import { ConnectGroup } from "./ConnectGroup.ts";
+import { ContactsGroup, CustomFieldsGroup } from "./ContactsGroup.ts";
 import { ConversionEventsGroup } from "./ConversionEventsGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import { FeedsGroup } from "./FeedsGroup.ts";
@@ -78,6 +79,8 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(MessagesGroup)
   .add(ReviewsGroup)
   .add(MentionsGroup)
+  .add(ContactsGroup)
+  .add(CustomFieldsGroup)
   .add(AuditLogsGroup)
   .add(WebhooksGroup)
   .middleware(RequestValidation)

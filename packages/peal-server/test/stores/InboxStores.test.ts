@@ -8,6 +8,9 @@ import { MatchIndex } from "peal-domain-inbox/Automation/MatchIndex";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { type CommentFact, CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
+import { ContactId } from "peal-domain-inbox/Contact/Contact.id";
+import { ContactStore } from "peal-domain-inbox/Contact/ContactStore";
+import { CustomFieldId } from "peal-domain-inbox/Contact/CustomField.id";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import {
   type ConversationRead,
@@ -37,6 +40,7 @@ type Stores =
   | ThreadIndex
   | ReviewStore
   | MentionStore
+  | ContactStore
   | ConversationStore
   | MailboxIndex
   | MatchIndex
@@ -718,6 +722,155 @@ for (const [name, stores, available] of implementations) {
               yield* store.removeWorkspace(id.ws);
               const afterErase = yield* store.page(id.ws, {}, first(10));
               assert.deepStrictEqual(afterErase.entries, []);
+            }),
+        );
+
+        it.effect(
+          "contacts & custom fields: creates, auto-links participants preserving opt-out, filters by tags/search, bulk updates, sets/deletes fields, and erases cleanly",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* ContactStore;
+              const conversations = yield* ConversationStore;
+              const id = ids();
+
+              const def = yield* store.createCustomField({
+                fieldId: CustomFieldId.make(`fld-${unique()}`),
+                workspaceId: id.ws,
+                name: "Plan Tier",
+                slug: "plan_tier",
+                type: "select",
+                description: "Customer tier",
+                options: ["starter", "pro"],
+                createdAt: at("2026-12-05T09:00:00Z"),
+                updatedAt: at("2026-12-05T09:00:00Z"),
+              });
+              assert.isTrue(Option.isSome(def));
+              // Duplicate slug in same workspace returns None.
+              const dup = yield* store.createCustomField({
+                fieldId: CustomFieldId.make(`fld-dup-${unique()}`),
+                workspaceId: id.ws,
+                name: "Duplicate",
+                slug: "plan_tier",
+                type: "text",
+                description: null,
+                options: [],
+                createdAt: at("2026-12-05T09:01:00Z"),
+                updatedAt: at("2026-12-05T09:01:00Z"),
+              });
+              assert.isTrue(Option.isNone(dup));
+
+              // Auto-link participant creates subscribed contact, then opt-out is preserved on re-link.
+              yield* store.linkParticipants({
+                workspaceId: id.ws,
+                socialAccountId: id.account,
+                platform: "instagram",
+                participants: [{ platformId: "ig-p1", handle: "@claire", displayName: "Claire" }],
+                interactedAt: at("2026-12-05T10:00:00Z"),
+              });
+              const listed = yield* store.page(id.ws, { search: "claire" }, first(10));
+              assert.strictEqual(listed.entries.length, 1);
+              const linkedId = listed.entries[0]!.contactId;
+              assert.strictEqual(listed.entries[0]!.isSubscribed, true);
+
+              yield* store.update(
+                id.ws,
+                linkedId,
+                { isSubscribed: false, tags: ["VIP", "beta"] },
+                at("2026-12-05T10:05:00Z"),
+              );
+              // Re-linking from a new message updates lastInteractionAt without flipping isSubscribed back to true!
+              yield* store.linkParticipants({
+                workspaceId: id.ws,
+                socialAccountId: id.account,
+                platform: "instagram",
+                participants: [{ platformId: "ig-p1", handle: "@claire", displayName: "Claire" }],
+                interactedAt: at("2026-12-05T10:30:00Z"),
+              });
+              const reloaded = Option.getOrThrow(yield* store.get(id.ws, linkedId));
+              assert.strictEqual(reloaded.isSubscribed, false);
+              assert.strictEqual(
+                DateTime.toEpochMillis(reloaded.lastInteractionAt!),
+                DateTime.toEpochMillis(at("2026-12-05T10:30:00Z")),
+              );
+
+              // Custom field set + delete + cascade delete on definition removal
+              const withField = Option.getOrThrow(
+                yield* store.setFieldValue(
+                  id.ws,
+                  linkedId,
+                  "plan_tier",
+                  "pro",
+                  at("2026-12-05T10:35:00Z"),
+                ),
+              );
+              assert.deepStrictEqual(withField.fields, { plan_tier: "pro" });
+
+              // participantKeysWithTags + ConversationStore participantKeys filter
+              const keys = yield* store.participantKeysWithTags(id.ws, ["vip"]);
+              assert.deepStrictEqual(keys, ["instagram:ig-p1"]);
+              const convId = ConversationId.make(`${id.account}/c-vip`);
+              yield* conversations.upsertOutbound({
+                conversationId: convId,
+                workspaceId: id.ws,
+                socialAccountId: id.account,
+                platform: "instagram",
+                platformConversationId: "c-vip",
+                participants: [{ platformId: "ig-p1", handle: "@claire", displayName: "Claire" }],
+                at: at("2026-12-05T10:36:00Z"),
+              });
+              const filteredConvs = yield* conversations.page(
+                id.ws,
+                { participantKeys: keys },
+                first(10),
+              );
+              assert.deepStrictEqual(
+                filteredConvs.entries.map((c) => c.conversationId),
+                [convId],
+              );
+
+              // Bulk operations
+              const manual = yield* store.create({
+                contactId: ContactId.make(`cnt-${unique()}`),
+                workspaceId: id.ws,
+                displayName: "Manual Contact",
+                email: "manual@example.test",
+                phone: null,
+                notes: null,
+                tags: [],
+                isSubscribed: true,
+                channels: [],
+                fields: {},
+                lastInteractionAt: null,
+                createdAt: at("2026-12-05T08:00:00Z"),
+                updatedAt: at("2026-12-05T08:00:00Z"),
+              });
+              const bulkRes = yield* store.bulk(
+                id.ws,
+                [linkedId, manual.contactId],
+                { _tag: "AddTags", tags: ["launch"] },
+                at("2026-12-05T10:40:00Z"),
+              );
+              assert.strictEqual(bulkRes.affected, 2);
+              const auto = yield* store.autocomplete(id.ws, "manual@", 5);
+              assert.deepStrictEqual(
+                auto.map((c) => c.contactId),
+                [manual.contactId],
+              );
+
+              // Deleting definition cascades its values
+              const fieldDeleted = yield* store.deleteCustomField(
+                id.ws,
+                Option.getOrThrow(def).fieldId,
+              );
+              assert.isTrue(fieldDeleted);
+              const afterDefDelete = Option.getOrThrow(yield* store.get(id.ws, linkedId));
+              assert.deepStrictEqual(afterDefDelete.fields, {});
+
+              // Workspace erasure wipes all contacts & fields
+              yield* store.removeWorkspace(id.ws);
+              const afterErase = yield* store.page(id.ws, {}, first(10));
+              assert.deepStrictEqual(afterErase.entries, []);
+              assert.deepStrictEqual(yield* store.listCustomFields(id.ws), []);
             }),
         );
       });

@@ -279,6 +279,217 @@ export type AuditLogActor = {
     id: string;
 };
 
+export type CustomFieldNotFoundEncoded = {
+    _tag: 'CustomFieldNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    fieldId?: string;
+    slug?: string;
+};
+
+/**
+ * A workspace-level custom field definition for CRM contacts.
+ */
+export type CustomField = {
+    id: string;
+    name: string;
+    slug: string;
+    type: CustomFieldType & unknown;
+    description: string | null;
+    options: Array<string>;
+    createdAt: string;
+    updatedAt: string;
+};
+
+/**
+ * Value type enforced for a workspace custom field: `text`, `number`, `boolean`, `date`, or `select`.
+ */
+export type CustomFieldType = 'text' | 'number' | 'boolean' | 'date' | 'select';
+
+/**
+ * Fields to update on an existing custom field definition.
+ */
+export type UpdateCustomFieldBody = {
+    name?: string;
+    description?: string | null;
+    options?: Array<string>;
+};
+
+export type CustomFieldSlugExistsEncoded = {
+    _tag: 'CustomFieldSlugExists';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    slug?: string;
+};
+
+/**
+ * Schema for defining a new workspace custom field.
+ */
+export type CreateCustomFieldBody = {
+    name: string;
+    slug: string;
+    type: CustomFieldType & unknown;
+    description?: string | null;
+    options?: Array<string>;
+};
+
+/**
+ * All custom field definitions configured for the workspace.
+ */
+export type CustomFieldListResponse = {
+    /**
+     * Workspace custom field definitions ordered by slug.
+     */
+    items: unknown;
+};
+
+export type ContactNotFoundEncoded = {
+    _tag: 'ContactNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    contactId?: string;
+};
+
+/**
+ * A cross-channel audience contact with tags, consent state, channels, and custom field values.
+ */
+export type Contact = {
+    id: string;
+    displayName: string | null;
+    email: string | null;
+    phone: string | null;
+    notes: string | null;
+    tags: Array<string>;
+    isSubscribed: boolean;
+    channels: Array<ContactChannel>;
+    fields: {
+        [key: string]: CustomFieldValue;
+    };
+    lastInteractionAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+};
+
+/**
+ * Typed scalar value stored for one custom field on a contact.
+ */
+export type CustomFieldValue = string | number | 'Infinity' | '-Infinity' | 'NaN' | boolean;
+
+/**
+ * One cross-channel platform identity linked to a contact.
+ */
+export type ContactChannel = {
+    platform: InboxPlatform & unknown;
+    platformUserId: string;
+    socialAccountId: string | null;
+    handle: string;
+    displayName: string | null;
+    linkedAt: string;
+};
+
+/**
+ * A social or business messaging platform supported by the inbox API.
+ */
+export type InboxPlatform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat' | 'whatsapp';
+
+/**
+ * Value payload for setting one custom field on a contact.
+ */
+export type SetContactFieldBody = {
+    value: CustomFieldValue & unknown;
+};
+
+/**
+ * All cross-channel platform identities linked to one contact.
+ */
+export type ContactChannelsResponse = {
+    contactId: string;
+    /**
+     * Cross-channel identities linked to this contact.
+     */
+    items: unknown;
+};
+
+/**
+ * Partial fields to update on a contact.
+ */
+export type UpdateContactBody = {
+    displayName?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    notes?: string | null;
+    tags?: Array<string>;
+    isSubscribed?: boolean;
+};
+
+/**
+ * Result of a bulk contacts operation.
+ */
+export type BulkContactsResponse = {
+    affected: number;
+};
+
+/**
+ * Bulk tag, subscription, or delete operation over up to 200 contacts.
+ */
+export type BulkContactsBody = {
+    contactIds: Array<string>;
+    action: 'addTags' | 'removeTags' | 'setSubscribed' | 'delete';
+    tags?: Array<string>;
+    isSubscribed?: boolean;
+};
+
+/**
+ * Typeahead contact matches.
+ */
+export type ContactAutocompleteResponse = {
+    /**
+     * Matching contacts for autocomplete.
+     */
+    items: unknown;
+};
+
+/**
+ * Fields for creating a workspace contact.
+ */
+export type CreateContactBody = {
+    displayName?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    notes?: string | null;
+    tags?: Array<string>;
+    isSubscribed?: boolean;
+    channels?: Array<ContactChannelInput>;
+    fields?: {
+        [key: string]: CustomFieldValue;
+    };
+};
+
+/**
+ * A channel identity to attach when creating a contact.
+ */
+export type ContactChannelInput = {
+    platform: InboxPlatform & unknown;
+    platformUserId: string;
+    socialAccountId?: string | null;
+    handle?: string;
+    displayName?: string | null;
+};
+
+/**
+ * One page of workspace contacts.
+ */
+export type ContactListResponse = {
+    /**
+     * Contacts ordered by most recent interaction (`lastInteractionAt` / `createdAt` descending).
+     */
+    items: unknown;
+    nextCursor: string | null;
+};
+
 export type MentionReplyUnavailableEncoded = {
     _tag: 'MentionReplyUnavailable';
     code?: string;
@@ -914,11 +1125,6 @@ export type ConversationFolder = 'inbox' | 'requests';
  * Lifecycle status of a direct conversation: `active` or `archived`.
  */
 export type ConversationStatus = 'active' | 'archived';
-
-/**
- * A social or business messaging platform supported by the inbox API.
- */
-export type InboxPlatform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat' | 'whatsapp';
 
 /**
  * Result of a Meta Handover Protocol pass/take thread control action.
@@ -24676,6 +24882,10 @@ export type MessagesListData = {
         unread?: 'true' | 'false';
         updatedSince?: string;
         folder?: ConversationFolder & unknown;
+        /**
+         * Comma-separated contact tags to filter conversations by (matches conversations whose linked contacts carry at least one listed tag).
+         */
+        tags?: string;
     };
     url: '/api/v1/inbox/conversations';
 };
@@ -24800,6 +25010,10 @@ export type MessagesSearchData = {
         unread?: 'true' | 'false';
         updatedSince?: string;
         folder?: ConversationFolder & unknown;
+        /**
+         * Comma-separated contact tags to filter conversations by (matches conversations whose linked contacts carry at least one listed tag).
+         */
+        tags?: string;
         /**
          * Case-insensitive search query matched against participant handles, display names, and message text.
          */
@@ -26288,6 +26502,766 @@ export type MentionsReplyResponses = {
 };
 
 export type MentionsReplyResponse = MentionsReplyResponses[keyof MentionsReplyResponses];
+
+export type ContactsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        search?: string;
+        tag?: string;
+        tags?: string;
+        platform?: InboxPlatform & unknown;
+        isSubscribed?: 'true' | 'false';
+    };
+    url: '/api/v1/contacts';
+};
+
+export type ContactsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsListError = ContactsListErrors[keyof ContactsListErrors];
+
+export type ContactsListResponses = {
+    /**
+     * One page of workspace contacts.
+     */
+    200: ContactListResponse;
+};
+
+export type ContactsListResponse = ContactsListResponses[keyof ContactsListResponses];
+
+export type ContactsCreateData = {
+    body: CreateContactBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/contacts';
+};
+
+export type ContactsCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: CustomFieldNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsCreateError = ContactsCreateErrors[keyof ContactsCreateErrors];
+
+export type ContactsCreateResponses = {
+    /**
+     * A cross-channel audience contact with tags, consent state, channels, and custom field values.
+     */
+    200: Contact;
+};
+
+export type ContactsCreateResponse = ContactsCreateResponses[keyof ContactsCreateResponses];
+
+export type ContactsAutocompleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        q: string;
+        limit?: string;
+    };
+    url: '/api/v1/contacts/autocomplete';
+};
+
+export type ContactsAutocompleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsAutocompleteError = ContactsAutocompleteErrors[keyof ContactsAutocompleteErrors];
+
+export type ContactsAutocompleteResponses = {
+    /**
+     * Typeahead contact matches.
+     */
+    200: ContactAutocompleteResponse;
+};
+
+export type ContactsAutocompleteResponse = ContactsAutocompleteResponses[keyof ContactsAutocompleteResponses];
+
+export type ContactsBulkData = {
+    body: BulkContactsBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/contacts/bulk';
+};
+
+export type ContactsBulkErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsBulkError = ContactsBulkErrors[keyof ContactsBulkErrors];
+
+export type ContactsBulkResponses = {
+    /**
+     * Result of a bulk contacts operation.
+     */
+    200: BulkContactsResponse;
+};
+
+export type ContactsBulkResponse = ContactsBulkResponses[keyof ContactsBulkResponses];
+
+export type ContactsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal contact identifier.
+         */
+        contactId: string;
+    };
+    query?: never;
+    url: '/api/v1/contacts/{contactId}';
+};
+
+export type ContactsDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No contact of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ContactNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsDeleteError = ContactsDeleteErrors[keyof ContactsDeleteErrors];
+
+export type ContactsDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type ContactsDeleteResponse = ContactsDeleteResponses[keyof ContactsDeleteResponses];
+
+export type ContactsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The Peal contact identifier.
+         */
+        contactId: string;
+    };
+    query?: never;
+    url: '/api/v1/contacts/{contactId}';
+};
+
+export type ContactsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No contact of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ContactNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsGetError = ContactsGetErrors[keyof ContactsGetErrors];
+
+export type ContactsGetResponses = {
+    /**
+     * A cross-channel audience contact with tags, consent state, channels, and custom field values.
+     */
+    200: Contact;
+};
+
+export type ContactsGetResponse = ContactsGetResponses[keyof ContactsGetResponses];
+
+export type ContactsUpdateData = {
+    body: UpdateContactBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal contact identifier.
+         */
+        contactId: string;
+    };
+    query?: never;
+    url: '/api/v1/contacts/{contactId}';
+};
+
+export type ContactsUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No contact of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ContactNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsUpdateError = ContactsUpdateErrors[keyof ContactsUpdateErrors];
+
+export type ContactsUpdateResponses = {
+    /**
+     * A cross-channel audience contact with tags, consent state, channels, and custom field values.
+     */
+    200: Contact;
+};
+
+export type ContactsUpdateResponse = ContactsUpdateResponses[keyof ContactsUpdateResponses];
+
+export type ContactsChannelsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The Peal contact identifier.
+         */
+        contactId: string;
+    };
+    query?: never;
+    url: '/api/v1/contacts/{contactId}/channels';
+};
+
+export type ContactsChannelsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No contact of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ContactNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsChannelsError = ContactsChannelsErrors[keyof ContactsChannelsErrors];
+
+export type ContactsChannelsResponses = {
+    /**
+     * All cross-channel platform identities linked to one contact.
+     */
+    200: ContactChannelsResponse;
+};
+
+export type ContactsChannelsResponse = ContactsChannelsResponses[keyof ContactsChannelsResponses];
+
+export type ContactsDeleteFieldData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal contact identifier.
+         */
+        contactId: string;
+        /**
+         * The workspace custom field slug.
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/contacts/{contactId}/fields/{slug}';
+};
+
+export type ContactsDeleteFieldErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No contact of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ContactNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsDeleteFieldError = ContactsDeleteFieldErrors[keyof ContactsDeleteFieldErrors];
+
+export type ContactsDeleteFieldResponses = {
+    /**
+     * A cross-channel audience contact with tags, consent state, channels, and custom field values.
+     */
+    200: Contact;
+};
+
+export type ContactsDeleteFieldResponse = ContactsDeleteFieldResponses[keyof ContactsDeleteFieldResponses];
+
+export type ContactsSetFieldData = {
+    body: SetContactFieldBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The Peal contact identifier.
+         */
+        contactId: string;
+        /**
+         * The workspace custom field slug.
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/contacts/{contactId}/fields/{slug}';
+};
+
+export type ContactsSetFieldErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No contact of this workspace has this id. | No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ContactNotFoundEncoded | CustomFieldNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ContactsSetFieldError = ContactsSetFieldErrors[keyof ContactsSetFieldErrors];
+
+export type ContactsSetFieldResponses = {
+    /**
+     * A cross-channel audience contact with tags, consent state, channels, and custom field values.
+     */
+    200: Contact;
+};
+
+export type ContactsSetFieldResponse = ContactsSetFieldResponses[keyof ContactsSetFieldResponses];
+
+export type CustomFieldsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/custom-fields';
+};
+
+export type CustomFieldsListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CustomFieldsListError = CustomFieldsListErrors[keyof CustomFieldsListErrors];
+
+export type CustomFieldsListResponses = {
+    /**
+     * All custom field definitions configured for the workspace.
+     */
+    200: CustomFieldListResponse;
+};
+
+export type CustomFieldsListResponse = CustomFieldsListResponses[keyof CustomFieldsListResponses];
+
+export type CustomFieldsCreateData = {
+    body: CreateCustomFieldBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/custom-fields';
+};
+
+export type CustomFieldsCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * A custom field with this slug already exists in this workspace.
+     */
+    409: CustomFieldSlugExistsEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CustomFieldsCreateError = CustomFieldsCreateErrors[keyof CustomFieldsCreateErrors];
+
+export type CustomFieldsCreateResponses = {
+    /**
+     * A workspace-level custom field definition for CRM contacts.
+     */
+    200: CustomField;
+};
+
+export type CustomFieldsCreateResponse = CustomFieldsCreateResponses[keyof CustomFieldsCreateResponses];
+
+export type CustomFieldsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The custom field definition identifier.
+         */
+        fieldId: string;
+    };
+    query?: never;
+    url: '/api/v1/custom-fields/{fieldId}';
+};
+
+export type CustomFieldsDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: CustomFieldNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CustomFieldsDeleteError = CustomFieldsDeleteErrors[keyof CustomFieldsDeleteErrors];
+
+export type CustomFieldsDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type CustomFieldsDeleteResponse = CustomFieldsDeleteResponses[keyof CustomFieldsDeleteResponses];
+
+export type CustomFieldsUpdateData = {
+    body: UpdateCustomFieldBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The custom field definition identifier.
+         */
+        fieldId: string;
+    };
+    query?: never;
+    url: '/api/v1/custom-fields/{fieldId}';
+};
+
+export type CustomFieldsUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: CustomFieldNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type CustomFieldsUpdateError = CustomFieldsUpdateErrors[keyof CustomFieldsUpdateErrors];
+
+export type CustomFieldsUpdateResponses = {
+    /**
+     * A workspace-level custom field definition for CRM contacts.
+     */
+    200: CustomField;
+};
+
+export type CustomFieldsUpdateResponse = CustomFieldsUpdateResponses[keyof CustomFieldsUpdateResponses];
 
 export type AuditLogsListData = {
     body?: never;

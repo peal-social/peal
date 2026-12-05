@@ -15,6 +15,7 @@ import {
   InboxPostsGroupLive,
 } from "./CommentsGroupLive.ts";
 import { ConnectGroupLive } from "./ConnectGroupLive.ts";
+import { ContactsGroupLive, CustomFieldsGroupLive } from "./ContactsGroupLive.ts";
 import { FeedsGroupLive } from "./FeedsGroupLive.ts";
 import {
   QueuesGroupLive,
@@ -73,6 +74,8 @@ export const PublicGroupsLive = Layer.mergeAll(
   MessagesGroupLive,
   ReviewsGroupLive,
   MentionsGroupLive,
+  ContactsGroupLive,
+  CustomFieldsGroupLive,
   AuditLogsLive,
   WebhooksGroupLive,
 ).pipe(Layer.provideMerge(PublicMiddlewareLive));

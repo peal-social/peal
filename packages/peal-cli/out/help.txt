@@ -3018,6 +3018,7 @@ FLAGS
   --updated-since json          A JSON value.
   --folder choice               (choices: inbox, requests)
   --q string                    
+  --tags json                   A JSON value.
   --at-least json               A JSON value.
   --after string                
   --take number                 

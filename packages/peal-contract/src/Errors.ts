@@ -1512,3 +1512,30 @@ export class MentionReplyUnavailable extends Schema.TaggedError<MentionReplyUnav
     description: "This social account cannot reply to the mention right now.",
   },
 ) {}
+
+// Contacts & Custom Fields.
+
+export class ContactNotFound extends Schema.TaggedError<ContactNotFound>()(
+  "ContactNotFound",
+  { ...errorEnvelope, contactId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No contact of this workspace has this id." },
+) {}
+
+export class CustomFieldNotFound extends Schema.TaggedError<CustomFieldNotFound>()(
+  "CustomFieldNotFound",
+  {
+    ...errorEnvelope,
+    fieldId: Schema.optionalKey(Schema.String),
+    slug: Schema.optionalKey(Schema.String),
+  },
+  { httpApiStatus: 404, description: "No custom field definition of this workspace matches." },
+) {}
+
+export class CustomFieldSlugExists extends Schema.TaggedError<CustomFieldSlugExists>()(
+  "CustomFieldSlugExists",
+  { ...errorEnvelope, slug: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "A custom field with this slug already exists in this workspace.",
+  },
+) {}
