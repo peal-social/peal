@@ -1,0 +1,65 @@
+---
+title: Automations from code
+description: Build and manage event automations, scheduled post checks, drip sequences, chat workflows, automated ad rules, safety controls, approvals, and reusable templates through the HTTP API, TypeScript SDK, CLI, and MCP.
+sidebar:
+  icon: workflow
+---
+
+Peal runs automations directly on behalf of your workspace without requiring external worker infrastructure. Every automation kind is managed through `/api/v1/automations` alongside dedicated endpoints for sequences, workflows, and ad rules.
+
+## Catalog and permissions [#catalog]
+
+Start by inspecting the trigger, condition operator, fact, and step schemas supported by your server:
+
+```sh
+curl -H "Authorization: Bearer $PEAL_API_KEY" \
+  "https://app.peal.social/api/v1/automations/catalog"
+```
+
+| Permission           | Held by                 | What it allows                                                                  |
+| -------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `automations:read`   | Owners, admins, editors | Read automations, sequences, workflows, ad rules, runs, checks, and templates.  |
+| `automations:manage` | Owners, admins          | Create, update, activate, pause, delete, test, and install automations.         |
+| `ads:spend`          | Owners, admins          | Execute `ads.*` actions (subject to each ad account's ceiling and kill switch). |
+
+## Event and scheduled automations [#rules]
+
+Event automations subscribe to domain events (`post.failed`, `post.published`, `social_account.reconnect_needed`, `comment.received`, `message.received`, `review.received`, `boost.budget_reached`), evaluate field conditions, honor cooldowns and idempotency keys, and execute ordered steps (`notify.send`, `webhook.call`, `ads.boost_post`).
+
+Scheduled automations evaluate matching subjects on an interval (`every`) and enforce `maxChangesPerDay` to prevent runaway mutations.
+
+```sh
+curl -X POST "https://app.peal.social/api/v1/automations" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Failed post alert",
+    "trigger": { "type": "event", "event": "post.failed" },
+    "steps": [
+      {
+        "type": "notify.send",
+        "channel": "email",
+        "target": "ops@example.com",
+        "message": "Post {{post.id}} failed to publish."
+      }
+    ]
+  }'
+```
+
+Updates use optimistic concurrency via the `If-Match` version header. Test rules safely before activation with `GET /api/v1/automations/{id}/test/sample`, `POST /api/v1/automations/{id}/test`, and `POST /api/v1/automations/preview`.
+
+## Drip sequences [#sequences]
+
+Timed contact sequences deliver ordered follow-ups (`0m`, `1d`, `3d`) through `/api/v1/sequences` and are also listed under `/api/v1/automations?kind=sequence`. Sequences honor `stopOn` exit conditions (such as `reply`), enforce platform 24-hour messaging windows with WhatsApp template support, and reject `HUMAN_AGENT` tags for automated sends.
+
+## Chat workflows [#workflows]
+
+Multi-step conversational graphs under `/api/v1/workflows` (and `/api/v1/automations?kind=workflow`) support static graph validation, draft/paused edit locking, immutable version history with restore, dry-run executions, API triggers, per-contact cooldowns, and execution event timelines.
+
+## Automated ad rules and safety controls [#ad-rules]
+
+Automated ad rules under `/api/v1/ads/rules` evaluate campaign, ad-set, and ad insights across lookback windows to pause, resume, rebudget, or alert. Every spend-affecting action respects each ad account's ceiling, global and per-ad-account kill switches (`/api/v1/automations/controls`), daily raise limits, dry-run historical backtests (`/api/v1/automations/backtest`), and single-action undo.
+
+## Approvals and templates [#approvals]
+
+Add an `approval.request` step to pause sensitive runs until a workspace operator approves or rejects them before expiration. Package common configurations as reusable templates under `/api/v1/automations/templates` and install them across multiple targets in one call.
