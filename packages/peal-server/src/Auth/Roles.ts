@@ -4,6 +4,7 @@ import { grants as agentGrants } from "peal-domain-agent/Grants";
 import { grants as analyticsGrants } from "peal-domain-analytics/Permissions";
 import { grants as assistantGrants } from "peal-domain-assistant/Grants";
 import { grants as auditLogsGrants } from "peal-domain-audit-logs/Grants";
+import { grants as automationsGrants } from "peal-domain-automations/Grants";
 import { grants as billingGrants } from "peal-domain-billing/Grants";
 import { grants as blogsGrants } from "peal-domain-blogs/Grants";
 import { grants as inboxGrants } from "peal-domain-inbox/Grants";
@@ -99,6 +100,7 @@ export const roleTable = joinGrants(
   assistantGrants,
   agentGrants,
   auditLogsGrants,
+  automationsGrants,
   notYetPorted,
 );
 

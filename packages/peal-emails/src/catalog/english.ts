@@ -594,6 +594,7 @@ export const english: EmailCatalog = {
   meters: {
     assistantImages: "writing assistant images",
     assistantRequests: "writing assistant requests",
+    automationRuns: "automation runs",
     managedAds: "managed ads",
     outboundMessages: "inbox messages sent",
     xApi: "X API usage",

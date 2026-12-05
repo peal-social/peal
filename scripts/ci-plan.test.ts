@@ -32,6 +32,7 @@ const roots = [
   "packages/peal-domain/analytics",
   "packages/peal-domain/assistant",
   "packages/peal-domain/audit-logs",
+  "packages/peal-domain/automations",
   "packages/peal-domain/billing",
   "packages/peal-domain/blogs",
   "packages/peal-domain/inbox",

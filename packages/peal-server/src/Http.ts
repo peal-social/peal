@@ -22,6 +22,7 @@ import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { StaffApi as AuditLogsStaffApi } from "peal-domain-audit-logs/StaffApi.api";
+import { MemberApi as AutomationsApi } from "peal-domain-automations/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { StaffApi as BillingStaffApi } from "peal-domain-billing/StaffApi.api";
 import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
@@ -231,6 +232,7 @@ export const rpcPaths = {
   inbox: "/rpc/inbox",
   analytics: "/rpc/analytics",
   ads: "/rpc/ads",
+  automations: "/rpc/automations",
   blogs: "/rpc/blogs",
   webhooks: "/rpc/webhooks",
   notifications: "/rpc/notifications",
@@ -264,6 +266,7 @@ export interface Hosts {
   readonly inbox?: Host;
   readonly analytics?: Host;
   readonly ads?: Host;
+  readonly automations?: Host;
   readonly blogs?: Host;
   readonly webhooks?: Host;
   readonly notifications?: Host;
@@ -439,6 +442,10 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
     whenHosted(
       host.ads,
       Layer.unwrap(Effect.map(AdsApi, (api) => servedAt(rpcPaths.ads, api.fetch))),
+    ),
+    whenHosted(
+      host.automations,
+      Layer.unwrap(Effect.map(AutomationsApi, (api) => servedAt(rpcPaths.automations, api.fetch))),
     ),
     whenHosted(
       host.blogs,

@@ -569,6 +569,7 @@ const en = {
       names: {
         assistantImages: "Writing assistant images",
         assistantRequests: "Writing assistant",
+        automationRuns: "Automation runs",
         managedAds: "Managed ads",
         outboundMessages: "Inbox messages sent",
         xApi: "X's API",
@@ -578,6 +579,8 @@ const en = {
           "Needs a payment method. A workspace's own image provider costs nothing, on any plan.",
         assistantRequests:
           "Needs a payment method. A workspace's own text provider costs nothing, on any plan.",
+        automationRuns:
+          "Each automation, workflow, sequence, or ad-rule run executed on behalf of the workspace.",
         managedAds:
           "Each ad active in the month, among those Peal manages for you.",
         outboundMessages:
@@ -587,6 +590,7 @@ const en = {
       prices: {
         assistantImages: "then {price} per image",
         assistantRequests: "then {price} per request",
+        automationRuns: "then {price} for {per} runs",
         managedAds: "then {price} per active ad a month",
         outboundMessages:
           "then {price} for {per} messages, billed by the message",
@@ -1208,6 +1212,7 @@ const fr: Messages = {
       names: {
         assistantImages: "Images de l’assistant de rédaction",
         assistantRequests: "Assistant de rédaction",
+        automationRuns: "Exécutions d’automatisations",
         managedAds: "Publicités gérées",
         outboundMessages: "Messages envoyés depuis la boîte de réception",
         xApi: "API de X",
@@ -1217,6 +1222,8 @@ const fr: Messages = {
           "Demande un moyen de paiement. Le fournisseur d’images d’un espace de travail ne coûte rien, quelle que soit l’offre.",
         assistantRequests:
           "Demande un moyen de paiement. Le fournisseur de texte d’un espace de travail ne coûte rien, quelle que soit l’offre.",
+        automationRuns:
+          "Chaque exécution d’automatisation, de flux, de séquence ou de règle publicitaire pour l’espace de travail.",
         managedAds:
           "Chaque publicité active dans le mois, parmi celles que Peal gère pour vous.",
         outboundMessages:
@@ -1226,6 +1233,7 @@ const fr: Messages = {
       prices: {
         assistantImages: "puis {price} par image",
         assistantRequests: "puis {price} par demande",
+        automationRuns: "puis {price} pour {per} exécutions",
         managedAds: "puis {price} par publicité active et par mois",
         outboundMessages:
           "puis {price} pour {per} messages, facturé au message",

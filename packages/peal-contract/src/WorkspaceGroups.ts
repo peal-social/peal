@@ -89,6 +89,7 @@ export const UsageSchema = Schema.Struct({
     assistantImages: MeterSchema,
     outboundMessages: MeterSchema,
     managedAds: MeterSchema,
+    automationRuns: MeterSchema,
     xApi: MeterSchema,
   }),
   /** What the month's metered use costs past what is included, in US dollar cents. */

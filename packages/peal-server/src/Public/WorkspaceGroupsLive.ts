@@ -112,6 +112,7 @@ export const UsageGroupLive = HttpApiBuilder.group(PublicApi, "usage", (handlers
             assistantImages: meter(meters?.assistantImages),
             outboundMessages: meter(meters?.outboundMessages),
             managedAds: meter(meters?.managedAds),
+            automationRuns: meter(meters?.automationRuns),
             xApi: meter(meters?.xApi),
           },
           chargeCents: usage?.charge ?? 0,

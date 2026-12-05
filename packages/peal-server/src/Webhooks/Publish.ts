@@ -1,12 +1,14 @@
 import type * as Domain from "@alchemy.run/domain";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Told } from "peal-domain-webhooks/Event/Catalogue";
 import { EventId } from "peal-domain-webhooks/Event/Event.id";
 import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
+import { AutomationsEventBridge, factsFromAnnouncement } from "../Automations/EventBridge.ts";
 
 /** What another model tells the workspace's endpoints: the catalogue's `type` and `data`, before they are checked. */
 export interface Telling {
@@ -45,6 +47,17 @@ export const publishEvent = Effect.fn("Webhooks.publishEvent")(function* (tellin
       { commandId: `webhook:${eventId}` },
     )
     .pipe(Effect.orDie);
+  const bridge = yield* Effect.serviceOption(AutomationsEventBridge);
+  if (Option.isSome(bridge)) {
+    yield* bridge.value.dispatch({
+      eventId,
+      workspaceId: telling.workspaceId,
+      type: telling.type,
+      occurredAt: telling.occurredAt,
+      resourceId: telling.resourceId,
+      facts: factsFromAnnouncement(telling.type, telling.data),
+    });
+  }
 });
 
 /** What `publishEvent` needs: the webhooks model's internal client. */

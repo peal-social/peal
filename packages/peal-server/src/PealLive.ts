@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import * as InMemory from "@alchemy.run/domain/InMemory";
 import * as Config from "effect/Config";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,6 +18,7 @@ import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/Inte
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemoryStaffIndex, type StaffIndex } from "peal-domain-audit-logs/Staff/StaffIndex";
 import { StaffApi as AuditLogsStaffApi } from "peal-domain-audit-logs/StaffApi.api";
+import { MemberApi as AutomationsApi } from "peal-domain-automations/MemberApi.api";
 import { Announcements as BillingAnnouncements } from "peal-domain-billing/Announcements";
 import { Billing, BillingHandlers } from "peal-domain-billing/Billing.model";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
@@ -92,6 +94,18 @@ import { InvitationMailLive } from "./Auth/InvitationMailLive.ts";
 import { type Memberships, MembershipsLive } from "./Auth/Memberships.ts";
 import { BillingForRoomSlot, fillBillingForRoom, RoomLive } from "./Auth/RoomLive.ts";
 import { SessionLive } from "./Auth/SessionLive.ts";
+import { automationsEventSlot } from "./Automations/EventBridge.ts";
+import {
+  type AutomationsStores,
+  hostAutomations,
+  MemoryAutomationsStores,
+} from "./Automations/Host.ts";
+import {
+  AutomationsActionsLive,
+  AutomationsAdsActionsLive,
+  AutomationsMeteringLive,
+  AutomationsTriggersLive,
+} from "./Automations/PortsLive.ts";
 import { AnnouncementsLive as BillingAnnouncementsLive } from "./Billing/Announcements.ts";
 import { BillingVault } from "./Billing/BillingVault.ts";
 import { contractPorts } from "./Billing/ContractPorts.ts";
@@ -196,6 +210,7 @@ export const servedApis = [
   InboxApi,
   AnalyticsApi,
   AdsApi,
+  AutomationsApi,
   BlogsApi,
   webhooksApis.member,
   webhooksApis.staff,
@@ -236,6 +251,7 @@ export type Stores =
   | Snapshots
   | ReadClaims
   | AdsStores
+  | AutomationsStores
   | ArticleIndex
   | SiteFiles
   | WebhooksStores
@@ -301,6 +317,8 @@ export const hostPeal = <RP = never, RS = never>(
     Shared,
     unknown
   >;
+  const automationsEvents = automationsEventSlot();
+  const sharedWithEvents = Layer.merge(shared, automationsEvents.layer);
   const auth = authLayer;
   const outward = <A>(layer: Layer.Layer<A, unknown>): Layer.Layer<A, unknown, RP | RS> => layer;
   // Sign-in's hook for a new account, handed the notifications model's client once it is up.
@@ -428,7 +446,11 @@ export const hostPeal = <RP = never, RS = never>(
   // Webhooks: their endpoints, secrets and deliveries, over the guarded public client in `outside`.
   // The webhooks tell the notifications (hosted after them) of an endpoint's trouble (`fills` below).
   const webhooksTelling = announcingSlot(WebhooksAnnouncements, "Webhooks");
-  const webhooks = hostWebhooks(member, shared, Layer.mergeAll(shared, webhooksTelling.port));
+  const webhooks = hostWebhooks(
+    member,
+    sharedWithEvents,
+    Layer.mergeAll(sharedWithEvents, webhooksTelling.port),
+  );
   const webhooksClient = webhooksApis.internal.layerClientInProcess.pipe(Layer.provide(webhooks));
 
   // Notifications: told by the other models; reads people from Better Auth, mails through the outside's mailer.
@@ -458,13 +480,15 @@ export const hostPeal = <RP = never, RS = never>(
   const inbox = hostInbox(member).pipe(
     Layer.provide(
       Layer.mergeAll(
-        shared,
+        sharedWithEvents,
         billingClient,
         socialAccountsClient,
         accessReads,
         vault,
         InboxAnnouncementsLive.pipe(
-          Layer.provide(Layer.mergeAll(webhooksClient, notificationsClient)),
+          Layer.provide(
+            Layer.mergeAll(webhooksClient, notificationsClient, automationsEvents.layer),
+          ),
         ),
       ),
     ),
@@ -487,7 +511,9 @@ export const hostPeal = <RP = never, RS = never>(
   );
   // What publishing tells the other models of a post's rounds.
   const told = Layer.mergeAll(
-    WebhooksLive.pipe(Layer.provide(Layer.mergeAll(webhooksClient, socialAccountsClient))),
+    WebhooksLive.pipe(
+      Layer.provide(Layer.mergeAll(webhooksClient, socialAccountsClient, automationsEvents.layer)),
+    ),
     NoticesLive.pipe(Layer.provide(notificationsClient)),
     WatchingLive.pipe(
       Layer.provide(Layer.mergeAll(inboxClient, analyticsHost.clients, socialAccountsClient)),
@@ -500,6 +526,7 @@ export const hostPeal = <RP = never, RS = never>(
           inboxClient,
           analyticsHost.clients,
           socialAccountsClient,
+          automationsEvents.layer,
         ),
       ),
     ),
@@ -577,7 +604,9 @@ export const hostPeal = <RP = never, RS = never>(
     // Its posts through publishing; what became of a boost told to the webhooks and notifications.
     posts: Layer.mergeAll(
       AdsPostsLive.pipe(Layer.provide(Layer.mergeAll(publishingInternal, socialAccountsClient))),
-      AdsAnnouncementsLive.pipe(Layer.provide(Layer.mergeAll(webhooksClient, notificationsClient))),
+      AdsAnnouncementsLive.pipe(
+        Layer.provide(Layer.mergeAll(webhooksClient, notificationsClient, automationsEvents.layer)),
+      ),
     ),
     vault,
     adapters: shared,
@@ -590,6 +619,19 @@ export const hostPeal = <RP = never, RS = never>(
     ),
     // Billing's managed ads: a boost refused while the meter is paused, each running ad counted once a month by the sweep.
     managed: ManagedAdsLive.pipe(Layer.provide(billingClient)),
+  });
+
+  // Automations: event/scheduled automations, sequences, workflows, ad rules, controls & approvals.
+  const automationsPorts = Layer.mergeAll(
+    AutomationsActionsLive.pipe(Layer.provide(shared)),
+    AutomationsTriggersLive.pipe(Layer.provide(shared)),
+    AutomationsAdsActionsLive.pipe(Layer.provide(shared)),
+    AutomationsMeteringLive.pipe(Layer.provide(billingClient)),
+  );
+  const automationsHost = hostAutomations({
+    shared,
+    member,
+    ports: automationsPorts,
   });
 
   // The writing assistant, metered by billing, telling a generation's end through notifications.
@@ -635,6 +677,7 @@ export const hostPeal = <RP = never, RS = never>(
           analyticsHost.clients,
           blogsHost.clients,
           adsHost.tokens,
+          automationsHost.internal,
           aiNeeds(agentHost.internal),
           AuthHandleLive,
         ),
@@ -647,10 +690,17 @@ export const hostPeal = <RP = never, RS = never>(
     socialAccountsTelling.fill(
       SocialAccountsAnnouncementsLive.pipe(
         Layer.provide(
-          Layer.mergeAll(webhooksClient, notificationsClient, inboxClient, analyticsHost.clients),
+          Layer.mergeAll(
+            webhooksClient,
+            notificationsClient,
+            inboxClient,
+            analyticsHost.clients,
+            automationsEvents.layer,
+          ),
         ),
       ),
     ),
+    automationsEvents.fill(automationsHost.bridge),
   );
 
   const oauthApps = OAuthAppsStoreLive.pipe(Layer.provide(shared));
@@ -720,6 +770,8 @@ export const hostPeal = <RP = never, RS = never>(
     inboxClient,
     blogsHost.clients,
     adsHost.clients,
+    automationsHost.clients,
+    automationsEvents.layer,
     // Managed ads billing room check for dry-run boost validation (`validateOnly: true`).
     onlyThe(ManagedAds, adsHost.sweeping),
     legalClient,
@@ -771,6 +823,7 @@ export const hostPeal = <RP = never, RS = never>(
     onlyThe(InboxMeter, inbox),
     onlyThe(QuotaLedger, inbox),
     adsHost.sweeping,
+    automationsHost.execution,
     externalSync,
     webhooksClient,
     onlyThe(WebhookVault, webhooks),
@@ -803,6 +856,7 @@ export const hostPeal = <RP = never, RS = never>(
     inbox,
     blogsHost.blogs,
     adsHost.ads,
+    automationsHost.automations,
     legal,
     assistant.assistant,
     agent,
@@ -822,6 +876,7 @@ export const hostPeal = <RP = never, RS = never>(
     inbox: outward(inbox),
     blogs: outward(blogsHost.blogs),
     ads: outward(adsHost.ads),
+    automations: outward(automationsHost.automations),
     legal: outward(legal),
     assistant: outward(assistant.assistant),
     agent: outward(agent),
@@ -848,6 +903,7 @@ export const MemoryStores = Layer.mergeAll(
   MemoryInboxStores,
   MemoryAnalyticsStores,
   MemoryAdsStores,
+  MemoryAutomationsStores,
   MemoryArticleIndex,
   MemorySiteFiles,
   WebhooksMemoryStores,
@@ -866,9 +922,10 @@ export const MemoryStores = Layer.mergeAll(
  */
 export const pealInMemory = (
   options: { readonly mail?: Layer.Layer<AuthMail>; readonly mailer?: Layer.Layer<Mailer> } = {},
-) =>
-  hostPeal(
-    Domain.InMemory,
+) => {
+  const memory = InMemory.make();
+  const host = hostPeal(
+    memory.layer,
     MemoryStores,
     AuthLive(MemoryAuthDatabase, {
       secret: inMemorySecret,
@@ -878,6 +935,21 @@ export const pealInMemory = (
     }),
     outsideInMemory(options.mailer === undefined ? {} : { mailer: options.mailer }),
   );
+  // Drain every model's initial empty backfill before callers run commands with
+  // `consistency: "strong"`, so views are already marked complete on first write.
+  const waitIdle: Effect.Effect<void> = Effect.flatMap(memory.control.idle, (isIdle) =>
+    isIdle ? Effect.void : Effect.yieldNow.pipe(Effect.andThen(waitIdle)),
+  );
+  const settled = Layer.effectDiscard(memory.control.drain.pipe(Effect.andThen(waitIdle)));
+  const ready = <A, E, R>(layer: Layer.Layer<A, E, R>): Layer.Layer<A, E, R> =>
+    settled.pipe(Layer.provideMerge(layer));
+  return {
+    ...host,
+    clients: ready(host.clients),
+    models: ready(host.models),
+    serving: ready(host.serving),
+  };
+};
 
 /** Whether the local entry has a mail server to send through: `RESEND_API_KEY` or `SMTP_URL`. */
 const mailConfigured = Effect.gen(function* () {

@@ -6,6 +6,7 @@ import * as Ads from "peal-domain-ads/PersonalData";
 import * as Agent from "peal-domain-agent/PersonalData";
 import * as Assistant from "peal-domain-assistant/PersonalData";
 import * as AuditLogs from "peal-domain-audit-logs/PersonalData";
+import * as Automations from "peal-domain-automations/PersonalData";
 import * as Blogs from "peal-domain-blogs/PersonalData";
 import * as Inbox from "peal-domain-inbox/PersonalData";
 import { InternalApi as LegalInternalApi } from "peal-domain-legal/InternalApi.api";
@@ -17,6 +18,7 @@ import type { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as SocialAccounts from "peal-domain-social-accounts/PersonalData";
 import * as Webhooks from "peal-domain-webhooks/PersonalData";
+import { AutomationsPersonalDataLive } from "../Automations/PersonalDataLive.ts";
 import { BlogsPersonalDataLive } from "../Blogs/PersonalDataLive.ts";
 import { MediaPersonalDataLive } from "../Media/PersonalDataLive.ts";
 import { NotificationsPersonalDataLive } from "../Notifications/PersonalDataLive.ts";
@@ -50,6 +52,7 @@ export const ModelsData = Schema.Struct({
   ads: Ads.Section,
   agent: Agent.Section,
   assistant: Assistant.Section,
+  automations: Automations.Section,
   /** Whether a legal hold keeps the account's identification, never what it holds. */
   legal: Schema.Struct({
     hold: Schema.Struct({ held: Schema.Boolean, closedAt: Schema.NullOr(Schema.DateTimeUtc) }),
@@ -75,6 +78,7 @@ export const personalDataLayers = Layer.mergeAll(
   AdsPersonalDataLive,
   AgentPersonalDataLive,
   AssistantPersonalDataLive,
+  AutomationsPersonalDataLive,
 );
 
 /**
@@ -119,6 +123,7 @@ export const modelsData = (userId: UserId, workspaceIds: ReadonlyArray<string>, 
         ads: Ads.PersonalData.use((port) => port.of(subject)),
         agent: Agent.PersonalData.use((port) => port.of(subject)),
         assistant: Assistant.PersonalData.use((port) => port.of(subject)),
+        automations: Automations.PersonalData.use((port) => port.of(subject)),
         legal: LegalInternalApi.Client.use((legal) =>
           legal.Held({ userId }).pipe(
             Effect.map((hold) => ({ hold })),

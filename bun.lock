@@ -83,6 +83,7 @@
         "peal-domain-analytics": "workspace:*",
         "peal-domain-assistant": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
+        "peal-domain-automations": "workspace:*",
         "peal-domain-billing": "workspace:*",
         "peal-domain-blogs": "workspace:*",
         "peal-domain-inbox": "workspace:*",
@@ -201,6 +202,18 @@
     },
     "packages/peal-domain/audit-logs": {
       "name": "peal-domain-audit-logs",
+      "dependencies": {
+        "@alchemy.run/domain": "2.0.0-beta.88",
+        "effect": "4.2.0",
+        "peal-domain-shared": "workspace:*",
+      },
+      "devDependencies": {
+        "@effect/vitest": "4.2.0",
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/peal-domain/automations": {
+      "name": "peal-domain-automations",
       "dependencies": {
         "@alchemy.run/domain": "2.0.0-beta.88",
         "effect": "4.2.0",
@@ -392,6 +405,7 @@
         "peal-domain-analytics": "workspace:*",
         "peal-domain-assistant": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
+        "peal-domain-automations": "workspace:*",
         "peal-domain-billing": "workspace:*",
         "peal-domain-blogs": "workspace:*",
         "peal-domain-inbox": "workspace:*",
@@ -495,6 +509,7 @@
         "peal-domain-analytics": "workspace:*",
         "peal-domain-assistant": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
+        "peal-domain-automations": "workspace:*",
         "peal-domain-billing": "workspace:*",
         "peal-domain-blogs": "workspace:*",
         "peal-domain-inbox": "workspace:*",
@@ -3933,6 +3948,8 @@
     "peal-domain-assistant": ["peal-domain-assistant@workspace:packages/peal-domain/assistant"],
 
     "peal-domain-audit-logs": ["peal-domain-audit-logs@workspace:packages/peal-domain/audit-logs"],
+
+    "peal-domain-automations": ["peal-domain-automations@workspace:packages/peal-domain/automations"],
 
     "peal-domain-billing": ["peal-domain-billing@workspace:packages/peal-domain/billing"],
 

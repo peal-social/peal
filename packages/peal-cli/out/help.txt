@@ -24,6 +24,7 @@ SUBCOMMANDS
   inbox              The comments under a workspace's posts and its direct messages: answer them once each, settle a reply in doubt, archive comments, run automations, and turn messages on.
   analytics          The metrics Peal reads back from the platforms: each post's over time, each connected social account's followers and daily views, the workspace's summary over a range of days beside the range before, when each account's posts did best, and the posts and days a report lists.
   ads                A workspace's ad accounts: boost a published post within the monthly ceiling an owner allowed, allow or stop an account's spending, disconnect an account, and read accounts, ceilings and boosts.
+  automations        Create, update, activate, pause, delete, and inspect workspace automations, runs, checks, actions, and safety controls.
   blogs              A workspace's articles for its websites: list them, of one website or all, write them, give them a time, take them back, send them again, delete them, and update or unpublish what is on the site.
   webhooks           A workspace's webhook endpoints, their tests, and the log of their deliveries.
   notifications      Your notices across your workspaces: list them, count the unread, mark them read, and choose which you also get by email, the weekly digest included. Yours alone: an API key reaches none of it.
@@ -3858,6 +3859,387 @@ USAGE
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.
   --at-least json    A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations --help
+DESCRIPTION
+  Create, update, activate, pause, delete, and inspect workspace automations, runs, checks, actions, and safety controls.
+
+USAGE
+  peal automations <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  create-automation   Creates an event or scheduled automation rule in the workspace. Starts as draft unless `activate: true`. Needs automations:manage.
+  update-automation   Updates an automation rule, enforcing optimistic concurrency when `expectedVersion` (`If-Match`) is provided. Needs automations:manage.
+  activate-automation Activates a draft or paused automation rule. Needs automations:manage.
+  pause-automation    Pauses an active automation rule. Needs automations:manage.
+  delete-automation   Deletes an automation rule from the workspace. Needs automations:manage.
+  update-controls     Updates global automation controls for the workspace (kill switch and default daily raise limit). Needs automations:controls.
+  update-ad-account-control Updates per-ad-account automation kill switch and daily raise limit. Needs automations:controls.
+  automation-details  Reads one automation rule's current configuration, status, and optimistic concurrency version. Needs automations:read.
+  run-details         Reads one automation run's status, step summaries, and timestamps. Needs automations:read.
+  workspace-controls  Reads global and per-ad-account automation kill switches and daily raise limits. Needs automations:read.
+  list-automations    Lists the caller's workspace's automations (events, schedules, sequences, workflows, and ad rules), newest first. Needs automations:read.
+  list-runs           Lists execution runs of one automation rule, newest first. Needs automations:read.
+  list-checks         Lists condition/schedule check evaluations for one automation rule, newest first. Needs automations:read.
+  list-actions        Lists executed automation actions across the workspace (optionally filtered by automationId), newest first. Needs automations:read.
+
+$ peal automations create-automation --help
+DESCRIPTION
+  Creates an event or scheduled automation rule in the workspace. Starts as draft unless `activate: true`. Needs automations:manage.
+
+USAGE
+  peal automations create-automation [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --command-id string       
+  --automation-id string    Required.
+  --workspace-id string     Required.
+  --spec json               A JSON value. Required.
+  --activate                
+  --consistency choice      (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations update-automation --help
+DESCRIPTION
+  Updates an automation rule, enforcing optimistic concurrency when `expectedVersion` (`If-Match`) is provided. Needs automations:manage.
+
+USAGE
+  peal automations update-automation [flags]
+
+FLAGS
+  --json json                  The flags as one JSON object. Flags given as well override its fields.
+  --command-id string          
+  --automation-id string       Required.
+  --workspace-id string        Required.
+  --spec json                  A JSON value. Required.
+  --expected-version number    
+  --consistency choice         (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations activate-automation --help
+DESCRIPTION
+  Activates a draft or paused automation rule. Needs automations:manage.
+
+USAGE
+  peal automations activate-automation [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --command-id string       
+  --automation-id string    Required.
+  --workspace-id string     Required.
+  --consistency choice      (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations pause-automation --help
+DESCRIPTION
+  Pauses an active automation rule. Needs automations:manage.
+
+USAGE
+  peal automations pause-automation [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --command-id string       
+  --automation-id string    Required.
+  --workspace-id string     Required.
+  --consistency choice      (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations delete-automation --help
+DESCRIPTION
+  Deletes an automation rule from the workspace. Needs automations:manage.
+
+USAGE
+  peal automations delete-automation [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --command-id string       
+  --automation-id string    Required.
+  --workspace-id string     Required.
+  --consistency choice      (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations update-controls --help
+DESCRIPTION
+  Updates global automation controls for the workspace (kill switch and default daily raise limit). Needs automations:controls.
+
+USAGE
+  peal automations update-controls [flags]
+
+FLAGS
+  --json json                                 The flags as one JSON object. Flags given as well override its fields.
+  --command-id string                         
+  --workspace-id string                       Required.
+  --paused                                    
+  --default-daily-raise-limit-percent json    A JSON value.
+  --consistency choice                        (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations update-ad-account-control --help
+DESCRIPTION
+  Updates per-ad-account automation kill switch and daily raise limit. Needs automations:controls.
+
+USAGE
+  peal automations update-ad-account-control [flags]
+
+FLAGS
+  --json json                         The flags as one JSON object. Flags given as well override its fields.
+  --command-id string                 
+  --workspace-id string               Required.
+  --ad-account-id string              Required.
+  --paused                            
+  --daily-raise-limit-percent json    A JSON value.
+  --daily-raise-limit-amount json     A JSON value.
+  --consistency choice                (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations automation-details --help
+DESCRIPTION
+  Reads one automation rule's current configuration, status, and optimistic concurrency version. Needs automations:read.
+
+USAGE
+  peal automations automation-details <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal automations automation-details get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal automations automation-details get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations run-details --help
+DESCRIPTION
+  Reads one automation run's status, step summaries, and timestamps. Needs automations:read.
+
+USAGE
+  peal automations run-details <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal automations run-details get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal automations run-details get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations workspace-controls --help
+DESCRIPTION
+  Reads global and per-ad-account automation kill switches and daily raise limits. Needs automations:read.
+
+USAGE
+  peal automations workspace-controls <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal automations workspace-controls get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal automations workspace-controls get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations list-automations --help
+DESCRIPTION
+  Lists the caller's workspace's automations (events, schedules, sequences, workflows, and ad rules), newest first. Needs automations:read.
+
+USAGE
+  peal automations list-automations [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --kind choice      (choices: event, schedule, sequence, workflow, ad_rule)
+  --status choice    (choices: draft, active, paused)
+  --at-least json    A JSON value.
+  --after string     
+  --take number      
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations list-runs --help
+DESCRIPTION
+  Lists execution runs of one automation rule, newest first. Needs automations:read.
+
+USAGE
+  peal automations list-runs [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --automation-id string    Required.
+  --at-least json           A JSON value.
+  --after string            
+  --take number             
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations list-checks --help
+DESCRIPTION
+  Lists condition/schedule check evaluations for one automation rule, newest first. Needs automations:read.
+
+USAGE
+  peal automations list-checks [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --automation-id string    Required.
+  --at-least json           A JSON value.
+  --after string            
+  --take number             
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal automations list-actions --help
+DESCRIPTION
+  Lists executed automation actions across the workspace (optionally filtered by automationId), newest first. Needs automations:read.
+
+USAGE
+  peal automations list-actions [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --automation-id string    
+  --at-least json           A JSON value.
+  --after string            
+  --take number             
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information

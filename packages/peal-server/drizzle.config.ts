@@ -17,6 +17,7 @@ export default defineConfig({
     "./src/Notifications/schema.ts",
     "./src/Webhooks/schema.ts",
     "./src/Ads/schema.ts",
+    "./src/Automations/schema.ts",
     "./src/Blogs/schema.ts",
     "./src/Analytics/schema.ts",
     "./src/Assistant/schema.ts",

@@ -7,6 +7,7 @@ export default defineMeta({
     "conventions",
     "posting",
     "ads",
+    "automations",
     "webhooks",
     "sdks",
     "cli",

@@ -49,6 +49,7 @@ export const Meter = Schema.Literals([
   "assistantImages",
   "outboundMessages",
   "managedAds",
+  "automationRuns",
   "xApi",
   "posts",
 ]);
