@@ -411,6 +411,6 @@ export const InboxAnalyticsGroup = HttpApiGroup.make("inboxAnalytics")
       title: "Inbox Analytics",
       description:
         "Support-desk performance analytics over unified inbox activity (DMs, comments, reviews, mentions): daily volume, 7 × 24 activity heatmap, source breakdown, first-response and resolution SLAs, top accounts, and per-conversation metrics. Requires `inbox:read` (and `messages:read` for conversation-level details); reads never consume outbound message quota.",
-      externalDocs: docsLink("/developers/inbox", "Peal Unified Inbox API guide"),
+      externalDocs: docsLink("/developers", "Inbox Analytics API"),
     }),
   );
