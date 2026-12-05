@@ -23,7 +23,7 @@ export const originOf = (value: string | undefined): string | undefined =>
 export const siteLink = (
   origin: string | undefined,
   locale: Locale,
-  path = ""
+  path = "",
 ): string | undefined => {
   if (origin === undefined) {
     return undefined;

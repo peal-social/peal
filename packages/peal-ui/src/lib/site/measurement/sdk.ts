@@ -12,7 +12,7 @@ export interface SiteSdk {
     event: SiteEventName,
     properties: Record<string, boolean | number | string>,
     /** Sent with the browser's beacon, as a page is left. */
-    leaving?: boolean
+    leaving?: boolean,
   ) => void;
   readonly opt_in_capturing: () => void;
   readonly opt_out_capturing: () => void;
@@ -28,10 +28,7 @@ export interface SiteSdk {
    * Keeps, as the visit's source in the SDK's cookie, only what is given:
    * the page's address without its query, the referrer's origin.
    */
-  readonly keepSessionSource: (source: {
-    readonly referrer: string;
-    readonly url: string;
-  }) => void;
+  readonly keepSessionSource: (source: { readonly referrer: string; readonly url: string }) => void;
 }
 
 /**
@@ -44,11 +41,7 @@ export const loadSdk = async (): Promise<SiteSdk> => {
 
   return {
     capture: (event, properties, leaving = false) => {
-      posthog.capture(
-        event,
-        properties,
-        leaving ? { transport: "sendBeacon" } : {}
-      );
+      posthog.capture(event, properties, leaving ? { transport: "sendBeacon" } : {});
     },
     get_distinct_id: () => posthog.get_distinct_id(),
     get_explicit_consent_status: () => posthog.get_explicit_consent_status(),
@@ -56,8 +49,7 @@ export const loadSdk = async (): Promise<SiteSdk> => {
       posthog.init(token, {
         ...options,
         // The SDK hands `before_send` nothing once an event was dropped.
-        before_send: (event) =>
-          event === null ? null : options.before_send(event),
+        before_send: (event) => (event === null ? null : options.before_send(event)),
       });
     },
     keepSessionSource: ({ referrer, url }) => {

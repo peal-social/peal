@@ -1,7 +1,6 @@
 // Highlighted code survives its trip through one string: every run comes
 // back with its kind and its text, and the plain source is the text alone.
 import { describe, expect, it } from "vitest";
-
 import {
   decodeHighlighted,
   encodeHighlighted,
@@ -35,13 +34,11 @@ describe("highlighted code", () => {
 
   it("gives back the plain source", () => {
     expect(highlightedSource(encodeHighlighted(lines))).toBe(
-      'const peal = "@peal-social/sdk"\n\n// done'
+      'const peal = "@peal-social/sdk"\n\n// done',
     );
   });
 
   it("refuses a run that holds a newline", () => {
-    expect(() => encodeHighlighted([[{ text: "a\nb" }]])).toThrow(
-      "separator or a newline"
-    );
+    expect(() => encodeHighlighted([[{ text: "a\nb" }]])).toThrow("separator or a newline");
   });
 });

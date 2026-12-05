@@ -5,11 +5,7 @@ import type { IconNode } from "lucide";
  * Renders a `lucide` IconNode (an array of `[tag, attrs]` SVG child tuples)
  * as an Effect UI `h.svg` element with zero React dependency.
  */
-const icon = <Msg>(
-  h: Html.H<Msg>,
-  node: IconNode,
-  className = "size-4 shrink-0"
-) => {
+const icon = <Msg>(h: Html.H<Msg>, node: IconNode, className = "size-4 shrink-0") => {
   const children = node.map(([tag, attrs], index) => {
     const stringAttrs: Record<string, string> = {};
 

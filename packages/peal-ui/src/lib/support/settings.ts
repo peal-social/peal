@@ -1,5 +1,4 @@
-import { Schema } from "effect";
-
+import { Exit, Schema } from "effect";
 import { present } from "../site/links";
 
 // The support chat's one setting, the Crisp website's id, read at build
@@ -9,31 +8,29 @@ import { present } from "../site/links";
 
 /** A Crisp website's id: a lower-case UUID, public, which browsers send. */
 export const CrispWebsiteIdSchema = Schema.String.check(
-  Schema.isPattern(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
-    { expected: "a Crisp website id, a lower-case UUID" }
-  )
+  Schema.isPattern(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u, {
+    expected: "a Crisp website id, a lower-case UUID",
+  }),
 );
 
 /**
  * The website's id, or `undefined` while `value` is unset or blank. A
  * value that is set but malformed throws, naming the setting `name`.
  */
-export const supportWebsiteId = (
-  value: string | undefined,
-  name: string
-): string | undefined => {
+export const supportWebsiteId = (value: string | undefined, name: string): string | undefined => {
   const id = present(value)?.toLowerCase();
 
   if (id === undefined) {
     return undefined;
   }
 
-  try {
-    return Schema.decodeUnknownSync(CrispWebsiteIdSchema)(id);
-  } catch (error) {
-    throw new Error(`${name}: ${String(error)}`, { cause: error });
+  const result = Schema.decodeExit(CrispWebsiteIdSchema)(id);
+
+  if (Exit.isSuccess(result)) {
+    return result.value;
   }
+
+  throw new Error(`${name}: ${String(result.cause)}`, { cause: result.cause });
 };
 
 /** Where the launcher stands (DESIGN.md, "Support chat"). */
@@ -64,10 +61,9 @@ export const supportAttributes = (
     readonly person?: SupportPerson | undefined;
     readonly placement: SupportPlacement;
     readonly source: "app" | "blog" | "docs" | "site";
-  }
+  },
 ): Record<`data-${string}`, string | undefined> => ({
-  "data-art":
-    page.source === "site" || page.source === "blog" ? "pixel" : "icon",
+  "data-art": page.source === "site" || page.source === "blog" ? "pixel" : "icon",
   "data-email": page.person?.email,
   "data-email-signature": page.person?.emailSignature,
   "data-locale": page.locale,

@@ -28,10 +28,7 @@ export interface ArtSources {
  * The art of Peal's emails, as files: the same bytes on every machine, so
  * a test can compare the committed ones with fresh ones.
  */
-export const emailArt = ({
-  mark,
-  tokens,
-}: ArtSources): ReadonlyMap<string, Uint8Array> => {
+export const emailArt = ({ mark, tokens }: ArtSources): ReadonlyMap<string, Uint8Array> => {
   const palette = paletteOf(tokens);
 
   return new Map([

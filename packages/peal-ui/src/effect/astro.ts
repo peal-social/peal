@@ -19,15 +19,14 @@ type AnyHtmlComponent<
   Msg,
   Events,
   V extends View.Elements,
-> = Component.Members<Name, Props, Model, Msg, Events, never, V, unknown> &
-  BrowserHost.HtmlRoot<V>;
+> = Component.Members<Name, Props, Model, Msg, Events, never, V, unknown> & BrowserHost.HtmlRoot<V>;
 
 /**
  * Server-renders a static `effect/ui/html` view to an escaped HTML string.
  * Ships 0 KB of client JavaScript to Astro pages.
  */
 export const renderEffectView = async (
-  render: (h: Html.H<never>) => View.Content<never>
+  render: (h: Html.H<never>) => View.Content<never>,
 ): Promise<string> => {
   const Static = Html.component({
     message: Schema.Never,
@@ -44,7 +43,7 @@ export const renderEffectView = async (
   const rendered = await Effect.runPromise(
     HtmlServer.renderToHtml(Static, {}, { static: true }) as Effect.Effect<
       HtmlServer.Rendered<Record<string, never>>
-    >
+    >,
   );
 
   return rendered.html;
@@ -65,13 +64,13 @@ export const renderEffectIsland = async <
   island: string,
   component: AnyHtmlComponent<Name, Props, Model, Msg, Events, V>,
   props: Component.PropsInput<Props>,
-  mode: IslandHydrateMode = "visible"
+  mode: IslandHydrateMode = "visible",
 ): Promise<RenderedEffectIsland> => {
   const rendered = await Effect.runPromise(
     HtmlServer.renderToHtml(component, props, {
       includeProps: true,
       static: true,
-    })
+    }),
   );
 
   return {

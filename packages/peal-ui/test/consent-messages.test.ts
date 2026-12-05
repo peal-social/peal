@@ -1,21 +1,17 @@
 import { describe, expect, it } from "vitest";
-
 import { consentMessages } from "../src/lib/site/consent/messages";
 import type { ConsentMessages } from "../src/lib/site/consent/messages";
 
 // Every string of a catalogue, with its key.
 const strings = ({ readout, ...rest }: ConsentMessages): [string, string][] => [
   ...Object.entries(rest),
-  ...Object.entries(readout).map(([key, text]): [string, string] => [
-    `readout.${key}`,
-    text,
-  ]),
+  ...Object.entries(readout).map(([key, text]): [string, string] => [`readout.${key}`, text]),
 ];
 
 describe("the consent notice's strings", () => {
   it("have the same keys in English and French", () => {
     expect(strings(consentMessages.fr).map(([key]) => key)).toStrictEqual(
-      strings(consentMessages.en).map(([key]) => key)
+      strings(consentMessages.en).map(([key]) => key),
     );
   });
 
@@ -54,11 +50,13 @@ describe("the consent notice's strings", () => {
   });
 
   it("use the app's labels for the two answers", () => {
-    expect([consentMessages.en.allow, consentMessages.en.refuse]).toStrictEqual(
-      ["Allow", "Don’t allow"]
-    );
-    expect([consentMessages.fr.allow, consentMessages.fr.refuse]).toStrictEqual(
-      ["Autoriser", "Refuser"]
-    );
+    expect([consentMessages.en.allow, consentMessages.en.refuse]).toStrictEqual([
+      "Allow",
+      "Don’t allow",
+    ]);
+    expect([consentMessages.fr.allow, consentMessages.fr.refuse]).toStrictEqual([
+      "Autoriser",
+      "Refuser",
+    ]);
   });
 });

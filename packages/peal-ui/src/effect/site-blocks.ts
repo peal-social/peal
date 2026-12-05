@@ -1,7 +1,6 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Check, ChevronDown, Copy, Globe, Menu as MenuIcon, X } from "lucide";
-
 import type { PriceBand } from "../lib/graduated";
 import { decodeHighlighted } from "../lib/highlighted-code";
 import type { CodeTokenKind } from "../lib/highlighted-code";
@@ -10,13 +9,7 @@ import { cx } from "./cx";
 import { icon } from "./icon";
 import { uiAccordion, uiTabs } from "./overlays";
 import { pealMark } from "./peal-mark";
-import {
-  buttonClasses,
-  uiButton,
-  uiLinkButton,
-  uiSlider,
-  uiThemeToggle,
-} from "./primitives";
+import { buttonClasses, uiButton, uiLinkButton, uiSlider, uiThemeToggle } from "./primitives";
 import { uiSiteIcon, uiSiteMark } from "./site-icons";
 import type { SiteIcon, SiteMark } from "./site-icons";
 
@@ -57,7 +50,7 @@ const fieldTick = <Msg>(h: Html.H<Msg>, className: string) =>
     .class(cx("absolute -ms-[5px] -mt-[5px] size-[11px]", className))
     .children(
       h.span.class("absolute start-0 top-[5px] h-px w-full bg-(--field-tick)"),
-      h.span.class("absolute start-[5px] top-0 h-full w-px bg-(--field-tick)")
+      h.span.class("absolute start-[5px] top-0 h-full w-px bg-(--field-tick)"),
     );
 
 export const uiBrandField = <Msg, R = never>(
@@ -80,27 +73,22 @@ export const uiBrandField = <Msg, R = never>(
     .class(
       cx(
         "relative isolate overflow-hidden bg-(image:--field-base) text-(--field-foreground)",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
       h.div
         .attr("aria-hidden", "true")
         .class(
-          "pointer-events-none absolute inset-0 -z-10 overflow-hidden [container-type:size] [--m:max(100cqw,220cqh)]"
+          "pointer-events-none absolute inset-0 -z-10 overflow-hidden [container-type:size] [--m:max(100cqw,220cqh)]",
         )
         .children(
           ...fieldGlowConfigs.map((glow) =>
             h.span
               .key(glow.name)
               .attr("data-glow", glow.name)
-              .class(
-                cx(
-                  "absolute -translate-x-1/2 -translate-y-1/2 rounded-full",
-                  glow.className
-                )
-              )
-          )
+              .class(cx("absolute -translate-x-1/2 -translate-y-1/2 rounded-full", glow.className)),
+          ),
         ),
       options.rails !== false &&
         h.div
@@ -108,25 +96,12 @@ export const uiBrandField = <Msg, R = never>(
           .class("pointer-events-none absolute inset-0 -z-10 overflow-hidden")
           .children(
             h.div
-              .class(
-                cx(
-                  "absolute inset-x-[13%] inset-y-[14%]",
-                  options.railsClassName
-                )
-              )
+              .class(cx("absolute inset-x-[13%] inset-y-[14%]", options.railsClassName))
               .children(
-                h.span.class(
-                  "absolute -inset-y-[100vmax] start-0 w-px bg-(--field-rail)"
-                ),
-                h.span.class(
-                  "absolute -inset-y-[100vmax] start-full w-px bg-(--field-rail)"
-                ),
-                h.span.class(
-                  "absolute -inset-x-[100vmax] top-0 h-px bg-(--field-rail)"
-                ),
-                h.span.class(
-                  "absolute -inset-x-[100vmax] top-full h-px bg-(--field-rail)"
-                ),
+                h.span.class("absolute -inset-y-[100vmax] start-0 w-px bg-(--field-rail)"),
+                h.span.class("absolute -inset-y-[100vmax] start-full w-px bg-(--field-rail)"),
+                h.span.class("absolute -inset-x-[100vmax] top-0 h-px bg-(--field-rail)"),
+                h.span.class("absolute -inset-x-[100vmax] top-full h-px bg-(--field-rail)"),
                 fieldTick(h, "start-0 top-0"),
                 fieldTick(h, "start-full top-0"),
                 fieldTick(h, "start-0 top-full"),
@@ -134,18 +109,18 @@ export const uiBrandField = <Msg, R = never>(
                 options.captions?.start !== undefined &&
                   h.span
                     .class(
-                      "absolute start-2 top-full mt-2 font-mono text-xs tracking-[0.04em] lowercase text-(--field-caption)"
+                      "absolute start-2 top-full mt-2 font-mono text-xs tracking-[0.04em] lowercase text-(--field-caption)",
                     )
                     .children(options.captions.start),
                 options.captions?.end !== undefined &&
                   h.span
                     .class(
-                      "absolute end-2 top-full mt-2 font-mono text-xs tracking-[0.04em] lowercase text-(--field-caption)"
+                      "absolute end-2 top-full mt-2 font-mono text-xs tracking-[0.04em] lowercase text-(--field-caption)",
                     )
-                    .children(options.captions.end)
-              )
+                    .children(options.captions.end),
+              ),
           ),
-      ...children
+      ...children,
     );
 
 // ---------------------------------------------------------------------------
@@ -159,22 +134,21 @@ export const uiEyebrow = <Msg>(
     readonly index?: string | undefined;
     readonly icon?: SiteIcon | undefined;
     readonly className?: string | undefined;
-  }
+  },
 ) =>
   h.p
     .attr("data-slot", "eyebrow")
     .class(
       cx(
         "inline-flex items-center gap-2 font-mono text-xs tracking-[0.04em] text-muted-foreground tabular-nums",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
-      options.icon !== undefined &&
-        uiSiteIcon(h, options.icon, "size-3.5 text-brand-text"),
+      options.icon !== undefined && uiSiteIcon(h, options.icon, "size-3.5 text-brand-text"),
       options.index !== undefined &&
         h.span.class("text-ink-tertiary").children(`[ ${options.index} ] ·`),
-      h.span.children(options.text)
+      h.span.children(options.text),
     );
 
 export const uiSectionOpener = <Msg>(
@@ -188,15 +162,15 @@ export const uiSectionOpener = <Msg>(
     readonly icon?: SiteIcon;
     readonly id?: string;
     readonly className?: string;
-  }
+  },
 ) => {
   const header = h.header
     .attr("data-slot", "section-opener")
     .class(
       cx(
         "border-border mx-auto flex max-w-6xl flex-col gap-3 border-b px-6 py-12 sm:px-8 sm:py-16",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
       uiEyebrow(h, {
@@ -206,19 +180,17 @@ export const uiSectionOpener = <Msg>(
       }),
       h.h2
         .class(
-          "max-w-3xl text-2xl leading-[1.15] font-semibold tracking-[-0.025em] text-foreground text-balance sm:text-[34px]"
+          "max-w-3xl text-2xl leading-[1.15] font-semibold tracking-[-0.025em] text-foreground text-balance sm:text-[34px]",
         )
         .children(
           options.title,
           options.mutedTitle !== undefined &&
-            h.span
-              .class("text-muted-foreground")
-              .children(` ${options.mutedTitle}`)
+            h.span.class("text-muted-foreground").children(` ${options.mutedTitle}`),
         ),
       options.description !== undefined &&
         h.p
           .class("max-w-2xl text-base leading-relaxed text-muted-foreground")
-          .children(options.description)
+          .children(options.description),
     );
 
   return options.id === undefined ? header : header.attr("id", options.id);
@@ -242,14 +214,14 @@ export const uiProductShowcase = <Msg, R = never>(
     .class(
       cx(
         "border-border bg-card surface-highlight overflow-hidden rounded-frame border",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
       (options.title !== undefined || options.url !== undefined) &&
         h.div
           .class(
-            "border-border bg-muted/60 flex items-center justify-between gap-3 border-b px-4 py-2.5"
+            "border-border bg-muted/60 flex items-center justify-between gap-3 border-b px-4 py-2.5",
           )
           .children(
             h.div
@@ -258,20 +230,18 @@ export const uiProductShowcase = <Msg, R = never>(
               .children(
                 h.span.class("bg-hairline-strong size-2.5 rounded-full"),
                 h.span.class("bg-hairline-strong size-2.5 rounded-full"),
-                h.span.class("bg-hairline-strong size-2.5 rounded-full")
+                h.span.class("bg-hairline-strong size-2.5 rounded-full"),
               ),
             options.url !== undefined &&
               h.span
                 .class(
-                  "border-border bg-card truncate rounded-md border px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                  "border-border bg-card truncate rounded-md border px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground",
                 )
                 .children(options.url),
             options.title !== undefined &&
-              h.span
-                .class("font-mono text-[11px] text-ink-tertiary")
-                .children(options.title)
+              h.span.class("font-mono text-[11px] text-ink-tertiary").children(options.title),
           ),
-      h.div.class("p-4 sm:p-5").children(...children)
+      h.div.class("p-4 sm:p-5").children(...children),
     );
 
 // ---------------------------------------------------------------------------
@@ -292,7 +262,7 @@ export const uiFeatureGrid = <Msg>(
     readonly features: readonly SiteFeatureCell[];
     readonly columns?: 2 | 3;
     readonly className?: string;
-  }
+  },
 ) =>
   h.div
     .attr("data-slot", "feature-grid")
@@ -302,8 +272,8 @@ export const uiFeatureGrid = <Msg>(
         options.columns === 2
           ? "grid-cols-1 md:grid-cols-2"
           : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
       ...options.features.map((cell) =>
@@ -318,24 +288,22 @@ export const uiFeatureGrid = <Msg>(
                 cell.icon !== undefined &&
                   h.span
                     .class(
-                      "border-border bg-muted inline-flex size-8 items-center justify-center rounded-lg border text-foreground"
+                      "border-border bg-muted inline-flex size-8 items-center justify-center rounded-lg border text-foreground",
                     )
                     .children(uiSiteIcon(h, cell.icon, "size-4")),
                 cell.badge !== undefined &&
                   h.span
                     .class(
-                      "bg-brand-tint text-brand-text rounded-sm px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums"
+                      "bg-brand-tint text-brand-text rounded-sm px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums",
                     )
-                    .children(cell.badge)
+                    .children(cell.badge),
               ),
             h.h3
               .class("text-[15px] font-semibold tracking-tight text-foreground")
               .children(cell.title),
-            h.p
-              .class("text-sm leading-relaxed text-muted-foreground")
-              .children(cell.description)
-          )
-      )
+            h.p.class("text-sm leading-relaxed text-muted-foreground").children(cell.description),
+          ),
+      ),
     );
 
 // ---------------------------------------------------------------------------
@@ -372,11 +340,9 @@ export const uiCodeBlock = <Msg>(
     readonly onSelect: (id: string) => Msg;
     readonly onCopy: (text: string) => Msg;
     readonly className?: string;
-  }
+  },
 ) => {
-  const active =
-    options.samples.find((s) => s.id === options.activeId) ??
-    options.samples[0];
+  const active = options.samples.find((s) => s.id === options.activeId) ?? options.samples[0];
 
   if (active === undefined) {
     return null;
@@ -389,14 +355,12 @@ export const uiCodeBlock = <Msg>(
     .class(
       cx(
         "border-border bg-code-background overflow-hidden rounded-xl border text-sm",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
       h.div
-        .class(
-          "border-border bg-card flex items-center justify-between gap-2 border-b px-3 py-2"
-        )
+        .class("border-border bg-card flex items-center justify-between gap-2 border-b px-3 py-2")
         .children(
           h.div
             .attrs({ "aria-label": "Language", role: "tablist" })
@@ -418,12 +382,12 @@ export const uiCodeBlock = <Msg>(
                       "cursor-pointer rounded-md px-2.5 py-1 font-mono text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       selected
                         ? "bg-muted text-foreground font-medium"
-                        : "text-muted-foreground hover:text-foreground"
-                    )
+                        : "text-muted-foreground hover:text-foreground",
+                    ),
                   )
                   .on("click", () => options.onSelect(sample.id))
                   .children(sample.label);
-              })
+              }),
             ),
           h.div.class("flex items-center gap-2").children(
             active.filename !== undefined &&
@@ -431,23 +395,19 @@ export const uiCodeBlock = <Msg>(
                 .class("hidden font-mono text-xs text-ink-tertiary sm:inline")
                 .children(active.filename),
             uiButton(h, {
-              ariaLabel: options.copied
-                ? options.copiedLabel
-                : options.copyLabel,
+              ariaLabel: options.copied ? options.copiedLabel : options.copyLabel,
               onPress: options.onCopy(active.plainText),
               size: "xs",
               variant: "ghost",
             }).children(
               icon(h, options.copied ? Check : Copy, "size-3.5"),
-              h.span.children(
-                options.copied ? options.copiedLabel : options.copyLabel
-              )
-            )
-          )
+              h.span.children(options.copied ? options.copiedLabel : options.copyLabel),
+            ),
+          ),
         ),
       h.pre
         .class(
-          "text-code-foreground overflow-x-auto p-4 font-mono text-[13px] leading-relaxed tabular-nums"
+          "text-code-foreground overflow-x-auto p-4 font-mono text-[13px] leading-relaxed tabular-nums",
         )
         .children(
           h.code.children(
@@ -459,15 +419,12 @@ export const uiCodeBlock = <Msg>(
                   ...line.map((run, ri) =>
                     run.kind === undefined
                       ? run.text
-                      : h.span
-                          .key(String(ri))
-                          .class(codeTokenClass[run.kind])
-                          .children(run.text)
-                  )
-                )
-            )
-          )
-        )
+                      : h.span.key(String(ri)).class(codeTokenClass[run.kind]).children(run.text),
+                  ),
+                ),
+            ),
+          ),
+        ),
     );
 };
 
@@ -494,15 +451,15 @@ export const uiAccountPricer = <Msg>(
     };
     readonly onAccountsChange: (accounts: number) => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   h.div
     .attr("data-slot", "account-pricer")
     .class(
       cx(
         "border-border bg-card surface-highlight flex flex-col gap-5 rounded-xl border p-6",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
       h.div
@@ -512,38 +469,27 @@ export const uiAccountPricer = <Msg>(
             .class("flex flex-col gap-1")
             .children(
               h.span
-                .class(
-                  "font-mono text-xs tracking-[0.04em] text-muted-foreground"
-                )
+                .class("font-mono text-xs tracking-[0.04em] text-muted-foreground")
                 .children(options.labels.accountsLabel),
               h.span
-                .class(
-                  "text-3xl font-semibold tracking-tight text-foreground tabular-nums"
-                )
-                .children(String(options.accounts))
+                .class("text-3xl font-semibold tracking-tight text-foreground tabular-nums")
+                .children(String(options.accounts)),
             ),
           h.div
             .class("flex flex-col items-end gap-1 text-right")
             .children(
               h.span
-                .class(
-                  "font-mono text-xs tracking-[0.04em] text-muted-foreground"
-                )
+                .class("font-mono text-xs tracking-[0.04em] text-muted-foreground")
                 .children(options.labels.totalLabel),
               h.span
-                .class(
-                  "text-3xl font-semibold tracking-tight text-foreground tabular-nums"
-                )
+                .class("text-3xl font-semibold tracking-tight text-foreground tabular-nums")
                 .children(options.monthlyTotalFormatted),
               h.span
                 .class("text-xs text-muted-foreground tabular-nums")
                 .children(
-                  options.labels.averageLabel.replace(
-                    "{price}",
-                    options.perAccountFormatted
-                  )
-                )
-            )
+                  options.labels.averageLabel.replace("{price}", options.perAccountFormatted),
+                ),
+            ),
         ),
       uiSlider(h, {
         ariaLabel: options.labels.accountsLabel,
@@ -561,8 +507,8 @@ export const uiAccountPricer = <Msg>(
             href: options.labels.ctaHref,
             size: "default",
             variant: "brand",
-          }).children(options.labels.ctaLabel)
-        )
+          }).children(options.labels.ctaLabel),
+        ),
     );
 
 export interface SiteRateCardGroup {
@@ -584,7 +530,7 @@ export const uiRateCard = <Msg>(
     readonly groups: readonly SiteRateCardGroup[];
     readonly onToggleGroups: (open: readonly string[]) => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   uiAccordion(h, {
     className: cx("mx-auto max-w-6xl px-6 sm:px-8", options.className),
@@ -593,22 +539,17 @@ export const uiRateCard = <Msg>(
         ...group.rows.map((row, idx) =>
           h.div
             .key(String(idx))
-            .class(
-              "flex items-center justify-between gap-4 py-2.5 text-sm tabular-nums"
-            )
+            .class("flex items-center justify-between gap-4 py-2.5 text-sm tabular-nums")
             .children(
               h.span.class("text-foreground").children(row.label),
               h.span
-                .class(
-                  "inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground"
-                )
+                .class("inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground")
                 .children(
-                  row.included === true &&
-                    icon(h, Check, "size-3.5 text-success-text"),
-                  row.value
-                )
-            )
-        )
+                  row.included === true && icon(h, Check, "size-3.5 text-success-text"),
+                  row.value,
+                ),
+            ),
+        ),
       ),
       title: group.title,
       value: group.id,
@@ -641,16 +582,14 @@ export const uiFaqSection = <Msg>(
     readonly groups: readonly SiteFaqGroup[];
     readonly onToggle: (open: readonly string[]) => Msg;
     readonly className?: string;
-  }
+  },
 ) => {
   const flatItems = options.groups.flatMap((g) =>
     g.questions.map((q) => ({
-      content: h.p
-        .class("text-sm leading-relaxed text-muted-foreground")
-        .children(q.answer),
+      content: h.p.class("text-sm leading-relaxed text-muted-foreground").children(q.answer),
       title: q.question,
       value: q.id,
-    }))
+    })),
   );
 
   return h.section
@@ -663,7 +602,7 @@ export const uiFaqSection = <Msg>(
         multiple: false,
         onChange: options.onToggle,
         value: options.openItems,
-      })
+      }),
     );
 };
 
@@ -683,7 +622,7 @@ export const uiCtaBand = <Msg>(
       readonly end?: string;
     };
     readonly className?: string;
-  }
+  },
 ) =>
   uiBrandField(
     h,
@@ -691,19 +630,17 @@ export const uiCtaBand = <Msg>(
       captions: options.captions,
       className: cx(
         "border-border mx-auto max-w-6xl border-y px-6 py-16 text-center sm:px-10 sm:py-20",
-        options.className
+        options.className,
       ),
     },
     h.div
       .class("mx-auto flex max-w-2xl flex-col items-center gap-4")
       .children(
         options.eyebrow !== undefined &&
-          h.p
-            .class("font-mono text-xs tracking-[0.04em] text-white/75")
-            .children(options.eyebrow),
+          h.p.class("font-mono text-xs tracking-[0.04em] text-white/75").children(options.eyebrow),
         h.h2
           .class(
-            "text-2xl leading-[1.12] font-semibold tracking-[-0.025em] text-white text-balance sm:text-4xl"
+            "text-2xl leading-[1.12] font-semibold tracking-[-0.025em] text-white text-balance sm:text-4xl",
           )
           .children(options.title),
         options.description !== undefined &&
@@ -716,18 +653,18 @@ export const uiCtaBand = <Msg>(
             h.a
               .attr("href", options.primaryAction.href)
               .class(
-                "bg-white text-[#0c0a09] hover:bg-white/90 inline-flex h-9.5 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors"
+                "bg-white text-[#0c0a09] hover:bg-white/90 inline-flex h-9.5 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors",
               )
               .children(options.primaryAction.label),
             options.secondaryAction !== undefined &&
               h.a
                 .attr("href", options.secondaryAction.href)
                 .class(
-                  "border-white/25 bg-white/10 text-white hover:bg-white/20 inline-flex h-9.5 items-center justify-center rounded-lg border px-4 text-sm font-medium backdrop-blur-xs transition-colors"
+                  "border-white/25 bg-white/10 text-white hover:bg-white/20 inline-flex h-9.5 items-center justify-center rounded-lg border px-4 text-sm font-medium backdrop-blur-xs transition-colors",
                 )
-                .children(options.secondaryAction.label)
-          )
-      )
+                .children(options.secondaryAction.label),
+          ),
+      ),
   );
 
 export const uiChangelogRow = <Msg, R = never>(
@@ -739,26 +676,22 @@ export const uiChangelogRow = <Msg, R = never>(
     readonly summary?: string;
     readonly body?: View.Content<Msg, R>;
     readonly className?: string;
-  }
+  },
 ) =>
   h.article
     .attr("data-slot", "changelog-row")
     .class(
       cx(
         "border-border grid grid-cols-1 gap-4 border-b py-10 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8",
-        options.className
-      )
+        options.className,
+      ),
     )
     .children(
       h.div
         .class("flex flex-col gap-1 tabular-nums")
         .children(
-          h.span
-            .class("font-mono text-xs font-medium text-brand-text")
-            .children(options.version),
-          h.time
-            .class("font-mono text-xs text-muted-foreground")
-            .children(options.date)
+          h.span.class("font-mono text-xs font-medium text-brand-text").children(options.version),
+          h.time.class("font-mono text-xs text-muted-foreground").children(options.date),
         ),
       h.div
         .class("flex min-w-0 flex-col gap-3")
@@ -767,11 +700,9 @@ export const uiChangelogRow = <Msg, R = never>(
             .class("text-xl font-semibold tracking-[-0.02em] text-foreground")
             .children(options.title),
           options.summary !== undefined &&
-            h.p
-              .class("text-sm leading-relaxed text-muted-foreground")
-              .children(options.summary),
-          options.body ?? null
-        )
+            h.p.class("text-sm leading-relaxed text-muted-foreground").children(options.summary),
+          options.body ?? null,
+        ),
     );
 
 export const uiHeroStage = <Msg, R = never>(
@@ -786,7 +717,7 @@ export const uiHeroStage = <Msg, R = never>(
     }[];
     readonly onTabChange: (value: string) => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   h.div
     .attr("data-slot", "hero-stage")
@@ -796,14 +727,13 @@ export const uiHeroStage = <Msg, R = never>(
         key: options.key,
         onChange: options.onTabChange,
         panel: (active) => {
-          const found =
-            options.tabs.find((t) => t.value === active) ?? options.tabs[0];
+          const found = options.tabs.find((t) => t.value === active) ?? options.tabs[0];
 
           return found === undefined ? h.div : found.content;
         },
         tabs: options.tabs.map((t) => ({ label: t.label, value: t.value })),
         value: options.activeTab,
-      })
+      }),
     );
 
 // ---------------------------------------------------------------------------
@@ -830,18 +760,14 @@ export const uiSiteHeader = <Msg>(
     readonly githubStars?: number;
     readonly loginAction?: { readonly label: string; readonly href: string };
     readonly primaryAction?: { readonly label: string; readonly href: string };
-  }
+  },
 ) =>
   h.header
     .attr("data-slot", "site-header")
-    .class(
-      "border-border bg-background/85 sticky top-0 z-40 h-14 border-b backdrop-blur-md"
-    )
+    .class("border-border bg-background/85 sticky top-0 z-40 h-14 border-b backdrop-blur-md")
     .children(
       h.div
-        .class(
-          "mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6"
-        )
+        .class("mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6")
         .children(
           h.div.class("flex items-center gap-6").children(
             h.a
@@ -850,7 +776,7 @@ export const uiSiteHeader = <Msg>(
                 href: options.brandHref,
               })
               .class(
-                "inline-flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground"
+                "inline-flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground",
               )
               .children(pealMark(h, "size-5"), h.span.children("Peal")),
             h.nav
@@ -861,8 +787,7 @@ export const uiSiteHeader = <Msg>(
                   h.a
                     .key(item.href)
                     .attrs({
-                      "aria-current":
-                        item.current === true ? "page" : undefined,
+                      "aria-current": item.current === true ? "page" : undefined,
                       href: item.href,
                     })
                     .class(
@@ -870,12 +795,12 @@ export const uiSiteHeader = <Msg>(
                         "rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
                         item.current === true
                           ? "bg-accent text-foreground"
-                          : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
-                      )
+                          : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+                      ),
                     )
-                    .children(item.label)
-                )
-              )
+                    .children(item.label),
+                ),
+              ),
           ),
           h.div.class("flex items-center gap-2").children(
             uiThemeToggle(h, {
@@ -902,8 +827,8 @@ export const uiSiteHeader = <Msg>(
               onPress: options.onToggleMobile(),
               size: "icon-sm",
               variant: "ghost",
-            }).children(icon(h, options.mobileOpen ? X : MenuIcon, "size-4"))
-          )
+            }).children(icon(h, options.mobileOpen ? X : MenuIcon, "size-4")),
+          ),
         ),
       options.mobileOpen &&
         h.div
@@ -919,12 +844,12 @@ export const uiSiteHeader = <Msg>(
                     .key(item.href)
                     .attr("href", item.href)
                     .class(
-                      "rounded-md px-2.5 py-2 text-sm font-medium text-foreground hover:bg-accent"
+                      "rounded-md px-2.5 py-2 text-sm font-medium text-foreground hover:bg-accent",
                     )
-                    .children(item.label)
-                )
-              )
-          )
+                    .children(item.label),
+                ),
+              ),
+          ),
     );
 
 export interface SiteFooterGroup {
@@ -948,94 +873,82 @@ export const uiSiteFooter = <Msg>(
       readonly href: string;
       readonly current?: boolean;
     }[];
-  }
+  },
 ) =>
   h.footer
     .attr("data-slot", "site-footer")
     .class("border-border bg-background border-t text-sm")
     .children(
       h.div.class("mx-auto max-w-6xl px-6 py-12 sm:px-8").children(
-        h.div
-          .class("grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5")
-          .children(
-            h.div
-              .class(
-                "col-span-2 flex flex-col gap-3 sm:col-span-3 lg:col-span-1"
-              )
-              .children(
-                h.a
-                  .attr("href", options.brandHref)
-                  .class(
-                    "inline-flex w-fit items-center gap-2 font-semibold tracking-tight text-foreground"
-                  )
-                  .children(pealMark(h, "size-5"), h.span.children("Peal")),
-                h.p
-                  .class("text-xs text-muted-foreground")
-                  .children(options.copyright)
-              ),
-            ...options.columns.map((col) =>
-              h.div
-                .key(col.label)
-                .class("flex flex-col gap-2.5")
-                .children(
-                  h.h3
-                    .class(
-                      "font-mono text-xs font-medium tracking-[0.04em] text-ink-tertiary uppercase"
-                    )
-                    .children(col.label),
-                  h.ul.class("flex flex-col gap-1.5").children(
-                    ...col.links.map((link) =>
-                      h.li.key(link.href).children(
-                        h.a
-                          .attrs({
-                            "aria-current":
-                              link.current === true ? "page" : undefined,
-                            href: link.href,
-                          })
-                          .class(
-                            "text-[13px] text-muted-foreground transition-colors hover:text-foreground"
-                          )
-                          .children(link.label)
-                      )
-                    )
-                  )
+        h.div.class("grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5").children(
+          h.div
+            .class("col-span-2 flex flex-col gap-3 sm:col-span-3 lg:col-span-1")
+            .children(
+              h.a
+                .attr("href", options.brandHref)
+                .class(
+                  "inline-flex w-fit items-center gap-2 font-semibold tracking-tight text-foreground",
                 )
-            )
+                .children(pealMark(h, "size-5"), h.span.children("Peal")),
+              h.p.class("text-xs text-muted-foreground").children(options.copyright),
+            ),
+          ...options.columns.map((col) =>
+            h.div
+              .key(col.label)
+              .class("flex flex-col gap-2.5")
+              .children(
+                h.h3
+                  .class(
+                    "font-mono text-xs font-medium tracking-[0.04em] text-ink-tertiary uppercase",
+                  )
+                  .children(col.label),
+                h.ul.class("flex flex-col gap-1.5").children(
+                  ...col.links.map((link) =>
+                    h.li.key(link.href).children(
+                      h.a
+                        .attrs({
+                          "aria-current": link.current === true ? "page" : undefined,
+                          href: link.href,
+                        })
+                        .class(
+                          "text-[13px] text-muted-foreground transition-colors hover:text-foreground",
+                        )
+                        .children(link.label),
+                    ),
+                  ),
+                ),
+              ),
           ),
+        ),
         options.locales !== undefined &&
           options.locales.length > 0 &&
           h.div
             .class(
-              "border-border mt-10 flex flex-wrap items-center justify-between gap-3 border-t pt-6"
+              "border-border mt-10 flex flex-wrap items-center justify-between gap-3 border-t pt-6",
             )
             .children(
-              h.div
-                .class(
-                  "inline-flex items-center gap-2 text-xs text-muted-foreground"
-                )
-                .children(
-                  icon(h, Globe, "size-3.5"),
-                  ...options.locales.map((loc) =>
-                    h.a
-                      .key(loc.code)
-                      .attrs({
-                        "aria-current":
-                          loc.current === true ? "true" : undefined,
-                        href: loc.href,
-                      })
-                      .class(
-                        cx(
-                          "rounded-sm px-1.5 py-0.5 transition-colors",
-                          loc.current === true
-                            ? "bg-accent font-medium text-foreground"
-                            : "hover:text-foreground"
-                        )
-                      )
-                      .children(loc.label)
-                  )
-                )
-            )
-      )
+              h.div.class("inline-flex items-center gap-2 text-xs text-muted-foreground").children(
+                icon(h, Globe, "size-3.5"),
+                ...options.locales.map((loc) =>
+                  h.a
+                    .key(loc.code)
+                    .attrs({
+                      "aria-current": loc.current === true ? "true" : undefined,
+                      href: loc.href,
+                    })
+                    .class(
+                      cx(
+                        "rounded-sm px-1.5 py-0.5 transition-colors",
+                        loc.current === true
+                          ? "bg-accent font-medium text-foreground"
+                          : "hover:text-foreground",
+                      ),
+                    )
+                    .children(loc.label),
+                ),
+              ),
+            ),
+      ),
     );
 
 export const uiConnectMenu = <Msg>(
@@ -1051,7 +964,7 @@ export const uiConnectMenu = <Msg>(
     }[];
     readonly onToggle: () => Msg;
     readonly className?: string;
-  }
+  },
 ) =>
   h.div
     .attr("data-slot", "connect-menu")
@@ -1070,7 +983,7 @@ export const uiConnectMenu = <Msg>(
         h.div
           .attrs({ role: "menu" })
           .class(
-            "border-hairline-strong bg-popover text-popover-foreground shadow-overlay absolute left-0 z-40 mt-1.5 min-w-52 rounded-lg border p-1"
+            "border-hairline-strong bg-popover text-popover-foreground shadow-overlay absolute left-0 z-40 mt-1.5 min-w-52 rounded-lg border p-1",
           )
           .children(
             ...options.clients.map((client) =>
@@ -1078,12 +991,9 @@ export const uiConnectMenu = <Msg>(
                 .key(client.id)
                 .attrs({ href: client.href, role: "menuitem" })
                 .class(
-                  "hover:bg-accent flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-foreground transition-colors"
+                  "hover:bg-accent flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-foreground transition-colors",
                 )
-                .children(
-                  uiSiteMark(h, client.mark, "size-4"),
-                  h.span.children(client.label)
-                )
-            )
-          )
+                .children(uiSiteMark(h, client.mark, "size-4"), h.span.children(client.label)),
+            ),
+          ),
     );

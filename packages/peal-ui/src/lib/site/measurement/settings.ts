@@ -1,5 +1,4 @@
-import { Schema } from "effect";
-
+import { Exit, Schema } from "effect";
 import { originOf, present } from "../links";
 
 // The site's, the docs' and the blog's measurement settings, read at build
@@ -25,11 +24,7 @@ export interface MeasurementSettings {
   readonly key: string;
 }
 
-const loopbackHostnames: ReadonlySet<string> = new Set([
-  "localhost",
-  "127.0.0.1",
-  "[::1]",
-]);
+const loopbackHostnames: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // A path on the page's own origin, such as /pulse/site, or an https
 // origin (http only on a loopback host), without credentials, query or
@@ -57,37 +52,40 @@ const HostSchema = Schema.String.check(
   Schema.makeFilter(isHost, {
     expected:
       "a path on the same origin such as /pulse/site, or an https origin (http only on a loopback host)",
-  })
+  }),
 );
 
 // The project token, as the web app's relay takes it.
 const KeySchema = Schema.String.check(
   Schema.isPattern(/^phc_[A-Za-z0-9]+$/u, {
     expected: "a project token, `phc_` then letters and digits",
-  })
+  }),
 );
 
 const DomainSchema = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/u, {
-    expected:
-      "the registrable domain the site and the docs share, such as example.com",
-  })
+    expected: "the registrable domain the site and the docs share, such as example.com",
+  }),
 );
 
 const EnvironmentSchema = Schema.String.check(
   Schema.isPattern(/^[a-z0-9_-]{1,32}$/u, {
     expected: "a short lower-case name such as production",
-  })
+  }),
 );
 
 const decodeOrThrow =
-  <S extends Schema.Decoder<string>>(schema: S, name: string) =>
+  <S extends Schema.Codec<string, string>>(schema: S, name: string) =>
   (value: string): S["Type"] => {
-    try {
-      return Schema.decodeUnknownSync(schema)(value);
-    } catch (error) {
-      throw new Error(`${name}: ${String(error)}`, { cause: error });
+    const result = Schema.decodeExit(schema)(value);
+
+    if (Exit.isSuccess(result)) {
+      return result.value;
     }
+
+    throw new Error(`${name}: ${String(result.cause)}`, {
+      cause: result.cause,
+    });
   };
 
 /**
@@ -102,7 +100,7 @@ export const consentAttributes = (
     /** The privacy policy's address, or none for no link. */
     readonly policy: string | undefined;
     readonly source: "blog" | "docs" | "site";
-  }
+  },
 ): Record<`data-${string}`, string | undefined> => ({
   "data-cookie-domain": settings.cookieDomain,
   "data-environment": settings.environment,
@@ -144,13 +142,10 @@ export const measurementSettings = ({
     cookieDomain:
       domain === undefined
         ? undefined
-        : decodeOrThrow(
-            DomainSchema,
-            `${prefix}_POSTHOG_COOKIE_DOMAIN`
-          )(domain),
+        : decodeOrThrow(DomainSchema, `${prefix}_POSTHOG_COOKIE_DOMAIN`)(domain),
     environment: decodeOrThrow(
       EnvironmentSchema,
-      `${prefix}_POSTHOG_ENVIRONMENT`
+      `${prefix}_POSTHOG_ENVIRONMENT`,
     )(present(environment) ?? "production"),
     host: decodeOrThrow(HostSchema, `${prefix}_POSTHOG_HOST`)(presentHost),
     key: decodeOrThrow(KeySchema, `${prefix}_POSTHOG_KEY`)(presentKey),

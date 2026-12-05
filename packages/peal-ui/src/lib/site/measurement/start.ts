@@ -89,7 +89,7 @@ let started = false;
 export const startMeasurement = async (
   element: MeasuredElement,
   load: () => Promise<SiteSdk> = loadSdk,
-  watch: typeof watchWebVitals = watchWebVitals
+  watch: typeof watchWebVitals = watchWebVitals,
 ): Promise<void> => {
   const key = present(element.dataset["key"]);
   const host = present(element.dataset["host"]);
@@ -121,10 +121,7 @@ export const startMeasurement = async (
   const referringDomain = referringDomainOf(document.referrer, location.host);
 
   const source = {
-    referrer:
-      referringDomain === undefined
-        ? "$direct"
-        : new URL(document.referrer).origin,
+    referrer: referringDomain === undefined ? "$direct" : new URL(document.referrer).origin,
     url: `${location.origin}${location.pathname}`,
   };
 
@@ -225,11 +222,11 @@ export const startMeasurement = async (
             search: location.search,
           },
           // The docs' client router changes the page's language in place.
-          { ...common, locale: localeOf(document.documentElement.lang) }
+          { ...common, locale: localeOf(document.documentElement.lang) },
         );
       },
-      given?.answer === "allowed" ? daysLeft(given.day, today) : consentDays
-    )
+      given?.answer === "allowed" ? daysLeft(given.day, today) : consentDays,
+    ),
   );
 
   following = sdk.get_explicit_consent_status() === "granted";
@@ -271,9 +268,7 @@ export const startMeasurement = async (
         : null;
 
     if (target !== null) {
-      send(
-        ctaClicked(target.dataset["measureCta"], target.dataset["measurePlace"])
-      );
+      send(ctaClicked(target.dataset["measureCta"], target.dataset["measurePlace"]));
     }
   });
 
