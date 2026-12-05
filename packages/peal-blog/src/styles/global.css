@@ -1,5 +1,25 @@
 /* The site's stylesheet, so the blog wears the same theme: peal-ui's
-   tokens and components, and Tailwind's typography plugin, which sets a
-   post's body as the site sets its legal documents. */
+   tokens and components, and Tailwind's typography plugin for post bodies. */
 @import "peal-ui/styles/globals.css";
 @plugin "@tailwindcss/typography";
+
+/* Bind Tailwind Typography prose colors to Peal's semantic tokens so blog
+   articles maintain WCAG AA contrast in both light and dark themes. */
+.prose {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--brand-text);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--subtle-foreground);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--foreground);
+  --tw-prose-quote-borders: var(--border-strong);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-code: var(--code-foreground);
+  --tw-prose-pre-code: var(--code-foreground);
+  --tw-prose-pre-bg: var(--code-background);
+  --tw-prose-th-borders: var(--border-strong);
+  --tw-prose-td-borders: var(--border);
+}

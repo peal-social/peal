@@ -1,14 +1,12 @@
 import type {
   SiteFooterColumn,
   SiteFooterProps,
-} from "../../components/site-footer";
-import type {
   SiteHeaderProps,
   SiteIcon,
   SiteMenuGroup,
   SiteMenuLink,
   SiteNavItem,
-} from "../../components/site-header";
+} from "../../effect/site-types";
 import type { SocialAccount } from "./links";
 import { locales } from "./locales";
 import type { Locale } from "./locales";

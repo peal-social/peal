@@ -1,6 +1,7 @@
 ---
 import { createPublicPageContext } from "emdash/page";
-import { Eyebrow } from "peal-ui/components/section-opener";
+import { renderEffectView } from "peal-ui/effect/astro";
+import { uiSiteEyebrow } from "peal-ui/effect/site-static";
 import { pageLocale } from "peal-ui/lib/site/locales";
 
 import { messages } from "../i18n/messages.ts";
@@ -17,6 +18,10 @@ const t = messages(locale);
 
 const posts = await publishedPosts(locale);
 
+const eyebrowHtml = await renderEffectView((h) =>
+  uiSiteEyebrow(h, { icon: "newspaper", label: t.blog.title })
+);
+
 const page = createPublicPageContext({
   Astro,
   breadcrumbs: [],
@@ -32,7 +37,7 @@ const page = createPublicPageContext({
     aria-labelledby="blog-title"
     class="mx-auto flex max-w-3xl flex-col items-center gap-5 px-6 pt-20 pb-16 text-center sm:pt-24"
   >
-    <Eyebrow icon="newspaper" label={t.blog.title} />
+    <Fragment set:html={eyebrowHtml} />
     <h1
       id="blog-title"
       class="text-4xl leading-[1.05] font-semibold tracking-[-0.025em] sm:text-[56px]"

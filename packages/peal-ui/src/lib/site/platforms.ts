@@ -28,7 +28,7 @@ import {
 } from "simple-icons";
 import type { SimpleIcon } from "simple-icons";
 
-import type { SiteMark } from "../../components/site-header";
+import type { SiteMark } from "../../effect/site-types";
 import { googleBusinessProfile, linkedin, slack } from "../brand-marks";
 import type { OneColourMark } from "../brand-marks";
 

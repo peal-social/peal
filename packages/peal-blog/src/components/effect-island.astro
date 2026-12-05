@@ -1,0 +1,20 @@
+---
+import type { RenderedEffectIsland } from "peal-ui/effect/astro";
+
+interface Props {
+  readonly rendered: RenderedEffectIsland;
+}
+
+const { rendered } = Astro.props;
+---
+
+<div
+  data-peal-island={rendered.island}
+  data-peal-hydrate={rendered.mode}
+  set:html={rendered.html}
+/>
+<script
+  type="application/json"
+  data-peal-island-state={rendered.island}
+  set:html={rendered.stateJson}
+/>

@@ -1,5 +1,5 @@
 import { freeAccountsOf, rateCard } from "peal-contract/rate-card";
-import type { FaqGroup } from "peal-ui/components/faq-section";
+import type { FaqGroup } from "peal-ui/effect/site-types";
 import { siteEntries } from "peal-ui/lib/site/platforms";
 import type { PlatformGroup } from "peal-ui/lib/site/platforms";
 

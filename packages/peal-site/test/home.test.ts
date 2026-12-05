@@ -7,7 +7,7 @@ import {
   measureText,
   platformRules,
 } from "peal-domain-publishing/Rules/PostText";
-import { codeBlockParts } from "peal-ui/components/code-block";
+import { codeBlockParts } from "peal-ui/effect/site-static";
 import { describe, expect, it } from "vitest";
 
 import { homeCode } from "../src/code/home-code.ts";

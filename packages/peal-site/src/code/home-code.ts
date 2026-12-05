@@ -1,5 +1,4 @@
-import type { CodeSample } from "peal-ui/components/code-block";
-import type { SiteIcon, SiteMark } from "peal-ui/components/site-icons";
+import type { CodeSample, SiteIcon, SiteMark } from "peal-ui/effect/site-types";
 import { siCurl, siJson, siTypescript } from "simple-icons";
 import type { SimpleIcon } from "simple-icons";
 

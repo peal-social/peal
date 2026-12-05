@@ -41,6 +41,9 @@ const config = defineConfig({
     routing: { prefixDefaultLocale: false },
   },
   integrations: [
+    // Isolated strictly to EmDash's `/admin` CMS boundary (`emdash@1.5.0`
+    // declares `@astrojs/react`, `react`, and `react-dom` as peerDependencies).
+    // Public blog pages render 100% via `peal-ui/effect/*` with 0 React bytes.
     react(),
     // Ahead of EmDash's, whose middleware is also "pre": integrations add
     // theirs in the order they are listed.
