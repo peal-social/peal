@@ -10,6 +10,7 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryAdRuleStore } from "../src/AdRule/AdRuleStore.ts";
+import { MemoryApprovalStore } from "../src/Approval/ApprovalStore.ts";
 import { AutomationId } from "../src/Automation/Automation.id.ts";
 import { AutomationIndex, MemoryAutomationIndex } from "../src/Automation/AutomationIndex.ts";
 import { Automations, AutomationsHandlers } from "../src/Automations.model.ts";
@@ -18,12 +19,14 @@ import { InternalApi } from "../src/InternalApi.api.ts";
 import { MemberApi } from "../src/MemberApi.api.ts";
 import { Actions, type NotifyRequest } from "../src/Ports/Actions.ts";
 import { AdsActions, type BoostPostRequest } from "../src/Ports/AdsActions.ts";
+import { NoopApprovalsPort } from "../src/Ports/Approvals.ts";
 import { MemoryContacts } from "../src/Ports/Contacts.ts";
 import { Metering, type MeteringClaimResult } from "../src/Ports/Metering.ts";
 import { type CandidatePost, Triggers } from "../src/Ports/Triggers.ts";
 import type { AutomationSpec } from "../src/RuleSpec.ts";
 import { MemoryRunStore, RunStore } from "../src/Run/RunStore.ts";
 import { MemorySequenceStore } from "../src/Sequence/SequenceStore.ts";
+import { MemoryTemplateStore } from "../src/Template/TemplateStore.ts";
 import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 
 const ws = WorkspaceId.make("ws-engine-1");
@@ -46,7 +49,10 @@ const makeTestLayer = (options?: {
     MemorySequenceStore,
     MemoryWorkflowStore,
     MemoryAdRuleStore,
+    MemoryApprovalStore,
+    MemoryTemplateStore,
     MemoryRunStore,
+    NoopApprovalsPort,
     MemoryContacts,
   );
   const auth = Layer.mergeAll(

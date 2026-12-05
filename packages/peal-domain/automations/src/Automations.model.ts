@@ -4,6 +4,10 @@ import { AdRule } from "./AdRule/AdRule.aggregate.ts";
 import { AdRuleDetails, AdRuleDetailsLive } from "./AdRule/AdRuleDetails.view.ts";
 import { AdRuleLedger, AdRuleLedgerLive } from "./AdRule/AdRuleLedger.projection.ts";
 import { ListAdRules, ListAdRulesLive } from "./AdRule/ListAdRules.query.ts";
+import { Approval } from "./Approval/Approval.aggregate.ts";
+import { ApprovalDetails, ApprovalDetailsLive } from "./Approval/ApprovalDetails.view.ts";
+import { ApprovalLedger, ApprovalLedgerLive } from "./Approval/ApprovalLedger.projection.ts";
+import { ListApprovals, ListApprovalsLive } from "./Approval/ListApprovals.query.ts";
 import { Automation } from "./Automation/Automation.aggregate.ts";
 import { AutomationDetails, AutomationDetailsLive } from "./Automation/AutomationDetails.view.ts";
 import {
@@ -48,12 +52,23 @@ import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 export class Automations extends Domain.Model(
   "Automations",
   {
-    aggregates: [Automation, Sequence, Enrollment, Workflow, AdRule, Run, Controls, Workspace],
+    aggregates: [
+      Automation,
+      Sequence,
+      Enrollment,
+      Workflow,
+      AdRule,
+      Approval,
+      Run,
+      Controls,
+      Workspace,
+    ],
     views: [
       AutomationDetails,
       SequenceDetails,
       WorkflowDetails,
       AdRuleDetails,
+      ApprovalDetails,
       RunDetails,
       WorkspaceControls,
       InternalControls,
@@ -65,6 +80,7 @@ export class Automations extends Domain.Model(
       EnrollmentLedger,
       WorkflowLedger,
       AdRuleLedger,
+      ApprovalLedger,
       RunLedger,
     ],
     queries: [
@@ -73,6 +89,7 @@ export class Automations extends Domain.Model(
       ListEnrollments,
       ListWorkflows,
       ListAdRules,
+      ListApprovals,
       ListRuns,
       ListChecks,
       ListActions,
@@ -102,6 +119,9 @@ export const AutomationsHandlers = Layer.mergeAll(
   AdRuleDetailsLive,
   AdRuleLedgerLive,
   ListAdRulesLive,
+  ApprovalDetailsLive,
+  ApprovalLedgerLive,
+  ListApprovalsLive,
   RunDetailsLive,
   RunLedgerLive,
   ListRunsLive,

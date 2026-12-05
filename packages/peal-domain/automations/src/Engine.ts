@@ -1,6 +1,8 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { ApprovalId } from "./Approval/Approval.id.ts";
+import { type ApprovalRow, ApprovalStore } from "./Approval/ApprovalStore.ts";
 import type { AutomationId } from "./Automation/Automation.id.ts";
 import { AutomationIndex, type AutomationRow } from "./Automation/AutomationIndex.ts";
 import { type ControlsState, initialControls } from "./Controls/Controls.aggregate.ts";
@@ -8,10 +10,12 @@ import { evaluateConditions, renderTemplate, resolvePath } from "./Evaluator.ts"
 import { InternalApi } from "./InternalApi.api.ts";
 import { Actions } from "./Ports/Actions.ts";
 import { AdsActions } from "./Ports/AdsActions.ts";
+import { ApprovalsPort } from "./Ports/Approvals.ts";
 import { Metering } from "./Ports/Metering.ts";
 import { Triggers } from "./Ports/Triggers.ts";
 import {
   type AutomationSpec,
+  type AutomationStep,
   maxStepsPerRun,
   parseDurationMs,
   scheduleIntervalMs,
@@ -57,16 +61,25 @@ export const runAutomationSteps = (args: {
   readonly facts: Readonly<Record<string, unknown>>;
   readonly subjectId: string | null;
   readonly controls: ControlsState;
+  readonly steps?: ReadonlyArray<AutomationStep>;
+  readonly stepOffset?: number;
+  readonly now?: DateTime.Utc;
 }) =>
   Effect.gen(function* () {
     const actions = yield* Actions;
     const adsActions = yield* AdsActions;
+    const approvalStore = yield* ApprovalStore;
+    const approvalsPort = yield* ApprovalsPort;
+    const internal = yield* InternalApi.Client;
     const outcomes: Array<StepOutcome> = [];
     let firstError: string | null = null;
-    const steps = args.spec.steps.slice(0, maxStepsPerRun);
+    let waitingApproval = false;
+    const stepOffset = args.stepOffset ?? 0;
+    const steps = (args.steps ?? args.spec.steps).slice(0, maxStepsPerRun);
 
-    for (let index = 0; index < steps.length; index += 1) {
-      const step = steps[index];
+    for (let i = 0; i < steps.length; i += 1) {
+      const index = stepOffset + i;
+      const step = steps[i];
       if (step === undefined) continue;
       const actionId = `${args.runId}:step:${index}`;
 
@@ -251,10 +264,78 @@ export const runAutomationSteps = (args: {
           }
           break;
         }
+        case "approval.request": {
+          const now = args.now ?? (yield* DateTime.now);
+          const expiresMs = parseDurationMs(step.expiresIn ?? "24h") ?? 24 * 60 * 60_000;
+          const expiresAt = DateTime.add(now, { milliseconds: expiresMs });
+          const approvalId = ApprovalId.make(`appr:${args.runId}:${index}`);
+          const renderedTitle = renderTemplate(step.title, args.facts);
+          const renderedSummary =
+            step.summary === undefined ? null : renderTemplate(step.summary, args.facts);
+          const remainingSteps = steps.slice(i + 1);
+          const nextActionType = remainingSteps[0]?.type ?? "approval.request";
+
+          yield* approvalStore.putApproval({
+            approvalId,
+            workspaceId: args.workspaceId,
+            automationId: args.automationId,
+            runId: args.runId,
+            stepIndex: index,
+            actionType: nextActionType,
+            title: renderedTitle,
+            summary: renderedSummary,
+            status: "pending",
+            decidedBy: null,
+            decisionReason: null,
+            remainingSteps,
+            facts: args.facts,
+            subjectId: args.subjectId,
+            expiresAt,
+            decidedAt: null,
+            createdAt: now,
+          });
+          yield* internal
+            .RequestApproval(
+              {
+                approvalId,
+                workspaceId: args.workspaceId,
+                automationId: args.automationId,
+                runId: args.runId,
+                stepIndex: index,
+                actionType: nextActionType,
+                title: renderedTitle,
+                expiresAt,
+              },
+              { commandId: `req-appr:${approvalId}`, consistency: "strong" },
+            )
+            .pipe(Effect.orDie);
+          yield* approvalsPort.notify({
+            workspaceId: args.workspaceId,
+            automationId: args.automationId,
+            approvalId,
+            actionType: nextActionType,
+            status: "pending",
+            expiresAt,
+          });
+          outcomes.push({
+            stepIndex: index,
+            stepType: step.type,
+            status: "waiting_approval",
+            actionId: approvalId,
+            errorCode: null,
+          });
+          waitingApproval = true;
+          break;
+        }
       }
+      if (waitingApproval) break;
     }
 
-    const status: RunStatus = firstError === null ? "succeeded" : "failed";
+    const status: RunStatus = waitingApproval
+      ? "waiting_approval"
+      : firstError === null
+        ? "succeeded"
+        : "failed";
     return { status, steps: outcomes, errorCode: firstError };
   });
 
@@ -482,6 +563,7 @@ const executeCandidate = (args: {
       facts: args.facts,
       subjectId: args.subjectId,
       controls: args.controls,
+      now: args.now,
     });
 
     if (executed.status === "succeeded" && cooldownSeconds > 0) {
@@ -493,18 +575,20 @@ const executeCandidate = (args: {
       });
     }
 
-    yield* internal
-      .FinishRun(
-        {
-          runId: args.runId,
-          workspaceId: args.row.workspaceId,
-          status: executed.status,
-          steps: executed.steps,
-          errorCode: executed.errorCode,
-        },
-        { commandId: `finish:${args.runId}` },
-      )
-      .pipe(Effect.orDie);
+    if (executed.status !== "waiting_approval") {
+      yield* internal
+        .FinishRun(
+          {
+            runId: args.runId,
+            workspaceId: args.row.workspaceId,
+            status: executed.status,
+            steps: executed.steps,
+            errorCode: executed.errorCode,
+          },
+          { commandId: `finish:${args.runId}` },
+        )
+        .pipe(Effect.orDie);
+    }
 
     yield* store.putRun({
       runId: args.runId,
@@ -519,7 +603,7 @@ const executeCandidate = (args: {
       steps: executed.steps,
       errorCode: executed.errorCode,
       startedAt: args.now,
-      finishedAt: args.now,
+      finishedAt: executed.status === "waiting_approval" ? null : args.now,
     });
     for (const step of executed.steps) {
       yield* store.recordAction({
@@ -672,4 +756,214 @@ export const tickScheduledAutomations = (now: DateTime.Utc) =>
     }
 
     return results;
+  });
+
+/**
+ * Resume remaining steps of a run after a human approves an `approval.request` step.
+ * Honors global & per-ad-account kill switches and finalizes the `Run`.
+ */
+export const resumeApprovedRun = (args: {
+  readonly approval: ApprovalRow;
+  readonly now: DateTime.Utc;
+}) =>
+  Effect.gen(function* () {
+    const index = yield* AutomationIndex;
+    const store = yield* RunStore;
+    const internal = yield* InternalApi.Client;
+    const approvalsPort = yield* ApprovalsPort;
+
+    yield* approvalsPort.notify({
+      workspaceId: args.approval.workspaceId,
+      automationId: args.approval.automationId,
+      approvalId: args.approval.approvalId,
+      actionType: args.approval.actionType,
+      status: "approved",
+      expiresAt: args.approval.expiresAt,
+    });
+
+    const controls =
+      (yield* internal.InternalControls.get(args.approval.workspaceId, { atLeast: [] }).pipe(
+        Effect.orDie,
+      )) ?? initialControls;
+    const autoRow = yield* index.get(args.approval.automationId);
+    const runRow = yield* store.getRun(args.approval.runId);
+    const priorSteps = runRow?.steps ?? [];
+
+    if (controls.paused || autoRow?.spec == null) {
+      const status: RunStatus = "skipped";
+      const errorCode = controls.paused ? "workspace_paused" : "automation_deleted";
+      yield* internal
+        .FinishRun(
+          {
+            runId: args.approval.runId,
+            workspaceId: args.approval.workspaceId,
+            status,
+            steps: priorSteps,
+            errorCode,
+          },
+          { commandId: `finish-appr:${args.approval.approvalId}` },
+        )
+        .pipe(Effect.orDie);
+      if (runRow !== null) {
+        yield* store.putRun({
+          ...runRow,
+          status,
+          errorCode,
+          finishedAt: args.now,
+        });
+      }
+      return { status, steps: priorSteps, errorCode };
+    }
+
+    const resumed = yield* runAutomationSteps({
+      workspaceId: args.approval.workspaceId,
+      automationId: args.approval.automationId,
+      runId: args.approval.runId,
+      spec: autoRow.spec,
+      facts: args.approval.facts,
+      subjectId: args.approval.subjectId,
+      controls,
+      steps: args.approval.remainingSteps,
+      stepOffset: args.approval.stepIndex + 1,
+      now: args.now,
+    });
+
+    const allSteps = [...priorSteps, ...resumed.steps];
+    if (resumed.status !== "waiting_approval") {
+      yield* internal
+        .FinishRun(
+          {
+            runId: args.approval.runId,
+            workspaceId: args.approval.workspaceId,
+            status: resumed.status,
+            steps: allSteps,
+            errorCode: resumed.errorCode,
+          },
+          { commandId: `finish-appr:${args.approval.approvalId}` },
+        )
+        .pipe(Effect.orDie);
+    }
+
+    if (runRow !== null) {
+      yield* store.putRun({
+        ...runRow,
+        status: resumed.status,
+        steps: allSteps,
+        errorCode: resumed.errorCode,
+        finishedAt: resumed.status === "waiting_approval" ? null : args.now,
+      });
+    }
+    for (const step of resumed.steps) {
+      yield* store.recordAction({
+        actionId: step.actionId ?? `${args.approval.runId}:step:${step.stepIndex}`,
+        workspaceId: args.approval.workspaceId,
+        automationId: args.approval.automationId,
+        runId: args.approval.runId,
+        stepType: step.stepType,
+        subjectId: args.approval.subjectId,
+        status: step.status,
+        errorCode: step.errorCode,
+        executedAt: args.now,
+      });
+    }
+
+    return { status: resumed.status, steps: allSteps, errorCode: resumed.errorCode };
+  });
+
+/** Finalize a paused run whose approval was rejected by a workspace member. */
+export const finalizeRejectedApproval = (args: {
+  readonly approval: ApprovalRow;
+  readonly now: DateTime.Utc;
+}) =>
+  Effect.gen(function* () {
+    const store = yield* RunStore;
+    const internal = yield* InternalApi.Client;
+    const approvalsPort = yield* ApprovalsPort;
+
+    yield* approvalsPort.notify({
+      workspaceId: args.approval.workspaceId,
+      automationId: args.approval.automationId,
+      approvalId: args.approval.approvalId,
+      actionType: args.approval.actionType,
+      status: "rejected",
+      expiresAt: args.approval.expiresAt,
+    });
+
+    const runRow = yield* store.getRun(args.approval.runId);
+    const priorSteps = runRow?.steps ?? [];
+    yield* internal
+      .FinishRun(
+        {
+          runId: args.approval.runId,
+          workspaceId: args.approval.workspaceId,
+          status: "skipped",
+          steps: priorSteps,
+          errorCode: "approval_rejected",
+        },
+        { commandId: `finish-rej:${args.approval.approvalId}` },
+      )
+      .pipe(Effect.orDie);
+    if (runRow !== null) {
+      yield* store.putRun({
+        ...runRow,
+        status: "skipped",
+        errorCode: "approval_rejected",
+        finishedAt: args.now,
+      });
+    }
+  });
+
+/** Sweep expired pending approval requests and mark their paused runs as skipped (`approval_expired`). */
+export const expireDueApprovals = (now: DateTime.Utc, limit = 100) =>
+  Effect.gen(function* () {
+    const approvalStore = yield* ApprovalStore;
+    const runStore = yield* RunStore;
+    const internal = yield* InternalApi.Client;
+    const approvalsPort = yield* ApprovalsPort;
+
+    const expired = yield* approvalStore.listExpiredPending(now, limit);
+    for (const approval of expired) {
+      yield* internal
+        .ExpireApproval(
+          { approvalId: approval.approvalId, workspaceId: approval.workspaceId },
+          { commandId: `expire-appr:${approval.approvalId}`, consistency: "strong" },
+        )
+        .pipe(Effect.orDie);
+      yield* approvalStore.putApproval({
+        ...approval,
+        status: "expired",
+        decidedAt: now,
+      });
+      yield* approvalsPort.notify({
+        workspaceId: approval.workspaceId,
+        automationId: approval.automationId,
+        approvalId: approval.approvalId,
+        actionType: approval.actionType,
+        status: "expired",
+        expiresAt: approval.expiresAt,
+      });
+      const runRow = yield* runStore.getRun(approval.runId);
+      const priorSteps = runRow?.steps ?? [];
+      yield* internal
+        .FinishRun(
+          {
+            runId: approval.runId,
+            workspaceId: approval.workspaceId,
+            status: "skipped",
+            steps: priorSteps,
+            errorCode: "approval_expired",
+          },
+          { commandId: `finish-exp:${approval.approvalId}` },
+        )
+        .pipe(Effect.orDie);
+      if (runRow !== null) {
+        yield* runStore.putRun({
+          ...runRow,
+          status: "skipped",
+          errorCode: "approval_expired",
+          finishedAt: now,
+        });
+      }
+    }
+    return expired.length;
   });

@@ -162,6 +162,12 @@ export const validateSpec = (spec: AutomationSpec): ReadonlyArray<string> => {
         violations.push("notify_webhook_must_be_https");
       }
     }
+    if (step.type === "approval.request" && step.expiresIn !== undefined) {
+      const ms = parseDurationMs(step.expiresIn);
+      if (ms === null || ms < 60_000 || ms > 30 * 86_400_000) {
+        violations.push("invalid_approval_expires_in");
+      }
+    }
   }
   return [...new Set(violations)];
 };
@@ -296,6 +302,16 @@ export const simulateAutomation = (
               stepIndex: index,
               type: step.type,
               sequenceId: step.sequenceId,
+            };
+          case "approval.request":
+            return {
+              stepIndex: index,
+              type: step.type,
+              renderedTitle: renderTemplate(step.title, facts),
+              ...(step.summary === undefined
+                ? {}
+                : { renderedSummary: renderTemplate(step.summary, facts) }),
+              expiresIn: step.expiresIn ?? "24h",
             };
         }
       })

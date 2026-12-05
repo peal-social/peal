@@ -425,6 +425,14 @@ export const automationCatalog: AutomationCatalog = {
       requiredFields: ["sequenceId"],
       optionalFields: ["contactIdPath"],
     },
+    {
+      type: "approval.request",
+      description:
+        "Pause the automation run and wait for human approval (`automations:approve`) before continuing remaining steps, with automatic expiration.",
+      mutatesExternal: false,
+      requiredFields: ["title"],
+      optionalFields: ["summary", "expiresIn"],
+    },
   ],
 };
 
