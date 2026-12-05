@@ -1,0 +1,22 @@
+{
+  "name": "@distilled.cloud/bench-runtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node --conditions=bun run.ts",
+    "bench:full": "node --conditions=bun run.ts --full",
+    "bench:record": "node --conditions=bun run.ts --record",
+    "typecheck": "tsrs -p tsconfig.json"
+  },
+  "dependencies": {
+    "@distilled.cloud/aws": "workspace:*",
+    "@distilled.cloud/cloudflare": "workspace:*",
+    "@distilled.cloud/core": "workspace:*",
+    "effect": "catalog:",
+    "mitata": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "tsrs": "catalog:"
+  }
+}
