@@ -91,12 +91,19 @@ const muse: OneColourMark = {
   viewBox: "0 0 100 100",
 };
 
+/** Microsoft's four-square symbol in one colour, for Microsoft Advertising. */
+const microsoft: OneColourMark = {
+  path: "M1 1h10v10H1V1zm11 0h10v10H12V1zM1 12h10v10H1V12zm11 0h10v10H12V12z",
+  viewBox: "0 0 23 23",
+};
+
 export {
   googleBusinessProfile,
   googleBusinessProfilePaths,
   grokBot,
   grokBotPaths,
   linkedin,
+  microsoft,
   muse,
   openaiBlossom,
   slack,

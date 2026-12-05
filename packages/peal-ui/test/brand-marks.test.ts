@@ -7,6 +7,7 @@ import {
   googleBusinessProfilePaths,
   grokBotPaths,
   linkedin,
+  microsoft,
   muse,
   openaiBlossom,
   slackPaths,
@@ -51,5 +52,9 @@ describe("the brand marks outside simple-icons", () => {
 
     expect(file).toContain(`<path d="${googleBusinessProfilePaths.outline}" id="c"/>`);
     expect(file).toContain(`<path d="${googleBusinessProfilePaths.g}" fill="#EEE"/>`);
+  });
+
+  it("draws Microsoft's mark from microsoft.svg", () => {
+    expect(fileOf("microsoft.svg")).toContain(`d="${microsoft.path}"`);
   });
 });

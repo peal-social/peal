@@ -240,10 +240,21 @@ describe("the public Ads API — accounts, ceilings and networks", () => {
 
         const networks = yield* call("GET", "/api/v1/ads/networks", key);
         assert.strictEqual(networks.status, 200, JSON.stringify(networks.body));
-        assert.deepStrictEqual(networks.body.items.slice(0, 2), [
-          { network: "meta", mode: "spend", spends: true },
-          { network: "google", mode: "read", spends: true },
-        ]);
+        assert.deepStrictEqual(
+          networks.body.items
+            .slice(0, 2)
+            .map((item: { network: string; mode: string; spends: boolean }) => ({
+              network: item.network,
+              mode: item.mode,
+              spends: item.spends,
+            })),
+          [
+            { network: "meta", mode: "spend", spends: true },
+            { network: "google", mode: "read", spends: true },
+          ],
+        );
+        assert.strictEqual(networks.body.items[0].capabilities.messagingAds, true);
+        assert.strictEqual(networks.body.items[1].capabilities.keywords, true);
 
         // Wait for AccountLedger projection to index both accounts.
         const firstPage = yield* until(

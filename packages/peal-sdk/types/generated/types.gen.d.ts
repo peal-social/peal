@@ -3246,7 +3246,7 @@ export type AdAccountStatus = 'active' | 'inGracePeriod' | 'unsettled' | 'pendin
 /**
  * An ad network: `meta` (Facebook and Instagram), `google` (Google Ads; write gated behind `PEAL_ADS_GOOGLE_WRITE=on`), or `linkedin` (LinkedIn Ads).
  */
-export type AdNetwork = 'meta' | 'google' | 'linkedin' | 'tiktok' | 'pinterest' | 'x' | 'reddit' | 'snapchat';
+export type AdNetwork = 'meta' | 'google' | 'linkedin' | 'tiktok' | 'pinterest' | 'x' | 'reddit' | 'snapchat' | 'microsoft';
 export type AdAccountPage = {
     items: Array<AdAccount>;
     nextCursor: string | null;
@@ -3303,6 +3303,27 @@ export type AdNetworkOffer = {
     network: AdNetwork;
     mode: AdNetworkMode;
     spends: boolean;
+    capabilities?: AdNetworkCapabilities;
+};
+/**
+ * Capabilities supported by an ad network through Peal's Ads API.
+ */
+export type AdNetworkCapabilities = {
+    postBoost: boolean;
+    standaloneCreate: boolean;
+    hierarchyCrud: boolean;
+    creatives: boolean;
+    insightsBreakdowns: boolean;
+    asyncReports: boolean;
+    targetingDiscovery: boolean;
+    customAudiences: boolean;
+    companyAudiences: boolean;
+    leadGen: boolean;
+    messagingAds: boolean;
+    callAds: boolean;
+    trackingTags: boolean;
+    conversionsApi: boolean;
+    keywords: boolean;
 };
 /**
  * `off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending.

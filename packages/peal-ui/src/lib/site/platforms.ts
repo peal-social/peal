@@ -30,7 +30,7 @@ import {
 } from "simple-icons";
 import type { SimpleIcon } from "simple-icons";
 import type { SiteMark } from "../../effect/site-types";
-import { googleBusinessProfile, linkedin, slack } from "../brand-marks";
+import { googleBusinessProfile, linkedin, microsoft, slack } from "../brand-marks";
 import type { OneColourMark } from "../brand-marks";
 
 // The header's Platforms menu: every platform a channel connects to and
@@ -167,6 +167,11 @@ const adEntries: Readonly<Record<AdNetwork, Omit<PlatformEntry, "group">>> = {
     name: "LinkedIn Ads",
   },
   meta: { docs: "guides/engage/ads", mark: markOf(siMeta), name: "Meta ads" },
+  microsoft: {
+    docs: "guides/engage/ads",
+    mark: ownMark(microsoft),
+    name: "Microsoft Ads",
+  },
   pinterest: {
     docs: "guides/engage/ads",
     mark: markOf(siPinterest),
