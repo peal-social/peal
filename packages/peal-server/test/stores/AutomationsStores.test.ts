@@ -13,6 +13,8 @@ import { RunId } from "peal-domain-automations/Run/Run.id";
 import { MemoryRunStore, RunStore } from "peal-domain-automations/Run/RunStore";
 import { enrollmentIdOf, SequenceId } from "peal-domain-automations/Sequence/Sequence.id";
 import { MemorySequenceStore, SequenceStore } from "peal-domain-automations/Sequence/SequenceStore";
+import { ExecutionId, WorkflowId } from "peal-domain-automations/Workflow/Workflow.id";
+import { MemoryWorkflowStore, WorkflowStore } from "peal-domain-automations/Workflow/WorkflowStore";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { DrizzleAutomationsStores } from "../../src/Automations/DrizzleStores.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
@@ -20,13 +22,19 @@ import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.t
 // Every automations store port run against both memory and Postgres (Drizzle).
 // Synthetic ids and data only.
 
-type Stores = AutomationIndex | SequenceStore | RunStore | Contacts;
+type Stores = AutomationIndex | SequenceStore | WorkflowStore | RunStore | Contacts;
 
 const implementations: ReadonlyArray<readonly [string, Layer.Layer<Stores>, boolean]> = [
   [
     "memory",
     Layer.suspend(() =>
-      Layer.mergeAll(MemoryAutomationIndex, MemorySequenceStore, MemoryRunStore, MemoryContacts),
+      Layer.mergeAll(
+        MemoryAutomationIndex,
+        MemorySequenceStore,
+        MemoryWorkflowStore,
+        MemoryRunStore,
+        MemoryContacts,
+      ),
     ),
     true,
   ],
@@ -327,6 +335,107 @@ for (const [name, stores, available] of implementations) {
               yield* store.removeWorkspace(ws);
               assert.isNull(yield* store.getSequence(seqId));
               assert.isNull(yield* store.getEnrollment(enrId));
+            }),
+        );
+
+        it.effect(
+          "WorkflowStore puts/pages workflows, executions, events, waiting/due lookups, referral dedupe, and erases workspace",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* WorkflowStore;
+              const n = unique();
+              const ws = WorkspaceId.make(`ws-wf-${n}`);
+              const wfId = WorkflowId.make(`wf-${n}`);
+              const execId = ExecutionId.make(`wfx-${n}`);
+              const now = at("2026-12-05T14:00:00Z");
+
+              yield* store.putWorkflow({
+                workflowId: wfId,
+                workspaceId: ws,
+                name: "Support triage",
+                description: null,
+                triggerType: "inbound_message",
+                status: "active",
+                version: 1,
+                spec: {
+                  name: "Support triage",
+                  graph: {
+                    trigger: { type: "inbound_message", keywords: ["help"] },
+                    nodes: [
+                      { id: "n1", type: "trigger" },
+                      { id: "n2", type: "end" },
+                    ],
+                    edges: [{ id: "e1", source: "n1", target: "n2" }],
+                  },
+                },
+                createdAt: now,
+                updatedAt: now,
+              });
+
+              const active = yield* store.listActiveByTrigger(ws, "inbound_message");
+              assert.strictEqual(active.length, 1);
+              assert.strictEqual(active[0]?.workflowId, wfId);
+
+              yield* store.putExecution({
+                executionId: execId,
+                workspaceId: ws,
+                workflowId: wfId,
+                workflowVersion: 1,
+                triggerType: "inbound_message",
+                contactId: `c-${n}`,
+                status: "waiting",
+                testMode: false,
+                currentNodeId: "n1",
+                waitingKind: "wait_for_reply",
+                waitingSaveAs: "answer",
+                resumeAt: at("2026-12-05T15:00:00Z"),
+                variables: { lastMessage: "help" },
+                stepsExecuted: 1,
+                errorCode: null,
+                startedAt: now,
+                finishedAt: null,
+              });
+
+              const waiting = yield* store.listWaitingForReply(ws, `c-${n}`);
+              assert.strictEqual(waiting.length, 1);
+
+              const due = yield* store.listDueExecutions(at("2026-12-05T15:05:00Z"), 50);
+              assert.isTrue(due.some((row) => row.executionId === execId));
+
+              yield* store.appendExecutionEvent({
+                eventId: `ev-${n}`,
+                executionId: execId,
+                workspaceId: ws,
+                workflowId: wfId,
+                seq: 1,
+                nodeId: "n1",
+                nodeType: "trigger",
+                status: "entered",
+                branch: null,
+                detail: null,
+                at: now,
+              });
+              const events = yield* store.listExecutionEvents(execId);
+              assert.strictEqual(events.length, 1);
+
+              yield* store.markReferral({
+                workspaceId: ws,
+                workflowId: wfId,
+                contactId: `c-${n}`,
+                referralKey: "promo-1",
+                at: now,
+              });
+              const lastRef = yield* store.lastReferralAt({
+                workflowId: wfId,
+                contactId: `c-${n}`,
+                referralKey: "promo-1",
+              });
+              assert.isNotNull(lastRef);
+
+              yield* store.removeWorkspace(ws);
+              assert.isNull(yield* store.getWorkflow(wfId));
+              assert.isNull(yield* store.getExecution(execId));
+              assert.strictEqual((yield* store.listExecutionEvents(execId)).length, 0);
             }),
         );
       });

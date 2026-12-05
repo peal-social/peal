@@ -16,6 +16,12 @@ import {
   SequenceStore,
 } from "peal-domain-automations/Sequence/SequenceStore";
 import {
+  WorkflowExecutionEventRow,
+  WorkflowExecutionRow,
+  WorkflowRow,
+  WorkflowStore,
+} from "peal-domain-automations/Workflow/WorkflowStore";
+import {
   actions,
   automatedOutputs,
   checks,
@@ -26,6 +32,10 @@ import {
   runs,
   scheduleTicks,
   sequences,
+  workflowExecutionEvents,
+  workflowExecutions,
+  workflowReferrals,
+  workflows,
 } from "./schema.ts";
 
 const runner = Effect.gen(function* () {
@@ -879,11 +889,388 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
     }),
   );
 
+const decodeWorkflowRow = Schema.decodeUnknownEffect(WorkflowRow);
+const decodeWorkflowExecutionRow = Schema.decodeUnknownEffect(WorkflowExecutionRow);
+const decodeWorkflowExecutionEventRow = Schema.decodeUnknownEffect(WorkflowExecutionEventRow);
+
+const toWorkflowRow = (row: typeof workflows.$inferSelect) =>
+  decodeWorkflowRow({
+    workflowId: row.workflowId,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    description: row.description,
+    triggerType: row.triggerType,
+    status: row.status,
+    version: row.version,
+    spec: row.spec,
+    createdAt: DateTime.makeUnsafe(row.createdAt),
+    updatedAt: DateTime.makeUnsafe(row.updatedAt),
+  }).pipe(Effect.orDie);
+
+const toWorkflowExecutionRow = (row: typeof workflowExecutions.$inferSelect) =>
+  decodeWorkflowExecutionRow({
+    executionId: row.executionId,
+    workspaceId: row.workspaceId,
+    workflowId: row.workflowId,
+    workflowVersion: row.workflowVersion,
+    triggerType: row.triggerType,
+    contactId: row.contactId,
+    status: row.status,
+    testMode: row.testMode,
+    currentNodeId: row.currentNodeId,
+    waitingKind: row.waitingKind,
+    waitingSaveAs: row.waitingSaveAs,
+    resumeAt: row.resumeAt === null ? null : DateTime.makeUnsafe(row.resumeAt),
+    variables: row.variables,
+    stepsExecuted: row.stepsExecuted,
+    errorCode: row.errorCode,
+    startedAt: DateTime.makeUnsafe(row.startedAt),
+    finishedAt: row.finishedAt === null ? null : DateTime.makeUnsafe(row.finishedAt),
+  }).pipe(Effect.orDie);
+
+const toWorkflowExecutionEventRow = (row: typeof workflowExecutionEvents.$inferSelect) =>
+  decodeWorkflowExecutionEventRow({
+    eventId: row.eventId,
+    executionId: row.executionId,
+    workspaceId: row.workspaceId,
+    workflowId: row.workflowId,
+    seq: row.seq,
+    nodeId: row.nodeId,
+    nodeType: row.nodeType,
+    status: row.status,
+    branch: row.branch,
+    detail: row.detail,
+    at: DateTime.makeUnsafe(row.at),
+  }).pipe(Effect.orDie);
+
+/** Postgres implementation of `WorkflowStore` (`automations.workflows`, executions, events, referrals). */
+export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    WorkflowStore,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return WorkflowStore.of({
+        putWorkflow: (row) =>
+          run(
+            db
+              .insert(workflows)
+              .values({
+                workflowId: row.workflowId,
+                workspaceId: row.workspaceId,
+                name: row.name,
+                description: row.description,
+                triggerType: row.triggerType,
+                status: row.status,
+                version: row.version,
+                spec: row.spec,
+                createdAt: toDate(row.createdAt),
+                updatedAt: toDate(row.updatedAt),
+              })
+              .onConflictDoUpdate({
+                target: workflows.workflowId,
+                set: {
+                  name: sql`excluded.name`,
+                  description: sql`excluded.description`,
+                  triggerType: sql`excluded.trigger_type`,
+                  status: sql`excluded.status`,
+                  version: sql`excluded.version`,
+                  spec: sql`excluded.spec`,
+                  updatedAt: sql`excluded.updated_at`,
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        getWorkflow: (workflowId) =>
+          Effect.flatMap(
+            run(db.select().from(workflows).where(eq(workflows.workflowId, workflowId)).limit(1)),
+            (rows) => (rows[0] === undefined ? Effect.succeed(null) : toWorkflowRow(rows[0])),
+          ),
+        removeWorkflow: (workflowId) =>
+          run(db.delete(workflows).where(eq(workflows.workflowId, workflowId))).pipe(Effect.asVoid),
+        pageWorkflows: ({ workspaceId, status, triggerType, after, take }) =>
+          Effect.gen(function* () {
+            const filters = [eq(workflows.workspaceId, workspaceId)];
+            if (Option.isSome(status)) filters.push(eq(workflows.status, status.value));
+            if (Option.isSome(triggerType)) {
+              filters.push(eq(workflows.triggerType, triggerType.value));
+            }
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ createdAt: workflows.createdAt, workflowId: workflows.workflowId })
+                  .from(workflows)
+                  .where(eq(workflows.workflowId, after.value))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor !== undefined) {
+                filters.push(
+                  sql`(${workflows.createdAt}, ${workflows.workflowId}) < (${cursor.createdAt}, ${cursor.workflowId})`,
+                );
+              }
+            }
+            const fetched = yield* run(
+              db
+                .select()
+                .from(workflows)
+                .where(and(...filters))
+                .orderBy(desc(workflows.createdAt), desc(workflows.workflowId))
+                .limit(take + 1),
+            );
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toWorkflowRow);
+            return {
+              entries,
+              cursor: fetched.length > take ? (entries.at(-1)?.workflowId ?? null) : null,
+            };
+          }),
+        listActiveByTrigger: (workspaceId, triggerType) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(workflows)
+                .where(
+                  and(
+                    eq(workflows.workspaceId, workspaceId),
+                    eq(workflows.status, "active"),
+                    eq(workflows.triggerType, triggerType),
+                  ),
+                )
+                .orderBy(desc(workflows.createdAt), desc(workflows.workflowId)),
+            ),
+            (rows) => Effect.forEach(rows, toWorkflowRow),
+          ),
+        ofWorkspaceWorkflows: (workspaceId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(workflows)
+                .where(eq(workflows.workspaceId, workspaceId))
+                .orderBy(desc(workflows.createdAt), desc(workflows.workflowId)),
+            ),
+            (rows) => Effect.forEach(rows, toWorkflowRow),
+          ),
+        putExecution: (row) =>
+          run(
+            db
+              .insert(workflowExecutions)
+              .values({
+                executionId: row.executionId,
+                workspaceId: row.workspaceId,
+                workflowId: row.workflowId,
+                workflowVersion: row.workflowVersion,
+                triggerType: row.triggerType,
+                contactId: row.contactId,
+                status: row.status,
+                testMode: row.testMode,
+                currentNodeId: row.currentNodeId,
+                waitingKind: row.waitingKind,
+                waitingSaveAs: row.waitingSaveAs,
+                resumeAt: row.resumeAt === null ? null : toDate(row.resumeAt),
+                variables: row.variables,
+                stepsExecuted: row.stepsExecuted,
+                errorCode: row.errorCode,
+                startedAt: toDate(row.startedAt),
+                finishedAt: row.finishedAt === null ? null : toDate(row.finishedAt),
+              })
+              .onConflictDoUpdate({
+                target: workflowExecutions.executionId,
+                set: {
+                  status: sql`excluded.status`,
+                  currentNodeId: sql`excluded.current_node_id`,
+                  waitingKind: sql`excluded.waiting_kind`,
+                  waitingSaveAs: sql`excluded.waiting_save_as`,
+                  resumeAt: sql`excluded.resume_at`,
+                  variables: sql`excluded.variables`,
+                  stepsExecuted: sql`excluded.steps_executed`,
+                  errorCode: sql`excluded.error_code`,
+                  finishedAt: sql`excluded.finished_at`,
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        getExecution: (executionId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(workflowExecutions)
+                .where(eq(workflowExecutions.executionId, executionId))
+                .limit(1),
+            ),
+            (rows) =>
+              rows[0] === undefined ? Effect.succeed(null) : toWorkflowExecutionRow(rows[0]),
+          ),
+        pageExecutions: ({ workspaceId, workflowId, after, take }) =>
+          Effect.gen(function* () {
+            const filters = [
+              eq(workflowExecutions.workspaceId, workspaceId),
+              eq(workflowExecutions.workflowId, workflowId),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({
+                    startedAt: workflowExecutions.startedAt,
+                    executionId: workflowExecutions.executionId,
+                  })
+                  .from(workflowExecutions)
+                  .where(eq(workflowExecutions.executionId, after.value))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor !== undefined) {
+                filters.push(
+                  sql`(${workflowExecutions.startedAt}, ${workflowExecutions.executionId}) < (${cursor.startedAt}, ${cursor.executionId})`,
+                );
+              }
+            }
+            const fetched = yield* run(
+              db
+                .select()
+                .from(workflowExecutions)
+                .where(and(...filters))
+                .orderBy(desc(workflowExecutions.startedAt), desc(workflowExecutions.executionId))
+                .limit(take + 1),
+            );
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toWorkflowExecutionRow);
+            return {
+              entries,
+              cursor: fetched.length > take ? (entries.at(-1)?.executionId ?? null) : null,
+            };
+          }),
+        listDueExecutions: (now, limit) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(workflowExecutions)
+                .where(
+                  and(
+                    eq(workflowExecutions.status, "waiting"),
+                    isNotNull(workflowExecutions.resumeAt),
+                    lte(workflowExecutions.resumeAt, toDate(now)),
+                  ),
+                )
+                .orderBy(asc(workflowExecutions.resumeAt))
+                .limit(limit),
+            ),
+            (rows) => Effect.forEach(rows, toWorkflowExecutionRow),
+          ),
+        listWaitingForReply: (workspaceId, contactId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(workflowExecutions)
+                .where(
+                  and(
+                    eq(workflowExecutions.workspaceId, workspaceId),
+                    eq(workflowExecutions.contactId, contactId),
+                    eq(workflowExecutions.status, "waiting"),
+                    eq(workflowExecutions.waitingKind, "wait_for_reply"),
+                  ),
+                ),
+            ),
+            (rows) => Effect.forEach(rows, toWorkflowExecutionRow),
+          ),
+        appendExecutionEvent: (row) =>
+          run(
+            db
+              .insert(workflowExecutionEvents)
+              .values({
+                eventId: row.eventId,
+                executionId: row.executionId,
+                workspaceId: row.workspaceId,
+                workflowId: row.workflowId,
+                seq: row.seq,
+                nodeId: row.nodeId,
+                nodeType: row.nodeType,
+                status: row.status,
+                branch: row.branch,
+                detail: row.detail,
+                at: toDate(row.at),
+              })
+              .onConflictDoNothing(),
+          ).pipe(Effect.asVoid),
+        listExecutionEvents: (executionId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(workflowExecutionEvents)
+                .where(eq(workflowExecutionEvents.executionId, executionId))
+                .orderBy(asc(workflowExecutionEvents.seq)),
+            ),
+            (rows) => Effect.forEach(rows, toWorkflowExecutionEventRow),
+          ),
+        lastReferralAt: ({ workflowId, contactId, referralKey }) =>
+          Effect.map(
+            run(
+              db
+                .select({ at: workflowReferrals.at })
+                .from(workflowReferrals)
+                .where(
+                  and(
+                    eq(workflowReferrals.workflowId, workflowId),
+                    eq(workflowReferrals.contactId, contactId),
+                    eq(workflowReferrals.referralKey, referralKey),
+                  ),
+                )
+                .limit(1),
+            ),
+            (rows) => (rows[0] === undefined ? null : DateTime.makeUnsafe(rows[0].at)),
+          ),
+        markReferral: ({ workspaceId, workflowId, contactId, referralKey, at }) =>
+          run(
+            db
+              .insert(workflowReferrals)
+              .values({
+                workflowId,
+                contactId,
+                referralKey,
+                workspaceId,
+                at: toDate(at),
+              })
+              .onConflictDoUpdate({
+                target: [
+                  workflowReferrals.workflowId,
+                  workflowReferrals.contactId,
+                  workflowReferrals.referralKey,
+                ],
+                set: { at: sql`excluded.at` },
+              }),
+          ).pipe(Effect.asVoid),
+        removeWorkspace: (workspaceId) =>
+          Effect.all(
+            [
+              run(
+                db
+                  .delete(workflowExecutionEvents)
+                  .where(eq(workflowExecutionEvents.workspaceId, workspaceId)),
+              ),
+              run(
+                db
+                  .delete(workflowExecutions)
+                  .where(eq(workflowExecutions.workspaceId, workspaceId)),
+              ),
+              run(
+                db.delete(workflowReferrals).where(eq(workflowReferrals.workspaceId, workspaceId)),
+              ),
+              run(db.delete(workflows).where(eq(workflows.workspaceId, workspaceId))),
+            ],
+            { discard: true },
+          ),
+      });
+    }),
+  );
+
 /** Every automations store on Postgres. */
 export const DrizzleAutomationsStores = <E, R>(url: Url<E, R>) =>
   Layer.mergeAll(
     DrizzleAutomationIndex(url),
     DrizzleSequenceStore(url),
+    DrizzleWorkflowStore(url),
     DrizzleRunStore(url),
     DrizzleContacts(url),
   );
