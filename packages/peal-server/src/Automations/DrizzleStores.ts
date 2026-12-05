@@ -1,5 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNotNull, lte, lt, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -11,14 +11,21 @@ import { AutomationIndex, AutomationRow } from "peal-domain-automations/Automati
 import { type ContactRecord, Contacts } from "peal-domain-automations/Ports/Contacts";
 import { ActionRow, CheckRow, RunRow, RunStore } from "peal-domain-automations/Run/RunStore";
 import {
+  EnrollmentRow,
+  SequenceRow,
+  SequenceStore,
+} from "peal-domain-automations/Sequence/SequenceStore";
+import {
   actions,
   automatedOutputs,
   checks,
   contacts,
   cooldowns,
+  enrollments,
   rules,
   runs,
   scheduleTicks,
+  sequences,
 } from "./schema.ts";
 
 const runner = Effect.gen(function* () {
@@ -610,6 +617,273 @@ export const DrizzleContacts = <E, R>(url: Url<E, R>) =>
     }),
   );
 
+const decodeSequenceRow = Schema.decodeUnknownEffect(SequenceRow);
+const decodeEnrollmentRow = Schema.decodeUnknownEffect(EnrollmentRow);
+
+const toSequenceRow = (row: typeof sequences.$inferSelect) =>
+  decodeSequenceRow({
+    sequenceId: row.sequenceId,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    description: row.description,
+    status: row.status,
+    version: row.version,
+    spec: row.spec,
+    createdAt: DateTime.makeUnsafe(row.createdAt),
+    updatedAt: DateTime.makeUnsafe(row.updatedAt),
+  }).pipe(Effect.orDie);
+
+const toEnrollmentRow = (row: typeof enrollments.$inferSelect) =>
+  decodeEnrollmentRow({
+    enrollmentId: row.enrollmentId,
+    workspaceId: row.workspaceId,
+    sequenceId: row.sequenceId,
+    contactId: row.contactId,
+    socialAccountId: row.socialAccountId,
+    conversationId: row.conversationId,
+    platform: row.platform,
+    status: row.status,
+    currentStepIndex: row.currentStepIndex,
+    totalSteps: row.totalSteps,
+    nextDueAt: row.nextDueAt === null ? null : DateTime.makeUnsafe(row.nextDueAt),
+    stopReason: row.stopReason,
+    enrolledAt: DateTime.makeUnsafe(row.enrolledAt),
+    updatedAt: DateTime.makeUnsafe(row.updatedAt),
+  }).pipe(Effect.orDie);
+
+/** Postgres implementation of `SequenceStore` (`automations.sequences` & `automations.enrollments`). */
+export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    SequenceStore,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return SequenceStore.of({
+        putSequence: (row) =>
+          run(
+            db
+              .insert(sequences)
+              .values({
+                sequenceId: row.sequenceId,
+                workspaceId: row.workspaceId,
+                name: row.name,
+                description: row.description,
+                status: row.status,
+                version: row.version,
+                spec: row.spec,
+                createdAt: toDate(row.createdAt),
+                updatedAt: toDate(row.updatedAt),
+              })
+              .onConflictDoUpdate({
+                target: sequences.sequenceId,
+                set: {
+                  name: sql`excluded.name`,
+                  description: sql`excluded.description`,
+                  status: sql`excluded.status`,
+                  version: sql`excluded.version`,
+                  spec: sql`excluded.spec`,
+                  updatedAt: sql`excluded.updated_at`,
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        getSequence: (sequenceId) =>
+          Effect.flatMap(
+            run(db.select().from(sequences).where(eq(sequences.sequenceId, sequenceId)).limit(1)),
+            (rows) => (rows[0] === undefined ? Effect.succeed(null) : toSequenceRow(rows[0])),
+          ),
+        removeSequence: (sequenceId) =>
+          run(db.delete(sequences).where(eq(sequences.sequenceId, sequenceId))).pipe(Effect.asVoid),
+        pageSequences: ({ workspaceId, status, after, take }) =>
+          Effect.gen(function* () {
+            const filters = [eq(sequences.workspaceId, workspaceId)];
+            if (Option.isSome(status)) filters.push(eq(sequences.status, status.value));
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ createdAt: sequences.createdAt, sequenceId: sequences.sequenceId })
+                  .from(sequences)
+                  .where(eq(sequences.sequenceId, after.value))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor !== undefined) {
+                filters.push(
+                  sql`(${sequences.createdAt}, ${sequences.sequenceId}) < (${cursor.createdAt}, ${cursor.sequenceId})`,
+                );
+              }
+            }
+            const fetched = yield* run(
+              db
+                .select()
+                .from(sequences)
+                .where(and(...filters))
+                .orderBy(desc(sequences.createdAt), desc(sequences.sequenceId))
+                .limit(take + 1),
+            );
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toSequenceRow);
+            return {
+              entries,
+              cursor: fetched.length > take ? (entries.at(-1)?.sequenceId ?? null) : null,
+            };
+          }),
+        ofWorkspaceSequences: (workspaceId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(sequences)
+                .where(eq(sequences.workspaceId, workspaceId))
+                .orderBy(desc(sequences.createdAt), desc(sequences.sequenceId)),
+            ),
+            (rows) => Effect.forEach(rows, toSequenceRow),
+          ),
+        putEnrollment: (row) =>
+          run(
+            db
+              .insert(enrollments)
+              .values({
+                enrollmentId: row.enrollmentId,
+                workspaceId: row.workspaceId,
+                sequenceId: row.sequenceId,
+                contactId: row.contactId,
+                socialAccountId: row.socialAccountId,
+                conversationId: row.conversationId,
+                platform: row.platform,
+                status: row.status,
+                currentStepIndex: row.currentStepIndex,
+                totalSteps: row.totalSteps,
+                nextDueAt: row.nextDueAt === null ? null : toDate(row.nextDueAt),
+                stopReason: row.stopReason,
+                enrolledAt: toDate(row.enrolledAt),
+                updatedAt: toDate(row.updatedAt),
+              })
+              .onConflictDoUpdate({
+                target: enrollments.enrollmentId,
+                set: {
+                  socialAccountId: sql`excluded.social_account_id`,
+                  conversationId: sql`excluded.conversation_id`,
+                  platform: sql`excluded.platform`,
+                  status: sql`excluded.status`,
+                  currentStepIndex: sql`excluded.current_step_index`,
+                  totalSteps: sql`excluded.total_steps`,
+                  nextDueAt: sql`excluded.next_due_at`,
+                  stopReason: sql`excluded.stop_reason`,
+                  updatedAt: sql`excluded.updated_at`,
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        getEnrollment: (enrollmentId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(enrollments)
+                .where(eq(enrollments.enrollmentId, enrollmentId))
+                .limit(1),
+            ),
+            (rows) => (rows[0] === undefined ? Effect.succeed(null) : toEnrollmentRow(rows[0])),
+          ),
+        pageEnrollments: ({ workspaceId, sequenceId, status, after, take }) =>
+          Effect.gen(function* () {
+            const filters = [
+              eq(enrollments.workspaceId, workspaceId),
+              eq(enrollments.sequenceId, sequenceId),
+            ];
+            if (Option.isSome(status)) filters.push(eq(enrollments.status, status.value));
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({
+                    enrolledAt: enrollments.enrolledAt,
+                    enrollmentId: enrollments.enrollmentId,
+                  })
+                  .from(enrollments)
+                  .where(eq(enrollments.enrollmentId, after.value))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor !== undefined) {
+                filters.push(
+                  sql`(${enrollments.enrolledAt}, ${enrollments.enrollmentId}) < (${cursor.enrolledAt}, ${cursor.enrollmentId})`,
+                );
+              }
+            }
+            const fetched = yield* run(
+              db
+                .select()
+                .from(enrollments)
+                .where(and(...filters))
+                .orderBy(desc(enrollments.enrolledAt), desc(enrollments.enrollmentId))
+                .limit(take + 1),
+            );
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toEnrollmentRow);
+            return {
+              entries,
+              cursor: fetched.length > take ? (entries.at(-1)?.enrollmentId ?? null) : null,
+            };
+          }),
+        listDueEnrollments: (now, limit) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(enrollments)
+                .where(
+                  and(
+                    eq(enrollments.status, "active"),
+                    isNotNull(enrollments.nextDueAt),
+                    lte(enrollments.nextDueAt, toDate(now)),
+                  ),
+                )
+                .orderBy(asc(enrollments.nextDueAt))
+                .limit(limit),
+            ),
+            (rows) => Effect.forEach(rows, toEnrollmentRow),
+          ),
+        listActiveEnrollmentsForContact: (workspaceId, contactId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(enrollments)
+                .where(
+                  and(
+                    eq(enrollments.workspaceId, workspaceId),
+                    eq(enrollments.contactId, contactId),
+                    eq(enrollments.status, "active"),
+                  ),
+                ),
+            ),
+            (rows) => Effect.forEach(rows, toEnrollmentRow),
+          ),
+        ofWorkspaceEnrollments: (workspaceId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(enrollments)
+                .where(eq(enrollments.workspaceId, workspaceId))
+                .orderBy(desc(enrollments.enrolledAt), desc(enrollments.enrollmentId)),
+            ),
+            (rows) => Effect.forEach(rows, toEnrollmentRow),
+          ),
+        removeWorkspace: (workspaceId) =>
+          Effect.all(
+            [
+              run(db.delete(enrollments).where(eq(enrollments.workspaceId, workspaceId))),
+              run(db.delete(sequences).where(eq(sequences.workspaceId, workspaceId))),
+            ],
+            { discard: true },
+          ),
+      });
+    }),
+  );
+
 /** Every automations store on Postgres. */
 export const DrizzleAutomationsStores = <E, R>(url: Url<E, R>) =>
-  Layer.mergeAll(DrizzleAutomationIndex(url), DrizzleRunStore(url), DrizzleContacts(url));
+  Layer.mergeAll(
+    DrizzleAutomationIndex(url),
+    DrizzleSequenceStore(url),
+    DrizzleRunStore(url),
+    DrizzleContacts(url),
+  );

@@ -36,6 +36,7 @@ import { OAuthAppsGroupLive } from "./OAuthAppsGroupLive.ts";
 import { ApprovalsGroupLive, PendingApprovalsGroupLive, PostsGroupLive } from "./PostsGroupLive.ts";
 import { RecyclingGroupLive } from "./RecyclingGroupLive.ts";
 import { ReviewsGroupLive } from "./ReviewsGroupLive.ts";
+import { SequencesGroupLive } from "./SequencesGroupLive.ts";
 import { ShortLinksGroupLive } from "./ShortLinksGroupLive.ts";
 import { ConnectLinksGroupLive, SocialAccountsGroupLive } from "./SocialAccountsGroupLive.ts";
 import { ConversionEventsGroupLive, TrackingTagsGroupLive } from "./TrackingTagsGroupLive.ts";
@@ -84,6 +85,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   CustomFieldsGroupLive,
   BroadcastsGroupLive,
   AutomationsGroupLive,
+  SequencesGroupLive,
   AuditLogsLive,
   WebhooksGroupLive,
 ).pipe(Layer.provideMerge(PublicMiddlewareLive));

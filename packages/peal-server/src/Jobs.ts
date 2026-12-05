@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
 import { tickScheduledAutomations } from "peal-domain-automations/Engine";
+import { runDueSequenceSteps } from "peal-domain-automations/SequenceEngine";
 import { purge as adsPurge, sweep as adsSweep } from "./Ads/Sweep.ts";
 import {
   ExternalSync,
@@ -130,7 +131,10 @@ export const jobs = {
   automationsTick: job({
     cron: "*/5 * * * *",
     skipIfOlderThan: "5 minutes",
-    run: (now) => tickScheduledAutomations(now).pipe(Effect.asVoid),
+    run: (now) =>
+      Effect.all([tickScheduledAutomations(now), runDueSequenceSteps(now)], {
+        discard: true,
+      }),
   }),
 } as const;
 
