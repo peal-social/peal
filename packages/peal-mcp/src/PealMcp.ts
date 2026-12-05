@@ -12,6 +12,7 @@ import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { MemberApi as AutomationsApi } from "peal-domain-automations/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
@@ -192,6 +193,21 @@ export const adsTools = [
   "Networks",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AdsApi>>;
 
+/** What an agent gets of automations: reading rules, runs, checks, actions, controls, and pausing/activating rules. */
+export const automationsTools = [
+  "CreateAutomation",
+  "UpdateAutomation",
+  "ActivateAutomation",
+  "PauseAutomation",
+  "AutomationDetails.get",
+  "RunDetails.get",
+  "WorkspaceControls.get",
+  "ListAutomations",
+  "ListRuns",
+  "ListChecks",
+  "ListActions",
+] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AutomationsApi>>;
+
 /** What an agent gets of blogs: writing, scheduling and updating articles, and the reads. Deleting and taking one off its site are a person's. */
 export const blogsTools = [
   "CreateArticle",
@@ -248,6 +264,10 @@ export const PublishingTools = DomainAi.toMcp(PublishingApi, { expose: publishin
 export const InboxTools = DomainAi.toMcp(InboxApi, { expose: inboxTools, headers });
 export const AnalyticsTools = DomainAi.toMcp(AnalyticsApi, { expose: analyticsTools, headers });
 export const AdsTools = DomainAi.toMcp(AdsApi, { expose: adsTools, headers });
+export const AutomationsTools = DomainAi.toMcp(AutomationsApi, {
+  expose: automationsTools,
+  headers,
+});
 export const BlogsTools = DomainAi.toMcp(BlogsApi, { expose: blogsTools, headers });
 export const WebhooksTools = DomainAi.toMcp(WebhooksApi, { expose: webhooksTools, headers });
 export const AssistantTools = DomainAi.toMcp(AssistantApi, { expose: assistantTools, headers });
@@ -264,6 +284,7 @@ export const listing = () =>
     DomainAi.toToolkit(InboxApi, { expose: inboxTools }).toolkit,
     DomainAi.toToolkit(AnalyticsApi, { expose: analyticsTools }).toolkit,
     DomainAi.toToolkit(AdsApi, { expose: adsTools }).toolkit,
+    DomainAi.toToolkit(AutomationsApi, { expose: automationsTools }).toolkit,
     DomainAi.toToolkit(BlogsApi, { expose: blogsTools }).toolkit,
     DomainAi.toToolkit(WebhooksApi, { expose: webhooksTools }).toolkit,
     DomainAi.toToolkit(AssistantApi, { expose: assistantTools }).toolkit,
@@ -315,6 +336,7 @@ export const layerHttp = <S, ES, RS, A, EA, RA>(
     readonly inbox?: Host;
     readonly analytics?: Host;
     readonly ads?: Host;
+    readonly automations?: Host;
     readonly blogs?: Host;
     readonly webhooks?: Host;
     readonly assistant?: Host;
@@ -331,6 +353,7 @@ export const layerHttp = <S, ES, RS, A, EA, RA>(
     whenHosted(hosts.inbox, InboxTools),
     whenHosted(hosts.analytics, AnalyticsTools),
     whenHosted(hosts.ads, AdsTools),
+    whenHosted(hosts.automations, AutomationsTools),
     whenHosted(hosts.blogs, BlogsTools),
     whenHosted(hosts.webhooks, WebhooksTools),
     whenHosted(hosts.assistant, AssistantTools),

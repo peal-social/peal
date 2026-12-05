@@ -38,6 +38,7 @@ export type Meter =
   | "assistantImages"
   | "outboundMessages"
   | "managedAds"
+  | "automationRuns"
   | "xApi";
 
 /** The plans a workspace pays for. */

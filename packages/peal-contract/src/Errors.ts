@@ -1381,3 +1381,38 @@ export class AttachmentNotFound extends Schema.TaggedError<AttachmentNotFound>()
     description: "This message has no attachment at the requested index.",
   },
 ) {}
+
+// Automations engine.
+
+export class VersionConflict extends Schema.TaggedError<VersionConflict>()(
+  "VersionConflict",
+  {
+    ...errorEnvelope,
+    expected: Schema.optionalKey(Schema.Int),
+    actual: Schema.optionalKey(Schema.Int),
+  },
+  {
+    httpApiStatus: 412,
+    description:
+      "The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.",
+  },
+) {}
+
+export class InvalidAutomationSpec extends Schema.TaggedError<InvalidAutomationSpec>()(
+  "InvalidAutomationSpec",
+  {
+    ...errorEnvelope,
+    violations: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The automation specification failed static validation: `violations` lists each broken rule.",
+  },
+) {}
+
+export class AutomationRunNotFound extends Schema.TaggedError<AutomationRunNotFound>()(
+  "AutomationRunNotFound",
+  { ...errorEnvelope, runId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No automation run of the workspace has this id." },
+) {}

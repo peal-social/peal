@@ -104,15 +104,15 @@ describe("deleting a workspace", () => {
         Story.replied({ deleted: true }),
         // From the next request, the session finds nobody in it.
         Story.view(Standing, workspace, { members: {} }),
-        // Publishing and the articles first: nothing is sent for the workspace any more.
-        ...erasedFrom(0).slice(0, 4),
+        // Automations, publishing, and articles first: nothing is sent for the workspace any more.
+        ...erasedFrom(0).slice(0, 6),
         // The ads may still spend: asked again a minute later, and nothing after them starts meanwhile.
         Story.call(Erasure.erase, { step: "ads", workspaceId: ws }),
         Story.succeed(Erasure.erase, "wait" as const),
         Story.advance("1 minute"),
         Story.call(Erasure.erase, { step: "ads", workspaceId: ws }),
         Story.succeed(Erasure.erase, "done" as const),
-        ...erasedFrom(3),
+        ...erasedFrom(4),
         Story.saga(EraseWorkspace, ws, { _tag: "Completed", result: undefined }),
         // Its key, its digest, its slug and itself are gone.
         Story.state(Key.ref(keyId), { _tag: "Absent" }),

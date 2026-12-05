@@ -12,10 +12,11 @@ export const MeterSchema = Schema.Literals([
   "assistantImages",
   "outboundMessages",
   "managedAds",
+  "automationRuns",
   "xApi",
 ]).annotate({
   description:
-    "What a billing account pays for by use, each with a monthly allowance across every workspace it pays for. `assistantRequests`, `assistantImages`: writing assistant requests and images on the server's provider, never with a workspace's own; `outboundMessages`: inbox messages sent, comment replies included; `managedAds`: managed ads active in the month; `xApi`: calls to X's API, at X's rates.",
+    "What a billing account pays for by use, each with a monthly allowance across every workspace it pays for. `assistantRequests`, `assistantImages`: writing assistant requests and images on the server's provider, never with a workspace's own; `outboundMessages`: inbox messages sent, comment replies included; `managedAds`: managed ads active in the month; `automationRuns`: automation, sequence, workflow, and ad-rule runs executed; `xApi`: calls to X's API, at X's rates.",
   identifier: "Meter",
 });
 
@@ -74,6 +75,7 @@ export const PricesSchema = Schema.Struct({
     Schema.Struct({
       assistantImages: unitPrice("the writing assistant's images"),
       assistantRequests: unitPrice("the writing assistant's requests"),
+      automationRuns: unitPrice("automation runs"),
       managedAds: unitPrice("managed ads"),
       outboundMessages: unitPrice("inbox messages sent"),
       xApi: unitPrice("X's API calls"),
@@ -140,6 +142,7 @@ export const RateCardSchema = Schema.Struct({
     Schema.Struct({
       assistantImages: meterTerms("the writing assistant's images"),
       assistantRequests: meterTerms("the writing assistant's requests"),
+      automationRuns: meterTerms("automation runs"),
       managedAds: meterTerms("managed ads"),
       outboundMessages: meterTerms("inbox messages sent"),
       xApi: meterTerms("X's API calls"),
@@ -229,6 +232,7 @@ const awaitingDecision = {
   assistantImages: { allowance: 10, cents: 5 },
   assistantMargin: 30,
   assistantRequests: { allowance: 100, cents: 1 },
+  automationRuns: { allowance: 10_000, allowanceWithout: 500, cents: 100, per: 10_000 },
   unverifiedCeiling: 100,
   xCeiling: 2500,
 } as const;
@@ -238,7 +242,11 @@ const awaitingDecision = {
  * confirms them (`awaitingDecision`): pages show them as coming, never as
  * a price.
  */
-export const unconfirmedMeters: readonly Meter[] = ["assistantImages", "assistantRequests"];
+export const unconfirmedMeters: readonly Meter[] = [
+  "assistantImages",
+  "assistantRequests",
+  "automationRuns",
+];
 
 /** Peal Cloud's rate card. */
 export const rateCard: RateCard = {
@@ -258,6 +266,11 @@ export const rateCard: RateCard = {
       allowance: awaitingDecision.assistantRequests.allowance,
       allowanceWithout: 0,
       ceiling: 0,
+    },
+    automationRuns: {
+      allowance: awaitingDecision.automationRuns.allowance,
+      allowanceWithout: awaitingDecision.automationRuns.allowanceWithout,
+      ceiling: null,
     },
     managedAds: { allowance: 500, allowanceWithout: 500, ceiling: null },
     outboundMessages: {
@@ -290,6 +303,10 @@ export const rateCard: RateCard = {
         assistantRequests: {
           cents: awaitingDecision.assistantRequests.cents,
           per: 1,
+        },
+        automationRuns: {
+          cents: awaitingDecision.automationRuns.cents,
+          per: awaitingDecision.automationRuns.per,
         },
         managedAds: { cents: 1, per: 1 },
         outboundMessages: { cents: 100, per: 10_000 },
@@ -505,6 +522,7 @@ export const catalogueLookupKeysOf = (
   accounts: `${prefix}_accounts`,
   assistantImages: `${prefix}_assistant_images`,
   assistantRequests: `${prefix}_assistant_requests`,
+  automationRuns: `${prefix}_automation_runs`,
   managedAds: `${prefix}_managed_ads`,
   outboundMessages: `${prefix}_outbound_messages`,
   xApi: `${prefix}_x_api`,

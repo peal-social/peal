@@ -1,0 +1,302 @@
+import type { AutomationSpec, Condition, EventTriggerName } from "./RuleSpec.ts";
+import { parseDurationMs } from "./RuleSpec.ts";
+
+/** Resolve a dotted path like `metrics.likes` or `post.platform` from a fact bag. */
+export const resolvePath = (facts: Readonly<Record<string, unknown>>, path: string): unknown => {
+  if (path in facts) return facts[path];
+  const segments = path.split(".");
+  let current: unknown = facts;
+  for (const segment of segments) {
+    if (current === null || current === undefined || typeof current !== "object") {
+      return undefined;
+    }
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return current;
+};
+
+/** Evaluate a single condition against a fact bag. Pure and deterministic. */
+export const evaluateCondition = (
+  condition: Condition,
+  facts: Readonly<Record<string, unknown>>,
+): boolean => {
+  const actual = resolvePath(facts, condition.fact);
+  const expected = condition.value;
+
+  switch (condition.operator) {
+    case "exists":
+      return actual !== undefined && actual !== null;
+    case "not_exists":
+      return actual === undefined || actual === null;
+    case "eq":
+      return actual === expected;
+    case "neq":
+      return actual !== expected;
+    case "gt":
+      return typeof actual === "number" && typeof expected === "number" && actual > expected;
+    case "gte":
+      return typeof actual === "number" && typeof expected === "number" && actual >= expected;
+    case "lt":
+      return typeof actual === "number" && typeof expected === "number" && actual < expected;
+    case "lte":
+      return typeof actual === "number" && typeof expected === "number" && actual <= expected;
+    case "in":
+      return Array.isArray(expected) && expected.some((item) => item === actual);
+    case "not_in":
+      return Array.isArray(expected) && !expected.some((item) => item === actual);
+    case "contains": {
+      if (typeof actual === "string" && typeof expected === "string") {
+        return actual.toLowerCase().includes(expected.toLowerCase());
+      }
+      if (Array.isArray(actual)) {
+        return actual.some((item) => item === expected);
+      }
+      return false;
+    }
+    case "not_contains": {
+      if (typeof actual === "string" && typeof expected === "string") {
+        return !actual.toLowerCase().includes(expected.toLowerCase());
+      }
+      if (Array.isArray(actual)) {
+        return !actual.some((item) => item === expected);
+      }
+      return true;
+    }
+    case "starts_with":
+      return (
+        typeof actual === "string" &&
+        typeof expected === "string" &&
+        actual.toLowerCase().startsWith(expected.toLowerCase())
+      );
+    case "matches": {
+      if (typeof actual !== "string" || typeof expected !== "string" || expected.length > 128) {
+        return false;
+      }
+      try {
+        return new RegExp(expected, "iu").test(actual);
+      } catch {
+        return false;
+      }
+    }
+    case "has_tag":
+      return (
+        Array.isArray(actual) &&
+        typeof expected === "string" &&
+        actual.some(
+          (tag) => typeof tag === "string" && tag.toLowerCase() === expected.toLowerCase(),
+        )
+      );
+    case "not_has_tag":
+      return (
+        !Array.isArray(actual) ||
+        typeof expected !== "string" ||
+        !actual.some(
+          (tag) => typeof tag === "string" && tag.toLowerCase() === expected.toLowerCase(),
+        )
+      );
+  }
+};
+
+/** Evaluate all conditions (logical AND) with per-condition trace for previews and tests. */
+export const evaluateConditions = (
+  conditions: ReadonlyArray<Condition>,
+  facts: Readonly<Record<string, unknown>>,
+): {
+  readonly matched: boolean;
+  readonly results: ReadonlyArray<{
+    readonly fact: string;
+    readonly operator: Condition["operator"];
+    readonly actual: unknown;
+    readonly passed: boolean;
+  }>;
+} => {
+  const results = conditions.map((condition) => ({
+    fact: condition.fact,
+    operator: condition.operator,
+    actual: resolvePath(facts, condition.fact) ?? null,
+    passed: evaluateCondition(condition, facts),
+  }));
+  return {
+    matched: results.every((result) => result.passed),
+    results,
+  };
+};
+
+/** Interpolate `{{path}}` placeholders in a template string against a fact bag. */
+export const renderTemplate = (
+  template: string,
+  facts: Readonly<Record<string, unknown>>,
+): string =>
+  template.replaceAll(/\{\{\s*(?<path>[a-zA-Z0-9_.-]+)\s*\}\}/gu, (_, path: string) => {
+    const value = resolvePath(facts, path);
+    if (value === undefined || value === null) return "";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+    return JSON.stringify(value);
+  });
+
+/** Validate structural coherence of an `AutomationSpec`; returns violation codes (empty when valid). */
+export const validateSpec = (spec: AutomationSpec): ReadonlyArray<string> => {
+  const violations: Array<string> = [];
+  if (spec.kind === "event" && spec.trigger.type !== "event") {
+    violations.push("kind_trigger_mismatch");
+  }
+  if (spec.kind === "schedule" && spec.trigger.type !== "schedule") {
+    violations.push("kind_trigger_mismatch");
+  }
+  if (spec.trigger.type === "schedule") {
+    const windowMs = parseDurationMs(spec.trigger.subjects.publishedWithin);
+    if (windowMs === null || windowMs < 60_000 || windowMs > 90 * 86_400_000) {
+      violations.push("invalid_published_within");
+    }
+  }
+  for (const step of spec.steps) {
+    if (step.type === "webhook.call") {
+      if (!step.url.startsWith("https://")) {
+        violations.push("webhook_url_must_be_https");
+      }
+    }
+    if (step.type === "notify.send" && step.channel === "webhook") {
+      if (!step.target.startsWith("https://")) {
+        violations.push("notify_webhook_must_be_https");
+      }
+    }
+  }
+  return [...new Set(violations)];
+};
+
+/** Synthetic, PII-free sample facts for testing or previewing an event or scheduled automation. */
+export const sampleFactsForEvent = (event: EventTriggerName): Readonly<Record<string, unknown>> => {
+  switch (event) {
+    case "post.failed":
+      return {
+        post: {
+          id: "post-sample-1",
+          platform: "instagram",
+          socialAccountId: "sa-sample-1",
+          reason: "tokenExpired",
+          round: 1,
+        },
+      };
+    case "post.published":
+      return {
+        post: {
+          id: "post-sample-1",
+          platform: "linkedin",
+          socialAccountId: "sa-sample-1",
+          permalink: "https://example.invalid/posts/sample-1",
+          round: 1,
+        },
+      };
+    case "social_account.reconnect_needed":
+      return {
+        social_account: {
+          id: "sa-sample-1",
+          platform: "instagram",
+        },
+      };
+    case "comment.received":
+      return {
+        comment: {
+          id: "comment-sample-1",
+          threadId: "thread-sample-1",
+          postId: "post-sample-1",
+          socialAccountId: "sa-sample-1",
+        },
+      };
+    case "message.received":
+      return {
+        message: {
+          id: "msg-sample-1",
+          conversationId: "conv-sample-1",
+          socialAccountId: "sa-sample-1",
+        },
+      };
+    case "review.received":
+      return {
+        review: {
+          id: "review-sample-1",
+          threadId: "review-sample-1",
+          socialAccountId: "sa-sample-1",
+        },
+      };
+    case "boost.budget_reached":
+      return {
+        boost: {
+          id: "boost-sample-1",
+          postId: "post-sample-1",
+          adAccountId: "ad-sample-1",
+          committed: 5000,
+          currency: "USD",
+        },
+      };
+  }
+};
+
+/** Synthetic sample post metrics for testing or previewing a scheduled post-check automation. */
+export const sampleFactsForScheduledPost = (): Readonly<Record<string, unknown>> => ({
+  post: {
+    id: "post-sample-1",
+    platform: "instagram",
+    socialAccountId: "sa-sample-1",
+  },
+  metrics: {
+    likes: 250,
+    comments: 34,
+    shares: 19,
+    impressions: 6400,
+    reach: 5100,
+    engagementRate: 5.9,
+  },
+});
+
+/** Simulate an automation against a fact bag without executing side effects. */
+export const simulateAutomation = (
+  spec: AutomationSpec,
+  facts: Readonly<Record<string, unknown>>,
+) => {
+  const triggerConditions = spec.trigger.filter ?? [];
+  const ruleConditions = spec.conditions ?? [];
+  const allConditions = [...triggerConditions, ...ruleConditions];
+  const evaluation = evaluateConditions(allConditions, facts);
+  const plannedSteps = evaluation.matched
+    ? spec.steps.map((step, index) => {
+        switch (step.type) {
+          case "notify.send":
+            return {
+              stepIndex: index,
+              type: step.type,
+              channel: step.channel,
+              target: step.target,
+              renderedMessage: renderTemplate(step.message, facts),
+              ...(step.title === undefined
+                ? {}
+                : { renderedTitle: renderTemplate(step.title, facts) }),
+            };
+          case "webhook.call":
+            return {
+              stepIndex: index,
+              type: step.type,
+              url: step.url,
+              method: step.method ?? "POST",
+            };
+          case "ads.boost_post":
+            return {
+              stepIndex: index,
+              type: step.type,
+              adAccountId: step.adAccountId,
+              budgetAmount: step.budgetAmount,
+              budgetKind: step.budgetKind,
+              currency: step.currency,
+              durationDays: step.durationDays,
+            };
+        }
+      })
+    : [];
+  return {
+    matched: evaluation.matched,
+    conditions: evaluation.results,
+    plannedSteps,
+  };
+};
