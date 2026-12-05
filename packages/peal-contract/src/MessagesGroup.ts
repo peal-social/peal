@@ -639,6 +639,12 @@ const listConversationsQuery = {
       description: "Filter by folder: `inbox` (accepted) or `requests` (message requests).",
     }),
   ),
+  tags: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(2048)).annotate({
+      description:
+        "Comma-separated contact tags to filter conversations by (matches conversations whose linked contacts carry at least one listed tag).",
+    }),
+  ),
 };
 
 const searchConversationsQuery = {

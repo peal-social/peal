@@ -30,6 +30,7 @@ import {
 } from "peal-contract/MessagesGroup";
 import { InboxPlatformSchema } from "peal-contract/platform";
 import { PublicApi } from "peal-contract/PublicApi";
+import { ContactStore, normalizeTags } from "peal-domain-inbox/Contact/ContactStore";
 import type { ConversationState } from "peal-domain-inbox/Conversation/Conversation.aggregate";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import {
@@ -188,6 +189,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
     const inbox = yield* InboxApi.Client;
     const socialAccountsInternal = yield* SocialAccountsInternalApi.Client;
     const conversationStoreOption = yield* Effect.serviceOption(ConversationStore);
+    const contactStoreOption = yield* Effect.serviceOption(ContactStore);
     const inboxGateOption = yield* Effect.serviceOption(InboxGate);
     const settingsOption = yield* Effect.serviceOption(InboxSettings);
     const serverHumanAgent = Option.match(settingsOption, {
@@ -327,6 +329,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             { write: false },
           );
           const apiHeaders = atSurface("api", request.headers);
+          const parsedTags = query.tags === undefined ? [] : normalizeTags(query.tags.split(","));
           const page = yield* inbox
             .Conversations(
               {
@@ -340,6 +343,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 ...(query.unread === undefined ? {} : { unread: query.unread === "true" }),
                 ...(query.updatedSince === undefined ? {} : { updatedSince: query.updatedSince }),
                 ...(query.folder === undefined ? {} : { folder: query.folder }),
+                ...(parsedTags.length === 0 ? {} : { tags: parsedTags }),
               },
               {
                 headers: apiHeaders,
@@ -488,6 +492,15 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             participants: [opened.participant],
             at: now,
           });
+          if (Option.isSome(contactStoreOption)) {
+            yield* contactStoreOption.value.linkParticipants({
+              workspaceId,
+              socialAccountId,
+              platform,
+              participants: [opened.participant],
+              interactedAt: now,
+            });
+          }
           const text = payload.text ?? "";
           const attachments: ReadonlyArray<OutgoingAttachment> | undefined =
             payload.attachments === undefined
@@ -592,6 +605,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             { write: false },
           );
           const apiHeaders = atSurface("api", request.headers);
+          const parsedTags = query.tags === undefined ? [] : normalizeTags(query.tags.split(","));
           const page = yield* inbox
             .Conversations(
               {
@@ -606,6 +620,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 ...(query.unread === undefined ? {} : { unread: query.unread === "true" }),
                 ...(query.updatedSince === undefined ? {} : { updatedSince: query.updatedSince }),
                 ...(query.folder === undefined ? {} : { folder: query.folder }),
+                ...(parsedTags.length === 0 ? {} : { tags: parsedTags }),
               },
               {
                 headers: apiHeaders,

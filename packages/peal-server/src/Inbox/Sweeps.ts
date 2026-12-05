@@ -9,6 +9,7 @@ import * as Redacted from "effect/Redacted";
 import { MatchIndex } from "peal-domain-inbox/Automation/MatchIndex";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
+import { ContactStore } from "peal-domain-inbox/Contact/ContactStore";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
@@ -366,6 +367,7 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
   const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
   const gate = yield* InboxGate;
   const store = yield* ConversationStore;
+  const contactStore = yield* ContactStore;
   const matchIndex = yield* MatchIndex;
   const ledger = yield* QuotaLedger;
   const meter = yield* InboxMeter;
@@ -473,6 +475,21 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
           deleted: conversation.deleted,
         })),
       });
+      for (const conversation of read.conversations) {
+        if (conversation.participants.length === 0) continue;
+        const latestMsg = conversation.messages.reduce<DateTime.Utc>(
+          (acc, m) =>
+            DateTime.toEpochMillis(m.sentAt) > DateTime.toEpochMillis(acc) ? m.sentAt : acc,
+          now,
+        );
+        yield* contactStore.linkParticipants({
+          workspaceId: row.workspaceId,
+          socialAccountId,
+          platform: row.platform,
+          participants: conversation.participants,
+          interactedAt: latestMsg,
+        });
+      }
       const kept = yield* record({
         _tag: "Read",
         received: written.received,

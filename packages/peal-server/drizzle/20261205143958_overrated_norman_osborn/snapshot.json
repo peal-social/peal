@@ -1,0 +1,960 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "703136aa-a41f-4271-9541-793e57969b24",
+  "prevIds": [
+    "c57bd3b1-34e7-44e5-958b-95c4ce735a16"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "inbox",
+        "contact_channels"
+      ],
+      "writes": [
+        "s|tbl|inbox.contact_channels",
+        "n|tbl|inbox.contact_channels",
+        "e|tbl|inbox.contact_channels",
+        "n|rel|inbox.contact_channels",
+        "n|type|inbox.contact_channels",
+        "n|rel|inbox.contact_channels_pkey"
+      ],
+      "reads": [
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "inbox",
+        "contact_field_values"
+      ],
+      "writes": [
+        "s|tbl|inbox.contact_field_values",
+        "n|tbl|inbox.contact_field_values",
+        "e|tbl|inbox.contact_field_values",
+        "n|rel|inbox.contact_field_values",
+        "n|type|inbox.contact_field_values",
+        "n|rel|inbox.contact_field_values_pkey"
+      ],
+      "reads": [
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "inbox",
+        "contacts"
+      ],
+      "writes": [
+        "s|tbl|inbox.contacts",
+        "n|tbl|inbox.contacts",
+        "e|tbl|inbox.contacts",
+        "n|rel|inbox.contacts",
+        "n|type|inbox.contacts",
+        "n|rel|inbox.contacts_pkey"
+      ],
+      "reads": [
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "inbox",
+        "custom_field_definitions"
+      ],
+      "writes": [
+        "s|tbl|inbox.custom_field_definitions",
+        "n|tbl|inbox.custom_field_definitions",
+        "e|tbl|inbox.custom_field_definitions",
+        "n|rel|inbox.custom_field_definitions",
+        "n|type|inbox.custom_field_definitions",
+        "n|rel|inbox.custom_field_definitions_pkey"
+      ],
+      "reads": [
+        "n|sch|inbox"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "contact_channels",
+        "contact_channels_contact"
+      ],
+      "writes": [
+        "s|idx|inbox.contact_channels_contact",
+        "n|idx|inbox.contact_channels_contact",
+        "e|idx|inbox.contact_channels_contact",
+        "n|rel|inbox.contact_channels_contact"
+      ],
+      "reads": [
+        "n|tbl|inbox.contact_channels",
+        "n|sch|inbox",
+        "n|col|inbox.contact_channels.contact_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "contact_channels",
+        "contact_channels_social_account"
+      ],
+      "writes": [
+        "s|idx|inbox.contact_channels_social_account",
+        "n|idx|inbox.contact_channels_social_account",
+        "e|idx|inbox.contact_channels_social_account",
+        "n|rel|inbox.contact_channels_social_account"
+      ],
+      "reads": [
+        "n|tbl|inbox.contact_channels",
+        "n|sch|inbox",
+        "n|col|inbox.contact_channels.social_account_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "contact_field_values",
+        "contact_field_values_workspace_slug"
+      ],
+      "writes": [
+        "s|idx|inbox.contact_field_values_workspace_slug",
+        "n|idx|inbox.contact_field_values_workspace_slug",
+        "e|idx|inbox.contact_field_values_workspace_slug",
+        "n|rel|inbox.contact_field_values_workspace_slug"
+      ],
+      "reads": [
+        "n|tbl|inbox.contact_field_values",
+        "n|sch|inbox",
+        "n|col|inbox.contact_field_values.workspace_id",
+        "n|col|inbox.contact_field_values.slug"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "contacts",
+        "contacts_workspace_updated"
+      ],
+      "writes": [
+        "s|idx|inbox.contacts_workspace_updated",
+        "n|idx|inbox.contacts_workspace_updated",
+        "e|idx|inbox.contacts_workspace_updated",
+        "n|rel|inbox.contacts_workspace_updated"
+      ],
+      "reads": [
+        "n|tbl|inbox.contacts",
+        "n|sch|inbox",
+        "n|col|inbox.contacts.workspace_id",
+        "n|col|inbox.contacts.last_interaction_at",
+        "n|col|inbox.contacts.contact_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "custom_field_definitions",
+        "custom_field_definitions_workspace_slug"
+      ],
+      "writes": [
+        "s|idx|inbox.custom_field_definitions_workspace_slug",
+        "n|idx|inbox.custom_field_definitions_workspace_slug",
+        "e|idx|inbox.custom_field_definitions_workspace_slug",
+        "n|rel|inbox.custom_field_definitions_workspace_slug"
+      ],
+      "reads": [
+        "n|tbl|inbox.custom_field_definitions",
+        "n|sch|inbox",
+        "n|col|inbox.custom_field_definitions.workspace_id",
+        "n|col|inbox.custom_field_definitions.slug"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "name": "contact_channels",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "name": "contact_field_values",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "name": "contacts",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "name": "custom_field_definitions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "platform",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "platform_user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "contact_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "social_account_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "handle",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "display_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "linked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_field_values",
+        "name": "contact_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_field_values",
+        "name": "slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_field_values",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_field_values",
+        "name": "value",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_field_values",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "contact_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "display_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "phone",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "notes",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "tags",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "is_subscribed",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "last_interaction_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "field_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "options",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "contact_channels_contact",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contact_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "contact_channels_social_account",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "social_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_field_values",
+        "name": "contact_field_values_workspace_slug",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "slug",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "contacts_workspace_updated",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "last_interaction_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "contact_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "custom_field_definitions_workspace_slug",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "slug",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_channels",
+        "name": "contact_channels_pkey",
+        "columns": [
+          "workspace_id",
+          "platform",
+          "platform_user_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contact_field_values",
+        "name": "contact_field_values_pkey",
+        "columns": [
+          "contact_id",
+          "slug"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "contacts_pkey",
+        "columns": [
+          "contact_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "custom_field_definitions",
+        "name": "custom_field_definitions_pkey",
+        "columns": [
+          "field_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

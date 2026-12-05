@@ -11,6 +11,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Announcements } from "peal-domain-inbox/Announcements";
 import { MatchIndex, type MessageTriggerKind } from "peal-domain-inbox/Automation/MatchIndex";
+import { ContactStore } from "peal-domain-inbox/Contact/ContactStore";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
 import type {
@@ -291,6 +292,7 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
   const sentAt = parseEventTime(event.create_time) ?? now;
   const directory = yield* AccountDirectory;
   const conversations = yield* ConversationStore;
+  const contactsOption = yield* Effect.serviceOption(ContactStore);
   const announcementsOption = yield* Effect.serviceOption(Announcements);
   const socialAccounts = yield* SocialAccountsInternalApi.Client;
   const accountIds = yield* directory.of("tiktok", accountPlatformId);
@@ -302,6 +304,15 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
     if (access === null || access._tag !== "Connected") continue;
     const conversationId = ConversationId.make(`${socialAccountId}/${convKey}`);
     const handleRaw = content?.sender_username ?? "";
+    const tiktokParticipants = fromSelf
+      ? []
+      : [
+          {
+            platformId: senderId,
+            handle: handleRaw === "" ? "" : handleRaw.startsWith("@") ? handleRaw : `@${handleRaw}`,
+            displayName: content?.sender_display_name ?? null,
+          },
+        ];
     yield* conversations.write({
       socialAccountId,
       at: now,
@@ -315,20 +326,7 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
             socialAccountId,
             platform: "tiktok",
             platformConversationId: convKey,
-            participants: fromSelf
-              ? []
-              : [
-                  {
-                    platformId: senderId,
-                    handle:
-                      handleRaw === ""
-                        ? ""
-                        : handleRaw.startsWith("@")
-                          ? handleRaw
-                          : `@${handleRaw}`,
-                    displayName: content?.sender_display_name ?? null,
-                  },
-                ],
+            participants: tiktokParticipants,
             request: false,
             revision: messageId,
           },
@@ -348,6 +346,15 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
         },
       ],
     });
+    if (Option.isSome(contactsOption) && tiktokParticipants.length > 0) {
+      yield* contactsOption.value.linkParticipants({
+        workspaceId: access.workspaceId,
+        socialAccountId,
+        platform: "tiktok",
+        participants: tiktokParticipants,
+        interactedAt: sentAt,
+      });
+    }
     if (!fromSelf && Option.isSome(announcementsOption)) {
       yield* announcementsOption.value.announce({
         _tag: "MessageReceived",
@@ -947,6 +954,20 @@ export const receiveWhatsAppEvents = Effect.fn("Peal.Inbox.receiveWhatsAppEvents
               deleted: [],
             })),
           });
+          const waContactsOption = yield* Effect.serviceOption(ContactStore);
+          if (Option.isSome(waContactsOption)) {
+            yield* waContactsOption.value.linkParticipants({
+              workspaceId: access.workspaceId,
+              socialAccountId,
+              platform: "whatsapp",
+              participants: [...bySender.keys()].map((waId) => ({
+                platformId: waId,
+                handle: `+${waId}`,
+                displayName: contactNames.get(waId) ?? null,
+              })),
+              interactedAt: now,
+            });
+          }
 
           if (Option.isSome(announcementsOption)) {
             for (const msg of inboundMessages) {
@@ -1134,6 +1155,11 @@ export const receiveTelegramEvents = Effect.fn("Peal.Inbox.receiveTelegramEvents
     null;
   const username = msg.from?.username ?? msg.chat.username;
 
+  const tgParticipant = {
+    platformId: String(msg.from?.id ?? msg.chat.id),
+    handle: username === undefined ? "" : `@${username}`,
+    displayName,
+  };
   yield* store.write({
     socialAccountId,
     at: now,
@@ -1147,13 +1173,7 @@ export const receiveTelegramEvents = Effect.fn("Peal.Inbox.receiveTelegramEvents
           socialAccountId,
           platform: "telegram",
           platformConversationId: chatId,
-          participants: [
-            {
-              platformId: String(msg.from?.id ?? msg.chat.id),
-              handle: username === undefined ? "" : `@${username}`,
-              displayName,
-            },
-          ],
+          participants: [tgParticipant],
           request: false,
           revision: String(decoded.value.update_id),
         },
@@ -1173,6 +1193,16 @@ export const receiveTelegramEvents = Effect.fn("Peal.Inbox.receiveTelegramEvents
       },
     ],
   });
+  const tgContactsOption = yield* Effect.serviceOption(ContactStore);
+  if (Option.isSome(tgContactsOption)) {
+    yield* tgContactsOption.value.linkParticipants({
+      workspaceId: access.workspaceId,
+      socialAccountId,
+      platform: "telegram",
+      participants: [tgParticipant],
+      interactedAt: sentAt,
+    });
+  }
 
   if (Option.isSome(announcementsOption)) {
     yield* announcementsOption.value.announce({
@@ -1314,6 +1344,8 @@ export const receiveSlackEvents = Effect.fn("Peal.Inbox.receiveSlackEvents")(fun
     );
     if (access === null || access._tag !== "Connected") continue;
     const conversationId = ConversationId.make(`${socialAccountId}/${platformConversationId}`);
+    const slackParticipants =
+      ev.user === undefined ? [] : [{ platformId: ev.user, handle: "", displayName: null }];
     yield* conversations.write({
       socialAccountId,
       at: now,
@@ -1327,8 +1359,7 @@ export const receiveSlackEvents = Effect.fn("Peal.Inbox.receiveSlackEvents")(fun
             socialAccountId,
             platform: "slack",
             platformConversationId,
-            participants:
-              ev.user === undefined ? [] : [{ platformId: ev.user, handle: "", displayName: null }],
+            participants: slackParticipants,
             request: false,
             revision: ev.ts,
           },
@@ -1348,6 +1379,16 @@ export const receiveSlackEvents = Effect.fn("Peal.Inbox.receiveSlackEvents")(fun
         },
       ],
     });
+    const slackContactsOption = yield* Effect.serviceOption(ContactStore);
+    if (Option.isSome(slackContactsOption) && slackParticipants.length > 0) {
+      yield* slackContactsOption.value.linkParticipants({
+        workspaceId: access.workspaceId,
+        socialAccountId,
+        platform: "slack",
+        participants: slackParticipants,
+        interactedAt: sentAt,
+      });
+    }
     if (Option.isSome(announcementsOption)) {
       yield* announcementsOption.value.announce({
         _tag: "MessageReceived",
