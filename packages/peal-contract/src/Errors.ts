@@ -1426,3 +1426,23 @@ export class ReviewWithdrawalPending extends Schema.TaggedError<ReviewWithdrawal
       "A request to remove the reply from this review is already in flight; wait for it to settle first.",
   },
 ) {}
+
+// Mentions.
+
+export class MentionNotFound extends Schema.TaggedError<MentionNotFound>()(
+  "MentionNotFound",
+  { ...errorEnvelope, mentionId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No mention of this workspace has this id." },
+) {}
+
+export class MentionReplyUnavailable extends Schema.TaggedError<MentionReplyUnavailable>()(
+  "MentionReplyUnavailable",
+  {
+    ...errorEnvelope,
+    reason: Schema.optionalKey(Schema.String),
+  },
+  {
+    httpApiStatus: 409,
+    description: "This social account cannot reply to the mention right now.",
+  },
+) {}

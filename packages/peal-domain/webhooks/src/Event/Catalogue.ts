@@ -56,6 +56,14 @@ const review = {
   threadId: Schema.String,
 };
 
+const mention = {
+  socialAccountId: SocialAccountId,
+  platform: Schema.String,
+  mentionId: Schema.String,
+  mediaId: Schema.NullOr(Schema.String),
+  commentId: Schema.NullOr(Schema.String),
+};
+
 const conversation = {
   socialAccountId: SocialAccountId,
   conversationId: Schema.String,
@@ -162,6 +170,7 @@ export const Subscribable = [
   }),
   event("review.received", { ...review, receivedAt: instant }),
   event("review.replied", { ...review, replyId: Schema.String, repliedAt: instant }),
+  event("mention.received", { ...mention, receivedAt: instant }),
   event("message.received", { ...conversation, receivedAt: instant }),
   event("message.sent", { ...conversation, sentAt: instant }),
   event("message.delivered", { ...conversation, deliveredAt: instant }),
@@ -236,6 +245,7 @@ export const SubscribableType = Schema.Literals([
   "comment.replied",
   "review.received",
   "review.replied",
+  "mention.received",
   "message.received",
   "message.sent",
   "message.delivered",

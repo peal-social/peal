@@ -137,6 +137,40 @@ export const reviewLocations = inboxSchema.table(
   (table) => [index("review_locations_due").on(table.nextReadAt)],
 );
 
+/** Public brand mentions and tags across Instagram, Facebook Pages, and LinkedIn Organization Pages. */
+export const mentions = inboxSchema.table(
+  "mentions",
+  {
+    mentionId: text("mention_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    socialAccountId: text("social_account_id").notNull(),
+    platform: text("platform").notNull(),
+    platformMentionId: text("platform_mention_id").notNull(),
+    kind: text("kind").notNull(),
+    mediaId: text("media_id"),
+    commentId: text("comment_id"),
+    author: jsonb("author").$type<{
+      platformId: string;
+      handle: string;
+      displayName: string | null;
+    }>(),
+    text: text("text").notNull(),
+    permalink: text("permalink"),
+    mentionedAt: at("mentioned_at").notNull(),
+    receivedAt: at("received_at").notNull(),
+    repliedAt: at("replied_at"),
+    lastReplyId: text("last_reply_id"),
+  },
+  (table) => [
+    index("mentions_workspace_newest").on(
+      table.workspaceId,
+      table.mentionedAt.desc(),
+      table.mentionId.desc(),
+    ),
+    index("mentions_social_account").on(table.socialAccountId),
+  ],
+);
+
 /** Each conversation of a social account whose messages are on, and when a member last read it. */
 export const conversations = inboxSchema.table(
   "conversations",

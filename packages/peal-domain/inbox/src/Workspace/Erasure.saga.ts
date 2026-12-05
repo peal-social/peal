@@ -15,6 +15,7 @@ import { Conversation } from "../Conversation/Conversation.aggregate.ts";
 import { ConversationId } from "../Conversation/Conversation.id.ts";
 import { ConversationStore } from "../Conversation/ConversationStore.ts";
 import { DropConversation } from "../Conversation/DropConversation.rewrite.ts";
+import { MentionStore } from "../Mention/MentionStore.ts";
 import { ReviewStore } from "../Review/ReviewStore.ts";
 import { DropSocialAccount } from "../SocialAccount/DropSocialAccount.rewrite.ts";
 import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
@@ -50,6 +51,7 @@ export const ErasureLive = Erasure.toLayer(
     const comments = yield* Comment;
     const store = yield* CommentStore;
     const reviewStore = yield* ReviewStore;
+    const mentionStore = yield* MentionStore;
     const conversationStore = yield* ConversationStore;
     const conversations = yield* Conversation;
 
@@ -136,6 +138,7 @@ export const ErasureLive = Erasure.toLayer(
       }
       yield* Activity.make({ name: "store", execute: store.removeWorkspace(key) });
       yield* Activity.make({ name: "reviews", execute: reviewStore.removeWorkspace(key) });
+      yield* Activity.make({ name: "mentions", execute: mentionStore.removeWorkspace(key) });
       yield* Activity.make({
         name: "conversations",
         execute: conversationStore.removeWorkspace(key),

@@ -2,7 +2,9 @@ import {
   createCommentLikes,
   createIGCommentReplies,
   createIGMediaComments,
+  createIGUserForIGOnlyAPIMentions,
   createIGUserForIGOnlyAPISubscribedApps,
+  createIGUserMentions,
   createPostLikes,
   deleteCommentLikes,
   deleteIGComment,
@@ -11,6 +13,8 @@ import {
   getIGUser,
   listIGCommentReplies,
   listIGMediaComments,
+  listIGUserForIGOnlyAPITags,
+  listIGUserTags,
   updateIGComment,
 } from "@distilled.cloud/meta-business/meta-business";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
@@ -20,7 +24,10 @@ import * as Schema from "effect/Schema";
 import {
   type CommentsRead,
   type InboxAdapter,
+  type MentionCalls,
+  type MentionsRead,
   type ReadComment,
+  type ReadMention,
   type Sending,
   type CommentCalls,
   InboxRefused,
@@ -85,6 +92,18 @@ const Comments = Schema.Struct({
 });
 const Replies = Schema.Struct({ data: Schema.Array(Schema.Struct(CommentFields)), paging: Paging });
 const Made = Schema.Struct({ id: Schema.String });
+const TaggedMedia = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: IdText,
+      caption: Schema.optional(Schema.String),
+      timestamp: Schema.optional(Schema.String),
+      permalink: Schema.optional(Schema.String),
+      username: Schema.optional(Schema.String),
+    }),
+  ),
+  paging: Paging,
+});
 const FollowerProfile = Schema.Struct({
   is_user_follow_business: Schema.optional(Schema.Boolean),
 });
@@ -291,6 +310,114 @@ export const instagramInbox = (settings: {
         Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
       );
 
+    const readMentions: MentionCalls["read"] = ({ secret }) =>
+      Effect.gen(function* () {
+        const accountId = accountOf(secret);
+        if (accountId === "") return { _tag: "PutOff", until: null } satisfies MentionsRead;
+        const mentions: Array<ReadMention> = [];
+        const usage = inboxUsage();
+        let after: string | null = null;
+        for (let page = 0; page < 10; page += 1) {
+          if (usage.past())
+            return mentions.length === 0
+              ? yield* usage.putOff
+              : ({ _tag: "Read", complete: false, mentions } satisfies MentionsRead);
+          const listed = yield* (
+            viaLogin(secret)
+              ? on(
+                  secret,
+                  listIGUserForIGOnlyAPITags({
+                    ig_user_for_ig_only_api_id: accountId,
+                    fields: ["id", "caption", "timestamp", "permalink", "username"],
+                    limit: 25,
+                    ...(after === null ? {} : { after }),
+                  }),
+                  usage.observe,
+                )
+              : on(
+                  secret,
+                  listIGUserTags({
+                    ig_user_id: accountId,
+                    fields: ["id", "caption", "timestamp", "permalink", "username"],
+                    limit: 25,
+                    ...(after === null ? {} : { after }),
+                  }),
+                  usage.observe,
+                )
+          ).pipe(Effect.flatMap(decoded(TaggedMedia)));
+          for (const item of listed.data) {
+            const mentioned = item.timestamp === undefined ? null : instantOf(item.timestamp);
+            if (mentioned === null) continue;
+            const id = String(item.id);
+            mentions.push({
+              platformMentionId: id,
+              kind: "media",
+              mediaId: id,
+              commentId: null,
+              author:
+                item.username === undefined || item.username === ""
+                  ? null
+                  : {
+                      platformId: item.username,
+                      handle: item.username.startsWith("@") ? item.username : `@${item.username}`,
+                      displayName: null,
+                    },
+              text: item.caption ?? "",
+              permalink: item.permalink ?? null,
+              mentionedAt: DateTime.makeUnsafe(mentioned.getTime()),
+            });
+          }
+          after = nextCursor(listed.paging);
+          if (after === null)
+            return { _tag: "Read", complete: true, mentions } satisfies MentionsRead;
+        }
+        return { _tag: "Read", complete: false, mentions } satisfies MentionsRead;
+      }).pipe(
+        Effect.catch((failed) => {
+          if (failed._tag === "Answered") {
+            const refusal = refusalOf(failed);
+            if (refusal._tag === "token" && refusal.permission)
+              return Effect.succeed<MentionsRead>({ _tag: "PutOff", until: null });
+          }
+          return readFailed(failed);
+        }),
+      );
+
+    const replyToMention: MentionCalls["reply"] = ({ secret, mediaId, commentId, text }) => {
+      const accountId = accountOf(secret);
+      if (accountId === "" || mediaId === null || mediaId === "") {
+        return Effect.fail(InboxRefused.make({ reason: "refused" }));
+      }
+      return (
+        viaLogin(secret)
+          ? on(
+              secret,
+              createIGUserForIGOnlyAPIMentions({
+                ig_user_for_ig_only_api_id: accountId,
+                media_id: mediaId,
+                ...(commentId === null ? {} : { comment_id: commentId }),
+                message: text,
+              }),
+            )
+          : on(
+              secret,
+              createIGUserMentions({
+                ig_user_id: accountId,
+                media_id: mediaId,
+                ...(commentId === null ? {} : { comment_id: commentId }),
+                message: text,
+              }),
+            )
+      ).pipe(
+        Effect.flatMap(decoded(Made)),
+        Effect.matchEffect({
+          onFailure: (failed) => sendFailed(failed, replyCodes),
+          onSuccess: ({ id }) =>
+            Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: id, permalink: null }),
+        }),
+      );
+    };
+
     const messages = metaMessages(
       http,
       as,
@@ -306,6 +433,7 @@ export const instagramInbox = (settings: {
 
     const adapter = {
       comments: { read: readComments, reply, findReply, comment, findComment },
+      mentions: { read: readMentions, reply: replyToMention },
       // Hides, shows or deletes someone's comment under the account's post (`POST /{comment}` `hide`, `DELETE /{comment}`).
       moderate: ({ secret, platformCommentId, action }) =>
         action !== "hide" && action !== "unhide" && action !== "delete"

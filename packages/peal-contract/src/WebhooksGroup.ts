@@ -107,6 +107,11 @@ export const webhookEventTypes = [
   },
   { type: "review.replied", description: "A reply to a review went out from Peal." },
   {
+    type: "mention.received",
+    description:
+      "Someone mentioned or tagged a connected Instagram, Facebook Page, or LinkedIn Organization account.",
+  },
+  {
     type: "message.received",
     description: "Someone sent a direct message to a social account. Not sent yet.",
   },

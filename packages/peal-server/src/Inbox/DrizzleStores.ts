@@ -43,6 +43,7 @@ import {
   type ConversationRow,
   type MessageRow,
 } from "peal-domain-inbox/Conversation/ConversationStore";
+import { MentionStore, type MentionFact } from "peal-domain-inbox/Mention/MentionStore";
 import { cursorOf, type PageEnd } from "peal-domain-inbox/Page";
 import type { Platform } from "peal-domain-inbox/Platform";
 import { reviewsKeptFor, ReviewStore, type ReviewFact } from "peal-domain-inbox/Review/ReviewStore";
@@ -59,6 +60,7 @@ import {
   conversations,
   mailboxes,
   matches,
+  mentions,
   messages,
   reviewDoubts,
   reviewLocations,
@@ -1602,12 +1604,145 @@ export const DrizzleReviewLocations = <E, R>(url: Effect.Effect<Redacted.Redacte
     }),
   );
 
+const mentionOf = (row: typeof mentions.$inferSelect) =>
+  ({
+    mentionId: row.mentionId,
+    workspaceId: row.workspaceId,
+    socialAccountId: row.socialAccountId,
+    platform: row.platform,
+    platformMentionId: row.platformMentionId,
+    kind: row.kind,
+    mediaId: row.mediaId,
+    commentId: row.commentId,
+    author: row.author ?? null,
+    text: row.text,
+    permalink: row.permalink,
+    mentionedAt: utcOf(row.mentionedAt),
+    receivedAt: utcOf(row.receivedAt),
+    repliedAt: row.repliedAt === null ? null : utcOf(row.repliedAt),
+    lastReplyId: row.lastReplyId,
+  }) as MentionFact;
+
+/** The `MentionStore` on `inbox.mentions`. */
+export const DrizzleMentionStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    MentionStore,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      return {
+        upsert: (items) =>
+          Effect.gen(function* () {
+            if (items.length === 0) return { received: [] };
+            const ids = items.map((item) => item.mentionId as string);
+            const existingRows = yield* run(
+              db
+                .select({
+                  mentionId: mentions.mentionId,
+                  receivedAt: mentions.receivedAt,
+                  repliedAt: mentions.repliedAt,
+                  lastReplyId: mentions.lastReplyId,
+                })
+                .from(mentions)
+                .where(inArray(mentions.mentionId, ids)),
+            );
+            const existingById = new Map(existingRows.map((row) => [row.mentionId, row]));
+            const received: Array<MentionFact> = [];
+            for (const item of items) {
+              const existing = existingById.get(item.mentionId);
+              if (existing === undefined) {
+                received.push(item);
+              }
+              const values = {
+                mentionId: item.mentionId,
+                workspaceId: item.workspaceId,
+                socialAccountId: item.socialAccountId,
+                platform: item.platform,
+                platformMentionId: item.platformMentionId,
+                kind: item.kind,
+                mediaId: item.mediaId,
+                commentId: item.commentId,
+                author: item.author,
+                text: item.text,
+                permalink: item.permalink,
+                mentionedAt: dateOf(item.mentionedAt),
+                receivedAt: existing?.receivedAt ?? dateOf(item.receivedAt),
+                repliedAt:
+                  existing?.repliedAt ?? (item.repliedAt === null ? null : dateOf(item.repliedAt)),
+                lastReplyId: existing?.lastReplyId ?? item.lastReplyId,
+              };
+              yield* run(
+                db
+                  .insert(mentions)
+                  .values(values)
+                  .onConflictDoUpdate({ target: mentions.mentionId, set: values }),
+              );
+            }
+            return { received };
+          }),
+        get: (mentionId) =>
+          run(db.select().from(mentions).where(eq(mentions.mentionId, mentionId))).pipe(
+            Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), mentionOf)),
+          ),
+        markReplied: (mentionId, replyId, at) =>
+          run(
+            db
+              .update(mentions)
+              .set({ repliedAt: dateOf(at), lastReplyId: replyId })
+              .where(eq(mentions.mentionId, mentionId)),
+          ).pipe(Effect.asVoid),
+        page: (workspaceId, filter, page) =>
+          run(
+            db
+              .select()
+              .from(mentions)
+              .where(
+                and(
+                  eq(mentions.workspaceId, workspaceId),
+                  ...(filter.socialAccountId === undefined
+                    ? []
+                    : [eq(mentions.socialAccountId, filter.socialAccountId)]),
+                  ...(filter.mentionId === undefined
+                    ? []
+                    : [eq(mentions.mentionId, filter.mentionId)]),
+                  ...(filter.platform === undefined
+                    ? []
+                    : [eq(mentions.platform, filter.platform)]),
+                  ...(filter.kind === undefined ? [] : [eq(mentions.kind, filter.kind)]),
+                  ...(filter.replied === undefined
+                    ? []
+                    : [
+                        filter.replied ? isNotNull(mentions.repliedAt) : isNull(mentions.repliedAt),
+                      ]),
+                  ...afterPage(mentions.mentionedAt, mentions.mentionId, page.after),
+                ),
+              )
+              .orderBy(desc(mentions.mentionedAt), desc(mentions.mentionId))
+              .limit(page.take + 1),
+          ).pipe(
+            Effect.map((rows) =>
+              pageOf(rows.map(mentionOf), page.take, (row) => ({
+                at: row.mentionedAt,
+                id: row.mentionId,
+              })),
+            ),
+          ),
+        forgetSocialAccount: (socialAccountId) =>
+          run(db.delete(mentions).where(eq(mentions.socialAccountId, socialAccountId))).pipe(
+            Effect.asVoid,
+          ),
+        removeWorkspace: (workspaceId) =>
+          run(db.delete(mentions).where(eq(mentions.workspaceId, workspaceId))).pipe(Effect.asVoid),
+      };
+    }),
+  );
+
 /** Every store of the inbox on Postgres, once the migrations ran (the caller provides `migrate`, as `DrizzleStores` does). */
 export const DrizzleInboxStores = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.mergeAll(
     DrizzleThreadIndex(url),
     DrizzleCommentStore(url),
     DrizzleReviewStore(url),
+    DrizzleMentionStore(url),
     DrizzleConversationStore(url),
     DrizzleMailboxIndex(url),
     DrizzleMatchIndex(url),
