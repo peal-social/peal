@@ -1370,25 +1370,6 @@ export const ConnectLinkPage = Html.component({
   },
 });
 
-export const renderConnectCallbackPage = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly error: string | null;
-    readonly locale: "en" | "fr";
-    readonly platform: string;
-  },
-) => {
-  const tr = createTranslator(options.locale);
-
-  return plainFrame(
-    h,
-    { locale: options.locale, title: tr.t("ConnectCallbackPage.title") },
-    options.error === null
-      ? h.p.class("text-sm text-muted-foreground").children(tr.t("ConnectCallbackPage.connecting"))
-      : uiAlert(h, { description: options.error, variant: "destructive" }),
-  );
-};
-
 const ReviewActionError = Schema.Union([
   ReviewVisitorUI.AddVisitorComment.error,
   ReviewVisitorUI.DecideThroughLink.error,

@@ -33,6 +33,7 @@ import {
 } from "#pages/billing-notifications-studio.ts";
 import { ArticleEditorPage, BlogChannelPage, BlogsPage } from "#pages/blogs.ts";
 import { ChannelsPage, NewChannelPage } from "#pages/channels.ts";
+import { AdsConnectCallbackPage, PlatformConnectCallbackPage } from "#pages/connect-callback.ts";
 import { PlatformsPage, WorkspaceHomePage } from "#pages/home.ts";
 import { InboxPage } from "#pages/inbox.ts";
 import { MediaPage } from "#pages/media.ts";
@@ -43,7 +44,6 @@ import {
   DevicePage,
   OAuthConsentPage,
   OAuthWorkspacePage,
-  renderConnectCallbackPage,
   renderContractPage,
   renderDataDeletionPage,
   renderSetupChannelsPage,
@@ -261,7 +261,7 @@ const WorkspaceArea = Html.component({
         return wrap(
           NewChannelPage(h, {
             key: `channels-new-${wsId}`,
-            props: { locale, platform: null, workspaceId: wsId },
+            props: { locale, platform: null, reconnectAccountId: null, workspaceId: wsId },
           }),
         );
       }
@@ -273,6 +273,7 @@ const WorkspaceArea = Html.component({
             props: {
               locale,
               platform: route.params.platform,
+              reconnectAccountId: route.search.reconnect ?? null,
               workspaceId: wsId,
             },
           }),
@@ -426,12 +427,15 @@ const WorkspaceArea = Html.component({
               ? route.params.conversationId
               : null;
 
+        const initialView = route._tag === "WorkspaceInbox" ? (route.search.view ?? null) : null;
+
         return wrap(
           InboxPage(h, {
             key: `inbox-${wsId}`,
             props: {
               activeId,
               activeKind,
+              initialView,
               locale,
               workspaceId: wsId,
             },
@@ -979,26 +983,43 @@ export const App = Html.component({
         }
 
         case "ConnectWordpressCallback": {
-          return renderConnectCallbackPage(h, {
-            error: route.search.error ?? null,
-            locale,
-            platform: "wordpress-com",
+          return PlatformConnectCallbackPage(h, {
+            key: `connect-callback-wordpress-${route.search.state ?? "none"}`,
+            props: {
+              code: route.search.code ?? null,
+              error: route.search.error ?? null,
+              iss: null,
+              locale,
+              platform: "wordpressCom",
+              state: route.search.state ?? null,
+            },
           });
         }
 
         case "ConnectAdsCallback": {
-          return renderConnectCallbackPage(h, {
-            error: route.search.error ?? null,
-            locale,
-            platform: route.params.network,
+          return AdsConnectCallbackPage(h, {
+            key: `connect-ads-callback-${route.params.network}-${route.search.state ?? "none"}`,
+            props: {
+              code: route.search.code ?? null,
+              error: route.search.error ?? null,
+              locale,
+              network: route.params.network,
+              state: route.search.state ?? null,
+            },
           });
         }
 
         case "ConnectPlatformCallback": {
-          return renderConnectCallbackPage(h, {
-            error: route.search.error ?? null,
-            locale,
-            platform: route.params.platform,
+          return PlatformConnectCallbackPage(h, {
+            key: `connect-callback-${route.params.platform}-${route.search.state ?? "none"}`,
+            props: {
+              code: route.search.code ?? null,
+              error: route.search.error ?? null,
+              iss: route.search.iss ?? null,
+              locale,
+              platform: route.params.platform,
+              state: route.search.state ?? null,
+            },
           });
         }
 

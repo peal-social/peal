@@ -10,6 +10,7 @@ import { DeskId } from "peal-domain-agent/Desk.id";
 import { Instructions, SkillId, SkillName } from "peal-domain-agent/Skill/Skill";
 import { ProviderId } from "peal-domain-assistant/Provider/Catalogue";
 import { AutomationId } from "peal-domain-inbox/Automation/Automation.id";
+import { messagesAllowed, Platform as InboxPlatform } from "peal-domain-inbox/Platform";
 import { FeedId } from "peal-domain-publishing/Feeds/Feed.id";
 import { FollowUpRuleId } from "peal-domain-publishing/FollowUps/FollowUpRule.id";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
@@ -19,6 +20,7 @@ import { SignatureId } from "peal-domain-publishing/Signature/Signature.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import {
   inputClasses,
@@ -29,6 +31,7 @@ import {
   uiBadge,
   uiButton,
   uiEmptyState,
+  uiLinkButton,
   uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
@@ -36,6 +39,7 @@ import {
   uiSettingsPage,
   uiSettingsRow,
   uiSkeleton,
+  uiSwitch,
 } from "peal-ui/effect/primitives";
 import { deskOf } from "#agent/ids.ts";
 import { usableSkillsOf } from "#agent/skills.ts";
@@ -51,13 +55,16 @@ import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { channelsOf } from "#channels/accounts.ts";
+import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { localizePath } from "#routes.ts";
 
 const LocaleSchema = Schema.Literals(["en", "fr"]);
 const decodePartnerName = Schema.decodeUnknownOption(PartnerName);
 const decodeProviderId = Schema.decodeUnknownOption(ProviderId);
 const decodeSkillName = Schema.decodeUnknownOption(SkillName);
 const decodeInstructions = Schema.decodeUnknownOption(Instructions);
+const isInboxPlatform = Schema.is(InboxPlatform);
 
 // ---------------------------------------------------------------------------
 // 1. Workspace Security (/settings/security) — AccessUI.Members + RequireTwoStep
@@ -672,11 +679,19 @@ const MessagingChannelRow = Html.component({
   name: "MessagingChannelRow",
   props: Schema.Struct({
     accountId: Schema.String,
-    label: Schema.String,
+    handle: Schema.NullOr(Schema.String),
     locale: LocaleSchema,
+    platform: Schema.String,
+    title: Schema.String,
     workspaceId: Schema.String,
   }),
   queries: {
+    abilities: {
+      args: ({ props }) => ({
+        input: { socialAccountId: SocialAccountId.make(props.accountId) },
+      }),
+      query: InboxUI.Abilities,
+    },
     messaging: {
       args: ({ props }) => ({ key: SocialAccountId.make(props.accountId) }),
       query: InboxUI.Messaging,
@@ -748,6 +763,13 @@ const MessagingChannelRow = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const platformLabel = tr.t("ChannelsPage.platform", { platform: h.props.platform });
+    const switchLabel = `${h.props.title} on ${platformLabel}`;
+    const reconnectHref = localizePath(
+      `/${h.props.workspaceId}/channels/new/${encodeURIComponent(h.props.platform)}?reconnect=${encodeURIComponent(h.props.accountId)}`,
+      h.props.locale,
+    );
+
     const isOn = Option.match(AsyncResult.value(h.queries.messaging), {
       onNone: () => false,
       onSome: (snap) =>
@@ -757,6 +779,22 @@ const MessagingChannelRow = Html.component({
         }),
     });
 
+    const standing = Option.match(AsyncResult.value(h.queries.abilities), {
+      onNone: () => null,
+      onSome: (ab) => ab.messages,
+    });
+
+    const isMeta = h.props.platform === "facebook" || h.props.platform === "instagram";
+    const needsReconnect = standing === "reconnect";
+    const unsupported = standing === "unsupported";
+    const description = needsReconnect
+      ? isMeta
+        ? tr.t("InboxMessages.settings.metaGrantNeeded")
+        : tr.t("InboxMessages.settings.grantNeeded")
+      : isOn
+        ? tr.t("InboxMessages.title")
+        : tr.t("InboxMessages.settings.off");
+
     return h.div.class("flex flex-col gap-2 px-4 py-3 text-sm").children(
       model.failure !== null &&
         commandFailureAlert(h, model.failure, {
@@ -765,21 +803,53 @@ const MessagingChannelRow = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
-      h.div.class("flex items-center justify-between gap-2").children(
-        h.span.class("font-medium text-foreground").children(h.props.label),
-        uiButton(h, {
-          disabled: model.submitting,
-          onPress: MessagingRowMsg.ClickedToggle({ turnOn: !isOn }),
-          size: "xs",
-          variant: isOn ? "secondary" : "outline",
-        }).children(isOn ? "Direct messages: ON" : "Direct messages: OFF"),
+      h.div.class("flex items-center justify-between gap-3").children(
+        h.div
+          .class("flex min-w-0 items-center gap-2.5")
+          .children(
+            platformMark(h, h.props.platform, "size-4 shrink-0"),
+            h.div
+              .class("min-w-0")
+              .children(
+                h.div
+                  .class("flex flex-wrap items-center gap-2")
+                  .children(
+                    h.span.class("truncate font-medium text-foreground").children(h.props.title),
+                    uiBadge(h, platformLabel, "secondary"),
+                  ),
+                h.p.class("mt-0.5 text-xs text-muted-foreground").children(description),
+              ),
+          ),
+        needsReconnect
+          ? uiLinkButton(h, { href: reconnectHref, size: "xs", variant: "outline" }).children(
+              isMeta
+                ? tr.t("InboxMessages.settings.metaGrant", { app: h.props.platform })
+                : tr.t("InboxMessages.settings.grant"),
+            )
+          : uiSwitch(h, {
+              ariaLabel: switchLabel,
+              checked: isOn,
+              disabled: model.submitting || unsupported,
+              id: `messages-switch-${h.props.accountId}`,
+              onToggle: (turnOn) => MessagingRowMsg.ClickedToggle({ turnOn }),
+            }),
       ),
     );
   },
 });
 
+const ApplicationsError = Schema.Union([
+  InboxUI.AllowApplication.error,
+  InboxUI.DisallowApplication.error,
+]);
+
 const MessagesSettingsMsg = UiSchema.TaggedEnum({
+  AppCommandDone: {},
+  AppCommandFailed: { error: ApplicationsError },
+  ChangedClientId: { value: Schema.String },
+  ClickedDisallowApp: { clientId: Schema.String },
   ClickedRetryRead: {},
+  SubmittedAllowApp: {},
 });
 
 const retryRosterCmd = Command.make(
@@ -790,34 +860,94 @@ const retryRosterCmd = Command.make(
 
 export const MessagesSettingsPage = Html.component({
   message: MessagesSettingsMsg,
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    appError: Schema.NullOr(ApplicationsError),
+    appPending: Schema.Boolean,
+    clientId: Schema.String,
+  }),
   name: "MessagesSettingsPage",
   props: Schema.Struct({ locale: LocaleSchema, workspaceId: Schema.String }),
   queries: {
+    applications: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: InboxUI.Applications,
+    },
     roster: {
       args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
       query: SocialAccountsUI.Roster,
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => ({ appError: null, appPending: false, clientId: "" }),
   update: {
+    AppCommandDone: ($) => $.evolve({ appError: null, appPending: false, clientId: "" }),
+    AppCommandFailed: ($, { error }) => $.evolve({ appError: error, appPending: false }),
+    ChangedClientId: ($, { value }) => $.evolve({ appError: null, clientId: value }),
+    ClickedDisallowApp: ($, { clientId }) =>
+      $.model.appPending
+        ? $.model
+        : $.evolve({ appError: null, appPending: true }).run(
+            InboxUI.DisallowApplication.make({
+              input: {
+                clientId,
+                workspaceId: WorkspaceId.make($.props.workspaceId),
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (error) => MessagesSettingsMsg.AppCommandFailed({ error }),
+                onSuccess: () => MessagesSettingsMsg.AppCommandDone(),
+              }),
+            ),
+          ),
     ClickedRetryRead: ($) =>
       $.run(retryRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+    SubmittedAllowApp: ($) => {
+      const trimmed = $.model.clientId.trim();
+
+      if ($.model.appPending || trimmed === "") {
+        return $.model;
+      }
+
+      return $.evolve({ appError: null, appPending: true }).run(
+        InboxUI.AllowApplication.make({
+          input: {
+            clientId: trimmed,
+            workspaceId: WorkspaceId.make($.props.workspaceId),
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (error) => MessagesSettingsMsg.AppCommandFailed({ error }),
+            onSuccess: () => MessagesSettingsMsg.AppCommandDone(),
+          }),
+        ),
+      );
+    },
   },
-  view: (h) => {
+  view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+
+    const apps = Option.match(AsyncResult.value(h.queries.applications), {
+      onNone: () => [],
+      onSome: (snap) =>
+        Option.match(snap.state, {
+          onNone: () => [],
+          onSome: (s) => s.applications,
+        }),
+    });
 
     return uiSettingsPage(
       h,
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.messages") },
+        {
+          description: tr.t("InboxMessages.settings.description"),
+          title: tr.t("InboxMessages.settings.title"),
+        },
         Option.match(AsyncResult.value(h.queries.roster), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.roster)
               ? readFailureAlert(h, readFailureOf(h.queries.roster), {
-                  fallbackKey: "Refusals.unknown",
+                  fallbackKey: "ChannelsPage.loadFailed",
                   locale: h.props.locale,
                   onRetry: MessagesSettingsMsg.ClickedRetryRead(),
                   tr,
@@ -827,11 +957,17 @@ export const MessagesSettingsPage = Html.component({
           onSome: (snap) => {
             const list = Option.match(snap.state, {
               onNone: () => [],
-              onSome: (r) => channelsOf(r),
+              onSome: (r) =>
+                channelsOf(r).filter(
+                  (ch) => isInboxPlatform(ch.platform) && messagesAllowed(ch.platform),
+                ),
             });
 
             return list.length === 0
-              ? uiEmptyState(h, { title: "No connected channels" })
+              ? uiEmptyState(h, {
+                  description: tr.t("InboxMessages.settings.none"),
+                  title: tr.t("InboxMessages.settings.title"),
+                })
               : uiListFrame(
                   h,
                   ...list.map((ch) =>
@@ -839,8 +975,10 @@ export const MessagesSettingsPage = Html.component({
                       key: `msg-ch-${ch.id}`,
                       props: {
                         accountId: ch.id,
-                        label: `${ch.displayName ?? ch.handle} (${ch.platform})`,
+                        handle: ch.handle,
                         locale: h.props.locale,
+                        platform: ch.platform,
+                        title: channelTitle(ch),
                         workspaceId: h.props.workspaceId,
                       },
                     }),
@@ -848,6 +986,64 @@ export const MessagesSettingsPage = Html.component({
                 );
           },
         }),
+      ),
+      uiSettingsGroup(
+        h,
+        {
+          description: tr.t("InboxMessages.settings.applicationsDescription"),
+          title: tr.t("InboxMessages.settings.applications"),
+        },
+        model.appError !== null &&
+          commandFailureAlert(h, model.appError, {
+            locale: h.props.locale,
+            tr,
+            workspaceId: h.props.workspaceId,
+          }),
+        apps.length === 0
+          ? h.p
+              .class("text-xs text-muted-foreground")
+              .children(tr.t("InboxMessages.settings.noApplications"))
+          : uiListFrame(
+              h,
+              ...apps.map((clientId) =>
+                h.div
+                  .key(clientId)
+                  .class("flex items-center justify-between gap-2 px-4 py-2.5 text-sm")
+                  .children(
+                    h.span.class("font-mono text-xs text-foreground").children(clientId),
+                    uiButton(h, {
+                      disabled: model.appPending,
+                      onPress: MessagesSettingsMsg.ClickedDisallowApp({ clientId }),
+                      size: "xs",
+                      variant: "ghost",
+                    }).children(tr.t("InboxMessages.settings.revoke")),
+                  ),
+              ),
+            ),
+        h.form
+          .on("submit", () => MessagesSettingsMsg.SubmittedAllowApp(), { preventDefault: true })
+          .class("mt-3 flex flex-wrap items-end gap-2")
+          .children(
+            h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
+              h.label
+                .attr("for", "messages-app-client-id")
+                .class(labelClasses)
+                .children(tr.t("InboxMessages.settings.clientId")),
+              h.input
+                .attrs({
+                  id: "messages-app-client-id",
+                  type: "text",
+                })
+                .class(inputClasses)
+                .value(model.clientId)
+                .on("input", ({ value }) => MessagesSettingsMsg.ChangedClientId({ value })),
+            ),
+            uiButton(h, {
+              disabled: model.appPending || model.clientId.trim() === "",
+              size: "sm",
+              type: "submit",
+            }).children(tr.t("InboxMessages.settings.allow")),
+          ),
       ),
     );
   },

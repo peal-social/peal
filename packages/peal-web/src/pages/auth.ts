@@ -3,7 +3,13 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
-import { inputClasses, labelClasses, uiAlert, uiButton } from "peal-ui/effect/primitives";
+import {
+  inputClasses,
+  labelClasses,
+  uiAlert,
+  uiButton,
+  uiCheckbox,
+} from "peal-ui/effect/primitives";
 import { loadAnew } from "#app-context.ts";
 import { authClient } from "#auth/client.ts";
 import { confirmationResultOf } from "#auth/email-confirmation.ts";
@@ -43,6 +49,7 @@ const LoginMsg = UiSchema.TaggedEnum({
   NeedsTwoFactor: {},
   Submitted: {},
   SubmittedTwoFactor: {},
+  ToggledTrustDevice: { checked: Schema.Boolean },
 });
 
 const signInPasswordCmd = Command.make(
@@ -115,13 +122,17 @@ const verifyTwoFactorCmd = Command.make(
       code: Schema.Redacted(Schema.String),
       locale: Schema.Literals(["en", "fr"]),
       next: Schema.NullOr(Schema.String),
+      trustDevice: Schema.Boolean,
     }),
   },
-  ({ code, locale, next }) =>
+  ({ code, locale, next, trustDevice }) =>
     Effect.tryPromise({
       catch: () => "INVALID_TWO_FACTOR_CODE",
       try: async () => {
-        const res = await authClient.twoFactor.verifyTotp({ code: Redacted.value(code).trim() });
+        const res = await authClient.twoFactor.verifyTotp({
+          code: Redacted.value(code).trim(),
+          trustDevice,
+        });
 
         if (res.error) {
           return {
@@ -156,6 +167,7 @@ export const LoginPage = Html.component({
     password: Schema.Redacted(Schema.String),
     step: Schema.Literals(["credentials", "twoFactor"]),
     submitting: Schema.Boolean,
+    trustDevice: Schema.Boolean,
   }),
   name: "LoginPage",
   props: Schema.Struct({
@@ -171,6 +183,7 @@ export const LoginPage = Html.component({
     password: Redacted.make(""),
     step: "credentials" as const,
     submitting: false,
+    trustDevice: false,
   }),
   update: {
     ChangedCode: ($, { value }) => $.evolve({ code: value, error: null }),
@@ -201,8 +214,10 @@ export const LoginPage = Html.component({
               code: $.model.code,
               locale: $.props.locale,
               next: $.props.next,
+              trustDevice: $.model.trustDevice,
             }),
           ),
+    ToggledTrustDevice: ($, { checked }) => $.evolve({ trustDevice: checked }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -217,7 +232,9 @@ export const LoginPage = Html.component({
       h,
       {
         locale: h.props.locale,
-        title: tr.t("SignInPage.title"),
+        ...(model.step === "twoFactor" ? { subtitle: tr.t("TwoStep.challengeAbout") } : {}),
+        title:
+          model.step === "twoFactor" ? tr.t("TwoStep.challengeTitle") : tr.t("SignInPage.title"),
       },
       model.step === "twoFactor"
         ? h.form
@@ -237,6 +254,7 @@ export const LoginPage = Html.component({
                     id: "totp-code",
                     inputmode: "numeric",
                     name: "code",
+                    placeholder: tr.t("TwoStep.enterCode"),
                     required: "",
                     type: "text",
                   })
@@ -246,6 +264,17 @@ export const LoginPage = Html.component({
                     LoginMsg.ChangedCode({ value: Redacted.make(value) }),
                   ),
               ),
+              h.label
+                .attr("for", "trust-device")
+                .class("flex cursor-pointer items-center gap-2 text-xs text-muted-foreground")
+                .children(
+                  uiCheckbox(h, {
+                    checked: model.trustDevice,
+                    id: "trust-device",
+                    onToggle: (checked) => LoginMsg.ToggledTrustDevice({ checked }),
+                  }),
+                  h.span(tr.t("TwoStep.trust")),
+                ),
               uiButton(h, {
                 className: "w-full",
                 disabled: model.submitting,

@@ -128,6 +128,7 @@ export const AppRoute = Route.union({
     search: {
       code: optionalString,
       error: optionalString,
+      iss: optionalString,
       oauth_token: optionalString,
       oauth_verifier: optionalString,
       state: optionalString,
@@ -180,6 +181,9 @@ export const AppRoute = Route.union({
   }),
   WorkspaceChannelsNewPlatform: Route.make("/:workspaceId/channels/new/:platform", {
     params: { platform: Schema.String, workspaceId: Schema.String },
+    search: {
+      reconnect: optionalString,
+    },
   }),
   WorkspacePosts: Route.make("/:workspaceId/posts", {
     params: { workspaceId: Schema.String },
@@ -220,6 +224,9 @@ export const AppRoute = Route.union({
   }),
   WorkspaceInbox: Route.make("/:workspaceId/inbox", {
     params: { workspaceId: Schema.String },
+    search: {
+      view: optionalString,
+    },
   }),
   WorkspaceInboxThread: Route.make("/:workspaceId/inbox/:threadId", {
     params: { threadId: Schema.String, workspaceId: Schema.String },

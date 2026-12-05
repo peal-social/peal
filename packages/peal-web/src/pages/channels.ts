@@ -1,14 +1,18 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Redacted, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, UiSchema } from "effect/ui";
+import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Plus, Power, Trash2 } from "lucide";
+import { Plus, Power, RefreshCw, Trash2 } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Login, Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
+import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import {
   inputClasses,
+  labelClasses,
+  uiAlert,
   uiBadge,
   uiButton,
   uiEmptyState,
@@ -18,8 +22,17 @@ import {
 } from "peal-ui/effect/primitives";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
+import { channelTitle } from "#channels/channel-name.ts";
+import { channelErrorOf } from "#channels/channel-refusal.ts";
+import {
+  ConnectableSchema,
+  connectWithSecret,
+  fetchConnectables,
+  startConnect,
+} from "#channels/connect-api.ts";
+import { rememberConnection } from "#channels/pending-connection.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { localizePath } from "#routes.ts";
+import { AppRoute, localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
 // Channels List Page (live SocialAccountsUI.Roster stream query)
@@ -198,6 +211,14 @@ export const ChannelsPage = Html.component({
                   h,
                   ...accounts.map((acc) => {
                     const isEnabled = acc.status === "active";
+                    const title = channelTitle(acc);
+                    const platformLabel = tr.t("ChannelsPage.platform", {
+                      platform: acc.platform,
+                    });
+                    const reconnectHref = localizePath(
+                      `/${h.props.workspaceId}/channels/new/${encodeURIComponent(acc.platform)}?reconnect=${encodeURIComponent(acc.socialAccountId)}`,
+                      h.props.locale,
+                    );
 
                     return h.div
                       .key(acc.socialAccountId)
@@ -207,21 +228,44 @@ export const ChannelsPage = Html.component({
                           .class("min-w-0 flex-1")
                           .children(
                             h.div
-                              .class("flex items-center gap-2")
+                              .class("flex flex-wrap items-center gap-2")
                               .children(
                                 platformMark(h, acc.platform, "size-4 shrink-0"),
                                 h.span
                                   .class("truncate font-medium text-foreground")
-                                  .children(acc.handle ?? acc.platform),
-                                uiBadge(h, acc.platform, "secondary"),
-                                uiBadge(h, acc.status, isEnabled ? "outline" : "destructive"),
+                                  .children(title),
+                                uiBadge(h, platformLabel, "secondary"),
+                                acc.reconnectNeeded &&
+                                  uiBadge(
+                                    h,
+                                    tr.t("ChannelsPage.status.refreshNeeded"),
+                                    "destructive",
+                                  ),
+                                uiBadge(
+                                  h,
+                                  isEnabled
+                                    ? tr.t("ChannelsPage.status.active")
+                                    : tr.t("ChannelsPage.status.disabled"),
+                                  isEnabled ? "outline" : "destructive",
+                                ),
                               ),
                             acc.handle !== null &&
+                              acc.handle !== title &&
                               h.p
                                 .class("truncate text-xs text-muted-foreground")
-                                .children(`@${acc.handle}`),
+                                .children(acc.handle),
                           ),
                         h.div.class("flex shrink-0 items-center gap-1.5").children(
+                          h.a
+                            .attr("href", reconnectHref)
+                            .attr(
+                              "aria-label",
+                              `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
+                            )
+                            .class(
+                              "inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/50",
+                            )
+                            .children(icon(h, RefreshCw, "size-3"), tr.t("ChannelsPage.reconnect")),
                           uiButton(h, {
                             ariaLabel: isEnabled
                               ? tr.t("ChannelsPage.power.off")
@@ -262,60 +306,455 @@ const knownPlatforms: readonly {
 }[] = [
   { id: "bluesky", name: "Bluesky" },
   { id: "facebook", name: "Facebook" },
+  { id: "googleBusinessProfile", name: "Google Business Profile" },
   { id: "instagram", name: "Instagram" },
   { id: "linkedin", name: "LinkedIn" },
   { id: "mastodon", name: "Mastodon" },
   { id: "pinterest", name: "Pinterest" },
   { id: "reddit", name: "Reddit" },
+  { id: "snapchat", name: "Snapchat" },
   { id: "threads", name: "Threads" },
   { id: "tiktok", name: "TikTok" },
   { id: "x", name: "X" },
   { id: "youtube", name: "YouTube" },
-  { id: "wordpress", name: "WordPress" },
   { id: "ghost", name: "Ghost" },
   { id: "shopify", name: "Shopify" },
+  { id: "wordpress", name: "WordPress" },
+  { id: "wordpressCom", name: "WordPress.com" },
+  { id: "devto", name: "DEV" },
+  { id: "hashnode", name: "Hashnode" },
   { id: "slack", name: "Slack" },
   { id: "discord", name: "Discord" },
   { id: "telegram", name: "Telegram" },
 ];
 
+const decodePlatform = Schema.decodeUnknownOption(ChannelPlatformSchema);
+const decodeLogin = Schema.decodeUnknownOption(Login);
+
 const NewChannelMsg = UiSchema.TaggedEnum({
+  ChangedIdentifier: { value: Schema.String },
   ChangedQuery: { value: Schema.String },
+  ChangedSecret: { value: Schema.Redacted(Schema.String) },
+  ChangedServer: { value: Schema.String },
+  ClickedOAuthConnect: { login: Schema.NullOr(Schema.String) },
+  ConnectablesFailed: { message: Schema.String },
+  ConnectablesLoaded: { connectables: Schema.Array(ConnectableSchema) },
+  ConnectFailed: { message: Schema.String },
+  SecretConnected: {},
+  SubmittedSecret: {},
 });
+
+const loadConnectablesCmd = Command.make(
+  "NewChannel/LoadConnectables",
+  { args: Schema.Struct({ locale: Schema.Literals(["en", "fr"]) }) },
+  ({ locale }) => {
+    const tr = createTranslator(locale);
+
+    return fetchConnectables().pipe(
+      Effect.match({
+        onFailure: () =>
+          NewChannelMsg.ConnectablesFailed({
+            message: tr.t("PlatformConnect.loadFailed"),
+          }),
+        onSuccess: (connectables) => NewChannelMsg.ConnectablesLoaded({ connectables }),
+      }),
+    );
+  },
+);
+
+const startOAuthConnectCmd = Command.make(
+  "NewChannel/StartOAuthConnect",
+  {
+    args: Schema.Struct({
+      locale: Schema.Literals(["en", "fr"]),
+      login: Schema.NullOr(Schema.String),
+      platform: Schema.String,
+      reconnectAccountId: Schema.NullOr(Schema.String),
+      server: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ locale, login, platform, reconnectAccountId, server, workspaceId }) => {
+    const tr = createTranslator(locale);
+    const parsedPlatform = decodePlatform(platform === "wordpress-com" ? "wordpressCom" : platform);
+
+    if (Option.isNone(parsedPlatform)) {
+      return Effect.succeed(
+        NewChannelMsg.ConnectFailed({
+          message: tr.t("ChannelsPage.errors.platformNotSupported"),
+        }),
+      );
+    }
+
+    const parsedLogin = login === null ? Option.none() : decodeLogin(login);
+    const trimmedServer = server.trim();
+
+    rememberConnection({ platform: parsedPlatform.value, workspaceId });
+
+    return startConnect({
+      ...(Option.isSome(parsedLogin) ? { login: parsedLogin.value } : {}),
+      platform: parsedPlatform.value,
+      ...(trimmedServer === "" ? {} : { server: trimmedServer }),
+      ...(reconnectAccountId === null || reconnectAccountId === ""
+        ? {}
+        : { socialAccountId: reconnectAccountId }),
+      workspaceId,
+    }).pipe(
+      Effect.match({
+        onFailure: (refused) => {
+          const key = channelErrorOf(refused.kind, refused.reason);
+
+          return NewChannelMsg.ConnectFailed({
+            message: tr.has(`ChannelsPage.errors.${key}`)
+              ? tr.t(`ChannelsPage.errors.${key}`)
+              : tr.t("ChannelsPage.errors.unknown"),
+          });
+        },
+        onSuccess: (url) => {
+          globalThis.location.assign(url);
+
+          return NewChannelMsg.ConnectFailed({ message: "" });
+        },
+      }),
+    );
+  },
+);
+
+const submitSecretConnectCmd = Command.make(
+  "NewChannel/SubmitSecretConnect",
+  {
+    args: Schema.Struct({
+      identifier: Schema.String,
+      locale: Schema.Literals(["en", "fr"]),
+      platform: Schema.String,
+      reconnectAccountId: Schema.NullOr(Schema.String),
+      secret: Schema.Redacted(Schema.String),
+      server: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ identifier, locale, platform, reconnectAccountId, secret, server, workspaceId }) => {
+    const tr = createTranslator(locale);
+    const parsedPlatform = decodePlatform(platform === "wordpress-com" ? "wordpressCom" : platform);
+
+    if (Option.isNone(parsedPlatform)) {
+      return Effect.succeed(
+        NewChannelMsg.ConnectFailed({
+          message: tr.t("ChannelsPage.errors.platformNotSupported"),
+        }),
+      );
+    }
+
+    const trimmedId = identifier.trim();
+    const trimmedServer = server.trim();
+
+    return connectWithSecret({
+      ...(trimmedId === "" ? {} : { identifier: trimmedId }),
+      platform: parsedPlatform.value,
+      secret: Redacted.value(secret).trim(),
+      ...(trimmedServer === "" ? {} : { server: trimmedServer }),
+      ...(reconnectAccountId === null || reconnectAccountId === ""
+        ? {}
+        : { socialAccountId: reconnectAccountId }),
+      workspaceId,
+    }).pipe(
+      Effect.match({
+        onFailure: (refused) => {
+          const key = channelErrorOf(refused.kind, refused.reason);
+
+          return NewChannelMsg.ConnectFailed({
+            message: tr.has(`ChannelsPage.errors.${key}`)
+              ? tr.t(`ChannelsPage.errors.${key}`)
+              : tr.t("ChannelsPage.errors.unknown"),
+          });
+        },
+        onSuccess: () => NewChannelMsg.SecretConnected(),
+      }),
+    );
+  },
+);
+
+const connectButtonLabel = (
+  tr: ReturnType<typeof createTranslator>,
+  platform: ChannelPlatform,
+  login: string | null,
+  multiple: boolean,
+): string => {
+  if (platform === "instagram" && login !== null) {
+    return tr.t("InstagramChannels.connect", { connection: login });
+  }
+
+  if (platform === "facebook" || platform === "instagram" || platform === "threads") {
+    return tr.t("MetaChannels.connect", { platform });
+  }
+
+  if (multiple && login !== null) {
+    return tr.t("ChannelsPage.catalogue.connect", { platform: login });
+  }
+
+  return tr.t("ChannelsPage.catalogue.connect", {
+    platform: tr.t("ChannelsPage.platform", { platform }),
+  });
+};
+
+const connectPlatformDescription = (
+  tr: ReturnType<typeof createTranslator>,
+  platform: ChannelPlatform,
+): string => {
+  if (platform === "facebook" || platform === "instagram" || platform === "threads") {
+    return tr.t("MetaChannels.description", { platform });
+  }
+
+  if (tr.has(`PlatformConnect.${platform}.description`)) {
+    return tr.t(`PlatformConnect.${platform}.description`);
+  }
+
+  return tr.t("ChannelsPage.connectDescription");
+};
 
 export const NewChannelPage = Html.component({
   message: NewChannelMsg,
   model: Schema.Struct({
+    connectables: Schema.Array(ConnectableSchema),
+    connectablesLoaded: Schema.Boolean,
+    connecting: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    identifier: Schema.String,
     query: Schema.String,
+    secret: Schema.Redacted(Schema.String),
+    server: Schema.String,
   }),
   name: "NewChannelPage",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
     platform: Schema.NullOr(Schema.String),
+    reconnectAccountId: Schema.NullOr(Schema.String),
     workspaceId: Schema.String,
   }),
 }).make({
-  init: () => ({ query: "" }),
+  init: ($) =>
+    $.set({
+      connectables: [],
+      connectablesLoaded: false,
+      connecting: false,
+      error: null,
+      identifier: "",
+      query: "",
+      secret: Redacted.make(""),
+      server: "",
+    }).run(loadConnectablesCmd.make({ locale: $.props.locale })),
   update: {
+    ChangedIdentifier: ($, { value }) => $.evolve({ error: null, identifier: value }),
     ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+    ChangedSecret: ($, { value }) => $.evolve({ error: null, secret: value }),
+    ChangedServer: ($, { value }) => $.evolve({ error: null, server: value }),
+    ClickedOAuthConnect: ($, { login }) => {
+      if ($.model.connecting || $.props.platform === null) {
+        return $.model;
+      }
+
+      return $.evolve({ connecting: true, error: null }).run(
+        startOAuthConnectCmd.make({
+          locale: $.props.locale,
+          login,
+          platform: $.props.platform,
+          reconnectAccountId: $.props.reconnectAccountId,
+          server: $.model.server,
+          workspaceId: $.props.workspaceId,
+        }),
+      );
+    },
+    ConnectablesFailed: ($, { message }) => $.evolve({ connectablesLoaded: true, error: message }),
+    ConnectablesLoaded: ($, { connectables }) =>
+      $.evolve({ connectables, connectablesLoaded: true }),
+    ConnectFailed: ($, { message }) =>
+      $.evolve({
+        connecting: message === "",
+        error: message === "" ? null : message,
+      }),
+    SecretConnected: ($) =>
+      $.evolve({ connecting: false }).run(
+        Router.push(
+          AppRoute,
+          AppRoute.WorkspaceChannels({ params: { workspaceId: $.props.workspaceId } }),
+        ).pipe(Command.asNoop),
+      ),
+    SubmittedSecret: ($) => {
+      if (
+        $.model.connecting ||
+        $.props.platform === null ||
+        Redacted.value($.model.secret).trim() === ""
+      ) {
+        return $.model;
+      }
+
+      return $.evolve({ connecting: true, error: null }).run(
+        submitSecretConnectCmd.make({
+          identifier: $.model.identifier,
+          locale: $.props.locale,
+          platform: $.props.platform,
+          reconnectAccountId: $.props.reconnectAccountId,
+          secret: $.model.secret,
+          server: $.model.server,
+          workspaceId: $.props.workspaceId,
+        }),
+      );
+    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
     if (h.props.platform !== null) {
+      const parsedPlatform = decodePlatform(
+        h.props.platform === "wordpress-com" ? "wordpressCom" : h.props.platform,
+      );
+
+      if (Option.isNone(parsedPlatform)) {
+        return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-6").children(
+          uiAlert(h, {
+            description: tr.t("ChannelsPage.catalogue.unknown"),
+            variant: "destructive",
+          }),
+        );
+      }
+
+      const platform = parsedPlatform.value;
+      const connectable = model.connectables.find((c) => c.platform === platform);
+      const logins = connectable?.logins ?? [];
+      const isSecret = connectable?.signIn === "secret";
+      const needsServer = connectable?.server === true;
+
       return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-6").children(
         h.div
           .class("flex items-center gap-2.5")
           .children(
-            platformMark(h, h.props.platform, "size-6 shrink-0"),
+            platformMark(h, platform, "size-6 shrink-0"),
             h.h2.class("text-base font-semibold capitalize").children(h.props.platform),
           ),
         h.p
           .class("text-sm text-muted-foreground")
-          .children(tr.t("ChannelsPage.connectDescription")),
-        uiLinkButton(h, {
-          href: `/api/social-accounts/connect/${encodeURIComponent(h.props.platform)}?workspaceId=${encodeURIComponent(h.props.workspaceId)}`,
-        }).children(tr.t("ChannelsPage.connectTitle")),
+          .children(connectPlatformDescription(tr, platform)),
+        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+        !model.connectablesLoaded && uiSkeleton(h, "h-10 w-48"),
+        model.connectablesLoaded && connectable === undefined
+          ? uiAlert(h, {
+              description: tr.t("ChannelsPage.errors.notConfigured"),
+              variant: "destructive",
+            })
+          : null,
+        model.connectablesLoaded && connectable !== undefined && isSecret
+          ? h.form
+              .on("submit", () => NewChannelMsg.SubmittedSecret(), { preventDefault: true })
+              .class("flex flex-col gap-3")
+              .children(
+                needsServer &&
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.label
+                      .attr("for", "connect-server")
+                      .class(labelClasses)
+                      .children(tr.t("ChannelsPage.websiteAddress")),
+                    h.input
+                      .attrs({
+                        id: "connect-server",
+                        placeholder: "https://example.com",
+                        type: "url",
+                      })
+                      .class(inputClasses)
+                      .value(model.server)
+                      .on("input", ({ value }) => NewChannelMsg.ChangedServer({ value })),
+                  ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.label
+                    .attr("for", "connect-identifier")
+                    .class(labelClasses)
+                    .children(tr.t("ChannelsPage.handle")),
+                  h.input
+                    .attrs({ id: "connect-identifier", type: "text" })
+                    .class(inputClasses)
+                    .value(model.identifier)
+                    .on("input", ({ value }) => NewChannelMsg.ChangedIdentifier({ value })),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.label
+                    .attr("for", "connect-secret")
+                    .class(labelClasses)
+                    .children(tr.t("ChannelsPage.secret.secret", { platform })),
+                  h.input
+                    .attrs({ id: "connect-secret", required: "", type: "password" })
+                    .class(inputClasses)
+                    .value(Redacted.value(model.secret))
+                    .on("input", ({ value }) =>
+                      NewChannelMsg.ChangedSecret({ value: Redacted.make(value) }),
+                    ),
+                ),
+                uiButton(h, {
+                  disabled: model.connecting || Redacted.value(model.secret).trim() === "",
+                  type: "submit",
+                }).children(
+                  model.connecting
+                    ? tr.t("ChannelsPage.connecting")
+                    : tr.t("ChannelsPage.catalogue.connect", {
+                        platform: tr.t("ChannelsPage.platform", { platform }),
+                      }),
+                ),
+              )
+          : null,
+        model.connectablesLoaded && connectable !== undefined && !isSecret
+          ? h.div.class("flex flex-col gap-3").children(
+              needsServer &&
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.label
+                    .attr("for", "connect-instance")
+                    .class(labelClasses)
+                    .children(tr.t("ChannelsPage.instance")),
+                  h.input
+                    .attrs({
+                      id: "connect-instance",
+                      placeholder: "mastodon.social",
+                      type: "text",
+                    })
+                    .class(inputClasses)
+                    .value(model.server)
+                    .on("input", ({ value }) => NewChannelMsg.ChangedServer({ value })),
+                ),
+              logins.length > 1
+                ? h.div.class("flex flex-col gap-3").children(
+                    ...logins.map((login) =>
+                      h.div
+                        .key(login)
+                        .class("flex flex-col gap-2 rounded-xl border border-border bg-card p-4")
+                        .children(
+                          platform === "instagram" &&
+                            h.p
+                              .class("text-xs text-muted-foreground")
+                              .children(
+                                tr.t("InstagramChannels.description", { connection: login }),
+                              ),
+                          h.div.children(
+                            uiButton(h, {
+                              disabled: model.connecting,
+                              onPress: NewChannelMsg.ClickedOAuthConnect({ login }),
+                            }).children(
+                              model.connecting
+                                ? tr.t("PlatformConnect.connecting")
+                                : connectButtonLabel(tr, platform, login, true),
+                            ),
+                          ),
+                        ),
+                    ),
+                  )
+                : h.div.children(
+                    uiButton(h, {
+                      disabled: model.connecting,
+                      onPress: NewChannelMsg.ClickedOAuthConnect({ login: logins[0] ?? null }),
+                    }).children(
+                      model.connecting
+                        ? tr.t("PlatformConnect.connecting")
+                        : connectButtonLabel(tr, platform, logins[0] ?? null, false),
+                    ),
+                  ),
+            )
+          : null,
       );
     }
 
