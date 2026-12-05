@@ -41,14 +41,10 @@ const letters: Readonly<Record<CodeTokenKind, string>> = {
   type: "t",
 };
 
-const kinds = new Map(
-  codeTokenKinds.map((kind) => [letters[kind], kind] as const)
-);
+const kinds = new Map(codeTokenKinds.map((kind) => [letters[kind], kind] as const));
 
 /** Lines of runs as one string; refuses code that holds the separator. */
-export const encodeHighlighted = (
-  lines: readonly (readonly CodeRun[])[]
-): string =>
+export const encodeHighlighted = (lines: readonly (readonly CodeRun[])[]): string =>
   lines
     .map((runs) =>
       runs
@@ -59,7 +55,7 @@ export const encodeHighlighted = (
 
           return `${run.kind === undefined ? plain : letters[run.kind]}${run.text}`;
         })
-        .join(separator)
+        .join(separator),
     )
     .join("\n");
 
@@ -86,8 +82,7 @@ export const decodeHighlighted = (encoded: string): DecodedRun[][] =>
   });
 
 /** How many lines the code has, counted from their separators. */
-export const highlightedLineCount = (encoded: string): number =>
-  encoded.split("\n").length;
+export const highlightedLineCount = (encoded: string): number => encoded.split("\n").length;
 
 /** The plain source, as Copy copies it. */
 export const highlightedSource = (encoded: string): string =>

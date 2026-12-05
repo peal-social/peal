@@ -19,15 +19,11 @@ const pointOf = (text = ""): Point => {
 export const facetsOf = (svg: string): readonly Facet[] =>
   [
     ...svg.matchAll(
-      /<path d="M(?<a>[\d. ]+)L(?<b>[\d. ]+)L(?<c>[\d. ]+)Z" fill="(?<fill>#[0-9a-f]{6})"(?: fill-opacity="(?<opacity>[\d.]+)")? \/>/gu
+      /<path d="M(?<a>[\d. ]+)L(?<b>[\d. ]+)L(?<c>[\d. ]+)Z" fill="(?<fill>#[0-9a-f]{6})"(?: fill-opacity="(?<opacity>[\d.]+)")? \/>/gu,
     ),
   ].map(({ groups }) => ({
     colour: rgbOf(groups?.["fill"] ?? ""),
-    corners: [
-      pointOf(groups?.["a"]),
-      pointOf(groups?.["b"]),
-      pointOf(groups?.["c"]),
-    ],
+    corners: [pointOf(groups?.["a"]), pointOf(groups?.["b"]), pointOf(groups?.["c"])],
     opacity: Number(groups?.["opacity"] ?? 1),
   }));
 
@@ -48,10 +44,7 @@ const holds = ([a, b, c]: Facet["corners"], point: Point) => {
 // Each pixel is sampled on a grid of 4 by 4 points.
 const samples = 4;
 
-const centres = Array.from(
-  { length: samples },
-  (_, index) => (index + 0.5) / samples
-);
+const centres = Array.from({ length: samples }, (_, index) => (index + 0.5) / samples);
 
 /** The mark, `size` pixels square, as red, green, blue and alpha bytes. */
 export const markPixels = (svg: string, size: number): Uint8Array => {
@@ -65,12 +58,8 @@ export const markPixels = (svg: string, size: number): Uint8Array => {
 
     // The facets do not overlap: the first that holds a point colours it.
     const hits = centres
-      .flatMap((dy) =>
-        centres.map((dx): Point => [(x + dx) * scale, (y + dy) * scale])
-      )
-      .flatMap((point) =>
-        facets.filter(({ corners }) => holds(corners, point)).slice(0, 1)
-      );
+      .flatMap((dy) => centres.map((dx): Point => [(x + dx) * scale, (y + dy) * scale]))
+      .flatMap((point) => facets.filter(({ corners }) => holds(corners, point)).slice(0, 1));
 
     let alpha = 0;
     let red = 0;
@@ -92,7 +81,7 @@ export const markPixels = (svg: string, size: number): Uint8Array => {
           Math.round(blue / alpha),
           Math.round((alpha / samples ** 2) * 255),
         ],
-        index * 4
+        index * 4,
       );
     }
   }

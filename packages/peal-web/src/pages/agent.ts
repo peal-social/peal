@@ -9,7 +9,7 @@ import { deskId } from "peal-domain-agent/Desk.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { icon } from "peal-ui/effect/icon";
-import { inputClasses, uiButton, uiEmptyState, uiSkeleton } from "peal-ui/effect/primitives";
+import { uiButton, uiEmptyState, uiInput, uiSkeleton } from "peal-ui/effect/primitives";
 import { AgentUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
@@ -330,22 +330,21 @@ export const AgentPage = Html.component({
                   .class("mx-auto grid w-full max-w-2xl gap-2 sm:grid-cols-3")
                   .children(
                     ...(["plan", "draft", "comments"] as const).map((key) =>
-                      h.button
+                      uiButton(h, {
+                        className:
+                          "h-auto flex-col items-start justify-start gap-1 rounded-xl p-3 text-left text-xs whitespace-normal",
+                        onPress: AgentMsg.ChangedPrompt({
+                          value: tr.t(`Agent.examples.${key}.prompt`),
+                        }),
+                        variant: "outline",
+                      })
                         .key(key)
-                        .attr("type", "button")
-                        .on(
-                          "click",
-                          AgentMsg.ChangedPrompt({ value: tr.t(`Agent.examples.${key}.prompt`) }),
-                        )
-                        .class(
-                          "flex flex-col gap-1 rounded-xl border border-border bg-card p-3 text-left text-xs transition-colors hover:bg-accent cursor-pointer",
-                        )
                         .children(
                           h.span
                             .class("font-medium text-foreground")
                             .children(tr.t(`Agent.examples.${key}.title`)),
                           h.span
-                            .class("text-muted-foreground")
+                            .class("font-normal text-muted-foreground")
                             .children(tr.t(`Agent.examples.${key}.line`)),
                         ),
                     ),
@@ -364,15 +363,14 @@ export const AgentPage = Html.component({
           .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
           .class("mt-4 flex items-center gap-2")
           .children(
-            h.input
-              .attrs({
-                "aria-label": tr.t("Agent.composerLabel"),
-                placeholder: tr.t("Agent.placeholder"),
-                type: "text",
-              })
-              .class(Html.classNames(inputClasses, "flex-1"))
-              .value(model.prompt)
-              .on("input", ({ value }) => AgentMsg.ChangedPrompt({ value })),
+            uiInput(h, {
+              ariaLabel: tr.t("Agent.composerLabel"),
+              className: "flex-1",
+              onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
+              placeholder: tr.t("Agent.placeholder"),
+              type: "text",
+              value: model.prompt,
+            }),
             uiButton(h, {
               disabled: model.sending || model.prompt.trim() === "",
               type: "submit",

@@ -2,12 +2,10 @@
 // docs have in every language, and the settings the build was given.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-
 import { AdNetworkSchema } from "peal-contract/ad-network";
 import { ChannelPlatformSchema } from "peal-contract/platform";
 import { describe, expect, it } from "vitest";
-
-import type { SiteHeaderProps } from "../src/components/site-header";
+import type { SiteHeaderProps } from "../src/effect/site-types";
 import { defaultLocale, locales } from "../src/lib/site/locales";
 import type { Locale } from "../src/lib/site/locales";
 import { chromeMessages as messages } from "../src/lib/site/messages";
@@ -27,7 +25,7 @@ const docsRoot = path.join(import.meta.dirname, "../../peal-docs/docs");
 
 const docsPaths = [
   ...[...studioRows, ...developerRows, ...resourceRows].flatMap(({ target }) =>
-    "docs" in target ? [target.docs] : []
+    "docs" in target ? [target.docs] : [],
   ),
   launchPage,
   platformsPage,
@@ -36,14 +34,12 @@ const docsPaths = [
 
 // A link may name a heading of its page (`page#anchor`): the page must exist.
 const pageExists = (locale: Locale, link: string) => {
-  const folder =
-    locale === defaultLocale ? docsRoot : path.join(docsRoot, locale);
+  const folder = locale === defaultLocale ? docsRoot : path.join(docsRoot, locale);
 
   const [page = link] = link.split("#");
 
   return (
-    existsSync(path.join(folder, `${page}.mdx`)) ||
-    existsSync(path.join(folder, page, "index.mdx"))
+    existsSync(path.join(folder, `${page}.mdx`)) || existsSync(path.join(folder, page, "index.mdx"))
   );
 };
 
@@ -79,24 +75,23 @@ const hrefs = (header: SiteHeaderProps) =>
     item.kind === "link"
       ? [item.href]
       : [
-          ...item.groups.flatMap((group) =>
-            group.links.map((link) => link.href)
-          ),
+          ...item.groups.flatMap((group) => group.links.map((link) => link.href)),
           ...(item.feature === undefined ? [] : [item.feature.href]),
-        ]
+        ],
   );
 
 const labels = (settings: SiteSettings) =>
   footerProps(messages("en"), pages, settings, []).columns.flatMap((column) =>
-    column.links.map((link) => link.label)
+    column.links.map((link) => link.label),
   );
 
 describe("the site's navigation", () => {
-  it.each(
-    locales.flatMap((locale) => docsPaths.map((page) => ({ locale, page })))
-  )("links to $page, which the docs have in $locale", ({ locale, page }) => {
-    expect(pageExists(locale, page)).toBe(true);
-  });
+  it.each(locales.flatMap((locale) => docsPaths.map((page) => ({ locale, page }))))(
+    "links to $page, which the docs have in $locale",
+    ({ locale, page }) => {
+      expect(pageExists(locale, page)).toBe(true);
+    },
+  );
 
   it("lists every platform the contract has, once each, in its group", () => {
     const header = headerProps(messages("en"), pages, everything);
@@ -107,9 +102,7 @@ describe("the site's navigation", () => {
         ? menu.groups.flatMap((group) => group.links.map((link) => link.title))
         : [];
 
-    expect(listed.toSorted()).toStrictEqual(
-      siteEntries.map((entry) => entry.name).toSorted()
-    );
+    expect(listed.toSorted()).toStrictEqual(siteEntries.map((entry) => entry.name).toSorted());
     expect(new Set(listed).size).toBe(listed.length);
 
     for (const platform of ChannelPlatformSchema.literals) {
@@ -120,33 +113,30 @@ describe("the site's navigation", () => {
       expect(listed).toContain(adEntryOf(network).name);
     }
 
-    expect(
-      menu?.kind === "menu" ? menu.groups.map((group) => group.label) : []
-    ).toStrictEqual(["Social", "Chat", "Ads", "Blog"]);
+    expect(menu?.kind === "menu" ? menu.groups.map((group) => group.label) : []).toStrictEqual([
+      "Social",
+      "Chat",
+      "Ads",
+      "Blog",
+    ]);
   });
 
-  it.each(locales)(
-    "names the Products menu's groups after the two products in %s",
-    (locale) => {
-      const header = headerProps(messages(locale), pages, everything);
-      const menu = header.items.find((item) => item.kind === "menu");
+  it.each(locales)("names the Products menu's groups after the two products in %s", (locale) => {
+    const header = headerProps(messages(locale), pages, everything);
+    const menu = header.items.find((item) => item.kind === "menu");
 
-      expect(
-        menu?.kind === "menu" ? menu.groups.map((group) => group.label) : []
-      ).toStrictEqual(["PealCreative", "PealAPI"]);
-      expect(
-        menu?.kind === "menu"
-          ? menu.groups.every((group) => group.description !== undefined)
-          : false
-      ).toBe(true);
-    }
-  );
+    expect(menu?.kind === "menu" ? menu.groups.map((group) => group.label) : []).toStrictEqual([
+      "PealCreative",
+      "PealAPI",
+    ]);
+    expect(
+      menu?.kind === "menu" ? menu.groups.every((group) => group.description !== undefined) : false,
+    ).toBe(true);
+  });
 
   it("makes both kinds of WordPress site one entry", () => {
     expect(entryOf("wordpress")).toStrictEqual(entryOf("wordpressCom"));
-    expect(
-      siteEntries.filter((entry) => entry.name === "WordPress")
-    ).toHaveLength(1);
+    expect(siteEntries.filter((entry) => entry.name === "WordPress")).toHaveLength(1);
   });
 
   it("offers every menu and the way into the app with every setting", () => {
@@ -170,10 +160,7 @@ describe("the site's navigation", () => {
   it("leaves out what the build has no setting for", () => {
     const header = headerProps(messages("en"), pages, nothing);
 
-    expect(header.items.map((item) => item.label)).toStrictEqual([
-      "Resources",
-      "Pricing",
-    ]);
+    expect(header.items.map((item) => item.label)).toStrictEqual(["Resources", "Pricing"]);
     // The blog is the site's own page: its link needs no setting.
     expect(hrefs(header)).toContain(pages.blog);
     expect(header.signIn).toBeUndefined();
@@ -189,39 +176,26 @@ describe("the site's navigation", () => {
     expect(labels(nothing)).not.toContain("Discord");
   });
 
-  it.each(locales)(
-    "leads Cookie settings to a section of the privacy policy in %s",
-    (locale) => {
-      const policy = readFileSync(
-        path.join(
-          import.meta.dirname,
-          `../../peal-site/src/content/legal/${locale}/privacy.md`
-        ),
-        "utf-8"
-      );
-
-      // A heading's id is its text in lower case, spaces as hyphens.
-      const ids = policy
-        .split("\n")
-        .filter((line) => line.startsWith("## "))
-        .map((line) => line.slice(3).toLowerCase().replaceAll(" ", "-"));
-
-      expect(ids).toContain(messages(locale).footer.cookies.section);
-    }
-  );
-
-  it("marks the page's own language in the footer", () => {
-    const footer = footerProps(
-      messages("fr"),
-      { ...pages, locale: "fr" },
-      nothing,
-      []
+  it.each(locales)("leads Cookie settings to a section of the privacy policy in %s", (locale) => {
+    const policy = readFileSync(
+      path.join(import.meta.dirname, `../../peal-site/src/content/legal/${locale}/privacy.md`),
+      "utf-8",
     );
 
+    // A heading's id is its text in lower case, spaces as hyphens.
+    const ids = policy
+      .split("\n")
+      .filter((line) => line.startsWith("## "))
+      .map((line) => line.slice(3).toLowerCase().replaceAll(" ", "-"));
+
+    expect(ids).toContain(messages(locale).footer.cookies.section);
+  });
+
+  it("marks the page's own language in the footer", () => {
+    const footer = footerProps(messages("fr"), { ...pages, locale: "fr" }, nothing, []);
+
     expect(
-      footer.languages?.links
-        .filter((link) => link.current === true)
-        .map((link) => link.lang)
+      footer.languages?.links.filter((link) => link.current === true).map((link) => link.lang),
     ).toStrictEqual(["fr"]);
   });
 });

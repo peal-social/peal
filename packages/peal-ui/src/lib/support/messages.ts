@@ -25,10 +25,5 @@ export const supportMessages: Record<Locale, SupportMessages> = {
 };
 
 /** The launcher's name, with the count of messages waiting where any do. */
-export const launcherLabel = (
-  messages: SupportMessages,
-  unread: number
-): string =>
-  unread > 0
-    ? messages.unread.replace("{count}", String(unread))
-    : messages.open;
+export const launcherLabel = (messages: SupportMessages, unread: number): string =>
+  unread > 0 ? messages.unread.replace("{count}", String(unread)) : messages.open;

@@ -8,16 +8,12 @@ import type { Metric } from "web-vitals";
 
 /** The event's properties for the metrics measured so far. */
 export const webVitalsProperties = (
-  metrics: ReadonlyMap<Metric["name"], number>
+  metrics: ReadonlyMap<Metric["name"], number>,
 ): Record<string, number> =>
-  Object.fromEntries(
-    [...metrics].map(([name, value]) => [`$web_vitals_${name}_value`, value])
-  );
+  Object.fromEntries([...metrics].map(([name, value]) => [`$web_vitals_${name}_value`, value]));
 
 /** Measures the page, and calls `send` once with what was measured. */
-export const watchWebVitals = (
-  send: (properties: Record<string, number>) => void
-): void => {
+export const watchWebVitals = (send: (properties: Record<string, number>) => void): void => {
   const metrics = new Map<Metric["name"], number>();
   let sent = false;
 

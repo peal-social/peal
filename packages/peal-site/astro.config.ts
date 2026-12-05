@@ -1,4 +1,3 @@
-import react from "@astrojs/react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, envField, fontProviders } from "astro/config";
 import { siteFonts } from "peal-ui/lib/site/fonts";
@@ -51,7 +50,7 @@ const config = defineConfig({
     locales: [...locales],
     routing: { prefixDefaultLocale: false },
   },
-  integrations: [react()],
+  integrations: [],
   output: "static",
   vite: { plugins: [tailwindcss()] },
 

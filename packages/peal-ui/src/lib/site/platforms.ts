@@ -27,8 +27,7 @@ import {
   siYoutube,
 } from "simple-icons";
 import type { SimpleIcon } from "simple-icons";
-
-import type { SiteMark } from "../../components/site-header";
+import type { SiteMark } from "../../effect/site-types";
 import { googleBusinessProfile, linkedin, slack } from "../brand-marks";
 import type { OneColourMark } from "../brand-marks";
 
@@ -61,12 +60,7 @@ export const slackMark = ownMark(slack);
 export type PlatformGroup = "ads" | "blog" | "chat" | "social";
 
 /** The menu's groups, in the order it shows them. */
-export const platformGroups: readonly PlatformGroup[] = [
-  "social",
-  "chat",
-  "ads",
-  "blog",
-];
+export const platformGroups: readonly PlatformGroup[] = ["social", "chat", "ads", "blog"];
 
 export interface PlatformEntry {
   /** Its page below the docs' root. */
@@ -84,9 +78,7 @@ const wordpress: Omit<PlatformEntry, "group"> = {
 };
 
 // Both kinds of WordPress site are one entry, whose page leads to each.
-const channelEntries: Readonly<
-  Record<ChannelPlatform, Omit<PlatformEntry, "group">>
-> = {
+const channelEntries: Readonly<Record<ChannelPlatform, Omit<PlatformEntry, "group">>> = {
   bluesky: {
     docs: "platforms/bluesky",
     mark: markOf(siBluesky),
@@ -167,21 +159,14 @@ const adEntries: Readonly<Record<AdNetwork, Omit<PlatformEntry, "group">>> = {
 
 // The contract's chats are those connected with a pasted secret; Slack is
 // a chat too, connected by signing in.
-const signInChats: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>([
-  "slack",
-]);
+const signInChats: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(["slack"]);
 
 const groupOf = (platform: ChannelPlatform): PlatformGroup => {
-  if (
-    ChatPlatformSchema.literals.some((chat) => chat === platform) ||
-    signInChats.has(platform)
-  ) {
+  if (ChatPlatformSchema.literals.some((chat) => chat === platform) || signInChats.has(platform)) {
     return "chat";
   }
 
-  return SitePlatformSchema.literals.some((site) => site === platform)
-    ? "blog"
-    : "social";
+  return SitePlatformSchema.literals.some((site) => site === platform) ? "blog" : "social";
 };
 
 const channels = ChannelPlatformSchema.literals.map((platform) => ({
@@ -195,8 +180,7 @@ const channels = ChannelPlatformSchema.literals.map((platform) => ({
  */
 export const siteEntries: readonly PlatformEntry[] = [
   ...channels.filter(
-    (entry, index) =>
-      channels.findIndex((other) => other.docs === entry.docs) === index
+    (entry, index) => channels.findIndex((other) => other.docs === entry.docs) === index,
   ),
   ...AdNetworkSchema.literals.map((network) => ({
     ...adEntries[network],

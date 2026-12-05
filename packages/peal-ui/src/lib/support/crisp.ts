@@ -1,5 +1,4 @@
-import Cookies from "js-cookie";
-
+import { readAllCookies, removeCookie } from "../site/consent/cookies";
 import type { SupportPerson } from "./settings";
 
 // Crisp's chatbox, behind Peal's own launcher (DESIGN.md, "Support chat").
@@ -52,10 +51,7 @@ const conversationCookiePrefix = "crisp-client/session/";
  * `websiteId`: the one case Crisp loads before the launcher is pressed,
  * so the person sees replies waiting.
  */
-export const hasConversation = (
-  cookies: string,
-  websiteId: string
-): boolean => {
+export const hasConversation = (cookies: string, websiteId: string): boolean => {
   const name = sessionCookieName(websiteId);
 
   return cookies
@@ -64,18 +60,12 @@ export const hasConversation = (
     .some((pair) => {
       const separator = pair.indexOf("=");
 
-      return (
-        separator > 0 &&
-        pair.slice(0, separator) === name &&
-        pair.slice(separator + 1) !== ""
-      );
+      return separator > 0 && pair.slice(0, separator) === name && pair.slice(separator + 1) !== "";
     });
 };
 
 /** The session data Peal's team reads beside a signed-in person's chat. */
-export const sessionDataOf = (
-  person: SupportPerson
-): readonly (readonly [string, string])[] => [
+export const sessionDataOf = (person: SupportPerson): readonly (readonly [string, string])[] => [
   ["user_id", person.userId],
   ["workspace_id", person.workspaceId],
 ];
@@ -87,15 +77,11 @@ export const sessionDataOf = (
  * name and the session data. An email without a signature is what anyone
  * on the page could set: support trusts the verified mark alone.
  */
-export const identityCommandsOf = (
-  person: SupportPerson
-): readonly CrispCommand[] => [
+export const identityCommandsOf = (person: SupportPerson): readonly CrispCommand[] => [
   [
     "set",
     "user:email",
-    person.emailSignature === undefined
-      ? [person.email]
-      : [person.email, person.emailSignature],
+    person.emailSignature === undefined ? [person.email] : [person.email, person.emailSignature],
   ],
   ["set", "user:nickname", [person.name]],
   ["set", "session:data", [sessionDataOf(person)]],
@@ -250,9 +236,7 @@ export const openCrisp = (websiteId: string, locale: string): void => {
     // A blocker refused the script: the next press tries again.
     state = "idle";
 
-    for (const script of document.querySelectorAll(
-      `script[src="${crispScript}"]`
-    )) {
+    for (const script of document.querySelectorAll(`script[src="${crispScript}"]`)) {
       script.remove();
     }
   }
@@ -300,14 +284,14 @@ export const forgetConversation = (): void => {
 
   const labels = location.hostname.split(".");
 
-  // js-cookie reads and writes names decoded: Crisp's slashes come back
-  // encoded as Crisp has them.
-  for (const name of Object.keys(Cookies.get())) {
+  // Read and write names decoded: Crisp's slashes come back encoded as Crisp
+  // has them.
+  for (const name of Object.keys(readAllCookies())) {
     if (name.startsWith(conversationCookiePrefix)) {
-      Cookies.remove(name, { path: "/" });
+      removeCookie(name, { path: "/" });
 
       for (let index = 0; index < labels.length - 1; index += 1) {
-        Cookies.remove(name, {
+        removeCookie(name, {
           domain: labels.slice(index).join("."),
           path: "/",
         });

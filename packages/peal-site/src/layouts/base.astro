@@ -1,26 +1,24 @@
 ---
 import { Font } from "astro:assets";
 import { getRelativeLocaleUrl } from "astro:i18n";
-import { SiteFooter } from "peal-ui/components/site-footer";
-import { SiteHeader } from "peal-ui/components/site-header";
-
-import { chrome } from "../components/chrome.ts";
-import { indexable, measurement, supportWebsite } from "../config.ts";
+import { renderEffectIsland } from "peal-ui/effect/astro";
+import { SiteFooterIsland } from "peal-ui/effect/island-footer";
+import { SiteHeaderIsland } from "peal-ui/effect/island-header";
 import { consentAttributes } from "peal-ui/lib/site/measurement/settings";
+import type { PageLinks } from "peal-ui/lib/site/navigation";
 import { supportAttributes } from "peal-ui/lib/support/settings";
 import { THEME_COLORS, themeInitScript } from "peal-ui/lib/theme";
-import type { PageLinks } from "peal-ui/lib/site/navigation";
+
+import { chrome } from "../components/chrome.ts";
+import EffectIsland from "../components/effect-island.astro";
+import { indexable, measurement, supportWebsite } from "../config.ts";
 import { defaultLocale, locales, pageLocale } from "../i18n/locales.ts";
-import { messages } from "../i18n/messages.ts";
 import "../styles/global.css";
 
 interface Props {
-  /** Which of the header's own pages this is, to mark it current. */
   readonly current?: PageLinks["current"];
   readonly description: string;
-  /** Keep the page out of search engines, as drafts are. */
   readonly noindex?: boolean;
-  /** The page's path below its locale prefix: "" for the home page. */
   readonly path: string;
   readonly title: string;
 }
@@ -31,9 +29,11 @@ const locale = pageLocale(Astro.currentLocale);
 
 const { footer, header } = await chrome(locale, path, current);
 
+const [renderedHeader, renderedFooter] = await Promise.all([
+  renderEffectIsland("site-header", SiteHeaderIsland, header, "load"),
+  renderEffectIsland("site-footer", SiteFooterIsland, footer, "idle"),
+]);
 
-// Canonical and alternate links need absolute URLs, so they are only emitted
-// when SITE_URL gives the site its origin.
 const absolute = (code: string): string | undefined =>
   Astro.site === undefined
     ? undefined
@@ -45,7 +45,6 @@ const alternates = locales.map((code) => ({ code, href: absolute(code) }));
 
 const fallback = absolute(defaultLocale);
 
-// The consent notice and measurement, where the build configures them.
 const consent =
   measurement === undefined
     ? undefined
@@ -55,7 +54,6 @@ const consent =
         source: "site",
       });
 
-// The support chat's launcher, where the build names a Crisp website.
 const support =
   supportWebsite === undefined
     ? undefined
@@ -81,7 +79,6 @@ const support =
     <Font cssVariable="--font-geist-sans" preload />
     <Font cssVariable="--font-geist-mono" />
     {
-      // Drafts always; every page until the site is indexable.
       (noindex || !indexable) && (
         <meta name="robots" content="noindex, nofollow" />
       )
@@ -103,23 +100,17 @@ const support =
     <slot name="head" />
   </head>
   <body class="relative flex min-h-dvh flex-col antialiased">
-    <!-- First in the tab order, before the header. -->
     {consent !== undefined && <peal-consent {...consent} />}
-    <!-- The blueprint's rails (DESIGN.md, Site): the content column's edges,
-         from the header to the footer, under everything that has a fill. -->
     <div
       aria-hidden="true"
       class="pointer-events-none absolute inset-y-0 left-1/2 w-full max-w-6xl -translate-x-1/2 border-x"
     >
     </div>
-    <SiteHeader client:load {...header} />
+    <EffectIsland rendered={renderedHeader} />
     <main class="relative flex-1">
       <slot />
     </main>
-    <!-- Hydrated for its language menu once the page is idle, well before a
-         reader scrolls down to it (on view, a first click could come
-         before the menu listens). -->
-    <SiteFooter client:idle {...footer} />
+    <EffectIsland rendered={renderedFooter} />
     {support !== undefined && <peal-support {...support} />}
     <script>
       import "peal-ui/lib/site/consent/start";

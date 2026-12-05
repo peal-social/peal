@@ -1,14 +1,12 @@
 import type {
   SiteFooterColumn,
   SiteFooterProps,
-} from "../../components/site-footer";
-import type {
   SiteHeaderProps,
   SiteIcon,
   SiteMenuGroup,
   SiteMenuLink,
   SiteNavItem,
-} from "../../components/site-header";
+} from "../../effect/site-types";
 import type { SocialAccount } from "./links";
 import { locales } from "./locales";
 import type { Locale } from "./locales";
@@ -33,10 +31,7 @@ import { statusApiOf } from "./status";
  * Where a menu row leads: a docs page by its path, a page of peal.social
  * by its name in PageLinks, or a full URL.
  */
-type Target =
-  | { readonly docs: string }
-  | { readonly page: "changelog" }
-  | { readonly url: string };
+type Target = { readonly docs: string } | { readonly page: "changelog" } | { readonly url: string };
 
 type LinkName = keyof ChromeMessages["nav"]["links"];
 
@@ -166,7 +161,7 @@ const menuLinks = (
   rows: readonly Row[],
   t: ChromeMessages["nav"],
   settings: SiteSettings,
-  pages: PageLinks
+  pages: PageLinks,
 ): SiteMenuLink[] => {
   // The rows a menu preview introduces have an intro; the others none.
   const intros: Partial<Record<LinkName, SiteMenuLink["intro"]>> = t.intros;
@@ -195,7 +190,7 @@ const navItems = (
   t: ChromeMessages["nav"],
   pages: PageLinks,
   pricingLabel: string,
-  settings: SiteSettings
+  settings: SiteSettings,
 ): SiteNavItem[] => {
   const launch = settings.docs(launchPage);
   const overview = settings.docs(platformsPage);
@@ -212,7 +207,7 @@ const navItems = (
 
           return href === undefined ? [] : [{ href, mark, title: name }];
         }),
-    }))
+    })),
   ).map((group, index) => ({ ...group, stack: index > 1 }));
 
   const products = nonEmpty([
@@ -285,9 +280,7 @@ const navItems = (
               title: t.platformsIntro.headline,
             },
             footer:
-              overview === undefined
-                ? undefined
-                : { href: overview, label: t.comparePlatforms },
+              overview === undefined ? undefined : { href: overview, label: t.comparePlatforms },
             groups: platforms,
             kind: "menu" as const,
             label: t.platforms,
@@ -300,11 +293,7 @@ const navItems = (
       groups: [
         {
           label: t.resourcesGroup,
-          links: [
-            blog,
-            ...menuLinks(resourceRows, t, settings, pages),
-            ...discord,
-          ],
+          links: [blog, ...menuLinks(resourceRows, t, settings, pages), ...discord],
         },
       ],
       kind: "menu",
@@ -335,7 +324,7 @@ const navItems = (
 export const headerProps = (
   messages: ChromeMessages,
   pages: PageLinks,
-  settings: SiteSettings
+  settings: SiteSettings,
 ): SiteHeaderProps => {
   const t = messages.nav;
   const signIn = settings.app("login");
@@ -367,10 +356,7 @@ export const headerProps = (
     home: { href: pages.home, label: t.home, name: t.brand },
     items: navItems(t, pages, messages.pricing.nav, settings),
     label: t.main,
-    signIn:
-      signIn === undefined
-        ? undefined
-        : { href: signIn, label: t.signIn, measure: "log_in" },
+    signIn: signIn === undefined ? undefined : { href: signIn, label: t.signIn, measure: "log_in" },
   };
 };
 
@@ -379,17 +365,14 @@ const present = (
   links: readonly {
     readonly href: string | undefined;
     readonly label: string;
-  }[]
-) =>
-  links.flatMap(({ href, label }) =>
-    href === undefined ? [] : [{ href, label }]
-  );
+  }[],
+) => links.flatMap(({ href, label }) => (href === undefined ? [] : [{ href, label }]));
 
 export const footerProps = (
   messages: ChromeMessages,
   pages: PageLinks,
   settings: SiteSettings,
-  accounts: readonly SocialAccount[]
+  accounts: readonly SocialAccount[],
 ): SiteFooterProps => {
   const t = messages.footer;
 
@@ -397,9 +380,7 @@ export const footerProps = (
     rows.flatMap((row) => {
       const href = hrefOf(row.target, settings, pages);
 
-      return href === undefined
-        ? []
-        : [{ href, label: messages.nav.links[row.name] }];
+      return href === undefined ? [] : [{ href, label: messages.nav.links[row.name] }];
     });
 
   const socials: SiteFooterColumn = {
@@ -426,9 +407,7 @@ export const footerProps = (
   const statusRow = resourceRows.find((row) => row.name === "status");
 
   const statusHref =
-    statusRow === undefined
-      ? undefined
-      : hrefOf(statusRow.target, settings, pages);
+    statusRow === undefined ? undefined : hrefOf(statusRow.target, settings, pages);
 
   // Pricing, the legal page, which lists every legal document, then
   // Cookie settings, which opens the consent notice where the page

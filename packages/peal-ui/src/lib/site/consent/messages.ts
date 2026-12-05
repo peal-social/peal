@@ -59,8 +59,7 @@ export const consentMessages: Record<Locale, ConsentMessages> = {
     },
     refuse: "Refuser",
     refused: "Vous l’avez refusé le {date}.",
-    saved:
-      "Enregistré. Vous pouvez le modifier dans les Paramètres des cookies.",
+    saved: "Enregistré. Vous pouvez le modifier dans les Paramètres des cookies.",
     settings: "Paramètres des cookies",
     signal:
       "Votre navigateur demande aux sites de ne pas vous suivre. Nous ne mesurons donc rien ici, et il n’y a rien à choisir.",

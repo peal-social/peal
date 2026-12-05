@@ -1,19 +1,12 @@
 /* The Peal dual-theme design system for Tailwind CSS v4. DESIGN.md at the
    repository root defines every value; tokens.css holds light (:root) and
    dark (:root.dark / :root[data-theme="dark"]) custom properties. */
-/* ui-sdk adds the little CSS its behaviours need in this layer; declared
-   first, it ranks below Tailwind's, so the components' classes win. */
-@layer ui-sdk;
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 @import "./tokens.css";
 
-/* Tailwind scans the app that imports this file; this adds the components'
-   own classes. */
-@source "../components";
+/* Tailwind scans the app that imports this file; this adds peal-ui's Effect UI
+   primitives and islands. */
 @source "../effect";
-@source "../recipes";
 
 /* Theme switching is strictly token-only via semantic CSS variables in
    tokens.css; keep the dark: variant bound to nothing so legacy third-party

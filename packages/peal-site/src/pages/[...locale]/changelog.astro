@@ -2,8 +2,8 @@
 import type { GetStaticPaths } from "astro";
 import { getCollection, render } from "astro:content";
 import { getRelativeLocaleUrl } from "astro:i18n";
-import { PixelGlow } from "peal-ui/components/pixel-glow";
-import { Eyebrow } from "peal-ui/components/section-opener";
+import { renderEffectView } from "peal-ui/effect/astro";
+import { uiPixelGlowCss, uiSiteEyebrow } from "peal-ui/effect/site-static";
 
 import { loadBuildShipped } from "../../changelog/load.ts";
 import { pageEntries, releasesHref, shippedIn } from "../../changelog/page.ts";
@@ -38,6 +38,13 @@ const feed = `${getRelativeLocaleUrl(locale, "changelog")}rss.xml`;
 
 // lucide's chevron-right, as the legal page's Read.
 const chevron = "m9 18 6-6-6-6";
+
+const [glowHtml, eyebrowHtml] = await Promise.all([
+  renderEffectView((h) => uiPixelGlowCss(h, "band")),
+  renderEffectView((h) =>
+    uiSiteEyebrow(h, { icon: "history", label: t.title })
+  ),
+]);
 ---
 
 <Base description={t.description} path="changelog" title={`${t.title} · Peal`}>
@@ -48,13 +55,13 @@ const chevron = "m9 18 6-6-6-6";
     title={`${t.title} · Peal`}
     href={feed}
   />
-  <div class="relative isolate mx-auto max-w-6xl overflow-hidden border-b">
-    <PixelGlow client:load />
+  <div class="border-border relative isolate mx-auto max-w-6xl overflow-hidden border-b">
+    <Fragment set:html={glowHtml} />
     <section
       aria-labelledby="changelog-title"
       class="mx-auto flex max-w-3xl flex-col items-center gap-5 px-6 pt-20 pb-16 text-center sm:pt-24"
     >
-      <Eyebrow icon="history" label={t.title} />
+      <Fragment set:html={eyebrowHtml} />
       <h1
         id="changelog-title"
         class="text-4xl leading-[1.05] font-semibold tracking-[-0.025em] sm:text-[56px]"

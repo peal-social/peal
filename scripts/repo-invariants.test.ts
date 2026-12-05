@@ -22,6 +22,9 @@ const PackageManifestSchema = Schema.Struct({
   homepage: Schema.optional(Schema.String),
   license: Schema.optional(Schema.String),
   name: Schema.String,
+  peerDependencies: Schema.optional(
+    Schema.Record(Schema.String, Schema.String)
+  ),
   repository: Schema.optional(
     Schema.Struct({
       directory: Schema.optional(Schema.String),
@@ -297,7 +300,6 @@ describe("brand, light-only, and HTML safety invariants", () => {
       "packages/peal-site/src",
       "packages/peal-blog/src",
       "packages/peal-docs",
-      "packages/peal-ui/src/recipes",
       "packages/peal-ui/src/effect",
       "packages/peal-ui/src/styles",
     ];
@@ -321,6 +323,106 @@ describe("brand, light-only, and HTML safety invariants", () => {
     }
 
     expect(hits).toStrictEqual([]);
+  });
+
+  it("bans retired legacy UI packages workspace-wide and keeps peal-ui, peal-web, peal-site, and public peal-blog free of React UI", () => {
+    const retiredPackages = new Set([
+      "@shadcn/lint",
+      "@ui-sdk/core",
+      "@ui-sdk/react",
+      "class-variance-authority",
+      "cn",
+      "frimousse",
+      "js-cookie",
+      "lucide-react",
+      "react-day-picker",
+      "recharts",
+      "shadcn",
+      "tw-animate-css",
+    ]);
+
+    const retiredHits: string[] = [];
+
+    for (const rel of workspaceManifestPaths()) {
+      const manifest = readManifest(rel);
+
+      for (const bucket of [
+        manifest.dependencies,
+        manifest.devDependencies,
+        manifest.peerDependencies,
+      ]) {
+        for (const name of Object.keys(bucket ?? {})) {
+          if (retiredPackages.has(name)) {
+            retiredHits.push(`${rel}: ${name}`);
+          }
+        }
+      }
+    }
+
+    expect(retiredHits).toStrictEqual([]);
+
+    const reactPackages = new Set([
+      "@astrojs/react",
+      "@types/react",
+      "@types/react-dom",
+      "react",
+      "react-dom",
+      "react-is",
+    ]);
+
+    const reactHits: string[] = [];
+
+    for (const pkg of ["peal-ui", "peal-web", "peal-site"]) {
+      const manifest = readManifest(`packages/${pkg}/package.json`);
+
+      for (const bucket of [
+        manifest.dependencies,
+        manifest.devDependencies,
+        manifest.peerDependencies,
+      ]) {
+        for (const name of Object.keys(bucket ?? {})) {
+          if (reactPackages.has(name)) {
+            reactHits.push(`${pkg}: ${name}`);
+          }
+        }
+      }
+    }
+
+    expect(reactHits).toStrictEqual([]);
+
+    // EmDash /admin requires @astrojs/react at the Astro integration boundary
+    // in peal-blog, but public peal-blog source files must never import React.
+    const blogReactImports: string[] = [];
+
+    for (const file of walkFiles(
+      path.join(repoRoot, "packages/peal-blog/src"),
+      [".ts", ".tsx", ".astro"]
+    )) {
+      const content = readFileSync(file, "utf-8");
+
+      if (/from\s+["']react(?:\/|-dom)?["']/u.test(content)) {
+        blogReactImports.push(path.relative(repoRoot, file));
+      }
+    }
+
+    expect(blogReactImports).toStrictEqual([]);
+  });
+
+  it("enforces 100% peal-ui primitive adoption with zero raw HTML controls in peal-web pages", () => {
+    const rawControlHits: string[] = [];
+
+    for (const file of walkFiles(
+      path.join(repoRoot, "packages/peal-web/src/pages"),
+      [".ts"]
+    )) {
+      const content = readFileSync(file, "utf-8");
+
+      if (/\bh\.(?:button|input|select|textarea)\b/u.test(content)) {
+        rawControlHits.push(path.relative(repoRoot, file));
+      }
+    }
+
+    expect(rawControlHits).toStrictEqual([]);
   });
 
   it("bans raw HTML injection in peal-web and peal-emails, and bans @react-email/* or process.env in peal-emails", () => {

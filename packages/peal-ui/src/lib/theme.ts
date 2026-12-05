@@ -20,9 +20,7 @@ export const THEME_COLORS: Readonly<Record<ResolvedTheme, string>> = {
   light: neutrals.background,
 };
 
-export const parseThemePreference = (
-  value: string | null | undefined
-): ThemePreference => {
+export const parseThemePreference = (value: string | null | undefined): ThemePreference => {
   if (value === "light" || value === "dark" || value === "system") {
     return value;
   }
@@ -32,7 +30,7 @@ export const parseThemePreference = (
 
 export const resolveTheme = (
   preference: ThemePreference,
-  systemPrefersDark: boolean
+  systemPrefersDark: boolean,
 ): ResolvedTheme => {
   if (preference === "light" || preference === "dark") {
     return preference;
@@ -46,9 +44,7 @@ const readSystemPrefersDark = (): boolean =>
 
 export const getThemePreference = (): ThemePreference => {
   try {
-    return parseThemePreference(
-      globalThis.localStorage?.getItem(THEME_STORAGE_KEY)
-    );
+    return parseThemePreference(globalThis.localStorage?.getItem(THEME_STORAGE_KEY));
   } catch {
     return "system";
   }
@@ -81,9 +77,7 @@ export const applyTheme = (preference: ThemePreference): ResolvedTheme => {
     root.dataset["themePreference"] = preference;
     root.style.colorScheme = resolved;
 
-    const meta = document.querySelector<HTMLMetaElement>(
-      'meta[name="theme-color"]'
-    );
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
 
     if (meta !== null) {
       meta.content = THEME_COLORS[resolved];
@@ -93,9 +87,7 @@ export const applyTheme = (preference: ThemePreference): ResolvedTheme => {
   return resolved;
 };
 
-export const setThemePreference = (
-  preference: ThemePreference
-): ResolvedTheme => {
+export const setThemePreference = (preference: ThemePreference): ResolvedTheme => {
   try {
     if (preference === "system") {
       globalThis.localStorage?.removeItem(THEME_STORAGE_KEY);
@@ -111,15 +103,13 @@ export const setThemePreference = (
   globalThis.dispatchEvent?.(
     new CustomEvent(THEME_CHANGE_EVENT, {
       detail: { preference, resolved },
-    })
+    }),
   );
 
   return resolved;
 };
 
-export const nextThemePreference = (
-  current: ThemePreference
-): ThemePreference => {
+export const nextThemePreference = (current: ThemePreference): ThemePreference => {
   if (current === "system") {
     return "light";
   }
@@ -136,9 +126,7 @@ export interface ThemeChangeDetail {
   readonly resolved: ResolvedTheme;
 }
 
-export const subscribeTheme = (
-  listener: (detail: ThemeChangeDetail) => void
-): (() => void) => {
+export const subscribeTheme = (listener: (detail: ThemeChangeDetail) => void): (() => void) => {
   const notify = () => {
     const preference = getThemePreference();
     const resolved = applyTheme(preference);

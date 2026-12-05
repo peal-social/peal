@@ -1,11 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["esnext", "dom"],
-    "jsx": "react-jsx",
-    // Only the shadcn CLI uses this, to resolve the components.json aliases to
-    // folders; the sources import each other relatively.
-    "paths": { "peal-ui/*": ["./src/*"] }
+    "lib": ["esnext", "dom"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"]
 }

@@ -100,10 +100,7 @@ const adler32 = (bytes: Uint8Array) => {
  * Bytes as a zlib stream, which finds what repeats one of `repeats` bytes
  * before: a pixel, a row.
  */
-export const deflated = (
-  bytes: Uint8Array,
-  repeats: readonly number[]
-): Uint8Array => {
+export const deflated = (bytes: Uint8Array, repeats: readonly number[]): Uint8Array => {
   const out = bitWriter();
 
   // The last block, with the fixed codes.

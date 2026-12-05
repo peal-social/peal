@@ -1,42 +1,56 @@
-// The language menu as the server renders it: a trigger named by the page,
-// and, for a reader without JavaScript and for crawlers, every language as a
-// link in the HTML, the current one marked.
-import { createElement } from "react";
-import { renderToString } from "react-dom/server";
+// The Effect UI footer language selector as the server renders it: every
+// language is rendered as a crawlable link with hreflang, lang, and
+// aria-current on the active locale.
+import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 import { describe, expect, it } from "vitest";
+import { SiteFooterIsland } from "../src/effect/island-footer.ts";
 
-import { LanguageMenu } from "../src/components/language-menu.tsx";
-
-const html = renderToString(
-  createElement(LanguageMenu, {
-    label: "Langue",
-    links: [
-      { href: "/", hrefLang: "en", label: "English", lang: "en" },
+const renderFooter = async () => {
+  const rendered = await Effect.runPromise(
+    HtmlServer.renderToHtml(
+      SiteFooterIsland,
       {
-        current: true,
-        href: "/fr",
-        hrefLang: "fr",
-        label: "Français",
-        lang: "fr",
+        columns: [],
+        home: { href: "/", label: "Peal home page", name: "Peal" },
+        languages: {
+          label: "Langue",
+          links: [
+            { href: "/", hrefLang: "en", label: "English", lang: "en" },
+            {
+              current: true,
+              href: "/fr",
+              hrefLang: "fr",
+              label: "Français",
+              lang: "fr",
+            },
+          ],
+        },
       },
-    ],
-  })
-);
+      { static: true },
+    ),
+  );
 
-describe("LanguageMenu", () => {
-  it("names its trigger after the page's word for language and the current one", () => {
-    expect(html).toMatch(
-      /<button[^>]*aria-label="Langue, Français"[^>]*aria-haspopup="menu"/u
-    );
+  return rendered.html;
+};
+
+describe("SiteFooterIsland language links", () => {
+  it("names its trigger after the page's word for language and the current one", async () => {
+    const html = await renderFooter();
+
+    expect(html).toContain('aria-label="Langue, Français"');
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toContain('aria-expanded="false"');
   });
 
-  it("puts every language's link in the HTML for a reader without JavaScript", () => {
-    expect(html).toContain("<noscript>");
-    expect(html).toMatch(
-      /<a href="\/" hrefLang="en" lang="en"[^>]*>English<\/a>/u
-    );
-    expect(html).toMatch(
-      /<a href="\/fr" hrefLang="fr" lang="fr" aria-current="page"[^>]*>Français<\/a>/u
-    );
+  it("puts every language's link in SSR HTML for crawlers and readers without JavaScript", async () => {
+    const html = await renderFooter();
+
+    expect(html).toContain('aria-label="Langue"');
+    expect(html).toContain('href="/"');
+    expect(html).toContain('hreflang="en"');
+    expect(html).toContain('href="/fr"');
+    expect(html).toContain('hreflang="fr"');
+    expect(html).toContain('aria-current="page"');
   });
 });
