@@ -1,18 +1,22 @@
 import {
   createCommentComments,
   createCommentLikes,
+  createPageCustomLabels,
   createPageSubscribedApps,
   createPostComments,
   createPostLikes,
   deleteComment,
   deleteCommentLikes,
   deletePageSubscribedApps,
+  deletePageUserMessageThreadLabel,
   deletePostLikes,
   getPage,
   listCommentComments,
+  listPageCustomLabels,
   listPageRatings,
   listPageTagged,
   listPostComments,
+  listUserCustomLabels,
   updateComment,
 } from "@distilled.cloud/meta-business/meta-business";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
@@ -23,9 +27,11 @@ import {
   type CommentsRead,
   InboxRefused,
   type InboxAdapter,
+  type LabelCalls,
   type MentionCalls,
   type MentionsRead,
   type ReadComment,
+  type ReadLabel,
   type ReadMention,
   type ReadReview,
   type ReviewCalls,
@@ -35,10 +41,13 @@ import {
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import {
+  appSecretProof,
   type As,
   decoded,
+  exchange,
   graph,
   type GraphUsage,
+  graphVersion,
   IdText,
   instantOf,
   type MetaApp,
@@ -46,6 +55,7 @@ import {
   nextCursor,
   Paging,
   refusalOf,
+  versioned,
 } from "../Meta/Graph.ts";
 import {
   foundAmong,
@@ -137,6 +147,17 @@ const TaggedPosts = Schema.Struct({
   ),
   paging: Paging,
 });
+const CustomLabelsPage = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: IdText,
+      page_label_name: Schema.optional(Schema.String),
+      name: Schema.optional(Schema.String),
+    }),
+  ),
+  paging: Paging,
+});
+const LabelSuccess = Schema.Struct({ success: Schema.optional(Schema.Boolean) });
 
 /** Twenty pages of 25 comments a read at most: past them the read is not complete. */
 const commentsPerPage = 25;
@@ -588,6 +609,130 @@ export const facebookInbox = (settings: {
       return Effect.fail(InboxRefused.make({ reason: "refused" }));
     };
 
+    const listLabels: LabelCalls["listLabels"] = ({ secret }) =>
+      Effect.gen(function* () {
+        const pageId = pageOf(secret);
+        if (pageId === "") return yield* InboxRefused.make({ reason: "refused" });
+        const labels: Array<ReadLabel> = [];
+        let after: string | null = null;
+        for (let page = 0; page < 10; page += 1) {
+          const listed = yield* on(
+            secret,
+            listPageCustomLabels({
+              page_id: pageId,
+              fields: ["id", "page_label_name"],
+              limit: 100,
+              ...(after === null ? {} : { after }),
+            }),
+          ).pipe(Effect.flatMap(decoded(CustomLabelsPage)), Effect.mapError(refusedAs));
+          for (const item of listed.data) {
+            labels.push({
+              id: String(item.id),
+              name: item.page_label_name ?? item.name ?? "",
+            });
+          }
+          after = nextCursor(listed.paging);
+          if (after === null) break;
+        }
+        return labels;
+      });
+
+    const createLabel: LabelCalls["createLabel"] = ({ secret, name }) => {
+      const pageId = pageOf(secret);
+      if (pageId === "") return Effect.fail(InboxRefused.make({ reason: "refused" }));
+      return on(secret, createPageCustomLabels({ page_id: pageId, page_label_name: name })).pipe(
+        Effect.flatMap(decoded(Made)),
+        Effect.map(({ id }): ReadLabel => ({ id, name })),
+        Effect.mapError(refusedAs),
+      );
+    };
+
+    const deleteLabel: LabelCalls["deleteLabel"] = ({ secret, labelId }) =>
+      on(
+        secret,
+        deletePageUserMessageThreadLabel({ page_user_message_thread_label_id: labelId }),
+      ).pipe(
+        Effect.asVoid,
+        Effect.catch((failed) =>
+          failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
+            ? Effect.void
+            : Effect.fail(refusedAs(failed)),
+        ),
+      );
+
+    const listConversationLabels: LabelCalls["listConversationLabels"] = ({ secret, psid }) =>
+      Effect.gen(function* () {
+        if (psid.trim() === "") return [];
+        const labels: Array<ReadLabel> = [];
+        let after: string | null = null;
+        for (let page = 0; page < 10; page += 1) {
+          const listed = yield* on(
+            secret,
+            listUserCustomLabels({
+              user_id: psid,
+              fields: ["id", "page_label_name"],
+              limit: 100,
+              ...(after === null ? {} : { after }),
+            }),
+          ).pipe(Effect.flatMap(decoded(CustomLabelsPage)), Effect.mapError(refusedAs));
+          for (const item of listed.data) {
+            labels.push({
+              id: String(item.id),
+              name: item.page_label_name ?? item.name ?? "",
+            });
+          }
+          after = nextCursor(listed.paging);
+          if (after === null) break;
+        }
+        return labels;
+      });
+
+    // Note: `@distilled.cloud/meta-business`'s `CreatePageUserMessageThreadLabelLabelRequest` /
+    // `DeletePageUserMessageThreadLabelLabelRequest` currently type `user: number`, which loses
+    // precision for 64-bit Messenger PSIDs (> Number.MAX_SAFE_INTEGER). We send the exact string
+    // PSID over the signed Graph exchange until the upstream spec patch is verified on live wire.
+    const labelAssociationCall = (
+      secret: Secret,
+      method: "POST" | "DELETE",
+      labelId: string,
+      psid: string,
+    ): Effect.Effect<void, InboxRefused> => {
+      const reached = as(secret);
+      const url = versioned(reached.origin, graphVersion, `/${encodeURIComponent(labelId)}/label`);
+      if (reached.proofOf !== null) {
+        url.searchParams.set(
+          "appsecret_proof",
+          appSecretProof(reached.token, reached.proofOf.appSecret),
+        );
+      }
+      if (method === "DELETE") {
+        url.searchParams.set("user", psid);
+      }
+      return exchange(
+        {
+          url,
+          method,
+          headers: {
+            authorization: `Bearer ${reached.token}`,
+            accept: "application/json",
+            ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          },
+          ...(method === "POST"
+            ? { body: new TextEncoder().encode(JSON.stringify({ user: psid })) }
+            : {}),
+        },
+        LabelSuccess,
+      ).pipe(
+        Effect.asVoid,
+        Effect.catch((failed) =>
+          method === "DELETE" && failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
+            ? Effect.void
+            : Effect.fail(refusedAs(failed)),
+        ),
+        Effect.provideService(PlatformHttp, http),
+      );
+    };
+
     const messages = metaMessages(
       http,
       as,
@@ -607,6 +752,16 @@ export const facebookInbox = (settings: {
         deleteReply: deleteReviewReply,
       },
       mentions: { read: readMentions, reply: replyToMention },
+      labels: {
+        listLabels,
+        createLabel,
+        deleteLabel,
+        listConversationLabels,
+        assignLabel: ({ secret, labelId, psid }) =>
+          labelAssociationCall(secret, "POST", labelId, psid),
+        removeLabel: ({ secret, labelId, psid }) =>
+          labelAssociationCall(secret, "DELETE", labelId, psid),
+      },
       // Hides, shows or deletes someone's comment under the Page's post (`POST /{comment}` `is_hidden`, `DELETE /{comment}`).
       moderate: ({ secret, platformCommentId, action }) =>
         action !== "hide" && action !== "unhide" && action !== "delete"
