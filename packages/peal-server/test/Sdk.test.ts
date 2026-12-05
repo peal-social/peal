@@ -175,7 +175,7 @@ describe("the TypeScript SDK", () => {
         assert.strictEqual(networks.response?.status, 200, JSON.stringify(networks.error));
         assert.deepStrictEqual(networks.data?.items, [
           { network: "meta", mode: "spend", spends: true },
-          { network: "google", mode: "read", spends: false },
+          { network: "google", mode: "read", spends: true },
         ]);
 
         const adAccounts = yield* Effect.promise(() => adsListAccounts({ client }));

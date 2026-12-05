@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { NetworkAccountId } from "../Network.ts";
+import { Network, NetworkAccountId } from "../Network.ts";
 
 /**
  * An ad account connected to one workspace: `<network account>@<workspace>`
@@ -8,9 +8,9 @@ import { NetworkAccountId } from "../Network.ts";
  * connects a network's account once, and connecting it again after a
  * disconnection continues the same history.
  */
-export const AdAccountId = Schema.String.check(Schema.isPattern(/^(meta|google):[0-9]+@.+$/u)).pipe(
-  Schema.brand("AdAccountId"),
-);
+export const AdAccountId = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(${Network.literals.join("|")}):[A-Za-z0-9_-]+@.+$`, "u")),
+).pipe(Schema.brand("AdAccountId"));
 export type AdAccountId = typeof AdAccountId.Type;
 
 /** The id of a network's account as one workspace connects it. */

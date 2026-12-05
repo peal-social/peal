@@ -77,12 +77,23 @@ export const googleBusinessSettings = Effect.map(clientOf("GOOGLE_BUSINESS"), (c
 );
 
 /**
- * Google Ads, read only: `GOOGLE_ADS_CLIENT_ID` and `GOOGLE_ADS_CLIENT_SECRET`,
- * and `GOOGLE_ADS_DEVELOPER_TOKEN`, sent as `developer-token` where set.
+ * Google Ads: `GOOGLE_ADS_CLIENT_ID` and `GOOGLE_ADS_CLIENT_SECRET`,
+ * `GOOGLE_ADS_DEVELOPER_TOKEN` sent as `developer-token` where set, and
+ * `PEAL_ADS_GOOGLE_WRITE=on` to lift the read-only guard on write mutations.
  */
 export const googleAdsSettings = Effect.gen(function* () {
   const client = yield* clientOf("GOOGLE_ADS");
   if (client === null) return null;
   const developerToken = yield* nonBlankRedacted("GOOGLE_ADS_DEVELOPER_TOKEN");
-  return { client, developerToken: Option.getOrNull(developerToken) };
+  const writeRaw = Option.getOrElse(
+    yield* Config.option(Config.String("PEAL_ADS_GOOGLE_WRITE")),
+    () => "",
+  )
+    .trim()
+    .toLowerCase();
+  return {
+    client,
+    developerToken: Option.getOrNull(developerToken),
+    writeEnabled: writeRaw === "on" || writeRaw === "true",
+  };
 });

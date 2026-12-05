@@ -143,6 +143,7 @@ export const optionalSettings = [
   // Ads.
   "PEAL_ADS",
   "PEAL_ADS_NETWORKS",
+  "PEAL_ADS_GOOGLE_WRITE",
   // The writing assistant and the agent: the server's text and image models.
   "PEAL_AI_PROVIDER",
   "PEAL_AI_API_KEY",

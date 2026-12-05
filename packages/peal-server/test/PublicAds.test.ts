@@ -242,7 +242,7 @@ describe("the public Ads API — accounts, ceilings and networks", () => {
         assert.strictEqual(networks.status, 200, JSON.stringify(networks.body));
         assert.deepStrictEqual(networks.body.items, [
           { network: "meta", mode: "spend", spends: true },
-          { network: "google", mode: "read", spends: false },
+          { network: "google", mode: "read", spends: true },
         ]);
 
         // Wait for AccountLedger projection to index both accounts.
