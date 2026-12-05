@@ -1,4 +1,4 @@
-import { bootEffectIslands } from "peal-ui/effect/astro-client";
+import { bootEffectIslands } from "peal-ui/effect/astro-boot";
 
 bootEffectIslands({
   "site-footer": async () => {

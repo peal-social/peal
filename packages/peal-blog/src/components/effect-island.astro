@@ -18,3 +18,6 @@ const { rendered } = Astro.props;
   data-peal-island-state={rendered.island}
   set:html={rendered.stateJson}
 />
+<script>
+  import "../islands/boot.ts";
+</script>
